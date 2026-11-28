@@ -316,23 +316,6 @@ def test_bids_exporter_welcome_cancel_writes_nothing_and_grid_exports(tmp_path):
     assert "sub-07" in command or (Path(output) / "sub-07").is_dir() or any(Path(output).rglob("sub-07*"))
 
 
-def test_empty_session_menu_opens_the_bids_wizard(monkeypatch):
-    from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
-    from eegprep.functions.guifunc.session import EEGPrepSession
-
-    seen: dict = {}
-
-    def fake(EEG=None, output_dir=None, **kwargs):
-        seen["EEG"] = EEG
-        seen.update(kwargs)
-        return "", ""
-
-    monkeypatch.setattr("eegprep.plugins.EEG_BIDS.bids_tools.bids_exporter", fake)
-    MenuActionDispatcher(EEGPrepSession()).dispatch("bids_exporter")
-    assert seen["EEG"] is None
-    assert seen["gui"] is True
-
-
 def test_studywizard_menu_opens_the_grid_with_ten_empty_rows(monkeypatch):
     from eegprep.functions.studyfunc import pop_studywizard as module
 

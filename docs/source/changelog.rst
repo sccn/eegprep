@@ -10,6 +10,12 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The File menu imports BIDS but no longer exports it: File > Export > To BIDS
+  folder structure and the two export entries under File > BIDS tools are
+  removed. ``pop_exportbids`` still works from scripts and ``eegprep-console``,
+  and so does ``bids_exporter`` after
+  ``from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter``. (#815)
+
 - ``compute_spectra`` takes ``detrend`` (``"constant"`` or ``"linear"``),
   passed to SciPy's ``welch`` for each window. The default ``False`` still
   matches EEGLAB ``spectopo``, which does not detrend. (#689)

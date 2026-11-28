@@ -22,19 +22,6 @@ def eeg_bids_import_items() -> tuple[MenuItemSpec, ...]:
     )
 
 
-def eeg_bids_export_items() -> tuple[MenuItemSpec, ...]:
-    """Return File > Export additions from the EEGLAB EEG-BIDS plugin."""
-    return (
-        menu_item(
-            "To BIDS folder structure",
-            action="pop_exportbids",
-            userdata="startup:off;study:on",
-            separator=True,
-            origin="plugin:eeg_bids",
-        ),
-    )
-
-
 def eeg_bids_tools_menu() -> MenuItemSpec:
     """Return the File > BIDS tools plugin submenu."""
     return menu_item(
@@ -43,14 +30,7 @@ def eeg_bids_tools_menu() -> MenuItemSpec:
         separator=True,
         origin="plugin:eeg_bids",
         children=[
-            menu_item("BIDS export wizard (from raw EEG to BIDS)", action="bids_exporter", origin="plugin:eeg_bids"),
-            menu_item("Import BIDS folder to STUDY", action="pop_importbids", separator=True, origin="plugin:eeg_bids"),
-            menu_item(
-                "Export STUDY to BIDS folder",
-                action="pop_exportbids",
-                userdata="startup:off;study:on",
-                origin="plugin:eeg_bids",
-            ),
+            menu_item("Import BIDS folder to STUDY", action="pop_importbids", origin="plugin:eeg_bids"),
             menu_item(
                 "Edit BIDS task info",
                 action="pop_taskinfo",
