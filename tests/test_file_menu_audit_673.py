@@ -333,6 +333,22 @@ def test_empty_session_menu_opens_the_bids_wizard(monkeypatch):
     assert seen["gui"] is True
 
 
+def test_studywizard_menu_opens_the_grid_with_ten_empty_rows(monkeypatch):
+    from eegprep.functions.studyfunc import pop_studywizard as module
+
+    seen: dict = {}
+
+    def fake(filenames=None, **kwargs):
+        seen["spec"] = module.pop_studywizard_dialog_spec(list(filenames or []), "EEGPrep study")
+        return None, [], ""
+
+    monkeypatch.setattr(module, "pop_studywizard", fake)
+    MenuActionDispatcher(EEGPrepSession()).dispatch("pop_studywizard")
+    controls = controls_by_tag(seen["spec"])
+    assert [f"file{index}" in controls for index in range(1, 12)] == [True] * 10 + [False]
+    assert controls["file1"].value == "" and controls["subject1"].value == ""
+
+
 def test_studyerp_cancel_changes_nothing_and_ok_builds():
     from eegprep.functions.studyfunc.pop_studyerp import pop_studyerp
 
