@@ -756,11 +756,11 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   from ``<seg status="...">``, and track events carry the same field.
 * The File menu has no BIDS export entries: EEGLAB's File > Export > To BIDS
   folder structure, BIDS tools > BIDS export wizard, and BIDS tools > Export
-  STUDY to BIDS folder are absent. ``pop_exportbids`` and ``bids_exporter``
-  remain available from scripts and ``eegprep-console``.
+  STUDY to BIDS folder are absent. ``pop_exportbids`` remains available from
+  scripts and ``eegprep-console``, and so does ``bids_exporter`` after
+  ``from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter``.
 * The BIDS export wizard (``bids_exporter(gui=True)``) opens from an empty
-  session: a welcome page, then a
-  file grid with one task per file. The welcome button is ``Continue``. The
+  session: a welcome page, then a file grid with one task per file. The welcome button is ``Continue``. The
   grid shows 10 numbered rows per page, a ``browse`` column header, a browse
   button and a ``Clear`` button on each row, and ``<`` ``>`` page buttons.
   The Clear column has no header. ``pop_studywizard.m`` writes the button as

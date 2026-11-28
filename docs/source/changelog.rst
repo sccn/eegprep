@@ -12,8 +12,9 @@ Unreleased
 
 - The File menu imports BIDS but no longer exports it: File > Export > To BIDS
   folder structure and the two export entries under File > BIDS tools are
-  removed. ``pop_exportbids`` and ``bids_exporter`` still work from scripts and
-  ``eegprep-console``. (#815)
+  removed. ``pop_exportbids`` still works from scripts and ``eegprep-console``,
+  and so does ``bids_exporter`` after
+  ``from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter``. (#815)
 
 - Disabled list boxes keep their grey background after a list selector closes.
 

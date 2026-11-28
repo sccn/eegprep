@@ -89,10 +89,10 @@ field. The electrodes and coordinate-system file names omit ``task-`` and
 A direct ``pop_exportbids(EEG, folder)`` call writes that one dataset from
 memory. The File menu imports BIDS but does not export it. From a script or
 ``eegprep-console``, ``pop_exportbids(EEG, gui=True)`` opens the output-folder
-dialog; pass ``require_study=True, study=STUDY`` to export only a loaded
-study, as EEGLAB's menu does. Each
-dataset is written under ``EEG.subject``, or the study's ``datasetinfo``
-subject when the dataset subject is empty. One dataset with neither set uses
+dialog. ``pop_exportbids(ALLEEG, gui=True, require_study=True, study=STUDY)``
+exports every dataset of a loaded study and refuses to run without one, as
+EEGLAB's menu does. Each dataset is written under ``EEG.subject``, or the
+study's ``datasetinfo`` subject when the dataset subject is empty. One dataset with neither set uses
 the ``subject`` argument. ``createids=True`` replaces the unique subjects
 with ``sub-001``, ``sub-002``, and so on, and ``participants.tsv`` has one
 row per subject. The export dialog records a command you can run again in
@@ -319,9 +319,8 @@ menus. In a shared session, use:
 
 Then choose ``File > Import data > From BIDS folder structure``. Import asks
 for the BIDS options, including which events column becomes the EEG event type,
-and stores a study. To export, call ``pop_exportbids`` from the console. File >
-BIDS tools opens the task, participant,
-and event metadata dialogs. Successful menu actions update ``EEG``, ``ALLEEG``,
+and stores a study. To export, call ``pop_exportbids`` from the console.
+File > BIDS tools opens the task, participant, and event metadata dialogs. Successful menu actions update ``EEG``, ``ALLEEG``,
 ``CURRENTSET``, ``STUDY``, ``LASTCOM``, and ``ALLCOM`` in the shared session.
 
 Troubleshooting

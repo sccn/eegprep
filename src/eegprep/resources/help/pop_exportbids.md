@@ -17,11 +17,12 @@ and `value`. A numeric event type is written as `1`, not `1.0`. Electrode and
 coordinate-system file names omit `task-` and `desc-`.
 
 `pop_exportbids(EEG, folder)` writes that dataset from memory. The File menu
-offers BIDS import only; `pop_exportbids(EEG, gui=True)` opens the
-output-folder dialog, and `require_study=True, study=STUDY` rejects an export
-without a loaded study, as EEGLAB's menu does. Each
-dataset is written under `EEG.subject`, or `STUDY.datasetinfo` subject when
-the dataset subject is empty. A dataset with neither set raises an error that
+offers BIDS import only. `pop_exportbids(EEG, gui=True)` opens the
+output-folder dialog, and `pop_exportbids(ALLEEG, gui=True, require_study=True,
+study=STUDY)` exports every dataset of a loaded study and refuses to run
+without one, as EEGLAB's menu does. Each dataset is written under
+`EEG.subject`, or `STUDY.datasetinfo` subject when the dataset subject is
+empty. A dataset with neither set raises an error that
 names `pop_exportbids` and tells you to add the subject. One dataset with no
 subject still uses the `subject` argument. `createids=True` (the anonymized-ID
 checkbox) assigns `sub-001`, `sub-002`, and so on, one id per subject, and
