@@ -22,7 +22,7 @@ from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_readlocs import pop_readlocs
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
-from eegprep.functions.popfunc.pop_rmdat import pop_rmdat
+from eegprep.functions.popfunc.pop_rmdat import pop_rmdat, pop_rmdat_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent, pop_selectevent_dialog_spec
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.eeglab_tests.assertions import assert_matlab_struct_near, matlab_field_concat
@@ -420,6 +420,16 @@ def test_pop_selectevent_keeps_boundary99_when_deleting_continuous_events():
 
     assert selected == [1, 2]
     assert [event["type"] for event in out["event"]] == ["stim", "-99"]
+
+
+def test_pop_rmdat_time_limits_sit_directly_below_event_types(qt_dialogs):
+    widgets = qt_dialogs.build(pop_rmdat_dialog_spec(_eeg()))
+    events, limits = widgets["events"], widgets["timelims"]
+    dialog = events.window()
+    dialog.show()
+    qt_dialogs.qt.QtWidgets.QApplication.processEvents()
+    gap = limits.mapTo(dialog, limits.rect().topLeft()).y() - events.mapTo(dialog, events.rect().bottomLeft()).y() - 1
+    assert 0 <= gap <= events.height() // 2
 
 
 def test_pop_rmdat_removes_or_keeps_continuous_windows_around_events():
