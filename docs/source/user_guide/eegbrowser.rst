@@ -78,7 +78,8 @@ explains this and waits for Continue before the browser opens. Cancel, or
 closing that dialog, leaves the dataset untouched. Plot scroll commands skip
 the dialog.
 
-Both ``Reject by inspection`` entries first ask two questions. "Add to
+Both ``Reject by inspection`` entries, and ``pop_eegplot(EEG, icacomp)`` typed
+on epoched data without ``superpose`` and ``reject``, first ask two questions. "Add to
 previously marked rejections?" (checked by default) shows earlier marks and
 keeps them when you accept (``superpose=1``); unchecked, accepted marks replace
 them. "Reject marked trials?" (unchecked by default) chooses between Update

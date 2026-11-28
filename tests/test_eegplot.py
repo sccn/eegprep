@@ -338,6 +338,7 @@ def test_clearing_every_epoch_mark_stores_rejmanual_without_history(monkeypatch:
         return "window"
 
     monkeypatch.setattr(pop_eegplot_module, "eegplot", fake_eegplot)
+    monkeypatch.setattr(pop_eegplot_module, "pop_eegplot_epoch_options", lambda _icacomp: (0, 1))
     MenuActionDispatcher(session).dispatch("pop_eegplot:reject_data")
     captured["callback"](np.zeros((0, 7)))
 

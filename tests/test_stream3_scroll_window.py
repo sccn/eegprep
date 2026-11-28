@@ -443,6 +443,22 @@ def test_gui_epoch_reject_no_and_close_keep_trials_yes_opens_pop_newset(qapp) ->
 
 
 @pytest.mark.modal_dialogs
+def test_pop_eegplot_epoch_options_cancel_opens_no_browser(qapp) -> None:
+    from eegprep.functions.popfunc.pop_eegplot import pop_eegplot
+
+    qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+    eeg = create_test_eeg(n_channels=2, n_samples=10, n_trials=6, srate=100)
+    before = {id(window) for window in _browser_windows(visible_only=False)}
+
+    state = _drive(qapp, qt_widgets, [_click_named("cancel")])
+    out = pop_eegplot(eeg, 1, return_com=True, command_callback=lambda _eeg, _command: None)
+
+    assert state["seen"][0][0] == "Reject epochs by visual inspection -- pop_eegplot()"
+    assert out == (None, "")
+    assert [window for window in _browser_windows() if id(window) not in before] == []
+
+
+@pytest.mark.modal_dialogs
 def test_gui_epoch_inspection_cancel_opens_no_browser(qapp) -> None:
     from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
     from eegprep.functions.guifunc.session import EEGPrepSession
