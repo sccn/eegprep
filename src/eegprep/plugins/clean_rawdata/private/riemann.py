@@ -14,7 +14,7 @@ makes:
 
 import numpy as np
 
-from eegprep.functions.miscfunc.misc import finite_matmul
+from eegprep.functions.miscfunc.misc import finite_matmul, finite_pinv
 from eegprep.functions.miscfunc.pinv import pinv
 
 from .covariance import cov_sqrtm, cov_rsqrtm
@@ -88,7 +88,7 @@ def asr_subspace_reconstruction(mixing, basis, keep):
     keep_mask = np.asarray(keep, dtype=bool)
     projected = finite_matmul(np.asarray(basis).T, mixing)
     inverse = np.zeros((projected.shape[1], projected.shape[0]))
-    inverse[:, keep_mask] = pinv(projected[keep_mask])
+    inverse[:, keep_mask] = finite_pinv(projected[keep_mask], pinv)
     return np.real(finite_matmul(finite_matmul(mixing, inverse), np.asarray(basis).T))
 
 
