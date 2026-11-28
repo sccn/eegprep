@@ -10,6 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- On Windows, every row of a dialog with no fixed height is as high as its edit-box rows,
+  which the layout made one pixel taller than the row height. (#834)
+
 - ASR, in ``clean_asr`` and the ``clean_artifacts`` and ``pop_clean_rawdata``
   paths that call it, pseudo-inverts only the kept components when it builds a
   reconstruction matrix, for both the Euclidean and the Riemannian variant. The
