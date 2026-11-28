@@ -786,7 +786,9 @@ non-fiducial reference locations. <code class="docutils literal notranslate"><sp
 1-based channel numbers. Channel labels and location dictionaries remain
 available where documented. When starting with NumPy row indices, add 1 at
 these API boundaries. The low-level <code class="docutils literal notranslate"><span class="pre">reref</span></code> function still uses zero-based
-array indices.</p>
+array indices. An average reference with every channel excluded leaves the
+dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
+<code class="docutils literal notranslate"><span class="pre">EEG.ref</span></code> as average and removes ICA without changing the samples.</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_autorej.html#eegprep.pop_autorej" title="eegprep.pop_autorej"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_autorej</span></code></a>(EEG, *args[, gui, ...])</p></td>
