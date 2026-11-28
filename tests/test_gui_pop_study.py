@@ -197,7 +197,8 @@ def test_pop_study_rows_align_with_and_without_component_selection():
         eeg = create_test_eeg(n_channels=2, n_samples=10)
         eeg.update({"setname": f"s{index}", "subject": f"S0{index}", "filename": f"s{index}.set"})
         datasets.append(eeg)
-    study, alleeg = pop_study(None, datasets, name="Study", commands=["index", 1, "comps", [1, 2, 3, 4]])
+    commands = ["index", 1, "comps", [1, 2, 3, 4], "index", 2, "comps", [100, 101, 102]]
+    study, alleeg = pop_study(None, datasets, name="Study", commands=commands)
     _app, dialog, widgets = renderer_type().build_dialog(pop_study_dialog_spec(study, alleeg))
     dialog.show()
     app.processEvents()
@@ -210,6 +211,9 @@ def test_pop_study_rows_align_with_and_without_component_selection():
     expected = column("dataset_1_components")
     for tag in ("select_by_rv", "dataset_2_components", "dataset_3_components"):
         assert column(tag) == expected
+    widest = widgets["dataset_2_components"]
+    assert widest.text() == "Comp.: 100 101 102"
+    assert widest.fontMetrics().horizontalAdvance(widest.text()) <= widest.contentsRect().width() - 8
     for suffix in ("subject", "group", "clear"):
         assert column(f"dataset_1_{suffix}") == column(f"dataset_3_{suffix}")
     dialog.close()

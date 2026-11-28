@@ -19,9 +19,6 @@ from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 
-# Fits the "Comp.: 1 2 ..." label at the dialog font size of 15px.
-COMPONENT_BUTTON_WIDTH = 100
-
 
 def pop_study(
     STUDY: dict[str, Any] | None = None,
@@ -266,14 +263,11 @@ def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, A
             ),
         )
     )
-    header_geometry = (0.2, 1.05, 0.35, 0.4, 0.35, 0.25, 0.6, 0.4, 0.6, 0.3)
+    # 0.9 for the component button, not EEGLAB's 0.6: it fits the widest label, "Comp.: 100 101 102".
+    header_geometry = (0.2, 1.05, 0.35, 0.4, 0.35, 0.25, 0.6, 0.4, 0.9, 0.3)
     geometry = [(1,), (0.2, 1, 3.5), (0.2, 1, 3.5), (0.2, 1, 3.5), (1,), header_geometry]
     geometry.extend(header_geometry for _index in range(visible_rows))
     geometry.extend(((1,), (1,), (0.14, 3)))
-    # EEGLAB sizes buttons by geometry, not label, so every row keeps its columns.
-    fixed_width_buttons = ",\n".join(
-        f"QDialog#pop_study QPushButton#{tag}" for tag in ["select_by_rv", *(row["components"] for row in component_rows)]
-    )
     return DialogSpec(
         title=title,
         controls=tuple(controls),
@@ -303,8 +297,9 @@ def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, A
                 max-height: 27px;
                 padding: 0 4px;
             }
-        """
-        + f"{fixed_width_buttons} {{ min-width: {COMPONENT_BUTTON_WIDTH}px; max-width: {COMPONENT_BUTTON_WIDTH}px; }}",
+        """,
+        # EEGLAB sizes buttons by geometry, not label, so every row keeps its columns.
+        weighted_columns=True,
         known_differences=(
             "EEGPrep Phase 5a edits loaded dataset metadata; dataset browsing is provided by pop_studywizard.",
             "All dataset rows are listed in one scrollable table instead of EEGLAB's pages of ten.",
