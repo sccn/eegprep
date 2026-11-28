@@ -61,6 +61,9 @@ stays separate when a different latency stands between the two entries.
 Boundary latencies 20, 20, 30, and 20 with durations 4, 1, 8, and 2 sort to
 latency 20 duration 5, latency 20 duration 2, and latency 30 duration 8.
 
+For continuous data, choose ``Edit > Select data using events``. Enter the event
+types, then set the time limits in seconds in the row directly below.
+
 Filter
 ======
 
