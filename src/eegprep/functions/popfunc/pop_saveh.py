@@ -9,10 +9,13 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.adminfunc.eeg_hist import _history_text
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.popfunc._pop_utils import format_history_value
 
 SESSION_REDRAW = "eegprep.eeglab();"
+MATLAB_SESSION_START = "[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;"
+MATLAB_SESSION_REDRAW = "eeglab redraw;"
 PYTHON_IMPORTS = ["import eegprep", "from eegprep import *"]
 PYTHON_EMPTY_WORKSPACE = "ALLEEG, EEG, CURRENTSET, ALLCOM = [], {}, 0, []"
 
@@ -24,17 +27,23 @@ def pop_saveh(
 ) -> str:
     """Save dataset or session command history to a script file.
 
-    A list, MATLAB cell, or character array is session history (``ALLCOM``),
-    written one command per line in order and followed by a GUI redraw. A
-    string is dataset history (``EEG.history``). A ``.py`` filename translates
-    each command to Python; other suffixes keep the recorded MATLAB syntax.
+    A list or MATLAB cell is session history (``ALLCOM``), written one command
+    per line in order and followed by a GUI redraw. A string or character
+    array, empty or not, is dataset history (``EEG.history``). A ``.py``
+    filename translates each command to Python; other suffixes keep the
+    recorded MATLAB syntax and, for a session, EEGLAB's start and redraw lines.
     """
     path = Path(filepath) / filename
     path.parent.mkdir(parents=True, exist_ok=True)
     session_commands = _history_commands(allcoms)
     is_session = session_commands is not None
-    commands = [*session_commands, SESSION_REDRAW] if is_session else str(allcoms).splitlines()
     is_python = path.suffix.lower() == ".py"
+    if not is_session:
+        commands = _history_text(allcoms).splitlines()
+    elif is_python:
+        commands = [*session_commands, SESSION_REDRAW]
+    else:
+        commands = [MATLAB_SESSION_START, *session_commands, MATLAB_SESSION_REDRAW]
     comment = "#" if is_python else "%"
     lines = [
         f"{comment} EEGPrep history file generated on {date.today().isoformat()}",
@@ -60,14 +69,9 @@ def _python_line(command: str) -> str:
 
 
 def _history_commands(allcoms: Any) -> list[str] | None:
+    # pop_saveh.m: only a cell array is session history (iscell(allcoms)).
     if is_cell(allcoms):
         return [str(item) for item in cell_items(allcoms)]
-    if isinstance(allcoms, np.ndarray):
-        if allcoms.size == 0:
-            return []
-        if allcoms.dtype.kind in "SU":
-            return [str(item) for item in allcoms.reshape(-1)]
-        return None
     if isinstance(allcoms, list):
         return [str(item) for item in allcoms]
     return None

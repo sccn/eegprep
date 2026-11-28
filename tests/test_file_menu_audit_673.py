@@ -254,10 +254,14 @@ def test_saved_session_and_dataset_history_name_their_source_and_replay(tmp_path
     session_text = session_path.read_text(encoding="utf-8")
     dataset_text = dataset_path.read_text(encoding="utf-8")
     assert session_text.index("pop_reref") < session_text.index("pop_select")
-    assert "eegprep.eeglab()" in session_text
     assert "eegprep.eeglab()" not in dataset_text
+    assert "eeglab redraw;" not in dataset_text
     if suffix == ".m":
+        assert session_text.splitlines()[2] == "[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;"
+        assert session_text.splitlines()[-1] == "eeglab redraw;"
+        assert "eegprep.eeglab" not in session_text
         return
+    assert session_text.splitlines()[-1] == "eegprep.eeglab()"
     ast.parse(session_text)
     ast.parse(dataset_text)
     expected = pop_select(pop_reref(pop_loadset(str(SAMPLE)), []), channel=[0, 1, 2])
@@ -268,6 +272,19 @@ def test_saved_session_and_dataset_history_name_their_source_and_replay(tmp_path
     from_start: dict = {"EEG": pop_loadset(str(SAMPLE))}
     exec(dataset_text, from_start)
     np.testing.assert_allclose(from_start["EEG"]["data"], expected["data"])
+
+
+@pytest.mark.parametrize("suffix", [".m", ".py"])
+def test_pop_saveh_empty_loaded_history_is_dataset_history(tmp_path, suffix):
+    eeg = pop_loadset(str(SAMPLE))
+    eeg["history"] = ""
+    pop_saveset(eeg, str(tmp_path / "empty.set"))
+    history = pop_loadset(str(tmp_path / "empty.set"))["history"]
+    assert isinstance(history, np.ndarray) and history.size == 0
+    command = pop_saveh(history, f"hist{suffix}", tmp_path)
+    assert command.startswith("pop_saveh(EEG.history,")
+    lines = (tmp_path / f"hist{suffix}").read_text(encoding="utf-8").splitlines()[2:]
+    assert lines == ([] if suffix == ".m" else ["import eegprep", "from eegprep import *"])
 
 
 def test_pop_runscript_runs_a_matlab_assignment_and_names_an_unsupported_line(tmp_path):
