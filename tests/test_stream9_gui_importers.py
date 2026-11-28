@@ -560,3 +560,16 @@ def test_importdata_rows_share_the_window_height_and_show_the_chanlocs_note(app)
         assert len({box.mapTo(dialog, box.rect().topLeft()).x() for box in boxes}) == 1
     finally:
         dialog.close()
+
+
+def test_importevent_numeric_edits_are_centered(app):
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+    from eegprep.functions.popfunc.pop_importevent import pop_importevent_dialog_spec
+
+    _, dialog, widgets = QtDialogRenderer().build_dialog(pop_importevent_dialog_spec({'event': []}))
+    try:
+        for tag in ('indices', 'skipline', 'timeunit', 'align'):
+            assert widgets[tag].alignment() & QtCore.Qt.AlignmentFlag.AlignHCenter
+        assert not widgets['event'].alignment() & QtCore.Qt.AlignmentFlag.AlignHCenter
+    finally:
+        dialog.close()

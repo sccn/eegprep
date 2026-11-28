@@ -382,7 +382,7 @@ def pop_importevent_dialog_spec(EEG) -> DialogSpec:
         ControlSpec('text', 'Append events?', font_weight='bold'),
         ControlSpec('text', 'Event file or array', font_weight='bold'),
         ControlSpec('pushbutton', 'Browse', tag='browse', callback=browse),
-        ControlSpec('edit', tag='indices'),
+        ControlSpec('edit', tag='indices', horizontal_alignment='center'),
         ControlSpec('checkbox', tag='append', value=False),
         ControlSpec('edit', tag='event'),
         ControlSpec('spacer'),
@@ -398,7 +398,7 @@ def pop_importevent_dialog_spec(EEG) -> DialogSpec:
         controls.extend(
             [
                 ControlSpec('text', label, font_weight='bold' if tag == 'fields' else None),
-                ControlSpec('edit', tag=tag, value=value),
+                ControlSpec('edit', tag=tag, value=value, horizontal_alignment='left' if tag == 'fields' else 'center'),
                 ControlSpec('text', hint),
             ]
         )

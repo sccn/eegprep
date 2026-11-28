@@ -53,6 +53,8 @@ class ControlSpec:
     enabled: bool = True
     font_weight: str | None = None
     wrap: bool = False
+    # MATLAB uicontrol HorizontalAlignment for edit boxes ('left' or 'center').
+    horizontal_alignment: str = "left"
 
 
 @dataclass(frozen=True)
