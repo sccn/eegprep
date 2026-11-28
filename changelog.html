@@ -516,6 +516,10 @@ A missing, non-square or singular decomposition, and non-finite data, raise <cod
 <li><p>EDF, BDF, GDF and other MNE-read imports remove the <code class="docutils literal notranslate"><span class="pre">EEG</span></code> prefix of channel labels
 (<code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">Fp1</span></code> and <code class="docutils literal notranslate"><span class="pre">EEG-Fp1</span></code> become <code class="docutils literal notranslate"><span class="pre">Fp1</span></code>), as EEGLAB does for every import, unless
 30 or more labels are numbered. The labels then match channel location files. (#746)</p></li>
+<li><p>A dialog whose specification gives no height is as high as its rows: every row, blank rows
+included, takes one row height per platform (<code class="docutils literal notranslate"><span class="pre">EEGLAB_ROW_HEIGHT</span></code> in <code class="docutils literal notranslate"><span class="pre">guifunc/theme.py</span></code>, 28 pixels),
+as EEGLAB’s <code class="docutils literal notranslate"><span class="pre">supergui</span></code> sizes a figure. <code class="docutils literal notranslate"><span class="pre">pop_importdata</span></code> no longer has a height of its own, and the
+import dialogs that had none are 7 to 45 pixels taller. (#775)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> reads <code class="docutils literal notranslate"><span class="pre">EEGCoordinateSystem</span></code> by the orientation the BIDS coordinate-systems appendix gives it.
 <code class="docutils literal notranslate"><span class="pre">CTF</span></code>, <code class="docutils literal notranslate"><span class="pre">4DBti</span></code> and <code class="docutils literal notranslate"><span class="pre">KitYokogawa</span></code> are ALS and are no longer turned by 90 degrees.
 Names match without regard to case, so <code class="docutils literal notranslate"><span class="pre">MNI152NLin6Asym</span></code>, the schema’s spelling from BIDS 1.11.0, is RAS as <code class="docutils literal notranslate"><span class="pre">MNI152NLin6ASym</span></code> is;
