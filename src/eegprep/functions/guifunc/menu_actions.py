@@ -45,6 +45,7 @@ def _with_file_dialog_override(method: Callable[..., Any]) -> Callable[..., Any]
 # Action handlers import user-facing pop/plugin modules lazily so launching the
 # main GUI does not eagerly load heavier signal-processing and optional stacks.
 _EXTENSION_FILE_PARAMETERS = ("filename", "filepath", "path")
+_MNE_IO_SUFFIXES = {".edf", ".bdf", ".gdf"}  # read through MNE-Python: the MNE-IO menu imports them
 
 IMPLEMENTED_ACTIONS = {
     "clear_study",
@@ -743,6 +744,14 @@ class MenuActionDispatcher:
                 from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 
                 eeg_out, command = pop_mffimport(filename, gui=True, return_com=True)
+            elif action == "pop_fileio" and Path(filename).suffix.lower() in _MNE_IO_SUFFIXES:
+                _require_qt_widgets().QMessageBox.information(
+                    parent,
+                    "EEG-IO",
+                    "EDF, BDF and GDF files are read through MNE-Python. "
+                    "Use File > Import data > Using the MNE-IO interface.",
+                )
+                return
             else:
                 from eegprep.functions.popfunc.pop_fileio import pop_fileio
 
@@ -750,7 +759,10 @@ class MenuActionDispatcher:
         if not command:
             return
         self._last_data_folder = str(Path(filename).parent) if filename else getattr(self, "_last_data_folder", "")
-        self._commit_processed_dataset_from_gui(eeg_out, command=command, parent=parent, new=True)
+        # Each importer already writes its command into EEG.history.
+        self._commit_processed_dataset_from_gui(
+            eeg_out, command=command, parent=parent, new=True, record_dataset_history=False
+        )
         self._refresh()
 
     def _open_import_filename(self, action: str, parent: Any | None) -> str:
@@ -764,7 +776,7 @@ class MenuActionDispatcher:
             )
         filters = {
             "pop_importdata": "Data arrays (*.txt *.csv *.tsv *.mat *.npy *.npz *.fdt);;All files (*)",
-            "pop_biosig": "BIOSIG files (*.bdf *.edf *.gdf);;All files (*)",
+            "pop_biosig": "MNE-IO files (*.bdf *.edf *.gdf);;All files (*)",
             "pop_fileio_mff": "EGI MFF (*.mff);;All files (*)",
             "pop_fileio_cnt": "Neuroscan CNT (*.cnt);;All files (*)",
             "pop_fileio_eeg": "Neuroscan EEG (*.eeg *.EEG);;All files (*)",
@@ -1024,19 +1036,9 @@ class MenuActionDispatcher:
             self._refresh()
             return
         if action == "pop_studywizard":
-            qt_widgets = _require_qt_widgets()
-            filenames, _filter = qt_widgets.QFileDialog.getOpenFileNames(
-                parent,
-                "Browse for datasets",
-                "",
-                "EEGPrep/EEGLAB datasets (*.set *.mat);;All files (*)",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
-            )
-            if not filenames:
-                return
             from eegprep.functions.studyfunc.pop_studywizard import pop_studywizard
 
-            study, alleeg, command = pop_studywizard(filenames, gui=True, return_com=True)
+            study, alleeg, command = pop_studywizard(gui=True, return_com=True)
             if not command:
                 return
         elif action == "pop_studyerp":
@@ -1928,6 +1930,7 @@ class MenuActionDispatcher:
         parent: Any | None,
         leading_command: str = "",
         new: bool = False,
+        record_dataset_history: bool = True,
     ) -> None:
         if not command:
             return
@@ -1962,7 +1965,7 @@ class MenuActionDispatcher:
             self.session.add_history(leading_command, notify=False)
         # An asynchronous command stored through here must pass through eeglab_history_command first.
         for dataset in current if isinstance(current, list) else [current]:
-            if isinstance(dataset, dict):
+            if isinstance(dataset, dict) and record_dataset_history:
                 eegh(command, dataset)
         self.session.echo_command(command)
         self.session.add_history(command, notify=False)
@@ -2016,7 +2019,10 @@ class MenuActionDispatcher:
         action = self.session.active_gui_action().partition(":")[0]
         if action and not message.startswith(action):
             if action in {"pop_loadset", "pop_fileio", "pop_fileio_eeg", "pop_biosig"}:
-                message = f"{action}: could not read the selected data file. Check the filename and file format; re-export the file if it is damaged.\n{message}"
+                message = (
+                    f"{action}: the dataset was not loaded, for the reason below. If the file cannot be read, "
+                    f"check the filename and file format; re-export the file if it is damaged.\n{message}"
+                )
             else:
                 message = f"{action}: {message}"
         qt_widgets = _qt_widgets()

@@ -1,4 +1,15 @@
-"""Import EEG data using BIOSIG-equivalent Python readers."""
+"""Import EDF, BDF, and GDF files with MNE-Python readers (the MNE-IO menu).
+
+File > Import data > Using the MNE-IO interface calls ``pop_biosig`` for
+EDF, BDF, and GDF recordings. EEGPrep uses MNE-Python in place of the BIOSIG
+toolbox. Install the readers with ``pip install "eegprep[mne]"``.
+
+How it works: ``pop_fileio`` reads the samples with ``mne.io.read_raw_edf``,
+``read_raw_bdf``, or ``read_raw_gdf`` and converts them to an EEG structure.
+Channel and time selections are passed to ``pop_fileio``. ``pop_biosig``
+handles the reference and event options. BioSemi BDF ``Status`` events are decoded by
+EEGPrep's own ``openbdf`` and ``readbdf``.
+"""
 
 from __future__ import annotations
 
@@ -32,7 +43,7 @@ _EPOCH_END = 0xFFFE
 def pop_biosig(
     filename: str | Path, *args: Any, return_com: bool = False, gui: bool = False, renderer: Any = None, **kwargs: Any
 ) -> dict[str, Any] | tuple[dict[str, Any], str]:
-    """Import BIOSIG-style EDF/BDF/GDF files, optionally over a time range.
+    """Import EDF/BDF/GDF files with MNE-Python, optionally over a time range.
 
     BioSemi BDF files decode the ``Status`` channel with ``bdfeventmode``
     (default 4: rising edges of the lower 16 bits). ``importevent`` (default
@@ -137,12 +148,14 @@ def _import_bdf_status_channel(
     status word. Mode 7 also reads the file's first status sample, because its
     active level is relative to that sample.
     """
-    labels = [_channel_label(loc) for loc in list(eeg.get("chanlocs", []))]
-    if _STATUS_LABEL not in labels or not _is_biosemi(path):
+    if not _is_biosemi(path):
         return eeg
-    if import_events:
+    # As in EEGLAB, triggers come from the file's Status channel even when the channel list leaves it out.
+    file_labels = [str(label).strip() for label in openbdf(path)["Head"]["Label"]]
+    if import_events and _STATUS_LABEL in file_labels:
         _replace_events(eeg, _blockrange_status_events(path, blockrange, event_mode))
-    if remove_event_channel:
+    labels = [_channel_label(loc) for loc in list(eeg.get("chanlocs", []))]
+    if remove_event_channel and _STATUS_LABEL in labels:
         _drop_channel(eeg, labels.index(_STATUS_LABEL))
     return eeg
 
@@ -395,7 +408,7 @@ def pop_biosig_dialog_spec() -> DialogSpec:
     ]:
         controls.append(ControlSpec('checkbox', label, tag=tag, value=default))
     return DialogSpec(
-        title='Load data using BIOSIG -- pop_biosig()',
+        title='Load data using MNE-IO -- pop_biosig()',
         function_name='pop_biosig',
         help_text='pop_biosig',
         eeglab_source='functions/popfunc/pop_biosig.m',

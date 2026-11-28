@@ -79,8 +79,9 @@ keeps the other edits. EEGLAB's sort-from-the-GUI path discards the edits.
 
 ``pop_selectcomps`` asks which components to plot, then opens a scalp map and a
 button for each one, 35 per window. Clicking a button opens ``pop_prop`` with
-ACCEPT/REJECT on that window. OK stores ``EEG.reject.gcompreject``; Cancel
-discards the toggles. The button label is ``Set thresholds``. EEGLAB spells that
+Cancel, ACCEPT/REJECT, and OK. OK in ``pop_prop`` returns the mark to the grid;
+Cancel there drops it. OK in the grid stores ``EEG.reject.gcompreject``; Cancel
+in the grid discards the marks. The button label is ``Set thresholds``. EEGLAB spells that
 button ``Set threhsolds``. Both that button and ``See comp. stats`` stay
 disabled until ``pop_icathresh`` and ``EEG.stats.compenta`` exist.
 
@@ -377,6 +378,28 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        calibration raises the same error, and ``pop_clean_rawdata`` skips
        that burst stage too. EEGLAB's Riemannian call is outside the
        ``try``/``catch`` (lines 267-268).
+       Channel cleaning has already run by then. On the 32-channel,
+       1024-sample crop of ``eeglab_data.set`` starting at sample 1034,
+       with the GUI preset (burst cutoff 20, rejection on, window criterion
+       0.25), both sides keep 26 channels. The calibration section is 28
+       samples, so ``asr_calibrate.m`` line 190 errors. EEGLAB returns that
+       26 by 1024 array. EEGPrep still removes windows and keeps 551
+       samples (#663). This is that early return, not the flat-channel
+       repair (#649) and not a zero fit width (#655).
+   * - Final window removal with a handful of windows
+     - ``clean_windows`` raises ``ValueError`` naming ``clean_windows`` when
+       the narrowest ``round(n * width)`` is 1 or less, and the message says
+       to use a longer recording or set ``WindowCriterion`` to ``'off'``.
+       Eleven windows still fit. EEGLAB's ``fit_eeg_distribution.m`` descends
+       the same grid. At width 1, ``X(1:m,:)`` is a row when the dropout grid
+       has several columns, ``histc`` returns a row, and ``logq(1:end-1,:)``
+       is empty, so line 126 raises
+       ``MATLAB:bsxfun:arrayDimensionsMustMatch``. The nested copy in
+       ``asr_calibrate.m`` transposes a one-row histogram (line 397) and does
+       not hit that ``bsxfun``. Burst rejection on the 1024-sample crop
+       starting at sample 1183 leaves 5 windows, and the final
+       ``clean_windows`` (``clean_artifacts.m`` line 320) is where EEGLAB
+       crashes (#664).
    * - ASR at a low sampling rate
      - ``clean_asr`` raises an error naming the sampling rate when the default
        spectral breakpoints are not monotonic. ``pop_clean_rawdata`` warns and
@@ -674,9 +697,9 @@ File menu and data I/O
 
 These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
 
-* Datasets stay ``float64``. ``option_single`` is shown in Preferences and has
-  no effect. Applying it would change results that are already checked against
-  EEGLAB.
+* Datasets stay ``float64``. ``option_single`` is not shown in Preferences and
+  has no effect. Applying it would change results that are already checked
+  against EEGLAB.
 * ``pop_chanevent`` accepts comparisons, arithmetic, ``abs``, ``round``,
   ``bitand``, ``&``, ``|``, and parentheses. It does not evaluate arbitrary
   MATLAB text. ``pop_chanevent.m`` line 225 prefixes ``X =`` only when the
@@ -696,6 +719,10 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   three extra samples. ``loadcnt`` stores the same 0-based sample offset as
   MATLAB ``loadcnt``, and ``pop_loadcnt`` adds 1, matching ``pop_loadcnt.m``
   line 152. The first boundary is kept because its duration is left unset.
+* File > Import data > Using the FILE-IO interface and Using the BIOSIG
+  interface are named Using the EEG-IO interface (``pop_fileio``) and Using
+  the MNE-IO interface (``pop_biosig``); EEGPrep ships neither toolbox, and
+  EDF, BDF and GDF are read through MNE-Python.
 * File-IO names an empty discontinuity annotation ``boundary``. EEGLAB's
   file-io plugin can leave that type empty.
 * ``pop_saveset`` creates a missing folder. EEGLAB errors when the folder does
@@ -734,7 +761,8 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   The Clear column has no header. ``pop_studywizard.m`` writes the button as
   ``CLear``; ``supergui`` displays ``Clear``, and that is the label EEGPrep
   uses. ``Clear`` empties that row. ``pop_studywizard`` has the same per-row
-  button.
+  button, and File > Create study > Browse for datasets opens its grid with
+  10 empty rows directly, without a file chooser first.
   Participant info is one row per dataset, and event-field Levels, LongName,
   Description, and Units are written to one ``task-<task>_events.json`` at
   the dataset root. Power-line frequency is stored as a number when the EEG

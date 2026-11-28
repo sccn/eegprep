@@ -13,6 +13,51 @@ Unreleased
 - ``compute_spectra`` takes ``detrend`` (``"constant"`` or ``"linear"``),
   passed to SciPy's ``welch`` for each window. The default ``False`` still
   matches EEGLAB ``spectopo``, which does not detrend. (#689)
+
+- Disabled list boxes keep their grey background after a list selector closes.
+
+- File > Preferences drops the MATLAB toolbox switch and "Show all menu items
+  from previous EEGLAB versions", leaves a blank row after its header, and
+  shows the STUDY parallel processing option again, greyed and off (EEGPrep
+  would use Python multithreading). (#820)
+
+- The ``pop_chanevent`` window has its two blank rows back between groups of
+  options, and its two ``(set = yes)`` notes start at the same position. A
+  dialog shares its height among its rows only when that height is fixed. (#771)
+
+- File > Import data names its two reader menus Using the EEG-IO interface
+  (``pop_fileio``) and Using the MNE-IO interface (``pop_biosig``), in place of
+  EEGLAB's FILE-IO and BIOSIG. EDF, BDF and GDF files open only through
+  MNE-IO, and the EEG-IO data-format list no longer offers an MNE entry.
+  Scripts are unchanged: ``pop_fileio(..., dataformat="biosig")`` still works.
+  (#761)
+
+- The ``pop_importdata`` window has an **Enter comments** button next to "About this dataset" that opens the ``pop_comments`` editor,
+  and shows "Data sampling rate (Hz)" and "Channel location file or info" in bold. (#756)
+
+- ``eeg_mir`` returns the mutual information reduction (MIR) of a dataset's ICA decomposition, in nats, and the variance of that estimate:
+  the mutual information that ``icaweights`` removes from ``icasphere @ data``.
+  It uses the binned entropy estimator of ``getMIR.m``, as ``pamica.metrics.mir`` ports it, with a fixed 256 bins instead of a count that grows with the recording,
+  so MIR no longer drifts with recording length; it needs no optional dependency.
+  Epochs are concatenated and ``icachansind`` selects the channels.
+  A missing, non-square or singular decomposition, and non-finite data, raise ``ValueError``.
+
+- EDF, BDF, GDF and other MNE-read imports remove the ``EEG`` prefix of channel labels
+  (``EEG Fp1`` and ``EEG-Fp1`` become ``Fp1``), as EEGLAB does for every import, unless
+  30 or more labels are numbered. The labels then match channel location files. (#746)
+
+- A dialog whose specification gives no height is as high as its rows: every row, blank rows
+  included, takes one row height per platform (``EEGLAB_ROW_HEIGHT`` in ``guifunc/theme.py``, 28 pixels),
+  as EEGLAB's ``supergui`` sizes a figure. ``pop_importdata`` no longer has a height of its own, and the
+  import dialogs that had none are 7 to 45 pixels taller. (#775)
+
+- ``pop_load_frombids`` reads ``EEGCoordinateSystem`` by the orientation the BIDS coordinate-systems appendix gives it.
+  ``CTF``, ``4DBti`` and ``KitYokogawa`` are ALS and are no longer turned by 90 degrees.
+  Names match without regard to case, so ``MNI152NLin6Asym``, the schema's spelling from BIDS 1.11.0, is RAS as ``MNI152NLin6ASym`` is;
+  any name with ``EEGLAB`` in it, or an ``EEGCoordinateSystemDescription`` of ``EEGLAB``, is still ALS.
+  ``Other``, a name the appendix does not list, or a coordsystem that names no system leaves the channel locations unset,
+  with a report warning that names the coordsystem file, instead of being read as RAS. (#692)
+
 - Edit and Tools follow the November 23 GUI audit. Epoched ``pop_select``
   keeps the ``epoch.m`` half-open window (128 points and ``xmax=0.4921875``
   on the tutorial crop) and rejects a time range that misses the data.
@@ -23,6 +68,16 @@ Unreleased
   MRI head-model creation and eLORETA stay disabled, with a tooltip that
   names the missing FieldTrip step and the template or autofit alternative.
   (#675)
+- File > Preferences no longer shows the EEGLAB options that have no meaning
+  in Python: two-file saving, the switch for saving fields as individual
+  variables, the parallel toolbox, memory-mapped arrays, single precision, the
+  EEG object, RMS scaling of ICA activities, Show advanced options, plugins
+  pending approval, and HTML in graphics. The header of ``pop_editoptions``
+  says why for each. Their keys and defaults stay in ``EEG_OPTIONS``.
+  ``pop_saveset`` no longer reads ``option_savetwofiles`` and ``pop_loadset``
+  no longer reads ``option_memmapdata``: a new dataset is saved in one file
+  unless ``savemode="twofiles"`` is passed, and a sidecar is memory-mapped
+  only with ``memmap=True``. (#709)
 - File menu and data I/O follow the Nov 23, 2026 audit. BIDS import writes
   ``derivatives/eeglab`` and refuses to resave a raw BIDS file. ``pop_saveset``
   replaces the ``.set`` and ``.fdt`` only after both temporary files are
@@ -41,12 +96,19 @@ Unreleased
   Replacing a mapped ``.fdt`` leaves an open array view readable; on Windows
   that resave is refused until the view is closed or the dataset is saved
   as a new file. (#673)
+- Dialogs with a fixed window size share the window height among their rows, as
+  EEGLAB's ``supergui`` does, instead of stacking the rows at the top above an
+  empty band. About fifty dialogs of the File, Edit, Tools and Plot menus take
+  their whole window. ``pop_importdata`` sizes its columns by their weights and
+  shows EEGLAB's note on channel location files. (#700)
 - ``EEG["etc"]["pamica"]`` records pAMICA sample rejection with the EEGLAB
   settings: ``do_reject`` off, ``maxrej`` 3 (EEGLAB's ``numrej``), ``rejsig``
   3.0, ``rejstart`` 2 and ``rejint`` 3. The outcome is ``rejection_passes``,
   ``n_good_samples`` and ``n_rejected_samples``, counts only. With rejection
   on, ``returned_iter`` is the iterate the weights come from and ``best_iter``
   is omitted. (#674)
+- ``pop_biosig`` keeps the BDF trigger events when ``channels`` leaves out the
+  ``Status`` channel, as EEGLAB does. (#747)
 - ``topoplot`` averages sensors that MATLAB ``griddata`` treats as the same
   point. A separation equal to the axis tolerance stays separate, matching
   ``mergesimpts`` strict ``<``. ``plotchans`` selects 1-based channel indices,
@@ -61,6 +123,20 @@ Unreleased
   ``ValueError`` from ``topoplot``; EEGLAB draws those markers and EEGPrep
   does not yet.
   (#670)
+- ``clean_windows`` names itself when fewer than eleven windows make a fit
+  width round to 1 or less, and the error says to use a longer recording or
+  set ``WindowCriterion`` to ``'off'``. EEGLAB's ``fit_eeg_distribution.m``
+  line 126 then fails in ``bsxfun``: ``histc`` of the one-row slice is a row
+  and ``logq(1:end-1,:)`` is empty. The nested copy in ``asr_calibrate.m``
+  transposes that row (line 397). Five windows after burst rejection is the
+  case (#664).
+- When ASR calibration is shorter than one RMS window after channel cleaning,
+  ``pop_clean_rawdata`` still removes bad windows. EEGLAB's
+  ``clean_artifacts.m`` lines 270-275 return the channel-cleaned recording
+  before that stage. The GUI preset on the 1024-sample crop starting at
+  sample 1034 keeps 26 channels either way; EEGLAB keeps all 1024 samples
+  and EEGPrep keeps 551. The calibration section has 28 samples
+  (``asr_calibrate.m`` line 190) (#663).
 - Equivalent-dipole fits follow FieldTrip ``fminunc`` settings. The
   forward difference is ``sqrt(eps)*sign'(x)*max(|x|, 10 mm)``, FieldTrip's
   ``TypicalX``, and the scaled BFGS update follows MATLAB's search
@@ -273,7 +349,7 @@ Unreleased
 - ``runica`` can use ``scipy.linalg.blas.dgemm`` for its matrix products under Emscripten; native platforms keep ``numpy.matmul``.
 - ``eegprep_lean.to_eeg`` fills ``chanlocs`` from the electrode positions a NEMAR store declares, which ``load_recording`` now reads into ``Window.electrodes``.
   A channel is matched to the entry for exactly its label, and gets ``X``, ``Y`` and ``Z`` in millimeters in EEGLAB's ALS frame, ``sph_theta``, ``sph_phi``, ``sph_radius``, ``theta`` and ``radius``.
-  ``pop_load_frombids`` gives the same values from the same ``electrodes.tsv`` and coordsystem file, except where the import guesses a unit, assumes a system, or reads ``CTF``, ``4DBti`` or ``KitYokogawa``, which the BIDS appendix gives as ALS, as RAS.
+  ``pop_load_frombids`` gives the same values from the same ``electrodes.tsv`` and coordsystem file, except where the import guesses a unit or assumes a system.
   The import also reads a coordsystem whose ``EEGCoordinateSystemDescription`` is ``EEGLAB`` as ALS whatever ``EEGCoordinateSystem`` says.
   A store carries no description, so a RAS system with that description is turned by 90 degrees here.
   The converter writes no such description today, and reading it here is a follow-up if it ever does.

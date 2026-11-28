@@ -9,7 +9,7 @@ import numpy as np
 import scipy.io
 from scipy.io.matlab import MatReadError
 
-from eegprep.functions.adminfunc.storage import memmap_enabled, memmap_fdt, read_fdt
+from eegprep.functions.adminfunc.storage import memmap_fdt, read_fdt
 from eegprep.functions.popfunc._file_io import normalize_icachansind, ur_indices_to_zero_based
 from eegprep.functions.popfunc._matlab_fields import dataset_from_mat
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_numeric_sequence
@@ -18,6 +18,8 @@ from eegprep.functions.popfunc.pop_loadset_h5 import _read_set_h5
 logger = logging.getLogger(__name__)
 
 default_empty = np.array([])
+# Text fields that eeg_emptyset.m initializes to ''.
+TEXT_FIELDS = ("setname", "subject", "group", "condition", "comments")
 
 
 def loadset(file_path):
@@ -82,6 +84,10 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, **kwargs):
             f"pop_loadset: {file_path!r} is not a valid EEG .set dataset (required fields are missing). "
             "Re-export the dataset from its source."
         )
+
+    for field in TEXT_FIELDS:
+        if field in EEG and _is_empty_data(EEG[field]):
+            EEG[field] = ""
 
     EEG['filepath'] = os.path.dirname(file_path)
     EEG['filename'] = os.path.basename(file_path)
@@ -189,7 +195,7 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
     path = Path(os.fspath(filename))
     if filepath not in {None, ""} and not path.is_absolute():
         path = Path(os.fspath(filepath)) / path
-    use_memmap = memmap_enabled() if memmap is None else is_on(memmap)
+    use_memmap = memmap is not None and is_on(memmap)
     return str(path), loadmode, use_memmap
 
 

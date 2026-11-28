@@ -100,6 +100,12 @@ field "Import only the following participant indices" takes 1-based positions in
 ``participants.tsv`` (or in the sorted ``sub-*`` folders when that file is
 missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``
 uses that same list, including when the dialog's history command is run again.
+The event type menu lists columns from visible event tables, with ``value``
+first. Quoted column names appear as the importer reads them.
+EEGLAB filters timing and stimulus metadata when it returns from scanning
+a subdirectory. EEGPrep applies the same filter at the dataset root, so
+``onset`` and ``duration`` stay out of the menu at every level. With no event
+type column, BIDS event import starts unchecked and the menu shows ``n/a``.
 A folder import records ``[STUDY ALLEEG] = pop_importbids(...)`` and does not
 pass ``return_study``. Running that command again rebuilds the same study.
 
@@ -175,6 +181,15 @@ A channel with no electrode coordinates, including a channel missing from
 ``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
 ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
 Saving the dataset and loading it again keeps those empty values.
+
+Electrode positions end in EEGLAB's ALS frame (``+X`` nose, ``+Y`` left, ``+Z`` up).
+``EEGCoordinateSystem`` is read by the orientation the BIDS coordinate-systems appendix gives it:
+``EEGLAB``, ``EEGLAB-HJ``, ``CTF``, ``4DBti`` and ``KitYokogawa`` are already ALS,
+and ``CapTrak`` and the template spaces such as ``MNI305`` are RAS and are rotated.
+Names match without regard to case, any name with ``EEGLAB`` in it is ALS,
+and an ``EEGCoordinateSystemDescription`` of ``EEGLAB`` is read as ALS whatever the system says.
+``Other``, a name the appendix does not list, or no name leaves the locations unset and adds a warning to the import report;
+with ``infer_locations=None``, locations are then inferred from the channel labels when no channel has one.
 
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero

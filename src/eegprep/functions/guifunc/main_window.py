@@ -171,8 +171,8 @@ class EEGPrepMainWindow:
             label.setObjectName("startup_title" if index == 0 else "startup_line")
             _configure_eeglab_label(label, qt_widgets)
             self.startup_labels.append(label)
-            startup_layout.addWidget(label)
-        startup_layout.addStretch(1)
+            # eeglab.m lays out the startup rows across the full figure height.
+            startup_layout.addWidget(label, 1)
         self.stack.addWidget(startup)
 
         data_panel = qt_widgets.QWidget()

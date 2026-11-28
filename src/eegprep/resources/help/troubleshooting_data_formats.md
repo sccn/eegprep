@@ -10,8 +10,12 @@ If import fails:
 - Confirm the file extension matches the selected menu action.
 - Use `pop_loadset` for EEGLAB `.set` files.
 - Use `pop_importdata` for numeric arrays and text/NumPy/MATLAB array files.
-- Use `pop_fileio` or the File-IO plugin menu items for EDF/BDF/GDF,
-  BrainVision, MFF, CNT, and EEG formats.
+- Use File > Import data > Using the MNE-IO interface (`pop_biosig`) for
+  EDF/BDF/GDF files.
+- Use File > Import data > Using the EEG-IO interface (`pop_fileio`) for
+  BrainVision, CNT, and EEG formats.
+- For an MFF folder, choose File > Import data > Using EEGPrep functions and
+  plugins > Import Magstim/EGI .mff file.
 - Use `pop_importbids` for BIDS folders or supported BIDS EEG files.
 - Check that MNE is installed in the environment used to launch EEGPrep.
   `pop_biosig` reads EDF, BDF, and GDF, including BIDS EDF and BDF files.

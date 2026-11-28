@@ -8,15 +8,22 @@ User-facing ``pop_*`` wrappers. Each accepts ``return_com=True`` and returns a r
 Loading and Saving
 ------------------
 
-``pop_biosig`` and ``pop_fileio`` accept their options as keywords or as
-positional name/value pairs. ``blockrange=[start, stop]`` requests a
-half-open, seconds-based read of continuous EDF, BDF, and other MNE-backed
+File > Import data > Using the MNE-IO interface opens ``pop_biosig`` for EDF,
+BDF, and GDF recordings. In scripts, ``pop_biosig`` and ``pop_fileio`` accept
+their options as keywords or positional name/value pairs.
+``blockrange=[start, stop]`` requests a half-open, seconds-based read of continuous EDF, BDF, and other MNE-backed
 formats. A window or a whole recording with fewer samples than channels stays
 channel-major. BioSemi BDF import decodes ``Status`` with ``bdfeventmode`` (default
 4, rising edges of the lower 16 bits), stores those triggers when
-``importevent`` is ``on``, and removes ``Status`` when ``rmeventchan`` is
-``on``. A requested time range reads only the overlapping BDF records.
-``pop_fileio`` also accepts EEGLAB's 1-based ``channels`` selection
+``importevent`` is ``on`` (also when ``channels`` leaves ``Status`` out),
+and removes ``Status`` when ``rmeventchan`` is ``on``. A requested time range reads only the overlapping BDF records.
+``pop_fileio`` does not use FieldTrip's File-IO library. It picks a reader
+from the file extension: EEGPrep's ``pop_loadset``, ``pop_loadcnt``,
+``pop_loadbv``, ``pop_readegi``, ``loadeeg``, and ``pop_importdata`` for
+``.set``, ``.cnt``, ``.vhdr``/``.ahdr``, ``.raw``, Neuroscan ``.eeg``, and
+array files, and MNE-Python's ``read_raw_edf``, ``read_raw_bdf``,
+``read_raw_gdf``, and ``read_raw_egi`` for ``.edf``, ``.bdf``, ``.gdf``, and
+``.mff``. ``pop_fileio`` also accepts EEGLAB's 1-based ``channels`` selection
 and inclusive ``samples`` and ``trials`` ranges. ``pop_loadset`` supports
 metadata-only and 1-based channel loading through ``loadmode``.
 ``pop_importpres`` recognizes tab-delimited Presentation headers and also
@@ -76,6 +83,11 @@ use seconds by default, ``timeunit=1e-3`` selects milliseconds, and
 unless ``append="no"`` is supplied. Alignment can anchor imported rows to the
 existing event stream and optionally compensate for small clock-rate drift;
 ``indices`` uses 1-based event numbers when updating selected rows.
+Field names follow the file column order, and the reserved ``latency`` and
+``type`` fields must be lowercase. In the dialog, an import error such as
+``Latency Type Position`` shows a warning and keeps the form open with the file
+and settings so you can correct them; the dataset and history change only after
+a successful import.
 
 ``pop_importepoch`` accepts one row per epoch. Text files require ``fieldlist``
 in column order and ``headerlines=1`` when the first row contains column names.

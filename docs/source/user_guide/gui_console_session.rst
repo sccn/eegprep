@@ -258,11 +258,20 @@ with more rows than columns are transposed unless ``nbchan`` specifies the
 orientation. Samples are float32; absent channel locations and names remain
 empty. A sampling rate of zero uses 1 Hz, which is also recorded in history.
 
-BIOSIG import exposes channels, a time range in seconds, reference channels,
+File > Import data has two reader menus. Using the EEG-IO interface
+(``pop_fileio``) reads BrainVision, Neuroscan CNT and EEG, EEGLAB ``.set``,
+and MATLAB arrays. For EDF, BDF, or GDF files, choose Using the MNE-IO
+interface (``pop_biosig``). For an MFF folder, choose Using EEGPrep functions
+and plugins > Import Magstim/EGI .mff file (``pop_mffimport``). Both
+``pop_biosig`` and ``pop_mffimport`` read samples through MNE-Python.
+
+MNE-IO import exposes channels, a time range in seconds, reference channels,
 BDF event decoding, EDF+ annotations, and memory mapping. Channel and reference
 indices are 1-based; references index the loaded channel list after removing
 the Status channel. Marker events and EDF+ annotations have independent
-switches. The Python readers use calibrated continuous data; MATLAB-only
+switches. Channel labels such as ``EEG Fp1`` or ``EEG-Fp1`` are imported as
+``Fp1``, unless 30 or more labels are numbered (``EEG001``). The Python
+readers use calibrated continuous data; MATLAB-only
 BIOSIG mexSLOAD, overflow, and uncalibrated-reader switches are absent.
 BrainVision uses inclusive 1-based sample ranges and channel indices. CNT
 exposes precision, start time, duration, and keyboard-response import. EGI

@@ -1089,7 +1089,7 @@ class MenuActionDispatcherTests(unittest.TestCase):
             [command, "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 0, 'gui', 'off');"],
         )
 
-    def test_preferences_dialog_updates_menu_and_file_dialog_options(self):
+    def test_preferences_dialog_updates_storage_and_file_dialog_options(self):
         pytest.importorskip("PySide6")
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PySide6 import QtWidgets
@@ -1105,15 +1105,15 @@ class MenuActionDispatcherTests(unittest.TestCase):
         def accept_with_both_options(dialog):
             checkboxes = {checkbox.objectName(): checkbox for checkbox in dialog.findChildren(QtWidgets.QCheckBox)}
             self.assertEqual(
-                set(checkboxes) & {"option_allmenus", "option_native_dialogs"},
-                {"option_allmenus", "option_native_dialogs"},
+                set(checkboxes) & {"option_storedisk", "option_native_dialogs"},
+                {"option_storedisk", "option_native_dialogs"},
             )
-            for key in ("option_allmenus", "option_native_dialogs"):
+            for key in ("option_storedisk", "option_native_dialogs"):
                 checkboxes[key].setChecked(True)
             return QtWidgets.QDialog.Accepted
 
         try:
-            EEG_OPTIONS["option_allmenus"] = 0
+            EEG_OPTIONS["option_storedisk"] = 0
             EEG_OPTIONS["option_native_dialogs"] = 0
             with (
                 tempfile.TemporaryDirectory() as directory,
@@ -1130,9 +1130,9 @@ class MenuActionDispatcherTests(unittest.TestCase):
             ):
                 dispatcher._edit_options(parent)
 
-            self.assertEqual(EEG_OPTIONS["option_allmenus"], 1)
+            self.assertEqual(EEG_OPTIONS["option_storedisk"], 1)
             self.assertEqual(EEG_OPTIONS["option_native_dialogs"], 1)
-            self.assertIn("'option_allmenus', 1", session.LASTCOM)
+            self.assertIn("'option_storedisk', 1", session.LASTCOM)
             self.assertNotIn("option_native_dialogs", session.LASTCOM)
         finally:
             EEG_OPTIONS.clear()
@@ -1288,6 +1288,21 @@ class MenuActionDispatcherTests(unittest.TestCase):
 
 
 class QtMainWindowTests(unittest.TestCase):
+    def test_startup_text_fills_the_frame_height(self):
+        pytest.importorskip("PySide6")
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from eegprep.functions.guifunc.main_window import build_main_window
+
+        window = build_main_window(include_plugins=False, native_menu_bar=False)
+        try:
+            window.show()
+            window.app.processEvents()
+            last = window.startup_labels[-1]
+            bottom = last.mapTo(window.stack, last.rect().bottomLeft()).y()
+            self.assertGreater(bottom, 0.9 * window.stack.height())
+        finally:
+            window.window.close()
+
     def test_gui_main_window_checks_selected_dataset_menu_item(self):
         pytest.importorskip("PySide6")
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
