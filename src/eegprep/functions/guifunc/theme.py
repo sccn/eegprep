@@ -14,6 +14,11 @@ EEGLAB_CONTROL_BORDER = "#7f7f7f"
 EEGLAB_BUTTON_BACKGROUND = "#eeeeee"
 EEGLAB_SELECTION_BACKGROUND = "#c6d9ff"
 EEGLAB_PROGRESS_CHUNK = "#0078d7"
+# Smallest height of one dialog row in pixels, gap included, by platform. EEGLAB's supergui.m gets the
+# height of a figure from its number of rows and one row height: the height of a line of text times a
+# platform factor (lines 417 to 429). 28 is EEGLAB's own row on Linux (pop_importdata: 450 pixels, 15 rows).
+# A dialog raises it to its tallest one-line control plus the gap when its font needs more room.
+EEGLAB_ROW_HEIGHT = {"linux": 28, "darwin": 28, "win32": 28}
 
 
 def eeglab_floating_dialog_stylesheet() -> str:
