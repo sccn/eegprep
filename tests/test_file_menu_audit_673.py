@@ -387,6 +387,22 @@ def test_empty_session_menu_opens_the_bids_wizard(monkeypatch):
     assert seen["gui"] is True
 
 
+def test_studywizard_menu_opens_the_grid_with_ten_empty_rows(monkeypatch):
+    from eegprep.functions.studyfunc import pop_studywizard as module
+
+    seen: dict = {}
+
+    def fake(filenames=None, **kwargs):
+        seen["spec"] = module.pop_studywizard_dialog_spec(list(filenames or []), "EEGPrep study")
+        return None, [], ""
+
+    monkeypatch.setattr(module, "pop_studywizard", fake)
+    MenuActionDispatcher(EEGPrepSession()).dispatch("pop_studywizard")
+    controls = controls_by_tag(seen["spec"])
+    assert [f"file{index}" in controls for index in range(1, 12)] == [True] * 10 + [False]
+    assert controls["file1"].value == "" and controls["subject1"].value == ""
+
+
 def test_studyerp_cancel_changes_nothing_and_ok_builds():
     from eegprep.functions.studyfunc.pop_studyerp import pop_studyerp
 
@@ -891,7 +907,7 @@ def test_importbids_dialog_lists_event_columns_and_aligns_filters_like_eeglab(qa
 
     eeg_dir = tmp_path / "sub-01" / "eeg"
     eeg_dir.mkdir(parents=True)
-    for run, header in (("1", "onset\tduration\tvalue\tfeedback"), ("2", "onset\tduration\tevent_code\tvalue")):
+    for run, header in (("1", "onset\tduration\tvalue\tfeedback"), ("2", 'onset\tduration\t"event_code"\tvalue')):
         (eeg_dir / f"sub-01_task-x_run-{run}_eeg.set").write_bytes(b"")
         (eeg_dir / f"sub-01_task-x_run-{run}_events.tsv").write_text(header + "\n0\t0\ta\tb\n")
     # A UTF-8 BOM (Excel export) must not turn "onset" into a selectable column.
@@ -906,6 +922,24 @@ def test_importbids_dialog_lists_event_columns_and_aligns_filters_like_eeglab(qa
     assert not widgets["bidsrunsstr"].isEnabled()
     assert widgets["bidsrunsstr"].height() < 2 * widgets["bidstaskstr"].height()
     dialog.close()
+
+
+def test_importbids_without_visible_event_fields_disables_type_menu(qapp, tmp_path):
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+    from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids_dialog_spec
+
+    cache = tmp_path / ".cache"
+    cache.mkdir()
+    (cache / "sub-01_events.tsv").write_text("onset\tvalue\n")
+    (tmp_path / "._events.tsv").write_text("onset\ttrial_type\n")
+    (tmp_path / "events.tsv").write_text("onset\tduration\n0\t1\n")
+    _app, dialog, widgets = QtDialogRenderer().build_dialog(pop_importbids_dialog_spec(tmp_path))
+    try:
+        assert not widgets["events"].isChecked()
+        assert not widgets["typefield"].isEnabled()
+        assert widgets["typefield"].currentText() == "n/a"
+    finally:
+        dialog.close()
 
 
 def test_importbids_history_and_sessionless_derivative_path(tmp_path):
