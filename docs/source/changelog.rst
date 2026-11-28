@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``compute_spectra`` takes ``detrend`` (``"constant"`` or ``"linear"``),
+  passed to SciPy's ``welch`` for each window. The default ``False`` still
+  matches EEGLAB ``spectopo``, which does not detrend. (#689)
+
 - ASR, in ``clean_asr`` and the ``clean_artifacts`` and ``pop_clean_rawdata``
   paths that call it, pseudo-inverts only the kept components when it builds a
   reconstruction matrix, for both the Euclidean and the Riemannian variant. The
