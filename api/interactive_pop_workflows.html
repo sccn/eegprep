@@ -763,7 +763,12 @@ use seconds by default, <code class="docutils literal notranslate"><span class="
 <code class="docutils literal notranslate"><span class="pre">timeunit=numpy.nan</span></code> selects sample positions. Existing events are appended
 unless <code class="docutils literal notranslate"><span class="pre">append=&quot;no&quot;</span></code> is supplied. Alignment can anchor imported rows to the
 existing event stream and optionally compensate for small clock-rate drift;
-<code class="docutils literal notranslate"><span class="pre">indices</span></code> uses 1-based event numbers when updating selected rows.</p>
+<code class="docutils literal notranslate"><span class="pre">indices</span></code> uses 1-based event numbers when updating selected rows.
+Field names follow the file column order, and the reserved <code class="docutils literal notranslate"><span class="pre">latency</span></code> and
+<code class="docutils literal notranslate"><span class="pre">type</span></code> fields must be lowercase. In the dialog, an import error such as
+<code class="docutils literal notranslate"><span class="pre">Latency</span> <span class="pre">Type</span> <span class="pre">Position</span></code> shows a warning and keeps the form open with the file
+and settings so you can correct them; the dataset and history change only after
+a successful import.</p>
 <p><code class="docutils literal notranslate"><span class="pre">pop_importepoch</span></code> accepts one row per epoch. Text files require <code class="docutils literal notranslate"><span class="pre">fieldlist</span></code>
 in column order and <code class="docutils literal notranslate"><span class="pre">headerlines=1</span></code> when the first row contains column names.
 For example, a one-column TSV headed <code class="docutils literal notranslate"><span class="pre">condition</span></code> uses
