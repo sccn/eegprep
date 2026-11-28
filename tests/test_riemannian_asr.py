@@ -18,7 +18,7 @@ from tests.fixtures import DROPPED_NULL_RECONSTRUCTION_GAP, create_test_eeg
 MAX_STABLE_RECONSTRUCTION_NORM = 2.0
 # Inverting a rejected row's roundoff singular value scales the reconstruction by about 1e13.
 MAX_REJECTED_ROW_RECONSTRUCTION_NORM = 100.0
-REJECTED_ROW_SEARCH_SEEDS = 64
+REJECTED_ROW_SEEDS = 64
 
 
 def test_spd_geodesic_midpoint_of_diagonal_matrices_is_geometric_mean():
@@ -99,30 +99,27 @@ def test_reconstruction_is_invariant_to_eigenvector_sign_flips():
     np.testing.assert_allclose(original, flipped, atol=1e-8)
 
 
-def test_reconstruction_ignores_the_singular_value_of_a_rejected_row():
-    """A rejected direction leaves an exactly zero row in ``keep .* (V' * M)``.
+@pytest.mark.parametrize('seed', range(REJECTED_ROW_SEEDS))
+def test_reconstruction_ignores_the_singular_value_of_a_rejected_row(seed):
+    """A rejected direction's zero row in ``keep .* (V' * M)`` is never inverted.
 
-    That row's singular value is 0 in exact arithmetic. Some LAPACK builds
-    return it near ``27 * eps(s_max)``, which is also pinv's cutoff, so it can
-    land just above the cutoff and be inverted. LAPACK builds that always keep
-    it below the cutoff cannot show the defect, and the test skips there.
+    That row's singular value is 0 in exact arithmetic; its roundoff value is
+    of the order of pinv's cutoff, ``27 * eps(s_max)``.
     """
-    for seed in range(REJECTED_ROW_SEARCH_SEEDS):
-        mixing, basis, keep = _one_rejected_direction(seed)
-        if _pinv_inverts_a_zeroed_row(mixing, basis, keep):
-            break
-    else:
-        pytest.skip("this LAPACK keeps the zeroed row's singular value at or below pinv's cutoff")
+    mixing, basis, keep = _one_rejected_direction(seed)
     kept_rows = finite_matmul(basis.T, mixing)[keep]
     # pinv of a full-row-rank block B is B' (B B')^-1; no singular-value cutoff is involved.
     kept_inverse = np.zeros((keep.size, keep.size))
     kept_inverse[:, keep] = np.linalg.solve(finite_matmul(kept_rows, kept_rows.T), kept_rows).T
     expected = finite_matmul(finite_matmul(mixing, kept_inverse), basis.T)
+    tolerance = 1e-10 * np.linalg.norm(expected, 2)
 
     reconstructed = asr_subspace_reconstruction(mixing, basis, keep)
 
     assert np.linalg.norm(reconstructed, 2) < MAX_REJECTED_ROW_RECONSTRUCTION_NORM
-    np.testing.assert_allclose(reconstructed, expected, rtol=0, atol=1e-10 * np.linalg.norm(expected, 2))
+    np.testing.assert_allclose(reconstructed, expected, rtol=0, atol=tolerance)
+    # The rejected direction is removed, not reconstructed.
+    np.testing.assert_allclose(finite_matmul(reconstructed, basis[:, ~keep]), 0.0, rtol=0, atol=tolerance)
 
 
 @pytest.mark.parametrize('rejected', [0, 1, 4, 9, 27])
