@@ -1355,7 +1355,8 @@ button and a <code class="docutils literal notranslate"><span class="pre">Clear<
 The Clear column has no header. <code class="docutils literal notranslate"><span class="pre">pop_studywizard.m</span></code> writes the button as
 <code class="docutils literal notranslate"><span class="pre">CLear</span></code>; <code class="docutils literal notranslate"><span class="pre">supergui</span></code> displays <code class="docutils literal notranslate"><span class="pre">Clear</span></code>, and that is the label EEGPrep
 uses. <code class="docutils literal notranslate"><span class="pre">Clear</span></code> empties that row. <code class="docutils literal notranslate"><span class="pre">pop_studywizard</span></code> has the same per-row
-button.
+button, and File &gt; Create study &gt; Browse for datasets opens its grid with
+10 empty rows directly, without a file chooser first.
 Participant info is one row per dataset, and event-field Levels, LongName,
 Description, and Units are written to one <code class="docutils literal notranslate"><span class="pre">task-&lt;task&gt;_events.json</span></code> at
 the dataset root. Power-line frequency is stored as a number when the EEG
