@@ -263,7 +263,9 @@ def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, A
             ),
         )
     )
-    header_geometry = (0.2, 1.05, 0.35, 0.4, 0.35, 0.25, 0.6, 0.4, 0.6, 0.3)
+    # The component button gets 0.9, not EEGLAB's 0.6, so "Comp.: 100 101 102" fits; the 0.3 comes from
+    # the filename column (0.75, not 1.05), so the other columns keep EEGLAB's widths.
+    header_geometry = (0.2, 0.75, 0.35, 0.4, 0.35, 0.25, 0.6, 0.4, 0.9, 0.3)
     geometry = [(1,), (0.2, 1, 3.5), (0.2, 1, 3.5), (0.2, 1, 3.5), (1,), header_geometry]
     geometry.extend(header_geometry for _index in range(visible_rows))
     geometry.extend(((1,), (1,), (0.14, 3)))
@@ -296,14 +298,14 @@ def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, A
                 max-height: 27px;
                 padding: 0 4px;
             }
-            QDialog#pop_study QPushButton#select_by_rv {
-                min-width: 76px;
-                max-width: 76px;
-            }
         """,
+        # EEGLAB sizes buttons by geometry, not label, so every row keeps its columns.
+        weighted_columns=True,
         known_differences=(
             "EEGPrep Phase 5a edits loaded dataset metadata; dataset browsing is provided by pop_studywizard.",
             "All dataset rows are listed in one scrollable table instead of EEGLAB's pages of ten.",
+            "The component button column is wider and the filename column narrower than EEGLAB's, "
+            "so three-digit component labels are not cut.",
             "Clear resets the row's metadata to defaults; EEGLAB's CLear removes the dataset from the STUDY and ALLEEG.",
         ),
     )

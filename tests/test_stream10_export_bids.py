@@ -824,12 +824,10 @@ def test_bids_metadata_dialogs_store_structured_fields():
     assert updated["etc"]["bids"]["event"] == {"value": "stimulus code"}
 
 
-def test_export_menu_uses_dialogs_and_requires_a_study(monkeypatch):
+def test_export_menu_uses_dialogs(monkeypatch):
     session = EEGPrepSession()
     session.store_current(_eeg())
     dispatcher = MenuActionDispatcher(session)
-    with pytest.raises(ValueError, match="pop_exportbids: BIDS export can only export EEGLAB studies"):
-        dispatcher.dispatch("pop_exportbids")
 
     seen = {}
 

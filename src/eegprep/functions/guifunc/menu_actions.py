@@ -89,7 +89,6 @@ IMPLEMENTED_ACTIONS = {
     "pop_expevents",
     "pop_expica",
     "pop_export",
-    "pop_exportbids",
     "pop_fileio",
     "pop_fileio_brainvision",
     "pop_fileio_brainvision_mat",
@@ -155,7 +154,6 @@ IMPLEMENTED_ACTIONS = {
     "pop_newtimef",
     "pop_writeeeg",
     "pop_signalstat",
-    "bids_exporter",
     "plugin_menu",
     "quit",
     "retrieve_dataset",
@@ -452,10 +450,7 @@ class MenuActionDispatcher:
         if base in {"pop_importepoch", "pop_importevent", "pop_chanevent", "pop_importpres", "pop_importerplab"}:
             self._import_current_dataset_metadata(base, parent)
             return
-        if base == "bids_exporter":
-            self._bids_export_wizard(parent)
-            return
-        if base in {"pop_export", "pop_expica", "pop_expevents", "pop_writeeeg", "pop_exportbids"}:
+        if base in {"pop_export", "pop_expica", "pop_expevents", "pop_writeeeg"}:
             self._export_current_dataset(base, variant, parent)
             return
         if base == "pop_saveset":
@@ -838,37 +833,11 @@ class MenuActionDispatcher:
         self._store_current_from_gui(eeg_out, command=command)
         self._refresh()
 
-    def _bids_export_wizard(self, parent: Any | None) -> None:
-        from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter
-
-        _output, command = bids_exporter(gui=True)
-        if not command:
-            return
-        self._add_history_from_gui(command)
-        self._refresh()
-
     def _export_current_dataset(self, action: str, variant: str, parent: Any | None) -> None:
-        allow_multiple = action in {"pop_exportbids", "bids_exporter"}
-        selection = self._current_selection_or_warn(parent, allow_multiple=allow_multiple)
+        selection = self._current_selection_or_warn(parent)
         if selection is None:
             return
-        if action in {"pop_exportbids", "bids_exporter"}:
-            if self.session.CURRENTSTUDY != 1 or not self.session.STUDY:
-                raise ValueError(
-                    "pop_exportbids: BIDS export can only export EEGLAB studies. "
-                    "Create a study with File > Create study, then export again."
-                )
-            datasets = [eeg for eeg in self.session.ALLEEG if isinstance(eeg, dict) and has_eeg_data(eeg)]
-            from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
-
-            _output, command = pop_exportbids(
-                datasets,
-                gui=True,
-                require_study=True,
-                study=self.session.STUDY,
-                return_com=True,
-            )
-        elif action == "pop_export":
+        if action == "pop_export":
             from eegprep.functions.popfunc.pop_export import pop_export
 
             command = pop_export(selection)

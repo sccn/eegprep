@@ -15,6 +15,25 @@ Unreleased
   rejections and whether to reject marked trials before the browser opens,
   as in EEGLAB. Cancel opens no browser. (#793)
 
+- The File menu imports BIDS but no longer exports it: File > Export > To BIDS
+  folder structure and the two export entries under File > BIDS tools are
+  removed. ``pop_exportbids`` still works from scripts and ``eegprep-console``,
+  and so does ``bids_exporter`` after
+  ``from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter``. (#815)
+
+- ``compute_spectra`` takes ``detrend`` (``"constant"`` or ``"linear"``),
+  passed to SciPy's ``welch`` for each window. The default ``False`` still
+  matches EEGLAB ``spectopo``, which does not detrend. (#689)
+
+- ASR, in ``clean_asr`` and the ``clean_artifacts`` and ``pop_clean_rawdata``
+  paths that call it, pseudo-inverts only the kept components when it builds a
+  reconstruction matrix, for both the Euclidean and the Riemannian variant. The
+  rejected components' rows are zero, so the matrix is the same in exact
+  arithmetic, but some LAPACK builds, such as the OpenBLAS bundled with NumPy
+  2.5, returned the singular value of such a row just above the MATLAB cutoff.
+  Inverting it scaled that update's reconstruction by about 1e13 and left
+  output samples near 1e15.
+
 - ``topoplot`` draws ``emarker`` (``marker`` or ``{marker, color, size, linewidth}``),
   ``emarker2`` (``{chans, marker, color, size, linewidth}``), ``emarkersize`` / ``emsize``,
   ``electcolor`` / ``ecolor``, and ``emarkersize1chan`` / ``emarkersizemark`` for
