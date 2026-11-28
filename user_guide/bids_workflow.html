@@ -617,6 +617,12 @@ field “Import only the following participant indices” takes 1-based position
 <code class="docutils literal notranslate"><span class="pre">participants.tsv</span></code> (or in the sorted <code class="docutils literal notranslate"><span class="pre">sub-*</span></code> folders when that file is
 missing), such as <code class="docutils literal notranslate"><span class="pre">2</span></code> or <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">2</span></code>. <code class="docutils literal notranslate"><span class="pre">pop_importbids(...,</span> <span class="pre">subjects=[1,</span> <span class="pre">2])</span></code>
 uses that same list, including when the dialog’s history command is run again.
+The event type menu lists columns from visible event tables, with <code class="docutils literal notranslate"><span class="pre">value</span></code>
+first. Quoted column names appear as the importer reads them.
+EEGLAB filters timing and stimulus metadata when it returns from scanning
+a subdirectory. EEGPrep applies the same filter at the dataset root, so
+<code class="docutils literal notranslate"><span class="pre">onset</span></code> and <code class="docutils literal notranslate"><span class="pre">duration</span></code> stay out of the menu at every level. With no event
+type column, BIDS event import starts unchecked and the menu shows <code class="docutils literal notranslate"><span class="pre">n/a</span></code>.
 A folder import records <code class="docutils literal notranslate"><span class="pre">[STUDY</span> <span class="pre">ALLEEG]</span> <span class="pre">=</span> <span class="pre">pop_importbids(...)</span></code> and does not
 pass <code class="docutils literal notranslate"><span class="pre">return_study</span></code>. Running that command again rebuilds the same study.</p>
 <p>This export is useful for learning EEGPrep’s BIDS file handling. It is not a
