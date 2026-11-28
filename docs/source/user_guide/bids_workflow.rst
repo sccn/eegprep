@@ -87,7 +87,9 @@ field. The electrodes and coordinate-system file names omit ``task-`` and
 ``desc-``.
 
 A direct ``pop_exportbids(EEG, folder)`` call writes that one dataset from
-memory. The File menu follows EEGLAB and exports only a loaded study. Each
+memory. The File menu imports BIDS but does not export it. From a script or
+``eegprep-console``, ``pop_exportbids`` with ``gui=True`` exports only a
+loaded study, as EEGLAB's menu does. Each
 dataset is written under ``EEG.subject``, or the study's ``datasetinfo``
 subject when the dataset subject is empty. One dataset with neither set uses
 the ``subject`` argument. ``createids=True`` replaces the unique subjects
@@ -307,18 +309,17 @@ Derivative files written as EEGLAB ``.set`` files can be loaded directly with
 GUI and Console Workflow
 ========================
 
-The GUI exposes BIDS import/export menu actions through the bundled EEG-BIDS
-plugin menus. In a shared session, use:
+The GUI exposes BIDS import, not export, through the bundled EEG-BIDS plugin
+menus. In a shared session, use:
 
 .. code-block:: bash
 
    uv run eegprep-console --full
 
-Then choose ``File > Import data > From BIDS folder structure`` or
-``File > Export > To BIDS folder structure``. Import asks for the BIDS options,
-including which events column becomes the EEG event type, and stores a study.
-Export asks for the BIDS output folder, license, and task name, and it is
-available once a study is loaded. File > BIDS tools opens the task, participant,
+Then choose ``File > Import data > From BIDS folder structure``. Import asks
+for the BIDS options, including which events column becomes the EEG event type,
+and stores a study. To export, call ``pop_exportbids`` from the console. File >
+BIDS tools opens the task, participant,
 and event metadata dialogs. Successful menu actions update ``EEG``, ``ALLEEG``,
 ``CURRENTSET``, ``STUDY``, ``LASTCOM``, and ``ALLCOM`` in the shared session.
 

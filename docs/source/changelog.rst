@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The File menu imports BIDS but no longer exports it: File > Export > To BIDS
+  folder structure and the two export entries under File > BIDS tools are
+  removed. ``pop_exportbids`` and ``bids_exporter`` still work from scripts and
+  ``eegprep-console``. (#815)
+
 - Disabled list boxes keep their grey background after a list selector closes.
 
 - The ``pop_chanevent`` window has its two blank rows back between groups of

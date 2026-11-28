@@ -87,6 +87,14 @@ def test_include_plugins_false_hides_bundled_plugins_without_hiding_core_menus()
     assert "From BIDS folder structure" not in [item.label for item in import_functions.children]
 
 
+def test_bids_menus_offer_import_but_no_export() -> None:
+    actions = menu_actions(eeglab_menus(all_menus=True))
+
+    assert "pop_importbids" in actions
+    assert "pop_exportbids" not in actions
+    assert "bids_exporter" not in actions
+
+
 def test_missing_extension_menu_path_is_logged_and_skipped(caplog: pytest.LogCaptureFixture) -> None:
     runtime = _runtime(
         ExtensionSpec(
