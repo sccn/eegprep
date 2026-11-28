@@ -1,7 +1,14 @@
-# POP_BIOSIG - Import BIOSIG-style files
+# POP_BIOSIG - Import EDF, BDF, and GDF files through MNE-IO
 
-`pop_biosig` imports EDF, BDF, and GDF files through EEGPrep's Python File-IO
-path.
+Choose File > Import data > Using the MNE-IO interface to load EDF, BDF, or
+GDF recordings with `pop_biosig`. EEGPrep uses MNE-Python in place of the
+BIOSIG toolbox. Install the readers with `pip install "eegprep[mne]"`.
+
+`pop_fileio` reads the selected data with `mne.io.read_raw_edf`,
+`mne.io.read_raw_bdf`, or `mne.io.read_raw_gdf` and returns an EEG structure.
+`pop_biosig` applies the reference and event options. For BioSemi BDF files,
+EEGPrep's own `openbdf` and `readbdf` read the `Status` channel to decode
+trigger events.
 
 Usage:
 
@@ -23,7 +30,9 @@ ignores samples whose epoch bit is set. Modes 1, 2, 3, 4, 5, 6, 7, 8, and 99
 are accepted; any other value raises `ValueError`. Modes 3 and 5 keep each
 trigger code on the edge that produced it. `importevent` defaults to `on` and
 replaces file annotations with those triggers; `off` leaves the annotations in
-place. `rmeventchan` defaults to `on` and removes `Status`; `off` keeps it.
+place. Triggers are read from the file's `Status` channel even when
+`channels` leaves it out. `rmeventchan` defaults to `on` and removes
+`Status`; `off` keeps it.
 Values other than `on` and `off` raise `ValueError`.
 
 Use `pop_fileio` for other formats such as BrainVision, EGI MFF, CNT, or

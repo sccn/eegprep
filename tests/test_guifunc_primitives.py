@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import numpy as np
 import pytest
@@ -8,6 +9,11 @@ import pytest
 from eegprep.functions.guifunc.inputdlg2 import inputdlg2
 from eegprep.functions.guifunc.listdlg2 import build_listdlg2_dialog
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.guifunc.theme import (
+    EEGLAB_CONTROL_BACKGROUND,
+    EEGLAB_CONTROL_DISABLED_BACKGROUND,
+    EEGLAB_ROW_HEIGHT,
+)
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.gui import close_reference_gui
 
@@ -161,6 +167,15 @@ def test_listdlg2_selects_one_based_initial_values(qt_widgets):
     dialog.close()
 
 
+def test_disabled_list_box_is_greyed(qt_dialogs):
+    controls = (ControlSpec("listbox", "one", tag="on"), ControlSpec("listbox", "one", tag="off", enabled=False))
+    spec = DialogSpec(title="lists", controls=controls, geometry=((1, 1),), function_name="lists", eeglab_source="")
+    widgets = qt_dialogs.build(spec)
+    qt_dialogs.dialogs[-1].show()
+    below_the_item = [widget.grab().toImage().pixelColor(8, 60).name() for widget in (widgets["on"], widgets["off"])]
+    assert below_the_item == [EEGLAB_CONTROL_BACKGROUND, EEGLAB_CONTROL_DISABLED_BACKGROUND]
+
+
 def _event_dialog(fields, types, *, selectionmode="multiple"):
     """Field and type edits with EEGLAB's list buttons, and two mirrored frequency edits."""
     controls = (
@@ -259,3 +274,41 @@ def test_mirrored_edits_copy_only_when_both_are_filled(qt_dialogs):
     widgets["coher"].setText("8 12")
     widgets["coher"].editingFinished.emit()
     assert widgets["phase"].text() == "8 12"
+
+
+def test_checkbox_and_radio_button_keep_an_opaque_palette_for_their_box(qt_dialogs):
+    """The Linux style draws the square and the circle with the palette base, so it must not be transparent."""
+    controls = (ControlSpec("checkbox", tag="box", value=True), ControlSpec("radio", tag="radio", value=True))
+    spec = DialogSpec(title="states", controls=controls, geometry=((1, 1),), function_name="states", eeglab_source="")
+    widgets = qt_dialogs.build(spec)
+    qt_dialogs.dialogs[-1].show()
+    assert widgets["box"].palette().base().color().alpha() == 255
+    assert widgets["radio"].palette().base().color().alpha() == 255
+
+
+def test_window_without_a_height_is_as_high_as_its_rows(qt_dialogs):
+    """As in EEGLAB's supergui, every row takes the platform's row height, blank rows included."""
+    controls = (
+        ControlSpec("text", "name"),
+        ControlSpec("edit", tag="first"),
+        ControlSpec("spacer"),
+        ControlSpec("text", "choice"),
+        ControlSpec("checkbox", tag="second"),
+        ControlSpec("text", "kind"),
+        ControlSpec("popupmenu", "a|b", tag="third"),
+    )
+    spec = DialogSpec(
+        title="rows", controls=controls, geometry=((1, 1), 1, (1, 1), (1, 1)), function_name="rows", eeglab_source=""
+    )
+    widgets = qt_dialogs.build(spec)
+    dialog = qt_dialogs.dialogs[-1]
+    dialog.show()
+    tops = [
+        widgets[tag].parentWidget().mapTo(dialog, widgets[tag].parentWidget().rect().topLeft()).y()
+        for tag in ("first", "second", "third")
+    ]
+    edit = widgets["first"]
+    row = max(
+        EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"]), edit.sizeHint().height() + spec.row_spacing
+    )
+    assert [tops[1] - tops[0], tops[2] - tops[1]] == [2 * row, row]  # the checkbox row is as high as the edit row
