@@ -67,6 +67,7 @@ def pop_studywizard(
     return (study, alleeg, command) if return_com else (study, alleeg)
 
 
+_MIN_ROWS = 10  # pop_studywizard.m opens with 10 empty dataset rows
 _ROW_GEOMETRY = (0.2, 1.05, 0.35, 0.4, 0.35, 0.25, 0.6, 0.4, 0.6, 0.3)
 _ROW_HEADERS = (
     "",
@@ -96,7 +97,8 @@ def pop_studywizard_dialog_spec(filenames: list[str], name: str) -> DialogSpec:
     geometry: list[tuple[float, ...] | tuple[int, ...]] = [(1,), (1, 3)]
     controls.extend(ControlSpec("text", header) for header in _ROW_HEADERS)
     geometry.append(_ROW_GEOMETRY)
-    for index, filename in enumerate(filenames, start=1):
+    rows = list(filenames) + [""] * (_MIN_ROWS - len(filenames))
+    for index, filename in enumerate(rows, start=1):
         controls.extend(
             [
                 ControlSpec("text", str(index)),
@@ -114,7 +116,7 @@ def pop_studywizard_dialog_spec(filenames: list[str], name: str) -> DialogSpec:
                         },
                     ),
                 ),
-                ControlSpec("edit", tag=f"subject{index}", value=f"S{index}"),
+                ControlSpec("edit", tag=f"subject{index}", value=f"S{index}" if filename else ""),
                 ControlSpec("edit", tag=f"session{index}"),
                 ControlSpec("edit", tag=f"run{index}"),
                 ControlSpec("edit", tag=f"condition{index}"),

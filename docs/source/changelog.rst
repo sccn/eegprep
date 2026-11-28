@@ -12,6 +12,11 @@ Unreleased
 
 - Disabled list boxes keep their grey background after a list selector closes.
 
+- File > Preferences drops the MATLAB toolbox switch and "Show all menu items
+  from previous EEGLAB versions", leaves a blank row after its header, and
+  shows the STUDY parallel processing option again, greyed and off (EEGPrep
+  would use Python multithreading). (#820)
+
 - The ``pop_chanevent`` window has its two blank rows back between groups of
   options, and its two ``(set = yes)`` notes start at the same position. A
   dialog shares its height among its rows only when that height is fixed. (#771)
