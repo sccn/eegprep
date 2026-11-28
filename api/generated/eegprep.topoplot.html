@@ -555,28 +555,29 @@
 <section id="parameters">
 <h2>Parameters<a class="headerlink" href="#parameters" title="Link to this heading">#</a></h2>
 <dl class="simple">
-<dt>datavector<span class="classifier">array-like</span></dt><dd><p>Values to plot at each channel location.</p>
+<dt>datavector<span class="classifier">array-like</span></dt><dd><p>Values to plot at each channel location, or 1-based channel indices to
+mark when <code class="docutils literal notranslate"><span class="pre">style='blank'</span></code>.</p>
 </dd>
 <dt>chan_locs<span class="classifier">list of dict</span></dt><dd><p>Channel location structures with ‘labels’, ‘theta’, and ‘radius’ fields.
 <code class="docutils literal notranslate"><span class="pre">None</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. An empty list raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
 for an interpolated map. A blank map with an empty list draws the head.</p>
 </dd>
-<dt>kwargs<span class="classifier">dict</span></dt><dd><p>Additional keyword arguments for customization:</p>
-<ul class="simple">
-<li><p>noplot : str or tuple, default ‘off’</p></li>
-<li><p>plotgrid : str, default ‘off’</p></li>
-<li><p>plotchans : sequence of int, default []
-1-based channel indices to include, from 1 through the channel
-count. Empty draws every channel that has <code class="docutils literal notranslate"><span class="pre">theta</span></code>. A single
-index is applied the same way. One remaining location raises
-<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> from <code class="docutils literal notranslate"><span class="pre">griddata_v4</span></code>. EEGLAB <code class="docutils literal notranslate"><span class="pre">topoplot</span></code> follows
-MATLAB <code class="docutils literal notranslate"><span class="pre">griddata</span></code> and returns a non-finite map instead.</p></li>
-<li><p>ELECTRODES : str, default ‘on’</p></li>
-<li><p>intrad : float, default nan</p></li>
-<li><p>plotrad : float, default nan</p></li>
-<li><p>headrad : float, default 0.5</p></li>
-<li><p>method : str, default ‘rbf’</p></li>
-</ul>
+<dt>kwargs<span class="classifier">dict</span></dt><dd><p>Case-insensitive options from an explicit allow-list. Valid EEGLAB
+<code class="docutils literal notranslate"><span class="pre">topoplot.m</span></code> options that EEGPrep does not implement yet raise
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> naming the option and explaining that it is not
+implemented yet; truly unknown keys raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> naming
+<code class="docutils literal notranslate"><span class="pre">topoplot</span></code> and the key. Implemented options:
+<code class="docutils literal notranslate"><span class="pre">noplot</span></code>, <code class="docutils literal notranslate"><span class="pre">plotchans</span></code> (1-based indices), <code class="docutils literal notranslate"><span class="pre">electrodes</span></code> (<code class="docutils literal notranslate"><span class="pre">on</span></code>/<code class="docutils literal notranslate"><span class="pre">pts</span></code>,
+<code class="docutils literal notranslate"><span class="pre">off</span></code>, <code class="docutils literal notranslate"><span class="pre">labels</span></code>, <code class="docutils literal notranslate"><span class="pre">numbers</span></code>/<code class="docutils literal notranslate"><span class="pre">nums</span></code>, <code class="docutils literal notranslate"><span class="pre">labelpoint</span></code>/<code class="docutils literal notranslate"><span class="pre">ptslabels</span></code>,
+<code class="docutils literal notranslate"><span class="pre">numpoint</span></code>/<code class="docutils literal notranslate"><span class="pre">ptsnumbers</span></code>), <code class="docutils literal notranslate"><span class="pre">emarker</span></code> (<code class="docutils literal notranslate"><span class="pre">marker</span></code> or
+<code class="docutils literal notranslate"><span class="pre">{marker,</span> <span class="pre">color,</span> <span class="pre">size,</span> <span class="pre">linewidth}</span></code>), <code class="docutils literal notranslate"><span class="pre">emarker2</span></code>
+(<code class="docutils literal notranslate"><span class="pre">{chans,</span> <span class="pre">marker,</span> <span class="pre">color,</span> <span class="pre">size,</span> <span class="pre">linewidth}</span></code>), <code class="docutils literal notranslate"><span class="pre">emarkersize</span></code>/<code class="docutils literal notranslate"><span class="pre">emsize</span></code>,
+<code class="docutils literal notranslate"><span class="pre">electcolor</span></code>/<code class="docutils literal notranslate"><span class="pre">ecolor</span></code>, <code class="docutils literal notranslate"><span class="pre">emarkersize1chan</span></code>/<code class="docutils literal notranslate"><span class="pre">emarkersizemark</span></code>
+(default 20), <code class="docutils literal notranslate"><span class="pre">gridscale</span></code> (67), <code class="docutils literal notranslate"><span class="pre">intrad</span></code>, <code class="docutils literal notranslate"><span class="pre">plotrad</span></code>, <code class="docutils literal notranslate"><span class="pre">method</span></code>
+(<code class="docutils literal notranslate"><span class="pre">'v4'</span></code>), <code class="docutils literal notranslate"><span class="pre">style</span></code> (<code class="docutils literal notranslate"><span class="pre">'map'</span></code>), <code class="docutils literal notranslate"><span class="pre">colormap</span></code> (<code class="docutils literal notranslate"><span class="pre">'turbo'</span></code>),
+<code class="docutils literal notranslate"><span class="pre">maplimits</span></code>, <code class="docutils literal notranslate"><span class="pre">numcontour</span></code> (6), <code class="docutils literal notranslate"><span class="pre">colorbar</span></code>, <code class="docutils literal notranslate"><span class="pre">markersize</span></code>,
+<code class="docutils literal notranslate"><span class="pre">showlabels</span></code>, <code class="docutils literal notranslate"><span class="pre">axes</span></code>, and <code class="docutils literal notranslate"><span class="pre">title</span></code>. Compatibility keys accepted
+without effect: <code class="docutils literal notranslate"><span class="pre">iclabel</span></code>, <code class="docutils literal notranslate"><span class="pre">verbose</span></code>, <code class="docutils literal notranslate"><span class="pre">chaninfo</span></code>, <code class="docutils literal notranslate"><span class="pre">masksurf</span></code>.</p>
 </dd>
 </dl>
 </section>
