@@ -1425,7 +1425,9 @@ class MenuActionDispatcher:
                 "command_callback": accept_eegplot,
                 "return_com": True,
             }
-            if variant != "data":
+            # eeglab.m calls pop_eegplot(EEG, icacomp) for both Reject by inspection entries,
+            # so pop_eegplot asks how to apply marks before the browser opens.
+            if variant in {"channels", "components"}:
                 plot_kwargs["superpose"] = superpose
                 plot_kwargs["reject"] = reject
             out = pop_eegplot(selection, **plot_kwargs)
