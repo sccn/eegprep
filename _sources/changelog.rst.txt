@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Tools > Reject data epochs > Reject by inspection and Tools > Reject data
+  using ICA > Reject by inspection ask whether to add to previously marked
+  rejections and whether to reject marked trials before the browser opens,
+  as in EEGLAB. Cancel opens no browser. (#793)
+
 - The File menu imports BIDS but no longer exports it: File > Export > To BIDS
   folder structure and the two export entries under File > BIDS tools are
   removed. ``pop_exportbids`` still works from scripts and ``eegprep-console``,
