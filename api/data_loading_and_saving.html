@@ -723,7 +723,10 @@ sample range is inclusive. Binary and ASCII, multiplexed and vectorized data
 are supported. Voltage data is normalized to microvolts while the original
 unit and resolution remain in each channel’s <code class="docutils literal notranslate"><span class="pre">bvunit</span></code> and <code class="docutils literal notranslate"><span class="pre">bvresolution</span></code>
 fields. Use <code class="docutils literal notranslate"><span class="pre">metadata=True</span></code> to inspect dimensions, channels, and events
-without loading samples. Uniform marker-based or fixed-time segments are
+without loading samples. <code class="docutils literal notranslate"><span class="pre">setname</span></code> is the header filename without its
+extension; EEGLAB leaves it empty. Every event has a <code class="docutils literal notranslate"><span class="pre">visible</span></code> field, an
+empty string when the marker omits its seventh field, matching EEGLAB.
+Uniform marker-based or fixed-time segments are
 returned as trials rather than a flattened continuous array. BIDS import uses
 this same reader for <code class="docutils literal notranslate"><span class="pre">.vhdr</span></code> files.</p>
 <p><code class="docutils literal notranslate"><span class="pre">pop_fileio_brainvision_mat</span></code> reads a BrainVision Analyzer MATLAB export.
