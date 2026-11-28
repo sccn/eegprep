@@ -491,6 +491,11 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>The File menu imports BIDS but no longer exports it: File &gt; Export &gt; To BIDS
+folder structure and the two export entries under File &gt; BIDS tools are
+removed. <code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code> still works from scripts and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>,
+and so does <code class="docutils literal notranslate"><span class="pre">bids_exporter</span></code> after
+<code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">eegprep.plugins.EEG_BIDS.bids_tools</span> <span class="pre">import</span> <span class="pre">bids_exporter</span></code>. (#815)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">compute_spectra</span></code> takes <code class="docutils literal notranslate"><span class="pre">detrend</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;constant&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;linear&quot;</span></code>),
 passed to SciPy’s <code class="docutils literal notranslate"><span class="pre">welch</span></code> for each window. The default <code class="docutils literal notranslate"><span class="pre">False</span></code> still
 matches EEGLAB <code class="docutils literal notranslate"><span class="pre">spectopo</span></code>, which does not detrend. (#689)</p></li>

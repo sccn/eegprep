@@ -1376,8 +1376,13 @@ each colon: <code class="docutils literal notranslate"><span class="pre">[cel#:<
 text, for example <code class="docutils literal notranslate"><span class="pre">[#seg:</span> <span class="pre">15,</span> <span class="pre">subj:</span> <span class="pre">...]</span></code>, keep <code class="docutils literal notranslate"><span class="pre">classid</span></code> empty, and
 include <code class="docutils literal notranslate"><span class="pre">mffkeysbackup</span></code>. Category segments keep the <code class="docutils literal notranslate"><span class="pre">status</span></code> attribute
 from <code class="docutils literal notranslate"><span class="pre">&lt;seg</span> <span class="pre">status=&quot;...&quot;&gt;</span></code>, and track events carry the same field.</p></li>
-<li><p>The BIDS export wizard opens from an empty session: a welcome page, then a
-file grid with one task per file. The welcome button is <code class="docutils literal notranslate"><span class="pre">Continue</span></code>. The
+<li><p>The File menu has no BIDS export entries: EEGLAB’s File &gt; Export &gt; To BIDS
+folder structure, BIDS tools &gt; BIDS export wizard, and BIDS tools &gt; Export
+STUDY to BIDS folder are absent. <code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code> remains available from
+scripts and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, and so does <code class="docutils literal notranslate"><span class="pre">bids_exporter</span></code> after
+<code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">eegprep.plugins.EEG_BIDS.bids_tools</span> <span class="pre">import</span> <span class="pre">bids_exporter</span></code>.</p></li>
+<li><p>The BIDS export wizard (<code class="docutils literal notranslate"><span class="pre">bids_exporter(gui=True)</span></code>) opens from an empty
+session: a welcome page, then a file grid with one task per file. The welcome button is <code class="docutils literal notranslate"><span class="pre">Continue</span></code>. The
 grid shows 10 numbered rows per page, a <code class="docutils literal notranslate"><span class="pre">browse</span></code> column header, a browse
 button and a <code class="docutils literal notranslate"><span class="pre">Clear</span></code> button on each row, and <code class="docutils literal notranslate"><span class="pre">&lt;</span></code> <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> page buttons.
 The Clear column has no header. <code class="docutils literal notranslate"><span class="pre">pop_studywizard.m</span></code> writes the button as

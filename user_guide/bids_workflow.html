@@ -604,9 +604,12 @@ the way MATLAB <code class="docutils literal notranslate"><span class="pre">num2
 field. The electrodes and coordinate-system file names omit <code class="docutils literal notranslate"><span class="pre">task-</span></code> and
 <code class="docutils literal notranslate"><span class="pre">desc-</span></code>.</p>
 <p>A direct <code class="docutils literal notranslate"><span class="pre">pop_exportbids(EEG,</span> <span class="pre">folder)</span></code> call writes that one dataset from
-memory. The File menu follows EEGLAB and exports only a loaded study. Each
-dataset is written under <code class="docutils literal notranslate"><span class="pre">EEG.subject</span></code>, or the study’s <code class="docutils literal notranslate"><span class="pre">datasetinfo</span></code>
-subject when the dataset subject is empty. One dataset with neither set uses
+memory. The File menu imports BIDS but does not export it. From a script or
+<code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_exportbids(EEG,</span> <span class="pre">gui=True)</span></code> opens the output-folder
+dialog. <code class="docutils literal notranslate"><span class="pre">pop_exportbids(ALLEEG,</span> <span class="pre">gui=True,</span> <span class="pre">require_study=True,</span> <span class="pre">study=STUDY)</span></code>
+exports every dataset of a loaded study and refuses to run without one, as
+EEGLAB’s menu does. Each dataset is written under <code class="docutils literal notranslate"><span class="pre">EEG.subject</span></code>, or the
+study’s <code class="docutils literal notranslate"><span class="pre">datasetinfo</span></code> subject when the dataset subject is empty. One dataset with neither set uses
 the <code class="docutils literal notranslate"><span class="pre">subject</span></code> argument. <code class="docutils literal notranslate"><span class="pre">createids=True</span></code> replaces the unique subjects
 with <code class="docutils literal notranslate"><span class="pre">sub-001</span></code>, <code class="docutils literal notranslate"><span class="pre">sub-002</span></code>, and so on, and <code class="docutils literal notranslate"><span class="pre">participants.tsv</span></code> has one
 row per subject. The export dialog records a command you can run again in
@@ -829,17 +832,15 @@ expanding to the full dataset.</p>
 </section>
 <section id="gui-and-console-workflow">
 <h2>GUI and Console Workflow<a class="headerlink" href="#gui-and-console-workflow" title="Link to this heading">#</a></h2>
-<p>The GUI exposes BIDS import/export menu actions through the bundled EEG-BIDS
-plugin menus. In a shared session, use:</p>
+<p>The GUI exposes BIDS import, not export, through the bundled EEG-BIDS plugin
+menus. In a shared session, use:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>eegprep-console<span class="w"> </span>--full
 </pre></div>
 </div>
-<p>Then choose <code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Import</span> <span class="pre">data</span> <span class="pre">&gt;</span> <span class="pre">From</span> <span class="pre">BIDS</span> <span class="pre">folder</span> <span class="pre">structure</span></code> or
-<code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Export</span> <span class="pre">&gt;</span> <span class="pre">To</span> <span class="pre">BIDS</span> <span class="pre">folder</span> <span class="pre">structure</span></code>. Import asks for the BIDS options,
-including which events column becomes the EEG event type, and stores a study.
-Export asks for the BIDS output folder, license, and task name, and it is
-available once a study is loaded. File &gt; BIDS tools opens the task, participant,
-and event metadata dialogs. Successful menu actions update <code class="docutils literal notranslate"><span class="pre">EEG</span></code>, <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code>,
+<p>Then choose <code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Import</span> <span class="pre">data</span> <span class="pre">&gt;</span> <span class="pre">From</span> <span class="pre">BIDS</span> <span class="pre">folder</span> <span class="pre">structure</span></code>. Import asks
+for the BIDS options, including which events column becomes the EEG event type,
+and stores a study. To export, call <code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code> from the console.
+File &gt; BIDS tools opens the task, participant, and event metadata dialogs. Successful menu actions update <code class="docutils literal notranslate"><span class="pre">EEG</span></code>, <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code>,
 <code class="docutils literal notranslate"><span class="pre">CURRENTSET</span></code>, <code class="docutils literal notranslate"><span class="pre">STUDY</span></code>, <code class="docutils literal notranslate"><span class="pre">LASTCOM</span></code>, and <code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code> in the shared session.</p>
 </section>
 <section id="troubleshooting">
