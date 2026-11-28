@@ -307,5 +307,8 @@ def test_window_without_a_height_is_as_high_as_its_rows(qt_dialogs):
         widgets[tag].parentWidget().mapTo(dialog, widgets[tag].parentWidget().rect().topLeft()).y()
         for tag in ("first", "second", "third")
     ]
-    row = EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"])
-    assert [tops[1] - tops[0], tops[2] - tops[1]] == [2 * row, row]
+    edit = widgets["first"]
+    row = max(
+        EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"]), edit.sizeHint().height() + spec.row_spacing
+    )
+    assert [tops[1] - tops[0], tops[2] - tops[1]] == [2 * row, row]  # the checkbox row is as high as the edit row

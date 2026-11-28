@@ -229,17 +229,19 @@ class QtDialogRenderer:
         column_spacing = spec.column_spacing
         if column_spacing is None:
             column_spacing = 0 if spec.weighted_columns else 4
+        row_height = _row_height(qt_widgets, dialog, spec)
         for row_index, row_geometry in enumerate(spec.geometry):
             weights = self._row_weights(row_geometry)
             row_total = sum(weights)
             row_container = qt_widgets.QWidget()
             if spec.geomvert is None and not _rows_share_height(spec):
                 row_container.setSizePolicy(qt_widgets.QSizePolicy.Expanding, qt_widgets.QSizePolicy.Fixed)
-            content_row_height = _content_row_height(spec, row_index)
-            if content_row_height is not None:
-                # At least one row height: a row keeps the height of a taller control, such as a list box.
-                row_container.setMinimumHeight(content_row_height)
+            content_row_height = _content_row_height(spec, row_index, row_height)
             row_layout = qt_widgets.QHBoxLayout(row_container)
+            if content_row_height is not None:
+                # A strut, not a minimum height: the row is at least one row high and never shorter than
+                # its content (an explicit minimum would let Qt squeeze a taller control down to it).
+                row_layout.addStrut(content_row_height)
             row_layout.setContentsMargins(0, 0, 0, 0)
             row_layout.setSpacing(column_spacing)
             added_visible_widget = False
@@ -944,16 +946,34 @@ def _row_stretch(spec: DialogSpec, row_index: int) -> int:
     return max(1, round(float(value) * 100))
 
 
-def _content_row_height(spec: DialogSpec, row_index: int) -> int | None:
-    """Height of a row of a window whose specification gives no height, None for the other windows.
+def _row_height(qt_widgets: Any, dialog: Any, spec: DialogSpec) -> int | None:
+    """One row of a window whose specification gives no height, gap included; None for the other windows.
 
-    As in EEGLAB's supergui, such a window is as high as its rows: each row, blank rows included, takes its
-    geomvert share (1 by default) of the platform's row height. The gap between two rows is part of it.
+    As in EEGLAB's supergui, the platform sets the row height, and a row is never shorter than one line of
+    controls: the tallest of an edit box and a popup menu in the dialog's font, plus the gap between rows.
     """
     if spec.scrollable or (spec.size is not None and spec.size[1] is not None):
         return None
+    probes = [qt_widgets.QLineEdit(dialog), qt_widgets.QComboBox(dialog)]
+    for probe in probes:
+        probe.ensurePolished()
+    line = max(probe.sizeHint().height() for probe in probes)
+    for probe in probes:
+        probe.setParent(None)
+        probe.deleteLater()
+    return max(EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"]), line + spec.row_spacing)
+
+
+def _content_row_height(spec: DialogSpec, row_index: int, row_height: int | None) -> int | None:
+    """Height of a row of a window whose specification gives no height, None for the other windows.
+
+    Each row, blank rows included, takes its geomvert share (1 by default) of the row height, gap included.
+    A row with a taller control, such as a list box, keeps the height of that control.
+    """
+    if row_height is None:
+        return None
     share = 1.0 if spec.geomvert is None else float(spec.geomvert[min(row_index, len(spec.geomvert) - 1)])
-    return max(1, round(share * EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"])) - spec.row_spacing)
+    return max(1, round(share * row_height) - spec.row_spacing)
 
 
 def _spacer_row_height(spec: DialogSpec, row_index: int) -> int:
