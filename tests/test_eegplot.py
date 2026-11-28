@@ -395,6 +395,18 @@ def test_apply_eegplot_rejections_empty_winrej_clears_epoch_marks() -> None:
     np.testing.assert_array_equal(out["reject"]["rejmanualE"], np.zeros((2, 3), dtype=bool))
 
 
+def test_pop_eegplot_epoch_options_skipped_without_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    # pop_eegplot.m asks its two questions only when EEG.event is not empty.
+    eeg = create_test_eeg(n_channels=2, n_samples=4, n_trials=3, srate=10)
+    eeg["event"] = []
+    asked = []
+    monkeypatch.setattr(pop_eegplot_module, "pop_eegplot_epoch_options", lambda icacomp: asked.append(icacomp))
+    monkeypatch.setattr(pop_eegplot_module, "eegplot", lambda _eeg, *args, **kwargs: "window")
+
+    assert pop_eegplot(eeg, 1) == "window"
+    assert asked == []
+
+
 def test_pop_eegplot_superpose_two_passes_method_specific_color_rows(monkeypatch: pytest.MonkeyPatch) -> None:
     eeg = create_test_eeg(n_channels=2, n_samples=4, n_trials=3, srate=10)
     eeg["reject"]["rejmanual"] = np.array([True, False, False])

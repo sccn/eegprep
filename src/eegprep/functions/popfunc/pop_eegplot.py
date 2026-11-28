@@ -90,8 +90,10 @@ def pop_eegplot(
     options.setdefault("events", EEG.get("event", []))
     accept_callback = options.pop("command_callback", None)
     trials = int(EEG.get("trials", 1) or 1)
-    # pop_eegplot.m asks these two questions when called with fewer than 3 arguments on epoched data.
-    ask_epoch_options = show and superpose_omitted and reject_omitted and trials > 1
+    # pop_eegplot.m asks these two questions when called with fewer than 3 arguments on epoched data with events.
+    events = EEG.get("event")
+    has_events = events is not None and len(events) > 0
+    ask_epoch_options = show and superpose_omitted and reject_omitted and trials > 1 and has_events
     if ask_epoch_options and not (return_com and accept_callback is None):
         epoch_options = pop_eegplot_epoch_options(icacomp)
         if epoch_options is None:

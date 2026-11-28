@@ -63,10 +63,10 @@ Browser Modes
      - ``pop_eegplot(EEG, icacomp=0, reject=0)``
    * - Epoched data rejection
      - ``Tools > Reject data epochs > Reject by inspection``
-     - ``pop_eegplot(EEG, 1, superpose, reject)`` (options dialog first)
+     - ``pop_eegplot(EEG, 1)`` (options dialog first)
    * - ICA rejection marks
      - ``Tools > Reject data using ICA > Reject by inspection``
-     - ``pop_eegplot(EEG, 0, superpose, reject)`` (options dialog first)
+     - ``pop_eegplot(EEG, 0)`` (options dialog first)
 
 Marks And Rejection
 ===================
