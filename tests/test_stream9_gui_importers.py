@@ -227,6 +227,51 @@ def test_f10_accept_menu_import_updates_shared_session(app, tmp_path, action, sh
     bridge.close()
 
 
+def test_importevent_invalid_fields_keep_dialog_open_for_correction(app, tmp_path):
+    path = tmp_path / 'tutorial_eventtable.txt'
+    path.write_text('Latency Type Position\n0.25 square 1\n0.5 rt 2\n0.75 square 1\n')
+    session = EEGPrepSession()
+    session.store_current(_singleton_eeg(np.zeros((2, 100))), new=True)
+    before = list(session.ALLCOM)
+    reopened = []
+
+    def interact():
+        dialog = app.activeModalWidget()
+        if dialog is None:
+            return
+        if isinstance(dialog, QtWidgets.QMessageBox):
+            dialog.accept()
+            return
+        fields = dialog.findChild(QtWidgets.QLineEdit, 'fields')
+        if not fields.text():
+            dialog.findChild(QtWidgets.QLineEdit, 'event').setText(str(path))
+            dialog.findChild(QtWidgets.QLineEdit, 'skipline').setText('1')
+            dialog.findChild(QtWidgets.QLineEdit, 'align').setText('NaN')
+            fields.setText('Latency Type Position')
+        elif fields.text() == 'Latency Type Position':
+            reopened.append(
+                (
+                    dialog.findChild(QtWidgets.QLineEdit, 'event').text(),
+                    dialog.findChild(QtWidgets.QLineEdit, 'skipline').text(),
+                )
+            )
+            assert session.ALLCOM == before
+            fields.setText('latency type position')
+        dialog.findChild(QtWidgets.QPushButton, 'ok').click()
+
+    timer = QtCore.QTimer()
+    timer.timeout.connect(interact)
+    timer.start(10)
+    try:
+        MenuActionDispatcher(session, native_file_dialogs=False).dispatch('pop_importevent')
+    finally:
+        timer.stop()
+    assert reopened and reopened[0] == (str(path), '1')
+    assert [event['type'] for event in session.EEG['event']] == ['square', 'rt', 'square']
+    assert [event['latency'] for event in session.EEG['event']] == [26, 51, 76]
+    assert sum('pop_importevent(' in command for command in session.ALLCOM) == 1
+
+
 def test_f31_cancel_erplab_dialog_preserves_session(app):
     session = EEGPrepSession()
     session.store_current(_singleton_eeg(np.zeros((2, 20))), new=True)
@@ -405,6 +450,41 @@ def test_f21_supplied_ascii_format_survives_options_dialog(app, tmp_path):
     np.testing.assert_array_equal(eeg['data'], data)
 
 
+@pytest.mark.parametrize("fixed_gap", [None, 0, 11])
+def test_importdata_field_height_and_weighted_gaps(app, fixed_gap):
+    from dataclasses import replace
+
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+    from eegprep.functions.popfunc.pop_importdata import pop_importdata_dialog_spec
+
+    spec = pop_importdata_dialog_spec()
+    if fixed_gap is not None:
+        spec = replace(spec, column_spacing=fixed_gap)
+    _, dialog, widgets = QtDialogRenderer().build_dialog(spec)
+    dialog.show()
+    try:
+        field = widgets["srate"]
+        label = next(w for w in dialog.findChildren(QtWidgets.QLabel) if w.text() == "Subject code")
+        for width in (1053, 1380):
+            dialog.resize(width, dialog.height())
+            app.processEvents()
+            assert field.height() >= field.fontMetrics().height() + 6
+            row = field.parentWidget()
+            # EEGLAB's default horizontal spacing is 0.02 * 5 / 4 columns.
+            # Its coordinate formula leaves 1.5 times this space between controls.
+            gap_share = 1.5 * 0.02 * 5 / 4
+            expected = fixed_gap if fixed_gap is not None else row.width() * gap_share / (1 - gap_share)
+            actual = label.x() - field.x() - field.width()
+            assert actual == pytest.approx(expected, abs=1)
+        initial_height = field.height()
+        field.setStyleSheet("font-size: 24px")
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.LayoutRequest)
+        app.processEvents()
+        assert field.height() > initial_height
+    finally:
+        dialog.close()
+
+
 def test_pop_importdata_enter_comments_button_opens_pop_comments(app, tmp_path):
     path = tmp_path / 'input.txt'
     np.savetxt(path, np.arange(12).reshape(2, 6))
@@ -523,5 +603,37 @@ def test_importdata_rows_share_the_window_height_and_show_the_chanlocs_note(app)
         assert gap < dialog.height() / 8
         boxes = [widgets[tag] for tag in ('srate', 'pnts', 'xmin', 'nbchan', 'ref')]
         assert len({box.mapTo(dialog, box.rect().topLeft()).x() for box in boxes}) == 1
+        tops = [widgets[tag].mapTo(dialog, widgets[tag].rect().topLeft()).y() for tag in ('setname', 'srate', 'pnts')]
+        assert tops[1] - tops[0] > 1.8 * (tops[2] - tops[1])
+    finally:
+        dialog.close()
+
+
+def test_importepoch_edit_boxes_share_one_left_edge(app):
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+    from eegprep.functions.popfunc.pop_importepoch import pop_importepoch_dialog_spec
+
+    _app, dialog, widgets = QtDialogRenderer().build_dialog(pop_importepoch_dialog_spec({'event': []}))
+    dialog.show()
+    app.processEvents()
+    try:
+        tags = ('filename', 'fieldlist', 'latencyfields', 'durationfields', 'typefield', 'timeunit', 'headerlines')
+        lefts = {widgets[tag].mapTo(dialog, widgets[tag].rect().topLeft()).x() for tag in (*tags, 'clearevents')}
+        assert max(lefts) - min(lefts) <= 2
+        for label in dialog.findChildren(QtWidgets.QLabel):
+            assert label.width() >= label.sizeHint().width(), label.text()
+    finally:
+        dialog.close()
+
+
+def test_importevent_numeric_edits_are_centered(app):
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+    from eegprep.functions.popfunc.pop_importevent import pop_importevent_dialog_spec
+
+    _, dialog, widgets = QtDialogRenderer().build_dialog(pop_importevent_dialog_spec({'event': []}))
+    try:
+        for tag in ('indices', 'skipline', 'timeunit', 'align'):
+            assert widgets[tag].alignment() & QtCore.Qt.AlignmentFlag.AlignHCenter
+        assert not widgets['event'].alignment() & QtCore.Qt.AlignmentFlag.AlignHCenter
     finally:
         dialog.close()

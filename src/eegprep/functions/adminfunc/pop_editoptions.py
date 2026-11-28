@@ -7,7 +7,6 @@ because they have no meaning in Python:
   ``pop_saveset(..., savemode="twofiles")`` still writes a ``.fdt`` sidecar.
 - ``option_saveasstruct``: dataset fields are always saved as individual
   variables (the EEGLAB 2021 format), with no switch to undo it.
-- ``option_parallel``: it drives MATLAB's parallel toolbox.
 - ``option_memmapdata``: memory-mapped arrays are not a preference in Python;
   ``pop_loadset(..., memmap=True)`` maps a ``.fdt`` sidecar.
 - ``option_single``: precision is not a preference; the option has no effect.
@@ -17,8 +16,12 @@ because they have no meaning in Python:
 - ``option_showpendingplugins``: extensions are Python packages, with no list
   of plugins pending approval.
 - ``option_htmlingraphics``: it controls HTML in MATLAB graphics.
+- ``option_donotusetoolboxes``: it switches off MATLAB toolboxes.
+- ``option_allmenus``: EEGPrep has no previous versions whose menus to restore;
+  scripts can still set the key.
 
-The toolbox option and the -99 boundary option are kept. The options left out
+``option_parallel`` is shown greyed: EEGPrep would use Python multithreading,
+not MATLAB's parallel toolbox, and does not yet. The options left out
 keep their key and default in ``EEG_OPTIONS`` so EEGLAB scripts and saved
 option files still load; ``pop_saveset`` and ``pop_loadset`` do not read
 ``option_savetwofiles`` or ``option_memmapdata``.
@@ -41,27 +44,23 @@ from eegprep.functions.popfunc._pop_utils import format_history_value
 _OPTION_LABELS = {
     "option_storedisk": "Keep at most one dataset in memory (save other datasets to disk)",
     "option_saveversion6": "Write files in MATLAB v6.5 format",
+    "option_parallel": "Use multithreading when processing multiple datasets (beta)",
     "option_computeica": "Precompute ICA activations (requires more RAM)",
     "option_rememberfolder": "Remember the previous dataset folder when browsing",
-    "option_donotusetoolboxes": "Do not use additional MATLAB toolboxes",
     "option_boundary99": "Use type -99 for boundary events with numerical event types",
-    "option_allmenus": "Show all menu items from previous EEGLAB versions",
     "option_checkversion": "Check for new versions at startup",
     "option_cachesize": "STUDY cache size in MB",
     "option_native_dialogs": "Use native OS file dialogs",
 }
-_MATLAB_ONLY_OPTIONS = {"option_donotusetoolboxes"}
 _SUPPORTED_OPTIONS = {
     "option_storedisk",
     "option_boundary99",
-    "option_allmenus",
     "option_native_dialogs",
 }
 _OPTION_SECTIONS = {
     "option_storedisk": "STUDY and file options",
     "option_computeica": "ICA options",
     "option_rememberfolder": "Folder options",
-    "option_donotusetoolboxes": "Toolbox options",
     "option_boundary99": "EEGPrep connectivity and support",
     "option_native_dialogs": "EEGPrep interface",
 }
@@ -144,21 +143,16 @@ def pop_editoptions_dialog_spec(options: dict[str, Any], path: Path | None = Non
     option_file = str(path or eegprep_options_path())
     controls = [
         ControlSpec("text", f"Option file: {option_file}", tooltip=option_file),
-        ControlSpec("text", "The greyed options have no effect in EEGPrep yet; see Help for details."),
+        ControlSpec("text", "The greyed options have no effect in EEGPrep; see Help for details."),
+        ControlSpec("spacer"),
     ]
-    geometry: list[tuple[float, ...]] = [(1,), (1,)]
+    geometry: list[tuple[float, ...]] = [(1,), (1,), (1,)]
     for key, label in _OPTION_LABELS.items():
         if key in _OPTION_SECTIONS:
             controls.append(ControlSpec("text", _OPTION_SECTIONS[key], font_weight="bold"))
             geometry.append((1,))
         enabled = key in _SUPPORTED_OPTIONS
-        tooltip = None
-        if not enabled:
-            tooltip = (
-                "Requires MATLAB; unavailable in standalone EEGPrep."
-                if key in _MATLAB_ONLY_OPTIONS
-                else "This preference is not yet supported in EEGPrep."
-            )
+        tooltip = None if enabled else "This preference has no effect in EEGPrep."
         controls.extend(
             [
                 ControlSpec("text", label, enabled=enabled),
