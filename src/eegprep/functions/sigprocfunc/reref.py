@@ -88,7 +88,10 @@ def reref(
         # algebraically). The plain np.dot(refmatrix, data) form is ~0.06 uV off
         # MATLAB in float32, which cascades through nonlinear downstream steps
         # (ICA convergence) for borderline subjects; the transposed form is
-        # bit-exact to MATLAB on x86 BLAS.
+        # bit-exact to MATLAB when both run the same BLAS kernel family (0 uV
+        # on ds003061 with native arm64 NumPy against MATLAB R2025b maca64).
+        # It is not exact across kernels: 0.002 to 0.03 uV with an x86_64
+        # NumPy under Rosetta, 0.109 uV on OpenBLAS Haswell (#579).
         n = len(chansin)
         dt = original_dtype
         refmatrix = np.eye(n, dtype=dt) - np.ones((n, n), dtype=dt) / dt.type(n)
