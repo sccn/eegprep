@@ -58,7 +58,8 @@ def compute_spectra(
 
     ``detrend`` is passed to SciPy's ``welch`` for each window. The default
     ``False`` matches EEGLAB, which does not detrend; ``"constant"`` removes each
-    window's mean and ``"linear"`` its least-squares line.
+    window's mean and ``"linear"`` its least-squares line. ``"constant"`` is not
+    EEGLAB's ``rmdc``, which removes the mean of the whole record.
     """
     values = np.asarray(data, dtype=float)
     if values.ndim == 3:
@@ -92,6 +93,8 @@ def compute_spectra(
     window_type = str(wintype).strip().lower()
     if window_type not in {"hamming", "blackmanharris"}:
         raise ValueError("wintype must be 'hamming' or 'blackmanharris'")
+    if detrend not in (False, "constant", "linear"):
+        raise ValueError("compute_spectra: detrend must be False, 'constant' or 'linear'")
     nperseg = int(winsize or min(int(round_mat(srate)), pnts))
     if window_type == "blackmanharris":
         divisor = int(blckhn)

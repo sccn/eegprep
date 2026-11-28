@@ -127,6 +127,8 @@ def test_constant_detrend_removes_each_window_mean():
     assert np.allclose(spectra, 10.0 * np.log10(np.maximum(density, np.finfo(float).tiny)), rtol=0, atol=1e-9)
     default, _freqs, _std = compute_spectra(offset, pnts, srate, winsize=nperseg, overlap=32)
     assert np.all(default[:, 0] > spectra[:, 0] + 20.0)
+    with pytest.raises(ValueError, match="detrend must be"):
+        compute_spectra(offset, pnts, srate, detrend="off")
 
 
 def test_line_noise_excess_is_the_db_mean_of_neighboring_bins():
