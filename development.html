@@ -1354,7 +1354,12 @@ match when EEGPrep kept the first copy and EEGLAB’s <code class="docutils lite
 last (<code class="docutils literal notranslate"><span class="pre">pop_select.m</span></code> lines 282-286); the next step starts from the
 first-copy dataset. An epoched <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> <code class="docutils literal notranslate"><span class="pre">notime</span></code> that misses both
 epoch edges, and a <code class="docutils literal notranslate"><span class="pre">pop_epoch</span></code> <code class="docutils literal notranslate"><span class="pre">eventindices</span></code> past the last event, are
-the same failure on both sides. Numeric event types compare as numbers,
+the same failure on both sides. <code class="docutils literal notranslate"><span class="pre">pop_epoch</span></code> checks <code class="docutils literal notranslate"><span class="pre">eventindices</span></code>
+against <code class="docutils literal notranslate"><span class="pre">1..len(EEG.event)</span></code> before it filters by type. <code class="docutils literal notranslate"><span class="pre">pop_epoch.m</span></code>
+first keeps the indices of matching events (lines 274-283). When there is a
+type filter and every index is past the end, EEGLAB reports an empty epoch
+range, and the harness counts that as the same failure. If any index is
+valid, EEGLAB may still return epochs, so the mismatch is reported. Numeric event types compare as numbers,
 so <code class="docutils literal notranslate"><span class="pre">np.int64(65)</span></code> matches the double <code class="docutils literal notranslate"><span class="pre">65.0</span></code>. Text types stay exact.
 Both sides
 raising on a <code class="docutils literal notranslate"><span class="pre">clean_windows</span></code> input whose fit width rounds to 1 or less is
