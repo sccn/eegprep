@@ -610,8 +610,9 @@ insert, and append edit the event list. Sort stays a command-line action and
 keeps the other edits. EEGLAB’s sort-from-the-GUI path discards the edits.</p>
 <p><code class="docutils literal notranslate"><span class="pre">pop_selectcomps</span></code> asks which components to plot, then opens a scalp map and a
 button for each one, 35 per window. Clicking a button opens <code class="docutils literal notranslate"><span class="pre">pop_prop</span></code> with
-ACCEPT/REJECT on that window. OK stores <code class="docutils literal notranslate"><span class="pre">EEG.reject.gcompreject</span></code>; Cancel
-discards the toggles. The button label is <code class="docutils literal notranslate"><span class="pre">Set</span> <span class="pre">thresholds</span></code>. EEGLAB spells that
+Cancel, ACCEPT/REJECT, and OK. OK in <code class="docutils literal notranslate"><span class="pre">pop_prop</span></code> returns the mark to the grid;
+Cancel there drops it. OK in the grid stores <code class="docutils literal notranslate"><span class="pre">EEG.reject.gcompreject</span></code>; Cancel
+in the grid discards the marks. The button label is <code class="docutils literal notranslate"><span class="pre">Set</span> <span class="pre">thresholds</span></code>. EEGLAB spells that
 button <code class="docutils literal notranslate"><span class="pre">Set</span> <span class="pre">threhsolds</span></code>. Both that button and <code class="docutils literal notranslate"><span class="pre">See</span> <span class="pre">comp.</span> <span class="pre">stats</span></code> stay
 disabled until <code class="docutils literal notranslate"><span class="pre">pop_icathresh</span></code> and <code class="docutils literal notranslate"><span class="pre">EEG.stats.compenta</span></code> exist.</p>
 <p><code class="docutils literal notranslate"><span class="pre">pop_firpmord</span></code> follows MATLAB <code class="docutils literal notranslate"><span class="pre">firpmord</span></code>: relative deviations, the Herrmann
