@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``reref`` and ``pop_reref`` compute a float32 average reference as
+  EEGLAB's single-precision matrix product again. The float64 sum of #606
+  moved the result up to 0.15625 µV away from EEGLAB on ds003061, and the
+  pipeline of ``sccn/eegprep_parity_test`` then kept a different number of
+  samples after ``clean_artifacts`` for all 12 subjects of its published
+  table. The product still depends on the BLAS kernel (#579 is open again).
+
 - Disabled list boxes keep their grey background after a list selector closes.
 
 - File > Preferences drops the MATLAB toolbox switch and "Show all menu items
@@ -298,17 +305,6 @@ Unreleased
 - Autofit accepts the plot text ``'normlen' 'on'`` and shows the dipole
   figure. A ``linspace`` string entered for the coarse-fit grid stays in the
   history command.
-- ``reref`` and ``pop_reref`` sum an average reference in float64 and cast
-  once back to the input dtype, so a float32 recording stays float32 and the
-  result does not depend on the BLAS kernel or thread count. On the
-  64-channel float32 ds003061 sub-001 recording (194048 samples, peak
-  259369.28125 µV), EEGLAB's single-precision product differs from this
-  correctly rounded float32 result by at most 0.15625 µV (RMS
-  0.004684294629 µV). The same EEGLAB result differs from an OpenBLAS
-  Haswell float32 product by 0.109375 µV (RMS 0.00235126327796 µV), and
-  that Haswell result changes with the thread count. Correctly rounded
-  float32 is at most 0.0078125 µV from the exact real average (RMS
-  0.000584188801266 µV) (#579).
 - **BREAKING: ICLabel needs the** ``iclabel`` **extra, and** ``eegprep[torch]`` **no longer enables it.**
   ``iclabel`` and ``pop_iclabel`` now classify with ``onnxruntime``, the Open Neural Network Exchange (ONNX) runtime, instead of PyTorch.
   The package ships ``iclabel.onnx``, the full-precision network, and ``iclabel_int8.onnx``, an 8-bit copy for browsers, in place of ``netICL.mat``.

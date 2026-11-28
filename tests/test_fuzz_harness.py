@@ -733,9 +733,8 @@ def test_average_reref_survey_compares_the_float64_product(case):
     """A float32 crop stays within the float64 survey tolerance.
 
     The nightly survey compares float64 with EEGLAB. Average reference of
-    the same crop stored as float32 used to miss that float64 result by
-    about 1e-5. The float64 sum, cast once to float32, stays inside the
-    approved pop_reref tolerance.
+    the same crop stored as float32, computed as EEGLAB's single-precision
+    product, stays inside the approved pop_reref tolerance and keeps its dtype.
     """
     eeg = materialize_eeg(case)
     assert eeg["data"].dtype == np.float64
