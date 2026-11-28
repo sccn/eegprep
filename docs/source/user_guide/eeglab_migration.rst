@@ -79,8 +79,9 @@ keeps the other edits. EEGLAB's sort-from-the-GUI path discards the edits.
 
 ``pop_selectcomps`` asks which components to plot, then opens a scalp map and a
 button for each one, 35 per window. Clicking a button opens ``pop_prop`` with
-ACCEPT/REJECT on that window. OK stores ``EEG.reject.gcompreject``; Cancel
-discards the toggles. The button label is ``Set thresholds``. EEGLAB spells that
+Cancel, ACCEPT/REJECT, and OK. OK in ``pop_prop`` returns the mark to the grid;
+Cancel there drops it. OK in the grid stores ``EEG.reject.gcompreject``; Cancel
+in the grid discards the marks. The button label is ``Set thresholds``. EEGLAB spells that
 button ``Set threhsolds``. Both that button and ``See comp. stats`` stay
 disabled until ``pop_icathresh`` and ``EEG.stats.compenta`` exist.
 
@@ -690,6 +691,32 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        358-362, then passes that filename to ``readlocs``.
        ``test_missing_or_empty_channel_locations_name_the_problem`` locks
        the EEGPrep error.
+   * - ``topoplot`` marker options and unknown parameters
+     - ``topoplot`` draws ``emarker`` (solid point for ``.`` scaled to
+       MATLAB's ``MarkerSize / 3`` diameter with zero linewidth; unfilled line
+       markers for ``+``, ``x``, and ``*`` as an 8-spoke asterisk; hollow
+       outlines for fillable geometric shapes including ``p``/``pentagram``
+       5-point stars and ``h``/``hexagram`` 6-point stars), ``emarker2``
+       (filled for fillable shapes and ``.``, still drawn when
+       ``electrodes='off'``, and indexed against the filtered plotted channel
+       list after located-channel, ``plotchans``, and finite-value filtering
+       (with channels outside ``plotrad`` omitted without renumbering, as in
+       ``topoplot.m`` lines 885 and 913-914)), ``emarkersize`` / ``emsize``, ``electcolor`` /
+       ``ecolor``, and ``emarkersize1chan`` / ``emarkersizemark`` on blank
+       selected-channel maps (applied directly without requiring
+       ``plotdisk='on'``). Unimplemented EEGLAB ``topoplot.m`` options raise
+       ``ValueError`` stating that EEGPrep does not implement the option yet
+       (``conv``, ``shading``, ``whitebk``/``whiteback``/``forprint``,
+       ``headrad``, ``efontsize``/``efsize``, ``nosedir``,
+       ``interplimits``/``headlimits``, ``headcolor``/``hcolor``,
+       ``contourcolor``/``ccolor``, ``plotdisk``, ``plotgrid``/``gridplot``,
+       ``intsquare``, ``chantype``, ``drawaxis``, ``circgrid``, ``shrink``,
+       ``emarkercolors``, ``scatter``, ``dipole``, ``dipsphere``,
+       ``dipnorm``/``dipnormmax``, ``diplen``, ``dipscale``, ``diporient``,
+       ``dipcolor``, ``contourvals``, ``pmask``); truly unknown parameters
+       raise ``ValueError`` naming ``topoplot`` and the key. ``iclabel``,
+       ``verbose``, ``chaninfo``, and ``masksurf`` stay allowed for caller
+       compatibility.
 
 File menu and data I/O
 =======================
@@ -760,7 +787,8 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   The Clear column has no header. ``pop_studywizard.m`` writes the button as
   ``CLear``; ``supergui`` displays ``Clear``, and that is the label EEGPrep
   uses. ``Clear`` empties that row. ``pop_studywizard`` has the same per-row
-  button.
+  button, and File > Create study > Browse for datasets opens its grid with
+  10 empty rows directly, without a file chooser first.
   Participant info is one row per dataset, and event-field Levels, LongName,
   Description, and Units are written to one ``task-<task>_events.json`` at
   the dataset root. Power-line frequency is stored as a number when the EEG

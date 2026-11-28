@@ -19,7 +19,29 @@ Unreleased
   Inverting it scaled that update's reconstruction by about 1e13 and left
   output samples near 1e15.
 
+- ``topoplot`` draws ``emarker`` (``marker`` or ``{marker, color, size, linewidth}``),
+  ``emarker2`` (``{chans, marker, color, size, linewidth}``), ``emarkersize`` / ``emsize``,
+  ``electcolor`` / ``ecolor``, and ``emarkersize1chan`` / ``emarkersizemark`` for
+  selected-channel blank maps. Point markers (``.``) match MATLAB's ``MarkerSize / 3``
+  diameter with zero linewidth, and MATLAB ``*`` (8-spoke line asterisk), ``p``/``pentagram``
+  (5-point star), and ``h``/``hexagram`` (6-point star) map to their matching Matplotlib
+  shapes. ``electrodes`` accepts EEGLAB aliases (``pts``, ``nums``, ``ptslabels``,
+  ``ptsnumbers``), draws markers alongside labels/numbers on interpolated maps, keeps
+  ``emarker2`` visible when ``electrodes='off'``, and only auto-hides electrodes above
+  64 channels when omitted. Unimplemented EEGLAB ``topoplot.m`` options raise an
+  actionable ``ValueError`` distinct from truly unknown parameters, while
+  caller-compatibility keys (``iclabel``, ``verbose``, ``chaninfo``, ``masksurf``) remain
+  allowed. ``pop_spectopo``, ``pop_envtopo``, and ``pop_timtopo`` now split their own
+  options (such as ``limits``, ``voffsets``, ``reref``, ``mapnorm``, ``rmdc``,
+  ``plotmean``, ``dispmaps``, ``pvaf``, and ``actscale``) before forwarding remaining
+  options to ``topoplot``. (#683)
+
 - Disabled list boxes keep their grey background after a list selector closes.
+
+- File > Preferences drops the MATLAB toolbox switch and "Show all menu items
+  from previous EEGLAB versions", leaves a blank row after its header, and
+  shows the STUDY parallel processing option again, greyed and off (EEGPrep
+  would use Python multithreading). (#820)
 
 - The ``pop_chanevent`` window has its two blank rows back between groups of
   options, and its two ``(set = yes)`` notes start at the same position. A
@@ -45,6 +67,11 @@ Unreleased
 - EDF, BDF, GDF and other MNE-read imports remove the ``EEG`` prefix of channel labels
   (``EEG Fp1`` and ``EEG-Fp1`` become ``Fp1``), as EEGLAB does for every import, unless
   30 or more labels are numbered. The labels then match channel location files. (#746)
+
+- A dialog whose specification gives no height is as high as its rows: every row, blank rows
+  included, takes one row height per platform (``EEGLAB_ROW_HEIGHT`` in ``guifunc/theme.py``, 28 pixels),
+  as EEGLAB's ``supergui`` sizes a figure. ``pop_importdata`` no longer has a height of its own, and the
+  import dialogs that had none are 7 to 45 pixels taller. (#775)
 
 - ``pop_load_frombids`` reads ``EEGCoordinateSystem`` by the orientation the BIDS coordinate-systems appendix gives it.
   ``CTF``, ``4DBti`` and ``KitYokogawa`` are ALS and are no longer turned by 90 degrees.
@@ -114,9 +141,7 @@ Unreleased
   ``pop_topoplot`` option text follows MATLAB ``eval(['{ ' options ' }'])``:
   cells, nested brackets, commas, semicolons, doubled quotes, and a trailing
   comma. A cell inside ``[]`` or a ``%`` comment raises ``ValueError`` naming
-  ``pop_topoplot`` and the text. ``emarker`` and ``emarker2`` raise
-  ``ValueError`` from ``topoplot``; EEGLAB draws those markers and EEGPrep
-  does not yet.
+  ``pop_topoplot`` and the text.
   (#670)
 - ``clean_windows`` names itself when fewer than eleven windows make a fit
   width round to 1 or less, and the error says to use a longer recording or
