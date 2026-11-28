@@ -491,6 +491,14 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>ASR, in <code class="docutils literal notranslate"><span class="pre">clean_asr</span></code> and the <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code>
+paths that call it, pseudo-inverts only the kept components when it builds a
+reconstruction matrix, for both the Euclidean and the Riemannian variant. The
+rejected components’ rows are zero, so the matrix is the same in exact
+arithmetic, but some LAPACK builds, such as the OpenBLAS bundled with NumPy
+2.5, returned the singular value of such a row just above the MATLAB cutoff.
+Inverting it scaled that update’s reconstruction by about 1e13 and left
+output samples near 1e15.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">topoplot</span></code> draws <code class="docutils literal notranslate"><span class="pre">emarker</span></code> (<code class="docutils literal notranslate"><span class="pre">marker</span></code> or <code class="docutils literal notranslate"><span class="pre">{marker,</span> <span class="pre">color,</span> <span class="pre">size,</span> <span class="pre">linewidth}</span></code>),
 <code class="docutils literal notranslate"><span class="pre">emarker2</span></code> (<code class="docutils literal notranslate"><span class="pre">{chans,</span> <span class="pre">marker,</span> <span class="pre">color,</span> <span class="pre">size,</span> <span class="pre">linewidth}</span></code>), <code class="docutils literal notranslate"><span class="pre">emarkersize</span></code> / <code class="docutils literal notranslate"><span class="pre">emsize</span></code>,
 <code class="docutils literal notranslate"><span class="pre">electcolor</span></code> / <code class="docutils literal notranslate"><span class="pre">ecolor</span></code>, and <code class="docutils literal notranslate"><span class="pre">emarkersize1chan</span></code> / <code class="docutils literal notranslate"><span class="pre">emarkersizemark</span></code> for
