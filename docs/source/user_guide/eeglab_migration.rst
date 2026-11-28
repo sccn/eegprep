@@ -760,7 +760,8 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   The Clear column has no header. ``pop_studywizard.m`` writes the button as
   ``CLear``; ``supergui`` displays ``Clear``, and that is the label EEGPrep
   uses. ``Clear`` empties that row. ``pop_studywizard`` has the same per-row
-  button.
+  button, and File > Create study > Browse for datasets opens its grid with
+  10 empty rows directly, without a file chooser first.
   Participant info is one row per dataset, and event-field Levels, LongName,
   Description, and Units are written to one ``task-<task>_events.json`` at
   the dataset root. Power-line frequency is stored as a number when the EEG

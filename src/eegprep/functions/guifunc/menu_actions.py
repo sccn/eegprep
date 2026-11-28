@@ -1033,19 +1033,9 @@ class MenuActionDispatcher:
             self._refresh()
             return
         if action == "pop_studywizard":
-            qt_widgets = _require_qt_widgets()
-            filenames, _filter = qt_widgets.QFileDialog.getOpenFileNames(
-                parent,
-                "Browse for datasets",
-                "",
-                "EEGPrep/EEGLAB datasets (*.set *.mat);;All files (*)",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
-            )
-            if not filenames:
-                return
             from eegprep.functions.studyfunc.pop_studywizard import pop_studywizard
 
-            study, alleeg, command = pop_studywizard(filenames, gui=True, return_com=True)
+            study, alleeg, command = pop_studywizard(gui=True, return_com=True)
             if not command:
                 return
         elif action == "pop_studyerp":
