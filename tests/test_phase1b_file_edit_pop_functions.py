@@ -22,7 +22,7 @@ from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_readlocs import pop_readlocs
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
-from eegprep.functions.popfunc.pop_rmdat import pop_rmdat
+from eegprep.functions.popfunc.pop_rmdat import pop_rmdat, pop_rmdat_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent, pop_selectevent_dialog_spec
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.eeglab_tests.assertions import assert_matlab_struct_near, matlab_field_concat
@@ -463,6 +463,24 @@ def test_pop_rmdat_matches_sorted_event_behavior_when_events_are_unsorted():
 
     assert unsorted_out["pnts"] == sorted_out["pnts"]
     assert np.array_equal(unsorted_out["data"], sorted_out["data"])
+
+
+def test_pop_rmdat_dialog_has_no_empty_row_between_event_types_and_time_limits():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from eegprep.functions.guifunc import qt as qt_module
+
+    if qt_module.QtCore is None or qt_module.QtWidgets is None:
+        pytest.skip("PySide6 Qt libraries unavailable in this environment")
+    _app, dialog, widgets = qt_module.QtDialogRenderer().build_dialog(pop_rmdat_dialog_spec(_eeg()))
+    try:
+        dialog.show()
+        events, timelims = widgets["events"], widgets["timelims"]
+        events_bottom = events.mapTo(dialog, events.rect().bottomLeft()).y()
+        timelims_top = timelims.mapTo(dialog, timelims.rect().topLeft()).y()
+        assert timelims_top - events_bottom < events.height()
+    finally:
+        dialog.close()
 
 
 def test_pop_chanedit_changes_fields_converts_coordinates_and_round_trips_files(tmp_path):

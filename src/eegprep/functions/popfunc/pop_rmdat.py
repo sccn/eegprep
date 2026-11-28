@@ -61,7 +61,9 @@ def pop_rmdat_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         content_margins=(42, 30, 42, 30),
         row_spacing=8,
         help_text="pophelp('pop_rmdat')",
-        geometry=((2, 1, 1.2), (2, 1, 1.2)),
+        # The trailing blank row mirrors the one inputgui adds above the OK row, so
+        # the window's spare height does not open a gap between the two input rows.
+        geometry=((2, 1, 1.2), (2, 1, 1.2), (1,)),
         controls=(
             ControlSpec("text", "Event type(s) ([]=all)"),
             ControlSpec("edit", tag="events", value=""),
@@ -82,6 +84,7 @@ def pop_rmdat_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec("text", "Time limits [start, end] in sec."),
             ControlSpec("edit", tag="timelims", value="-1 1"),
             ControlSpec("popupmenu", "Keep selected|Remove selected", tag="mode", value=1),
+            ControlSpec("spacer"),
         ),
     )
 
