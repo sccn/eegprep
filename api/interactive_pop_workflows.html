@@ -647,9 +647,10 @@
 <p>User-facing <code class="docutils literal notranslate"><span class="pre">pop_*</span></code> wrappers. Each accepts <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code> and returns a replayable history command.</p>
 <section id="loading-and-saving">
 <h2>Loading and Saving<a class="headerlink" href="#loading-and-saving" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code> accept their options as keywords or as
-positional name/value pairs. <code class="docutils literal notranslate"><span class="pre">blockrange=[start,</span> <span class="pre">stop]</span></code> requests a
-half-open, seconds-based read of continuous EDF, BDF, and other MNE-backed
+<p>File &gt; Import data &gt; Using the MNE-IO interface opens <code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> for EDF,
+BDF, and GDF recordings. In scripts, <code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code> accept
+their options as keywords or positional name/value pairs.
+<code class="docutils literal notranslate"><span class="pre">blockrange=[start,</span> <span class="pre">stop]</span></code> requests a half-open, seconds-based read of continuous EDF, BDF, and other MNE-backed
 formats. A window or a whole recording with fewer samples than channels stays
 channel-major. BioSemi BDF import decodes <code class="docutils literal notranslate"><span class="pre">Status</span></code> with <code class="docutils literal notranslate"><span class="pre">bdfeventmode</span></code> (default
 4, rising edges of the lower 16 bits), stores those triggers when
