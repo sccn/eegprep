@@ -92,14 +92,15 @@ with an existing session, preserves scripted in-process options. The console's
 ``gui()`` and ``eeglab()`` commands automatically use its existing session.
 
 The dialog follows the memory-options layout and exposes working controls for
-storing inactive datasets on disk, boundary events, menu visibility, and native
-file dialogs.
+storing inactive datasets on disk, boundary events, and native file dialogs.
 
 Preferences leaves out the EEGLAB options that have no meaning in Python:
 two-file saving (EEGPrep saves a dataset in one file), the switch for saving
-fields as individual variables (always on), the parallel toolbox, memory-mapped
-arrays, single precision, the EEG object, RMS scaling of ICA activities (always
-on), Show advanced options, plugins pending approval, and HTML in graphics.
+fields as individual variables (always on), memory-mapped arrays, single
+precision, the EEG object, RMS scaling of ICA activities (always on), Show
+advanced options, plugins pending approval, HTML in graphics, the MATLAB
+toolbox switch, and Show all menu items from previous EEGLAB versions. Set
+``option_allmenus`` from a script to show the legacy menu entries.
 Their keys stay in ``EEG_OPTIONS`` with their defaults, so EEGLAB scripts and
 saved option files still load, but ``pop_saveset`` and ``pop_loadset`` no
 longer read ``option_savetwofiles`` or ``option_memmapdata``. To write a
@@ -107,12 +108,13 @@ longer read ``option_savetwofiles`` or ``option_memmapdata``. To write a
 memory-map a sidecar, pass ``memmap=True`` to ``pop_loadset``.
 
 Some preferences are visible but disabled because their global switches are
-not connected to EEGPrep workflows: ICA precomputation, remembered folders,
-startup update checks, STUDY cache size, and the MATLAB save version. Their
-registry values are retained for scripts, but changing those values does not
-change runtime behavior. Use explicit processing arguments where available and
-Help > Check for EEGPrep updates for a manual update check. The MATLAB toolbox
-switch is also disabled because EEGPrep runs without MATLAB.
+not connected to EEGPrep workflows: STUDY parallel processing (off by default;
+EEGPrep would use Python multithreading, not MATLAB's parallel toolbox), ICA
+precomputation, remembered folders, startup update checks, STUDY cache size,
+and the MATLAB save version. Their registry values are retained for scripts,
+but changing those values does not change runtime behavior. Use explicit
+processing arguments where available and Help > Check for EEGPrep updates for
+a manual update check.
 
 Preprocessing Parameters
 ========================
@@ -238,5 +240,5 @@ with ``savemode="twofiles"`` first, then load with ``memmap=True``.
 Menu Entries Did Not Change
 ---------------------------
 
-Changes to ``option_allmenus`` in Preferences apply immediately. Scripted changes
-apply on the next GUI refresh. A saved menu choice is restored on restart.
+``option_allmenus`` is not in Preferences. Scripted changes apply on the next
+GUI refresh. A saved menu choice is restored on restart.

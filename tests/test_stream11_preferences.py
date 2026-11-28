@@ -32,7 +32,6 @@ pytestmark = [pytest.mark.gui, pytest.mark.modal_dialogs]
 _OPTIONS_LEFT_OUT = (
     "option_savetwofiles",
     "option_saveasstruct",
-    "option_parallel",
     "option_memmapdata",
     "option_single",
     "option_eegobject",
@@ -40,6 +39,8 @@ _OPTIONS_LEFT_OUT = (
     "option_showadvanced",
     "option_showpendingplugins",
     "option_htmlingraphics",
+    "option_donotusetoolboxes",
+    "option_allmenus",
 )
 
 
@@ -53,7 +54,6 @@ def options(tmp_path, monkeypatch):
 
 
 def test_f89_preferences_apply_immediately_and_reload(options, qapp, dialogs):
-    EEG_OPTIONS["option_allmenus"] = 0
     window = build_main_window(include_plugins=False)
     pending, _ = dialogs
 
@@ -61,32 +61,29 @@ def test_f89_preferences_apply_immediately_and_reload(options, qapp, dialogs):
         assert dialog.windowTitle() == "Memory options - pop_editoptions()"
         for key in (
             "option_storedisk",
+            "option_parallel",
             "option_computeica",
             "option_rememberfolder",
-            "option_donotusetoolboxes",
-            "option_allmenus",
             "option_boundary99",
             "option_checkversion",
         ):
             assert dialog.findChild(QCheckBox, key) is not None
         for key in _OPTIONS_LEFT_OUT:
             assert dialog.findChild(QCheckBox, key) is None
-        dialog.findChild(QCheckBox, "option_allmenus").setChecked(True)
+        dialog.findChild(QCheckBox, "option_storedisk").setChecked(True)
         dialog.findChild(QCheckBox, "option_boundary99").setChecked(True)
         accept(dialog)
 
     pending.append(edit)
     try:
         window.dispatcher.dispatch("pop_editoptions", window.window)
-        assert window.all_menus
-        assert EEG_OPTIONS["option_boundary99"] == 1
+        assert EEG_OPTIONS["option_storedisk"] == EEG_OPTIONS["option_boundary99"] == 1
         saved = json.loads(options.read_text())
-        assert saved["option_allmenus"] == 1
+        assert saved["option_storedisk"] == 1
         assert (saved["option_savetwofiles"], saved["option_saveasstruct"], saved["option_scaleicarms"]) == (0, 1, 1)
-        EEG_OPTIONS.update(option_allmenus=0, option_boundary99=0)
+        EEG_OPTIONS.update(option_storedisk=0, option_boundary99=0)
         restarted = eeglab(show=False, include_plugins=False)
-        assert restarted.all_menus
-        assert EEG_OPTIONS["option_boundary99"] == 1
+        assert EEG_OPTIONS["option_storedisk"] == EEG_OPTIONS["option_boundary99"] == 1
         restarted.window.close()
     finally:
         window.window.close()
@@ -255,7 +252,7 @@ def test_f27_native_dialog_preference_does_not_enter_matlab_history(options):
         "option_saveversion6",
         "option_computeica",
         "option_rememberfolder",
-        "option_donotusetoolboxes",
+        "option_parallel",
         "option_checkversion",
         "option_cachesize",
     ],
@@ -272,3 +269,11 @@ def test_f89_unavailable_preferences_cannot_be_changed_in_gui(qapp, options, key
             assert control.isChecked() == before
     finally:
         dialog.close()
+
+
+def test_preferences_header_is_followed_by_a_blank_row_and_parallel_is_a_study_option():
+    controls = pop_editoptions_dialog_spec(dict(EEG_OPTIONS)).controls
+    assert controls[1].string == "The greyed options have no effect in EEGPrep; see Help for details."
+    assert controls[2].style == "spacer"
+    tags = [control.tag for control in controls if control.tag]
+    assert tags.index("option_storedisk") < tags.index("option_parallel") < tags.index("option_computeica")
