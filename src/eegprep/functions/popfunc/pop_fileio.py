@@ -9,11 +9,11 @@ EEGPrep's own readers handle .set and EEGLAB .mat (``pop_loadset``), .cnt
 Neuroscan .eeg epochs (``loadeeg``), and .csv/.txt/.tsv/.npy/.npz or array .mat
 (``pop_importdata``).
 
-Use the MNE-IO menu (``pop_biosig``) for EDF, BDF, and GDF files. For an EGI
-.mff folder, choose Import Magstim/EGI .mff file (``pop_mffimport``).
-In scripts, ``pop_fileio`` reads EDF, BDF, GDF, and MFF with MNE-Python's
-``read_raw_edf``, ``read_raw_bdf``, ``read_raw_gdf``, and ``read_raw_egi``,
-respectively. Install the readers with ``pip install "eegprep[mne]"``.
+In the GUI, choose Using the MNE-IO interface for EDF, BDF, and GDF files,
+or Import Magstim/EGI .mff file for an MFF folder. In scripts, ``pop_fileio``
+reads these formats using MNE-Python's ``read_raw_edf``, ``read_raw_bdf``,
+``read_raw_gdf``, and ``read_raw_egi``, respectively. Install the readers with
+``pip install "eegprep[mne]"``.
 """
 
 from __future__ import annotations
