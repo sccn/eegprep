@@ -88,8 +88,9 @@ field. The electrodes and coordinate-system file names omit ``task-`` and
 
 A direct ``pop_exportbids(EEG, folder)`` call writes that one dataset from
 memory. The File menu imports BIDS but does not export it. From a script or
-``eegprep-console``, ``pop_exportbids`` with ``gui=True`` exports only a
-loaded study, as EEGLAB's menu does. Each
+``eegprep-console``, ``pop_exportbids(EEG, gui=True)`` opens the output-folder
+dialog; pass ``require_study=True, study=STUDY`` to export only a loaded
+study, as EEGLAB's menu does. Each
 dataset is written under ``EEG.subject``, or the study's ``datasetinfo``
 subject when the dataset subject is empty. One dataset with neither set uses
 the ``subject`` argument. ``createids=True`` replaces the unique subjects

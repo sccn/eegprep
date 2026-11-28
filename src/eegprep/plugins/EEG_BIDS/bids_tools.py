@@ -76,8 +76,7 @@ def bids_exporter(
         return _export_wizard(output_dir, entries, renderer)
     if EEG is None:
         raise ValueError(
-            "bids_exporter: no datasets were given. "
-            "Call bids_exporter(gui=True) and choose the raw files to export."
+            "bids_exporter: no datasets were given. Call bids_exporter(gui=True) and choose the raw files to export."
         )
     return pop_exportbids(EEG, output_dir, return_com=True)
 

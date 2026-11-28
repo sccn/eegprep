@@ -758,7 +758,8 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   folder structure, BIDS tools > BIDS export wizard, and BIDS tools > Export
   STUDY to BIDS folder are absent. ``pop_exportbids`` and ``bids_exporter``
   remain available from scripts and ``eegprep-console``.
-* The BIDS export wizard (``bids_exporter(gui=True)``) opens from an empty session: a welcome page, then a
+* The BIDS export wizard (``bids_exporter(gui=True)``) opens from an empty
+  session: a welcome page, then a
   file grid with one task per file. The welcome button is ``Continue``. The
   grid shows 10 numbered rows per page, a ``browse`` column header, a browse
   button and a ``Clear`` button on each row, and ``<`` ``>`` page buttons.
