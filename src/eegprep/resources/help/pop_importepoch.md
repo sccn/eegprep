@@ -19,7 +19,9 @@ EEG, com = pop_importepoch(
 ```
 
 The number of imported rows must match `EEG["trials"]`; as in EEGLAB, a dataset
-with a single trial accepts a one-row table. By default, prior events are cleared and a `TLE` event is
+with a single trial accepts a one-row table. On such a dataset `EEG["epoch"]` stays
+empty and the imported values are kept in the events only; the events of a
+continuous recording are replaced, as in EEGLAB. By default, prior events are cleared and a `TLE` event is
 created at time zero in every epoch. `typefield` supplies those event types.
 Every name in `latencyfields` creates another event per epoch; corresponding
 `durationfields` values are optional and use the same `timeunit`. Event
