@@ -322,14 +322,24 @@ def _write_edf_family(
     writer.close()
 
 
+def _biosig_calibrated(path: Path) -> np.ndarray:
+    """Digital samples decoded by pyEDFlib, with the BIOSIG calibration, as float32."""
+    with pyedflib.EdfReader(str(path)) as reader:
+        rows = []
+        for index, header in enumerate(reader.getSignalHeaders()):
+            cal = (header["physical_max"] - header["physical_min"]) / (header["digital_max"] - header["digital_min"])
+            offset = header["physical_min"] - cal * header["digital_min"]
+            rows.append(reader.readSignal(index, digital=True) * cal + offset)
+    return np.asarray(rows, dtype=np.float32)
+
+
 def _reject_patient_byte(path: Path) -> None:
     payload = bytearray(path.read_bytes())
     payload[8] = 0x02
     path.write_bytes(payload)
 
 
-def test_pop_load_frombids_reads_noncompliant_edf_with_pop_biosig(tmp_path: Path) -> None:
-    from eegprep.functions.popfunc.pop_biosig import pop_biosig
+def test_pop_load_frombids_reads_noncompliant_edf_without_biosig(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
     eeg_dir = tmp_path / "sub-01" / "eeg"
@@ -347,6 +357,7 @@ def test_pop_load_frombids_reads_noncompliant_edf_with_pop_biosig(tmp_path: Path
         digital_max=32767,
         annotations=[(1.0, "mark")],
     )
+    expected = _biosig_calibrated(edf_path)
     _reject_patient_byte(edf_path)
     with pytest.raises(OSError):
         pyedflib.EdfReader(str(edf_path))
@@ -362,24 +373,21 @@ def test_pop_load_frombids_reads_noncompliant_edf_with_pop_biosig(tmp_path: Path
         return_report=True,
         verbose=False,
     )
-    direct = pop_biosig(str(edf_path))
 
-    assert report["ImporterUsed"] == "pop_biosig"
+    assert report["ImporterUsed"] == "read_edf_bdf"
     assert imported["nbchan"] == 2
     assert imported["pnts"] == EDF_SRATE * 2
     assert imported["srate"] == EDF_SRATE
     assert [channel["labels"] for channel in imported["chanlocs"]] == ["C0", "C1"]
-    np.testing.assert_array_equal(imported["data"], np.asarray(direct["data"], dtype=np.float64))
-    assert [event["type"] for event in imported["event"]] == [event["type"] for event in direct["event"]]
-    assert [int(event["latency"]) for event in imported["event"]] == [
-        int(event["latency"]) for event in direct["event"]
+    np.testing.assert_array_equal(imported["data"], expected.astype(np.float64))
+    assert [(event["type"], event["latency"], event["duration"]) for event in imported["event"]] == [
+        ("mark", EDF_SRATE + 1, 0.5 * EDF_SRATE)
     ]
     assert imported["ref"] == "common"
     assert imported["etc"]["BIDS"]["EEGReference"] == "Cz"
 
 
-def test_pop_load_frombids_reads_bdf_with_pop_biosig(tmp_path: Path) -> None:
-    from eegprep.functions.popfunc.pop_biosig import pop_biosig
+def test_pop_load_frombids_reads_bdf_without_biosig(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
     eeg_dir = tmp_path / "sub-01" / "eeg"
@@ -408,12 +416,78 @@ def test_pop_load_frombids_reads_bdf_with_pop_biosig(tmp_path: Path) -> None:
         return_report=True,
         verbose=False,
     )
-    direct = pop_biosig(str(bdf_path))
 
-    assert report["ImporterUsed"] == "pop_biosig"
+    assert report["ImporterUsed"] == "read_edf_bdf"
     assert imported["data"].shape == (1, EDF_SRATE)
-    np.testing.assert_array_equal(imported["data"], np.asarray(direct["data"], dtype=np.float64))
+    assert imported["data"].min() < 0 < imported["data"].max()
+    np.testing.assert_array_equal(imported["data"], _biosig_calibrated(bdf_path).astype(np.float64))
     assert [channel["labels"] for channel in imported["chanlocs"]] == ["Cz"]
+
+
+def test_bids_edf_reader_matches_pop_biosig(tmp_path: Path) -> None:
+    pytest.importorskip("biosig")
+    from eegprep.functions.popfunc.pop_biosig import pop_biosig
+    from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
+
+    samples = np.linspace(-20, 20, EDF_SRATE * 2)
+    for suffix, file_type, limit in (
+        (".edf", pyedflib.FILETYPE_EDFPLUS, 32768),
+        (".bdf", pyedflib.FILETYPE_BDFPLUS, 8_388_608),
+    ):
+        path = tmp_path / f"recording{suffix}"
+        _write_edf_family(
+            path,
+            [samples, -samples],
+            labels=["C0", "C1"],
+            srate=EDF_SRATE,
+            file_type=file_type,
+            digital_min=-limit,
+            digital_max=limit - 1,
+            annotations=[(1.0, "mark")],
+        )
+        native, importer = read_edf_bdf(path)
+        direct = pop_biosig(path)
+
+        assert importer == "read_edf_bdf"
+        np.testing.assert_array_equal(native["data"], direct["data"])
+        assert [channel["labels"] for channel in native["chanlocs"]] == [
+            channel["labels"] for channel in direct["chanlocs"]
+        ]
+        assert [(event["type"], event["latency"]) for event in native["event"]] == [
+            (event["type"], event["latency"]) for event in direct["event"]
+        ]
+
+
+def test_bids_edf_reader_sends_discontinuous_edf_to_pop_mneio(tmp_path: Path) -> None:
+    pytest.importorskip("mne")
+    from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    payload = bytearray(edf_path.read_bytes())
+    assert payload[192:197] == b"EDF+C"
+    payload[192:197] = b"EDF+D"
+    edf_path.write_bytes(payload)
+
+    eeg, srate, _times_sec, report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
+
+    assert report["ImporterUsed"] == "pop_mneio"
+    assert srate == EDF_SRATE
+    assert eeg["data"].shape == (2, EDF_SRATE * EDF_SECONDS)
+
+
+def test_bids_edf_reader_refuses_mixed_sampling_rates(tmp_path: Path) -> None:
+    from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
+
+    path = tmp_path / "mixed.edf"
+    writer = pyedflib.EdfWriter(str(path), 2, file_type=pyedflib.FILETYPE_EDF)
+    headers = _signal_headers(["C0", "C1"], srate=EDF_SRATE, digital_min=-32768, digital_max=32767)
+    headers[1]["sample_frequency"] = EDF_SRATE // 2
+    writer.setSignalHeaders(headers)
+    writer.writeSamples([np.zeros(EDF_SRATE), np.zeros(EDF_SRATE // 2)])
+    writer.close()
+
+    with pytest.raises(ValueError, match="different sampling rates"):
+        read_edf_bdf(path)
 
 
 def test_pop_load_frombids_decodes_latin1_and_bom_sidecars(tmp_path: Path) -> None:

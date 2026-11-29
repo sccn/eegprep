@@ -49,7 +49,7 @@ PUBLIC_EXTRAS: dict[str, tuple[str, str]] = {
 
 #: What each extra is for. ``full`` restores the packages this release moved out of the base.
 EXTRA_SUMMARY: dict[str, str] = {
-    "biosig": "EDF, BDF, and GDF import with pop_biosig, including BIDS EDF and BDF recordings.",
+    "biosig": "EDF, BDF, and GDF import with pop_biosig. BIDS EDF and BDF recordings do not need it.",
     "eeglab": (
         "Octave runtime for pop_resample(engine='octave'), iclabel(engine='octave'), "
         "the clean_channels RANSAC octave subroutine, and eeglab_clean_artifacts. Installs oct2py."
