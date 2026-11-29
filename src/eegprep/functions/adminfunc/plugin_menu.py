@@ -16,6 +16,7 @@ from typing import Any
 
 from packaging.requirements import Requirement
 
+from eegprep.extras import biosig_unavailable_message
 from eegprep.extensions import (
     ExtensionRecord,
     ExtensionRegistry,
@@ -74,6 +75,8 @@ def _system_library_note(module: str) -> str:
 
 
 def _reader_available(module: str, *, complete: bool = False) -> bool:
+    if module == "biosig" and biosig_unavailable_message():
+        return False  # Importing the NumPy 1 Windows wheel prints an ImportError under NumPy 2.
     try:
         importlib.import_module(module)
     except (ImportError, OSError):
@@ -101,6 +104,10 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     widgets = importlib.import_module("PySide6.QtWidgets")
     core = importlib.import_module("PySide6.QtCore")
     box = widgets.QMessageBox
+    unavailable = biosig_unavailable_message() if module == "biosig" else None
+    if unavailable:
+        box.warning(parent, "BioSig unavailable on Windows", unavailable)
+        return False
     if (
         box.question(
             parent,

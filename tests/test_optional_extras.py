@@ -22,9 +22,16 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from eegprep.extras import OPTIONAL_LIBRARIES, PUBLIC_EXTRAS, import_optional_dependency
+from eegprep.extras import (
+    BIOSIG_WINDOWS_MESSAGE,
+    OPTIONAL_LIBRARIES,
+    PUBLIC_EXTRAS,
+    biosig_unavailable_message,
+    import_optional_dependency,
+)
 from eegprep.functions.miscfunc.misc import num_jobs_from_reservation
 from eegprep.functions.adminfunc.plugin_menu import OPTIONAL_READERS
+from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -195,6 +202,7 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
         import importlib
         import json
         import pkgutil
+        import sys
         from pathlib import Path
 
         import numpy as np
@@ -253,7 +261,6 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
             "get_eeglab": call("get_eeglab", lambda: get_eeglab("oct")),
             "eeg_eeg2mne": call("eeg_eeg2mne", lambda: eeg_eeg2mne(eeg)),
             "eeg_picard": call("eeg_picard", lambda: eeg_picard(eeg)),
-            "pop_biosig": call("pop_biosig", lambda: pop_biosig("recording.edf")),
             "bids_list_eeg_files": call("bids_list_eeg_files", lambda: bids_list_eeg_files(".")),
             "pop_resample": call("pop_resample", lambda: pop_resample(eeg, 100, engine="octave")),
             "iclabel": call("iclabel", lambda: iclabel(eeg, engine="octave")),
@@ -272,6 +279,8 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
                 ),
             ),
         }}
+        if sys.platform != "win32":  # pop_biosig raises its Windows message there (PR 857).
+            calls["pop_biosig"] = call("pop_biosig", lambda: pop_biosig("recording.edf"))
         print(json.dumps({{
             "import_failures": failures,
             "calls": calls,
@@ -294,13 +303,14 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
         "get_eeglab": ("oct2py", "eegprep[eeglab]", "get_eeglab"),
         "eeg_eeg2mne": ("mne", "eegprep[mne]", "eeg_eeg2mne"),
         "eeg_picard": ("picard", "eegprep[picard]", "eeg_picard"),
-        "pop_biosig": ("BioSig", "eegprep[biosig]", "pop_biosig"),
         "bids_list_eeg_files": ("bids", "eegprep[pybids]", "bids_list_eeg_files"),
         "pop_resample": ("oct2py", "eegprep[eeglab]", "pop_resample"),
         "iclabel": ("oct2py", "eegprep[eeglab]", "iclabel"),
         "clean_channels": ("oct2py", "eegprep[eeglab]", "clean_channels"),
         "pop_importbids": ("bids", "eegprep[pybids]", "pop_importbids"),
     }
+    if sys.platform != "win32":
+        expected["pop_biosig"] = ("BioSig", "eegprep[biosig]", "pop_biosig")
     for name, (library, extra, feature) in expected.items():
         call = result["calls"][name]
         assert call["wrapped"] is True, call
@@ -780,3 +790,15 @@ def test_dockerfile_installs_bids_and_mne_for_the_entrypoint() -> None:
 def test_mne_io_install_targets_match_the_published_extra():
     extras = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"]["optional-dependencies"]
     assert sorted(OPTIONAL_READERS["mne"][1]) == sorted(extras["mne-io"])
+
+
+def test_pop_biosig_on_windows_names_the_numpy_1_wheel_and_the_other_readers(monkeypatch) -> None:
+    # Arno, November 29, 2026 (PR 857): BioSig is turned off on Windows with a warning.
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert biosig_unavailable_message() == BIOSIG_WINDOWS_MESSAGE
+    assert "NumPy 1" in BIOSIG_WINDOWS_MESSAGE and "pop_mneio" in BIOSIG_WINDOWS_MESSAGE
+    with pytest.raises(RuntimeError) as raised:
+        pop_biosig("recording.edf")
+    assert str(raised.value) == BIOSIG_WINDOWS_MESSAGE
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert biosig_unavailable_message() is None

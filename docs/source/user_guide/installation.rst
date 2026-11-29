@@ -153,8 +153,13 @@ needs the BioSig system library, ``libbiosig``, with its header files:
 - macOS with Homebrew: ``brew install biosig``
 
 Install the system library first, then the reader. When it is missing, the
-installation stops and EEGPrep shows the command for your system. On 64-bit
-Windows, the PyPI wheel includes the native library.
+installation stops and EEGPrep shows the command for your system.
+
+BioSig cannot be used on Windows yet. Its wheel on PyPI was built for NumPy 1,
+and EEGPrep needs NumPy 2, so the BioSig import menu shows a warning and
+``pop_biosig`` raises an error there. On Windows, read EDF, BDF, and GDF files
+with **File > Import data > Using the MNE-IO interface** or ``pop_mneio``. EDF
+and BDF recordings in BIDS datasets load without BioSig.
 
 ICLabel (component classification)
 ----------------------------------

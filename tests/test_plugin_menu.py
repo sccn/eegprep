@@ -31,6 +31,7 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND
 from eegprep.extensions import ExtensionRegistry
+from tests.fixtures import skip_biosig_on_windows
 
 
 def test_bundled_plugins_match_extension_registry_records() -> None:
@@ -537,6 +538,7 @@ def _record(
     )
 
 
+@skip_biosig_on_windows
 def test_builtin_reader_offers_install_and_cancel_preserves_session(qt_dialogs):
     qt = qt_dialogs.qt
     plugins = plugin_menu(show=False)

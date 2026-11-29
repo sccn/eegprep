@@ -13,6 +13,7 @@ import pytest
 
 from eegprep.functions.popfunc.pop_fileio import _read_recording
 from tests.test_legacy_signal_io_eeglab_tests import _write_neuroscan_eeg
+from tests.fixtures import skip_biosig_on_windows
 
 
 @pytest.mark.parametrize('dtype', ['short', 'int32'])
@@ -42,6 +43,7 @@ def test_f119_neuroscan_selection_keeps_trial_metadata(tmp_path):
     assert eeg['event'][0]['value'] == 12
 
 
+@skip_biosig_on_windows
 def test_f10_biosig_reference_range_and_event_controls(tmp_path):
 
     path = _write_edf_bids_dataset(tmp_path)
@@ -57,6 +59,7 @@ def test_f10_biosig_reference_range_and_event_controls(tmp_path):
     np.testing.assert_array_equal(subsection['data'], original['data'][:, 101:105])
 
 
+@skip_biosig_on_windows
 def test_biosig_imports_digital_counts_and_record_epochs(tmp_path):
     path = _write_edf_bids_dataset(tmp_path)
     with pyedflib.EdfReader(str(path)) as recording:
@@ -69,6 +72,7 @@ def test_biosig_imports_digital_counts_and_record_epochs(tmp_path):
     assert "'uncalibrated', 'on'" in command
 
 
+@skip_biosig_on_windows
 def test_biosig_reads_edf_with_a_quoted_transducer_description(tmp_path):
     path = _write_edf_bids_dataset(tmp_path)
     with path.open("r+b") as stream:
@@ -79,6 +83,7 @@ def test_biosig_reads_edf_with_a_quoted_transducer_description(tmp_path):
     assert pop_biosig(path)["nbchan"] == 2
 
 
+@skip_biosig_on_windows
 def test_biosig_reads_bdf_annotations_alongside_status_triggers(tmp_path):
     path = tmp_path / "annotations.bdf"
     samples = np.zeros(100, dtype=np.int32)
@@ -105,6 +110,7 @@ def test_f23_brainvision_returns_single_precision(tmp_path):
     np.testing.assert_array_equal(eeg['data'], np.arange(10).reshape(2, 5))
 
 
+@skip_biosig_on_windows
 def test_f10_edf_annotations_are_independent_of_marker_events(tmp_path):
     path = _write_edf_bids_dataset(tmp_path)
     original = pop_biosig(path)
@@ -113,6 +119,7 @@ def test_f10_edf_annotations_are_independent_of_marker_events(tmp_path):
     assert [event['type'] for event in annotations['event']] == [event['type'] for event in original['event']]
 
 
+@skip_biosig_on_windows
 def test_edf_import_removes_eeg_label_prefix_like_eeglab(tmp_path):
     path = tmp_path / 'labels.edf'
     labels = ['EEG Fp1', 'EEG-Fp2', 'EEG Cz']
