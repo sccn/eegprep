@@ -13,7 +13,11 @@ Unreleased
 - File > History scripts > Save session history script records
   ``pop_saveh(ALLCOM, ...)`` instead of ``EEG.history``. ``pop_saveh`` writes
   Python when the filename ends in ``.py``, and ``pop_loadset`` accepts
-  ``filename=``/``filepath=`` keywords so translated history replays. (#785)
+  ``filename=``/``filepath=`` keywords so translated history replays. A session
+  ``.py`` script keeps the recorded commands in ``ALLCOM`` and ends with
+  ``eegprep.eeglab('redraw', workspace=globals())``, which shows the datasets
+  it built. MATLAB comments and transposes in history lines are recognized
+  when the line is not valid Python. (#785)
 
 - ``pop_importepoch`` accepts a one-row table on a dataset with a single trial,
   as EEGLAB does, instead of raising "requires an epoched dataset". (#843)

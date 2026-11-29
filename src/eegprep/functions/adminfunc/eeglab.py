@@ -6,14 +6,17 @@ import argparse
 from typing import Any
 
 from eegprep.functions.adminfunc.pop_editoptions import load_eegprep_options
-from eegprep.functions.guifunc.main_window import build_main_window
+from eegprep.functions.guifunc.main_window import build_main_window, main_window_is_open
 from eegprep.functions.guifunc.session import EEGPrepSession
+
+_WORKSPACE_NAMES = ("ALLEEG", "EEG", "CURRENTSET", "ALLCOM")
 
 
 def eeglab(
     onearg: str | None = None,
     *,
     session: EEGPrepSession | None = None,
+    workspace: dict[str, Any] | None = None,
     show: bool = True,
     block: bool = False,
     all_menus: bool | None = None,
@@ -25,9 +28,13 @@ def eeglab(
 
     Args:
         onearg: EEGLAB-like command. ``"nogui"`` returns a session only,
-            ``"full"`` enables legacy/advanced menu items, and ``"versions"``
-            returns the package version string.
+            ``"full"`` enables legacy/advanced menu items, ``"versions"``
+            returns the package version string, and ``"redraw"`` shows the
+            datasets of ``workspace``.
         session: Optional existing GUI session.
+        workspace: Namespace read by ``"redraw"`` for ``ALLEEG``, ``EEG``,
+            ``CURRENTSET`` and ``ALLCOM``, as ``eeglab redraw`` reads the
+            MATLAB workspace. A script passes ``globals()``.
         show: Show the Qt window before returning.
         block: Enter the Qt event loop.
         all_menus: Override ``EEG_OPTIONS["option_allmenus"]``.
@@ -50,6 +57,12 @@ def eeglab(
     gui_session = session or EEGPrepSession()
     if onearg == "nogui":
         return gui_session
+    if onearg == "redraw" and workspace is not None:
+        if session is None and main_window_is_open():
+            # eeglab.m "redraw" updates the open window; here whoever runs the script refreshes it.
+            return None
+        state = {key.lower(): workspace[key] for key in _WORKSPACE_NAMES if key in workspace}
+        gui_session.apply_workspace_state(**state)
     if session is None:
         load_eegprep_options()
     if onearg == "full":

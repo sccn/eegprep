@@ -886,12 +886,13 @@ def _console_python_command(command: str) -> str:
         text = text[:-1].rstrip()
     if _is_figure_statement(text):
         return ""
-    statements = _split_history_statements(text)
+    matlab = _is_matlab_history(text)
+    statements = _split_history_statements(text, matlab)
     if len(statements) > 1:
         comment = _console_python_command(statements.pop()) if statements[-1].startswith("%") else ""
         converted = [item for item in (_console_python_command(statement) for statement in statements) if item.strip()]
         return "  ".join(item for item in ("; ".join(converted), comment) if item)
-    text = _matlab_strings_to_python(text)
+    text = _matlab_strings_to_python(text, matlab)
     text = _matlab_multi_assign_to_python(text)
     text = _matlab_cells_to_python_lists(text)
     text = _matlab_vectors_to_python_lists(text)
@@ -901,6 +902,30 @@ def _console_python_command(command: str) -> str:
     text = _pythonize_known_pop_arguments(text)
     text = _keywordize_console_pop_calls(text)
     return _normalise_python_command(text)
+
+
+def _is_matlab_history(text: str) -> bool:
+    """Tell MATLAB history from Python console input, which ``ALLCOM`` and ``EEG.history`` both hold.
+
+    Text that Python parses is Python: its ``%`` is the modulo operator and a quote after a name
+    opens a prefixed string. Anything else is MATLAB, where ``%`` starts a comment and that quote
+    is a transpose.
+    """
+    if "%" not in text and "'" not in text:
+        return False
+    try:
+        ast.parse(text)
+    except SyntaxError:
+        return True
+    return False
+
+
+def _is_matlab_transpose(text: str, index: int, last_transpose: int) -> bool:
+    """Whether the quote at ``index`` follows a name, a closing bracket, a dot or another transpose."""
+    if index == 0:
+        return False
+    previous = text[index - 1]
+    return previous.isalnum() or previous in "_)]}." or last_transpose == index - 1
 
 
 def _is_figure_statement(statement: str) -> bool:
@@ -957,17 +982,20 @@ def _pop_envtopo_dataset_indices(text: str) -> str:
     return f"{replaced[:close]}, subindices=[{indices}]{replaced[close:]}"
 
 
-def _split_history_statements(text: str) -> list[str]:
+def _split_history_statements(text: str, matlab: bool = False) -> list[str]:
     statements = []
     start = 0
     depth = 0
     index = 0
+    last_transpose = -1
     while index < len(text):
         char = text[index]
-        if char in {"'", '"'}:
+        if matlab and char == "'" and _is_matlab_transpose(text, index, last_transpose):
+            last_transpose = index
+        elif char in {"'", '"'}:
             index = _string_end(text, index)
             continue
-        if char in "([{":
+        elif char in "([{":
             depth += 1
         elif char in ")]}":
             depth = max(0, depth - 1)
@@ -976,8 +1004,12 @@ def _split_history_statements(text: str) -> list[str]:
             if statement:
                 statements.append(statement)
             start = index + 1
-        elif char == "%" and depth == 0 and not text[start:index].strip():
-            # MATLAB comment after a statement, as in eeg_checkset.m:1299. A "%" elsewhere may be Python's modulo.
+        elif char == "%" and matlab:
+            # MATLAB comment, after a ";" as in eeg_checkset.m:1299 or right after the statement.
+            statement = text[start:index].strip()
+            if statement:
+                statements.append(statement)
+            start = index
             break
         index += 1
     statement = text[start:].strip()
@@ -986,12 +1018,16 @@ def _split_history_statements(text: str) -> list[str]:
     return statements or [text]
 
 
-def _matlab_strings_to_python(text: str) -> str:
+def _matlab_strings_to_python(text: str, matlab: bool = False) -> str:
     output = []
     index = 0
+    last_transpose = -1
     while index < len(text):
         char = text[index]
-        if char != "'":
+        transpose = matlab and char == "'" and _is_matlab_transpose(text, index, last_transpose)
+        if transpose:
+            last_transpose = index
+        if char != "'" or transpose:
             output.append(char)
             index += 1
             continue

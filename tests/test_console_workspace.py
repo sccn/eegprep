@@ -1851,6 +1851,19 @@ def test_ipython_adapter_echoes_gui_commands_as_valid_python():
     )
 
 
+def test_console_python_command_tells_matlab_history_from_python_input():
+    convert = console_module._console_python_command
+    # Python cannot parse these, so "%" starts a comment and the quote after a name is a transpose.
+    assert (
+        convert("EEG = pop_reref( EEG, []) % average reference") == "EEG = pop_reref(EEG, ref=[])  # average reference"
+    )
+    assert convert("x = A'; % note") == "x = A'  # note"
+    assert convert("x = (A*B)'; y = x.' % two transposes") == "x = (A*B)'; y = x.'  # two transposes"
+    # Python parses these, so "%" stays the modulo operator and the quote opens a string.
+    assert convert("x = 7 % 3") == "x = 7 % 3"
+    assert convert("print(f'{x}; % kept')") == "print(f'{x}; % kept')"
+
+
 def test_console_python_command_converts_common_eeglab_history_syntax():
     commands = [
         "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, 'retrieve', 1);",

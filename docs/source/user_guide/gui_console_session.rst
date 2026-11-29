@@ -16,8 +16,14 @@ GUI and Console Together
    a session ``.m`` script starts with ``[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;``
    and ends with ``eeglab redraw;``.
    A ``.py`` file translates every command to Python; a session ``.py`` script
-   starts from an empty workspace, and a dataset ``.py`` script expects the
-   starting ``EEG``. Only session ``.py`` scripts end with ``eegprep.eeglab()``.
+   starts with no dataset and with ``ALLCOM`` holding the recorded commands, so
+   the replayed session keeps its history, and a dataset ``.py`` script expects
+   the starting ``EEG``. Only session ``.py`` scripts end with
+   ``eegprep.eeglab('redraw', workspace=globals())``, which shows the datasets
+   the script built, in a new main window when none is open.
+   A line of history that Python can parse is kept as Python, so ``x = 7 % 3``
+   stays a modulo. Any other line is read as MATLAB: its ``%`` starts a comment
+   and a quote after a name or a closing bracket is a transpose.
    The console translates displayed commands to Python while preserving the
    MATLAB form in ``ALLCOM`` and dataset history.
 

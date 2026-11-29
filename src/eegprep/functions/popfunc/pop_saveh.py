@@ -13,11 +13,11 @@ from eegprep.functions.adminfunc.eeg_hist import _history_text
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.popfunc._pop_utils import format_history_value
 
-SESSION_REDRAW = "eegprep.eeglab();"
+SESSION_REDRAW = "eegprep.eeglab('redraw', workspace=globals())"
 MATLAB_SESSION_START = "[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;"
 MATLAB_SESSION_REDRAW = "eeglab redraw;"
 PYTHON_IMPORTS = ["import eegprep", "from eegprep import *"]
-PYTHON_EMPTY_WORKSPACE = "ALLEEG, EEG, CURRENTSET, ALLCOM = [], {}, 0, []"
+PYTHON_EMPTY_WORKSPACE = "ALLEEG, EEG, CURRENTSET = [], {}, 0"
 
 
 def pop_saveh(
@@ -41,7 +41,7 @@ def pop_saveh(
     if not is_session:
         commands = _history_text(allcoms).splitlines()
     elif is_python:
-        commands = [*session_commands, SESSION_REDRAW]
+        commands = session_commands
     else:
         commands = [MATLAB_SESSION_START, *session_commands, MATLAB_SESSION_REDRAW]
     comment = "#" if is_python else "%"
@@ -52,8 +52,11 @@ def pop_saveh(
     if is_python:
         lines += PYTHON_IMPORTS
         if is_session:
-            lines.append(PYTHON_EMPTY_WORKSPACE)
+            # The replayed session keeps its history: ALLCOM holds the commands as they were recorded.
+            lines += [PYTHON_EMPTY_WORKSPACE, "ALLCOM = [", *(f"    {command!r}," for command in commands), "]"]
         lines += [_console_python_command(command) for command in commands]
+        if is_session:
+            lines.append(SESSION_REDRAW)
     else:
         lines += commands
     path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")

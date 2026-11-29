@@ -231,7 +231,7 @@ def _save_history_from_menu(session: EEGPrepSession, action: str, path: Path) ->
 
 
 @pytest.mark.parametrize("suffix", [".m", ".py"])
-def test_saved_session_and_dataset_history_name_their_source_and_replay(tmp_path, suffix):
+def test_saved_session_and_dataset_history_name_their_source_and_replay(tmp_path, suffix, qapp):
     session = EEGPrepSession()
     loaded = pop_loadset(str(SAMPLE))
     loaded["history"] = ""
@@ -260,14 +260,20 @@ def test_saved_session_and_dataset_history_name_their_source_and_replay(tmp_path
         assert session_text.splitlines()[-1] == "eeglab redraw;"
         assert "eegprep.eeglab" not in session_text
         return
-    assert session_text.splitlines()[-1] == "eegprep.eeglab()"
-    ast.parse(session_text)
+    from PySide6.QtWidgets import QLabel
+
+    assert session_text.splitlines()[-1] == "eegprep.eeglab('redraw', workspace=globals())"
     ast.parse(dataset_text)
     expected = pop_select(pop_reref(pop_loadset(str(SAMPLE)), []), channel=[0, 1, 2])
+    recorded = session.ALLCOM[:4]
     replayed: dict = {}
-    exec(session_text.replace("eegprep.eeglab()", ""), replayed)
+    exec(session_text, replayed)
     assert replayed["EEG"]["nbchan"] == 3
     np.testing.assert_allclose(replayed["EEG"]["data"], expected["data"])
+    assert replayed["ALLCOM"] == recorded
+    (window,) = [widget for widget in qapp.topLevelWidgets() if widget.objectName() == "EEGPrep" and widget.isVisible()]
+    assert window.findChild(QLabel, "val2").text() == "3"
+    window.close()
     from_start: dict = {"EEG": pop_loadset(str(SAMPLE))}
     exec(dataset_text, from_start)
     np.testing.assert_allclose(from_start["EEG"]["data"], expected["data"])
