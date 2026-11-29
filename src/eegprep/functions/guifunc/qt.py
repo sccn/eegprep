@@ -1192,7 +1192,8 @@ def _text_extent(widget: Any) -> tuple[float, float]:
     else:
         lines = widget.text().split("\n")
     font = widget.font()
-    size = QtGui.QFontInfo(font).pixelSize()
+    # the size the stylesheet asks for: the size Qt resolves is 0 on a machine without fonts
+    size = font.pixelSize() if font.pixelSize() > 0 else QtGui.QFontInfo(font).pixelSize()
     metrics = QtGui.QFontMetricsF(font)
     advance = max(metrics.horizontalAdvance(line) for line in lines)
     return (
