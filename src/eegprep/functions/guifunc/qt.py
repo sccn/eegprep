@@ -62,10 +62,11 @@ from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_c
 from .spec import CallbackSpec, ControlSpec, DialogSpec
 
 try:  # pragma: no cover - depends on optional GUI dependency
-    from PySide6 import QtCore, QtWidgets
+    from PySide6 import QtCore, QtGui, QtWidgets
     from PySide6.QtWidgets import QDialog
 except ImportError:  # pragma: no cover - depends on optional GUI dependency
     QtCore = None
+    QtGui = None
     QtWidgets = None
     QDialog = None
 
@@ -324,6 +325,10 @@ class QtDialogRenderer:
                 widget.setProperty(_VALUE_PROPERTY, value)
         elif style == "checkbox":
             widget = QtWidgets.QCheckBox(control.string)
+            if sys.platform == "win32":
+                palette = widget.palette()
+                palette.setColor(QtGui.QPalette.ColorRole.Accent, QtGui.QColor("#005fb8"))
+                widget.setPalette(palette)
             widget.setChecked(bool(value))
             # The macOS style lays checkboxes out by a larger rect: taller rows, box starts 2 px left.
             widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_LayoutUsesWidgetRect)

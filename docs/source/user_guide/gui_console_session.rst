@@ -308,6 +308,8 @@ to existing events while retaining their types and latencies. Use
 non-contrast bins. Ordinary type/latency tables belong in ``pop_importevent``.
 Cancel in either form preserves the shared dataset and history.
 
+On Windows, a checked dialog box uses the dark blue Windows accent used by EEGLAB.
+
 Stream 9 audit dispositions
 ---------------------------
 
