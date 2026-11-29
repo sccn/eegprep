@@ -128,3 +128,18 @@ def test_writegdf_avoids_collisions_between_numeric_and_text_event_codes(tmp_pat
 
     assert mapping == {"stimulus": 32769}
     assert list(raw.annotations.description) == ["32768", "32769"]
+
+
+def test_writegdf_keeps_integer_endpoints_inside_digital_limits(tmp_path: Path) -> None:
+    # BioSig overflow detection turns samples <= DigMin or >= DigMax into NaN.
+    data = np.arange(32).reshape(2, 16) - 10
+    output = tmp_path / "endpoints.gdf"
+
+    writegdf(output, data, 8, labels=["Fz", "Cz"])
+    header = output.read_bytes()[256 : 256 + 2 * 256]
+    offset = 2 * (16 + 80 + 8 + 8 + 8)
+    digital_min = np.frombuffer(header, "<i8", 2, offset)
+    digital_max = np.frombuffer(header, "<i8", 2, offset + 16)
+
+    assert np.all(digital_min < data.min(axis=1))
+    assert np.all(digital_max > data.max(axis=1))

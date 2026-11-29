@@ -259,6 +259,15 @@ def events_to_records(events: Any) -> list[dict[str, Any]]:
     return [dict(event) for event in events]
 
 
+def _mne_chanloc(channel: dict[str, Any], kind: str) -> dict[str, Any]:
+    chanloc = {"labels": channel["ch_name"], "type": kind.upper()}
+    x, y, z = channel["loc"][:3]
+    if np.all(np.isfinite([x, y, z])) and np.any([x, y, z]):
+        # MNE head coordinates are RAS metres; EEGLAB's default nosedir +X is ALS (as in MNE's EEGLAB export).
+        chanloc.update(X=float(y), Y=float(-x), Z=float(z))
+    return chanloc
+
+
 def mne_raw_to_eeg(raw: mne.io.BaseRaw, *, setname: str = "", filename: str = "") -> dict[str, Any]:
     """Convert an MNE Raw object to an EEGPrep EEG dict."""
     channel_types = raw.get_channel_types()
@@ -266,7 +275,7 @@ def mne_raw_to_eeg(raw: mne.io.BaseRaw, *, setname: str = "", filename: str = ""
     data = raw.get_data(units={kind: "uV" for kind in voltage_types.intersection(channel_types)})
     # EEGLAB imports run eeg_checkchanlocs, which strips "EEG " label prefixes (eeg_checkchanlocs.m line 220).
     chanlocs, _chaninfo, _all_locations = eeg_checkchanlocs(
-        [{"labels": name, "type": kind.upper()} for name, kind in zip(raw.ch_names, channel_types)]
+        [_mne_chanloc(channel, kind) for channel, kind in zip(raw.info["chs"], channel_types)]
     )
     eeg = eeg_from_data(
         data,

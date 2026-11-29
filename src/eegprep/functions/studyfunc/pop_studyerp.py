@@ -38,14 +38,11 @@ def pop_studyerp_counts_dialog_spec() -> DialogSpec:
         function_name="pop_studyerp",
         help_text="pop_studyerp",
         eeglab_source="functions/studyfunc/pop_studyerp.m",
-        geometry=((1,), (1,), (1, 0.3, 0.4), (1, 0.3, 0.4)),
+        geometry=((1,), (1,), (1,), (1, 0.3, 0.4), (1, 0.3, 0.4)),
         controls=(
             ControlSpec("text", "Create simple ERP STUDY", font_weight="bold"),
-            ControlSpec(
-                "text",
-                "This interface creates a simple STUDY. For each subject, trials for each "
-                "condition must first be stored in a separate dataset.",
-            ),
+            ControlSpec("text", "Create a simple STUDY and compute a grand average ERP for each condition."),
+            ControlSpec("text", "Store each subject's trials in a separate dataset for each condition."),
             ControlSpec("text", "Number of conditions:"),
             ControlSpec("edit", tag="cond", value="1"),
             ControlSpec("spacer"),

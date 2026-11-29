@@ -1769,3 +1769,18 @@ def test_size_mb_rounds_half_up(monkeypatch):
 
     monkeypatch.setattr("eegprep.functions.guifunc.main_window._memory_bytes", lambda _value, _seen: 1_250_000)
     assert _size_mb({}) == "1.3"
+
+
+def test_studyerp_instructions_are_two_complete_rows(qt_dialogs):
+    from eegprep.functions.studyfunc.pop_studyerp import pop_studyerp_counts_dialog_spec
+
+    spec = pop_studyerp_counts_dialog_spec()
+    qt_dialogs.build(spec)
+    dialog = qt_dialogs.dialogs[-1]
+    dialog.show()
+    rows = [dialog.layout().itemAt(i).widget().findChild(qt_dialogs.qt.QtWidgets.QLabel) for i in (1, 2)]
+    assert [row.text() for row in rows] == [
+        "Create a simple STUDY and compute a grand average ERP for each condition.",
+        "Store each subject's trials in a separate dataset for each condition.",
+    ]
+    assert all(row.width() >= row.fontMetrics().horizontalAdvance(row.text()) for row in rows)
