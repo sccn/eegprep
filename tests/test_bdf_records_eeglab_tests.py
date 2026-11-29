@@ -10,6 +10,7 @@ from eegprep import openbdf, readbdf
 from tests.eeglab_tests.matlab_output_transport import present_compared_output
 from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from eegprep.functions.popfunc.pop_fileio import _read_recording
+from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
 from tests.eeglab_tests import eeglab_test
 
 
@@ -161,6 +162,30 @@ def _write_status_bdf(
 
 def _event_pairs(eeg: dict) -> list[tuple[object, object]]:
     return [(event["type"], event["latency"]) for event in eeg["event"]]
+
+
+def test_bids_reader_drops_bdf_status_and_reads_trigger_edges(tmp_path: Path) -> None:
+    path = tmp_path / "status.bdf"
+    status = np.array([0, 0, 5, 5, 0, 0, 7, 0], dtype=int)
+    _write_bdf(
+        path,
+        labels=["A1", "A2", "Status"],
+        samples_per_record=[8, 8, 8],
+        records=[[np.arange(8, dtype=int), np.arange(8, dtype=int) + 20, status]],
+        physical_minimum=[-262144, -262144, -8388608],
+        physical_maximum=[262144, 262144, 8388607],
+        digital_minimum=[-8388608, -8388608, -8388608],
+        digital_maximum=[8388607, 8388607, 8388607],
+    )
+
+    eeg, importer = read_edf_bdf(path)
+    calibrated, _raw = readbdf(openbdf(path), [1])
+
+    assert importer == "read_edf_bdf"
+    assert [loc["labels"] for loc in eeg["chanlocs"]] == ["A1", "A2"]
+    assert eeg["data"].shape == (2, 8)
+    np.testing.assert_allclose(eeg["data"], calibrated["Record"][:2])
+    assert [(event["type"], event["latency"]) for event in eeg["event"]] == [(5, 3), (7, 7)]
 
 
 def test_pop_biosig_honors_status_import_and_removal(tmp_path: Path) -> None:

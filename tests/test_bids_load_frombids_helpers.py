@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -458,21 +460,77 @@ def test_bids_edf_reader_matches_pop_biosig(tmp_path: Path) -> None:
         ]
 
 
-def test_bids_edf_reader_sends_discontinuous_edf_to_pop_mneio(tmp_path: Path) -> None:
+def test_bids_edf_reader_reads_gapless_edf_d_and_sends_gaps_to_pop_mneio(tmp_path: Path) -> None:
     pytest.importorskip("mne")
     from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 
     edf_path = _write_edf_bids_dataset(tmp_path)
+    continuous, _srate, _times_sec, _report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
     payload = bytearray(edf_path.read_bytes())
     assert payload[192:197] == b"EDF+C"
     payload[192:197] = b"EDF+D"
     edf_path.write_bytes(payload)
 
-    eeg, srate, _times_sec, report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
+    gapless, srate, _times_sec, report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
+
+    assert report["ImporterUsed"] == "read_edf_bdf"
+    assert srate == EDF_SRATE
+    np.testing.assert_array_equal(gapless["data"], continuous["data"])
+    assert [(event["type"], event["latency"]) for event in gapless["event"]] == [("A", 1), ("B", 101), ("C", 1000)]
+
+    # The record that starts at 5 s now starts at 7 s, a gap of 2 s.
+    assert payload.count(b"+5\x14\x14") == 1
+    edf_path.write_bytes(payload.replace(b"+5\x14\x14", b"+7\x14\x14"))
+
+    with_gap, _srate, _times_sec, report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
 
     assert report["ImporterUsed"] == "pop_mneio"
-    assert srate == EDF_SRATE
-    assert eeg["data"].shape == (2, EDF_SRATE * EDF_SECONDS)
+    assert with_gap["data"].shape == (2, EDF_SRATE * EDF_SECONDS)
+
+
+def test_bids_edf_reader_refuses_a_partial_record_of_unknown_count(tmp_path: Path) -> None:
+    from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
+
+    path = tmp_path / "recording.edf"
+    _write_edf_family(
+        path,
+        [np.linspace(-20, 20, EDF_SRATE * 2)],
+        labels=["Cz"],
+        srate=EDF_SRATE,
+        file_type=pyedflib.FILETYPE_EDF,
+        digital_min=-32768,
+        digital_max=32767,
+    )
+    payload = bytearray(path.read_bytes())
+    payload[236:244] = b"-1      "
+    path.write_bytes(payload)
+    assert read_edf_bdf(path)[0]["pnts"] == EDF_SRATE * 2
+
+    path.write_bytes(payload[:-10])
+    with pytest.raises(ValueError, match="ends inside a data record"):
+        read_edf_bdf(path)
+
+
+def test_bids_edf_reader_runs_without_the_biosig_package(tmp_path: Path) -> None:
+    path = tmp_path / "recording.bdf"
+    _write_edf_family(
+        path,
+        [np.linspace(-5, 5, EDF_SRATE)],
+        labels=["Cz"],
+        srate=EDF_SRATE,
+        file_type=pyedflib.FILETYPE_BDFPLUS,
+        digital_min=-8_388_608,
+        digital_max=8_388_607,
+    )
+    # A None entry makes ``import biosig`` raise ImportError in the child interpreter.
+    script = (
+        "import sys; sys.modules['biosig'] = None\n"
+        "from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file\n"
+        "eeg, *_rest, report = load_raw_eeg_file(sys.argv[1], dtype='float64')\n"
+        "print(report['ImporterUsed'], eeg['data'].shape)\n"
+    )
+    result = subprocess.run([sys.executable, "-c", script, str(path)], capture_output=True, text=True, check=True)
+    assert result.stdout.strip().endswith(f"read_edf_bdf (1, {EDF_SRATE})")
 
 
 def test_bids_edf_reader_refuses_mixed_sampling_rates(tmp_path: Path) -> None:

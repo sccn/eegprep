@@ -47,9 +47,10 @@ these files.
 
 EDF and BDF recordings are decoded by EEGPrep itself, with the calibration and
 events of ``pop_biosig``, and need no optional library.
-``report["ImporterUsed"]`` is ``"read_edf_bdf"`` for these files. A
-discontinuous EDF+D or BDF+D recording is read with ``pop_mneio``, which needs
-``pip install "eegprep[mne]"``. The dataset reference stays ``common``,
+``report["ImporterUsed"]`` is ``"read_edf_bdf"`` for these files. An
+EDF+D or BDF+D recording with gaps between its data records is read with
+``pop_mneio``, which needs ``pip install "eegprep[mne]"`` and joins the
+records without marking the gaps. The dataset reference stays ``common``,
 and a sidecar ``EEGReference`` value is kept in ``EEG["etc"]["BIDS"]``.
 
 BIDS sidecars are decoded as UTF-8, and a leading UTF-8 BOM is removed. A TSV

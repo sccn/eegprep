@@ -2,12 +2,14 @@
 
 EEGLAB's ``pop_importbids`` reads these files with BIOSIG. The Python BioSig
 binding needs a system library on Linux and macOS, so BIDS import decodes the
-records directly and applies the BIOSIG calibration. Discontinuous EDF+D and
-BDF+D recordings are passed to ``pop_mneio``.
+records directly and applies the BIOSIG calibration. An EDF+D or BDF+D
+recording whose records follow each other without a gap is read the same way.
+One with gaps is passed to ``pop_mneio``, which joins its records.
 """
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,8 @@ from eegprep.functions.popfunc._file_io import eeg_from_data
 from eegprep.functions.popfunc.pop_biosig import _bdf_status, _replace_events
 from eegprep.functions.popfunc.pop_mneio import pop_mneio
 
+
+logger = logging.getLogger(__name__)
 
 _SIGNAL_FIELD_WIDTHS = (16, 80, 8, 8, 8, 8, 8, 80, 8, 32)
 _STATUS_LABEL = "Status"
@@ -38,8 +42,6 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
         bdf = fixed[:8] == b"\xffBIOSEMI"
         if len(fixed) != 256 or not (bdf or fixed[:8].strip() == b"0"):
             raise ValueError(f"{path} is not an EDF or BDF file")
-        if fixed[192:197] in {b"EDF+D", b"BDF+D"}:
-            return pop_mneio(path), "pop_mneio"
         count = int(fixed[252:256])
         raw = stream.read(256 * count)
         records = np.frombuffer(stream.read(), dtype=np.uint8)
@@ -56,9 +58,11 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
     record_bytes = int(per_record.sum()) * sample_bytes
     record_count = int(fixed[236:244])
     if record_count < 0:
-        record_count = records.size // record_bytes
-    if records.size < record_count * record_bytes:
-        raise ValueError(f"{path} ends before its {record_count} data records")
+        record_count, partial = divmod(records.size, record_bytes)
+    else:
+        partial = records.size < record_count * record_bytes
+    if partial:
+        raise ValueError(f"{path} ends inside a data record")
     records = records[: record_count * record_bytes].reshape(record_count, record_bytes)
     starts = np.concatenate(([0], np.cumsum(per_record)[:-1])) * sample_bytes
 
@@ -73,8 +77,17 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
             "save it as an EEGLAB .set file, then import that file."
         )
     stride = int(per_record[signals[0]])
-    rate = stride / float(fixed[244:252])
+    duration = float(fixed[244:252])
+    rate = stride / duration
     points = record_count * stride
+    if fixed[192:197] in {b"EDF+D", b"BDF+D"}:
+        i = labels.index(annotation_label)
+        onsets = [float(bytes(record[starts[i] :]).split(b"\x14", 1)[0].split(b"\x15")[0]) for record in records]
+        if not np.allclose(np.diff(onsets), duration, rtol=0, atol=0.5 / rate):
+            logger.warning(
+                "%s has gaps between its data records. pop_mneio joins the records and drops the gaps.", path
+            )
+            return pop_mneio(path), "pop_mneio"
 
     data = np.empty((len(signals), points), dtype=np.float32)
     for row, i in enumerate(signals):
