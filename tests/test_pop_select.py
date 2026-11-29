@@ -161,6 +161,24 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
         EEG_out = pop_select(copy.deepcopy(EEG), point=[1000, 122882])
         np.testing.assert_array_equal(EEG_out['data'], EEG['data'][:, 999:])
 
+    def test_one_sample_regions_match_eeglab(self):
+        # Kept values of pop_select on data 0:9 in MATLAB R2025b, at 100 and 2048 Hz.
+        cases = [
+            ({'nopoint': [5, 5]}, [0, 1, 2, 3, 5, 6, 7, 8, 9]),
+            ({'rmpoint': [1, 1]}, [1, 2, 3, 4, 5, 6, 7, 8, 9]),
+            ({'nopoint': [10, 10]}, [0, 1, 2, 3, 4, 5, 6, 7, 8]),
+            ({'nopoint': [[10, 10], [3, 4]]}, [0, 1, 4, 5, 6, 7, 8]),
+            ({'nopoint': [[2, 2], [7, 7]]}, [0, 2, 3, 4, 5, 7, 8, 9]),
+            ({'point': [[1, 3], [5, 8]]}, [0, 1, 2, 4, 5, 6, 7]),
+            ({'point': [[2, 3], [4, 9]]}, [1, 4, 5, 6, 7, 8]),
+        ]
+        for srate in (100, 2048):
+            EEG = eeg_from_data(np.arange(10, dtype=float).reshape(1, -1), srate=srate, xmin=0)
+            for kwargs, kept in cases:
+                with self.subTest(srate=srate, **kwargs):
+                    EEG_out = pop_select(copy.deepcopy(EEG), **kwargs)
+                    np.testing.assert_array_equal(np.ravel(EEG_out['data']), kept)
+
 
 class TestPopSelectFunctional(unittest.TestCase):
     def setUp(self):
