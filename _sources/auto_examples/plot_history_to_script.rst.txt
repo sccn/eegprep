@@ -205,12 +205,13 @@ treat this file as an audit trail rather than something EEGPrep can re-run.
 
     pop_saveh(ALLCOM, 'eegprephist.m', '<tmpdir>');
     % ------------------------------------------------
+    [ALLEEG EEG CURRENTSET ALLCOM] = eeglab;
     EEG = pop_loadset('<repo>/sample_data/eeglab_data.set');
     EEG = pop_eegfiltnew(EEG, 'locutoff', 1, 'hicutoff', 40);
     EEG = pop_reref( EEG, []);
     EEG = pop_epoch( EEG, { 'square' }, [-1 2]);
     EEG = pop_rmbase( EEG, [-1000 0] ,[]);
-    eegprep.eeglab();
+    eeglab redraw;
 
 
 
@@ -298,7 +299,7 @@ back into the shared session.
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.218 seconds)
+   **Total running time of the script:** (0 minutes 0.203 seconds)
 
 
 .. _sphx_glr_download_auto_examples_plot_history_to_script.py:

@@ -539,9 +539,23 @@
 those datasets. Cancel leaves the selection and history unchanged. Appending
 datasets opens Dataset info so you can name or save the merged result. An
 empty processing result is rejected before replacing the current dataset.</p>
-<p>Saved session history scripts use MATLAB commands, including dataset storage,
-concrete selection indices, and <code class="docutils literal notranslate"><span class="pre">eeglab</span> <span class="pre">redraw</span></code>. These scripts are for
-EEGLAB; File &gt; History scripts &gt; Run script executes Python <code class="docutils literal notranslate"><span class="pre">.py</span></code> files.
+<p>File &gt; History scripts saves session history (<code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code>) or the current
+dataset’s <code class="docutils literal notranslate"><span class="pre">EEG.history</span></code>. A <code class="docutils literal notranslate"><span class="pre">.m</span></code> file keeps the recorded MATLAB commands;
+a session <code class="docutils literal notranslate"><span class="pre">.m</span></code> script starts with <code class="docutils literal notranslate"><span class="pre">[ALLEEG</span> <span class="pre">EEG</span> <span class="pre">CURRENTSET</span> <span class="pre">ALLCOM]</span> <span class="pre">=</span> <span class="pre">eeglab;</span></code>
+and ends with <code class="docutils literal notranslate"><span class="pre">eeglab</span> <span class="pre">redraw;</span></code>.
+A <code class="docutils literal notranslate"><span class="pre">.py</span></code> file translates every command to Python; a session <code class="docutils literal notranslate"><span class="pre">.py</span></code> script
+starts with no dataset and with <code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code> holding the recorded commands, so
+the replayed session keeps its history, and a dataset <code class="docutils literal notranslate"><span class="pre">.py</span></code> script expects
+the starting <code class="docutils literal notranslate"><span class="pre">EEG</span></code>. Only session <code class="docutils literal notranslate"><span class="pre">.py</span></code> scripts end with
+<code class="docutils literal notranslate"><span class="pre">eegprep.eeglab('redraw',</span> <span class="pre">workspace=globals())</span></code>, which shows the datasets
+the script built: the main window on screen is updated, and a new one opens
+only when there is none, so a script run twice or from File &gt; History
+scripts &gt; Run script never leaves two windows.
+A line of history that Python can parse is kept as Python, so <code class="docutils literal notranslate"><span class="pre">x</span> <span class="pre">=</span> <span class="pre">7</span> <span class="pre">%</span> <span class="pre">3</span></code>
+stays a modulo and a double-quoted string keeps its text. Any other
+line is read as MATLAB: its <code class="docutils literal notranslate"><span class="pre">%</span></code> starts a comment, a quote after a name or
+a closing bracket is a transpose, and a backslash in a string is an
+ordinary character, as in <code class="docutils literal notranslate"><span class="pre">'C:\data\'</span></code>.
 The console translates displayed commands to Python while preserving the
 MATLAB form in <code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code> and dataset history.</p>
 <p>Replaying MATLAB vectors such as <code class="docutils literal notranslate"><span class="pre">[1:32]</span></code> or <code class="docutils literal notranslate"><span class="pre">[1:2:7]</span></code> expands inclusive

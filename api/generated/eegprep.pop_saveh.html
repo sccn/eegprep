@@ -652,8 +652,11 @@
 <dt class="sig sig-object py" id="eegprep.pop_saveh">
 <span class="sig-name descname"><span class="pre">pop_saveh</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">allcoms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filename</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'eegprephist.m'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filepath</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'.'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#eegprep.pop_saveh" title="Link to this definition">#</a></dt>
 <dd><p>Save dataset or session command history to a script file.</p>
-<p>A MATLAB cell or character array of commands is written one command per
-line, the same way as a Python list.</p>
+<p>A list or MATLAB cell is session history (<code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code>), written one command
+per line in order and followed by a GUI redraw. A string or character
+array, empty or not, is dataset history (<code class="docutils literal notranslate"><span class="pre">EEG.history</span></code>). A <code class="docutils literal notranslate"><span class="pre">.py</span></code>
+filename translates each command to Python; other suffixes keep the
+recorded MATLAB syntax and, for a session, EEGLAB’s start and redraw lines.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

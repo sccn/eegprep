@@ -491,6 +491,16 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>File &gt; History scripts &gt; Save session history script records
+<code class="docutils literal notranslate"><span class="pre">pop_saveh(ALLCOM,</span> <span class="pre">...)</span></code> instead of <code class="docutils literal notranslate"><span class="pre">EEG.history</span></code>. <code class="docutils literal notranslate"><span class="pre">pop_saveh</span></code> writes
+Python when the filename ends in <code class="docutils literal notranslate"><span class="pre">.py</span></code>, and <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> accepts
+<code class="docutils literal notranslate"><span class="pre">filename=</span></code>/<code class="docutils literal notranslate"><span class="pre">filepath=</span></code> keywords so translated history replays. A session
+<code class="docutils literal notranslate"><span class="pre">.py</span></code> script keeps the recorded commands in <code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code> and ends with
+<code class="docutils literal notranslate"><span class="pre">eegprep.eeglab('redraw',</span> <span class="pre">workspace=globals())</span></code>, which shows the datasets
+it built in the main window on screen, or in a new one when there is none.
+MATLAB comments, transposes and backslashes in history lines are recognized
+when the line is not valid Python, and double-quoted Python strings keep
+their text. (#785)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_select</span></code> removes a single sample when a point or time range asks for it:
 <code class="docutils literal notranslate"><span class="pre">point=[2,</span> <span class="pre">n</span> <span class="pre">-</span> <span class="pre">1]</span></code> drops the first and the last sample, and <code class="docutils literal notranslate"><span class="pre">nopoint=[5,</span> <span class="pre">5]</span></code>
 drops sample 5, as in EEGLAB. (#853)</p></li>
