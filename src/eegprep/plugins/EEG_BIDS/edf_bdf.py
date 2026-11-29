@@ -6,7 +6,8 @@ library. It serves the EEG-BIDS import and ``pop_readedf``. Three cases follow
 what BIOSIG does in MATLAB: the records of an EDF+D or BDF+D file are joined
 even when time is missing between them, channels stored at different sampling
 rates are repeated up to their common rate, and a file shorter than its header
-announces is read up to its last complete record.
+announces is read up to its last complete record. Each gap of an EDF+D or
+BDF+D file gets a boundary event in EEGLAB's convention (issue 865, answer 1b).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkchanlocs import eeg_checkchanlocs
 from eegprep.functions.popfunc._file_io import eeg_from_data
+from eegprep.functions.popfunc.eeg_boundarytype import eeg_boundarytype
 from eegprep.functions.popfunc.pop_biosig import _decode_bdf_status, _replace_events
 
 
@@ -43,10 +45,20 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
     rising edges become events, as with ``pop_biosig`` defaults.
 
     As BIOSIG does in MATLAB, the records of an EDF+D or BDF+D file are joined
-    without a boundary event (a warning gives the number of gaps, and each
-    annotation keeps its place inside its own record), channels at different
-    sampling rates are repeated up to their least common rate, and a file that
-    holds fewer records than announced is read up to the last complete one.
+    (a warning gives the number of gaps, and each annotation keeps its place
+    inside its own record), channels at different sampling rates are repeated
+    up to their least common rate, and a file that holds fewer records than
+    announced is read up to the last complete one.
+
+    Each gap of an EDF+D or BDF+D file gets one boundary event, written as
+    ``eeg_eegrej`` writes it in EEGLAB: type ``boundary``, latency half a
+    sample before the first sample after the gap, duration the missing time in
+    samples (not rounded). The start of a record is the time-keeping annotation
+    that opens it (EDF+ specification, section 2.2.4). Records are compared in
+    file order, the first record has no gap before it, and a difference under
+    half a sample is not a gap. Where a record starts before the end of the one
+    before it, the duration is NaN, as ``pop_mergeset`` writes a break of
+    unknown length.
     """
     path = Path(filename)
     with path.open("rb") as stream:
@@ -113,11 +125,16 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
     order = np.argsort(onsets, kind="stable")
     ordered = onsets[order]
     gaps = 0
+    breaks = missing = np.zeros(0)
     if fixed[192:197] in {b"EDF+D", b"BDF+D"}:
-        gaps = int(np.sum(np.abs(np.diff(onsets) - record_seconds) > 0.5 / rate))
+        # Seconds missing between the end of each record and the start of the next one in the file.
+        missing = np.diff(onsets) - record_seconds
+        breaks = np.flatnonzero(np.abs(missing) > 0.5 / rate)
+        gaps = breaks.size
         if gaps:
             logger.warning(
-                "%s has %d gaps between its data records. The records are joined as in EEGLAB, with no boundary event.",
+                "%s has %d gaps between its data records. The records are joined as in EEGLAB, "
+                "with a boundary event at each gap.",
                 path,
                 gaps,
             )
@@ -155,7 +172,13 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
         step = stride // int(per_record[status])
         triggers = _decode_bdf_status(words.reshape(-1).astype(np.int64) & 0xFFFFFF, _BDF_EVENT_MODE, anchor=0)
         events = [*({"type": trigger, "latency": index * step + 1} for trigger, index in triggers), *events]
-    # Stable sort: triggers come before annotations at the same sample, and ties keep the order of the file.
+    # Stable sort: triggers come before annotations at the same sample, ties keep the order of the file, and a
+    # boundary comes last at its latency, as when eeg_insertbound adds it and eeg_checkset sorts the events.
+    boundary = eeg_boundarytype(events)
+    for record in breaks:
+        # Half a sample before the first sample of the next record. No missing time to give when records overlap.
+        duration = float(missing[record] * rate) if missing[record] > 0 else float("nan")
+        events.append({"type": boundary, "latency": float((record + 1) * stride + 0.5), "duration": duration})
     events.sort(key=lambda event: event["latency"])
 
     chanlocs, _, _ = eeg_checkchanlocs([{"labels": labels[i], "type": "EEG"} for i in signals])

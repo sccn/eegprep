@@ -21,8 +21,10 @@ def pop_readedf(filename: str | Path, *, return_com: bool = False) -> dict[str, 
     EDF+ and BDF+ annotations and the rising edges of a BioSemi ``Status``
     channel become events. The annotation and ``Status`` channels are not kept
     as data. As in EEGLAB, the records of an EDF+D or BDF+D file are joined
-    without a boundary event, and channels stored at different sampling rates
-    are repeated up to their common rate.
+    and channels stored at different sampling rates are repeated up to their
+    common rate. Each gap between the records of an EDF+D or BDF+D file gets a
+    ``boundary`` event half a sample before the first sample after the gap,
+    whose duration is the missing time in samples.
 
     Parameters
     ----------

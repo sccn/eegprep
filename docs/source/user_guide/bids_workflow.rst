@@ -49,8 +49,9 @@ EDF and BDF recordings are decoded by EEGPrep itself, with the calibration and
 events of ``pop_biosig``, and need no optional library.
 ``report["ImporterUsed"]`` is ``"read_edf_bdf"`` for these files. The
 records of an EDF+D or BDF+D recording with gaps are joined as in EEGLAB,
-without marking the gaps, and channels at different sampling rates are
-repeated up to their common rate. The dataset reference stays ``common``,
+with a ``boundary`` event at each gap (kept unless ``events.tsv`` replaces
+the events of the file, the default), and channels at different sampling
+rates are repeated up to their common rate. The dataset reference stays ``common``,
 and a sidecar ``EEGReference`` value is kept in ``EEG["etc"]["BIDS"]``.
 
 BIDS sidecars are decoded as UTF-8, and a leading UTF-8 BOM is removed. A TSV
