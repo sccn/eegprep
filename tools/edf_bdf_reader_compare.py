@@ -339,7 +339,7 @@ def histogram(rows: list[dict[str, Any]], path: Path) -> None:
     for axis, key, title in zip(axes, ("neo", "numpy"), ("neo EDFRawIO (pyedflib)", "NumPy reader"), strict=True):
         counts = np.zeros(len(names), dtype=int)
         for row in rows:
-            if not (row["eeglab"] and row["eeglab"]["reads"]):
+            if not (row["eeglab"] and row["eeglab"]["reads"] and row["eeglab"]["samples"]):
                 continue
             reader = row[key]
             if not reader["reads"]:
@@ -355,7 +355,7 @@ def histogram(rows: list[dict[str, Any]], path: Path) -> None:
         axis.set_xlabel("Largest |reader - EEGLAB| over the channels both keep (uV)", fontsize=9)
         axis.spines[["top", "right"]].set_visible(False)
         axis.margins(y=0.15)
-    axes[0].set_ylabel("Files read by EEGLAB", fontsize=9)
+    axes[0].set_ylabel("Files EEGLAB reads data from", fontsize=9)
     figure.tight_layout()
     figure.savefig(path, dpi=150)
 
