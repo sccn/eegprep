@@ -68,7 +68,6 @@ def test_rejmenu_fits_the_screen_with_its_buttons_in_reach(qt_dialogs, available
     qt.QApplication.processEvents()
     scroll = narrow.findChild(qt.QScrollArea, "content_scroll")
     assert scroll.widget().width() <= scroll.viewport().width()
-    assert scroll.widget().width() >= scroll.widget().minimumSizeHint().width()
 
 
 @pytest.mark.gui
