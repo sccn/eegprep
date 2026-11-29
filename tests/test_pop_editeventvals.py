@@ -50,7 +50,7 @@ def _epoched_eeg():
 def test_epoched_latency_display_matches_ms_label():
     """The epoched latency dialog label says ms, so the displayed value must be ms."""
     eeg = _epoched_eeg()
-    assert _display_field_label(eeg, "latency") == "Latency (ms)"
+    assert _display_field_label(eeg, "latency") == "latency (ms)"
     # point 15 in epoch 1 with xmin -0.1 s -> (15-1)/100 - 0.1 = 0.04 s = 40 ms
     assert _display_event_value(eeg, eeg["event"][0], "latency") == 40.0
     # the dialog spec exposes the same ms value, not the raw stored point count
