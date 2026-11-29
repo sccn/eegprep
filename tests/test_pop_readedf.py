@@ -197,6 +197,23 @@ def test_pop_readedf_places_the_same_boundaries_in_the_bdf_d_twin(tmp_path: Path
     ]
 
 
+def test_pop_readedf_boundaries_are_found_among_status_triggers(tmp_path: Path) -> None:
+    from eegprep.functions.miscfunc.event_utils import boundary_event_indices
+    from tools.write_edf_plus_d_gaps import edf_plus_d_gaps
+
+    # The time channel of the BDF+D twin renamed Status: its changes become numeric triggers.
+    payload = edf_plus_d_gaps(bdf=True)
+    assert payload.count(b"time".ljust(16)) == 1
+    eeg = pop_readedf(_write(tmp_path / "status.bdf", payload.replace(b"time".ljust(16), b"Status".ljust(16))))
+
+    assert eeg["data"].shape == (2, 400)
+    assert len(eeg["event"]) > 3
+    # As eeg_checkset in EEGLAB, the trigger types become text beside the boundaries, so that these are found.
+    assert all(isinstance(event["type"], str) for event in eeg["event"])
+    found = [eeg["event"][index] for index in boundary_event_indices(eeg)]
+    assert [(event["latency"], event["duration"]) for event in found] == [(100.5, 50.0), (200.5, 12.5), (350.5, 100.0)]
+
+
 @pytest.mark.parametrize(("last_start", "last_gap"), [(b"+8.265", None), (b"+8.270", 1.0)])
 def test_pop_readedf_counts_a_gap_from_one_sample_on(tmp_path: Path, last_start: bytes, last_gap: float | None) -> None:
     from tools.write_edf_plus_d_gaps import edf_plus_d_gaps

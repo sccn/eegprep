@@ -247,12 +247,22 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
         events = []
     # Stable sort: triggers come before annotations at the same sample, ties keep the order of the file, and a
     # boundary comes last at its latency, as when eeg_insertbound adds it and eeg_checkset sorts the events.
-    boundary = eeg_boundarytype(events)
-    for record in breaks:
-        # Half a sample before the first sample of the next record. No missing time to give when records overlap.
-        duration = float(missing[record] * rate) if missing[record] > 0 else float("nan")
-        events.append({"type": boundary, "latency": float((record + 1) * stride + 0.5), "duration": duration})
     events.sort(key=lambda event: event["latency"])
+    if breaks.size:
+        # The type eeg_boundarytype gives from the first event in time, as in EEGLAB. It is text when any type is.
+        text = any(isinstance(event["type"], str) for event in events)
+        boundary = "boundary" if text else eeg_boundarytype(events)
+        for record in breaks:
+            # Half a sample before the first sample of the next record. No missing time to give when records overlap.
+            duration = float(missing[record] * rate) if missing[record] > 0 else float("nan")
+            events.append({"type": boundary, "latency": float((record + 1) * stride + 0.5), "duration": duration})
+        if isinstance(boundary, str):
+            # As eeg_checkset in EEGLAB: types that mix numbers and text all become text. A text boundary after
+            # numeric triggers would not be found, since eeg_findboundaries reads the type of the first event.
+            for event in events:
+                if not isinstance(event["type"], str):
+                    event["type"] = str(event["type"])
+        events.sort(key=lambda event: event["latency"])
 
     chanlocs, _, _ = eeg_checkchanlocs([{"labels": labels[i], "type": "EEG"} for i in signals])
     eeg = eeg_from_data(
