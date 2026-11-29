@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``eeg_lat2point`` scales its upper-bound round-off tolerance with the recording
+  length and time limits as EEGLAB does, so ``pop_select`` no longer keeps the
+  last sample above 8,192 samples at 250, 500, and 1000 Hz. (#867)
+
 - File > History scripts > Save session history script records
   ``pop_saveh(ALLCOM, ...)`` instead of ``EEG.history``. ``pop_saveh`` writes
   Python when the filename ends in ``.py``, and ``pop_loadset`` accepts
