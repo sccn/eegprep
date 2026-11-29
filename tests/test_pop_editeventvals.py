@@ -50,7 +50,7 @@ def _epoched_eeg():
 def test_epoched_latency_display_matches_ms_label():
     """The epoched latency dialog label says ms, so the displayed value must be ms."""
     eeg = _epoched_eeg()
-    assert _display_field_label(eeg, "latency") == "latency (ms)"
+    assert _display_field_label(eeg, "latency") == "Latency (ms)"
     # point 15 in epoch 1 with xmin -0.1 s -> (15-1)/100 - 0.1 = 0.04 s = 40 ms
     assert _display_event_value(eeg, eeg["event"][0], "latency") == 40.0
     # the dialog spec exposes the same ms value, not the raw stored point count
@@ -366,3 +366,37 @@ def test_event_structure_edits_do_not_mutate_the_dialog_spec():
     ]
     assert current_ops == original_ops
     assert all(ops == [] for ops in current_ops)
+
+
+def test_field_buttons_are_capitalized_as_supergui_does():
+    """supergui.m lines 387 to 398: capital first letter, the rest lower case, a proper caption kept."""
+    eeg = {"trials": 1}
+    assert _display_field_label(eeg, "type") == "Type"
+    assert _display_field_label(eeg, "latency") == "Latency (sec)"
+    assert _display_field_label(eeg, "duration") == "Duration (sec)"
+    assert _display_field_label({"trials": 2}, "duration") == "Duration (ms)"
+    assert _display_field_label(eeg, "stimulus_category_at_trial_onset") == "Stimulus_category_at_trial_onset"
+    assert _display_field_label(eeg, "TTL") == "Ttl"
+    assert _display_field_label(eeg, "eventType") == "Eventtype"
+    assert _display_field_label(eeg, "EventType") == "EventType"
+    assert _display_field_label(eeg, "x") == "x"
+
+
+def test_event_editor_leaves_one_row_between_fields_and_navigation(qt_dialogs):
+    eeg = {"event": [{"latency": 1, "type": "A", "stimulus_category_at_trial_onset": 1}], "srate": 100, "trials": 1}
+    widgets = qt_dialogs.build(pop_editeventvals_dialog_spec(eeg))
+    dialog = qt_dialogs.dialogs[-1]
+    dialog.show()
+
+    def top(tag):
+        return widgets[tag].mapTo(dialog, widgets[tag].rect().topLeft()).y()
+
+    assert widgets["desc_latency"].text() == "Latency (sec)"
+    assert widgets["desc_type"].text() == "Type"
+    fields = [widgets[f"desc_{name}"] for name in ("latency", "type", "stimulus_category_at_trial_onset")]
+    assert len({button.mapTo(dialog, button.rect().topLeft()).x() for button in fields}) == 1
+    # One blank row, then the "Event Num" row, separate the last field row from the navigation buttons.
+    pitch = top("desc_type") - top("desc_latency")
+    assert top("insert_button") - top("desc_stimulus_category_at_trial_onset") >= 3 * pitch - 2
+    button = widgets["append_button"]
+    assert button.width() >= button.sizeHint().width()

@@ -345,10 +345,15 @@ def _display_event_value(EEG: dict[str, Any], event: dict[str, Any], field: str)
 
 
 def _display_field_label(EEG: dict[str, Any], field: str) -> str:
+    label = field
     if field in {"latency", "duration"}:
         unit = "ms" if int(EEG.get("trials", 1) or 1) > 1 else "sec"
-        return f"{field} ({unit})"
-    return field
+        label = f"{field} ({unit})"
+    # supergui.m lines 387 to 398 give every push button a capital first letter and lower the rest,
+    # unless the caption already starts with a capital followed by a lower-case letter.
+    if len(label) > 1 and (label[0] != label[0].upper() or (label[1] != label[1].lower() and label.upper() != "STATS")):
+        label = label[0].upper() + label[1:].lower()
+    return label
 
 
 def _ordered_options(args: tuple[Any, ...], kwargs: dict[str, Any]) -> list[tuple[str, Any]]:

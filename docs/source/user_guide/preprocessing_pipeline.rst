@@ -498,7 +498,3 @@ Quality Control Checklist
   removing components.
 * Keep ``LASTCOM`` and ``ALLCOM`` from GUI/console runs so the workflow can be
   replayed in scripts.
-
-In the event value editor, the latency and duration buttons show seconds for
-continuous data and milliseconds for epoched data. The arrows under the field
-rows let you move between events.
