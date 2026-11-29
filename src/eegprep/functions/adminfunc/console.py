@@ -49,6 +49,7 @@ _TUPLE_ASSIGNMENT_TARGET_PATTERN = re.compile(
 )
 _POP_INTERP_CHANNELS_PATTERN = re.compile(r"(pop_interp\s*\(\s*EEG\s*,\s*)\[([0-9,\s]+)\]")
 _ALLEEG_ASSIGNMENT_PATTERN = re.compile(r"^\s*ALLEEG\s*=")
+_EEG_FIELD_PATTERN = re.compile(r"\bEEG((?:\.[A-Za-z_]\w*)+)(?![\w.]|\s*\()")
 _PYTHON_IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _CONSOLE_COMMAND_EXPORTS = {"pop_newset": pop_newset}
 _SESSION_LAUNCHERS = {"gui", "eeglab"}
@@ -896,6 +897,7 @@ def _console_python_command(command: str) -> str:
     text = _matlab_vectors_to_python_lists(text)
     text = _matlab_eeg_index_to_alleeg(text)
     text = _matlab_alleeg_field_to_python(text)
+    text = _matlab_eeg_field_to_python(text)
     text = _pythonize_known_pop_arguments(text)
     text = _keywordize_console_pop_calls(text)
     return _normalise_python_command(text)
@@ -913,6 +915,15 @@ def _matlab_alleeg_field_to_python(text: str) -> str:
         return f"ALLEEG[{int(match.group(1)) - 1}]['{match.group(2)}']"
 
     return re.sub(r"\bALLEEG\((\d+)\)\.([A-Za-z_]\w*)", repl, text)
+
+
+def _matlab_eeg_field_to_python(text: str) -> str:
+    """Translate ``EEG.etc.eeglabvers`` into ``EEG['etc']['eeglabvers']``; method calls such as ``EEG.get(...)`` stay."""
+
+    def repl(match: re.Match[str]) -> str:
+        return "EEG" + "".join(f"['{name}']" for name in match.group(1).split(".")[1:])
+
+    return _replace_outside_strings(text, _EEG_FIELD_PATTERN, repl)
 
 
 def _matlab_eeg_index_to_alleeg(text: str) -> str:

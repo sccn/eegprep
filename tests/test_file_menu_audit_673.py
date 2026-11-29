@@ -7,6 +7,7 @@ import csv
 import os
 import shutil
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -225,8 +226,6 @@ def _save_history_from_menu(session: EEGPrepSession, action: str, path: Path) ->
             return str(path), ""
 
     widgets = type("FakeQt", (), {"QFileDialog": QFileDialog})
-    from unittest.mock import patch
-
     with patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=widgets):
         MenuActionDispatcher(session).dispatch(action)
 
@@ -294,7 +293,11 @@ def test_pop_saveh_python_dataset_history_turns_matlab_comments_into_python(tmp_
     pop_saveh(history, "hist.py", tmp_path)
     text = (tmp_path / "hist.py").read_text(encoding="utf-8")
     compile(text, "hist.py", "exec")
-    assert "EEG.etc.eeglabvers = 'development head'  # this tracks which version" in text
+    (line,) = [line for line in text.splitlines() if "eeglabvers" in line]
+    assert line.startswith("EEG['etc']['eeglabvers'] = 'development head'  # this tracks which version")
+    namespace = {"EEG": {"etc": {}}}
+    exec(line, namespace)
+    assert namespace["EEG"]["etc"]["eeglabvers"] == "development head"
     pop_saveh(history, "hist.m", tmp_path)
     assert "; % this tracks" in (tmp_path / "hist.m").read_text(encoding="utf-8")
 
@@ -624,8 +627,6 @@ def test_dataset_history_dialog_starts_in_the_dataset_folder(tmp_path):
     session.store_current(eeg, new=True)
     widgets = type("FakeQt", (), {"QFileDialog": QFileDialog})
     dispatcher = MenuActionDispatcher(session)
-    from unittest.mock import patch
-
     with patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=widgets):
         dispatcher.dispatch("pop_saveh:dataset")
     assert captured["directory"] == str(tmp_path / "eegprephist.m")
