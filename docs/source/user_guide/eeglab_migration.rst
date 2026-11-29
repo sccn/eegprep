@@ -32,6 +32,9 @@ What Carries Over
 What Changes
 ============
 
+The event, channel and data selection dialogs use their row geometry to keep
+related fields in the same column as you move down the form.
+
 ``pop_select`` and ``pop_selectevent`` preserve the input data precision.
 Selecting imported BDF data in float64 does not round it to float32. Embedded
 ``.set`` save precision is a separate serialization policy; two-file ``.fdt``

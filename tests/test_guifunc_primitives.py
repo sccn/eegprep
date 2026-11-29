@@ -14,6 +14,10 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_CONTROL_DISABLED_BACKGROUND,
     EEGLAB_ROW_HEIGHT,
 )
+from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
+from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
+from eegprep.functions.popfunc.pop_select import pop_select_dialog_spec
+from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spec
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.gui import close_reference_gui
 
@@ -312,3 +316,26 @@ def test_window_without_a_height_is_as_high_as_its_rows(qt_dialogs):
         EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"]), edit.sizeHint().height() + spec.row_spacing
     )
     assert [tops[1] - tops[0], tops[2] - tops[1]] == [2 * row, row]  # the checkbox row is as high as the edit row
+
+
+def test_field_columns_share_their_left_edges(qt_dialogs):
+    eeg = {"trials": 1, "event": [{"type": "stim", "latency": 1, "block": 1}], "chanlocs": [{"labels": "Cz"}]}
+    cases = (
+        (pop_select_dialog_spec, ("time", "point", "trial", "chans", "chantype")),
+        (pop_editeventfield_dialog_spec, ("value_type", "value_latency", "value_block", "newfield_values")),
+        (pop_selectevent_dialog_spec, ("type", "block", "indices")),
+        (pop_chanedit_dialog_spec, ("field_labels", "field_X", "field_Y", "field_Z")),
+    )
+    for make_spec, tags in cases:
+        spec = make_spec(eeg)
+        widgets = qt_dialogs.build(spec)
+        dialog = qt_dialogs.dialogs[-1]
+        dialog.show()
+        assert spec.size is not None
+        assert dialog.width() == spec.size[0], (spec.function_name, dialog.width())
+        qt = qt_dialogs.qt.QtWidgets
+        for item in dialog.findChildren(qt.QWidget):
+            if isinstance(item, (qt.QLabel, qt.QPushButton, qt.QCheckBox)) and item.text().strip():
+                assert item.width() >= item.minimumSizeHint().width(), (spec.function_name, item.text())
+        starts = [widgets[tag].mapTo(dialog, widgets[tag].rect().topLeft()).x() for tag in tags]
+        assert max(starts) - min(starts) <= 1, (make_spec.__name__, starts)

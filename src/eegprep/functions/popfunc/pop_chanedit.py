@@ -123,11 +123,8 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
 
     controls: list[ControlSpec] = [
         ControlSpec('text', 'Channel information ("field_name"):', font_weight="bold"),
-        ControlSpec("spacer"),
-        ControlSpec("spacer"),
-        ControlSpec("spacer"),
     ]
-    geometry: list[tuple[float, ...]] = [(1.5, 1, 0.2, 1)]
+    geometry: list[tuple[float, ...]] = [(1,)]
     for label, field, button_label in field_rows:
         value = current.get(field, "")
         if field == "urchan":
@@ -218,7 +215,8 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
         title="Edit channel info -- pop_chanedit()",
         function_name="pop_chanedit",
         eeglab_source="functions/popfunc/pop_chanedit.m",
-        size=(872, 900),
+        size=(872, None),
+        shared_columns=True,
         content_margins=(42, 26, 42, 30),
         row_spacing=5,
         help_text="pophelp('pop_chanedit')",
