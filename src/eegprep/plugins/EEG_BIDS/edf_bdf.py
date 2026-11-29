@@ -20,7 +20,7 @@ import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkchanlocs import eeg_checkchanlocs
 from eegprep.functions.popfunc._file_io import eeg_from_data
-from eegprep.functions.popfunc.pop_biosig import _bdf_status, _replace_events
+from eegprep.functions.popfunc.pop_biosig import _decode_bdf_status, _replace_events
 
 
 logger = logging.getLogger(__name__)
@@ -90,21 +90,28 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
     # BIOSIG: channels at different rates are repeated up to their least common multiple. It counts
     # the Status channel among them (sopen leaves out the annotation channel only).
     rated = signals if status is None else [*signals, status]
+    record_seconds = float(fixed[244:252])
+    if record_seconds <= 0 or per_record[rated].min() <= 0:
+        raise ValueError(
+            f"read_edf_bdf cannot read {path}: its header gives data records of {record_seconds:g} s and "
+            f"a channel with {per_record[rated].min()} samples per record. Both must be positive."
+        )
     stride = math.lcm(*(int(per_record[i]) for i in rated))
     if stride > per_record[rated].max() and len(signals) * record_count * stride * 4 > _MIXED_RATE_BYTES:
         raise ValueError(
-            f"{path} stores channels at sampling rates whose common rate is {stride} samples per record, "
-            "too many to hold in memory. EEGLAB cannot read this file either."
+            f"read_edf_bdf cannot read {path}: its channels are stored at sampling rates whose common rate is "
+            f"{stride} samples per record, too many to hold in memory."
         )
-    record_seconds = float(fixed[244:252])
     rate = stride / record_seconds
     points = record_count * stride
     annotation = labels.index(annotation_label) if annotation_label in labels else None
-    onsets = (
-        [float(bytes(record[starts[annotation] :]).split(b"\x14", 1)[0].split(b"\x15")[0]) for record in records]
-        if annotation is not None and record_count
-        else [0.0]
-    )
+    onsets = np.zeros(1)
+    if annotation is not None:
+        stamps = records[:, starts[annotation] : starts[annotation] + per_record[annotation] * sample_bytes]
+        onsets = _record_onsets(stamps, record_seconds)
+    # Time stamps in increasing order, with the record of each one, for files whose records are not in order.
+    order = np.argsort(onsets, kind="stable")
+    ordered = onsets[order]
     gaps = 0
     if fixed[192:197] in {b"EDF+D", b"BDF+D"}:
         gaps = int(np.sum(np.abs(np.diff(onsets) - record_seconds) > 0.5 / rate))
@@ -118,20 +125,23 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
     data = np.empty((len(signals), points), dtype=np.float32)
     for row, i in enumerate(signals):
         digital = _digital(records[:, starts[i] : starts[i] + per_record[i] * sample_bytes], sample_bytes)
-        digital = np.repeat(digital.reshape(record_count, -1), stride // int(per_record[i]), axis=1)
         # BIOSIG sopen: Cal = (PhysMax-PhysMin)/(DigMax-DigMin), Off = PhysMin - Cal*DigMin.
         cal = (phys_max[i] - phys_min[i]) / (dig_max[i] - dig_min[i])
-        data[row] = digital.reshape(-1) * cal + (phys_min[i] - cal * dig_min[i])
+        values = (digital.reshape(-1) * cal + (phys_min[i] - cal * dig_min[i])).astype(np.float32)
+        repeat = stride // int(per_record[i])
+        data[row] = values if repeat == 1 else np.repeat(values, repeat)
 
     events = []
     for i, label in enumerate(labels):
-        if label == annotation_label:
-            text = records[:, starts[i] : starts[i] + per_record[i] * sample_bytes].tobytes()
-            for onset, duration, description in _annotations(text):
+        if label != annotation_label:
+            continue
+        # One record at a time, so that bytes left after the end of a record's lists are not read as a time.
+        for text in records[:, starts[i] : starts[i] + per_record[i] * sample_bytes]:
+            for onset, duration, description in _annotations(text.tobytes()):
                 if gaps:
                     # The end goes through the same joining as the onset, so a duration counts recorded samples only.
-                    latency = _latency(onset, onsets, stride, rate, record_seconds)
-                    span = _latency(onset + duration, onsets, stride, rate, record_seconds) - latency
+                    latency = _latency(onset, ordered, order, stride, rate, record_seconds)
+                    span = _latency(onset + duration, ordered, order, stride, rate, record_seconds) - latency
                 else:
                     latency = (onset - onsets[0]) * rate + 1
                     span = duration * rate
@@ -140,7 +150,11 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
                         {"type": description, "latency": latency, "duration": min(span, points + 1 - latency)}
                     )
     if status is not None:
-        events = [*_bdf_status(path, 0, points, rate, _BDF_EVENT_MODE)[1], *events]
+        # Rising edges of the Status words, as pop_biosig's default (BIOSIG mode 4), from the records read above.
+        words = _digital(records[:, starts[status] : starts[status] + per_record[status] * sample_bytes], sample_bytes)
+        step = stride // int(per_record[status])
+        triggers = _decode_bdf_status(words.reshape(-1).astype(np.int64) & 0xFFFFFF, _BDF_EVENT_MODE, anchor=0)
+        events = [*({"type": trigger, "latency": index * step + 1} for trigger, index in triggers), *events]
     # Stable sort: triggers come before annotations at the same sample, and ties keep the order of the file.
     events.sort(key=lambda event: event["latency"])
 
@@ -159,16 +173,30 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
     return eeg, "read_edf_bdf"
 
 
-def _latency(onset: float, onsets: list[float], stride: int, rate: float, record_seconds: float) -> float:
+def _record_onsets(stamps: np.ndarray, record_seconds: float) -> np.ndarray:
+    """Return the time stamp of each data record. A record without one follows the record before it."""
+    onsets: list[float] = []
+    for record in stamps:
+        stamp = record.tobytes().split(b"\x14", 1)[0].split(b"\x15")[0].strip(b"\x00 ")
+        onsets.append(float(stamp) if stamp else (onsets[-1] + record_seconds if onsets else 0.0))
+    return np.array(onsets)
+
+
+def _latency(
+    onset: float, ordered: np.ndarray, order: np.ndarray, stride: int, rate: float, record_seconds: float
+) -> float:
     """Return the 1-based sample of an onset in records joined across gaps.
 
     The onset is counted from the start of the record that holds its time. One
-    that falls in a gap goes to the first sample of the next record.
+    that falls after the end of that record, in a gap or after the last record,
+    goes to the first sample after it.
     """
-    record = int(np.searchsorted(onsets, onset, side="right")) - 1
-    if record < 0:
+    place = int(np.searchsorted(ordered, onset, side="right")) - 1
+    if place < 0:
         return 0.0
-    inside = min(onset - onsets[record], record_seconds)
+    record, inside = int(order[place]), onset - ordered[place]
+    if inside >= record_seconds:
+        return float((record + 1) * stride + 1)
     return record * stride + inside * rate + 1
 
 

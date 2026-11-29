@@ -46,7 +46,7 @@ def test_pop_readedf_reads_eeglab_test_bdf_as_eeglab() -> None:
     assert len(events) == 41
     assert events[:3] == [("254", 257), ("255", 415), ("255", 823)]
     assert events[-1][1] == 15305
-    assert command == f"EEG = pop_readedf('{path}');"
+    assert command == f"EEG = pop_readedf('{path.as_posix()}');"
     assert eeg["history"].count("pop_readedf") == 1
 
 
@@ -59,6 +59,21 @@ def test_pop_readedf_reads_eeglab_test_edf_as_eeglab() -> None:
     np.testing.assert_array_equal(eeg["data"][15, -3:], np.float32([-21.33333396911621] * 3))
     assert float(np.abs(eeg["data"].astype(np.float64)).sum()) == 2084778.6675109863
     assert len(eeg["event"]) == 0
+
+
+def test_bare_console_call_stores_the_dataset_and_its_command() -> None:
+    from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
+    from eegprep.functions.guifunc.session import EEGPrepSession
+
+    path = _recording("test.edf")
+    session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(session)
+
+    workspace.namespace["pop_readedf"](path)
+    workspace.after_execute("pop_readedf(path)")
+
+    assert session.EEG["data"].shape == (16, 15360)
+    assert session.ALLCOM == [f"EEG = pop_readedf('{path.as_posix()}');"]
 
 
 def test_pop_readedf_refuses_another_extension(tmp_path: Path) -> None:
