@@ -13,6 +13,7 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_CONTROL_BACKGROUND,
     EEGLAB_CONTROL_DISABLED_BACKGROUND,
     EEGLAB_ROW_HEIGHT,
+    EEGLAB_WINDOWS_CHECKED_FILL,
 )
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.gui import close_reference_gui
@@ -168,16 +169,43 @@ def test_listdlg2_selects_one_based_initial_values(qt_widgets):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Native Windows checkbox")
-def test_windows_checkbox_uses_the_matlab_checked_blue(qt_dialogs):
-    spec = DialogSpec(
-        title="check",
-        controls=(ControlSpec("checkbox", tag="box", value=True),),
-        geometry=(1,),
-        function_name="check",
-        eeglab_source="",
-    )
-    box = qt_dialogs.build(spec)["box"]
-    assert box.palette().accent().color().name() == "#005fb8"
+def test_windows_checked_box_is_the_matlab_blue_with_a_white_mark(qt_dialogs):
+    qt_gui, qt_widgets = qt_dialogs.qt.QtGui, qt_dialogs.qt.QtWidgets
+    if "windows11" not in qt_widgets.QStyleFactory.keys():
+        pytest.skip("The Windows 11 style is not available on this system")
+    app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+    previous = app.style().name()
+    app.setStyle("windows11")
+    try:
+        spec = DialogSpec(
+            title="check",
+            controls=(ControlSpec("checkbox", tag="box", value=True),),
+            geometry=(1,),
+            function_name="check",
+            eeglab_source="",
+        )
+        box = qt_dialogs.build(spec)["box"]
+        qt_dialogs.dialogs[-1].show()
+        app.processEvents()
+        option = qt_widgets.QStyleOptionButton()
+        option.initFrom(box)
+        indicator = box.style().subElementRect(qt_widgets.QStyle.SubElement.SE_CheckBoxIndicator, option, box)
+        image = box.grab().toImage()
+        ratio = image.devicePixelRatio()
+        # Three pixels inside the box, clear of its rounded corners: only the fill and the mark are left.
+        inside = indicator.adjusted(3, 3, -3, -3)
+        colours = [
+            image.pixelColor(round(x * ratio), round(y * ratio))
+            for x in range(inside.left(), inside.right() + 1)
+            for y in range(inside.top(), inside.bottom() + 1)
+        ]
+    finally:
+        app.setStyle(previous)
+    fill = qt_gui.QColor(EEGLAB_WINDOWS_CHECKED_FILL)
+    assert fill.name() in {colour.name() for colour in colours}
+    # A white mark only lightens the fill; the navy mark of the label would darken it.
+    assert min(colour.green() for colour in colours) >= fill.green() - 4
+    assert max(colour.red() for colour in colours) >= 128
 
 
 def test_disabled_list_box_is_greyed(qt_dialogs):

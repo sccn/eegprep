@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import functools
 import math
 import re
 import sys
@@ -23,6 +24,8 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_DISABLED_TEXT,
     EEGLAB_ROW_HEIGHT,
     EEGLAB_TEXT,
+    EEGLAB_WINDOWS_CHECKED_FILL,
+    EEGLAB_WINDOWS_CHECKED_MARK,
     eeglab_floating_dialog_stylesheet,
 )
 from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
@@ -81,6 +84,24 @@ def _require_qt() -> tuple[Any, Any]:
             "`pip install -e .[gui]` or `pip install eegprep[gui]`."
         )
     return QtCore, QtWidgets
+
+
+@functools.cache
+def _windows_checkbox_class() -> Any:
+    """Return the check box of Windows dialogs: MATLAB's blue when checked, with a white mark."""
+    _core, widgets = _require_qt()
+
+    class WindowsCheckBox(widgets.QCheckBox):
+        def initStyleOption(self, option: Any) -> None:
+            super().initStyleOption(option)
+            # The Windows 11 style fills a checked box with Accent and, from Qt 6.11, draws its mark with
+            # ButtonText when that role is set. The style sheet sets ButtonText to the navy of the label,
+            # so the mark gets its colour here, in the option of the box, which the label does not read.
+            role = QtGui.QPalette.ColorRole
+            option.palette.setColor(role.Accent, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_FILL))
+            option.palette.setColor(role.ButtonText, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_MARK))
+
+    return WindowsCheckBox
 
 
 def _qt_isinstance(widget: Any, *names: str) -> bool:
@@ -324,11 +345,7 @@ class QtDialogRenderer:
             if value is not None:
                 widget.setProperty(_VALUE_PROPERTY, value)
         elif style == "checkbox":
-            widget = QtWidgets.QCheckBox(control.string)
-            if sys.platform == "win32":
-                palette = widget.palette()
-                palette.setColor(QtGui.QPalette.ColorRole.Accent, QtGui.QColor("#005fb8"))
-                widget.setPalette(palette)
+            widget = (_windows_checkbox_class() if sys.platform == "win32" else QtWidgets.QCheckBox)(control.string)
             widget.setChecked(bool(value))
             # The macOS style lays checkboxes out by a larger rect: taller rows, box starts 2 px left.
             widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_LayoutUsesWidgetRect)

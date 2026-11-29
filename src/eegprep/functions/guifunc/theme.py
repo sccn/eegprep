@@ -14,6 +14,9 @@ EEGLAB_CONTROL_BORDER = "#7f7f7f"
 EEGLAB_BUTTON_BACKGROUND = "#eeeeee"
 EEGLAB_SELECTION_BACKGROUND = "#c6d9ff"
 EEGLAB_PROGRESS_CHUNK = "#0078d7"
+# A checked box on Windows 11 as MATLAB draws it: a white mark on this blue.
+EEGLAB_WINDOWS_CHECKED_FILL = "#005fb8"
+EEGLAB_WINDOWS_CHECKED_MARK = "#ffffff"
 # Smallest height of one dialog row in pixels, gap included, by platform. EEGLAB's supergui.m gets the
 # height of a figure from its number of rows and one row height: the height of a line of text times a
 # platform factor (lines 417 to 429). 28 is EEGLAB's own row on Linux (pop_importdata: 450 pixels, 15 rows).
