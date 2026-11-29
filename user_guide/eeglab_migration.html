@@ -1317,6 +1317,43 @@ compatibility.</p></td>
 </section>
 <section id="file-menu-and-data-i-o">
 <h2>File menu and data I/O<a class="headerlink" href="#file-menu-and-data-i-o" title="Link to this heading">#</a></h2>
+<p>Scripts that used <code class="docutils literal notranslate"><span class="pre">pop_fileio(path,</span> <span class="pre">dataformat=...)</span></code> can call the reader
+directly. The old format selectors map to these Python calls.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Former <code class="docutils literal notranslate"><span class="pre">dataformat</span></code> selector</p></th>
+<th class="head"><p>Replacement call</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;eeglab&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pop_loadset(path)</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;brainvision&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pop_loadbv(path)</span></code>, using the <code class="docutils literal notranslate"><span class="pre">.vhdr</span></code> or <code class="docutils literal notranslate"><span class="pre">.ahdr</span></code> header</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;neuroscan-cnt&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;neuroscan-eeg&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pop_loadcnt(path)</span></code> for CNT or <code class="docutils literal notranslate"><span class="pre">pop_loadeeg(path)</span></code> for EEG</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;egi-mff&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pop_mffimport(path)</span></code>, using the <code class="docutils literal notranslate"><span class="pre">.mff</span></code> folder</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;matlab-array&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pop_importdata(data=path,</span> <span class="pre">dataformat=&quot;matlab&quot;)</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;biosig&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pop_mneio(path)</span></code> reads EDF, BDF, or GDF through MNE, as the old
+selector did. Use <code class="docutils literal notranslate"><span class="pre">pop_biosig(path)</span></code> for BioSemi Status decoding.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>With no selector, choose the reader for the file extension. EGI Simple Binary
+<code class="docutils literal notranslate"><span class="pre">.raw</span></code> files use <code class="docutils literal notranslate"><span class="pre">pop_readegi(path)</span></code>. For BrainVision, replace
+<code class="docutils literal notranslate"><span class="pre">channels=[1,</span> <span class="pre">2],</span> <span class="pre">samples=[2,</span> <span class="pre">5]</span></code> with <code class="docutils literal notranslate"><span class="pre">chans=[1,</span> <span class="pre">2],</span> <span class="pre">srange=[2,</span> <span class="pre">5]</span></code>.
+Both ranges include sample 5. For Neuroscan EEG, <code class="docutils literal notranslate"><span class="pre">pop_loadeeg</span></code> creates
+time-locking and reaction-time events. The former reader stored each sweep
+field as a separate event.</p>
 <p>These choices differ from the EEGLAB pin <code class="docutils literal notranslate"><span class="pre">8ac485f6</span></code> on purpose.</p>
 <ul class="simple">
 <li><p>Datasets stay <code class="docutils literal notranslate"><span class="pre">float64</span></code>. <code class="docutils literal notranslate"><span class="pre">option_single</span></code> is not shown in Preferences and

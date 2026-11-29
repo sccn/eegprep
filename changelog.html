@@ -493,7 +493,8 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <ul class="simple">
 <li><p>File &gt; Import data opens format-specific readers for BrainVision, Neuroscan,
 and EGI. Scripts that call <code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code> now get a message listing those
-alternatives because FieldTrip File-IO is unavailable. (#814)</p></li>
+alternatives because FieldTrip File-IO is unavailable. The separate MNE-IO
+interface calls <code class="docutils literal notranslate"><span class="pre">pop_mneio</span></code>. (#761, #813, #814)</p></li>
 <li><p>Tools &gt; Reject data epochs &gt; Reject by inspection and Tools &gt; Reject data
 using ICA &gt; Reject by inspection ask whether to add to previously marked
 rejections and whether to reject marked trials before the browser opens,
@@ -538,12 +539,6 @@ would use Python multithreading). (#820)</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">pop_chanevent</span></code> window has its two blank rows back between groups of
 options, and its two <code class="docutils literal notranslate"><span class="pre">(set</span> <span class="pre">=</span> <span class="pre">yes)</span></code> notes start at the same position. A
 dialog shares its height among its rows only when that height is fixed. (#771)</p></li>
-<li><p>File &gt; Import data names its two reader menus Using the EEG-IO interface
-(<code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code>) and Using the MNE-IO interface (<code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code>), in place of
-EEGLAB’s FILE-IO and BIOSIG. EDF, BDF and GDF files open only through
-MNE-IO, and the EEG-IO data-format list no longer offers an MNE entry.
-Scripts are unchanged: <code class="docutils literal notranslate"><span class="pre">pop_fileio(...,</span> <span class="pre">dataformat=&quot;biosig&quot;)</span></code> still works.
-(#761)</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">pop_importdata</span></code> window has an <strong>Enter comments</strong> button next to “About this dataset” that opens the <code class="docutils literal notranslate"><span class="pre">pop_comments</span></code> editor,
 and shows “Data sampling rate (Hz)” and “Channel location file or info” in bold. (#756)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_mir</span></code> returns the mutual information reduction (MIR) of a dataset’s ICA decomposition, in nats, and the variance of that estimate:
