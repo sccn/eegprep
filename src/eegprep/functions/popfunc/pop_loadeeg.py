@@ -80,7 +80,8 @@ def pop_loadeeg(
             "pnts": int(points),
             "trials": int(sweeps),
             "srate": float(srate),
-            "xmin": float(xmin),
+            # EEGLAB checks the time origin before creating events for a single sweep.
+            "xmin": 0.0 if sweeps == 1 else float(xmin),
             "xmax": float(xmax),
             "data": data,
             "chanlocs": [{"labels": name} for name in names],
@@ -168,9 +169,11 @@ def _explicit_ranges(
         ("chanlist", chanlist),
         ("responsetype", responsetype),
     ):
-        if value in (None, "", "all"):
+        if isinstance(value, str) and value.lower() == "all":
             continue
-        ranges[key] = value if not isinstance(value, str) else parse_numeric_sequence(value, dtype=int)
+        selected = parse_numeric_sequence(value, dtype=int)
+        if selected:
+            ranges[key] = selected
     return ranges
 
 

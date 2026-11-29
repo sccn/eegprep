@@ -167,15 +167,10 @@ when the file omits it), ``relativebegintime``, ``mffkeys`` as
 ``[cel#: 1, ...]``, ``mffkeysbackup``, ``status``, and ``urevent``. A clock
 latency is the exact microsecond difference between the event ``beginTime``
 and ``info.xml`` ``recordTime``, times ``srate``. EEGLAB's ``mff_decodetime``
-path differs; see the migration notes. For ``.eeg`` and ``.EEG`` files,
-``pop_fileio`` first looks for a sibling ``.vhdr`` or ``.ahdr`` header and
-uses the BrainVision reader when one exists. Without a sibling header it
-uses the native Neuroscan epoch reader, which does not require MNE.
-Each sweep retains trial, accept, correct, response, and reaction-time events,
-including rejected sweeps. That matches EEGLAB's ``loadeeg`` /
-``pop_loadeeg`` default (``accepttype='all'``), which also keeps rejected
-sweeps and exposes the per-sweep ``accept`` field (0 rejected, 1 accepted)
-so callers can filter later.
+path differs; see the migration notes. For BrainVision ``.eeg`` data, select the accompanying
+``.vhdr`` or ``.ahdr`` header with ``pop_loadbv``. For Neuroscan ``.eeg``
+files, use ``pop_loadeeg``. Its default includes accepted and rejected
+sweeps. The ``accept`` field identifies rejected (0) and accepted (1) sweeps.
 
 The F119 audit's File-IO comparison reports 1,193 trials and 5,960 events.
 The same recording contains 1,200 sweeps, including seven marked rejected.

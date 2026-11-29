@@ -53,8 +53,8 @@ tutorial ``eeglab_data_epochs_ica.set``, epochs ``[1, 3, 5, 7, 9]`` and time
 ``xmax=0.4921875``. A time range that does not overlap the data raises
 ``ValueError`` from ``pop_select`` and leaves the caller's dataset unchanged.
 EEGLAB clips that range and continues. A range that only partly overlaps is
-still clipped to the data. A ``point`` or ``samples`` range includes both
-named samples. ``pop_fileio`` samples ``1:384`` on the tutorial epochs file
+still clipped to the data. A ``point`` range includes both
+named samples. ``pop_select`` with ``point=[1, 384]`` on the tutorial epochs file
 therefore keeps all 384 points. Passing those same points through ``epoch.m``
 would drop the last one.
 
@@ -745,12 +745,11 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   three extra samples. ``loadcnt`` stores the same 0-based sample offset as
   MATLAB ``loadcnt``, and ``pop_loadcnt`` adds 1, matching ``pop_loadcnt.m``
   line 152. The first boundary is kept because its duration is left unset.
-* File > Import data > Using the FILE-IO interface and Using the BIOSIG
-  interface are named Using the EEG-IO interface (``pop_fileio``) and Using
-  the MNE-IO interface (``pop_mneio``); EEGPrep ships neither toolbox, and
-  EDF, BDF and GDF are read through MNE-Python.
-* File-IO names an empty discontinuity annotation ``boundary``. EEGLAB's
-  file-io plugin can leave that type empty.
+* FieldTrip File-IO is unavailable in EEGPrep. Choose the recording format
+  under File > Import data > Using EEGPrep functions and plugins. Calling
+  ``pop_fileio`` lists native readers for scripts that used FieldTrip.
+  For MNE's file and folder readers, choose Using the MNE-IO interface
+  (``pop_mneio``).
 * ``pop_saveset`` creates a missing folder. EEGLAB errors when the folder does
   not exist. A failed save does not leave a partial ``.set`` or ``.fdt``, and
   it does not replace a file that was already there.

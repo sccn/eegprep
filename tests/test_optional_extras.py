@@ -25,7 +25,7 @@ import pytest
 from eegprep.extras import OPTIONAL_LIBRARIES, PUBLIC_EXTRAS, import_optional_dependency
 from eegprep.functions.miscfunc.misc import num_jobs_from_reservation
 from eegprep.functions.adminfunc.plugin_menu import OPTIONAL_READERS
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = REPO_ROOT / "src" / "eegprep"
@@ -107,8 +107,8 @@ def test_mff_import_names_the_xml_dependency_and_its_extra(monkeypatch, tmp_path
     folder.mkdir()
     monkeypatch.setitem(sys.modules, 'defusedxml', None)
 
-    with pytest.raises(ImportError, match='pop_fileio needs defusedxml') as caught:
-        pop_fileio(folder)
+    with pytest.raises(ImportError, match='pop_mffimport needs defusedxml') as caught:
+        pop_mffimport(folder)
     assert 'pip install "eegprep[mne]"' in str(caught.value)
     assert 'pip install "eegprep[full]"' in str(caught.value)
     assert isinstance(caught.value.__cause__, ImportError)
@@ -198,7 +198,6 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
         from eegprep.functions.miscfunc.misc import num_jobs_from_reservation
         from eegprep.functions.popfunc.eeg_picard import eeg_picard
         from eegprep.functions.popfunc.pop_biosig import pop_biosig
-        from eegprep.functions.popfunc.pop_fileio import pop_fileio
         from eegprep.functions.popfunc.pop_resample import pop_resample
         from eegprep.functions.popfunc.pop_writeeeg import pop_writeeeg
         from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
@@ -248,7 +247,6 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
             "eeg_eeg2mne": call("eeg_eeg2mne", lambda: eeg_eeg2mne(eeg)),
             "eeg_picard": call("eeg_picard", lambda: eeg_picard(eeg)),
             "pop_biosig": call("pop_biosig", lambda: pop_biosig("recording.edf")),
-            "pop_fileio": call("pop_fileio", lambda: pop_fileio("recording.edf")),
             "bids_list_eeg_files": call("bids_list_eeg_files", lambda: bids_list_eeg_files(".")),
             "pop_resample": call("pop_resample", lambda: pop_resample(eeg, 100, engine="octave")),
             "iclabel": call("iclabel", lambda: iclabel(eeg, engine="octave")),
@@ -290,7 +288,6 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
         "eeg_eeg2mne": ("mne", "eegprep[mne]", "eeg_eeg2mne"),
         "eeg_picard": ("picard", "eegprep[picard]", "eeg_picard"),
         "pop_biosig": ("mne", "eegprep[mne]", "pop_biosig"),
-        "pop_fileio": ("mne", "eegprep[mne]", "pop_fileio"),
         "bids_list_eeg_files": ("bids", "eegprep[pybids]", "bids_list_eeg_files"),
         "pop_resample": ("oct2py", "eegprep[eeglab]", "pop_resample"),
         "iclabel": ("oct2py", "eegprep[eeglab]", "iclabel"),
@@ -315,7 +312,6 @@ _INSTEAD = {
     "iclabel": 'pip install "eegprep[iclabel]"',
     "iclabel_async": 'pip install "eegprep[iclabel]"',
     "picard": "icatype is 'picard'",
-    "pop_fileio": "do not need MNE",
     "pop_iclabel": 'pip install "eegprep[iclabel]"',
     "pop_iclabel_async": 'pip install "eegprep[iclabel]"',
     "pop_resample": "Leave engine unset to resample in Python.",
@@ -354,7 +350,7 @@ def test_a_broken_dependency_is_not_reported_as_a_missing_extra(monkeypatch, lib
 
     monkeypatch.setattr("eegprep.extras.importlib.import_module", broken)
     with pytest.raises(ImportError, match="numpy") as caught:
-        import_optional_dependency(library, feature="pop_fileio")
+        import_optional_dependency(library, feature="pop_mffimport")
     assert 'eegprep[mne]' not in str(caught.value)
 
 

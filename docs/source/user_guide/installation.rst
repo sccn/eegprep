@@ -113,8 +113,8 @@ This installs four extras:
   the RANSAC octave subroutine used by ``clean_channels``, and
   ``eeglab_clean_artifacts``.
 - ``mne``, conversion to and from MNE objects and import of EDF, BDF, and GDF
-  files with ``pop_biosig`` or ``pop_fileio``. The extra also supports EGI
-  ``.mff`` folders with ``pop_mffimport`` or ``pop_fileio``. BrainVision
+  files with ``pop_biosig``. The extra also supports EGI ``.mff`` folders
+  with ``pop_mffimport``. BrainVision
   recordings use EEGPrep's own reader, including for time-range imports.
   EEGLAB ``.set``, CNT, and BrainVision Analyzer ``.mat`` imports also work
   without this extra.

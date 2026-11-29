@@ -9,7 +9,7 @@ import pytest
 from eegprep import openbdf, readbdf
 from tests.eeglab_tests.matlab_output_transport import present_compared_output
 from eegprep.functions.popfunc.pop_biosig import pop_biosig
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording
 from tests.eeglab_tests import eeglab_test
 
 
@@ -289,7 +289,7 @@ def test_pop_biosig_short_status_window_stays_channel_major(tmp_path: Path) -> N
 
     window = pop_biosig(path, blockrange=[0, 1])
     entire = pop_biosig(path)
-    via_fileio = pop_fileio(path, blockrange=[0, 1])
+    via_dispatcher = _read_recording(path, blockrange=[0, 1])
 
     assert window["data"].shape == (5, 2)
     assert window["nbchan"] == 5
@@ -301,8 +301,8 @@ def test_pop_biosig_short_status_window_stays_channel_major(tmp_path: Path) -> N
     assert entire["data"].shape == (5, samples)
     assert entire["nbchan"] > entire["pnts"]
     np.testing.assert_allclose(entire["data"], calibrated["Record"][:5])
-    assert via_fileio["data"].shape == (len(labels), 2)
-    np.testing.assert_allclose(via_fileio["data"][:-1], window["data"])
+    assert via_dispatcher["data"].shape == (len(labels), 2)
+    np.testing.assert_allclose(via_dispatcher["data"][:-1], window["data"])
 
 
 def test_openbdf_general_header_matches_current_suite(tmp_path: Path) -> None:
