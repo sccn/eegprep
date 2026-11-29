@@ -6,6 +6,9 @@ from collections.abc import Sequence
 from copy import deepcopy
 import html
 import importlib
+import importlib.util
+import shutil
+import sys
 from typing import Any
 
 from eegprep.extensions import (
@@ -31,6 +34,60 @@ EXTERNAL_PLUGIN_NOTICE = (
     "EEGPrep discovers installed Python extension packages through entry points and shows curated catalog metadata. "
     "This manager never downloads, unzips, installs, updates, or removes extension code."
 )
+
+OPTIONAL_READERS = {"biosig": ("BioSig", "biosig>=4.0.2")}
+
+
+def _reader_available(module: str) -> bool:
+    try:
+        importlib.import_module(module)
+    except (ImportError, OSError):
+        return False
+    return True
+
+
+def ensure_reader_installed(module: str, parent: Any) -> bool:
+    """Offer to install a built-in reader in the interpreter running EEGPrep."""
+    name, target = OPTIONAL_READERS[module]
+    if _reader_available(module):
+        return True
+    widgets = importlib.import_module("PySide6.QtWidgets")
+    core = importlib.import_module("PySide6.QtCore")
+    box = widgets.QMessageBox
+    if (
+        box.question(parent, f"Install {name}", f"Install {target} in this Python environment?")
+        != box.StandardButton.Yes
+    ):
+        return False
+    if importlib.util.find_spec("pip") is not None:
+        program, args = sys.executable, ["-m", "pip", "install", target]
+    elif uv := shutil.which("uv"):
+        program, args = uv, ["pip", "install", "--python", sys.executable, target]
+    else:
+        box.warning(parent, name, f"Install {target} in {sys.executable} using pip or uv.")
+        return False
+
+    progress = widgets.QProgressDialog(f"Installing {name}…", "Cancel", 0, 0, parent)
+    progress.setWindowTitle(f"Install {name}")
+    process = core.QProcess(progress)
+    process.setProcessChannelMode(core.QProcess.ProcessChannelMode.MergedChannels)
+    process.finished.connect(progress.accept)
+    progress.canceled.connect(process.kill)
+    process.start(program, args)
+    if not process.waitForStarted():
+        box.warning(parent, name, process.errorString())
+        return False
+    progress.exec()
+    process.waitForFinished()
+    if progress.wasCanceled():
+        return False
+    importlib.invalidate_caches()
+    if process.exitCode() == 0 and _reader_available(module):
+        return True
+    output = bytes(process.readAllStandardOutput()).decode(errors="replace")
+    box.warning(parent, f"{name} installation failed", output[-2500:] or process.errorString())
+    return False
+
 
 _STATUS_LABELS = {
     ExtensionStatus.BUNDLED.value: "Bundled",
@@ -289,7 +346,25 @@ def _plugins_for_manager(
     else:
         records = registry.records or registry.discover()
 
-    return _plugins_from_records(records, loaded_catalog, catalog_info), catalog_info
+    plugins = _plugins_from_records(records, loaded_catalog, catalog_info)
+    if include_bundled:
+        for module, (name, target) in OPTIONAL_READERS.items():
+            plugins.append(
+                _normalize_plugin(
+                    {
+                        "name": name,
+                        "reader_module": module,
+                        "package_name": module,
+                        "version": "",
+                        "source": "Optional reader",
+                        "installed": _reader_available(module),
+                        "description": f"Import data using {name}.",
+                        "install_commands": {"pip": f'pip install "{target}"'},
+                    },
+                    catalog_info=catalog_info,
+                )
+            )
+    return plugins, catalog_info
 
 
 def _plugins_from_records(
@@ -664,6 +739,9 @@ def _build_plugin_dialog(
     copy_button = QtWidgets.QPushButton("Copy commands", detail_widget)
     copy_button.setObjectName("copy_extension_commands")
     detail_layout.addWidget(copy_button)
+    install = QtWidgets.QPushButton("Install reader", detail_widget)
+    install.setObjectName("install_reader")
+    detail_layout.addWidget(install)
     splitter.addWidget(detail_widget)
     splitter.setSizes([520, 580])
 
@@ -695,6 +773,7 @@ def _build_plugin_dialog(
 
     def update_details() -> None:
         plugin = selected_plugin()
+        install.setVisible(bool(plugin and plugin.get("reader_module") and not plugin["installed"]))
         if plugin is None:
             details.setHtml(_empty_details_html())
             guidance.setText("No extensions were discovered.")
@@ -713,6 +792,14 @@ def _build_plugin_dialog(
             return
         QtWidgets.QApplication.clipboard().setText(text)
 
+    def install_selected() -> None:
+        plugin = selected_plugin()
+        if plugin and ensure_reader_installed(plugin["reader_module"], dialog):
+            plugin.update(installed=True, active=True, status="ok", state_label="Installed")
+            table.item(table.currentRow(), 1).setText("Installed")
+            update_details()
+
+    install.clicked.connect(install_selected)
     table.itemSelectionChanged.connect(update_details)
     copy_button.clicked.connect(copy_commands)
     if plugins:

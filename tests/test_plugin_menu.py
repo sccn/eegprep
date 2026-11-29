@@ -21,6 +21,7 @@ from eegprep.functions.adminfunc.plugin_menu import (
     _command_text,
     bundled_plugins,
     format_plugin_menu,
+    ensure_reader_installed,
     plugin_menu,
     plugin_status,
 )
@@ -74,6 +75,7 @@ def test_file_menu_plugin_action_uses_bundled_inventory_headlessly() -> None:
         "firfilt",
         "dipfit",
         "EEG_BIDS",
+        "BioSig",
     ]
 
 
@@ -530,3 +532,24 @@ def _record(
         enabled=enabled,
         errors=errors,
     )
+
+
+def test_builtin_reader_offers_install_and_cancel_preserves_session(qt_dialogs):
+    qt = qt_dialogs.qt
+    plugins = plugin_menu(show=False)
+    reader = next(p for p in plugins if p.get("reader_module") == "biosig")
+    dialog = _build_plugin_dialog(plugins)
+    dialog.show()
+    table = dialog.findChild(qt.QtWidgets.QTableWidget, "extension_table")
+    table.selectRow(plugins.index(reader))
+    install = dialog.findChild(qt.QtWidgets.QPushButton, "install_reader")
+    assert install.isVisible() == (not reader["installed"])
+    if not reader["installed"]:
+
+        def decline():
+            prompt = qt.QtWidgets.QApplication.activeModalWidget()
+            prompt.button(qt.QtWidgets.QMessageBox.StandardButton.No).click()
+
+        qt.QtCore.QTimer.singleShot(0, decline)
+        assert not ensure_reader_installed("biosig", dialog)
+    dialog.close()
