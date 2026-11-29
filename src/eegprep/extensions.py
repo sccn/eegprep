@@ -15,7 +15,6 @@ from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import InvalidVersion, Version
 
 from eegprep.plugins.EEG_BIDS.menu import (
-    eeg_bids_export_items,
     eeg_bids_import_items,
     eeg_bids_tools_menu,
 )
@@ -494,15 +493,9 @@ class ExtensionRegistry:
                         _extension_menu_from_spec(
                             item,
                             path=("File", "Import data", "import data"),
+                            insert_before="pop_loadbv",
                         )
                         for item in eeg_bids_import_items()
-                    ),
-                    *(
-                        _extension_menu_from_spec(
-                            item,
-                            path=("File", "export"),
-                        )
-                        for item in eeg_bids_export_items()
                     ),
                     _extension_menu_from_spec(
                         eeg_bids_tools_menu(),

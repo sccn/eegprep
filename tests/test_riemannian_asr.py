@@ -3,6 +3,8 @@
 import numpy as np
 import pytest
 
+from eegprep.functions.miscfunc.misc import finite_matmul
+from eegprep.functions.miscfunc.pinv import pinv
 from eegprep.plugins.clean_rawdata.asr_calibrate_r import _block_outer_sums, asr_calibrate_r
 from eegprep.plugins.clean_rawdata.asr_process_r import asr_process_r
 from eegprep.plugins.clean_rawdata.clean_asr import clean_asr
@@ -14,6 +16,9 @@ from eegprep.plugins.clean_rawdata.private.riemann import (
 from tests.fixtures import DROPPED_NULL_RECONSTRUCTION_GAP, create_test_eeg
 
 MAX_STABLE_RECONSTRUCTION_NORM = 2.0
+# Inverting a rejected row's roundoff singular value scales the reconstruction by about 1e13.
+MAX_REJECTED_ROW_RECONSTRUCTION_NORM = 100.0
+REJECTED_ROW_SEEDS = 64
 
 
 def test_spd_geodesic_midpoint_of_diagonal_matrices_is_geometric_mean():
@@ -92,6 +97,84 @@ def test_reconstruction_is_invariant_to_eigenvector_sign_flips():
     flipped = asr_subspace_reconstruction(mixing, basis @ np.diag([1.0, -1.0, -1.0, 1.0]), keep)
 
     np.testing.assert_allclose(original, flipped, atol=1e-8)
+
+
+@pytest.mark.parametrize('seed', range(REJECTED_ROW_SEEDS))
+def test_reconstruction_ignores_the_singular_value_of_a_rejected_row(seed):
+    """A rejected direction's zero row in ``keep .* (V' * M)`` is never inverted.
+
+    That row's singular value is 0 in exact arithmetic; its roundoff value is
+    of the order of pinv's cutoff, ``27 * eps(s_max)``.
+    """
+    mixing, basis, keep = _one_rejected_direction(seed)
+    kept_rows = finite_matmul(basis.T, mixing)[keep]
+    # pinv of a full-row-rank block B is B' (B B')^-1; no singular-value cutoff is involved.
+    kept_inverse = np.zeros((keep.size, keep.size))
+    kept_inverse[:, keep] = np.linalg.solve(finite_matmul(kept_rows, kept_rows.T), kept_rows).T
+    expected = finite_matmul(finite_matmul(mixing, kept_inverse), basis.T)
+    tolerance = 1e-10 * np.linalg.norm(expected, 2)
+
+    reconstructed = asr_subspace_reconstruction(mixing, basis, keep)
+
+    assert np.linalg.norm(reconstructed, 2) < MAX_REJECTED_ROW_RECONSTRUCTION_NORM
+    np.testing.assert_allclose(reconstructed, expected, rtol=0, atol=tolerance)
+    # The rejected direction is removed, not reconstructed.
+    np.testing.assert_allclose(finite_matmul(reconstructed, basis[:, ~keep]), 0.0, rtol=0, atol=tolerance)
+
+
+@pytest.mark.parametrize('rejected', [0, 1, 4, 9, 27])
+def test_reconstruction_matches_the_masked_pinv_when_pinv_drops_the_zeroed_rows(rejected):
+    """Where ``M * pinv(keep .* (V' * M)) * V'`` is sound, the result does not change."""
+    compared = 0
+    for seed in range(10):
+        mixing, basis, keep = _well_conditioned_case(seed, rejected)
+        if _pinv_inverts_a_zeroed_row(mixing, basis, keep):
+            continue
+        masked = finite_matmul(basis.T, mixing) * keep[:, None]
+        expected = finite_matmul(finite_matmul(mixing, pinv(masked)), basis.T)
+
+        reconstructed = asr_subspace_reconstruction(mixing, basis, keep)
+
+        np.testing.assert_allclose(reconstructed, expected, rtol=0, atol=1e-12 * np.linalg.norm(expected, 2))
+        compared += 1
+    assert compared >= 5
+
+
+def _one_rejected_direction(seed):
+    """27 channels, the first direction rejected, and the 26 kept rows of ``V' * M`` well conditioned.
+
+    The kept singular values lie in [31.8, 31.9], so pinv's cutoff is
+    ``27 * eps(31.9) = 9.59e-14``. The rejected row holds arbitrary values; the
+    mask zeroes it.
+    """
+    channels = 27
+    kept = channels - 1
+    rng = np.random.default_rng(seed)
+    left, _ = np.linalg.qr(rng.standard_normal((kept, kept)))
+    right, _ = np.linalg.qr(rng.standard_normal((channels, kept)))
+    projected = 6.0 * rng.standard_normal((channels, channels))
+    projected[1:] = finite_matmul(left * (31.9 - 0.1 * rng.uniform(size=kept)), right.T)
+    basis, _ = np.linalg.qr(rng.standard_normal((channels, channels)))
+    return finite_matmul(basis, projected), basis, np.arange(channels) > 0
+
+
+def _well_conditioned_case(seed, rejected, channels=27):
+    """Mixing with singular values 28.8 to 1.89; the ``rejected`` largest-variance directions are dropped."""
+    rng = np.random.default_rng(seed)
+    left, _ = np.linalg.qr(rng.standard_normal((channels, channels)))
+    right, _ = np.linalg.qr(rng.standard_normal((channels, channels)))
+    basis, _ = np.linalg.qr(rng.standard_normal((channels, channels)))
+    mixing = finite_matmul(left * np.linspace(28.8, 1.89, channels), right.T)
+    return mixing, basis, np.arange(channels) < channels - rejected
+
+
+def _pinv_inverts_a_zeroed_row(mixing, basis, keep):
+    """Whether pinv, given ``keep .* (V' * M)``, keeps more singular values than there are kept rows."""
+    masked = finite_matmul(basis.T, mixing) * keep[:, None]
+    # The SVD call and cutoff of eegprep's pinv.
+    singular_values = np.linalg.svd(masked, full_matrices=False)[1]
+    cutoff = max(masked.shape) * np.spacing(singular_values[0])
+    return np.count_nonzero(singular_values > cutoff) > np.count_nonzero(keep)
 
 
 def test_block_outer_sums_repeat_the_tail_sample():

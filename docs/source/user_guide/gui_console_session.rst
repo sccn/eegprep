@@ -262,14 +262,17 @@ with more rows than columns are transposed unless ``nbchan`` specifies the
 orientation. Samples are float32; absent channel locations and names remain
 empty. A sampling rate of zero uses 1 Hz, which is also recorded in history.
 
-File > Import data has two reader menus. Using the EEG-IO interface
-(``pop_fileio``) reads BrainVision, Neuroscan CNT and EEG, EEGLAB ``.set``,
-and MATLAB arrays. For EDF, BDF, or GDF files, choose Using the MNE-IO
-interface (``pop_biosig``). For an MFF folder, choose Using EEGPrep functions
-and plugins > Import Magstim/EGI .mff file (``pop_mffimport``). Both
-``pop_biosig`` and ``pop_mffimport`` read samples through MNE-Python.
+File > Import data > Using EEGPrep functions and plugins has direct entries
+for BrainVision headers and Analyzer MATLAB exports, Neuroscan CNT and EEG,
+EGI Simple Binary RAW and MFF, and numeric arrays. Each import records its own
+reader in session history, so the command can be replayed in the console.
+For EEGLAB ``.set`` files, use File > Load existing dataset.
 
-MNE-IO import exposes channels, a time range in seconds, reference channels,
+Using the MNE-IO interface (``pop_mneio``) opens a continuous MNE recording
+from a file or folder. The recording becomes the current dataset in the GUI
+and console. Its history includes the path and any reader options.
+
+The EDF and BDF reader (``pop_biosig``) exposes channels, a time range in seconds, reference channels,
 BDF event decoding, EDF+ annotations, and memory mapping. Channel and reference
 indices are 1-based; references index the loaded channel list after removing
 the Status channel. Marker events and EDF+ annotations have independent

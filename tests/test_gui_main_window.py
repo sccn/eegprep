@@ -1079,7 +1079,7 @@ class MenuActionDispatcherTests(unittest.TestCase):
                 return_value=(imported, command),
             ) as loadbv,
         ):
-            dispatcher.dispatch("pop_fileio_brainvision")
+            dispatcher.dispatch("pop_loadbv")
 
         loadbv.assert_called_once_with("/tmp/recording.vhdr", gui=True, return_com=True)
         self.assertEqual(session.EEG["setname"], "brainvision")

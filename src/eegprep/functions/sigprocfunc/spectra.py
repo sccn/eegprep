@@ -6,7 +6,7 @@ this module does not import Matplotlib.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from scipy.signal import get_window, welch
@@ -28,9 +28,11 @@ def compute_spectra(
     winsize: int | None = None,
     overlap: int = 0,
     nfft: int | None = None,
+    freqfac: int = 1,
     mapnorm: Any = None,
     wintype: str = "hamming",
     blckhn: int = 2,
+    detrend: Literal["constant", "linear", False] = False,
 ) -> tuple[np.ndarray, np.ndarray, None]:
     """Return Welch power-spectral-density spectra in dB, shaped ``channels x frequencies``.
 
@@ -54,6 +56,11 @@ def compute_spectra(
     ``mapnorm`` (a component scalp-map column) scales the linear power by
     ``sqrt(mean(mapnorm**4))`` before the dB conversion, so a single component's
     activation spectrum reflects its projected scalp power (EEGLAB ``spectopo.m``).
+
+    ``detrend`` is passed to SciPy's ``welch`` for each window. The default
+    ``False`` matches EEGLAB, which does not detrend; ``"constant"`` removes each
+    window's mean and ``"linear"`` its least-squares line. ``"constant"`` is not
+    EEGLAB's ``rmdc``, which removes the mean of the whole record.
     """
     values = np.asarray(data, dtype=float)
     if values.ndim == 3:
@@ -87,6 +94,11 @@ def compute_spectra(
     window_type = str(wintype).strip().lower()
     if window_type not in {"hamming", "blackmanharris"}:
         raise ValueError("wintype must be 'hamming' or 'blackmanharris'")
+    if detrend not in (False, "constant", "linear"):
+        raise ValueError("compute_spectra: detrend must be False, 'constant' or 'linear'")
+    if isinstance(freqfac, (bool, np.bool_)) or int(freqfac) < 1:
+        raise ValueError(f"freqfac must be a positive integer, got {freqfac!r}")
+    factor = int(freqfac)
     nperseg = int(winsize or min(int(round_mat(srate)), pnts))
     if window_type == "blackmanharris":
         divisor = int(blckhn)
@@ -98,7 +110,9 @@ def compute_spectra(
     # EEGLAB uses symmetric windows and disables detrending in pwelch.
     window = get_window(window_type, nperseg, fftbins=False)
     if window_type == "blackmanharris":
-        nfft = 1 << int(np.ceil(np.log2(nperseg)))
+        nfft = (1 << int(np.ceil(np.log2(nperseg)))) * factor
+    elif nfft is None and factor > 1:
+        nfft = nperseg * factor
     freqs = None
     psd_sum: np.ndarray | None = None
     for index in range(trials):
@@ -110,7 +124,7 @@ def compute_spectra(
             noverlap=noverlap,
             nfft=nfft,
             axis=1,
-            detrend=False,
+            detrend=detrend,
             scaling="density",
         )
         if psd_sum is None:

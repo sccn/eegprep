@@ -88,7 +88,8 @@ Uniform marker-based or fixed-time segments are
 returned as trials rather than a flattened continuous array. BIDS import uses
 this same reader for ``.vhdr`` files.
 
-``pop_fileio_brainvision_mat`` reads a BrainVision Analyzer MATLAB export.
+Choose the BrainVision Analyzer MATLAB entry under File > Import data to run
+``pop_loadbva``. It reads a BrainVision Analyzer MATLAB export.
 The file has one variable per channel plus ``Channels``, ``SampleRate``,
 ``t`` (milliseconds), ``SegmentCount``, and ``Markers``. A segmented channel
 matrix is segments by time. A marker with an empty ``Description`` is not an

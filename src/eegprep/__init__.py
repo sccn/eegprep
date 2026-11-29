@@ -379,6 +379,7 @@ _LAZY_EXPORTS = {
     "pop_loadstudy": ("eegprep.functions.studyfunc.pop_loadstudy", "pop_loadstudy"),
     "pop_mergeset": ("eegprep.functions.popfunc.pop_mergeset", "pop_mergeset"),
     "pop_mffimport": ("eegprep.functions.popfunc.pop_mffimport", "pop_mffimport"),
+    "pop_mneio": ("eegprep.functions.popfunc.pop_mneio", "pop_mneio"),
     "pop_multifit": ("eegprep.plugins.dipfit.pop_multifit", "pop_multifit"),
     "pop_newcrossf": ("eegprep.functions.popfunc.pop_newcrossf", "pop_newcrossf"),
     "pop_newset": ("eegprep.functions.popfunc.pop_newset", "pop_newset"),
