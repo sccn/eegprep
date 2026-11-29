@@ -167,6 +167,19 @@ def test_listdlg2_selects_one_based_initial_values(qt_widgets):
     dialog.close()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Native Windows checkbox")
+def test_windows_checkbox_uses_the_matlab_checked_blue(qt_dialogs):
+    spec = DialogSpec(
+        title="check",
+        controls=(ControlSpec("checkbox", tag="box", value=True),),
+        geometry=(1,),
+        function_name="check",
+        eeglab_source="",
+    )
+    box = qt_dialogs.build(spec)["box"]
+    assert box.palette().accent().color().name() == "#005fb8"
+
+
 def test_disabled_list_box_is_greyed(qt_dialogs):
     controls = (ControlSpec("listbox", "one", tag="on"), ControlSpec("listbox", "one", tag="off", enabled=False))
     spec = DialogSpec(title="lists", controls=controls, geometry=((1, 1),), function_name="lists", eeglab_source="")
@@ -312,16 +325,3 @@ def test_window_without_a_height_is_as_high_as_its_rows(qt_dialogs):
         EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"]), edit.sizeHint().height() + spec.row_spacing
     )
     assert [tops[1] - tops[0], tops[2] - tops[1]] == [2 * row, row]  # the checkbox row is as high as the edit row
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="Native Windows checkbox")
-def test_windows_checkbox_uses_the_matlab_checked_blue(qt_dialogs):
-    spec = DialogSpec(
-        title="check",
-        controls=(ControlSpec("checkbox", tag="box", value=True),),
-        geometry=(1,),
-        function_name="check",
-        eeglab_source="",
-    )
-    box = qt_dialogs.build(spec)["box"]
-    assert box.palette().accent().color().name() == "#005fb8"
