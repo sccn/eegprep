@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 from eegprep.functions.adminfunc.storage import MemmapData
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording
 from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
 from eegprep.functions.sigprocfunc.loadcnt import loadcnt
 from tests.eeglab_tests import eeglab_test
@@ -266,24 +266,22 @@ def test_pop_loadcnt_normalizes_type3_global_sample_frames(tmp_path: Path) -> No
     assert [event["latency"] for event in eeg["event"]] == [1, 10]
 
 
-def test_pop_fileio_routes_cnt_through_standalone_loader(
+def test_recording_import_routes_cnt_through_standalone_loader(
     cnt_files: tuple[Path, Path, np.ndarray, np.ndarray],
 ) -> None:
     int16_file, _int32_file, _counts16, _counts32 = cnt_files
 
-    eeg, command = pop_fileio(
+    eeg = _read_recording(
         int16_file,
         dataformat="int16",
         blockrange=[10, 31],
         keystroke="on",
-        return_com=True,
     )
 
     assert eeg["data"].shape == (2, 21)
     assert eeg["event"][0]["latency"] == 1
     assert eeg["event"][0]["type"] == "keyboard4"
-    assert "'blockrange', [10 31]" in command
-    assert eeg["history"] == command
+    assert "pop_loadcnt" in eeg["history"]
 
 
 def test_loadcnt_warns_and_truncates_a_request_at_end_of_recording(

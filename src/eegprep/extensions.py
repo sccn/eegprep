@@ -493,6 +493,7 @@ class ExtensionRegistry:
                         _extension_menu_from_spec(
                             item,
                             path=("File", "Import data", "import data"),
+                            insert_before="pop_loadbv",
                         )
                         for item in eeg_bids_import_items()
                     ),

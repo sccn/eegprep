@@ -4127,16 +4127,15 @@
       "eeglab_name": "pop_fileio",
       "eegprep_equivalent": "src/eegprep/functions/popfunc/pop_fileio.py",
       "gap_category": "7_file_format_channel_location",
-      "status": "implemented",
-      "rationale": "EEGPrep has a same-name implementation at src/eegprep/functions/popfunc/pop_fileio.py; keep this row as the parity contract.",
+      "status": "external_dependency_skip",
+      "rationale": "FieldTrip File-IO is unavailable in EEGPrep. Its entry point names the format-specific readers.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "api",
         "console",
-        "gui",
         "file_channel"
       ],
-      "test_notes": "Preserve existing focused tests; add MATLAB parity only when later changes alter behavior or expose option gaps."
+      "test_notes": "tests/test_file_menu_audit_673.py checks the availability message. tests/test_stream9_gui_importers.py checks the native menu entries and console replay."
     },
     {
       "eeglab_path": "functions/popfunc/pop_fileiodir.m",
@@ -4144,7 +4143,7 @@
       "eegprep_equivalent": null,
       "gap_category": "7_file_format_channel_location",
       "status": "external_dependency_skip",
-      "rationale": "EEGLAB pop_fileiodir depends on FieldTrip/FileIO directory readers; EEGPrep keeps file-level imports in pop_fileio and does not add a directory-import wrapper without a fixture-backed workflow.",
+      "rationale": "EEGLAB pop_fileiodir uses FieldTrip directory readers. EEGPrep exposes format-specific import functions.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "file_channel"
@@ -4471,7 +4470,7 @@
       "eegprep_equivalent": null,
       "gap_category": "7_file_format_channel_location",
       "status": "external_dependency_skip",
-      "rationale": "Old EGI Simple Binary RAW import is not ported without deterministic fixtures; modern EGI MFF workflows are handled through pop_fileio/MNE and locations through readegilocs.",
+      "rationale": "Old EGI Simple Binary RAW import is not ported without deterministic fixtures; modern EGI MFF workflows are handled through pop_mffimport/MNE and locations through readegilocs.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "file_channel"
@@ -4500,7 +4499,7 @@
       "eegprep_equivalent": null,
       "gap_category": "7_file_format_channel_location",
       "status": "external_dependency_skip",
-      "rationale": "Segmented old EGI RAW series import is a legacy vendor workflow without deterministic fixtures; modern EGI MFF import is consolidated in pop_fileio.",
+      "rationale": "Segmented old EGI RAW series import is a legacy vendor workflow without deterministic fixtures; modern EGI MFF import is handled by pop_mffimport.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "file_channel"
@@ -4975,13 +4974,13 @@
       "eegprep_equivalent": "src/eegprep/functions/popfunc/pop_biosig.py",
       "gap_category": "7_file_format_channel_location",
       "status": "consolidated",
-      "rationale": "BIOSIG HDR-to-EEGLAB conversion is consolidated into pop_biosig/pop_fileio, which imports EDF/BDF/GDF through Python readers and normalizes to EEGPrep EEG dictionaries.",
+      "rationale": "BIOSIG HDR-to-EEGLAB conversion is consolidated into pop_biosig, which imports EDF/BDF/GDF through Python readers and normalizes to EEGPrep EEG dictionaries.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper",
         "file_channel"
       ],
-      "test_notes": "Covered by existing pop_biosig/pop_fileio tests and matrix validation; Phase 2 did not add a duplicate BIOSIG shim."
+      "test_notes": "Covered by existing pop_biosig tests and matrix validation; Phase 2 did not add a duplicate BIOSIG shim."
     },
     {
       "eeglab_path": "functions/sigprocfunc/biosig2eeglabevent.m",
@@ -4989,7 +4988,7 @@
       "eegprep_equivalent": "src/eegprep/functions/popfunc/_file_io.py",
       "gap_category": "7_file_format_channel_location",
       "status": "consolidated",
-      "rationale": "BIOSIG event conversion is consolidated into the MNE-to-EEG conversion path used by pop_biosig and pop_fileio instead of a separate MATLAB HDR shim.",
+      "rationale": "BIOSIG event conversion is consolidated into the MNE-to-EEG conversion path used by pop_biosig instead of a separate MATLAB HDR shim.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper",
@@ -6020,7 +6019,7 @@
       "eegprep_equivalent": "src/eegprep/functions/popfunc/pop_biosig.py",
       "gap_category": "7_file_format_channel_location",
       "status": "consolidated",
-      "rationale": "Direct EDF reading is consolidated into pop_biosig/pop_fileio, which uses maintained Python/MNE readers instead of the old manual EDF parser.",
+      "rationale": "Direct EDF reading is consolidated into pop_biosig, which uses maintained Python/MNE readers instead of the old manual EDF parser.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper",
@@ -6048,7 +6047,7 @@
       "eegprep_equivalent": null,
       "gap_category": "7_file_format_channel_location",
       "status": "external_dependency_skip",
-      "rationale": "The low-level EGI Simple Binary RAW parser is skipped as a legacy vendor binary reader without fixtures; EEGPrep supports modern EGI MFF through pop_fileio and packaged location lookup through readegilocs.",
+      "rationale": "The low-level EGI Simple Binary RAW parser is skipped as a legacy vendor binary reader without fixtures; EEGPrep supports modern EGI MFF through pop_mffimport and packaged location lookup through readegilocs.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "file_channel"

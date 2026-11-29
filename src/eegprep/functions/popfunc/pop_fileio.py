@@ -1,20 +1,4 @@
-"""Import EEG data with EEGPrep's own readers and conversions (the EEG-IO menu).
-
-This is not FieldTrip's File-IO library, which EEGLAB's ``pop_fileio.m`` calls.
-``pop_fileio`` is the function behind File > Import data > Using the EEG-IO
-interface. How it works: the file extension, or the Data format popup, picks
-the reader, and the channel, sample and trial selections are then applied.
-EEGPrep's own readers handle .set and EEGLAB .mat (``pop_loadset``), .cnt
-(``pop_loadcnt``), .vhdr/.ahdr (``pop_loadbv``), .raw (``pop_readegi``),
-Neuroscan .eeg epochs (``loadeeg``), and .csv/.txt/.tsv/.npy/.npz or array .mat
-(``pop_importdata``).
-
-In the GUI, choose Using the MNE-IO interface for EDF, BDF, and GDF files,
-or Import Magstim/EGI .mff file for an MFF folder. In scripts, ``pop_fileio``
-reads these formats using MNE-Python's ``read_raw_edf``, ``read_raw_bdf``,
-``read_raw_gdf``, and ``read_raw_egi``, respectively. Install the readers with
-``pip install "eegprep[mne]"``.
-"""
+"""FieldTrip File-IO availability and internal recording import."""
 
 from __future__ import annotations
 
@@ -26,13 +10,11 @@ from typing import Any
 import numpy as np
 import scipy.io
 
-from eegprep.functions.guifunc.inputgui import inputgui
-from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.extras import import_optional_dependency
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.popfunc._file_io import eeg_from_data, mne_raw_to_eeg
-from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args, parse_numeric_sequence
+from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_loadbv import pop_loadbv
 from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
@@ -51,43 +33,20 @@ _POPUP_FORMATS = frozenset(
 )
 
 
-def pop_fileio(
-    filename: str | Path,
-    *args: Any,
-    return_com: bool = False,
-    gui: bool = False,
-    renderer: Any = None,
-    feature: str = "pop_fileio",
-    **kwargs: Any,
-) -> dict[str, Any] | tuple[dict[str, Any], str]:
-    """Import an EEG file, optionally selecting 1-based channels, samples, or trials.
+def pop_fileio(*args: Any, **kwargs: Any) -> None:
+    """Report the native alternatives to the MATLAB FieldTrip File-IO toolbox."""
+    raise NotImplementedError(
+        "FieldTrip File-IO is unavailable in EEGPrep. Use pop_loadbv or pop_loadbva for BrainVision, "
+        "pop_loadcnt or pop_loadeeg for Neuroscan, pop_readegi or pop_mffimport for EGI, "
+        "pop_loadset for EEGLAB, pop_biosig for EDF/BDF/GDF, pop_importdata for arrays, "
+        "or pop_mneio for continuous recordings supported by MNE."
+    )
 
-    ``blockrange``, ``channels``, ``samples``, ``trials``, and reader options
-    may be keywords or positional name/value pairs.
-    """
-    source_path = Path(filename)
-    path = source_path
+
+def _read_recording(filename: str | Path, *args: Any, feature: str = "bids_exporter", **kwargs: Any) -> dict[str, Any]:
+    path = Path(filename)
     suffix = path.suffix.lower()
     options = parse_key_value_args(args, kwargs, lowercase_keys=True, lowercase_kwargs=True)
-    if gui:
-        result = inputgui(pop_fileio_dialog_spec(), renderer=renderer)
-        if result is None:
-            return ({}, '') if return_com else {}
-        for key in ('channels', 'samples', 'trials'):
-            if result[key].strip():
-                options[key] = parse_numeric_sequence(result[key], dtype=int)
-        chosen = int(result.get("dataformat") or 1)
-        if chosen > 1:
-            options["dataformat"] = (
-                "auto",
-                "eeglab",
-                "brainvision",
-                "neuroscan-cnt",
-                "neuroscan-eeg",
-                "egi-mff",
-                "matlab-array",
-            )[chosen - 1]
-    history_options = dict(options)
     blockrange = options.pop("blockrange", None)
     channels = options.pop("channels", None)
     samples = options.pop("samples", None)
@@ -107,10 +66,10 @@ def pop_fileio(
         eeg = pop_loadset(str(path))
     elif suffix == ".mat" and options.get("dataformat") != "matlab-array":
         if _mat_is_eeglab_dataset(path):
-            logger.info("pop_fileio: loading %s as an EEGLAB dataset", path)
+            logger.info("loading %s as an EEGLAB dataset", path)
             eeg = pop_loadset(str(path))
         else:
-            logger.info("pop_fileio: importing %s as a raw MATLAB data array", path)
+            logger.info("importing %s as a raw MATLAB data array", path)
             eeg = pop_importdata("data", str(path), "setname", path.stem, "dataformat", "matlab", **options)
     elif suffix in {".csv", ".txt", ".tsv", ".npy", ".npz"}:
         eeg = pop_importdata("data", str(path), "setname", path.stem, **options)
@@ -134,16 +93,12 @@ def pop_fileio(
             first = round(start * srate)
             last = min(round(stop * srate), point_count)
             if first >= last:
-                raise ValueError(
-                    "pop_fileio: blockrange contains no samples. Choose a time range within the recording."
-                )
+                raise ValueError("blockrange contains no samples. Choose a time range within the recording.")
             srange = [first + 1, last]
             if samples is not None:
                 sample_first, sample_last = _inclusive_bounds(samples, "samples")
                 if sample_last > last - first:
-                    raise ValueError(
-                        "pop_fileio: samples exceed the blockrange. Choose sample indices within the time window."
-                    )
+                    raise ValueError("samples exceed the blockrange. Choose sample indices within the time window.")
                 srange = [first + sample_first, first + sample_last]
         eeg = pop_loadbv(path, srange=srange, chans=channels)
         channels = None
@@ -154,10 +109,7 @@ def pop_fileio(
         if blockrange is not None:
             _crop_raw_to_blockrange(raw, blockrange)
         eeg = mne_raw_to_eeg(raw, setname=path.stem, filename=str(path))
-    eeg = _select_imported_data(eeg, channels=channels, samples=samples, trials=trials)
-    command = _history_command(source_path, history_options)
-    eeg["history"] = command
-    return (eeg, command) if return_com else eeg
+    return _select_imported_data(eeg, channels=channels, samples=samples, trials=trials)
 
 
 def _read_requested_format(
@@ -192,7 +144,7 @@ def _read_requested_format(
         loaded = pop_mffimport(path)
         return loaded, channels
     raise ValueError(
-        f"pop_fileio: dataformat {dataformat!r} is not a File-IO format. "
+        f"dataformat {dataformat!r} is not a File-IO format. "
         "Choose auto, eeglab, brainvision, biosig, neuroscan-cnt, neuroscan-eeg, egi-mff, or matlab-array "
         "in the data-format popup, then import again."
     )
@@ -268,20 +220,13 @@ def _inclusive_bounds(value: Any, name: str) -> list[int]:
     return bounds
 
 
-def _history_command(path: Path, options: dict[str, Any]) -> str:
-    pieces = [format_history_value(path)]
-    for key, value in options.items():
-        pieces.extend([format_history_value(key), format_history_value(value, cell_for_sequence=None)])
-    return f"EEG = pop_fileio({', '.join(pieces)});"
-
-
 def _read_neuroscan_epochs(path: Path, *, format="auto"):
     signal, accepts, types, reaction_times, responses, labels, points, trials, rate, xmin, _ = loadeeg(
         path,
         format=format,
     )
     if not trials:
-        raise ValueError(f"pop_fileio: {path} has no complete Neuroscan sweeps. Restore an intact .EEG file.")
+        raise ValueError(f"{path} has no complete Neuroscan sweeps. Restore an intact .EEG file.")
     data = signal.reshape(len(labels), trials, points).transpose(0, 2, 1).astype(np.float32)
     eeg = eeg_from_data(
         data,
@@ -316,29 +261,3 @@ def _read_neuroscan_epochs(path: Path, *, format="auto"):
     eeg['event'] = events
     eeg['urevent'] = [{key: value for key, value in event.items() if key != 'urevent'} for event in events]
     return eeg_checkset(eeg)
-
-
-def pop_fileio_dialog_spec() -> DialogSpec:
-    """Return File-IO channel, sample, and trial selections."""
-    return DialogSpec(
-        title='Import data using EEG-IO -- pop_fileio()',
-        function_name='pop_fileio',
-        help_text='pop_fileio',
-        eeglab_source='plugins/fileio/pop_fileio.m',
-        geometry=tuple([[2, 1]] * 4),
-        controls=(
-            ControlSpec('text', 'Data format'),
-            ControlSpec(
-                'popupmenu',
-                'auto|EEGLAB .set|BrainVision|Neuroscan CNT|Neuroscan EEG|EGI MFF|MATLAB array',
-                tag='dataformat',
-                value=1,
-            ),
-            ControlSpec('text', 'Channel list (default all)'),
-            ControlSpec('edit', tag='channels'),
-            ControlSpec('text', 'Sample range [first last] (default all)'),
-            ControlSpec('edit', tag='samples'),
-            ControlSpec('text', 'Trial range [first last] (default all)'),
-            ControlSpec('edit', tag='trials'),
-        ),
-    )
