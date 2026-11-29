@@ -48,9 +48,21 @@ For the full mixed workflow and implementation model, see
 Sample Data Walkthrough
 =======================
 
-Start the console and load the tutorial dataset from the GUI with
-``File > Load existing dataset``. Select ``sample_data/eeglab_data.set``. Then
-inspect the shared state:
+From a source checkout, ``uv run eegprep-console cont`` opens the continuous
+sample recording and ``uv run eegprep-console epoch`` opens the epoched sample
+with ICA, as ``eeglab cont`` and ``eeglab epoch`` do in EEGLAB. The GUI and
+console start with dataset 1 selected. Add ``--full`` to also show the legacy
+and advanced menu items.
+
+The two recordings live in the ``sample_data`` folder of the repository. They
+are not part of the ``pip install eegprep`` wheel, which keeps the download
+small. When they are missing, the console starts without a dataset and prints
+how to get them: run ``git clone https://github.com/sccn/eegprep``, then
+``uv run eegprep-console cont`` in the new ``eegprep`` folder.
+
+You can also start the console without an argument and load the tutorial
+dataset from the GUI with ``File > Load existing dataset``. Select
+``sample_data/eeglab_data.set``. Then inspect the shared state:
 
 .. code-block:: python
 
