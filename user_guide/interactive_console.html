@@ -566,9 +566,19 @@ console update the same GUI session.</p>
 <a class="reference internal" href="gui_console_session.html#gui-console-session"><span class="std std-ref">GUI and Console Together</span></a>.</p>
 <section id="sample-data-walkthrough">
 <h2>Sample Data Walkthrough<a class="headerlink" href="#sample-data-walkthrough" title="Link to this heading">#</a></h2>
-<p>Start the console and load the tutorial dataset from the GUI with
-<code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Load</span> <span class="pre">existing</span> <span class="pre">dataset</span></code>. Select <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data.set</span></code>. Then
-inspect the shared state:</p>
+<p>From a source checkout, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">eegprep-console</span> <span class="pre">cont</span></code> opens the continuous
+sample recording and <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">eegprep-console</span> <span class="pre">epoch</span></code> opens the epoched sample
+with ICA, as <code class="docutils literal notranslate"><span class="pre">eeglab</span> <span class="pre">cont</span></code> and <code class="docutils literal notranslate"><span class="pre">eeglab</span> <span class="pre">epoch</span></code> do in EEGLAB. The GUI and
+console start with dataset 1 selected. Add <code class="docutils literal notranslate"><span class="pre">--full</span></code> to also show the legacy
+and advanced menu items.</p>
+<p>The two recordings live in the <code class="docutils literal notranslate"><span class="pre">sample_data</span></code> folder of the repository. They
+are not part of the <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">eegprep</span></code> wheel, which keeps the download
+small. When they are missing, the console starts without a dataset and prints
+how to get them: run <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">clone</span> <span class="pre">https://github.com/sccn/eegprep</span></code>, then
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">eegprep-console</span> <span class="pre">cont</span></code> in the new <code class="docutils literal notranslate"><span class="pre">eegprep</span></code> folder.</p>
+<p>You can also start the console without an argument and load the tutorial
+dataset from the GUI with <code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Load</span> <span class="pre">existing</span> <span class="pre">dataset</span></code>. Select
+<code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data.set</span></code>. Then inspect the shared state:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">EEG</span><span class="p">[</span><span class="s2">&quot;setname&quot;</span><span class="p">]</span>
 <span class="n">EEG</span><span class="p">[</span><span class="s2">&quot;data&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span>
 <span class="n">CURRENTSET</span>
