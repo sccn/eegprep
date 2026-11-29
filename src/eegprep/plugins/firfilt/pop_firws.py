@@ -92,8 +92,7 @@ def pop_firws_dialog_spec(_EEG: dict[str, Any]) -> DialogSpec:
             (1,),
             (1, 0.75, 0.75),
         ),
-        geomvert=(1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-        size=(1395, 476),
+        layout="supergui",
         help_text="pophelp('pop_firws')",
         controls=(
             ControlSpec("text", "Cutoff frequency(ies) [hp lp] (-6 dB; Hz):"),
@@ -160,7 +159,7 @@ def pop_firws_dialog_spec(_EEG: dict[str, Any]) -> DialogSpec:
                 tag="usefftfilt",
                 value=False,
             ),
-            ControlSpec("edit", tag="dev", value="", enabled=False),
+            ControlSpec("edit", tag="dev", value="", visible=False),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
             ControlSpec(

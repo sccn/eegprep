@@ -97,7 +97,7 @@ def pop_plottopo_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         function_name="pop_plottopo",
         eeglab_source="functions/popfunc/pop_plottopo.m",
         help_text="pophelp('pop_plottopo')",
-        size=(524, 299),
+        layout="supergui",
     )
 
 

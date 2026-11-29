@@ -77,7 +77,7 @@ def pop_editeventfield_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             [
                 ControlSpec("text", _display_field_label(field)),
                 _description_button(f"description_{field}", descriptions[field], field),
-                ControlSpec("edit", tag=f"value_{field}", value=""),
+                ControlSpec("edit", tag=f"value_{field}", value="", horizontal_alignment="left"),
                 _browse_button(f"browse_{field}", f"value_{field}"),
                 ControlSpec("popupmenu", "Char|Num", tag=f"type_{field}", value=_field_type_index(EEG, field)),
                 ControlSpec("checkbox", tag=f"delete_{field}", value=False),
@@ -88,7 +88,7 @@ def pop_editeventfield_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         [
             ControlSpec("edit", tag="newfield_name", value=""),
             _description_button("newfield_description", "", "new field"),
-            ControlSpec("edit", tag="newfield_values", value=""),
+            ControlSpec("edit", tag="newfield_values", value="", horizontal_alignment="left"),
             _browse_button("newfield_browse", "newfield_values"),
             ControlSpec("popupmenu", "Char|Num", tag="newfield_type", value=1),
             ControlSpec("spacer"),

@@ -100,8 +100,8 @@ def pop_eegthresh_dialog_spec(EEG: dict[str, Any], icacomp: int | bool = 1) -> D
         function_name="pop_eegthresh",
         eeglab_source="functions/popfunc/pop_eegthresh.m",
         help_text="pophelp('pop_eegthresh')",
-        size=(600, 318),
-        geometry=((1, 0.1, 0.75),) * 5 + (1,) + ((1, 0.22, 0.85),) * 2,
+        layout="supergui",
+        geometry=((1, 0.1, 0.75),) * 5 + ((1,),) + ((1, 0.22, 0.85),) * 2,
         controls=(
             ControlSpec("text", label),
             ControlSpec("spacer"),
@@ -121,10 +121,10 @@ def pop_eegthresh_dialog_spec(EEG: dict[str, Any], icacomp: int | bool = 1) -> D
             ControlSpec("spacer"),
             ControlSpec("text", "Display previous rejection marks"),
             ControlSpec("spacer"),
-            ControlSpec("checkbox", tag="superpose", value=False),
+            ControlSpec("checkbox", " ", tag="superpose", value=False),
             ControlSpec("text", "Reject marked trial(s)"),
             ControlSpec("spacer"),
-            ControlSpec("checkbox", tag="reject", value=False),
+            ControlSpec("checkbox", " ", tag="reject", value=False),
         ),
     )
 

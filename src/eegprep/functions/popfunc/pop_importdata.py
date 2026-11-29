@@ -167,7 +167,7 @@ def pop_importdata_dialog_spec(datasets=()) -> DialogSpec:
             tag='dataformat',
             value=6,
         ),
-        ControlSpec('edit', tag='data'),
+        ControlSpec('edit', tag='data', horizontal_alignment='left'),
         ControlSpec('pushbutton', 'Browse', tag='browse_data', callback=_browse('data')),
         ControlSpec('text', 'Dataset name', font_weight='bold'),
         ControlSpec('edit', tag='setname'),
@@ -235,7 +235,7 @@ def pop_importdata_dialog_spec(datasets=()) -> DialogSpec:
                         },
                     ),
                 ),
-                ControlSpec('edit', tag=tag),
+                ControlSpec('edit', tag=tag, horizontal_alignment='left'),
                 ControlSpec('pushbutton', 'Browse', tag='browse_' + tag, callback=_browse(tag)),
             ]
         )
