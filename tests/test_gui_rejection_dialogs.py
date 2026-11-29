@@ -53,6 +53,8 @@ def test_rejmenu_fits_the_screen_with_its_buttons_in_reach(qt_dialogs, available
         assert dialog.rect().contains(button.mapTo(dialog, button.rect().bottomRight())), name
     scroll = dialog.findChild(qt.QScrollArea, "content_scroll")
     assert scroll.verticalScrollBar().maximum() > 0
+    # The rows are moved, not built again: the widgets with connected callbacks are the ones on screen.
+    assert all(dialog.isAncestorOf(widget) for widget in widgets.values())
     assert scroll.horizontalScrollBar().maximum() == 0
     assert widgets.keys() == qt_dialogs.build(spec, available_height=10**6).keys()
 

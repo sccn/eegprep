@@ -285,17 +285,7 @@ class QtDialogRenderer:
                 content_layout.addSpacing(content_row_height + spec.row_spacing)
 
         if spec.scrollable:
-            scroll_area = qt_widgets.QScrollArea()
-            scroll_area.setObjectName("content_scroll")
-            scroll_area.setWidgetResizable(True)
-            scroll_area.setFrameShape(qt_widgets.QFrame.NoFrame)
-            if not spec.horizontal_scroll:
-                scroll_area.setHorizontalScrollBarPolicy(qt_core.Qt.ScrollBarAlwaysOff)
-            scroll_area.setWidget(content_widget)
-            # setWidget makes both fill their own grey background: let the dialog's blue show
-            scroll_area.viewport().setAutoFillBackground(False)
-            content_widget.setAutoFillBackground(False)
-            layout.addWidget(scroll_area, 1)
+            layout.addWidget(_scroll_area(spec, content_widget), 1)
 
         for control in spec.controls:
             self._connect_callback(control.callback, widgets)
@@ -303,9 +293,22 @@ class QtDialogRenderer:
         self._add_buttons(qt_widgets, layout, spec, dialog, widgets)
         dialog.adjustSize()
         if not self._apply_spec_size(dialog, spec, available_height):
-            # The rows are taller than the screen: build them in a scroll area, the buttons stay below it.
-            dialog.deleteLater()
-            return self.build_dialog(replace(spec, scrollable=True), initial_values, available_height=available_height)
+            # The rows are taller than the screen: move them into a scroll area, the buttons stay below it.
+            # The widgets are kept, since their callbacks are already connected.
+            content_widget = qt_widgets.QWidget()
+            content_layout = qt_widgets.QVBoxLayout(content_widget)
+            content_layout.setContentsMargins(0, 0, 0, 0)
+            content_layout.setSpacing(spec.row_spacing)
+            while layout.count() > 1:  # the last item is the row of buttons
+                stretch = layout.stretch(0)
+                item = layout.takeAt(0)
+                if item.widget() is not None:
+                    content_layout.addWidget(item.widget(), stretch)
+                else:
+                    content_layout.addItem(item)
+            layout.insertWidget(0, _scroll_area(spec, content_widget), 1)
+            layout.activate()  # drops the minimum height the rows gave the window
+            self._apply_spec_size(dialog, replace(spec, scrollable=True), available_height)
         return app, dialog, widgets
 
     def _build_widget(self, QtWidgets: Any, control: ControlSpec, initial_values: Mapping[str, Any]) -> Any:
@@ -930,6 +933,22 @@ def _row_weights(row_geometry: Any) -> list[float]:
     if isinstance(row_geometry, (list, tuple)):
         return [max(0.01, float(value)) for value in row_geometry]
     return [1.0] * max(1, int(row_geometry))
+
+
+def _scroll_area(spec: DialogSpec, content_widget: Any) -> Any:
+    """Return the scroll area that shows the rows of a dialog."""
+    qt_core, qt_widgets = _require_qt()
+    scroll_area = qt_widgets.QScrollArea()
+    scroll_area.setObjectName("content_scroll")
+    scroll_area.setWidgetResizable(True)
+    scroll_area.setFrameShape(qt_widgets.QFrame.NoFrame)
+    if not spec.horizontal_scroll:
+        scroll_area.setHorizontalScrollBarPolicy(qt_core.Qt.ScrollBarAlwaysOff)
+    scroll_area.setWidget(content_widget)
+    # setWidget makes both fill their own grey background: let the dialog's blue show
+    scroll_area.viewport().setAutoFillBackground(False)
+    content_widget.setAutoFillBackground(False)
+    return scroll_area
 
 
 def _rows_share_height(spec: DialogSpec) -> bool:
