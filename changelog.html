@@ -502,6 +502,9 @@ interface calls <code class="docutils literal notranslate"><span class="pre">pop
 using ICA &gt; Reject by inspection ask whether to add to previously marked
 rejections and whether to reject marked trials before the browser opens,
 as in EEGLAB. Cancel opens no browser. (#793)</p></li>
+<li><p>Riemannian ASR (<code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> with <code class="docutils literal notranslate"><span class="pre">Distance='Riemannian'</span></code>) no
+longer emits a spurious “divide by zero encountered in matmul” warning on
+macOS arm64 when the data and covariance are finite. (#855)</p></li>
 <li><p>The File menu imports BIDS but no longer exports it: File &gt; Export &gt; To BIDS
 folder structure and the two export entries under File &gt; BIDS tools are
 removed. <code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code> still works from scripts and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>,
