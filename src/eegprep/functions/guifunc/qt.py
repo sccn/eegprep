@@ -22,6 +22,7 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_CONTROL_DISABLED_BACKGROUND,
     EEGLAB_DISABLED_TEXT,
     EEGLAB_ROW_HEIGHT,
+    EEGLAB_ROW_SCALE,
     EEGLAB_TEXT,
     eeglab_floating_dialog_stylesheet,
 )
@@ -125,7 +126,6 @@ class QtDialogRenderer:
     _apply_eeglab_style: Any
     _row_weights: Any
     _row_stretch: Any
-    _spacer_row_height: Any
     _add_buttons: Any
     _apply_spec_size: Any
     _apply_font_hints: Any
@@ -234,14 +234,10 @@ class QtDialogRenderer:
             weights = self._row_weights(row_geometry)
             row_total = sum(weights)
             row_container = qt_widgets.QWidget()
-            if spec.geomvert is None and not _rows_share_height(spec):
-                row_container.setSizePolicy(qt_widgets.QSizePolicy.Expanding, qt_widgets.QSizePolicy.Fixed)
             content_row_height = _content_row_height(spec, row_index, row_height)
             row_layout = qt_widgets.QHBoxLayout(row_container)
-            if content_row_height is not None:
-                # A strut, not a minimum height: the row is at least one row high and never shorter than
-                # its content (an explicit minimum would let Qt squeeze a taller control down to it).
-                row_layout.addStrut(content_row_height)
+            # A strut keeps the normal row height while letting taller controls request more room.
+            row_layout.addStrut(content_row_height)
             row_layout.setContentsMargins(0, 0, 0, 0)
             row_layout.setSpacing(column_spacing)
             added_visible_widget = False
@@ -272,14 +268,12 @@ class QtDialogRenderer:
                     added_visible_widget = True
                 index += 1
             if added_visible_widget:
+                if spec.geomvert is None and not row_layout.expandingDirections() & qt_core.Qt.Vertical:
+                    row_container.setSizePolicy(qt_widgets.QSizePolicy.Expanding, qt_widgets.QSizePolicy.Fixed)
                 content_layout.addWidget(row_container, self._row_stretch(spec, row_index))
-            elif _rows_share_height(spec):
-                content_layout.addStretch(self._row_stretch(spec, row_index))
-            elif content_row_height is not None:
+            else:
                 # Qt puts the gap between rows on one side only of a blank space, hence the gap added here.
                 content_layout.addSpacing(content_row_height + spec.row_spacing)
-            else:
-                content_layout.addSpacing(self._spacer_row_height(spec, row_index))
 
         if spec.scrollable:
             scroll_area = qt_widgets.QScrollArea()
@@ -855,8 +849,8 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
         QPushButton {{
             background: {EEGLAB_BUTTON_BACKGROUND};
             border: 1px solid {EEGLAB_CONTROL_BORDER};
-            min-height: 18px;
-            max-height: 18px;
+            min-height: 20px;
+            max-height: 20px;
             padding: 0 10px;
             color: {EEGLAB_TEXT};
         }}
@@ -926,36 +920,19 @@ def _row_weights(row_geometry: Any) -> list[float]:
     return [1.0] * max(1, int(row_geometry))
 
 
-def _rows_share_height(spec: DialogSpec) -> bool:
-    """Whether the rows split the height of a fixed-size window evenly.
-
-    EEGLAB's supergui gives every row the same share of the figure height when
-    no geomvert is given. A text area keeps the spare height for itself.
-    """
-    return (
-        spec.geomvert is None
-        and spec.size is not None
-        and spec.size[1] is not None
-        and not spec.scrollable
-        and not any(control.style.lower() == "textarea" for control in spec.controls)
-    )
-
-
 def _row_stretch(spec: DialogSpec, row_index: int) -> int:
     if spec.geomvert is None:
-        return 100 if _rows_share_height(spec) else 0
+        return 0
     value = spec.geomvert[min(row_index, len(spec.geomvert) - 1)]
     return max(1, round(float(value) * 100))
 
 
-def _row_height(qt_widgets: Any, dialog: Any, spec: DialogSpec) -> int | None:
-    """One row of a window whose specification gives no height, gap included; None for the other windows.
+def _row_height(qt_widgets: Any, dialog: Any, spec: DialogSpec) -> int:
+    """Height of a content row including spacing.
 
     As in EEGLAB's supergui, the platform sets the row height, and a row is never shorter than one line of
     controls: the tallest of an edit box and a popup menu in the dialog's font, plus the gap between rows.
     """
-    if spec.scrollable or (spec.size is not None and spec.size[1] is not None):
-        return None
     probes = [qt_widgets.QLineEdit(dialog), qt_widgets.QComboBox(dialog)]
     for probe in probes:
         probe.ensurePolished()
@@ -963,26 +940,18 @@ def _row_height(qt_widgets: Any, dialog: Any, spec: DialogSpec) -> int | None:
     for probe in probes:
         probe.setParent(None)
         probe.deleteLater()
-    return max(EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"]), line + spec.row_spacing)
+    row = max(EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"]), line + spec.row_spacing)
+    return round(EEGLAB_ROW_SCALE * row)
 
 
-def _content_row_height(spec: DialogSpec, row_index: int, row_height: int | None) -> int | None:
-    """Height of a row of a window whose specification gives no height, None for the other windows.
+def _content_row_height(spec: DialogSpec, row_index: int, row_height: int) -> int:
+    """Height of one content row, excluding the space between rows.
 
     Each row, blank rows included, takes its geomvert share (1 by default) of the row height, gap included.
     A row with a taller control, such as a list box, keeps the height of that control.
     """
-    if row_height is None:
-        return None
     share = 1.0 if spec.geomvert is None else float(spec.geomvert[min(row_index, len(spec.geomvert) - 1)])
     return max(1, round(share * row_height) - spec.row_spacing)
-
-
-def _spacer_row_height(spec: DialogSpec, row_index: int) -> int:
-    if spec.geomvert is not None:
-        value = spec.geomvert[min(row_index, len(spec.geomvert) - 1)]
-        return max(8, round(float(value) * 55))
-    return max(8, spec.row_spacing * 7)
 
 
 def _add_buttons(
@@ -992,8 +961,6 @@ def _add_buttons(
     dialog: Any,
     widgets: dict[str, Any],
 ) -> None:
-    if spec.geomvert is None and spec.size is not None and not spec.scrollable and not _rows_share_height(spec):
-        layout.addStretch(1)
     button_container = QtWidgets.QWidget()
     button_container.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
     button_layout = QtWidgets.QHBoxLayout(button_container)
@@ -1039,12 +1006,26 @@ def _apply_button_size(button: Any, requested: tuple[int, int] | None) -> None:
 
 
 def _apply_spec_size(dialog: Any, spec: DialogSpec) -> None:
-    if spec.size is None:
-        return
-    width, height = spec.size
+    width = spec.size[0] if spec.size else dialog.width()
     if spec.fit_weighted_labels:
         width = max(width, _width_fitting_weighted_labels(dialog, spec))
-    dialog.resize(width, dialog.height() if height is None else height)
+    natural_height = dialog.layout().sizeHint().height()
+    if spec.scrollable:
+        scroll = dialog.findChild(QtWidgets.QScrollArea, "content_scroll")
+        natural_height += scroll.widget().sizeHint().height() - scroll.sizeHint().height()
+    editors = dialog.findChildren(QtWidgets.QTextEdit)
+    if editors:
+        dialog.layout().setGeometry(QtCore.QRect(0, 0, width, natural_height))
+    for editor in editors:
+        editor.parentWidget().layout().activate()
+        document = editor.document().clone()
+        frame = 2 * editor.frameWidth()
+        document.setTextWidth(editor.width() - frame)
+        natural_height += max(0, math.ceil(document.size().height()) + frame - editor.sizeHint().height())
+    if spec.scrollable or editors:
+        title_height = dialog.style().pixelMetric(QtWidgets.QStyle.PixelMetric.PM_TitleBarHeight)
+        natural_height = min(natural_height, dialog.screen().availableGeometry().height() - title_height)
+    dialog.resize(width, natural_height)
 
 
 def _width_fitting_weighted_labels(dialog: Any, spec: DialogSpec) -> int:
@@ -2251,7 +2232,6 @@ _QT_RENDERER_STATIC_HELPERS = (
     "_apply_eeglab_style",
     "_row_weights",
     "_row_stretch",
-    "_spacer_row_height",
     "_add_buttons",
     "_apply_spec_size",
     "_apply_font_hints",
