@@ -244,6 +244,17 @@ def test_empty_fileio_annotation_is_named_boundary():
     assert eeg["event"][0]["type"] == "boundary"
 
 
+def test_fif_annotation_latency_is_relative_to_the_first_imported_sample(tmp_path):
+    mne = pytest.importorskip("mne")
+    info = mne.create_info(["Cz"], 100.0, "eeg")
+    raw = mne.io.RawArray(np.zeros((1, 100)), info, first_samp=100, verbose="error")
+    raw.set_annotations(mne.Annotations([0.2], [0.0], ["stim"]))
+    path = tmp_path / "first_samp_raw.fif"
+    raw.save(path, verbose="error")
+    eeg = mne_raw_to_eeg(mne.io.read_raw_fif(path, verbose="error"))
+    assert eeg["event"][0]["latency"] == pytest.approx(21.0)
+
+
 def test_task_info_reaches_the_exported_description_and_eeg_json(tmp_path):
     import json
 
