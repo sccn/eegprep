@@ -14,6 +14,7 @@ import threading
 import warnings
 from collections.abc import Callable, Iterator, Mapping
 from functools import partial
+from pathlib import Path
 from types import CodeType
 from typing import Any
 
@@ -34,10 +35,23 @@ from eegprep.functions.guifunc.session import (
     normalize_dataset_indices,
 )
 from eegprep.functions.popfunc.pop_eegplot import eegplot_accept_creates_dataset
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newset import pop_newset
 from eegprep.functions.miscfunc.value_parsing import parse_numeric_sequence
 
 
+logger = logging.getLogger(__name__)
+
+# The sample recordings stay in the source checkout; the wheel leaves them out to remain small.
+SAMPLE_DATA_DIR = Path(__file__).resolve().parents[4] / "sample_data"
+SAMPLE_DATA_MISSING_MESSAGE = (
+    "eegprep-console {mode}: the sample recording {filename} is not included in the installed EEGPrep package, "
+    "so the console starts without a dataset. To get the sample recordings, run "
+    "`git clone https://github.com/sccn/eegprep` and then, in the new eegprep folder, "
+    "`uv run eegprep-console {mode}`. You can also download {filename} and its .fdt file from "
+    "https://github.com/sccn/eegprep/tree/develop/sample_data and open the .set file with "
+    "File > Load existing dataset."
+)
 WORKSPACE_NAMES = ("EEG", "ALLEEG", "CURRENTSET", "ALLCOM", "LASTCOM", "STUDY", "CURRENTSTUDY")
 POP_RESULT_PREVIEW_LIMIT = 96
 ANSI_CLEAR_LINE = "\r\x1b[2K"
@@ -757,6 +771,9 @@ def run_console(
 ) -> int:
     """Launch the EEGPrep GUI plus an IPython workspace console."""
     parser = argparse.ArgumentParser(description="Launch the EEGPrep GUI with a synchronized Python console.")
+    parser.add_argument(
+        "dataset", nargs="?", choices=("cont", "epoch"), help="Load a continuous or epoched sample dataset"
+    )
     parser.add_argument("--full", action="store_true", help="Show legacy/advanced menu items")
     parser.add_argument("--no-plugins", action="store_true", help="Hide plugin-contributed menu items")
     parser.add_argument(
@@ -773,6 +790,17 @@ def run_console(
 
     load_eegprep_options()
     session = EEGPrepSession()
+    if args.dataset:
+        filename = "eeglab_data.set" if args.dataset == "cont" else "eeglab_data_epochs_ica.set"
+        sample = SAMPLE_DATA_DIR / filename
+        # src/eegprep beside sample_data marks a source checkout, not an unrelated folder near an installed package.
+        in_checkout = (SAMPLE_DATA_DIR.parent / "src" / "eegprep").is_dir()
+        if in_checkout and sample.is_file() and sample.with_suffix(".fdt").is_file():
+            session.store_current(
+                pop_loadset(sample), new=True, command=f"EEG = pop_loadset({str(sample)!r});", mark_saved=True
+            )
+        else:
+            logger.warning(SAMPLE_DATA_MISSING_MESSAGE.format(mode=args.dataset, filename=filename))
     try:
         window = gui_launcher(
             "full" if args.full else None,

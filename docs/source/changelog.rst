@@ -21,6 +21,10 @@ Unreleased
   when the line is not valid Python, and double-quoted Python strings keep
   their text. (#785)
 
+- ``pop_select`` removes a single sample when a point or time range asks for it:
+  ``point=[2, n - 1]`` drops the first and the last sample, and ``nopoint=[5, 5]``
+  drops sample 5, as in EEGLAB. (#853)
+
 - ``pop_importepoch`` accepts a one-row table on a dataset with a single trial,
   as EEGLAB does, instead of raising "requires an epoched dataset". (#843)
 
