@@ -21,8 +21,8 @@ Unreleased
   and so does ``bids_exporter`` after
   ``from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter``. (#815)
 
-- On Windows 11, a checked box in a dialog is drawn as in MATLAB: a white mark
-  on a dark blue box (#005fb8). (#811)
+- On Windows 11, with Qt 6.7 or later, a checked box in a dialog is drawn as
+  in MATLAB: a white mark on a dark blue box (#005fb8). (#811)
 
 - ``compute_spectra`` takes ``detrend`` (``"constant"`` or ``"linear"``),
   passed to SciPy's ``welch`` for each window. The default ``False`` still

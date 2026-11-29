@@ -13,7 +13,6 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_CONTROL_BACKGROUND,
     EEGLAB_CONTROL_DISABLED_BACKGROUND,
     EEGLAB_ROW_HEIGHT,
-    EEGLAB_WINDOWS_CHECKED_FILL,
 )
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.gui import close_reference_gui
@@ -187,6 +186,8 @@ def test_windows_checked_box_is_the_matlab_blue_with_a_white_mark(qt_dialogs):
         box = qt_dialogs.build(spec)["box"]
         qt_dialogs.dialogs[-1].show()
         app.processEvents()
+        qt_dialogs.qt.QtCore.QThread.msleep(300)  # the style animates a mark that appears
+        app.processEvents()
         option = qt_widgets.QStyleOptionButton()
         option.initFrom(box)
         indicator = box.style().subElementRect(qt_widgets.QStyle.SubElement.SE_CheckBoxIndicator, option, box)
@@ -201,11 +202,18 @@ def test_windows_checked_box_is_the_matlab_blue_with_a_white_mark(qt_dialogs):
         ]
     finally:
         app.setStyle(previous)
-    fill = qt_gui.QColor(EEGLAB_WINDOWS_CHECKED_FILL)
+    fill = qt_gui.QColor("#005fb8")  # measured on the MATLAB check box, not read from the code under test
     assert fill.name() in {colour.name() for colour in colours}
     # A white mark only lightens the fill; the navy mark of the label would darken it.
     assert min(colour.green() for colour in colours) >= fill.green() - 4
-    assert max(colour.red() for colour in colours) >= 128
+
+    def luminance(colour):
+        channels = (colour.redF(), colour.greenF(), colour.blueF())
+        linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    # WCAG 2.1 asks 3 to 1 for a graphic such as a mark; white on this blue gives 6.3 to 1.
+    assert (max(map(luminance, colours)) + 0.05) / (luminance(fill) + 0.05) >= 3
 
 
 def test_disabled_list_box_is_greyed(qt_dialogs):

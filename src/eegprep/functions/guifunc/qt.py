@@ -94,12 +94,16 @@ def _windows_checkbox_class() -> Any:
     class WindowsCheckBox(widgets.QCheckBox):
         def initStyleOption(self, option: Any) -> None:
             super().initStyleOption(option)
-            # The Windows 11 style fills a checked box with Accent and, from Qt 6.11, draws its mark with
-            # ButtonText when that role is set. The style sheet sets ButtonText to the navy of the label,
-            # so the mark gets its colour here, in the option of the box, which the label does not read.
+            # The Windows 11 style fills a checked box with Accent. It takes the colour of the mark from
+            # HighlightedText (Qt 6.7 to 6.9), Window (6.10) or ButtonText (from 6.11), and the style sheet
+            # sets ButtonText to the navy of the label. The mark gets its colour here, in the option of the
+            # box, which the label does not read. A greyed box keeps the colours of the style.
             role = QtGui.QPalette.ColorRole
             option.palette.setColor(role.Accent, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_FILL))
-            option.palette.setColor(role.ButtonText, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_MARK))
+            state = widgets.QStyle.StateFlag
+            if option.state & state.State_Enabled and option.state & state.State_On:
+                for mark_role in (role.HighlightedText, role.Window, role.ButtonText):
+                    option.palette.setColor(mark_role, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_MARK))
 
     return WindowsCheckBox
 
