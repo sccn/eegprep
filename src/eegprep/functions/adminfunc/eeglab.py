@@ -61,9 +61,6 @@ def eeglab(
         return gui_session
     if onearg == "redraw" and workspace is not None:
         state = {key.lower(): workspace[key] for key in _WORKSPACE_NAMES if key in workspace}
-        if not state.get("eeg"):
-            # No dataset in EEG ({} or []): the session derives it, eeg_emptyset() when none is current.
-            state.pop("eeg", None)
         window = open_main_window()
         if window is not None and (session is None or session is window.session):
             # eeglab.m "redraw" updates the window that is open and never opens a second one.

@@ -1862,7 +1862,12 @@ def test_console_python_command_tells_matlab_history_from_python_input():
     # Python parses these, so "%" stays the modulo operator and the quote opens a string.
     assert convert("x = 7 % 3") == "x = 7 % 3"
     assert convert("print(f'{x}; % kept')") == "print(f'{x}; % kept')"
-    # A double-quoted Python string is copied as written, and a backslash keeps a quote inside one.
+    # A keyword argument or a ['name'] index is Python: its strings and its comment are kept.
+    assert convert(r"pop_saveset(EEG, filename='a.set', filepath='C:\\')") == (
+        r"pop_saveset(EEG, filename='a.set', filepath='C:\\')"
+    )
+    assert convert(r"EEG['notes'] = 'line1\nline2'  # it's [1:0:5]") == r"EEG['notes'] = 'line1\nline2'  # it's [1:0:5]"
+    # A double-quoted Python string keeps its text, and a backslash keeps a quote inside a string.
     assert convert('EEG["setname"] = "don\'t"') == 'EEG[\'setname\'] = "don\'t"'
     assert convert('print(f"{x}; % it\'s kept")') == 'print(f"{x}; % it\'s kept")'
     assert convert("EEG['setname'] = 'don\\'t'") == 'EEG[\'setname\'] = "don\'t"'

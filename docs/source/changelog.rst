@@ -18,8 +18,8 @@ Unreleased
   ``eegprep.eeglab('redraw', workspace=globals())``, which shows the datasets
   it built in the main window on screen, or in a new one when there is none.
   MATLAB comments, transposes and backslashes in history lines are recognized
-  when the line is not valid Python, and double-quoted Python strings are
-  copied as written. (#785)
+  when the line is not valid Python, and double-quoted Python strings keep
+  their text. (#785)
 
 - ``pop_importepoch`` accepts a one-row table on a dataset with a single trial,
   as EEGLAB does, instead of raising "requires an epoched dataset". (#843)

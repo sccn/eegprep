@@ -882,6 +882,8 @@ def _console_python_command(command: str) -> str:
     text = command.strip()
     if text.startswith("%"):
         return "#" + text[1:]
+    if text.startswith("#"):
+        return text
     if text.endswith(";"):
         text = text[:-1].rstrip()
     if _is_figure_statement(text):
@@ -889,10 +891,11 @@ def _console_python_command(command: str) -> str:
     matlab = _is_matlab_history(text)
     statements = _split_history_statements(text, matlab)
     if len(statements) > 1:
-        comment = _console_python_command(statements.pop()) if statements[-1].startswith("%") else ""
+        comment = _console_python_command(statements.pop()) if statements[-1].startswith(("%", "#")) else ""
         converted = [item for item in (_console_python_command(statement) for statement in statements) if item.strip()]
         return "  ".join(item for item in ("; ".join(converted), comment) if item)
-    text = _matlab_strings_to_python(text, matlab)
+    if matlab or not _is_python_input(text):
+        text = _matlab_strings_to_python(text, matlab)
     text = _matlab_multi_assign_to_python(text)
     text = _matlab_cells_to_python_lists(text)
     text = _matlab_vectors_to_python_lists(text)
@@ -921,6 +924,29 @@ def _is_matlab_history(text: str) -> bool:
     except SyntaxError:
         return True
     return False
+
+
+def _is_python_input(text: str) -> bool:
+    """Whether text that Python parses was typed as Python: a keyword argument or a ``['name']`` index.
+
+    EEGLAB history has neither, so its strings are read as MATLAB (a backslash is an ordinary
+    character, a doubled quote is one quote) and the strings of such a line are left as written.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(text)
+    except SyntaxError:
+        return False
+    return any(
+        (isinstance(node, ast.Call) and node.keywords)
+        or (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, str)
+        )
+        for node in ast.walk(tree)
+    )
 
 
 def _is_matlab_transpose(text: str, index: int, last_transpose: int) -> bool:
@@ -999,7 +1025,11 @@ def _split_history_statements(text: str, matlab: bool = False) -> list[str]:
             index = _string_end(text, index, matlab)
             continue
         elif char == "#" and not matlab:
-            # Python comment: the rest of the line stays with the last statement.
+            # Python comment: kept as written, after the statement it follows.
+            statement = text[start:index].strip()
+            if statement:
+                statements.append(statement)
+            start = index
             break
         elif char in "([{":
             depth += 1
@@ -1030,13 +1060,9 @@ def _matlab_strings_to_python(text: str, matlab: bool = False) -> str:
     last_transpose = -1
     while index < len(text):
         char = text[index]
-        if char == "#" and not matlab:
-            # Python comment: its apostrophes open no string.
-            output.append(text[index:])
-            break
         if char == '"':
-            # A double-quoted string is no MATLAB character vector: Python text is copied as
-            # written, a MATLAB string ('"' doubled, no backslash escape) is written as its value.
+            # A double-quoted string is no MATLAB character vector: Python text is kept as it
+            # is, a MATLAB string ('"' doubled, no backslash escape) is written as its value.
             end = _string_end(text, index, matlab)
             literal = text[index:end]
             if matlab and len(literal) > 1 and literal.endswith('"'):
@@ -1055,11 +1081,6 @@ def _matlab_strings_to_python(text: str, matlab: bool = False) -> str:
         value = []
         while index < len(text):
             char = text[index]
-            if char == "\\" and not matlab and text[index + 1 : index + 2] == "'":
-                # Text that Python parses: a backslash keeps the quote inside the string.
-                value.append("'")
-                index += 2
-                continue
             if char != "'":
                 value.append(char)
                 index += 1

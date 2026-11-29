@@ -304,18 +304,25 @@ def test_session_script_run_again_redraws_the_open_window_and_keeps_allcom(tmp_p
                 return str(script), ""
 
         widgets = type("FakeQt", (), {"QFileDialog": QFileDialog})
-        with patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=widgets):
-            window.dispatcher.dispatch("pop_runscript")
+
+        def run_script_from_menu():
+            with patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=widgets):
+                window.dispatcher.dispatch("pop_runscript")
+
+        window.session.STUDY, window.session.CURRENTSTUDY = {"name": "left from an earlier session"}, 1
+        run_script_from_menu()
         shown = [widget for widget in qapp.topLevelWidgets() if widget.objectName() == "EEGPrep" and widget.isVisible()]
         assert shown == [window.window]
         assert window.session.ALLCOM[:-1] == commands
         assert "pop_runscript(" in window.session.ALLCOM[-1]
-        assert window.session.EEG["nbchan"] == 3 and window.session.CURRENTSTUDY == 0
+        assert window.session.EEG["nbchan"] == 3
+        assert window.session.STUDY is None and window.session.CURRENTSTUDY == 0
         # A session with no dataset shows the empty dataset of eeg_emptyset, not the {} of the script.
         pop_saveh([], script.name, tmp_path)
-        exec(script.read_text(encoding="utf-8"), {})
+        run_script_from_menu()
         assert open_main_window() is window
-        assert window.session.EEG["nbchan"] == 0 and window.session.ALLCOM == []
+        assert window.session.EEG["nbchan"] == 0 and window.session.ALLEEG == []
+        assert len(window.session.ALLCOM) == 1 and "pop_runscript(" in window.session.ALLCOM[0]
     finally:
         window.window.close()
 

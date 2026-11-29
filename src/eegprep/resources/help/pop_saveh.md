@@ -20,7 +20,9 @@ that is on screen and opens a new one only when there is none.
 In a `.py` file, a MATLAB comment that follows a command, such as the
 `% this tracks ...` text of the `EEG.etc.eeglabvers` line, becomes a Python
 `#` comment. A line that Python can parse is kept as Python, so `x = 7 % 3`
-stays a modulo and a double-quoted string is copied as written. In any other
+stays a modulo and a double-quoted string keeps its text. A line with a
+keyword argument or a `['name']` index was typed as Python, and its strings
+and its `#` comment are kept. In any other
 line a backslash inside a string is an ordinary character, as in MATLAB, so a
 Windows folder such as `'C:\data\'` ends at its closing quote.
 

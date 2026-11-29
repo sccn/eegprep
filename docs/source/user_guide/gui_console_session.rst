@@ -24,7 +24,7 @@ GUI and Console Together
    only when there is none, so a script run twice or from File > History
    scripts > Run script never leaves two windows.
    A line of history that Python can parse is kept as Python, so ``x = 7 % 3``
-   stays a modulo and a double-quoted string is copied as written. Any other
+   stays a modulo and a double-quoted string keeps its text. Any other
    line is read as MATLAB: its ``%`` starts a comment, a quote after a name or
    a closing bracket is a transpose, and a backslash in a string is an
    ordinary character, as in ``'C:\data\'``.
