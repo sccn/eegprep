@@ -24,6 +24,10 @@ Unreleased
   rejections and whether to reject marked trials before the browser opens,
   as in EEGLAB. Cancel opens no browser. (#793)
 
+- Riemannian ASR (``pop_clean_rawdata`` with ``Distance='Riemannian'``) no
+  longer emits a spurious "divide by zero encountered in matmul" warning on
+  macOS arm64 when the data and covariance are finite. (#855)
+
 - The File menu imports BIDS but no longer exports it: File > Export > To BIDS
   folder structure and the two export entries under File > BIDS tools are
   removed. ``pop_exportbids`` still works from scripts and ``eegprep-console``,
