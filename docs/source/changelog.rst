@@ -10,6 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_importepoch`` accepts a one-row table on a dataset with a single trial,
+  as EEGLAB does, instead of raising "requires an epoched dataset". (#843)
+
 - With a font whose leading exceeds two pixels, every row of a dialog with no fixed height is
   as high as its edit-box rows, which the layout made one pixel taller than the row height.
   Windows with its usual fonts is unchanged. (#834)
