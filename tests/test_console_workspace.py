@@ -2124,3 +2124,22 @@ def test_console_starts_with_sample_dataset(mode, trials, pnts):
     assert namespace["EEG"] is session.EEG
     assert session.EEG["data"].shape == ((32, pnts) if trials == 1 else (32, pnts, trials))
     assert "pop_loadset" in session.LASTCOM
+
+
+def test_console_starts_empty_when_sample_data_is_not_installed(tmp_path, monkeypatch, caplog):
+    namespaces = []
+    monkeypatch.setattr(console_module, "SAMPLE_DATA_DIR", tmp_path)
+
+    def shell_factory(namespace, banner):
+        namespaces.append(namespace)
+        return _FakeShell()
+
+    with caplog.at_level("WARNING", logger=console_module.__name__):
+        status = console_module.run_console(
+            ["cont"], shell_factory=shell_factory, gui_launcher=lambda *args, **kwargs: SimpleNamespace()
+        )
+
+    assert status == 0
+    assert namespaces[0]["CURRENTSET"] == 0
+    assert "eeglab_data.set" in caplog.text
+    assert "git clone https://github.com/sccn/eegprep" in caplog.text

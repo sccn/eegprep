@@ -296,14 +296,6 @@ exclude = ["eegprep.eeglab*"]
   "plugins/**/*.txt",
 ]
 
-[tool.setuptools.data-files]
-"share/eegprep/sample_data" = [
-  "sample_data/eeglab_data.set",
-  "sample_data/eeglab_data.fdt",
-  "sample_data/eeglab_data_epochs_ica.set",
-  "sample_data/eeglab_data_epochs_ica.fdt",
-]
-
 [tool.setuptools.exclude-package-data]
 "eegprep" = ["bin/*", "eeglab/**"]
 

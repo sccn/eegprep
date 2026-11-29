@@ -10,7 +10,6 @@ import inspect
 import logging
 import re
 import sys
-import sysconfig
 import threading
 import warnings
 from collections.abc import Callable, Iterator, Mapping
@@ -41,6 +40,18 @@ from eegprep.functions.popfunc.pop_newset import pop_newset
 from eegprep.functions.miscfunc.value_parsing import parse_numeric_sequence
 
 
+logger = logging.getLogger(__name__)
+
+# The sample recordings stay in the source checkout; the wheel leaves them out to remain small.
+SAMPLE_DATA_DIR = Path(__file__).resolve().parents[4] / "sample_data"
+SAMPLE_DATA_MISSING_MESSAGE = (
+    "eegprep-console {mode}: the sample recording {filename} is not included in the installed EEGPrep package, "
+    "so the console starts without a dataset. To get the sample recordings, run "
+    "`git clone https://github.com/sccn/eegprep` and then, in the new eegprep folder, "
+    "`uv run eegprep-console {mode}`. You can also download {filename} and its .fdt file from "
+    "https://github.com/sccn/eegprep/tree/develop/sample_data and open the .set file with "
+    "File > Load existing dataset."
+)
 WORKSPACE_NAMES = ("EEG", "ALLEEG", "CURRENTSET", "ALLCOM", "LASTCOM", "STUDY", "CURRENTSTUDY")
 POP_RESULT_PREVIEW_LIMIT = 96
 ANSI_CLEAR_LINE = "\r\x1b[2K"
@@ -780,12 +791,13 @@ def run_console(
     session = EEGPrepSession()
     if args.dataset:
         filename = "eeglab_data.set" if args.dataset == "cont" else "eeglab_data_epochs_ica.set"
-        sample = Path(__file__).resolve().parents[4] / "sample_data" / filename
-        if not sample.is_file():
-            sample = Path(sysconfig.get_path("data")) / "share" / "eegprep" / "sample_data" / filename
-        session.store_current(
-            pop_loadset(sample), new=True, command=f"EEG = pop_loadset({str(sample)!r});", mark_saved=True
-        )
+        sample = SAMPLE_DATA_DIR / filename
+        if sample.is_file():
+            session.store_current(
+                pop_loadset(sample), new=True, command=f"EEG = pop_loadset({str(sample)!r});", mark_saved=True
+            )
+        else:
+            logger.warning(SAMPLE_DATA_MISSING_MESSAGE.format(mode=args.dataset, filename=filename))
     try:
         window = gui_launcher(
             "full" if args.full else None,
