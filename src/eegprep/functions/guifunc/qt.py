@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 import math
 import re
 import sys
@@ -198,8 +199,14 @@ class QtDialogRenderer:
         self,
         spec: DialogSpec,
         initial_values: Mapping[str, Any] | None = None,
+        *,
+        available_height: int | None = None,
     ) -> tuple[Any, Any, dict[str, Any]]:
-        """Build a dialog without executing it, for screenshot capture."""
+        """Build a dialog without executing it, for screenshot capture.
+
+        ``available_height`` is the tallest window the screen can show (by default the screen of the dialog,
+        less its title bar). A window whose rows need more scrolls them, so its buttons stay in reach.
+        """
         qt_core, qt_widgets = _require_qt()
 
         app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
@@ -230,6 +237,7 @@ class QtDialogRenderer:
         if column_spacing is None:
             column_spacing = 0 if spec.weighted_columns else 4
         row_height = _row_height(qt_widgets, dialog, spec)
+        share_height = _rows_share_height(spec)
         for row_index, row_geometry in enumerate(spec.geometry):
             weights = self._row_weights(row_geometry)
             row_total = sum(weights)
@@ -267,8 +275,9 @@ class QtDialogRenderer:
                     row_layout.addWidget(widget, stretch, qt_core.Qt.AlignVCenter)
                     added_visible_widget = True
                 index += 1
-            if added_visible_widget:
-                if spec.geomvert is None and not row_layout.expandingDirections() & qt_core.Qt.Vertical:
+            if added_visible_widget or share_height:
+                fixed = spec.geomvert is None and not share_height
+                if fixed and not row_layout.expandingDirections() & qt_core.Qt.Vertical:
                     row_container.setSizePolicy(qt_widgets.QSizePolicy.Expanding, qt_widgets.QSizePolicy.Fixed)
                 content_layout.addWidget(row_container, self._row_stretch(spec, row_index))
             else:
@@ -293,7 +302,10 @@ class QtDialogRenderer:
 
         self._add_buttons(qt_widgets, layout, spec, dialog, widgets)
         dialog.adjustSize()
-        self._apply_spec_size(dialog, spec)
+        if not self._apply_spec_size(dialog, spec, available_height):
+            # The rows are taller than the screen: build them in a scroll area, the buttons stay below it.
+            dialog.deleteLater()
+            return self.build_dialog(replace(spec, scrollable=True), initial_values, available_height=available_height)
         return app, dialog, widgets
 
     def _build_widget(self, QtWidgets: Any, control: ControlSpec, initial_values: Mapping[str, Any]) -> Any:
@@ -920,9 +932,24 @@ def _row_weights(row_geometry: Any) -> list[float]:
     return [1.0] * max(1, int(row_geometry))
 
 
+def _rows_share_height(spec: DialogSpec) -> bool:
+    """Whether the rows share the height a specification presets beyond what they need.
+
+    EEGLAB's supergui gives every row the same share of the figure height when no geomvert is given.
+    A scroll area or a text area keeps the spare height for itself.
+    """
+    return (
+        spec.geomvert is None
+        and spec.size is not None
+        and spec.size[1] is not None
+        and not spec.scrollable
+        and not any(control.style.lower() == "textarea" for control in spec.controls)
+    )
+
+
 def _row_stretch(spec: DialogSpec, row_index: int) -> int:
     if spec.geomvert is None:
-        return 0
+        return 100 if _rows_share_height(spec) else 0
     value = spec.geomvert[min(row_index, len(spec.geomvert) - 1)]
     return max(1, round(float(value) * 100))
 
@@ -1005,7 +1032,12 @@ def _apply_button_size(button: Any, requested: tuple[int, int] | None) -> None:
     button.setFixedSize(max(requested[0], hint.width()), max(requested[1], hint.height()))
 
 
-def _apply_spec_size(dialog: Any, spec: DialogSpec) -> None:
+def _apply_spec_size(dialog: Any, spec: DialogSpec, available_height: int | None = None) -> bool:
+    """Size the window from its rows; False when they need a scroll area to fit ``available_height``.
+
+    The rows set the height. A height preset by the specification, scaled as the rows are, is only a
+    floor, so that no window opens shorter than it did; no window opens taller than the screen shows.
+    """
     width = spec.size[0] if spec.size else dialog.width()
     if spec.fit_weighted_labels:
         width = max(width, _width_fitting_weighted_labels(dialog, spec))
@@ -1022,10 +1054,15 @@ def _apply_spec_size(dialog: Any, spec: DialogSpec) -> None:
         frame = 2 * editor.frameWidth()
         document.setTextWidth(editor.width() - frame)
         natural_height += max(0, math.ceil(document.size().height()) + frame - editor.sizeHint().height())
-    if spec.scrollable or editors:
+    if available_height is None:
         title_height = dialog.style().pixelMetric(QtWidgets.QStyle.PixelMetric.PM_TitleBarHeight)
-        natural_height = min(natural_height, dialog.screen().availableGeometry().height() - title_height)
-    dialog.resize(width, natural_height)
+        available_height = dialog.screen().availableGeometry().height() - title_height
+    if natural_height > available_height and not (spec.scrollable or editors):
+        return False
+    if not editors and spec.size is not None and spec.size[1] is not None:
+        natural_height = max(natural_height, round(EEGLAB_ROW_SCALE * spec.size[1]))
+    dialog.resize(width, min(natural_height, available_height))
+    return True
 
 
 def _width_fitting_weighted_labels(dialog: Any, spec: DialogSpec) -> int:

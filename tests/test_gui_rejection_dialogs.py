@@ -32,6 +32,31 @@ def _epoched_ica_eeg():
     return eeg
 
 
+@pytest.mark.parametrize("available_height", [1040, 900])  # a 1080p screen and a MacBook, less bars and dock
+def test_rejmenu_fits_the_screen_with_its_buttons_in_reach(qt_dialogs, available_height):
+    """The tallest dialog scrolls its rows when the screen is shorter than they are."""
+    qt = qt_dialogs.qt.QtWidgets
+    spec = pop_rejmenu_dialog_spec(_epoched_ica_eeg(), 1)
+    widgets = qt_dialogs.build(spec, available_height=10**6)
+    full = qt_dialogs.dialogs[-1]
+    assert full.height() > 1040, "the rows of pop_rejmenu no longer need more than a 1080p screen"
+    assert full.findChild(qt.QScrollArea, "content_scroll") is None
+
+    widgets = qt_dialogs.build(spec, available_height=available_height)
+    dialog = qt_dialogs.dialogs[-1]
+    dialog.show()
+    qt.QApplication.processEvents()
+    assert dialog.height() <= available_height
+    assert dialog.minimumSizeHint().height() < available_height
+    for name in ("ok", "cancel", "help"):
+        button = dialog.findChild(qt.QPushButton, name)
+        assert dialog.rect().contains(button.mapTo(dialog, button.rect().bottomRight())), name
+    scroll = dialog.findChild(qt.QScrollArea, "content_scroll")
+    assert scroll.verticalScrollBar().maximum() > 0
+    assert scroll.horizontalScrollBar().maximum() == 0
+    assert widgets.keys() == qt_dialogs.build(spec, available_height=10**6).keys()
+
+
 @pytest.mark.gui
 @pytest.mark.parametrize("icacomp", [1, 0])
 def test_rejmenu_buttons_are_connected_and_fit_screen(qt_dialogs, icacomp):

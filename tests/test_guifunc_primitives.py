@@ -13,6 +13,7 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_CONTROL_BACKGROUND,
     EEGLAB_CONTROL_DISABLED_BACKGROUND,
     EEGLAB_ROW_HEIGHT,
+    EEGLAB_ROW_SCALE,
 )
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.gui import close_reference_gui
@@ -175,6 +176,35 @@ def test_scrolling_rows_keep_their_pitch_and_footer(qt_dialogs):
     assert scroll.viewport().rect().contains(last.mapTo(scroll.viewport(), last.rect().bottomRight()))
     ok = tall.findChild(qt.QPushButton, "ok")
     assert tall.rect().contains(ok.mapTo(tall, ok.rect().bottomRight()))
+
+
+def test_preset_height_is_a_floor_shared_by_the_rows(qt_dialogs):
+    """A height preset by a specification never shortens the window, and its rows share what it adds."""
+
+    def build(height):
+        spec = DialogSpec(
+            title="rows",
+            controls=tuple(ControlSpec("edit", tag=f"row{i}") for i in range(3)),
+            geometry=(1, 1, 1),
+            size=(400, height),
+            function_name="rows",
+            eeglab_source="",
+        )
+        fields = qt_dialogs.build(spec, available_height=10**6)
+        dialog = qt_dialogs.dialogs[-1]
+        dialog.show()
+        qt_dialogs.qt.QtWidgets.QApplication.processEvents()
+        tops = [fields[f"row{i}"].mapTo(dialog, fields[f"row{i}"].rect().topLeft()).y() for i in range(3)]
+        return dialog, tops[1] - tops[0], tops[2] - tops[1]
+
+    natural, pitch, _ = build(None)
+    low, low_pitch, _ = build(natural.height() // 2)
+    assert low.height() == natural.height()
+    assert low_pitch == pitch
+    high, first, second = build(400)
+    assert high.height() == round(EEGLAB_ROW_SCALE * 400)
+    assert first > pitch
+    assert abs(first - second) <= 1
 
 
 def test_multiline_editor_grows_with_long_comments(qt_dialogs):
