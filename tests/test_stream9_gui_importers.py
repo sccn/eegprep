@@ -99,7 +99,6 @@ def test_f18_mff_picker_selects_directory(app, tmp_path, monkeypatch):
                 'importevent',
                 'importannot',
                 'uncalibrated',
-                'overflow',
                 'blockepoch',
             },
         ),

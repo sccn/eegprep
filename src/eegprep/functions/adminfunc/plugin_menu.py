@@ -7,7 +7,7 @@ from copy import deepcopy
 import html
 import importlib
 import importlib.util
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 import platform
 import shutil
@@ -73,21 +73,30 @@ def _system_library_note(module: str) -> str:
     )
 
 
-def _reader_available(module: str) -> bool:
+def _reader_available(module: str, *, complete: bool = False) -> bool:
     try:
-        if not all(version(req.name) in req.specifier for req in map(Requirement, OPTIONAL_READERS[module][1])):
-            return False
         importlib.import_module(module)
     except (ImportError, OSError):
         return False
+    if complete:
+        try:
+            return all(version(req.name) in req.specifier for req in map(Requirement, OPTIONAL_READERS[module][1]))
+        except PackageNotFoundError:
+            return False
     return True
 
 
-def ensure_reader_installed(module: str, parent: Any) -> bool:
-    """Offer to install a built-in reader in the interpreter running EEGPrep."""
+def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False) -> bool:
+    """Offer to install a built-in reader in the interpreter running EEGPrep.
+
+    The import menus pass ``complete=False``: MNE-IO opens once MNE imports and, when MNE is
+    missing, offers to install MNE only. The Extension Manager passes ``complete=True`` and
+    installs every package of the reader (for MNE-IO, the nine packages of the ``mne-io`` extra).
+    """
     name, requirements = OPTIONAL_READERS[module]
+    requirements = requirements if complete else requirements[:1]
     target = " ".join(requirements)
-    if _reader_available(module):
+    if _reader_available(module, complete=complete):
         return True
     widgets = importlib.import_module("PySide6.QtWidgets")
     core = importlib.import_module("PySide6.QtCore")
@@ -136,7 +145,7 @@ def ensure_reader_installed(module: str, parent: Any) -> bool:
     if progress.wasCanceled():
         return False
     importlib.invalidate_caches()
-    if process.exitCode() == 0 and _reader_available(module):
+    if process.exitCode() == 0 and _reader_available(module, complete=complete):
         return True
     output = bytes(process.readAllStandardOutput()).decode(errors="replace")
     details = output[-2500:] or process.errorString()
@@ -415,7 +424,7 @@ def _plugins_for_manager(
                         "package_name": module,
                         "version": "",
                         "source": "Optional reader",
-                        "installed": _reader_available(module),
+                        "installed": _reader_available(module, complete=True),
                         "description": f"Import data using {name}.",
                         "install_commands": {"pip": f"pip install {targets}"},
                     },
@@ -852,7 +861,7 @@ def _build_plugin_dialog(
 
     def install_selected() -> None:
         plugin = selected_plugin()
-        if plugin and ensure_reader_installed(plugin["reader_module"], dialog):
+        if plugin and ensure_reader_installed(plugin["reader_module"], dialog, complete=True):
             plugin.update(installed=True, active=True, status="ok", state_label="Installed")
             table.setItem(table.currentRow(), 1, QtWidgets.QTableWidgetItem("Installed"))
             update_details()

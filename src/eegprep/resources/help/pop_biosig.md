@@ -13,6 +13,6 @@ EDF and BDF return values in the file's physical units. Choose **Import uncalibr
 
 For BioSemi files, `bdfeventmode` accepts 1 through 8 and 99. Its default, 4, uses rising edges of the lower 16 Status bits. Triggers remain available when the channel list excludes Status. Set `importevent="off"` to suppress marker events or `rmeventchan="off"` to keep the Status samples. EDF+ annotations have their own switch, `importannot`.
 
-BioSig disables overflow detection for EDF and BDF. Its Python binding always reads GDF in calibrated units with overflow detection enabled. It can return NaN at GDF digital limits. The raw-count and overflow controls are fixed accordingly for GDF files.
+BioSig disables overflow detection for EDF and BDF. Its Python binding always reads GDF in calibrated units with overflow detection enabled. It can return NaN at GDF digital limits. The window therefore has no overflow checkbox, and **Import uncalibrated data** is greyed for GDF files. Scripts may still pass `overflow`, as in EEGLAB.
 
 See also POP_IMPORTDATA and POP_LOADSET.

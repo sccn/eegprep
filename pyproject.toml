@@ -89,6 +89,7 @@ picard = [
 full = [
   "eegprep[eeglab]",
   "eegprep[mne]",
+  "eegprep[mne-io]",
   "eegprep[pybids]",
   "eegprep[picard]",
 ]

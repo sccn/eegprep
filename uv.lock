@@ -689,10 +689,17 @@ eeglab = [
     { name = "oct2py" },
 ]
 full = [
+    { name = "antio" },
+    { name = "curryreader" },
     { name = "defusedxml" },
+    { name = "mffpy" },
     { name = "mne" },
+    { name = "neo" },
     { name = "oct2py" },
+    { name = "pandas" },
     { name = "pybids" },
+    { name = "pymatreader" },
+    { name = "pymef" },
     { name = "python-picard" },
 ]
 gui = [
@@ -775,6 +782,7 @@ requires-dist = [
     { name = "eegprep", extras = ["mne"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["mne"], marker = "extra == 'full'" },
     { name = "eegprep", extras = ["mne-io"], marker = "extra == 'all'" },
+    { name = "eegprep", extras = ["mne-io"], marker = "extra == 'full'" },
     { name = "eegprep", extras = ["pamica"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["picard"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["picard"], marker = "extra == 'full'" },

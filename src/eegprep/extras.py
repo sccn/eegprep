@@ -65,7 +65,7 @@ EXTRA_SUMMARY: dict[str, str] = {
         "ICLabel classification with the packaged network in iclabel, pop_iclabel, and their async versions. "
         "Not part of full. Installs onnxruntime."
     ),
-    "full": "The eeglab, mne, pybids, and picard extras together. This restores the previous complete install.",
+    "full": "The eeglab, mne, mne-io, pybids, and picard extras together. This restores the previous complete install.",
 }
 
 
@@ -119,7 +119,7 @@ def missing_extra_message(feature: str, library: str) -> str:
     return (
         f"{feature} needs {_LIBRARY_LABEL[library]}, and it is not installed. "
         f"Install it with {install_command(extra)}. "
-        f"{install_command('full')} installs MNE, PyBIDS, Octave, and Picard."
+        f"{install_command('full')} installs MNE with its readers, PyBIDS, Octave, and Picard."
         f"{_instead(feature)}"
     )
 

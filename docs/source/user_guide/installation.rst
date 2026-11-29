@@ -36,7 +36,8 @@ distribution (import name ``eegprep_lean``). NumPy, SciPy, Matplotlib,
 psutil, pyedflib, and h5py are part of this base install. Loading, cleaning,
 plotting, and EDF, BDF, and GDF export work with no brackets.
 
-Octave, MNE, PyBIDS, and Picard are extras. Install them together with:
+Octave, MNE with its recording readers, PyBIDS, and Picard are extras.
+Install them together with:
 
 .. code-block:: bash
 
@@ -106,7 +107,7 @@ it. ``help`` is not exported by ``from eegprep import *``.
 
     uv add "eegprep[full]"
 
-This installs four extras:
+This installs five extras:
 
 - ``eeglab`` (``oct2py``), the Octave runtime for
   ``pop_resample(..., engine="octave")``, ``iclabel(..., engine="octave")``,
@@ -117,15 +118,19 @@ This installs four extras:
   recordings use EEGPrep's own reader, including for time-range imports.
   EEGLAB ``.set``, CNT, and BrainVision Analyzer ``.mat`` imports also work
   without this extra.
+- ``mne-io``, MNE's additional recording readers (``antio``,
+  ``curryreader``, ``mffpy``, ``neo``, ``pandas``, ``pymef`` and
+  ``pymatreader``) for File > Import data > Using the MNE-IO interface.
 - ``pybids``, BIDS import and ``bids_preproc``.
 - ``picard`` (``python-picard``), Picard ICA. The default ``runica`` path
   does not need it. This extra also installs scikit-learn.
 
-The separate ``mne-io`` extra installs MNE's additional recording readers.
-Choose MNE-IO in File > Manage EEGPrep extensions or run
+Without ``full``, the MNE-IO menu needs only MNE, and offers to install MNE
+alone when it is missing. To add MNE's additional recording readers, choose
+MNE-IO in File > Manage EEGPrep extensions and click **Install reader**, or run
 ``pip install "eegprep[mne-io]"``.
 
-``eegprep[all]`` includes these four extras plus the GUI, console, docs,
+``eegprep[all]`` includes these five extras plus the GUI, console, docs,
 ICLabel, PyTorch, and BioSig extras.
 
 Riemannian ASR (``clean_asr(..., useriemannian=True)`` and

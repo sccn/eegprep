@@ -63,7 +63,7 @@ def pop_biosig(
             if result[key].strip():
                 options[key] = parse_numeric_sequence(result[key], dtype=float if key == 'blockrange' else int)
         options['bdfeventmode'] = int(result['bdfeventmode'])
-        for key in ('importevent', 'importannot', 'overflow', 'uncalibrated'):
+        for key in ('importevent', 'importannot', 'uncalibrated'):
             options[key] = 'on' if result[key] else 'off'
         options['blockepoch'] = 'off' if result['blockepoch'] else 'on'
     history_options = dict(options)
@@ -396,21 +396,18 @@ def pop_biosig_dialog_spec(gdf: bool = False) -> DialogSpec:
     for label, tag, default in [
         ('Extract event from marker channel', 'importevent', True),
         ('Force continuous data when data is stored in blocks', 'blockepoch', True),
-        ('Enable overflow detection', 'overflow', gdf),
         ('Import uncalibrated data', 'uncalibrated', False),
         ('Import EDF+ annotations', 'importannot', True),
     ]:
         controls.append(
-            ControlSpec(
-                'checkbox', label, tag=tag, value=default, enabled=not (gdf and tag in {'overflow', 'uncalibrated'})
-            )
+            ControlSpec('checkbox', label, tag=tag, value=default, enabled=not (gdf and tag == 'uncalibrated'))
         )
     return DialogSpec(
         title='Load data using BIOSIG -- pop_biosig()',
         function_name='pop_biosig',
         help_text='pop_biosig',
         eeglab_source='functions/popfunc/pop_biosig.m',
-        geometry=(*[[3, 1]] * 4, 1, 1, 1, 1, 1),
+        geometry=(*[[3, 1]] * 4, 1, 1, 1, 1),
         controls=tuple(controls),
         known_differences=('The Python binding reads into memory and does not use mexSLOAD.',),
     )

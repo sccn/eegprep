@@ -84,7 +84,13 @@ def test_base_install_keeps_plotting_and_edf_and_moves_heavy_libraries() -> None
     assert "biosig" not in base and _requirement_names(extras["biosig"]) == {"biosig"}
     assert _requirement_names(extras["pybids"]) == {"pybids"}
     assert _requirement_names(extras["picard"]) == {"python-picard"}
-    assert set(extras["full"]) == {"eegprep[eeglab]", "eegprep[mne]", "eegprep[pybids]", "eegprep[picard]"}
+    assert set(extras["full"]) == {
+        "eegprep[eeglab]",
+        "eegprep[mne]",
+        "eegprep[mne-io]",
+        "eegprep[pybids]",
+        "eegprep[picard]",
+    }
     assert {"eegprep[eeglab]", "eegprep[mne]", "eegprep[pybids]", "eegprep[picard]"} <= set(extras["all"])
     assert "eegprep[torch]" in extras["all"]
     assert _requirement_names(extras["iclabel"]) == {"onnxruntime"}

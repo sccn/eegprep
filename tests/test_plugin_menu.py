@@ -562,7 +562,7 @@ def test_builtin_reader_offers_install_and_cancel_preserves_session(qt_dialogs):
     dialog.close()
 
 
-def test_mne_install_offers_missing_reader_dependencies(qt_dialogs, monkeypatch):
+def test_mne_io_menu_needs_only_mne_and_manager_installs_every_reader(qt_dialogs, monkeypatch):
     pytest.importorskip("mne")
     calls = []
 
@@ -577,5 +577,9 @@ def test_mne_install_offers_missing_reader_dependencies(qt_dialogs, monkeypatch)
 
     monkeypatch.setattr("eegprep.functions.adminfunc.plugin_menu.version", installed_version)
     monkeypatch.setattr(qt_dialogs.qt.QtWidgets.QMessageBox, "question", decline)
-    assert not ensure_reader_installed("mne", None)
-    assert len(calls) == 1 and "antio" in calls[0][1]
+    # Import menu (Arno, November 28, 2026): MNE is enough, the other eight packages are not asked for.
+    assert ensure_reader_installed("mne", None)
+    assert calls == []
+    # Extension Manager: every package of the mne-io extra.
+    assert not ensure_reader_installed("mne", None, complete=True)
+    assert len(calls) == 1 and "antio" in calls[0][1] and "pymatreader" in calls[0][1]
