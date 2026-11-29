@@ -560,8 +560,7 @@ readers. From a terminal, run <code class="docutils literal notranslate"><span c
 bioelectric channels in microvolts and keeps other channels in
 MNE’s units. Annotations become EEG events. BioSemi trigger codes stay in
 the Status channel. Use <code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> to decode the triggers into events.
-Channel labels and types are preserved. MNE montage coordinates are currently
-omitted.</p>
+Channel labels and types are preserved.</p>
 </section>
 <section id="eegprep-to-mne-raw">
 <h2>EEGPrep to MNE Raw<a class="headerlink" href="#eegprep-to-mne-raw" title="Link to this heading">#</a></h2>
@@ -657,6 +656,9 @@ display EEG data in microvolt-oriented workflows. Inspect units before
 comparing absolute amplitudes.</p></li>
 <li><p>EEGPrep event latencies are EEGLAB-facing sample positions. MNE annotations
 are onset times in seconds and events arrays are sample-index rows.</p></li>
+<li><p>Electrode positions from an MNE montage become <code class="docutils literal notranslate"><span class="pre">chanlocs</span></code> <code class="docutils literal notranslate"><span class="pre">X</span></code>, <code class="docutils literal notranslate"><span class="pre">Y</span></code>
+and <code class="docutils literal notranslate"><span class="pre">Z</span></code> in metres, with +X toward the nose and +Y toward the left ear.
+Channels without a position keep empty coordinates.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">EEG['subject']</span></code> is stored in <code class="docutils literal notranslate"><span class="pre">info['subject_info']['his_id']</span></code> and
 restored from that field.</p></li>
 <li><p>The urevent table and <code class="docutils literal notranslate"><span class="pre">event['urevent']</span></code> are dropped. Boolean, non-finite,
