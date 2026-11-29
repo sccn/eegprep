@@ -498,6 +498,9 @@ Windows with its usual fonts is unchanged. (#834)</p></li>
 and EGI. Scripts that call <code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code> now get a message listing those
 alternatives because FieldTrip File-IO is unavailable. The separate MNE-IO
 interface calls <code class="docutils literal notranslate"><span class="pre">pop_mneio</span></code>. (#761, #813, #814)</p></li>
+<li><p>GDF files written by <code class="docutils literal notranslate"><span class="pre">pop_writeeeg</span></code> and <code class="docutils literal notranslate"><span class="pre">writegdf</span></code> keep one count between
+the data and each channel’s digital limits, so BioSig no longer reads the
+smallest and largest samples as overflow (NaN). (#847)</p></li>
 <li><p>Tools &gt; Reject data epochs &gt; Reject by inspection and Tools &gt; Reject data
 using ICA &gt; Reject by inspection ask whether to add to previously marked
 rejections and whether to reject marked trials before the browser opens,
