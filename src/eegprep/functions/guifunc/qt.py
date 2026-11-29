@@ -1043,11 +1043,11 @@ def _apply_spec_size(dialog: Any, spec: DialogSpec) -> None:
         return
     width, height = spec.size
     if spec.fit_weighted_labels:
-        width = max(width, _fit_weighted_row_labels(dialog, spec))
+        width = max(width, _width_fitting_weighted_labels(dialog, spec))
     dialog.resize(width, dialog.height() if height is None else height)
 
 
-def _fit_weighted_row_labels(dialog: Any, spec: DialogSpec) -> int:
+def _width_fitting_weighted_labels(dialog: Any, spec: DialogSpec) -> int:
     """Fit matching button columns and return the width needed for weighted labels.
 
     Weighted columns ignore the size of their content, so a font wider than
