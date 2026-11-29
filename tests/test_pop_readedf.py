@@ -183,6 +183,35 @@ def test_pop_readedf_counts_a_boundary_in_the_common_rate_of_mixed_rates(tmp_pat
     assert boundaries == [("boundary", 200.5, 100.0), ("boundary", 400.5, 25.0), ("boundary", 700.5, 200.0)]
 
 
+def test_pop_readedf_places_the_same_boundaries_in_the_bdf_d_twin(tmp_path: Path) -> None:
+    from tools.write_edf_plus_d_gaps import edf_plus_d_gaps
+
+    # The same recording with 24-bit samples (BDF+D), where BIOSIG returns the annotation bytes from a wrong offset.
+    eeg = pop_readedf(_write(tmp_path / "bdf_plus_d_gaps.bdf", edf_plus_d_gaps(bdf=True)))
+
+    np.testing.assert_array_equal(eeg["data"][0], np.arange(1, 401))
+    assert [event for event in _events(eeg) if event[0] == "boundary"] == [
+        ("boundary", 100.5, 50.0),
+        ("boundary", 200.5, 12.5),
+        ("boundary", 350.5, 100.0),
+    ]
+
+
+@pytest.mark.parametrize(("last_start", "last_gap"), [(b"+8.265", None), (b"+8.270", 1.0)])
+def test_pop_readedf_counts_a_gap_from_one_sample_on(tmp_path: Path, last_start: bytes, last_gap: float | None) -> None:
+    from tools.write_edf_plus_d_gaps import edf_plus_d_gaps
+
+    # The last record starts 0.015 s (0.75 sample) or 0.02 s (1 sample) after the end of the one before it.
+    payload = edf_plus_d_gaps()
+    assert payload.count(b"+10.25") == 1
+
+    eeg = pop_readedf(_write(tmp_path / "short_gap.edf", payload.replace(b"+10.25", last_start)))
+
+    boundaries = [event for event in _events(eeg) if event[0] == "boundary"]
+    assert boundaries[:2] == [("boundary", 100.5, 50.0), ("boundary", 200.5, 12.5)]
+    assert boundaries[2:] == ([] if last_gap is None else [("boundary", 350.5, pytest.approx(last_gap))])
+
+
 def test_bids_import_keeps_the_boundaries_of_an_edf_d_file() -> None:
     from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 

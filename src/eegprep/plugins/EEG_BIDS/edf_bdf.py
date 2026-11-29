@@ -37,6 +37,9 @@ _TRIGGER_LABEL = re.compile("status|trig|event|marker|^sti")
 _MAX_CHANNEL_EVENTS = 100000
 # Largest float32 array built when channels at different rates are repeated up to their common rate.
 _MIXED_RATE_BYTES = 2**32
+# Smallest time missing (or repeated) between two records that counts as a gap, in samples: one sample, less
+# the rounding of time stamps written as decimal text.
+_GAP_SAMPLES = 1 - 1e-6
 
 
 def _is_last_event_channel(label: str, values: np.ndarray) -> bool:
@@ -105,9 +108,10 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
     samples (not rounded). The start of a record is the time-keeping annotation
     that opens it (EDF+ specification, section 2.2.4). Records are compared in
     file order, the first record has no gap before it, and a difference under
-    half a sample is not a gap. Where a record starts before the end of the one
-    before it, the duration is NaN, as ``pop_mergeset`` writes a break of
-    unknown length.
+    one sample is not a gap (no sample is missing, the time stamps are decimal
+    text, and ``eeg_checkset`` in EEGLAB removes a first boundary shorter than
+    one sample). Where a record starts before the end of the one before it,
+    the duration is NaN, as ``pop_mergeset`` writes a break of unknown length.
     """
     if importevent not in {"on", "off"}:
         raise ValueError(f"importevent must be 'on' or 'off', not {importevent!r}")
@@ -180,7 +184,7 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
     if fixed[192:197] in {b"EDF+D", b"BDF+D"}:
         # Seconds missing between the end of each record and the start of the next one in the file.
         missing = np.diff(onsets) - record_seconds
-        breaks = np.flatnonzero(np.abs(missing) > 0.5 / rate)
+        breaks = np.flatnonzero(np.abs(missing) * rate > _GAP_SAMPLES)
         gaps = breaks.size
         if gaps:
             logger.warning(
