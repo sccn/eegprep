@@ -211,6 +211,8 @@ class QtDialogRenderer:
         less its title bar). A window whose rows need more scrolls them, so its buttons stay in reach.
         """
         qt_core, qt_widgets = _require_qt()
+        if spec.layout not in ("qt", "supergui"):
+            raise ValueError(f"Unknown dialog layout: {spec.layout}")
 
         app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
         dialog = qt_widgets.QDialog()
