@@ -46,7 +46,7 @@ def eeglab_core_menus() -> tuple[MenuItemSpec, ...]:
                         ],
                     ),
                     menu_item("Using the EEG-IO interface", action="pop_fileio", separator=True),
-                    menu_item("Using the MNE-IO interface", action="pop_biosig"),
+                    menu_item("Using the MNE-IO interface", action="pop_mneio"),
                     menu_item("Troubleshooting data formats...", action="help:troubleshooting_data_formats"),
                 ],
             ),

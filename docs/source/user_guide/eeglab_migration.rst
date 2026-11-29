@@ -747,7 +747,7 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   line 152. The first boundary is kept because its duration is left unset.
 * File > Import data > Using the FILE-IO interface and Using the BIOSIG
   interface are named Using the EEG-IO interface (``pop_fileio``) and Using
-  the MNE-IO interface (``pop_biosig``); EEGPrep ships neither toolbox, and
+  the MNE-IO interface (``pop_mneio``); EEGPrep ships neither toolbox, and
   EDF, BDF and GDF are read through MNE-Python.
 * File-IO names an empty discontinuity annotation ``boundary``. EEGLAB's
   file-io plugin can leave that type empty.

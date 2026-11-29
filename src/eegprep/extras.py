@@ -41,6 +41,7 @@ PUBLIC_EXTRAS: dict[str, tuple[str, str]] = {
     "pop_importbids": ("pybids", "reading a BIDS dataset"),
     "pop_load_frombids": ("pybids", "reading a BIDS dataset"),
     "pop_mffimport": ("mne", "EGI .mff import"),
+    "pop_mneio": ("mne-io", "MNE recording import"),
     "pop_resample": ("eeglab", "engine='octave'"),
     "pop_runica": ("picard", "icatype='picard'"),
     "resample": ("eeglab", "engine='octave'"),
@@ -58,6 +59,7 @@ EXTRA_SUMMARY: dict[str, str] = {
         "EEGLAB .set, CNT, Neuroscan .EEG, and BrainVision .vhdr without a block range do not. "
         "Installs mne and defusedxml for MFF XML parsing."
     ),
+    "mne-io": "MNE recording import, including the optional libraries used by its file readers.",
     "pybids": "BIDS import and bids_preproc. Installs pybids.",
     "picard": (
         "Picard ICA (eeg_picard, and pop_runica with icatype='picard'). "
@@ -108,7 +110,7 @@ def _instead(feature: str) -> str:
 
 def missing_extra_message(feature: str, library: str) -> str:
     """Plain-language ``ImportError`` text for a library that lives behind an extra."""
-    extra = OPTIONAL_LIBRARIES[library]
+    extra = "mne-io" if feature == "pop_mneio" else OPTIONAL_LIBRARIES[library]
     return (
         f"{feature} needs {_LIBRARY_LABEL[library]}, and it is not installed. "
         f"Install it with {install_command(extra)}. "

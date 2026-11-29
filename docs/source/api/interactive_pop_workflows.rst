@@ -8,8 +8,12 @@ User-facing ``pop_*`` wrappers. Each accepts ``return_com=True`` and returns a r
 Loading and Saving
 ------------------
 
-File > Import data > Using the MNE-IO interface opens ``pop_biosig`` for EDF,
-BDF, and GDF recordings. In scripts, ``pop_biosig`` and ``pop_fileio`` accept
+File > Import data > Using the MNE-IO interface opens ``pop_mneio`` for
+continuous recordings. Choose the file or recording folder. MNE detects its
+format. In scripts, pass options for the underlying MNE reader to
+``pop_mneio``, for example ``pop_mneio("recording.edf", exclude=["ECG"])``.
+
+For EDF, BDF, and GDF, ``pop_biosig`` and ``pop_fileio`` accept
 their options as keywords or positional name/value pairs.
 ``blockrange=[start, stop]`` requests a half-open, seconds-based read of continuous EDF, BDF, and other MNE-backed
 formats. A window or a whole recording with fewer samples than channels stays
@@ -50,6 +54,7 @@ and ``latpoint0`` is expressed in milliseconds.
    :toctree: generated/
 
    eegprep.pop_biosig
+   eegprep.pop_mneio
    eegprep.pop_chanedit
    eegprep.pop_editset
    eegprep.pop_expevents

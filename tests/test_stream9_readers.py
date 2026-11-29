@@ -3,6 +3,7 @@
 import struct
 from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from tests.test_bids_load_frombids_helpers import _write_edf_bids_dataset
+import eegprep
 from eegprep import pop_loadbv
 from tests.test_pop_loadbv import _write_binary_brainvision
 
@@ -95,3 +96,23 @@ def test_edf_import_removes_eeg_label_prefix_like_eeglab(tmp_path):
     writer.close()
     for eeg in (pop_fileio(path), pop_biosig(path)):
         assert [loc['labels'] for loc in eeg['chanlocs']] == ['Fp1', 'Fp2', 'Cz']
+
+
+def test_mneio_mixed_channels_and_nonzero_first_sample(tmp_path):
+    mne = pytest.importorskip('mne')
+    path = tmp_path / 'mixed_raw.fif'
+    types = ['eeg', 'eog', 'stim']
+    raw = mne.io.RawArray(
+        np.tile([[5e-6], [7e-6], [3.0]], (1, 100)),
+        mne.create_info(['Cz', 'VEOG', 'STI'], 100, types),
+        first_samp=100,
+        verbose=False,
+    )
+    raw.set_annotations(mne.Annotations([0.2], [0.05], ['trial']))
+    raw.save(path, verbose=False)
+    eeg, command = eegprep.pop_mneio(path, 'allow_maxshield', 'yes', return_com=True)
+    np.testing.assert_allclose(eeg['data'], np.tile([[5], [7], [3]], (1, 100)), rtol=1e-6)
+    assert [ch['type'] for ch in eeg['chanlocs']] == ['EEG', 'EOG', 'STIM']
+    assert eeg['event'][0]['latency'] == pytest.approx(21)
+    assert eeg['event'][0]['duration'] == pytest.approx(5, abs=1e-5)
+    assert command == eeg['history'] == f"EEG = pop_mneio('{path.as_posix()}', 'allow_maxshield', 'yes');"

@@ -122,6 +122,10 @@ This installs four extras:
 - ``picard`` (``python-picard``), Picard ICA. The default ``runica`` path
   does not need it. This extra also installs scikit-learn.
 
+The separate ``mne-io`` extra installs MNE's additional recording readers.
+Choose MNE-IO in File > Manage EEGPrep extensions or run
+``pip install "eegprep[mne-io]"``.
+
 ``eegprep[all]`` includes these four extras plus the GUI, console, docs,
 ICLabel, and PyTorch extras.
 

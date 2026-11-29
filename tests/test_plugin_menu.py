@@ -76,6 +76,7 @@ def test_file_menu_plugin_action_uses_bundled_inventory_headlessly() -> None:
         "dipfit",
         "EEG_BIDS",
         "BioSig",
+        "MNE-IO",
     ]
 
 

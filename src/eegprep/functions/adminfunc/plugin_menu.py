@@ -7,9 +7,12 @@ from copy import deepcopy
 import html
 import importlib
 import importlib.util
+from importlib.metadata import PackageNotFoundError, version
 import shutil
 import sys
 from typing import Any
+
+from packaging.requirements import Requirement
 
 from eegprep.extensions import (
     ExtensionRecord,
@@ -35,21 +38,43 @@ EXTERNAL_PLUGIN_NOTICE = (
     "This manager never downloads, unzips, installs, updates, or removes extension code."
 )
 
-OPTIONAL_READERS = {"biosig": ("BioSig", "biosig>=4.0.2")}
+OPTIONAL_READERS = {
+    "biosig": ("BioSig", ("biosig>=4.0.2",)),
+    "mne": (
+        "MNE-IO",
+        (
+            "mne>=1.10.0",
+            "antio>=0.5.0",
+            "curryreader>=0.1.2",
+            "defusedxml>=0.7.1",
+            "mffpy>=0.5.7",
+            "neo",
+            "pandas>=2.2",
+            "pymef",
+            "pymatreader",
+        ),
+    ),
+}
 
 
-def _reader_available(module: str) -> bool:
+def _reader_available(module: str, *, complete: bool = False) -> bool:
     try:
         importlib.import_module(module)
     except (ImportError, OSError):
         return False
+    if complete:
+        try:
+            return all(version(req.name) in req.specifier for req in map(Requirement, OPTIONAL_READERS[module][1]))
+        except PackageNotFoundError:
+            return False
     return True
 
 
-def ensure_reader_installed(module: str, parent: Any) -> bool:
+def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False) -> bool:
     """Offer to install a built-in reader in the interpreter running EEGPrep."""
-    name, target = OPTIONAL_READERS[module]
-    if _reader_available(module):
+    name, requirements = OPTIONAL_READERS[module]
+    target = " ".join(requirements)
+    if _reader_available(module, complete=complete):
         return True
     widgets = importlib.import_module("PySide6.QtWidgets")
     core = importlib.import_module("PySide6.QtCore")
@@ -60,9 +85,9 @@ def ensure_reader_installed(module: str, parent: Any) -> bool:
     ):
         return False
     if importlib.util.find_spec("pip") is not None:
-        program, args = sys.executable, ["-m", "pip", "install", target]
+        program, args = sys.executable, ["-m", "pip", "install", *requirements]
     elif uv := shutil.which("uv"):
-        program, args = uv, ["pip", "install", "--python", sys.executable, target]
+        program, args = uv, ["pip", "install", "--python", sys.executable, *requirements]
     else:
         box.warning(parent, name, f"Install {target} in {sys.executable} using pip or uv.")
         return False
@@ -82,7 +107,7 @@ def ensure_reader_installed(module: str, parent: Any) -> bool:
     if progress.wasCanceled():
         return False
     importlib.invalidate_caches()
-    if process.exitCode() == 0 and _reader_available(module):
+    if process.exitCode() == 0 and _reader_available(module, complete=True):
         return True
     output = bytes(process.readAllStandardOutput()).decode(errors="replace")
     box.warning(parent, f"{name} installation failed", output[-2500:] or process.errorString())
@@ -348,7 +373,8 @@ def _plugins_for_manager(
 
     plugins = _plugins_from_records(records, loaded_catalog, catalog_info)
     if include_bundled:
-        for module, (name, target) in OPTIONAL_READERS.items():
+        for module, (name, requirements) in OPTIONAL_READERS.items():
+            targets = " ".join(f'"{req}"' for req in requirements)
             plugins.append(
                 _normalize_plugin(
                     {
@@ -357,9 +383,9 @@ def _plugins_for_manager(
                         "package_name": module,
                         "version": "",
                         "source": "Optional reader",
-                        "installed": _reader_available(module),
+                        "installed": _reader_available(module, complete=True),
                         "description": f"Import data using {name}.",
-                        "install_commands": {"pip": f'pip install "{target}"'},
+                        "install_commands": {"pip": f"pip install {targets}"},
                     },
                     catalog_info=catalog_info,
                 )
@@ -794,9 +820,9 @@ def _build_plugin_dialog(
 
     def install_selected() -> None:
         plugin = selected_plugin()
-        if plugin and ensure_reader_installed(plugin["reader_module"], dialog):
+        if plugin and ensure_reader_installed(plugin["reader_module"], dialog, complete=True):
             plugin.update(installed=True, active=True, status="ok", state_label="Installed")
-            table.item(table.currentRow(), 1).setText("Installed")
+            table.setItem(table.currentRow(), 1, QtWidgets.QTableWidgetItem("Installed"))
             update_details()
 
     install.clicked.connect(install_selected)

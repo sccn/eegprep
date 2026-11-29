@@ -24,6 +24,7 @@ import pytest
 
 from eegprep.extras import OPTIONAL_LIBRARIES, PUBLIC_EXTRAS, import_optional_dependency
 from eegprep.functions.miscfunc.misc import num_jobs_from_reservation
+from eegprep.functions.adminfunc.plugin_menu import OPTIONAL_READERS
 from eegprep.functions.popfunc.pop_fileio import pop_fileio
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -329,7 +330,7 @@ def test_each_missing_extra_names_the_function_the_extra_and_the_install_command
         raise ModuleNotFoundError(f"No module named {root!r}", name=root)
 
     monkeypatch.setattr("eegprep.extras.importlib.import_module", blocked)
-    library_for: dict[str, str] = {}
+    library_for: dict[str, str] = {"mne-io": "mne"}
     for library, extra in OPTIONAL_LIBRARIES.items():
         library_for.setdefault(extra, library)
     for feature, (extra, _detail) in PUBLIC_EXTRAS.items():
@@ -768,3 +769,8 @@ def test_dockerfile_installs_bids_and_mne_for_the_entrypoint() -> None:
     entry = (REPO_ROOT / "scripts" / "bids_minimal_preproc.py").read_text(encoding="utf-8")
     assert "--jobs" in entry and "4GB" in entry
     assert ".[pybids,mne]" in dockerfile or '".[pybids,mne]"' in dockerfile
+
+
+def test_mne_io_install_targets_match_the_published_extra():
+    extras = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"]["optional-dependencies"]
+    assert sorted(OPTIONAL_READERS["mne"][1]) == sorted(extras["mne-io"])

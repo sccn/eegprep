@@ -1,7 +1,7 @@
 # POP_BIOSIG - Import EDF, BDF, and GDF files through MNE-IO
 
-Choose File > Import data > Using the MNE-IO interface to load EDF, BDF, or
-GDF recordings with `pop_biosig`. EEGPrep uses MNE-Python in place of the
+Choose a BDF or EDF entry under File > Import data > Using EEGPrep functions
+and plugins to load EDF, BDF, or GDF recordings with `pop_biosig`. EEGPrep uses MNE-Python in place of the
 BIOSIG toolbox. Install the readers with `pip install "eegprep[mne]"`.
 
 `pop_fileio` reads the selected data with `mne.io.read_raw_edf`,

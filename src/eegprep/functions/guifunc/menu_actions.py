@@ -103,6 +103,7 @@ IMPLEMENTED_ACTIONS = {
     "pop_iclabel",
     "pop_jointprob",
     "pop_leadfield",
+    "pop_mneio",
     "pop_importbids",
     "pop_importdata",
     "pop_importepoch",
@@ -443,6 +444,7 @@ class MenuActionDispatcher:
             "pop_fileio_eeg",
             "pop_fileio_mff",
             "pop_importbids",
+            "pop_mneio",
             "pop_importdata",
         }:
             self._import_dataset(base, parent)
@@ -703,6 +705,14 @@ class MenuActionDispatcher:
             self.session.set_study(study, loaded, command=command)
             self._refresh()
             return
+        elif action == "pop_mneio":
+            from eegprep.functions.adminfunc.plugin_menu import ensure_reader_installed
+            from eegprep.functions.popfunc.pop_mneio import pop_mneio
+
+            if not ensure_reader_installed("mne", parent):
+                return
+            eeg_out, command = pop_mneio(gui=True, return_com=True)
+            filename = str(Path(eeg_out["filepath"]) / eeg_out["filename"]) if command else ""
         else:
             filename = "" if action == "pop_importdata" else self._open_import_filename(action, parent)
             if not filename and action != "pop_importdata":

@@ -93,6 +93,7 @@ def test_f18_mff_picker_selects_directory(app, tmp_path, monkeypatch):
             {'filename': 'unused.edf'},
             {'channels', 'blockrange', 'ref', 'bdfeventmode', 'importevent', 'rmeventchan'},
         ),
+        ('pop_mneio', {}, {'filename', 'file', 'folder'}),
         ('pop_loadbv', {'path': 'unused.vhdr'}, {'chans', 'srange'}),
         ('pop_fileio', {'filename': 'unused.eeg'}, {'channels', 'samples', 'trials'}),
         ('pop_loadcnt', {'filename': 'unused.cnt'}, {'dataformat', 't1', 'lddur', 'keystroke'}),
@@ -155,6 +156,7 @@ def test_f10_import_dialogs_cancel_without_reading_or_mutating(app, name, kwargs
 @pytest.mark.parametrize(
     'action,shape,values,expected',
     [
+        ('pop_mneio', None, {}, 'pop_mneio'),
         ('pop_importdata', None, {'srate': '128', 'nbchan': '2', 'setname': 'imported'}, 'pop_importdata'),
         (
             'pop_importevent',
@@ -169,7 +171,10 @@ def test_f10_import_dialogs_cancel_without_reading_or_mutating(app, name, kwargs
 def test_f10_accept_menu_import_updates_shared_session(app, tmp_path, action, shape, values, expected):
 
     path = tmp_path / 'input.txt'
-    if action == 'pop_importdata':
+    if action == 'pop_mneio':
+        pytest.importorskip('mne')
+        values = {'filename': str(_write_edf_bids_dataset(tmp_path))}
+    elif action == 'pop_importdata':
         np.savetxt(path, np.arange(40).reshape(2, 20))
         values = dict(values, data=str(path))
     elif action == 'pop_importevent':
@@ -212,7 +217,9 @@ def test_f10_accept_menu_import_updates_shared_session(app, tmp_path, action, sh
     assert action in seen
     assert expected in '\n'.join(session.ALLCOM)
     assert session.EEG is session.ALLEEG[session.CURRENTSET[0] - 1]
-    if action == 'pop_importdata':
+    if action == 'pop_mneio':
+        assert session.EEG['srate'] == EDF_SRATE
+    elif action == 'pop_importdata':
         assert session.EEG['srate'] == 128
         assert session.EEG['setname'] == 'imported'
     elif action == 'pop_importevent':
@@ -357,8 +364,8 @@ def test_f8_import_menu_keeps_pinned_labels_and_order():
     ]
     actions = [item.action for item in native.children]
     assert actions.index('pop_fileio_mff') < actions.index('pop_fileio_cnt') < actions.index('pop_fileio_brainvision')
-    interfaces = {item.action: item.label for item in imported.children if item.action in ('pop_fileio', 'pop_biosig')}
-    assert interfaces == {'pop_fileio': 'Using the EEG-IO interface', 'pop_biosig': 'Using the MNE-IO interface'}
+    interfaces = {item.action: item.label for item in imported.children if item.action in ('pop_fileio', 'pop_mneio')}
+    assert interfaces == {'pop_fileio': 'Using the EEG-IO interface', 'pop_mneio': 'Using the MNE-IO interface'}
 
 
 def test_eeg_io_menu_sends_files_read_through_mne_to_the_mne_io_menu(app, tmp_path, monkeypatch):
