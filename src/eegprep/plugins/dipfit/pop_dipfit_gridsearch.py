@@ -8,6 +8,7 @@ import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.plugins.dipfit._utils import (
     component_count,
     dipfit_history,
@@ -72,6 +73,12 @@ def pop_dipfit_gridsearch(
 def pop_dipfit_gridsearch_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
     """Return the EEGLAB-like coarse dipole fit dialog."""
     ncomp = max(component_count(EEG), 1)
+    # pop_dipfit_gridsearch.m: 8.5 cm for a CTF head model or MEG channels, the 85 mm of dipfitdefs.m otherwise
+    channels = chanlocs_as_list(EEG.get("chanlocs", []))
+    in_cm = str(EEG.get("dipfit", {}).get("coordformat", "")).lower() == "ctf" or (
+        bool(channels) and "meg" in str(channels[0].get("type", "")).lower()
+    )
+    radius = "8.5" if in_cm else "85"
     return DialogSpec(
         title="Batch dipole fit -- pop_dipfit_gridsearch()",
         function_name="pop_dipfit_gridsearch",
@@ -83,11 +90,11 @@ def pop_dipfit_gridsearch_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec("text", "Component(s) (not faster if few comp.)"),
             ControlSpec("edit", tag="select", value=f"1:{ncomp}"),
             ControlSpec("text", "Grid in X-direction"),
-            ControlSpec("edit", tag="xgrid", value="linspace(-85,85,24)"),
+            ControlSpec("edit", tag="xgrid", value=f"linspace(-{radius},{radius},24)"),
             ControlSpec("text", "Grid in Y-direction"),
-            ControlSpec("edit", tag="ygrid", value="linspace(-85,85,24)"),
+            ControlSpec("edit", tag="ygrid", value=f"linspace(-{radius},{radius},24)"),
             ControlSpec("text", "Grid in Z-direction"),
-            ControlSpec("edit", tag="zgrid", value="linspace(0,85,12)"),
+            ControlSpec("edit", tag="zgrid", value=f"linspace(0,{radius},12)"),
             ControlSpec("text", "Rejection threshold RV(%)"),
             ControlSpec("edit", tag="reject", value="40"),
         ),

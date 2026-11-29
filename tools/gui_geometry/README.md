@@ -7,7 +7,7 @@ of Help, Cancel and Ok.
 
 | File | Role |
 | --- | --- |
-| `cases/<function>.json` | Geometry, `geomvert` and uicontrol list the EEGLAB pop function passes to `inputgui`, recorded by `matlab/record_geometry.m` |
+| `cases/<function>.json`, `cases/<function>.<variant>.json` | Geometry, `geomvert` and uicontrol list the EEGLAB pop function passes to `inputgui`, recorded by `matlab/record_geometry.m` on the epoched sample, and on other data for the variants (continuous sample, ICA components, two datasets, an average reference, a CTF head model) |
 | `reference/<function>.json` | Pixel position MATLAB R2025b gives every control on Linux, written by `matlab/draw_geometry.m` |
 | `matlab/draw_geometry.m` | Draws one case with EEGLAB's `inputgui` and `supergui`; writes the image and the positions |
 | `draw_geometry.py` | Draws the same case with EEGPrep's `inputgui`; writes the image and the positions |
@@ -16,13 +16,14 @@ of Help, Cancel and Ok.
 | `run_linux.sh` | The whole run on Linux: revisions of both checkouts, both drawings, comparison, pairs |
 
 `tests/test_gui_geometry.py` runs without MATLAB: the port returns the reference positions when given
-MATLAB's text extents, the ten EEGPrep pop dialogs have the recorded geometry, and on Linux the drawn
-dialogs have MATLAB's rows and aligned edit boxes.
+MATLAB's text extents, each EEGPrep pop function opens the dialog recorded for the same call (rows, column
+shares, labels, default values, hidden controls), and on Linux the drawn dialogs have MATLAB's rows and
+aligned edit boxes.
 
 To add a dialog, add its call to the list in `matlab/record_geometry.m`, run it against the EEGLAB
 develop branch (`record_geometry(eeglabroot, 'tools/gui_geometry/cases')`, no window opens), run
-`run_linux.sh`, copy `<output>/matlab/<function>.json` to `reference/`, and add the dialog to
-`POP_DIALOGS` in the test.
+`run_linux.sh`, copy `<output>/matlab/<function>.json` to `reference/`, and add the same call to
+`POP_CALLS` in the test. A variant needs its line in the recorder and in `POP_CALLS` only.
 
 The reference positions and the fit of text widths hold for Linux, where MATLAB draws controls in
 Helvetica 12 points. The Mac and Windows height factors of `supergui.m` are ported and not yet compared.

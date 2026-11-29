@@ -7,6 +7,7 @@ position MATLAB R2025b gives every control on Linux (written by ``matlab/draw_ge
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 from pathlib import Path
@@ -15,40 +16,87 @@ import sys
 import pytest
 
 from eegprep.functions.guifunc.supergui import SuperguiControl, inputgui_layout
-from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
-from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
+from eegprep.functions.popfunc.pop_autorej import pop_autorej
+from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.functions.popfunc.pop_plottopo import pop_plottopo_dialog_spec
-from eegprep.functions.popfunc.pop_rejspec import pop_rejspec_dialog_spec
-from eegprep.functions.popfunc.pop_reref import pop_reref_dialog_spec
-from eegprep.functions.popfunc.pop_resample import pop_resample_dialog_spec
-from eegprep.functions.popfunc.pop_rmbase import pop_rmbase_dialog_spec
-from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch_dialog_spec
-from eegprep.plugins.firfilt.pop_firws import pop_firws_dialog_spec
-from eegprep.plugins.ICLabel.pop_iclabel import pop_iclabel_dialog_spec
+from eegprep.functions.popfunc.pop_plottopo import pop_plottopo
+from eegprep.functions.popfunc.pop_rejspec import pop_rejspec
+from eegprep.functions.popfunc.pop_reref import pop_reref
+from eegprep.functions.popfunc.pop_resample import pop_resample
+from eegprep.functions.popfunc.pop_rmbase import pop_rmbase
+from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch
+from eegprep.plugins.firfilt.pop_firws import pop_firws
+from eegprep.plugins.ICLabel.pop_iclabel import pop_iclabel
 from tools.gui_geometry.compare_positions import compare_case, matlab_rects
 from tools.gui_geometry.draw_geometry import control_positions, dialog_spec
 
 ROOT = Path(__file__).resolve().parents[1]
 GEOMETRY = ROOT / "tools" / "gui_geometry"
-# The dataset matlab/record_geometry.m gave the EEGLAB pop functions.
-SAMPLE = ROOT / "sample_data" / "eeglab_data_epochs_ica.set"
-# The dialog of each case as the EEGPrep pop function builds it for that dataset.
-POP_DIALOGS = {
-    "pop_resample": lambda EEG: pop_resample_dialog_spec(EEG["srate"]),
-    "pop_rmbase": pop_rmbase_dialog_spec,
-    "pop_reref": lambda EEG: pop_reref_dialog_spec("unknown"),
-    "pop_autorej": pop_autorej_dialog_spec,
-    "pop_eegthresh": lambda EEG: pop_eegthresh_dialog_spec(EEG, 1),
-    "pop_rejspec": lambda EEG: pop_rejspec_dialog_spec(EEG, 1),
-    "pop_plottopo": pop_plottopo_dialog_spec,
-    "pop_firws": pop_firws_dialog_spec,
-    "pop_dipfit_gridsearch": pop_dipfit_gridsearch_dialog_spec,
-    "pop_iclabel": lambda EEG: pop_iclabel_dialog_spec(),
+SAMPLE_DATA = ROOT / "sample_data"
+# The ten dialogs MATLAB's control positions were measured for.
+CASES = sorted(path.stem for path in (GEOMETRY / "reference").glob("*.json"))
+# The head model matlab/record_geometry.m gives the dipole fit, which only reads its coordinate format.
+_DIPFIT = {"hdmfile": "standard_vol.mat", "coordformat": "MNI"}
+
+
+def _with(EEG: dict, **fields) -> dict:
+    return {**copy.deepcopy(EEG), **fields}
+
+
+def _referenced(EEG: dict, reference: str) -> dict:
+    EEG = copy.deepcopy(EEG)
+    for channel in EEG["chanlocs"]:
+        channel["ref"] = reference
+    return EEG
+
+
+# Each recorded case as the EEGPrep pop function opens it: the same call on the same data as the EEGLAB
+# call of matlab/record_geometry.m. ``epochs`` is the epoched sample with ICA, ``continuous`` the other one.
+POP_CALLS = {
+    "pop_resample": lambda epochs, continuous, renderer: pop_resample(epochs, renderer=renderer),
+    "pop_resample.continuous": lambda epochs, continuous, renderer: pop_resample(continuous, renderer=renderer),
+    "pop_rmbase": lambda epochs, continuous, renderer: pop_rmbase(epochs, renderer=renderer),
+    "pop_rmbase.continuous": lambda epochs, continuous, renderer: pop_rmbase(continuous, renderer=renderer),
+    "pop_rmbase.multiple": lambda epochs, continuous, renderer: pop_rmbase(
+        [epochs, copy.deepcopy(epochs)], renderer=renderer
+    ),
+    "pop_reref": lambda epochs, continuous, renderer: pop_reref(epochs, renderer=renderer),
+    "pop_reref.average": lambda epochs, continuous, renderer: pop_reref(
+        _referenced(epochs, "average"), renderer=renderer
+    ),
+    "pop_reref.continuous": lambda epochs, continuous, renderer: pop_reref(continuous, renderer=renderer),
+    "pop_autorej": lambda epochs, continuous, renderer: pop_autorej(epochs, renderer=renderer),
+    "pop_eegthresh": lambda epochs, continuous, renderer: pop_eegthresh(epochs, 1, renderer=renderer),
+    "pop_eegthresh.ica": lambda epochs, continuous, renderer: pop_eegthresh(epochs, 0, renderer=renderer),
+    "pop_rejspec": lambda epochs, continuous, renderer: pop_rejspec(epochs, 1, renderer=renderer),
+    "pop_rejspec.ica": lambda epochs, continuous, renderer: pop_rejspec(epochs, 0, renderer=renderer),
+    "pop_plottopo": lambda epochs, continuous, renderer: pop_plottopo(epochs, renderer=renderer),
+    "pop_plottopo.noname": lambda epochs, continuous, renderer: pop_plottopo(
+        _with(epochs, setname=""), renderer=renderer
+    ),
+    "pop_firws": lambda epochs, continuous, renderer: pop_firws(epochs, renderer=renderer),
+    "pop_firws.continuous": lambda epochs, continuous, renderer: pop_firws(continuous, renderer=renderer),
+    "pop_dipfit_gridsearch": lambda epochs, continuous, renderer: pop_dipfit_gridsearch(
+        _with(epochs, dipfit=dict(_DIPFIT)), renderer=renderer
+    ),
+    "pop_dipfit_gridsearch.ctf": lambda epochs, continuous, renderer: pop_dipfit_gridsearch(
+        _with(epochs, dipfit=dict(_DIPFIT, coordformat="CTF")), renderer=renderer
+    ),
+    "pop_iclabel": lambda epochs, continuous, renderer: pop_iclabel(epochs, renderer=renderer),
 }
-CASES = sorted(POP_DIALOGS)
 # Styles whose text supergui.m never reads for the figure width.
 _NO_WIDTH_STYLES = {"edit", "pushbutton"}
+
+
+class _CancelledDialog:
+    """Renderer that keeps the dialog a pop function opens, with its initial values, and cancels it."""
+
+    def __init__(self) -> None:
+        self.spec = None
+        self.initial_values: dict = {}
+
+    def run(self, spec, initial_values=None):
+        self.spec, self.initial_values = spec, dict(initial_values or {})
 
 
 def _record(name: str) -> dict:
@@ -60,8 +108,11 @@ def _reference(name: str) -> dict:
 
 
 @pytest.fixture(scope="module")
-def sample_eeg():
-    return pop_loadset(str(SAMPLE))
+def samples():
+    return (
+        pop_loadset(str(SAMPLE_DATA / "eeglab_data_epochs_ica.set")),
+        pop_loadset(str(SAMPLE_DATA / "eeglab_data.set")),
+    )
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -98,35 +149,59 @@ def test_layout_places_controls_where_matlab_does(name):
         assert rect == pytest.approx(matlab, abs=1.0)
 
 
-def _described(control) -> tuple:
+def _described(control, initial_values=()) -> dict:
     """What a dialog shows of one control and what supergui.m reads from it."""
     style = control.style.lower()
     if style == "spacer":
-        return ("spacer",)
-    text, value = control.string, control.value
+        return {"style": style}
+    value = dict(initial_values).get(control.tag, control.value)
+    shown = {
+        "style": style,
+        "enabled": control.enabled,
+        "visible": control.visible,
+        "bold": (control.font_weight or "normal") == "bold",
+        "has_tooltip": bool(control.tooltip),
+        "fit_width": control.fit_width or style in _NO_WIDTH_STYLES,
+    }
     if style == "edit":
-        text, value = "", "" if value is None else str(value)
-    elif style == "checkbox":
-        value = bool(value)
+        shown.update(text="" if value is None else str(value), alignment=control.horizontal_alignment)
     elif style == "popupmenu":
-        text, value = [item.strip() for item in text.split("|")], int(value or 1)
+        shown.update(items=[item.strip() for item in control.string.split("|")], selected=int(value or 1))
     else:
-        value = None
-    fit_width = control.fit_width or style in _NO_WIDTH_STYLES
-    return (style, text, value, control.enabled, control.visible, control.font_weight or "normal", fit_width)
+        shown["label"] = control.string
+        if style == "checkbox":
+            shown["checked"] = bool(value)
+    return shown
 
 
-@pytest.mark.parametrize("name", CASES)
-def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg):
+def test_every_recorded_case_is_compared():
+    assert sorted(POP_CALLS) == sorted(path.stem for path in (GEOMETRY / "cases").glob("*.json"))
+
+
+@pytest.mark.parametrize("name", sorted(POP_CALLS))
+def test_pop_function_opens_the_dialog_eeglab_passes_to_inputgui(name, samples):
+    """Rows, column shares, labels, default values and hidden controls are those of the EEGLAB function."""
     recorded = dialog_spec(_record(name))
-    spec = POP_DIALOGS[name](sample_eeg)
+    opened = _CancelledDialog()
+    POP_CALLS[name](*samples, opened)
+    spec = opened.spec
 
     assert spec.layout == "supergui"
     assert spec.title == recorded.title
     assert [[float(weight) for weight in row] for row in spec.geometry] == [list(row) for row in recorded.geometry]
     assert set(spec.geomvert or (1,)) == set(recorded.geomvert or (1,)) == {1}
-    assert bool(spec.help_text) == bool(recorded.help_text)
-    assert [_described(control) for control in spec.controls] == [_described(control) for control in recorded.controls]
+    assert bool(spec.help_text and spec.show_help_button) == bool(recorded.help_text)
+    assert (spec.borders, spec.spacing, spec.minwidth, spec.skipline, spec.addbuttons) == (
+        recorded.borders,
+        recorded.spacing,
+        recorded.minwidth,
+        recorded.skipline,
+        recorded.addbuttons,
+    )
+    assert (spec.ok_label, spec.cancel_label, spec.help_label) == ("Ok", "Cancel", "Help")
+    assert [_described(control, opened.initial_values) for control in spec.controls] == [
+        _described(control) for control in recorded.controls
+    ]
 
 
 @pytest.mark.gui
