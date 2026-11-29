@@ -302,8 +302,9 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
         assert library in call["message"]
         assert feature in call["message"]
         assert f'pip install "{extra}"' in call["message"]
-        if name != "pop_biosig":
-            assert 'pip install "eegprep[full]"' in call["message"]
+        assert 'pip install "eegprep[full]"' in call["message"]
+        if name == "pop_biosig":
+            assert "libbiosig-dev" in call["message"] and "brew install biosig" in call["message"]
     assert result["calls"]["pop_importbids_file"]["message"] == "no ImportError"
 
 

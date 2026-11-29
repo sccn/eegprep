@@ -91,6 +91,10 @@ _INSTEAD = {
     "iclabel": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "iclabel_async": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "picard": "pop_runica() uses runica unless icatype is 'picard'.",
+    "pop_biosig": (
+        "You can also install BioSig from File > Manage EEGPrep extensions. "
+        "On Ubuntu or Debian, install libbiosig-dev first. On macOS, run brew install biosig first."
+    ),
     "pop_iclabel": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "pop_iclabel_async": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "pop_resample": "Leave engine unset to resample in Python.",
@@ -112,11 +116,6 @@ def extra_for_library(feature: str, library: str) -> str:
 def missing_extra_message(feature: str, library: str) -> str:
     """Plain-language ``ImportError`` text for a library that lives behind an extra."""
     extra = extra_for_library(feature, library)
-    if library == "biosig":
-        return (
-            f"{feature} needs BioSig. Install it from File > Manage EEGPrep extensions or with {install_command(extra)}. "
-            "On Ubuntu or Debian, install libbiosig-dev first. On macOS, run brew install biosig first."
-        )
     return (
         f"{feature} needs {_LIBRARY_LABEL[library]}, and it is not installed. "
         f"Install it with {install_command(extra)}. "
