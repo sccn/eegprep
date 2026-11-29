@@ -201,12 +201,22 @@ def test_current_pop_importepoch_option_cases(tmp_path: Path, case: int) -> None
     assert all(output["urevent"][event["urevent"]]["latency"] == event["latency"] for event in events)
 
 
-def test_current_pop_importepoch_single_sweep_and_continuous_rejection() -> None:
+def test_current_pop_importepoch_single_trial_accepts_one_row() -> None:
+    # EEGLAB R2025b on pop_importdata('data', zeros(1,3), 'srate', 100): one row is accepted on a
+    # single trial dataset (pop_importepoch.m:266 only compares the rows with EEG.trials).
     single = eeg_from_data(np.zeros((1, 3), dtype=float), srate=100, xmin=0)
-    single["data"] = np.zeros((1, 3, 1), dtype=float)
-    output = pop_importepoch(single, [["Correct"]], ["response"])
+    output = pop_importepoch(single, [["Correct", 0.01]], ["response", "rt"], "latencyfields", ["rt"])
+    events = [dict(event) for event in output["event"]]
+    assert [(event["type"], event["latency"], event["response"]) for event in events] == [
+        ("TLE", 1, "Correct"),
+        ("rt", pytest.approx(1.01), "Correct"),
+    ]
+    assert all("epoch" not in event for event in events)
+    assert len(output["epoch"]) == 0
+
+    sweep = dict(single, data=np.zeros((1, 3, 1), dtype=float))
+    output = pop_importepoch(sweep, [["Correct"]], ["response"])
     assert [(event["type"], event["response"]) for event in output["event"]] == [("TLE", "Correct")]
 
-    continuous = eeg_from_data(np.zeros((1, 3), dtype=float), srate=100)
-    with pytest.raises(ValueError, match="requires an epoched dataset"):
-        pop_importepoch(continuous, [["Correct"]], ["response"])
+    with pytest.raises(ValueError, match="must match EEG.trials"):
+        pop_importepoch(single, [["Correct"], ["Wrong"]], ["response"])

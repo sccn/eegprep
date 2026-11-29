@@ -10,6 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_importepoch`` accepts a one-row table on a dataset with a single trial,
+  as EEGLAB does, instead of raising "requires an epoched dataset". (#843)
+
 - File > Import data opens format-specific readers for BrainVision, Neuroscan,
   and EGI. Scripts that call ``pop_fileio`` now get a message listing those
   alternatives because FieldTrip File-IO is unavailable. (#814)
