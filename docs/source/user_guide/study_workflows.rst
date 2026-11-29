@@ -415,3 +415,6 @@ the EEGPrep DIPFIT workflow. The broader FieldTrip-dependent
 
 See the :ref:`interactive_console` guide for mixed GUI plus console usage and
 the :ref:`gui_help_menus` guide for menu inventory behavior.
+
+In the simple ERP STUDY wizard, prepare one dataset per subject and condition
+before entering the subject and condition counts.
