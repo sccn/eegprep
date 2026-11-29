@@ -540,6 +540,17 @@ string is displayed as one choice, returned selections use EEGLAB-facing
 labels. <code class="docutils literal notranslate"><span class="pre">inputgui(...,</span> <span class="pre">mode=&quot;plot&quot;)</span></code> opens a nonmodal preview and returns the
 application, dialog, and tagged widget mapping. <code class="docutils literal notranslate"><span class="pre">supergui</span></code> exposes the same
 renderer-level construction without showing or executing the dialog.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">DialogSpec</span></code> with <code class="docutils literal notranslate"><span class="pre">layout=&quot;supergui&quot;</span></code> is drawn from the parameters EEGLAB’s
+<code class="docutils literal notranslate"><span class="pre">supergui</span></code> and <code class="docutils literal notranslate"><span class="pre">inputgui</span></code> take, with the same meaning and the same defaults:
+<code class="docutils literal notranslate"><span class="pre">geometry</span></code> (the relative widths of the controls of each row), <code class="docutils literal notranslate"><span class="pre">geomvert</span></code> (the
+relative height of each row), <code class="docutils literal notranslate"><span class="pre">borders</span></code>, <code class="docutils literal notranslate"><span class="pre">spacing</span></code>, <code class="docutils literal notranslate"><span class="pre">minwidth</span></code>, <code class="docutils literal notranslate"><span class="pre">skipline</span></code>
+and <code class="docutils literal notranslate"><span class="pre">addbuttons</span></code>. Every control fills the rectangle EEGLAB gives it, the window
+takes the width of its longest text and the height of its rows, and controls keep
+their share of the window when it is resized. Copy the geometry and the control
+list of the EEGLAB function without adjusting them, and leave <code class="docutils literal notranslate"><span class="pre">size</span></code> out.
+<code class="docutils literal notranslate"><span class="pre">tools/gui_geometry</span></code> draws ten such dialogs in MATLAB and in Python from the same
+geometry and compares them. Dialogs without this setting keep the earlier layout,
+which sizes rows by their content.</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.CallbackSpec.html#eegprep.CallbackSpec" title="eegprep.CallbackSpec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.CallbackSpec</span></code></a>(name[, params, ...])</p></td>

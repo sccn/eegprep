@@ -509,6 +509,15 @@ their text. (#785)</p></li>
 drops sample 5, as in EEGLAB. (#853)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_importepoch</span></code> accepts a one-row table on a dataset with a single trial,
 as EEGLAB does, instead of raising “requires an epoched dataset”. (#843)</p></li>
+<li><p>Ten dialogs open with the rows, row heights, edit-box alignment and button row
+EEGLAB gives them: Resample, Remove baseline, Re-reference, automatic epoch
+rejection, rejection by threshold and by spectrum, the ERP topographic plot,
+the windowed sinc FIR filter, the coarse dipole fit and the ICLabel version
+choice. A dialog specification asks for this with <code class="docutils literal notranslate"><span class="pre">layout=&quot;supergui&quot;</span></code>, which
+reads <code class="docutils literal notranslate"><span class="pre">geometry</span></code>, <code class="docutils literal notranslate"><span class="pre">geomvert</span></code>, <code class="docutils literal notranslate"><span class="pre">borders</span></code>, <code class="docutils literal notranslate"><span class="pre">spacing</span></code> and <code class="docutils literal notranslate"><span class="pre">minwidth</span></code> the
+way EEGLAB’s <code class="docutils literal notranslate"><span class="pre">supergui</span></code> and <code class="docutils literal notranslate"><span class="pre">inputgui</span></code> do. The text of an edit box is
+centered in every dialog, as in MATLAB, unless the specification asks for
+<code class="docutils literal notranslate"><span class="pre">horizontal_alignment=&quot;left&quot;</span></code>. (#875)</p></li>
 <li><p>With a font whose leading exceeds two pixels, every row of a dialog with no fixed height is
 as high as its edit-box rows, which the layout made one pixel taller than the row height.
 Windows with its usual fonts is unchanged. (#834)</p></li>
