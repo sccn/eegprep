@@ -20,6 +20,21 @@ Unreleased
   up to their common rate, and a file shorter than its header announces is read up to its
   last complete record. ``pop_biosig`` and the BioSig menus are unchanged. (#865)
 
+- ``eeg_lat2point`` scales its upper-bound round-off tolerance with the recording
+  length and time limits as EEGLAB does, so ``pop_select`` no longer keeps the
+  last sample above 8,192 samples at 250, 500, and 1000 Hz. (#867)
+
+- File > History scripts > Save session history script records
+  ``pop_saveh(ALLCOM, ...)`` instead of ``EEG.history``. ``pop_saveh`` writes
+  Python when the filename ends in ``.py``, and ``pop_loadset`` accepts
+  ``filename=``/``filepath=`` keywords so translated history replays. A session
+  ``.py`` script keeps the recorded commands in ``ALLCOM`` and ends with
+  ``eegprep.eeglab('redraw', workspace=globals())``, which shows the datasets
+  it built in the main window on screen, or in a new one when there is none.
+  MATLAB comments, transposes and backslashes in history lines are recognized
+  when the line is not valid Python, and double-quoted Python strings keep
+  their text. (#785)
+
 - ``pop_select`` removes a single sample when a point or time range asks for it:
   ``point=[2, n - 1]`` drops the first and the last sample, and ``nopoint=[5, 5]``
   drops sample 5, as in EEGLAB. (#853)

@@ -63,6 +63,7 @@ _TUPLE_ASSIGNMENT_TARGET_PATTERN = re.compile(
 )
 _POP_INTERP_CHANNELS_PATTERN = re.compile(r"(pop_interp\s*\(\s*EEG\s*,\s*)\[([0-9,\s]+)\]")
 _ALLEEG_ASSIGNMENT_PATTERN = re.compile(r"^\s*ALLEEG\s*=")
+_EEG_FIELD_PATTERN = re.compile(r"\bEEG((?:\.[A-Za-z_]\w*)+)(?![\w.]|\s*\()")
 _PYTHON_IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _CONSOLE_COMMAND_EXPORTS = {"pop_newset": pop_newset}
 _SESSION_LAUNCHERS = {"gui", "eeglab"}
@@ -907,23 +908,81 @@ def _format_ipython_input(command: str, line_number: int) -> str:
 def _console_python_command(command: str) -> str:
     """Convert EEGLAB-style history text to pasteable Python console input."""
     text = command.strip()
+    if text.startswith("%"):
+        return "#" + text[1:]
+    if text.startswith("#"):
+        return text
     if text.endswith(";"):
         text = text[:-1].rstrip()
     if _is_figure_statement(text):
         return ""
-    statements = _split_history_statements(text)
+    matlab = _is_matlab_history(text)
+    statements = _split_history_statements(text, matlab)
     if len(statements) > 1:
+        comment = _console_python_command(statements.pop()) if statements[-1].startswith(("%", "#")) else ""
         converted = [item for item in (_console_python_command(statement) for statement in statements) if item.strip()]
-        return "; ".join(converted)
-    text = _matlab_strings_to_python(text)
+        return "  ".join(item for item in ("; ".join(converted), comment) if item)
+    if matlab or not _is_python_input(text):
+        text = _matlab_strings_to_python(text, matlab)
     text = _matlab_multi_assign_to_python(text)
     text = _matlab_cells_to_python_lists(text)
     text = _matlab_vectors_to_python_lists(text)
     text = _matlab_eeg_index_to_alleeg(text)
     text = _matlab_alleeg_field_to_python(text)
+    text = _matlab_eeg_field_to_python(text)
     text = _pythonize_known_pop_arguments(text)
     text = _keywordize_console_pop_calls(text)
     return _normalise_python_command(text)
+
+
+def _is_matlab_history(text: str) -> bool:
+    """Tell MATLAB history from Python console input, which ``ALLCOM`` and ``EEG.history`` both hold.
+
+    Text that Python parses is Python: its ``%`` is the modulo operator and a quote after a name
+    opens a prefixed string. Anything else is MATLAB, where ``%`` starts a comment and that quote
+    is a transpose.
+    """
+    if "%" not in text and "'" not in text:
+        return False
+    try:
+        with warnings.catch_warnings():
+            # A Windows path such as 'C:\\data' is an invalid escape for Python, and only a warning.
+            warnings.simplefilter("ignore", SyntaxWarning)
+            ast.parse(text)
+    except SyntaxError:
+        return True
+    return False
+
+
+def _is_python_input(text: str) -> bool:
+    """Whether text that Python parses was typed as Python: a keyword argument or a ``['name']`` index.
+
+    EEGLAB history has neither, so its strings are read as MATLAB (a backslash is an ordinary
+    character, a doubled quote is one quote) and the strings of such a line are left as written.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(text)
+    except SyntaxError:
+        return False
+    return any(
+        (isinstance(node, ast.Call) and node.keywords)
+        or (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, str)
+        )
+        for node in ast.walk(tree)
+    )
+
+
+def _is_matlab_transpose(text: str, index: int, last_transpose: int) -> bool:
+    """Whether the quote at ``index`` follows a name, a closing bracket, a dot or another transpose."""
+    if index == 0:
+        return False
+    previous = text[index - 1]
+    return previous.isalnum() or previous in "_)]}." or last_transpose == index - 1
 
 
 def _is_figure_statement(statement: str) -> bool:
@@ -938,6 +997,15 @@ def _matlab_alleeg_field_to_python(text: str) -> str:
         return f"ALLEEG[{int(match.group(1)) - 1}]['{match.group(2)}']"
 
     return re.sub(r"\bALLEEG\((\d+)\)\.([A-Za-z_]\w*)", repl, text)
+
+
+def _matlab_eeg_field_to_python(text: str) -> str:
+    """Translate ``EEG.etc.eeglabvers`` into ``EEG['etc']['eeglabvers']``; method calls such as ``EEG.get(...)`` stay."""
+
+    def repl(match: re.Match[str]) -> str:
+        return "EEG" + "".join(f"['{name}']" for name in match.group(1).split(".")[1:])
+
+    return _replace_outside_strings(text, _EEG_FIELD_PATTERN, repl)
 
 
 def _matlab_eeg_index_to_alleeg(text: str) -> str:
@@ -971,17 +1039,29 @@ def _pop_envtopo_dataset_indices(text: str) -> str:
     return f"{replaced[:close]}, subindices=[{indices}]{replaced[close:]}"
 
 
-def _split_history_statements(text: str) -> list[str]:
+def _split_history_statements(text: str, matlab: bool = False) -> list[str]:
     statements = []
     start = 0
     depth = 0
     index = 0
+    last_transpose = -1
     while index < len(text):
         char = text[index]
-        if char in {"'", '"'}:
-            index = _string_end(text, index)
+        if matlab and char == "'" and _is_matlab_transpose(text, index, last_transpose):
+            last_transpose = index
+        elif char in {"'", '"'}:
+            index = _string_end(text, index, matlab)
             continue
-        if char in "([{":
+        elif char == "#" and not matlab:
+            # Python comment: kept as written, after the statement it follows. A cell of several
+            # lines is one statement, since its header does not parse alone.
+            if "\n" not in text:
+                statement = text[start:index].strip()
+                if statement:
+                    statements.append(statement)
+                start = index
+            break
+        elif char in "([{":
             depth += 1
         elif char in ")]}":
             depth = max(0, depth - 1)
@@ -990,6 +1070,13 @@ def _split_history_statements(text: str) -> list[str]:
             if statement:
                 statements.append(statement)
             start = index + 1
+        elif char == "%" and matlab:
+            # MATLAB comment, after a ";" as in eeg_checkset.m:1299 or right after the statement.
+            statement = text[start:index].strip()
+            if statement:
+                statements.append(statement)
+            start = index
+            break
         index += 1
     statement = text[start:].strip()
     if statement:
@@ -997,12 +1084,26 @@ def _split_history_statements(text: str) -> list[str]:
     return statements or [text]
 
 
-def _matlab_strings_to_python(text: str) -> str:
+def _matlab_strings_to_python(text: str, matlab: bool = False) -> str:
     output = []
     index = 0
+    last_transpose = -1
     while index < len(text):
         char = text[index]
-        if char != "'":
+        if char == '"':
+            # A double-quoted string is no MATLAB character vector: Python text is kept as it
+            # is, a MATLAB string ('"' doubled, no backslash escape) is written as its value.
+            end = _string_end(text, index, matlab)
+            literal = text[index:end]
+            if matlab and len(literal) > 1 and literal.endswith('"'):
+                literal = repr(literal[1:-1].replace('""', '"'))
+            output.append(literal)
+            index = end
+            continue
+        transpose = matlab and char == "'" and _is_matlab_transpose(text, index, last_transpose)
+        if transpose:
+            last_transpose = index
+        if char != "'" or transpose:
             output.append(char)
             index += 1
             continue
@@ -1112,19 +1213,24 @@ def _delimiter_end(text: str, start: int, open_char: str, close_char: str) -> in
     return None
 
 
-def _string_end(text: str, start: int) -> int:
+def _string_end(text: str, start: int, matlab: bool = False) -> int:
+    """Index after the string that opens at ``start``.
+
+    A MATLAB string has no backslash escape (``'C:\\data\\'`` ends at its second quote) and keeps
+    a doubled quote; in any other text a backslash escapes the next character.
+    """
     quote = text[start]
     index = start + 1
-    escaped = False
     while index < len(text):
         char = text[index]
-        if escaped:
-            escaped = False
-        elif char == "\\":
-            escaped = True
+        if matlab and char == quote and text[index + 1 : index + 2] == quote:
+            index += 2
+        elif not matlab and char == "\\":
+            index += 2
         elif char == quote:
             return index + 1
-        index += 1
+        else:
+            index += 1
     return len(text)
 
 
