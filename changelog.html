@@ -491,6 +491,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_lat2point</span></code> scales its upper-bound round-off tolerance with the recording
+length and time limits as EEGLAB does, so <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> no longer keeps the
+last sample above 8,192 samples at 250, 500, and 1000 Hz. (#867)</p></li>
 <li><p>File &gt; History scripts &gt; Save session history script records
 <code class="docutils literal notranslate"><span class="pre">pop_saveh(ALLCOM,</span> <span class="pre">...)</span></code> instead of <code class="docutils literal notranslate"><span class="pre">EEG.history</span></code>. <code class="docutils literal notranslate"><span class="pre">pop_saveh</span></code> writes
 Python when the filename ends in <code class="docutils literal notranslate"><span class="pre">.py</span></code>, and <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> accepts
