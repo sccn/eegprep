@@ -6,6 +6,7 @@ from contextlib import redirect_stderr
 import io
 import importlib
 import logging
+import shutil
 import sys
 import threading
 import textwrap
@@ -2102,3 +2103,53 @@ def test_reref_history_replay_preserves_one_based_reference_and_exclusion():
     exec(console_module._console_python_command(command), namespace)
     np.testing.assert_array_equal(namespace["EEG"]["data"], out["data"])
     np.testing.assert_array_equal(out["data"][3], eeg["data"][3])
+
+
+@pytest.mark.parametrize(("mode", "trials", "pnts"), [("cont", 1, 30504), ("epoch", 80, 384)])
+def test_console_starts_with_sample_dataset(mode, trials, pnts):
+    sessions = []
+    namespaces = []
+
+    def gui_launcher(*args, session, **kwargs):
+        sessions.append(session)
+        return SimpleNamespace(refresh=lambda: None)
+
+    def shell_factory(namespace, banner):
+        namespaces.append(namespace)
+        return _FakeShell()
+
+    assert console_module.run_console(["--full", mode], shell_factory=shell_factory, gui_launcher=gui_launcher) == 0
+    session = sessions[0]
+    namespace = namespaces[0]
+    assert namespace["CURRENTSET"] == 1
+    assert namespace["EEG"] is session.EEG
+    assert session.EEG["data"].shape == ((32, pnts) if trials == 1 else (32, pnts, trials))
+    assert "pop_loadset" in session.LASTCOM
+
+
+@pytest.mark.parametrize("layout", ["no_folder", "folder_outside_checkout", "checkout_without_fdt"])
+def test_console_starts_empty_when_sample_data_is_not_installed(layout, tmp_path, monkeypatch, caplog):
+    namespaces = []
+    sample_dir = tmp_path / "sample_data"
+    if layout != "no_folder":
+        sample_dir.mkdir()
+        shutil.copy(console_module.SAMPLE_DATA_DIR / "eeglab_data.set", sample_dir)
+    if layout == "folder_outside_checkout":
+        shutil.copy(console_module.SAMPLE_DATA_DIR / "eeglab_data.fdt", sample_dir)
+    if layout == "checkout_without_fdt":
+        (tmp_path / "src" / "eegprep").mkdir(parents=True)
+    monkeypatch.setattr(console_module, "SAMPLE_DATA_DIR", sample_dir)
+
+    def shell_factory(namespace, banner):
+        namespaces.append(namespace)
+        return _FakeShell()
+
+    with caplog.at_level("WARNING", logger=console_module.__name__):
+        status = console_module.run_console(
+            ["cont"], shell_factory=shell_factory, gui_launcher=lambda *args, **kwargs: SimpleNamespace()
+        )
+
+    assert status == 0
+    assert namespaces[0]["CURRENTSET"] == 0
+    assert "eeglab_data.set" in caplog.text
+    assert "git clone https://github.com/sccn/eegprep" in caplog.text
