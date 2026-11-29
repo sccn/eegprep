@@ -460,8 +460,7 @@ def test_bids_edf_reader_matches_pop_biosig(tmp_path: Path) -> None:
         ]
 
 
-def test_bids_edf_reader_reads_gapless_edf_d_and_sends_gaps_to_pop_mneio(tmp_path: Path) -> None:
-    pytest.importorskip("mne")
+def test_bids_edf_reader_joins_edf_d_records_across_gaps_as_eeglab(tmp_path: Path) -> None:
     from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 
     edf_path = _write_edf_bids_dataset(tmp_path)
@@ -478,17 +477,19 @@ def test_bids_edf_reader_reads_gapless_edf_d_and_sends_gaps_to_pop_mneio(tmp_pat
     np.testing.assert_array_equal(gapless["data"], continuous["data"])
     assert [(event["type"], event["latency"]) for event in gapless["event"]] == [("A", 1), ("B", 101), ("C", 1000)]
 
-    # The record that starts at 5 s now starts at 7 s, a gap of 2 s.
+    # The record that starts at 5 s now starts at 7 s, a gap of 2 s. EEGLAB joins the records
+    # (edfPlusD.edf of the comparison in issue 865), so the samples do not change.
     assert payload.count(b"+5\x14\x14") == 1
     edf_path.write_bytes(payload.replace(b"+5\x14\x14", b"+7\x14\x14"))
 
     with_gap, _srate, _times_sec, report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
 
-    assert report["ImporterUsed"] == "pop_mneio"
-    assert with_gap["data"].shape == (2, EDF_SRATE * EDF_SECONDS)
+    assert report["ImporterUsed"] == "read_edf_bdf"
+    np.testing.assert_array_equal(with_gap["data"], continuous["data"])
+    assert not [event for event in with_gap["event"] if event["type"] == "boundary"]
 
 
-def test_bids_edf_reader_refuses_a_partial_record_of_unknown_count(tmp_path: Path) -> None:
+def test_bids_edf_reader_reads_the_complete_records_of_a_shortened_file(tmp_path: Path) -> None:
     from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
 
     path = tmp_path / "recording.edf"
@@ -506,9 +507,12 @@ def test_bids_edf_reader_refuses_a_partial_record_of_unknown_count(tmp_path: Pat
     path.write_bytes(payload)
     assert read_edf_bdf(path)[0]["pnts"] == EDF_SRATE * 2
 
+    # BIOSIG reads the records that are complete; so does this reader, whatever the header announces.
     path.write_bytes(payload[:-10])
-    with pytest.raises(ValueError, match="ends inside a data record"):
-        read_edf_bdf(path)
+    assert read_edf_bdf(path)[0]["pnts"] == EDF_SRATE
+    payload[236:244] = b"2       "
+    path.write_bytes(payload[:-10])
+    assert read_edf_bdf(path)[0]["pnts"] == EDF_SRATE
 
 
 def test_bids_edf_reader_runs_without_the_biosig_package(tmp_path: Path) -> None:
@@ -533,7 +537,7 @@ def test_bids_edf_reader_runs_without_the_biosig_package(tmp_path: Path) -> None
     assert result.stdout.strip().endswith(f"read_edf_bdf (1, {EDF_SRATE})")
 
 
-def test_bids_edf_reader_refuses_mixed_sampling_rates(tmp_path: Path) -> None:
+def test_bids_edf_reader_repeats_slower_channels_up_to_the_common_rate(tmp_path: Path) -> None:
     from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
 
     path = tmp_path / "mixed.edf"
@@ -541,11 +545,18 @@ def test_bids_edf_reader_refuses_mixed_sampling_rates(tmp_path: Path) -> None:
     headers = _signal_headers(["C0", "C1"], srate=EDF_SRATE, digital_min=-32768, digital_max=32767)
     headers[1]["sample_frequency"] = EDF_SRATE // 2
     writer.setSignalHeaders(headers)
-    writer.writeSamples([np.zeros(EDF_SRATE), np.zeros(EDF_SRATE // 2)])
+    slow = np.linspace(-10, 10, EDF_SRATE // 2)
+    writer.writeSamples([np.linspace(-20, 20, EDF_SRATE), slow])
     writer.close()
 
-    with pytest.raises(ValueError, match="different sampling rates"):
-        read_edf_bdf(path)
+    # BIOSIG in MATLAB repeats each sample of the slower channel (edfAnnonC.edf, test_uneven_samp.edf
+    # and test_reduced.edf of the comparison in issue 865 match it to the last bit).
+    eeg, _reader = read_edf_bdf(path)
+
+    assert eeg["srate"] == EDF_SRATE
+    assert eeg["data"].shape == (2, EDF_SRATE)
+    np.testing.assert_array_equal(eeg["data"][1, 0::2], eeg["data"][1, 1::2])
+    np.testing.assert_allclose(eeg["data"][1, 0::2], slow, atol=0.005)
 
 
 def test_pop_load_frombids_decodes_latin1_and_bom_sidecars(tmp_path: Path) -> None:
