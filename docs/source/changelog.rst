@@ -10,6 +10,14 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- On Windows, every row of a dialog with no fixed height is as high as its edit-box rows,
+  which the layout made one pixel taller than the row height. (#834)
+
+- File > Import data opens format-specific readers for BrainVision, Neuroscan,
+  and EGI. Scripts that call ``pop_fileio`` now get a message listing those
+  alternatives because FieldTrip File-IO is unavailable. The separate MNE-IO
+  interface calls ``pop_mneio``. (#761, #813, #814)
+
 - Tools > Reject data epochs > Reject by inspection and Tools > Reject data
   using ICA > Reject by inspection ask whether to add to previously marked
   rejections and whether to reject marked trials before the browser opens,
@@ -61,13 +69,6 @@ Unreleased
 - The ``pop_chanevent`` window has its two blank rows back between groups of
   options, and its two ``(set = yes)`` notes start at the same position. A
   dialog shares its height among its rows only when that height is fixed. (#771)
-
-- File > Import data names its two reader menus Using the EEG-IO interface
-  (``pop_fileio``) and Using the MNE-IO interface (``pop_biosig``), in place of
-  EEGLAB's FILE-IO and BIOSIG. EDF, BDF and GDF files open only through
-  MNE-IO, and the EEG-IO data-format list no longer offers an MNE entry.
-  Scripts are unchanged: ``pop_fileio(..., dataformat="biosig")`` still works.
-  (#761)
 
 - The ``pop_importdata`` window has an **Enter comments** button next to "About this dataset" that opens the ``pop_comments`` editor,
   and shows "Data sampling rate (Hz)" and "Channel location file or info" in bold. (#756)

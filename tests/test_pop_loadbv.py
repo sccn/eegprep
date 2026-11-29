@@ -10,7 +10,7 @@ import pytest
 from scipy.io import loadmat
 
 from eegprep import pop_loadbv, pop_saveset
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording
 from tests.eeglab_tests import eeglab_test
 
 
@@ -436,7 +436,7 @@ def test_pop_loadbv_accepts_data_path_and_resolves_companions_case_insensitively
     _assert_continuous_eeg(eeg, np.array([[1, 2, 3]]), 250.0)
 
 
-def test_pop_fileio_routes_brainvision_headers_through_the_standalone_loader(tmp_path: Path) -> None:
+def test_pop_loadbv_records_the_native_brainvision_selection(tmp_path: Path) -> None:
     raw = np.array([[2, 4, 6], [1, 3, 5]], dtype=np.int16)
     header = _write_binary_brainvision(
         tmp_path,
@@ -446,16 +446,16 @@ def test_pop_fileio_routes_brainvision_headers_through_the_standalone_loader(tmp
         resolutions=[2, 0.5],
     )
 
-    eeg, command = pop_fileio(header, channels=[2], samples=[2, 3], return_com=True)
+    eeg, command = pop_loadbv(header, chans=[2], srange=[2, 3], return_com=True)
 
     _assert_continuous_eeg(eeg, np.array([[1.5, 2.5]]), 250.0)
-    assert command == f"EEG = pop_fileio('{header.as_posix()}', 'channels', [2], 'samples', [2 3]);"
+    assert command == f"EEG = pop_loadbv('{header.parent.as_posix()}', '{header.name}', [2 3], [2]);"
     assert eeg["history"] == command
 
 
 @pytest.mark.parametrize('data_suffix', ['.eeg', '.EEG'])
 @pytest.mark.parametrize('header_suffix', ['.vhdr', '.ahdr'])
-def test_pop_fileio_detects_brainvision_data_from_sibling_header(tmp_path, data_suffix, header_suffix):
+def test_recording_import_detects_brainvision_data_from_sibling_header(tmp_path, data_suffix, header_suffix):
     raw = np.arange(12, dtype=np.int16).reshape(2, 6)
     header = _write_binary_brainvision(
         tmp_path,
@@ -468,22 +468,23 @@ def test_pop_fileio_detects_brainvision_data_from_sibling_header(tmp_path, data_
     header.rename(header.with_suffix(header_suffix))
     path = header.with_suffix(data_suffix)
 
-    loaded = pop_fileio(path)
+    loaded = _read_recording(path)
     _assert_continuous_eeg(loaded, raw * np.array([[2], [0.5]]), 250)
     assert loaded['data'].dtype == np.float32
     assert [(event['type'], event['latency']) for event in loaded['event']] == [('S 1', 2)]
 
-    selected, command = pop_fileio(path, channels=[2], samples=[2, 3], return_com=True)
+    selected = _read_recording(path, channels=[2], samples=[2, 3])
     np.testing.assert_array_equal(selected['data'], raw[[1], 1:3] * 0.5)
     assert selected['chanlocs'][0]['labels'] == 'Ch2'
     assert selected['event'][0]['latency'] == 1
-    assert command == f"EEG = pop_fileio('{path.as_posix()}', 'channels', [2], 'samples', [2 3]);"
 
 
 @pytest.mark.parametrize('header_suffix', ['.vhdr', '.ahdr'])
 @pytest.mark.parametrize('input_kind', ['header', 'data'])
 @pytest.mark.parametrize('sampling_interval', [4000, 2000])
-def test_pop_fileio_brainvision_blockrange_uses_same_layout(tmp_path, header_suffix, input_kind, sampling_interval):
+def test_recording_import_brainvision_blockrange_uses_same_layout(
+    tmp_path, header_suffix, input_kind, sampling_interval
+):
     raw = np.arange(40, dtype=np.int16).reshape(2, 20)
     srate = 1_000_000 / sampling_interval
     first, stop = round(0.004 * srate), round(0.016 * srate)
@@ -498,16 +499,15 @@ def test_pop_fileio_brainvision_blockrange_uses_same_layout(tmp_path, header_suf
     header = header.rename(header.with_suffix(header_suffix))
     path = header if input_kind == 'header' else header.with_suffix('.eeg')
 
-    _assert_continuous_eeg(pop_fileio(path), raw, srate)
+    _assert_continuous_eeg(_read_recording(path), raw, srate)
 
-    loaded, command = pop_fileio(path, blockrange=[0.004, 0.016], channels=[2], return_com=True)
+    loaded = _read_recording(path, blockrange=[0.004, 0.016], channels=[2])
     _assert_continuous_eeg(loaded, raw[[1], first:stop], srate)
     assert loaded['data'].dtype == np.float32
     assert loaded['chanlocs'][0]['labels'] == 'Ch2'
     assert [(event['type'], event['latency']) for event in loaded['event']] == [('start', 1)]
-    assert command == f"EEG = pop_fileio('{path.as_posix()}', 'blockrange', [0.004 0.016], 'channels', [2]);"
 
-    selected = pop_fileio(path, blockrange=[0.004, 0.016], channels=[2], samples=[2, 3])
+    selected = _read_recording(path, blockrange=[0.004, 0.016], channels=[2], samples=[2, 3])
     np.testing.assert_array_equal(selected['data'], raw[[1], first + 1 : first + 3])
 
 
@@ -516,26 +516,26 @@ def test_pop_fileio_brainvision_blockrange_uses_same_layout(tmp_path, header_suf
     'blockrange,first,stop',
     [([0, 0.08], 0, 20), ([0.072, 1], 18, 20), ([0.076, 0.08], 19, 20), ([0.0048, 0.0152], 1, 4)],
 )
-def test_pop_fileio_brainvision_blockrange_sample_boundaries(tmp_path, header_suffix, blockrange, first, stop):
+def test_recording_import_brainvision_blockrange_sample_boundaries(tmp_path, header_suffix, blockrange, first, stop):
     raw = np.arange(40, dtype=np.int16).reshape(2, 20)
     header = _write_binary_brainvision(tmp_path, 'bounds', raw)
     header = header.rename(header.with_suffix(header_suffix))
 
-    loaded = pop_fileio(header, blockrange=blockrange)
+    loaded = _read_recording(header, blockrange=blockrange)
 
     _assert_continuous_eeg(loaded, raw[:, first:stop], 250)
 
 
 @pytest.mark.parametrize('blockrange', [[0.08, 0.09], [0, 0.001]])
-def test_pop_fileio_brainvision_rejects_blockrange_without_samples(tmp_path, blockrange):
+def test_recording_import_brainvision_rejects_blockrange_without_samples(tmp_path, blockrange):
     header = _write_binary_brainvision(tmp_path, 'empty', np.zeros((2, 20), dtype=np.int16))
 
     with pytest.raises(ValueError, match='blockrange'):
-        pop_fileio(header, blockrange=blockrange)
+        _read_recording(header, blockrange=blockrange)
 
 
-def test_pop_fileio_brainvision_rejects_samples_outside_blockrange(tmp_path):
+def test_recording_import_brainvision_rejects_samples_outside_blockrange(tmp_path):
     header = _write_binary_brainvision(tmp_path, 'bounds', np.zeros((2, 20), dtype=np.int16))
 
     with pytest.raises(ValueError, match='samples.*blockrange'):
-        pop_fileio(header, blockrange=[0.004, 0.016], samples=[2, 5])
+        _read_recording(header, blockrange=[0.004, 0.016], samples=[2, 5])

@@ -982,7 +982,9 @@ def _row_height(qt_widgets: Any, dialog: Any, spec: DialogSpec) -> int:
     probes = [qt_widgets.QLineEdit(dialog), qt_widgets.QComboBox(dialog)]
     for probe in probes:
         probe.ensurePolished()
-    line = max(probe.sizeHint().height() for probe in probes)
+    # Layouts give a widget at least its minimum size hint, which a font with a large leading
+    # (Segoe UI on Windows) makes taller than the size hint for an edit box.
+    line = max(probe.sizeHint().expandedTo(probe.minimumSizeHint()).height() for probe in probes)
     for probe in probes:
         probe.setParent(None)
         probe.deleteLater()
