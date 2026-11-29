@@ -1862,6 +1862,15 @@ def test_console_python_command_tells_matlab_history_from_python_input():
     # Python parses these, so "%" stays the modulo operator and the quote opens a string.
     assert convert("x = 7 % 3") == "x = 7 % 3"
     assert convert("print(f'{x}; % kept')") == "print(f'{x}; % kept')"
+    # A double-quoted Python string is copied as written, and a backslash keeps a quote inside one.
+    assert convert('EEG["setname"] = "don\'t"') == 'EEG[\'setname\'] = "don\'t"'
+    assert convert('print(f"{x}; % it\'s kept")') == 'print(f"{x}; % it\'s kept")'
+    assert convert("EEG['setname'] = 'don\\'t'") == 'EEG[\'setname\'] = "don\'t"'
+    # A MATLAB string has no backslash escape: a Windows folder ends at its quote, the comment follows.
+    assert (
+        convert(r"EEG = pop_saveset(EEG, 'filename', 'a.set', 'filepath', 'C:\data\'); % saved")
+        == r"EEG = pop_saveset(EEG, filename='a.set', filepath='C:\\data\\')  # saved"
+    )
 
 
 def test_console_python_command_converts_common_eeglab_history_syntax():

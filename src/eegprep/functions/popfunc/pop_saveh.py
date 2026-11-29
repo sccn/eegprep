@@ -17,7 +17,7 @@ SESSION_REDRAW = "eegprep.eeglab('redraw', workspace=globals())"
 MATLAB_SESSION_START = "[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;"
 MATLAB_SESSION_REDRAW = "eeglab redraw;"
 PYTHON_IMPORTS = ["import eegprep", "from eegprep import *"]
-PYTHON_EMPTY_WORKSPACE = "ALLEEG, EEG, CURRENTSET = [], {}, 0"
+PYTHON_EMPTY_WORKSPACE = "ALLEEG, EEG, CURRENTSET, STUDY, CURRENTSTUDY = [], {}, 0, None, 0"
 
 
 def pop_saveh(
@@ -56,7 +56,8 @@ def pop_saveh(
             lines += [PYTHON_EMPTY_WORKSPACE, "ALLCOM = [", *(f"    {command!r}," for command in commands), "]"]
         lines += [_console_python_command(command) for command in commands]
         if is_session:
-            lines.append(SESSION_REDRAW)
+            # pop_newset left LASTCOM on an earlier command: it is the last one of the session.
+            lines += ["LASTCOM = ALLCOM[-1]" if commands else "LASTCOM = ''", SESSION_REDRAW]
     else:
         lines += commands
     path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")

@@ -83,6 +83,7 @@ class EEGPrepMainWindow:
         )
         self.window = qt_widgets.QMainWindow()
         self.window.setObjectName(APP_NAME)
+        self.window.eegprep_main_window = self  # read back by open_main_window()
         self.window.setWindowTitle(APP_NAME)
         self.window.resize(520, 380)
         self.window.setMinimumSize(460, 340)
@@ -429,13 +430,16 @@ def build_main_window(
     )
 
 
-def main_window_is_open() -> bool:
-    """Whether an EEGPrep main window is on screen, the ``findobj('tag', 'EEGLAB')`` test of eeglab.m."""
+def open_main_window() -> EEGPrepMainWindow | None:
+    """The EEGPrep main window on screen, if any: the ``findobj('tag', 'EEGLAB')`` of eeglab.m."""
     _qt_core, _qt_gui, qt_widgets = _require_qt()
     app = qt_widgets.QApplication.instance()
     if app is None:
-        return False
-    return any(widget.objectName() == APP_NAME and widget.isVisible() for widget in app.topLevelWidgets())
+        return None
+    for widget in app.topLevelWidgets():
+        if widget.objectName() == APP_NAME and widget.isVisible():
+            return getattr(widget, "eegprep_main_window", None)
+    return None
 
 
 def _summary_for_session(session: EEGPrepSession) -> tuple[str, str, list[tuple[str, str]]]:

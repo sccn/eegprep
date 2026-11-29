@@ -262,7 +262,7 @@ def test_saved_session_and_dataset_history_name_their_source_and_replay(tmp_path
         return
     from PySide6.QtWidgets import QLabel
 
-    assert session_text.splitlines()[-1] == "eegprep.eeglab('redraw', workspace=globals())"
+    assert session_text.splitlines()[-2:] == ["LASTCOM = ALLCOM[-1]", "eegprep.eeglab('redraw', workspace=globals())"]
     ast.parse(dataset_text)
     expected = pop_select(pop_reref(pop_loadset(str(SAMPLE)), []), channel=[0, 1, 2])
     recorded = session.ALLCOM[:4]
@@ -277,6 +277,46 @@ def test_saved_session_and_dataset_history_name_their_source_and_replay(tmp_path
     from_start: dict = {"EEG": pop_loadset(str(SAMPLE))}
     exec(dataset_text, from_start)
     np.testing.assert_allclose(from_start["EEG"]["data"], expected["data"])
+
+
+def test_session_script_run_again_redraws_the_open_window_and_keeps_allcom(tmp_path, qapp):
+    from eegprep.functions.guifunc.main_window import open_main_window
+
+    commands = [
+        f"EEG = pop_loadset('filename', {SAMPLE.name!r}, 'filepath', {str(SAMPLE.parent) + '/'!r});",
+        "EEG = pop_select( EEG, 'channel', [1 2 3]);",
+        # EEGLAB records this line with a blank at its end (eeglab.m, the pop_newset callbacks).
+        "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 0, 'gui', 'off'); ",
+    ]
+    script = tmp_path / "session.py"
+    pop_saveh(commands, script.name, tmp_path)
+    text = script.read_text(encoding="utf-8")
+    exec(text, {})
+    window = open_main_window()
+    try:
+        # Run alone a second time, then from File > History scripts > Run script: the same window.
+        exec(text, {})
+
+        class QFileDialog:
+            @staticmethod
+            def getOpenFileName(*_args, **_kwargs):
+                return str(script), ""
+
+        widgets = type("FakeQt", (), {"QFileDialog": QFileDialog})
+        with patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=widgets):
+            window.dispatcher.dispatch("pop_runscript")
+        shown = [widget for widget in qapp.topLevelWidgets() if widget.objectName() == "EEGPrep" and widget.isVisible()]
+        assert shown == [window.window]
+        assert window.session.ALLCOM[:-1] == commands
+        assert "pop_runscript(" in window.session.ALLCOM[-1]
+        assert window.session.EEG["nbchan"] == 3 and window.session.CURRENTSTUDY == 0
+        # A session with no dataset shows the empty dataset of eeg_emptyset, not the {} of the script.
+        pop_saveh([], script.name, tmp_path)
+        exec(script.read_text(encoding="utf-8"), {})
+        assert open_main_window() is window
+        assert window.session.EEG["nbchan"] == 0 and window.session.ALLCOM == []
+    finally:
+        window.window.close()
 
 
 @pytest.mark.parametrize("suffix", [".m", ".py"])

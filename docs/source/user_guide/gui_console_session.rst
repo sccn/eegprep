@@ -20,10 +20,14 @@ GUI and Console Together
    the replayed session keeps its history, and a dataset ``.py`` script expects
    the starting ``EEG``. Only session ``.py`` scripts end with
    ``eegprep.eeglab('redraw', workspace=globals())``, which shows the datasets
-   the script built, in a new main window when none is open.
+   the script built: the main window on screen is updated, and a new one opens
+   only when there is none, so a script run twice or from File > History
+   scripts > Run script never leaves two windows.
    A line of history that Python can parse is kept as Python, so ``x = 7 % 3``
-   stays a modulo. Any other line is read as MATLAB: its ``%`` starts a comment
-   and a quote after a name or a closing bracket is a transpose.
+   stays a modulo and a double-quoted string is copied as written. Any other
+   line is read as MATLAB: its ``%`` starts a comment, a quote after a name or
+   a closing bracket is a transpose, and a backslash in a string is an
+   ordinary character, as in ``'C:\data\'``.
    The console translates displayed commands to Python while preserving the
    MATLAB form in ``ALLCOM`` and dataset history.
 

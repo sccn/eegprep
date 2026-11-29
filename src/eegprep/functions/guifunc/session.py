@@ -540,7 +540,7 @@ class EEGPrepSession:
             self.LASTCOM = self.ALLCOM[-1] if self.ALLCOM else ""
         if lastcom is not _UNSET:
             last_command = str(lastcom or "").strip()
-            if last_command and (not self.ALLCOM or self.ALLCOM[-1] != last_command):
+            if last_command and (not self.ALLCOM or self.ALLCOM[-1].strip() != last_command):
                 self.ALLCOM.append(last_command)
             self.LASTCOM = last_command
 

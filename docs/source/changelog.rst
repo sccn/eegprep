@@ -16,8 +16,10 @@ Unreleased
   ``filename=``/``filepath=`` keywords so translated history replays. A session
   ``.py`` script keeps the recorded commands in ``ALLCOM`` and ends with
   ``eegprep.eeglab('redraw', workspace=globals())``, which shows the datasets
-  it built. MATLAB comments and transposes in history lines are recognized
-  when the line is not valid Python. (#785)
+  it built in the main window on screen, or in a new one when there is none.
+  MATLAB comments, transposes and backslashes in history lines are recognized
+  when the line is not valid Python, and double-quoted Python strings are
+  copied as written. (#785)
 
 - ``pop_importepoch`` accepts a one-row table on a dataset with a single trial,
   as EEGLAB does, instead of raising "requires an epoched dataset". (#843)

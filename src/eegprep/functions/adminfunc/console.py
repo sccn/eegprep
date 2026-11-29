@@ -914,7 +914,10 @@ def _is_matlab_history(text: str) -> bool:
     if "%" not in text and "'" not in text:
         return False
     try:
-        ast.parse(text)
+        with warnings.catch_warnings():
+            # A Windows path such as 'C:\\data' is an invalid escape for Python, and only a warning.
+            warnings.simplefilter("ignore", SyntaxWarning)
+            ast.parse(text)
     except SyntaxError:
         return True
     return False
@@ -993,8 +996,11 @@ def _split_history_statements(text: str, matlab: bool = False) -> list[str]:
         if matlab and char == "'" and _is_matlab_transpose(text, index, last_transpose):
             last_transpose = index
         elif char in {"'", '"'}:
-            index = _string_end(text, index)
+            index = _string_end(text, index, matlab)
             continue
+        elif char == "#" and not matlab:
+            # Python comment: the rest of the line stays with the last statement.
+            break
         elif char in "([{":
             depth += 1
         elif char in ")]}":
@@ -1024,6 +1030,20 @@ def _matlab_strings_to_python(text: str, matlab: bool = False) -> str:
     last_transpose = -1
     while index < len(text):
         char = text[index]
+        if char == "#" and not matlab:
+            # Python comment: its apostrophes open no string.
+            output.append(text[index:])
+            break
+        if char == '"':
+            # A double-quoted string is no MATLAB character vector: Python text is copied as
+            # written, a MATLAB string ('"' doubled, no backslash escape) is written as its value.
+            end = _string_end(text, index, matlab)
+            literal = text[index:end]
+            if matlab and len(literal) > 1 and literal.endswith('"'):
+                literal = repr(literal[1:-1].replace('""', '"'))
+            output.append(literal)
+            index = end
+            continue
         transpose = matlab and char == "'" and _is_matlab_transpose(text, index, last_transpose)
         if transpose:
             last_transpose = index
@@ -1035,6 +1055,11 @@ def _matlab_strings_to_python(text: str, matlab: bool = False) -> str:
         value = []
         while index < len(text):
             char = text[index]
+            if char == "\\" and not matlab and text[index + 1 : index + 2] == "'":
+                # Text that Python parses: a backslash keeps the quote inside the string.
+                value.append("'")
+                index += 2
+                continue
             if char != "'":
                 value.append(char)
                 index += 1
@@ -1137,19 +1162,24 @@ def _delimiter_end(text: str, start: int, open_char: str, close_char: str) -> in
     return None
 
 
-def _string_end(text: str, start: int) -> int:
+def _string_end(text: str, start: int, matlab: bool = False) -> int:
+    """Index after the string that opens at ``start``.
+
+    A MATLAB string has no backslash escape (``'C:\\data\\'`` ends at its second quote) and keeps
+    a doubled quote; in any other text a backslash escapes the next character.
+    """
     quote = text[start]
     index = start + 1
-    escaped = False
     while index < len(text):
         char = text[index]
-        if escaped:
-            escaped = False
-        elif char == "\\":
-            escaped = True
+        if matlab and char == quote and text[index + 1 : index + 2] == quote:
+            index += 2
+        elif not matlab and char == "\\":
+            index += 2
         elif char == quote:
             return index + 1
-        index += 1
+        else:
+            index += 1
     return len(text)
 
 
