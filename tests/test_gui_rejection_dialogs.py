@@ -57,8 +57,7 @@ def test_rejmenu_fits_the_screen_with_its_buttons_in_reach(qt_dialogs, available
     assert scroll.verticalScrollBar().maximum() > 0
     # The rows are moved, not built again: the widgets with connected callbacks are the ones on screen.
     assert all(dialog.isAncestorOf(widget) for widget in widgets.values())
-    assert scroll.horizontalScrollBar().maximum() == 0
-    assert scroll.widget().width() <= scroll.viewport().width()
+    _assert_rows_reachable(scroll)
     assert widgets.keys() == qt_dialogs.build(spec, available_height=10**6).keys()
 
     # A preset width narrower than the rows (as Windows fonts make pop_rejmenu's) does not cut the rows.
@@ -66,8 +65,22 @@ def test_rejmenu_fits_the_screen_with_its_buttons_in_reach(qt_dialogs, available
     narrow = qt_dialogs.dialogs[-1]
     narrow.show()
     qt.QApplication.processEvents()
-    scroll = narrow.findChild(qt.QScrollArea, "content_scroll")
-    assert scroll.widget().width() <= scroll.viewport().width()
+    _assert_rows_reachable(narrow.findChild(qt.QScrollArea, "content_scroll"))
+
+
+def _assert_rows_reachable(scroll):
+    """The rows are never cut: they fit the width, or (on a screen narrower than they are) scroll sideways."""
+    from PySide6.QtCore import Qt
+
+    sizes = (
+        f"rows {scroll.widget().width()} (minimum {scroll.widget().minimumSizeHint().width()}), "
+        f"viewport {scroll.viewport().width()}, window {scroll.window().width()}, "
+        f"screen {scroll.screen().availableGeometry().width()}"
+    )
+    if scroll.widget().width() > scroll.viewport().width():
+        assert scroll.horizontalScrollBarPolicy() == Qt.ScrollBarAsNeeded, sizes
+        assert scroll.window().width() <= scroll.screen().availableGeometry().width(), sizes
+        assert scroll.horizontalScrollBar().maximum() == scroll.widget().width() - scroll.viewport().width(), sizes
 
 
 @pytest.mark.gui

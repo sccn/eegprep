@@ -328,8 +328,12 @@ class QtDialogRenderer:
             )
             screen = dialog.screen().availableGeometry().width() - outer.left() - outer.right()
             scroll_area.setMinimumWidth(min(needed, screen))
+            if needed > screen:  # rows wider than the screen: let them scroll sideways rather than cut them
+                scroll_area.setHorizontalScrollBarPolicy(qt_core.Qt.ScrollBarAsNeeded)
             layout.activate()  # drops the minimum height the rows gave the window
             self._apply_spec_size(dialog, replace(spec, scrollable=True), available_height)
+            if dialog.width() > (screen_width := dialog.screen().availableGeometry().width()):
+                dialog.resize(screen_width, dialog.height())  # a preset width wider than the screen
         return app, dialog, widgets
 
     def _build_widget(self, QtWidgets: Any, control: ControlSpec, initial_values: Mapping[str, Any]) -> Any:
