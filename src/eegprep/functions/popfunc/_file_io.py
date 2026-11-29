@@ -282,6 +282,7 @@ def mne_raw_to_eeg(raw: mne.io.BaseRaw, *, setname: str = "", filename: str = ""
         eeg["event"] = [
             {
                 "type": str(annotation["description"]).strip() or "boundary",
+                # MNE onsets count from first_samp=0, so remove raw.first_time to index the imported data.
                 "latency": (float(annotation["onset"]) - raw.first_time) * float(raw.info["sfreq"]) + 1,
                 "duration": float(annotation["duration"]) * float(raw.info["sfreq"]),
             }
