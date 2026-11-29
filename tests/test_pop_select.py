@@ -188,6 +188,36 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
                 EEG_out = pop_select(EEG, point=[[1, 3], [4, 8]])
                 np.testing.assert_array_equal(np.ravel(EEG_out['data']), [0, 1, 4, 5, 6, 7])
 
+    def test_point_ranges_do_not_keep_last_sample_from_1e9_time_rounding(self):
+        # At 300, 1024, 2048 and 30000 Hz, eeg_point2lat's 1e-9 s rounding used to
+        # push (n-1) + 1 sample ~1e-7 sample past xmax (keeping sample n) or push
+        # sample n past xmax on n=10 at 1024 Hz (refusing nopoint=[10, 10]).
+        # Expected data, pnts, xmax and boundary events match fixed EEGLAB (R2025b).
+        for srate in (300, 1024, 2048, 30000):
+            for n in (10, 37):
+                EEG = eeg_from_data(np.arange(n, dtype=float).reshape(1, -1), srate=srate, xmin=0)
+                with self.subTest(srate=srate, n=n, case='point_3_n_minus_1'):
+                    EEG_out = pop_select(copy.deepcopy(EEG), point=[3, n - 1])
+                    self._check(EEG_out, n - 3, [(0.5, 2.0), (n - 2.5, 1.0)])
+                    np.testing.assert_array_equal(np.ravel(EEG_out['data']), np.arange(2, n - 1, dtype=float))
+                    self.assertAlmostEqual(EEG_out['xmax'], ((n - 1) / srate) * ((n - 3) / n), places=15)
+                with self.subTest(srate=srate, n=n, case='point_1_n_minus_1'):
+                    EEG_out = pop_select(copy.deepcopy(EEG), point=[1, n - 1])
+                    self._check(EEG_out, n - 1, [(n - 0.5, 1.0)])
+                    np.testing.assert_array_equal(np.ravel(EEG_out['data']), np.arange(0, n - 1, dtype=float))
+                with self.subTest(srate=srate, n=n, case='point_3_n'):
+                    EEG_out = pop_select(copy.deepcopy(EEG), point=[3, n])
+                    self._check(EEG_out, n - 2, [(0.5, 2.0)])
+                    np.testing.assert_array_equal(np.ravel(EEG_out['data']), np.arange(2, n, dtype=float))
+                for key in ('nopoint', 'rmpoint'):
+                    with self.subTest(srate=srate, n=n, case=key):
+                        EEG_out = pop_select(copy.deepcopy(EEG), **{key: [n, n]})
+                        self._check(EEG_out, n - 1, [(n - 0.5, 1.0)])
+                        np.testing.assert_array_equal(np.ravel(EEG_out['data']), np.arange(0, n - 1, dtype=float))
+                with self.subTest(srate=srate, n=n, case='disjoint_point_refused'):
+                    with self.assertRaisesRegex(ValueError, 'does not overlap'):
+                        pop_select(EEG, point=[n + 5, n + 10])
+
 
 class TestPopSelectFunctional(unittest.TestCase):
     def setUp(self):

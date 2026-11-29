@@ -49,6 +49,19 @@ def _reject_disjoint_time(mat: np.ndarray, xmin: float, xmax: float) -> None:
             )
 
 
+def _reject_disjoint_point(mat: np.ndarray, pnts: int) -> None:
+    """Refuse a point window that does not overlap the data."""
+    if mat.size == 0:
+        return
+    for p0, p1 in mat:
+        lo, hi = (float(p0), float(p1)) if p0 <= p1 else (float(p1), float(p0))
+        if pnts < 1 or hi < 1 or lo > pnts:
+            raise ValueError(
+                f"pop_select: point range [{lo:g} {hi:g}] does not overlap the data "
+                f"[1 {pnts}]. Enter a range inside that interval. The dataset was not changed."
+            )
+
+
 def _clip_time_matrix(mat: np.ndarray, xmin: float, xmax: float) -> np.ndarray:
     if mat.size == 0:
         return mat
@@ -306,23 +319,34 @@ def _pop_select_apply(EEG, **kwargs):
             raise ValueError('Time/point range must contain exactly 2 columns')
         return x
 
-    # points → time overrides time (as in MATLAB code)
+    # points → time overrides time on epoched data; on continuous data keep
+    # sample indices so eeg_point2lat's 1e-9 s rounding cannot shift boundaries.
     point_mat = _normalize_range_matrix(g['point'])
     nopoint_mat = _normalize_range_matrix(g['nopoint'])
 
-    if point_mat.size:
-        points_flat = point_mat.reshape(-1)
-        epochs_flat = np.ones(points_flat.shape, dtype=float)
-        tflat = eeg_point2lat(points_flat, epochs_flat, srate, [xmin, xmax])
-        g['time'] = np.asarray(tflat, dtype=float).reshape(point_mat.shape)
-        g['notime'] = np.array([]).reshape(0, 2)
+    if not epoched and (point_mat.size or nopoint_mat.size):
+        if nopoint_mat.size:
+            point_mat = np.empty((0, 2))
+        _reject_disjoint_point(point_mat, pnts)
+        _reject_disjoint_point(nopoint_mat, pnts)
+        point_mat = _clip_time_matrix(point_mat, 1.0, float(pnts))
+        nopoint_mat = _clip_time_matrix(nopoint_mat, 1.0, float(pnts))
+        g['time'] = np.empty((0, 2))
+        g['notime'] = np.empty((0, 2))
+    else:
+        if point_mat.size:
+            points_flat = point_mat.reshape(-1)
+            epochs_flat = np.ones(points_flat.shape, dtype=float)
+            tflat = eeg_point2lat(points_flat, epochs_flat, srate, [xmin, xmax])
+            g['time'] = np.asarray(tflat, dtype=float).reshape(point_mat.shape)
+            g['notime'] = np.array([]).reshape(0, 2)
 
-    if nopoint_mat.size:
-        points_flat = nopoint_mat.reshape(-1)
-        epochs_flat = np.ones(points_flat.shape, dtype=float)
-        tflat = eeg_point2lat(points_flat, epochs_flat, srate, [xmin, xmax])
-        g['notime'] = np.asarray(tflat, dtype=float).reshape(nopoint_mat.shape)
-        g['time'] = np.array([]).reshape(0, 2)
+        if nopoint_mat.size:
+            points_flat = nopoint_mat.reshape(-1)
+            epochs_flat = np.ones(points_flat.shape, dtype=float)
+            tflat = eeg_point2lat(points_flat, epochs_flat, srate, [xmin, xmax])
+            g['notime'] = np.asarray(tflat, dtype=float).reshape(nopoint_mat.shape)
+            g['time'] = np.array([]).reshape(0, 2)
 
     time_mat = _normalize_range_matrix(g['time'])
     notime_mat = _normalize_range_matrix(g['notime'])
@@ -395,7 +419,7 @@ def _pop_select_apply(EEG, **kwargs):
                 logger.info("Removing %s unreferenced events", diffevent.size)
                 EEG['event'] = [EEG['event'][i] for i in range(len(EEG['event'])) if i in keepevent]
 
-    if time_mat.size or notime_mat.size:
+    if time_mat.size or notime_mat.size or (not epoched and (point_mat.size or nopoint_mat.size)):
         if epoched:
             # epoched: crop epoch time window uniformly across epochs
             if time_mat.size == 0:
@@ -473,6 +497,35 @@ def _pop_select_apply(EEG, **kwargs):
                     new_epoch.append(new_ep)
                 EEG['epoch'] = new_epoch
 
+        elif nopoint_mat.size:
+            EEG = eeg_eegrej(EEG, nopoint_mat)
+            data = EEG['data']
+            pnts = EEG['pnts']
+            xmin = EEG['xmin']
+            xmax = EEG['xmax']
+        elif point_mat.size:
+            bounds = []
+            p_sorted = point_mat[np.argsort(point_mat[:, 0])]
+            cur = 1.0
+            for row in p_sorted:
+                p0, p1 = float(row[0]), float(row[1])
+                if p0 > cur:
+                    bounds.append([cur, p0])
+                cur = max(cur, p1)
+            if cur < pnts:
+                bounds.append([cur, float(pnts)])
+            pts = np.array(bounds, dtype=float) if bounds else np.empty((0, 2))
+            for i in range(pts.shape[0]):
+                if pts[i, 0] != 1.0:
+                    pts[i, 0] += 1.0
+                if pts[i, 1] != pnts:
+                    pts[i, 1] -= 1.0
+            if pts.size:
+                EEG = eeg_eegrej(EEG, pts)
+                data = EEG['data']
+                pnts = EEG['pnts']
+                xmin = EEG['xmin']
+                xmax = EEG['xmax']
         else:
             # continuous: build notime segments to reject if only keep time was provided
             if time_mat.size and not notime_mat.size:
