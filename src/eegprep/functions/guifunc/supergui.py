@@ -155,7 +155,7 @@ def supergui_layout(
             factmulty = max(factmulty, control.extent[1] / (height * FIGURE_SIZE[1]))
     factmultx = max(factmultx * 1.1, 0.1)
     figure_width = max(FIGURE_SIZE[0] * factmultx, minwidth)
-    figure_height = FIGURE_SIZE[1] * factmulty * HEIGHT_FACTOR[platform]
+    figure_height = FIGURE_SIZE[1] * factmulty * HEIGHT_FACTOR.get(platform, HEIGHT_FACTOR["linux"])
 
     # a text takes the height of its extent and moves 4 pixels down
     for position, control in zip(positions, controls, strict=True):
