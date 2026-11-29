@@ -97,7 +97,7 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 ControlSpec("spacer"),
                 ControlSpec(
                     "pushbutton",
-                    field,
+                    label,
                     tag=f"desc_{field}",
                     callback=CallbackSpec(
                         "show_message",
@@ -115,6 +115,7 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         geometry.append((1, 1, 1, 1))
     controls.extend(
         [
+            ControlSpec("spacer"),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
@@ -142,12 +143,13 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 callback=_structure("append") if events else None,
             ),
             ControlSpec("spacer"),
-            ControlSpec("text", "Original value below", tag="original"),
+            ControlSpec("text", tag="original"),
             ControlSpec("spacer"),
         ]
     )
     geometry.extend(
         [
+            (1,),
             (1.2, 0.6, 0.6, 1, 0.6, 0.6, 1.2),
             (1.2, 0.6, 0.6, 1, 0.6, 0.6, 1.2),
             (2, 1, 2),
@@ -157,9 +159,9 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         title="Edit event values -- pop_editeventvals()",
         function_name="pop_editeventvals",
         eeglab_source="functions/popfunc/pop_editeventvals.m",
-        size=(680, max(360, 170 + 34 * len(fields))),
-        content_margins=(42, 26, 42, 30),
-        row_spacing=7,
+        size=(680, None),
+        weighted_columns=True,
+        fit_weighted_labels=True,
         help_text="pophelp('pop_editeventvals')",
         geometry=tuple(geometry),
         controls=tuple(controls),
@@ -343,11 +345,10 @@ def _display_event_value(EEG: dict[str, Any], event: dict[str, Any], field: str)
 
 
 def _display_field_label(EEG: dict[str, Any], field: str) -> str:
-    if field == "latency":
-        return "Latency (ms)" if int(EEG.get("trials", 1) or 1) > 1 else "Latency (sec)"
-    if field == "duration":
-        return "Duration (ms)" if int(EEG.get("trials", 1) or 1) > 1 else "Duration (sec)"
-    return field.capitalize()
+    if field in {"latency", "duration"}:
+        unit = "ms" if int(EEG.get("trials", 1) or 1) > 1 else "sec"
+        return f"{field} ({unit})"
+    return field
 
 
 def _ordered_options(args: tuple[Any, ...], kwargs: dict[str, Any]) -> list[tuple[str, Any]]:

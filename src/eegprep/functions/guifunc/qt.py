@@ -253,7 +253,11 @@ class QtDialogRenderer:
                 if control.tag:
                     widgets[control.tag] = widget
                 if spec.weighted_columns:
-                    widget.setSizePolicy(qt_widgets.QSizePolicy.Ignored, widget.sizePolicy().verticalPolicy())
+                    policy = qt_widgets.QSizePolicy
+                    horizontal = (
+                        policy.Minimum if spec.fit_weighted_labels and control.style == "pushbutton" else policy.Ignored
+                    )
+                    widget.setSizePolicy(horizontal, widget.sizePolicy().verticalPolicy())
                     if column and spec.column_spacing is None:
                         row_layout.addStretch(round(10000 * gap_share))
                     stretch = max(1, round(10000 * (weight / row_total - gap_share)))
