@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from eegprep.functions.adminfunc.vararg2str import matlab_array2str
+from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.questdlg2 import questdlg2
+from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.popfunc.plot_utils import history_command
 import numpy as np
 
@@ -49,7 +51,7 @@ _EPOCH_REJECT_TITLE = "Reject pre-labelled epochs -- pop_rejepoch()"
 def pop_eegplot(
     EEG: dict[str, Any] | None = None,
     icacomp: int = 1,
-    superpose: int = 0,
+    superpose: Any = _REJECT_OMITTED,
     reject: Any = _REJECT_OMITTED,
     topcommand: Any = None,
     *args: Any,
@@ -63,10 +65,15 @@ def pop_eegplot(
     changed only when the Accept/Reject callback runs. Omitting ``reject`` on
     continuous data shows the rejection instruction dialog before the browser
     opens. Pass ``reject`` explicitly, or ``show=False``, to skip that dialog.
+    Omitting ``superpose`` and ``reject`` on epoched data asks whether to add to
+    previously marked rejections and whether to reject marked trials.
     """
     del topcommand
     if EEG is None:
         raise ValueError("pop_eegplot requires a non-empty EEG dataset")
+    superpose_omitted = superpose is _REJECT_OMITTED
+    if superpose_omitted:
+        superpose = 0
     reject_omitted = reject is _REJECT_OMITTED
     if reject_omitted:
         reject = 1
@@ -82,9 +89,18 @@ def pop_eegplot(
     )
     options.setdefault("events", EEG.get("event", []))
     accept_callback = options.pop("command_callback", None)
+    trials = int(EEG.get("trials", 1) or 1)
+    # pop_eegplot.m asks these two questions when called with fewer than 3 arguments on epoched data with events.
+    events = EEG.get("event")
+    has_events = events is not None and len(events) > 0
+    ask_epoch_options = show and superpose_omitted and reject_omitted and trials > 1 and has_events
+    if ask_epoch_options and not (return_com and accept_callback is None):
+        epoch_options = pop_eegplot_epoch_options(icacomp)
+        if epoch_options is None:
+            return (None, "") if return_com else None
+        superpose, reject = epoch_options
     options.setdefault("wincolor", manual_rejection_color(EEG))
     options.setdefault("butlabel", "Reject" if int(bool(reject)) else "Update Marks")
-    trials = int(EEG.get("trials", 1) or 1)
     if trials > 1:
         options.setdefault("winrej", _initial_epoch_winrej(EEG, icacomp, superpose))
     else:
@@ -127,6 +143,35 @@ def pop_eegplot(
     if return_com and show:
         return (None, command)
     return (EEG, command) if return_com else window
+
+
+def pop_eegplot_epoch_dialog_spec(icacomp: int = 1) -> DialogSpec:
+    """Return the epoch-inspection options dialog shown before the browser opens."""
+    return DialogSpec(
+        title=(
+            "Manual component rejection -- pop_eegplot()"
+            if int(icacomp) == 0
+            else "Reject epochs by visual inspection -- pop_eegplot()"
+        ),
+        function_name="pop_eegplot",
+        eeglab_source="functions/popfunc/pop_eegplot.m",
+        help_text="pophelp('pop_eegplot')",
+        geometry=((2, 0.2), (2, 0.2)),
+        controls=(
+            ControlSpec("text", "Add to previously marked rejections? (checked=yes)"),
+            ControlSpec("checkbox", tag="superpose", value=True),
+            ControlSpec("text", "Reject marked trials? (checked=yes)"),
+            ControlSpec("checkbox", tag="reject", value=False),
+        ),
+    )
+
+
+def pop_eegplot_epoch_options(icacomp: int = 1, renderer: Any | None = None) -> tuple[int, int] | None:
+    """Ask how to apply epoch marks; return ``(superpose, reject)`` or ``None`` on cancel."""
+    result = inputgui(pop_eegplot_epoch_dialog_spec(icacomp), renderer=renderer)
+    if result is None:
+        return None
+    return int(bool(result.get("superpose"))), int(bool(result.get("reject")))
 
 
 def eegplot_accept_creates_dataset(input_eeg: dict[str, Any], output_eeg: dict[str, Any], reject: int = 1) -> bool:

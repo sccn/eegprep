@@ -435,3 +435,7 @@ Check the project on Docker Hub: <https://hub.docker.com/>.
 Mounted folders are available in `/usr/src/project`.
 
 </details>
+
+## Running EEGPrep on brainlife.io
+
+EEGPrep is also available as an App on brainlife.io: <https://doi.org/10.25663/brainlife.app.845>.

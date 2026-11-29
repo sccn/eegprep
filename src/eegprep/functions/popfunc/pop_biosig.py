@@ -1,12 +1,12 @@
 """Import EDF, BDF, and GDF files with MNE-Python readers (the MNE-IO menu).
 
-File > Import data > Using the MNE-IO interface calls ``pop_biosig`` for
-EDF, BDF, and GDF recordings. EEGPrep uses MNE-Python in place of the BIOSIG
+The BDF and EDF entries under File > Import data > Using EEGPrep functions
+and plugins call ``pop_biosig`` for EDF, BDF, and GDF recordings. EEGPrep uses MNE-Python in place of the BIOSIG
 toolbox. Install the readers with ``pip install "eegprep[mne]"``.
 
-How it works: ``pop_fileio`` reads the samples with ``mne.io.read_raw_edf``,
+The internal recording importer reads the samples with ``mne.io.read_raw_edf``,
 ``read_raw_bdf``, or ``read_raw_gdf`` and converts them to an EEG structure.
-Channel and time selections are passed to ``pop_fileio``. ``pop_biosig``
+Channel and time selections are applied to the recording. ``pop_biosig``
 handles the reference and event options. BioSemi BDF ``Status`` events are decoded by
 EEGPrep's own ``openbdf`` and ``readbdf``.
 """
@@ -23,7 +23,7 @@ from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.adminfunc.storage import MemmapData
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording
 from eegprep.functions.sigprocfunc.openbdf import openbdf
 from eegprep.functions.sigprocfunc.readbdf import readbdf
 
@@ -54,7 +54,7 @@ def pop_biosig(
     path = Path(filename)
     if path.suffix.lower() not in _BIOSIG_SUFFIXES:
         raise ValueError(
-            "pop_biosig supports EDF, BDF, and GDF files. Use pop_fileio or pop_loadset for other formats."
+            "pop_biosig supports EDF, BDF, and GDF files. Use the matching native reader for other formats."
         )
     options = parse_key_value_args(args, kwargs, lowercase_keys=True, lowercase_kwargs=True)
     if gui:
@@ -75,7 +75,7 @@ def pop_biosig(
     remove_event_channel = _on_off("rmeventchan", options.pop("rmeventchan", "on"))
     import_events = _on_off("importevent", options.pop("importevent", "on"))
     blockrange = options.get("blockrange")
-    eeg, _command = pop_fileio(filename, return_com=True, feature="pop_biosig", **options)
+    eeg = _read_recording(filename, feature="pop_biosig", **options)
     kind = {".bdf": "BDF file", ".edf": "EDF file", ".gdf": "GDF file"}.get(path.suffix.lower())
     if kind:
         eeg["setname"] = kind

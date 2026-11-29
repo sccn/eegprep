@@ -76,8 +76,7 @@ def bids_exporter(
         return _export_wizard(output_dir, entries, renderer)
     if EEG is None:
         raise ValueError(
-            "bids_exporter: no datasets were given. "
-            "Use File > BIDS tools > BIDS export wizard and choose the raw files to export."
+            "bids_exporter: no datasets were given. Call bids_exporter(gui=True) and choose the raw files to export."
         )
     return pop_exportbids(EEG, output_dir, return_com=True)
 
@@ -800,9 +799,9 @@ def _load_recording(path: str) -> dict[str, Any]:
     elif suffix == ".set":
         loaded = pop_loadset(path)
     else:
-        from eegprep.functions.popfunc.pop_fileio import pop_fileio
+        from eegprep.functions.popfunc.pop_fileio import _read_recording
 
-        loaded = pop_fileio(path)
+        loaded = _read_recording(path)
     if isinstance(loaded, tuple):
         loaded = loaded[0]
     if not isinstance(loaded, dict):

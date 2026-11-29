@@ -15,6 +15,55 @@ Unreleased
   Python when the filename ends in ``.py``, and ``pop_loadset`` accepts
   ``filename=``/``filepath=`` keywords so translated history replays. (#785)
 
+- On Windows, every row of a dialog with no fixed height is as high as its edit-box rows,
+  which the layout made one pixel taller than the row height. (#834)
+
+- File > Import data opens format-specific readers for BrainVision, Neuroscan,
+  and EGI. Scripts that call ``pop_fileio`` now get a message listing those
+  alternatives because FieldTrip File-IO is unavailable. The separate MNE-IO
+  interface calls ``pop_mneio``. (#761, #813, #814)
+
+- Tools > Reject data epochs > Reject by inspection and Tools > Reject data
+  using ICA > Reject by inspection ask whether to add to previously marked
+  rejections and whether to reject marked trials before the browser opens,
+  as in EEGLAB. Cancel opens no browser. (#793)
+
+- The File menu imports BIDS but no longer exports it: File > Export > To BIDS
+  folder structure and the two export entries under File > BIDS tools are
+  removed. ``pop_exportbids`` still works from scripts and ``eegprep-console``,
+  and so does ``bids_exporter`` after
+  ``from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter``. (#815)
+
+- ``compute_spectra`` takes ``detrend`` (``"constant"`` or ``"linear"``),
+  passed to SciPy's ``welch`` for each window. The default ``False`` still
+  matches EEGLAB ``spectopo``, which does not detrend. (#689)
+
+- ASR, in ``clean_asr`` and the ``clean_artifacts`` and ``pop_clean_rawdata``
+  paths that call it, pseudo-inverts only the kept components when it builds a
+  reconstruction matrix, for both the Euclidean and the Riemannian variant. The
+  rejected components' rows are zero, so the matrix is the same in exact
+  arithmetic, but some LAPACK builds, such as the OpenBLAS bundled with NumPy
+  2.5, returned the singular value of such a row just above the MATLAB cutoff.
+  Inverting it scaled that update's reconstruction by about 1e13 and left
+  output samples near 1e15.
+
+- ``topoplot`` draws ``emarker`` (``marker`` or ``{marker, color, size, linewidth}``),
+  ``emarker2`` (``{chans, marker, color, size, linewidth}``), ``emarkersize`` / ``emsize``,
+  ``electcolor`` / ``ecolor``, and ``emarkersize1chan`` / ``emarkersizemark`` for
+  selected-channel blank maps. Point markers (``.``) match MATLAB's ``MarkerSize / 3``
+  diameter with zero linewidth, and MATLAB ``*`` (8-spoke line asterisk), ``p``/``pentagram``
+  (5-point star), and ``h``/``hexagram`` (6-point star) map to their matching Matplotlib
+  shapes. ``electrodes`` accepts EEGLAB aliases (``pts``, ``nums``, ``ptslabels``,
+  ``ptsnumbers``), draws markers alongside labels/numbers on interpolated maps, keeps
+  ``emarker2`` visible when ``electrodes='off'``, and only auto-hides electrodes above
+  64 channels when omitted. Unimplemented EEGLAB ``topoplot.m`` options raise an
+  actionable ``ValueError`` distinct from truly unknown parameters, while
+  caller-compatibility keys (``iclabel``, ``verbose``, ``chaninfo``, ``masksurf``) remain
+  allowed. ``pop_spectopo``, ``pop_envtopo``, and ``pop_timtopo`` now split their own
+  options (such as ``limits``, ``voffsets``, ``reref``, ``mapnorm``, ``rmdc``,
+  ``plotmean``, ``dispmaps``, ``pvaf``, and ``actscale``) before forwarding remaining
+  options to ``topoplot``. (#683)
+
 - Disabled list boxes keep their grey background after a list selector closes.
 
 - File > Preferences drops the MATLAB toolbox switch and "Show all menu items
@@ -25,13 +74,6 @@ Unreleased
 - The ``pop_chanevent`` window has its two blank rows back between groups of
   options, and its two ``(set = yes)`` notes start at the same position. A
   dialog shares its height among its rows only when that height is fixed. (#771)
-
-- File > Import data names its two reader menus Using the EEG-IO interface
-  (``pop_fileio``) and Using the MNE-IO interface (``pop_biosig``), in place of
-  EEGLAB's FILE-IO and BIOSIG. EDF, BDF and GDF files open only through
-  MNE-IO, and the EEG-IO data-format list no longer offers an MNE entry.
-  Scripts are unchanged: ``pop_fileio(..., dataformat="biosig")`` still works.
-  (#761)
 
 - The ``pop_importdata`` window has an **Enter comments** button next to "About this dataset" that opens the ``pop_comments`` editor,
   and shows "Data sampling rate (Hz)" and "Channel location file or info" in bold. (#756)
@@ -120,9 +162,7 @@ Unreleased
   ``pop_topoplot`` option text follows MATLAB ``eval(['{ ' options ' }'])``:
   cells, nested brackets, commas, semicolons, doubled quotes, and a trailing
   comma. A cell inside ``[]`` or a ``%`` comment raises ``ValueError`` naming
-  ``pop_topoplot`` and the text. ``emarker`` and ``emarker2`` raise
-  ``ValueError`` from ``topoplot``; EEGLAB draws those markers and EEGPrep
-  does not yet.
+  ``pop_topoplot`` and the text.
   (#670)
 - ``clean_windows`` names itself when fewer than eleven windows make a fit
   width round to 1 or less, and the error says to use a longer recording or

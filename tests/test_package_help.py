@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import eegprep
-from eegprep.extras import OPTIONAL_LIBRARIES, PUBLIC_EXTRAS
+from eegprep.extras import PUBLIC_EXTRAS, extra_for_library
 from eegprep.package_help import render_help
 
 HEAVY_MODULES = ("numpy", "scipy", "mne", "matplotlib", "h5py", "oct2py")
@@ -224,7 +224,7 @@ def _public_optional_extras() -> dict[str, str]:
     for key, name in public.items():
         if key not in functions:
             continue
-        found = {OPTIONAL_LIBRARIES[library] for library in reached_libraries(key)}
+        found = {extra_for_library(name, library) for library in reached_libraries(key)}
         if not found:
             continue
         if len(found) == 1:

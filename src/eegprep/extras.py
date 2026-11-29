@@ -35,12 +35,12 @@ PUBLIC_EXTRAS: dict[str, tuple[str, str]] = {
     "mne2eeg": ("mne", "converting from an MNE object"),
     "picard": ("picard", "Picard ICA"),
     "pop_biosig": ("mne", "EDF, BDF, and GDF import"),
-    "pop_fileio": ("mne", "EDF, BDF, GDF, EGI .mff, and BrainVision .vhdr with a block range"),
     "pop_iclabel": ("eeglab", "engine='octave'"),
     "pop_iclabel_async": ("eeglab", "engine='octave'"),
     "pop_importbids": ("pybids", "reading a BIDS dataset"),
     "pop_load_frombids": ("pybids", "reading a BIDS dataset"),
     "pop_mffimport": ("mne", "EGI .mff import"),
+    "pop_mneio": ("mne-io", "MNE recording import"),
     "pop_resample": ("eeglab", "engine='octave'"),
     "pop_runica": ("picard", "icatype='picard'"),
     "resample": ("eeglab", "engine='octave'"),
@@ -53,11 +53,10 @@ EXTRA_SUMMARY: dict[str, str] = {
         "the clean_channels RANSAC octave subroutine, and eeglab_clean_artifacts. Installs oct2py."
     ),
     "mne": (
-        "MNE conversion and the EDF, BDF, GDF, and EGI .mff readers in pop_biosig, pop_fileio, and pop_mffimport. "
-        "BrainVision .vhdr files when a block range is set also use it. "
-        "EEGLAB .set, CNT, Neuroscan .EEG, and BrainVision .vhdr without a block range do not. "
+        "MNE conversion, EDF, BDF, and GDF import with pop_biosig, and EGI .mff import with pop_mffimport. "
         "Installs mne and defusedxml for MFF XML parsing."
     ),
+    "mne-io": "MNE recording import, including the optional libraries used by its file readers.",
     "pybids": "BIDS import and bids_preproc. Installs pybids.",
     "picard": (
         "Picard ICA (eeg_picard, and pop_runica with icatype='picard'). "
@@ -92,7 +91,6 @@ _INSTEAD = {
     "iclabel": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "iclabel_async": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "picard": "pop_runica() uses runica unless icatype is 'picard'.",
-    "pop_fileio": "EEGLAB .set, CNT, and BrainVision .vhdr without a block range do not need MNE.",
     "pop_iclabel": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "pop_iclabel_async": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "pop_resample": "Leave engine unset to resample in Python.",
@@ -106,9 +104,14 @@ def _instead(feature: str) -> str:
     return f" {note}" if note else ""
 
 
+def extra_for_library(feature: str, library: str) -> str:
+    """Return the install extra that provides a library for this feature."""
+    return "mne-io" if (feature, library) == ("pop_mneio", "mne") else OPTIONAL_LIBRARIES[library]
+
+
 def missing_extra_message(feature: str, library: str) -> str:
     """Plain-language ``ImportError`` text for a library that lives behind an extra."""
-    extra = OPTIONAL_LIBRARIES[library]
+    extra = extra_for_library(feature, library)
     return (
         f"{feature} needs {_LIBRARY_LABEL[library]}, and it is not installed. "
         f"Install it with {install_command(extra)}. "
@@ -144,7 +147,7 @@ def import_optional_dependency(name: str, *, feature: str) -> ModuleType:
 
     Args:
         name: Import name, such as ``mne`` or ``mne.export``.
-        feature: Function that needs the library, such as ``pop_fileio``.
+        feature: Function that needs the library, such as ``pop_mffimport``.
 
     Returns:
         The imported module.

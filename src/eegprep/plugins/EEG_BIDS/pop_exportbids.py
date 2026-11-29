@@ -33,8 +33,8 @@ def pop_exportbids(
 ) -> str | tuple[str, str]:
     """Export EEG dataset(s) as BIDS EEGLAB files and sidecars.
 
-    The File menu passes ``require_study=True``. EEGLAB rejects that call when
-    no study is loaded (``pop_exportbids.m`` line 33) because it copies files
+    Pass ``require_study=True`` to reject an export without a loaded study, as
+    EEGLAB's menu does (``pop_exportbids.m`` line 33) because it copies files
     that were already saved (line 204). A direct ``pop_exportbids(EEG, folder)``
     call still writes the dataset from memory so the command-line export keeps
     working.

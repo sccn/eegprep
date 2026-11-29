@@ -64,6 +64,18 @@ mne = [
   "mne>=1.10.0",
   "defusedxml>=0.7.1",
 ]
+# Additional dependencies used by MNE's raw recording readers.
+mne-io = [
+  "mne>=1.10.0",
+  "antio>=0.5.0",
+  "curryreader>=0.1.2",
+  "defusedxml>=0.7.1",
+  "mffpy>=0.5.7",
+  "neo",
+  "pandas>=2.2",
+  "pymef",
+  "pymatreader",
+]
 # BIDS dataset import and bids_preproc.
 pybids = [
   "pybids>=0.4",
@@ -120,6 +132,7 @@ docs = [
   "sphinxcontrib-spelling>=7.1.0"
 ]
 all = [
+  "eegprep[mne-io]",
   "eegprep[iclabel]",
   "eegprep[torch]",
   "eegprep[pamica]",

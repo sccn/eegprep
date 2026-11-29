@@ -20,7 +20,7 @@ from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent, pop_chanevent_dialog_spec
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_export import pop_export
-from eegprep.functions.popfunc.pop_fileio import pop_fileio_dialog_spec
+from eegprep.functions.popfunc.pop_fileio import pop_fileio
 from eegprep.functions.popfunc.pop_loadcnt import _eeg_event
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_reref import pop_reref
@@ -299,11 +299,9 @@ def test_pop_runscript_runs_a_matlab_assignment_and_names_an_unsupported_line(tm
         pop_runscript(broken, {})
 
 
-def test_fileio_dialog_offers_an_explicit_data_format():
-    controls = controls_by_tag(pop_fileio_dialog_spec())
-    assert "auto" in controls["dataformat"].string
-    # EDF, BDF and GDF open through the MNE-IO menu only (#761).
-    assert "MNE" not in controls["dataformat"].string
+def test_fileio_names_the_native_readers():
+    with pytest.raises(NotImplementedError, match="FieldTrip.*pop_loadbv.*pop_loadcnt"):
+        pop_fileio("recording.vhdr")
 
 
 def test_empty_fileio_annotation_is_named_boundary():
@@ -385,23 +383,6 @@ def test_bids_exporter_welcome_cancel_writes_nothing_and_grid_exports(tmp_path):
     output, command = bids_exporter(renderer=Grid())
     assert Path(output, "dataset_description.json").is_file()
     assert "sub-07" in command or (Path(output) / "sub-07").is_dir() or any(Path(output).rglob("sub-07*"))
-
-
-def test_empty_session_menu_opens_the_bids_wizard(monkeypatch):
-    from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
-    from eegprep.functions.guifunc.session import EEGPrepSession
-
-    seen: dict = {}
-
-    def fake(EEG=None, output_dir=None, **kwargs):
-        seen["EEG"] = EEG
-        seen.update(kwargs)
-        return "", ""
-
-    monkeypatch.setattr("eegprep.plugins.EEG_BIDS.bids_tools.bids_exporter", fake)
-    MenuActionDispatcher(EEGPrepSession()).dispatch("bids_exporter")
-    assert seen["EEG"] is None
-    assert seen["gui"] is True
 
 
 def test_studywizard_menu_opens_the_grid_with_ten_empty_rows(monkeypatch):
@@ -1452,20 +1433,20 @@ def test_pop_runscript_runs_nothing_when_a_line_is_unsupported(tmp_path):
     assert namespace == {}
 
 
-def test_pop_fileio_honours_dataformat_from_the_popup(tmp_path):
-    from eegprep.functions.popfunc.pop_fileio import pop_fileio
+def test_recording_import_honours_an_explicit_format(tmp_path):
+    from eegprep.functions.popfunc.pop_fileio import _read_recording
 
     source = tmp_path / "recording.set"
     pop_saveset(_continuous(), source)
     renamed = tmp_path / "recording.bin"
     renamed.write_bytes(source.read_bytes())
-    loaded = pop_fileio(renamed, dataformat="eeglab")
+    loaded = _read_recording(renamed, dataformat="eeglab")
     assert loaded["nbchan"] == 1
     array = tmp_path / "values.mat"
     import scipy.io
 
     scipy.io.savemat(array, {"data": np.arange(8).reshape(2, 4)})
-    imported = pop_fileio(array, dataformat="matlab-array")
+    imported = _read_recording(array, dataformat="matlab-array")
     assert imported["data"].shape[0] == 2
 
 

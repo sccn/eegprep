@@ -1,10 +1,10 @@
 # POP_BIOSIG - Import EDF, BDF, and GDF files through MNE-IO
 
-Choose File > Import data > Using the MNE-IO interface to load EDF, BDF, or
-GDF recordings with `pop_biosig`. EEGPrep uses MNE-Python in place of the
+Choose a BDF or EDF entry under File > Import data > Using EEGPrep functions
+and plugins to load EDF, BDF, or GDF recordings with `pop_biosig`. EEGPrep uses MNE-Python in place of the
 BIOSIG toolbox. Install the readers with `pip install "eegprep[mne]"`.
 
-`pop_fileio` reads the selected data with `mne.io.read_raw_edf`,
+EEGPrep reads the selected data with `mne.io.read_raw_edf`,
 `mne.io.read_raw_bdf`, or `mne.io.read_raw_gdf` and returns an EEG structure.
 `pop_biosig` applies the reference and event options. For BioSemi BDF files,
 EEGPrep's own `openbdf` and `readbdf` read the `Status` channel to decode
@@ -35,9 +35,9 @@ place. Triggers are read from the file's `Status` channel even when
 `Status`; `off` keeps it.
 Values other than `on` and `off` raise `ValueError`.
 
-Use `pop_fileio` for other formats such as BrainVision, EGI MFF, CNT, or
-EEGLAB `.set` files.
+Use `pop_loadbv` for BrainVision, `pop_mffimport` for EGI MFF, `pop_loadcnt`
+for Neuroscan CNT, or `pop_loadset` for EEGLAB `.set` files.
 
-See also: POP_FILEIO, POP_IMPORTDATA, POP_LOADSET
+See also: POP_IMPORTDATA, POP_LOADSET
 
 Use `gui=True` for channel/range/event/reference options. References are 1-based indices in the loaded channels after Status removal. `importannot="off"` suppresses annotations independently of marker-event import. `memorymapped="on"` stores the imported samples in a temporary mapping. Install readers with `pip install "eegprep[mne]"`. Python readers expose calibrated continuous data; MATLAB mexSLOAD and overflow/uncalibrated options do not apply.

@@ -383,3 +383,10 @@ that:
 * No runtime code imports from the vendored EEGLAB reference checkout.
 
 See :ref:`api_extensions` for the SDK API reference.
+
+Optional file readers
+---------------------
+
+Select BioSig in the Extension Manager and choose **Install reader** to add it
+to the Python environment running EEGPrep. On Linux or macOS, install the
+libbiosig development files first if a binary wheel is unavailable.
