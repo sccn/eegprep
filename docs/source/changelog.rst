@@ -18,6 +18,9 @@ Unreleased
   up to their common rate, and a file shorter than its header announces is read up to its
   last complete record. ``pop_biosig`` and the BioSig menus are unchanged. (#865)
 
+- ``pop_importepoch`` accepts a one-row table on a dataset with a single trial,
+  as EEGLAB does, instead of raising "requires an epoched dataset". (#843)
+
 - With a font whose leading exceeds two pixels, every row of a dialog with no fixed height is
   as high as its edit-box rows, which the layout made one pixel taller than the row height.
   Windows with its usual fonts is unchanged. (#834)
