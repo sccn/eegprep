@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_select`` keeps ``point``, ``nopoint`` and ``rmpoint`` ranges in samples on
+  continuous data, as EEGLAB now does. At sampling rates such as 300, 1024, 2048 or
+  30000 Hz, ``point=[a, n - 1]`` no longer keeps the last sample, and at 1024 Hz
+  ``nopoint=[n, n]`` on 10 samples no longer raises "does not overlap". (#880)
+
 - ``pop_select`` removes a single sample when a point or time range asks for it:
   ``point=[2, n - 1]`` drops the first and the last sample, and ``nopoint=[5, 5]``
   drops sample 5, as in EEGLAB. (#853)
