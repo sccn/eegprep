@@ -549,6 +549,17 @@ def test_pop_chanedit_shows_and_edits_urchan_one_based():
     assert edited["chanlocs"][0]["urchan"] == 6
 
 
+def test_pop_chanedit_lookup_keeps_urchan_zero_based(tmp_path):
+    eeg = _eeg()
+    loc_file = tmp_path / "locs.sfp"
+    loc_file.write_text("Cz 0 0 1\nPz 0 -1 0\n")
+
+    looked_up = pop_chanedit(eeg, "lookup", loc_file)
+
+    assert [loc["urchan"] for loc in looked_up["chanlocs"]] == [0, 1]
+    assert controls_by_tag(pop_chanedit_dialog_spec(looked_up))["field_urchan"].value == "1"
+
+
 def test_pop_chanedit_applies_same_edit_to_selected_datasets():
     first = _eeg("first")
     second = _eeg("second")

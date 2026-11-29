@@ -850,7 +850,8 @@ def _lookup_chanlocs(chanlocs: list[dict[str, Any]], value: Any) -> list[dict[st
             "labels": label,
             "datachan": _is_data_location(channel),
             "type": channel.get("type", ""),
-            "urchan": index + 1,
+            # memory keeps urchan 0-based (pop_loadset.py); pop_saveset writes it 1-based
+            "urchan": index,
             "ref": "",
         }
         match = by_label.get(label.casefold())
