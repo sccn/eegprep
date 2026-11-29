@@ -92,6 +92,7 @@ def pop_editeventfield_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             _browse_button("newfield_browse", "newfield_values"),
             ControlSpec("popupmenu", "Char|Num", tag="newfield_type", value=1),
             ControlSpec("spacer"),
+            ControlSpec("spacer"),
             ControlSpec("text", "Rename field", font_weight="bold"),
             ControlSpec("popupmenu", field_choices, tag="rename_field", value=1),
             ControlSpec("text", "as", font_weight="bold"),
@@ -99,7 +100,7 @@ def pop_editeventfield_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec("spacer"),
         ]
     )
-    geometry.extend([(1, 1, 1, 0.25, 0.6, 0.32), (0.8, 1.4, 0.35, 1.2, 1)])
+    geometry.extend([(1, 1, 1, 0.25, 0.6, 0.32), (1,), (0.8, 1.4, 0.35, 1.2, 1)])
     return DialogSpec(
         title="Edit event field(s) -- pop_editeventfield()",
         function_name="pop_editeventfield",

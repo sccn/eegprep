@@ -3,6 +3,10 @@
 Interactive Pop Workflows
 =========================
 
+Dialog height follows the number of rows, the platform font, and the controls
+in each row. Long forms scroll within the available screen height, keeping
+the confirmation buttons visible. Multiline editors expand to fit longer notes.
+
 User-facing ``pop_*`` wrappers. Each accepts ``return_com=True`` and returns a replayable history command.
 
 Loading and Saving
