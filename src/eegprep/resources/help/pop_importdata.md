@@ -14,6 +14,6 @@ Supported array sources include Python arrays and text, CSV, TSV, NumPy, and
 MATLAB array files. Provide `nbchan`, `pnts`, `srate`, `xmin`, and metadata
 options when they cannot be inferred from the file.
 
-See also: POP_FILEIO, POP_LOADSET
+See also: POP_LOADSET
 
 Call with no arguments, or with `gui=True`, to open import options. The form includes metadata, channel locations, and ICA matrices. ASCII samples-by-channels input is transposed unless `nbchan` specifies otherwise. Imported samples are float32; absent names and locations stay empty. `srate=0` uses and records 1 Hz.

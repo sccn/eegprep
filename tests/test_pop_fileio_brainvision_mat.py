@@ -209,7 +209,7 @@ def test_menu_import_uses_the_analyzer_layout(tmp_path):
     qt_widgets = type("FakeQtWidgets", (), {"QFileDialog": QFileDialog})
     dispatcher = MenuActionDispatcher(session)
     with mock.patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=qt_widgets):
-        dispatcher.dispatch("pop_fileio_brainvision_mat")
+        dispatcher.dispatch("pop_loadbva")
     eeg = session.EEG
     assert eeg["data"].shape == (4, 8)
     assert eeg["srate"] == 200.0

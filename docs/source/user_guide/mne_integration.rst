@@ -12,15 +12,34 @@ plugin ports, then convert to MNE when your downstream analysis belongs in MNE.
 Install
 =======
 
-MNE-Python is a core dependency in current EEGPrep source installs. If you are
-building a custom environment, make sure it is present:
+For MNE conversions, install the optional MNE dependency:
 
 .. code-block:: bash
 
-   uv add mne
+   uv add "eegprep[mne]"
 
 EEGPrep's conversion helpers use MNE's EEGLAB import/export path internally.
 Keep MNE and EEGPrep in the same environment.
+
+Import an MNE recording
+=======================
+
+Choose File > Import data > Using the MNE-IO interface. Select a recording
+file or directory. The extension manager can install MNE and its optional
+readers. From a terminal, run ``pip install "eegprep[mne-io]"``.
+
+.. code-block:: python
+
+   from eegprep import pop_mneio
+
+   EEG = pop_mneio("participant_raw.fif")
+
+The file name selects the underlying ``mne.io.read_raw`` reader. EEGPrep stores
+bioelectric channels in microvolts and keeps other channels in
+MNE's units. Annotations become EEG events. BioSemi trigger codes stay in
+the Status channel. Use ``pop_biosig`` to decode the triggers into events.
+Channel labels and types are preserved. MNE montage coordinates are currently
+omitted.
 
 EEGPrep to MNE Raw
 ==================

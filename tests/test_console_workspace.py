@@ -744,10 +744,10 @@ def test_command_echo_is_separate_from_session_history():
 def test_default_console_eegh_uses_session_history_after_public_exports_bind():
     session = EEGPrepSession()
     workspace = EEGPrepConsoleWorkspace(session)
-    session.add_history("EEG = pop_fileio('sample.set');")
+    session.add_history("EEG = pop_loadset('sample.set');")
 
-    assert workspace.namespace["eegh"]() == "1. EEG = pop_fileio('sample.set');"
-    assert workspace.namespace["eegprep"].eegh() == "1. EEG = pop_fileio('sample.set');"
+    assert workspace.namespace["eegh"]() == "1. EEG = pop_loadset('sample.set');"
+    assert workspace.namespace["eegprep"].eegh() == "1. EEG = pop_loadset('sample.set');"
     workspace.close()
 
 
@@ -1820,14 +1820,14 @@ def test_ipython_adapter_records_gui_command_as_input_and_advances_prompt():
     adapter = console_module._IPythonShellAdapter(shell, workspace)
 
     with mock.patch.object(console_module, "_terminal_write") as terminal_write:
-        adapter.echo_gui_command("EEG = pop_fileio('demo.set');")
+        adapter.echo_gui_command("EEG = pop_loadset('demo.set');")
 
     assert shell.execution_count == 2
     assert shell.history_manager.inputs == [
-        (1, "EEG = pop_fileio(filename='demo.set')", "EEG = pop_fileio(filename='demo.set')")
+        (1, "EEG = pop_loadset(file_path='demo.set')", "EEG = pop_loadset(file_path='demo.set')")
     ]
     terminal_write.assert_called_once_with(
-        "In [1]: EEG = pop_fileio(filename='demo.set')\n",
+        "In [1]: EEG = pop_loadset(file_path='demo.set')\n",
         stream=console_module.sys.stderr,
         sync=True,
     )

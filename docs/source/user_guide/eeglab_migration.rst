@@ -53,8 +53,8 @@ tutorial ``eeglab_data_epochs_ica.set``, epochs ``[1, 3, 5, 7, 9]`` and time
 ``xmax=0.4921875``. A time range that does not overlap the data raises
 ``ValueError`` from ``pop_select`` and leaves the caller's dataset unchanged.
 EEGLAB clips that range and continues. A range that only partly overlaps is
-still clipped to the data. A ``point`` or ``samples`` range includes both
-named samples. ``pop_fileio`` samples ``1:384`` on the tutorial epochs file
+still clipped to the data. A ``point`` range includes both
+named samples. ``pop_select`` with ``point=[1, 384]`` on the tutorial epochs file
 therefore keeps all 384 points. Passing those same points through ``epoch.m``
 would drop the last one.
 
@@ -721,6 +721,35 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
 File menu and data I/O
 =======================
 
+Scripts that used ``pop_fileio(path, dataformat=...)`` can call the reader
+directly. The old format selectors map to these Python calls.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Former ``dataformat`` selector
+     - Replacement call
+   * - ``"eeglab"``
+     - ``pop_loadset(path)``
+   * - ``"brainvision"``
+     - ``pop_loadbv(path)``, using the ``.vhdr`` or ``.ahdr`` header
+   * - ``"neuroscan-cnt"`` or ``"neuroscan-eeg"``
+     - ``pop_loadcnt(path)`` for CNT or ``pop_loadeeg(path)`` for EEG
+   * - ``"egi-mff"``
+     - ``pop_mffimport(path)``, using the ``.mff`` folder
+   * - ``"matlab-array"``
+     - ``pop_importdata(data=path, dataformat="matlab")``
+   * - ``"biosig"``
+     - ``pop_mneio(path)`` reads EDF, BDF, or GDF through MNE, as the old
+       selector did. Use ``pop_biosig(path)`` for BioSemi Status decoding.
+
+With no selector, choose the reader for the file extension. EGI Simple Binary
+``.raw`` files use ``pop_readegi(path)``. For BrainVision, replace
+``channels=[1, 2], samples=[2, 5]`` with ``chans=[1, 2], srange=[2, 5]``.
+Both ranges include sample 5. For Neuroscan EEG, ``pop_loadeeg`` creates
+time-locking and reaction-time events. The former reader stored each sweep
+field as a separate event.
+
 These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
 
 * Datasets stay ``float64``. ``option_single`` is not shown in Preferences and
@@ -745,12 +774,11 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   three extra samples. ``loadcnt`` stores the same 0-based sample offset as
   MATLAB ``loadcnt``, and ``pop_loadcnt`` adds 1, matching ``pop_loadcnt.m``
   line 152. The first boundary is kept because its duration is left unset.
-* File > Import data > Using the FILE-IO interface and Using the BIOSIG
-  interface are named Using the EEG-IO interface (``pop_fileio``) and Using
-  the MNE-IO interface (``pop_biosig``); EEGPrep ships neither toolbox, and
-  EDF, BDF and GDF are read through MNE-Python.
-* File-IO names an empty discontinuity annotation ``boundary``. EEGLAB's
-  file-io plugin can leave that type empty.
+* FieldTrip File-IO is unavailable in EEGPrep. Choose the recording format
+  under File > Import data > Using EEGPrep functions and plugins. Calling
+  ``pop_fileio`` lists native readers for scripts that used FieldTrip.
+  For MNE's file and folder readers, choose Using the MNE-IO interface
+  (``pop_mneio``).
 * ``pop_saveset`` creates a missing folder. EEGLAB errors when the folder does
   not exist. A failed save does not leave a partial ``.set`` or ``.fdt``, and
   it does not replace a file that was already there.
@@ -780,8 +808,13 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   text, for example ``[#seg: 15, subj: ...]``, keep ``classid`` empty, and
   include ``mffkeysbackup``. Category segments keep the ``status`` attribute
   from ``<seg status="...">``, and track events carry the same field.
-* The BIDS export wizard opens from an empty session: a welcome page, then a
-  file grid with one task per file. The welcome button is ``Continue``. The
+* The File menu has no BIDS export entries: EEGLAB's File > Export > To BIDS
+  folder structure, BIDS tools > BIDS export wizard, and BIDS tools > Export
+  STUDY to BIDS folder are absent. ``pop_exportbids`` remains available from
+  scripts and ``eegprep-console``, and so does ``bids_exporter`` after
+  ``from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter``.
+* The BIDS export wizard (``bids_exporter(gui=True)``) opens from an empty
+  session: a welcome page, then a file grid with one task per file. The welcome button is ``Continue``. The
   grid shows 10 numbered rows per page, a ``browse`` column header, a browse
   button and a ``Clear`` button on each row, and ``<`` ``>`` page buttons.
   The Clear column has no header. ``pop_studywizard.m`` writes the button as

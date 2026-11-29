@@ -1,6 +1,7 @@
 import ast
 import copy
 import os
+import sys
 import time
 
 import numpy as np
@@ -187,6 +188,38 @@ def test_pop_study_component_selection_propagates_to_same_recording_rows():
     assert widgets["dataset_2_components"].text() == "Comp.: 1 2"
     assert widgets["dataset_3_components"].property(_VALUE_PROPERTY) is None  # other subject: untouched
     assert widgets["dataset_3_components"].text() == "All comp."
+
+
+def test_pop_study_rows_align_with_and_without_component_selection():
+    _qt_core, qt_widgets, renderer_type = _gui()
+    app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+    datasets = []
+    for index in range(2):
+        eeg = create_test_eeg(n_channels=2, n_samples=10)
+        eeg.update({"setname": f"s{index}", "subject": f"S0{index}", "filename": f"s{index}.set"})
+        datasets.append(eeg)
+    commands = ["index", 1, "comps", [1, 2, 3, 4], "index", 2, "comps", [100, 101, 102]]
+    study, alleeg = pop_study(None, datasets, name="Study", commands=commands)
+    _app, dialog, widgets = renderer_type().build_dialog(pop_study_dialog_spec(study, alleeg))
+    dialog.show()
+    app.processEvents()
+
+    def column(tag):
+        widget = widgets[tag]
+        return widget.mapTo(dialog, widget.rect().topLeft()).x(), widget.width()
+
+    assert widgets["dataset_1_components"].text() == "Comp.: 1 2 ..."
+    expected = column("dataset_1_components")
+    for tag in ("select_by_rv", "dataset_2_components", "dataset_3_components"):
+        assert column(tag) == expected
+    widest = widgets["dataset_2_components"]
+    assert widest.text() == "Comp.: 100 101 102"
+    # Qt's offscreen platform on Windows has no system font; its fallback draws this label 270 px wide.
+    if sys.platform != "win32":
+        assert widest.fontMetrics().horizontalAdvance(widest.text()) <= widest.contentsRect().width() - 8
+    for suffix in ("subject", "group", "clear"):
+        assert column(f"dataset_1_{suffix}") == column(f"dataset_3_{suffix}")
+    dialog.close()
 
 
 def test_pop_studydesign_gui_updates_subject_selection():

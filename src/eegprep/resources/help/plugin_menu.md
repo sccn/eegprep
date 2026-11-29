@@ -36,3 +36,7 @@ Installing Python packages executes third-party code. Review the package,
 maintainer, source repository, and documentation before running any command.
 EEGPrep displays install guidance but never downloads, unzips, installs,
 updates, or removes extension code from this manager.
+
+Select BioSig and choose Install reader to install the optional file reader in
+the current Python environment. A missing native libbiosig library must be
+installed using your operating system’s package manager.
