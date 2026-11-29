@@ -104,9 +104,14 @@ def _instead(feature: str) -> str:
     return f" {note}" if note else ""
 
 
+def extra_for_library(feature: str, library: str) -> str:
+    """Return the install extra that provides a library for this feature."""
+    return "mne-io" if (feature, library) == ("pop_mneio", "mne") else OPTIONAL_LIBRARIES[library]
+
+
 def missing_extra_message(feature: str, library: str) -> str:
     """Plain-language ``ImportError`` text for a library that lives behind an extra."""
-    extra = "mne-io" if feature == "pop_mneio" else OPTIONAL_LIBRARIES[library]
+    extra = extra_for_library(feature, library)
     return (
         f"{feature} needs {_LIBRARY_LABEL[library]}, and it is not installed. "
         f"Install it with {install_command(extra)}. "
