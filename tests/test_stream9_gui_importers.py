@@ -22,6 +22,7 @@ from tests.test_egi_raw_eeglab_tests import _write_egi_raw
 from tests.test_legacy_signal_io_eeglab_tests import _write_neuroscan_eeg
 from tests.test_pop_loadbv import _write_binary_brainvision
 from tests.test_bids_load_frombids_helpers import EDF_SRATE, _write_edf_bids_dataset
+from tests.fixtures import skip_biosig_on_windows
 
 pytestmark = [pytest.mark.gui, pytest.mark.modal_dialogs]
 
@@ -555,7 +556,9 @@ def test_pop_importdata_enter_comments_button_opens_pop_comments(app, tmp_path):
     assert replayed['comments'] == 'line one\nline two'
 
 
-@pytest.mark.parametrize('name', ['pop_loadbv', 'pop_loadeeg', 'pop_readegi', 'pop_biosig'])
+@pytest.mark.parametrize(
+    'name', ['pop_loadbv', 'pop_loadeeg', 'pop_readegi', pytest.param('pop_biosig', marks=skip_biosig_on_windows)]
+)
 def test_f10_reader_options_apply_selection_and_replay(app, tmp_path, name):
     data = np.arange(40).reshape(2, 20) + 1
     if name == 'pop_loadbv':

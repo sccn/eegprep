@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.extras import import_optional_dependency
+from eegprep.extras import biosig_unavailable_message, import_optional_dependency
 from eegprep.functions.adminfunc.eeg_checkchanlocs import eeg_checkchanlocs
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.popfunc._file_io import eeg_from_data
@@ -49,7 +49,8 @@ def pop_biosig(
     (default 4: rising edges of the lower 16 bits). ``importevent`` (default
     ``on``) stores those triggers, and ``rmeventchan`` (default ``on``) removes
     ``Status`` from the data. Unsupported values raise ``ValueError``.
-    Options may be keywords or positional name/value pairs.
+    Options may be keywords or positional name/value pairs. On Windows it
+    raises ``RuntimeError``: the BioSig wheel on PyPI was built for NumPy 1.
     """
     path = Path(filename)
     if path.suffix.lower() not in _BIOSIG_SUFFIXES:
@@ -81,6 +82,9 @@ def pop_biosig(
     samples, trials = options.pop("samples", None), options.pop("trials", None)
     if options:
         raise ValueError(f"Unsupported pop_biosig options: {', '.join(options)}")
+    unavailable = biosig_unavailable_message()
+    if unavailable:
+        raise RuntimeError(unavailable)
     biosig = import_optional_dependency("biosig", feature="pop_biosig")
     header_text = biosig.jsonheader(path.as_posix(), "utf-8")
     # libbiosig writes the optional transducer description into JSON without escaping it.
