@@ -146,6 +146,11 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
         EEG_out = pop_select(copy.deepcopy(self.EEG), time=[2.15, 4.1])
         self._check(EEG_out, 251, [(0.5, 275.0), (251.5, 29978.0)])
 
+    def test_point_keep_range_drops_single_edge_samples(self):
+        EEG_out = pop_select(copy.deepcopy(self.EEG), point=[2, 30503])
+        self._check(EEG_out, 30502, [(0.5, 1.0), (30502.5, 1.0)])
+        np.testing.assert_array_equal(EEG_out['data'], self.EEG['data'][:, 1:30503])
+
 
 class TestPopSelectFunctional(unittest.TestCase):
     def setUp(self):

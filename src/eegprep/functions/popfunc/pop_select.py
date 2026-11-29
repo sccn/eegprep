@@ -502,7 +502,8 @@ def _pop_select_apply(EEG, **kwargs):
                 nbtimes = notime_mat.size
                 pts, _ = eeg_lat2point(notime_mat.reshape(-1), np.ones(nbtimes), srate, [xmin, xmax])
                 pts = pts.reshape((-1, 2))
-                keep_rows = (pts[:, 1] - pts[:, 0]) != 0
+                # eeg_eegrej ranges are inclusive, so [n, n] rejects one sample.
+                keep_rows = pts[:, 1] >= pts[:, 0]
                 pts = pts[keep_rows]
                 if pts.size:
                     EEG = eeg_eegrej(EEG, pts)
