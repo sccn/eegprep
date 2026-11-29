@@ -389,6 +389,8 @@ class QtDialogRenderer:
         for control in spec.controls:
             self._connect_callback(control.callback, widgets)
         dialog.resize(layout.sizeHint())
+        # place the controls now: a dialog that is measured or grabbed without being shown has them in place
+        layout.activate()
         return widgets
 
     def _build_widget(self, QtWidgets: Any, control: ControlSpec, initial_values: Mapping[str, Any]) -> Any:
