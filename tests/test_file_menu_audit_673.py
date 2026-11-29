@@ -20,7 +20,7 @@ from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent, pop_chanevent_dialog_spec
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_export import pop_export
-from eegprep.functions.popfunc.pop_fileio import pop_fileio_dialog_spec
+from eegprep.functions.popfunc.pop_fileio import pop_fileio
 from eegprep.functions.popfunc.pop_loadcnt import _eeg_event
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_runscript import pop_runscript
@@ -228,11 +228,9 @@ def test_pop_runscript_runs_a_matlab_assignment_and_names_an_unsupported_line(tm
         pop_runscript(broken, {})
 
 
-def test_fileio_dialog_offers_an_explicit_data_format():
-    controls = controls_by_tag(pop_fileio_dialog_spec())
-    assert "auto" in controls["dataformat"].string
-    # EDF, BDF and GDF open through the MNE-IO menu only (#761).
-    assert "MNE" not in controls["dataformat"].string
+def test_fileio_names_the_native_readers():
+    with pytest.raises(NotImplementedError, match="FieldTrip.*pop_loadbv.*pop_loadcnt"):
+        pop_fileio("recording.vhdr")
 
 
 def test_empty_fileio_annotation_is_named_boundary():
@@ -1364,20 +1362,20 @@ def test_pop_runscript_runs_nothing_when_a_line_is_unsupported(tmp_path):
     assert namespace == {}
 
 
-def test_pop_fileio_honours_dataformat_from_the_popup(tmp_path):
-    from eegprep.functions.popfunc.pop_fileio import pop_fileio
+def test_recording_import_honours_an_explicit_format(tmp_path):
+    from eegprep.functions.popfunc.pop_fileio import _read_recording
 
     source = tmp_path / "recording.set"
     pop_saveset(_continuous(), source)
     renamed = tmp_path / "recording.bin"
     renamed.write_bytes(source.read_bytes())
-    loaded = pop_fileio(renamed, dataformat="eeglab")
+    loaded = _read_recording(renamed, dataformat="eeglab")
     assert loaded["nbchan"] == 1
     array = tmp_path / "values.mat"
     import scipy.io
 
     scipy.io.savemat(array, {"data": np.arange(8).reshape(2, 4)})
-    imported = pop_fileio(array, dataformat="matlab-array")
+    imported = _read_recording(array, dataformat="matlab-array")
     assert imported["data"].shape[0] == 2
 
 
@@ -1680,3 +1678,18 @@ def test_size_mb_rounds_half_up(monkeypatch):
 
     monkeypatch.setattr("eegprep.functions.guifunc.main_window._memory_bytes", lambda _value, _seen: 1_250_000)
     assert _size_mb({}) == "1.3"
+
+
+def test_studyerp_instructions_are_two_complete_rows(qt_dialogs):
+    from eegprep.functions.studyfunc.pop_studyerp import pop_studyerp_counts_dialog_spec
+
+    spec = pop_studyerp_counts_dialog_spec()
+    qt_dialogs.build(spec)
+    dialog = qt_dialogs.dialogs[-1]
+    dialog.show()
+    rows = [dialog.layout().itemAt(i).widget().findChild(qt_dialogs.qt.QtWidgets.QLabel) for i in (1, 2)]
+    assert [row.text() for row in rows] == [
+        "Create a simple STUDY and compute a grand average ERP for each condition.",
+        "Store each subject's trials in a separate dataset for each condition.",
+    ]
+    assert all(row.width() >= row.fontMetrics().horizontalAdvance(row.text()) for row in rows)

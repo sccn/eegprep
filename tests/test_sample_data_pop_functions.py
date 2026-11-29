@@ -20,7 +20,8 @@ from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_expica import pop_expica
 from eegprep.functions.popfunc.pop_export import pop_export
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording, pop_fileio
+from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_importepoch import pop_importepoch
 from eegprep.functions.popfunc.pop_importerplab import pop_importerplab
@@ -120,22 +121,20 @@ def test_pop_loadset_current_suite_info_channel_and_eeg_modes():
     np.testing.assert_array_equal(from_eeg["data"], full["data"])
 
 
-def test_pop_fileio_loads_sample_set_and_records_replayable_history(sample_eeg_base):
-    eeg, command = pop_fileio(SAMPLE_SET, return_com=True)
+def test_native_import_loads_the_sample_set(sample_eeg_base):
+    eeg = _read_recording(SAMPLE_SET)
 
     assert eeg["data"].shape == sample_eeg_base["data"].shape
     assert eeg["event"][0]["type"] == "square"
-    assert eeg["history"] == command
-    assert command == "EEG = pop_fileio('sample_data/eeglab_data.set');"
 
 
-def test_pop_fileio_current_suite_channel_sample_and_trial_ranges():
+def test_recording_import_channel_sample_and_trial_ranges():
     path = Path("sample_data/eeglab_data_epochs_ica.set")
-    full = pop_fileio(path)
-    all_selected = pop_fileio(path, channels="1:32", samples=[1, 384])
-    selected, command = pop_fileio(path, channels="1:16", trials=[2, 50], return_com=True)
+    full = _read_recording(path)
+    all_selected = _read_recording(path, channels="1:32", samples=[1, 384])
+    selected = _read_recording(path, channels="1:16", trials=[2, 50])
 
-    positional = pop_fileio(
+    positional = _read_recording(
         path,
         "channels",
         np.arange(1, 17, dtype=float)[None, :],
@@ -148,9 +147,6 @@ def test_pop_fileio_current_suite_channel_sample_and_trial_ranges():
     assert selected["data"].shape == (16, 384, 49)
     assert selected["nbchan"] == 16
     assert selected["trials"] == 49
-    assert selected["history"] == command
-    assert "'channels', '1:16'" in command
-    assert "'trials', [2 50]" in command
 
 
 def test_pop_select_keeps_named_sample_channels(sample_eeg):
@@ -749,15 +745,15 @@ def test_reference_saveh_original_global_and_recording_history(
 
 def test_pop_saveh_writes_sample_history_commands(tmp_path):
     command = pop_saveh(
-        ["EEG = pop_fileio('sample_data/eeglab_data.set');", "EEG = pop_reref( EEG, []);"],
+        ["EEG = pop_loadset('sample_data/eeglab_data.set');", "EEG = pop_reref( EEG, []);"],
         "sample_hist.m",
         tmp_path,
     )
 
     lines = (tmp_path / "sample_hist.m").read_text(encoding="utf-8").splitlines()
-    assert "EEG = pop_fileio('sample_data/eeglab_data.set');" in lines
+    assert "EEG = pop_loadset('sample_data/eeglab_data.set');" in lines
     assert "EEG = pop_reref( EEG, []);" in lines
-    assert lines.index("EEG = pop_fileio('sample_data/eeglab_data.set');") < lines.index("EEG = pop_reref( EEG, []);")
+    assert lines.index("EEG = pop_loadset('sample_data/eeglab_data.set');") < lines.index("EEG = pop_reref( EEG, []);")
     assert "pop_saveh" in command
 
 
@@ -799,7 +795,7 @@ def test_pop_writeeeg_current_suite_edf_bdf_and_gdf_roundtrip(tmp_path, sample_e
     for suffix in ("edf", "bdf", "gdf"):
         output = tmp_path / f"sample.{suffix}"
         command = pop_writeeeg(eeg, output, "TYPE", suffix.upper())
-        imported = pop_fileio(output)
+        imported = pop_biosig(output)
         stored_ranges = np.ceil(np.max(eeg["data"], axis=1)) - np.floor(np.min(eeg["data"], axis=1))
         if suffix == "gdf":
             quantization = np.finfo(np.float64).eps * max(1, float(np.max(np.abs(eeg["data"]))))
@@ -969,6 +965,10 @@ def test_upstream_pop_fileio_original_sample_options(eeglab_backend, request, ee
         engine = request.getfixturevalue("eeglab_matlab_engine")
         skip_without_matlab_plugin(engine, "ft_read_data", "Fileio")
         skip_without_matlab_plugin(engine, "ft_deleteopt", "Fieldtrip-lite")
+    else:
+        with pytest.raises(NotImplementedError, match="FieldTrip"):
+            pop_fileio(eeglab_suite_root / "eeglab/sample_data/eeglab_data_epochs_ica.set")
+        return
     filename = str(eeglab_suite_root / "eeglab/sample_data/eeglab_data_epochs_ica.set")
     eeglab_backend("pop_fileio", filename)
     eeglab_backend(

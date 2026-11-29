@@ -259,14 +259,24 @@ def events_to_records(events: Any) -> list[dict[str, Any]]:
     return [dict(event) for event in events]
 
 
+def _mne_chanloc(channel: dict[str, Any], kind: str) -> dict[str, Any]:
+    chanloc = {"labels": channel["ch_name"], "type": kind.upper()}
+    x, y, z = channel["loc"][:3]
+    if np.all(np.isfinite([x, y, z])) and np.any([x, y, z]):
+        # MNE head coordinates are RAS metres; EEGLAB's default nosedir +X is ALS (as in MNE's EEGLAB export).
+        chanloc.update(X=float(y), Y=float(-x), Z=float(z))
+    return chanloc
+
+
 def mne_raw_to_eeg(raw: mne.io.BaseRaw, *, setname: str = "", filename: str = "") -> dict[str, Any]:
     """Convert an MNE Raw object to an EEGPrep EEG dict."""
-    try:
-        data = raw.get_data(units="uV")
-    except TypeError:
-        data = raw.get_data() * 1_000_000.0
+    channel_types = raw.get_channel_types()
+    voltage_types = {"eeg", "eog", "ecg", "emg", "seeg", "ecog", "dbs", "bio"}
+    data = raw.get_data(units={kind: "uV" for kind in voltage_types.intersection(channel_types)})
     # EEGLAB imports run eeg_checkchanlocs, which strips "EEG " label prefixes (eeg_checkchanlocs.m line 220).
-    chanlocs, _chaninfo, _all_locations = eeg_checkchanlocs([{"labels": name, "type": "EEG"} for name in raw.ch_names])
+    chanlocs, _chaninfo, _all_locations = eeg_checkchanlocs(
+        [_mne_chanloc(channel, kind) for channel, kind in zip(raw.info["chs"], channel_types)]
+    )
     eeg = eeg_from_data(
         data,
         srate=float(raw.info["sfreq"]),
@@ -281,7 +291,8 @@ def mne_raw_to_eeg(raw: mne.io.BaseRaw, *, setname: str = "", filename: str = ""
         eeg["event"] = [
             {
                 "type": str(annotation["description"]).strip() or "boundary",
-                "latency": float(annotation["onset"]) * float(raw.info["sfreq"]) + 1,
+                # MNE onsets count from first_samp=0, so remove raw.first_time to index the imported data.
+                "latency": (float(annotation["onset"]) - raw.first_time) * float(raw.info["sfreq"]) + 1,
                 "duration": float(annotation["duration"]) * float(raw.info["sfreq"]),
             }
             for annotation in annotations

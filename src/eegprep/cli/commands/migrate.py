@@ -17,7 +17,6 @@ from eegprep.cli.dataset import load_dataset
 
 _COMMAND_MAP = {
     "pop_loadset": ("import", 0.9),
-    "pop_fileio": ("import", 0.85),
     "pop_saveset": ("export", 0.8),
     "pop_resample": ("resample", 0.95),
     "pop_reref": ("rereference", 0.95),

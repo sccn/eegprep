@@ -10,10 +10,30 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_importepoch`` accepts a one-row table on a dataset with a single trial,
+  as EEGLAB does, instead of raising "requires an epoched dataset". (#843)
+
+- With a font whose leading exceeds two pixels, every row of a dialog with no fixed height is
+  as high as its edit-box rows, which the layout made one pixel taller than the row height.
+  Windows with its usual fonts is unchanged. (#834)
+
+- File > Import data opens format-specific readers for BrainVision, Neuroscan,
+  and EGI. Scripts that call ``pop_fileio`` now get a message listing those
+  alternatives because FieldTrip File-IO is unavailable. The separate MNE-IO
+  interface calls ``pop_mneio``. (#761, #813, #814)
+
+- GDF files written by ``pop_writeeeg`` and ``writegdf`` keep one count between
+  the data and each channel's digital limits, so BioSig no longer reads the
+  smallest and largest samples as overflow (NaN). (#847)
+
 - Tools > Reject data epochs > Reject by inspection and Tools > Reject data
   using ICA > Reject by inspection ask whether to add to previously marked
   rejections and whether to reject marked trials before the browser opens,
   as in EEGLAB. Cancel opens no browser. (#793)
+
+- Riemannian ASR (``pop_clean_rawdata`` with ``Distance='Riemannian'``) no
+  longer emits a spurious "divide by zero encountered in matmul" warning on
+  macOS arm64 when the data and covariance are finite. (#855)
 
 - The File menu imports BIDS but no longer exports it: File > Export > To BIDS
   folder structure and the two export entries under File > BIDS tools are
@@ -61,13 +81,6 @@ Unreleased
 - The ``pop_chanevent`` window has its two blank rows back between groups of
   options, and its two ``(set = yes)`` notes start at the same position. A
   dialog shares its height among its rows only when that height is fixed. (#771)
-
-- File > Import data names its two reader menus Using the EEG-IO interface
-  (``pop_fileio``) and Using the MNE-IO interface (``pop_biosig``), in place of
-  EEGLAB's FILE-IO and BIOSIG. EDF, BDF and GDF files open only through
-  MNE-IO, and the EEG-IO data-format list no longer offers an MNE entry.
-  Scripts are unchanged: ``pop_fileio(..., dataformat="biosig")`` still works.
-  (#761)
 
 - The ``pop_importdata`` window has an **Enter comments** button next to "About this dataset" that opens the ``pop_comments`` editor,
   and shows "Data sampling rate (Hz)" and "Channel location file or info" in bold. (#756)
