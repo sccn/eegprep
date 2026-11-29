@@ -18,8 +18,8 @@ EEGLAB_PROGRESS_CHUNK = "#0078d7"
 # height of a figure from its number of rows and one row height: the height of a line of text times a
 # platform factor (lines 417 to 429). 28 is EEGLAB's own row on Linux (pop_importdata: 450 pixels, 15 rows).
 # Use ten percent more space in EEGPrep and grow further if the controls need it.
-EEGLAB_ROW_HEIGHT = {"linux": 28, "darwin": 28, "win32": 28}
 EEGLAB_ROW_SCALE = 1.1
+EEGLAB_ROW_HEIGHT = dict.fromkeys(("linux", "darwin", "win32"), round(28 * EEGLAB_ROW_SCALE))
 
 
 def eeglab_floating_dialog_stylesheet() -> str:

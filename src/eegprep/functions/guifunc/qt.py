@@ -940,8 +940,8 @@ def _row_height(qt_widgets: Any, dialog: Any, spec: DialogSpec) -> int:
     for probe in probes:
         probe.setParent(None)
         probe.deleteLater()
-    row = max(EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"]), line + spec.row_spacing)
-    return round(EEGLAB_ROW_SCALE * row)
+    platform_minimum = EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"])
+    return max(platform_minimum, round(EEGLAB_ROW_SCALE * (line + spec.row_spacing)))
 
 
 def _content_row_height(spec: DialogSpec, row_index: int, row_height: int) -> int:
