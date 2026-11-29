@@ -301,8 +301,10 @@ def qt_dialogs(monkeypatch):
     monkeypatch.setattr(pop_chansel_module, "listdlg2", answer("chansel"))
     monkeypatch.setattr(sys, "excepthook", lambda _type, error, _traceback: state.slot_errors.append(error))
 
-    def build(spec, initial_values=None):
-        _app, dialog, widgets = qt_module.QtDialogRenderer().build_dialog(spec, initial_values=initial_values)
+    def build(spec, initial_values=None, **options):
+        _app, dialog, widgets = qt_module.QtDialogRenderer().build_dialog(
+            spec, initial_values=initial_values, **options
+        )
         state.dialogs.append(dialog)
         return widgets
 

@@ -115,3 +115,27 @@ def test_mneio_mixed_channels_and_nonzero_first_sample(tmp_path):
     assert eeg['event'][0]['latency'] == pytest.approx(21)
     assert eeg['event'][0]['duration'] == pytest.approx(5, abs=1e-5)
     assert command == eeg['history'] == f"EEG = pop_mneio('{path.as_posix()}', 'allow_maxshield', 'yes');"
+
+
+def test_mne_import_keeps_montage_positions_in_eeglab_frame():
+    mne = pytest.importorskip('mne')
+    from eegprep.functions.miscfunc.eeg_mne2eeg import eeg_mne2eeg
+    from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
+
+    labels = ['Fpz', 'T7', 'Cz', 'STI']
+    info = mne.create_info(labels, 100.0, ['eeg', 'eeg', 'eeg', 'stim'])
+    raw = mne.io.RawArray(np.zeros((len(labels), 200)), info, verbose=False)
+    raw.set_montage('standard_1020', on_missing='ignore')
+    eeg = mne_raw_to_eeg(raw)
+    expected = eeg_mne2eeg(raw.copy().pick(['Fpz', 'T7', 'Cz']))['chanlocs']
+    for loc, reference in zip(eeg['chanlocs'][:3], expected):
+        for field in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi'):
+            assert loc[field] == pytest.approx(reference[field], abs=1e-9)
+    fpz, t7, cz, stim = eeg['chanlocs']
+    # MNE stores metres in RAS head coordinates; EEGLAB's default nosedir +X is ALS.
+    assert fpz['X'] == pytest.approx(raw.info['chs'][0]['loc'][1])
+    assert fpz['X'] > 0.08 and abs(fpz['Y']) < 0.005
+    assert t7['Y'] == pytest.approx(-raw.info['chs'][1]['loc'][0])
+    assert t7['Y'] > 0.07 and cz['Z'] > 0.08
+    assert abs(fpz['theta']) < 1 and t7['theta'] < -45
+    assert stim['X'] is None

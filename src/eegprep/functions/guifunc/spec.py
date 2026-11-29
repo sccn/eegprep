@@ -66,7 +66,9 @@ class DialogSpec:
     geometry: tuple[Any, ...]
     function_name: str
     eeglab_source: str
-    # (width, height); a height of None keeps the height the content needs.
+    # (width, height). The rows set the height: a preset height, scaled as the rows are, is only a floor
+    # (never above the screen), and a height of None keeps the height the content needs. A window with a
+    # text editor ignores the preset height and opens at the height of its text (qt._apply_spec_size).
     size: tuple[int, int | None] | None = None
     help_text: str | None = None
     help_label: str = "Help"
