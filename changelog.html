@@ -491,6 +491,8 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>On Windows, every row of a dialog with no fixed height is as high as its edit-box rows,
+which the layout made one pixel taller than the row height. (#834)</p></li>
 <li><p>File &gt; Import data opens format-specific readers for BrainVision, Neuroscan,
 and EGI. Scripts that call <code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code> now get a message listing those
 alternatives because FieldTrip File-IO is unavailable. The separate MNE-IO
