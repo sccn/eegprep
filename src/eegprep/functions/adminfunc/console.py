@@ -10,10 +10,12 @@ import inspect
 import logging
 import re
 import sys
+import sysconfig
 import threading
 import warnings
 from collections.abc import Callable, Iterator, Mapping
 from functools import partial
+from pathlib import Path
 from types import CodeType
 from typing import Any
 
@@ -34,6 +36,7 @@ from eegprep.functions.guifunc.session import (
     normalize_dataset_indices,
 )
 from eegprep.functions.popfunc.pop_eegplot import eegplot_accept_creates_dataset
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newset import pop_newset
 from eegprep.functions.miscfunc.value_parsing import parse_numeric_sequence
 
@@ -756,6 +759,9 @@ def run_console(
 ) -> int:
     """Launch the EEGPrep GUI plus an IPython workspace console."""
     parser = argparse.ArgumentParser(description="Launch the EEGPrep GUI with a synchronized Python console.")
+    parser.add_argument(
+        "dataset", nargs="?", choices=("cont", "epoch"), help="Load a continuous or epoched sample dataset"
+    )
     parser.add_argument("--full", action="store_true", help="Show legacy/advanced menu items")
     parser.add_argument("--no-plugins", action="store_true", help="Hide plugin-contributed menu items")
     parser.add_argument(
@@ -772,6 +778,14 @@ def run_console(
 
     load_eegprep_options()
     session = EEGPrepSession()
+    if args.dataset:
+        filename = "eeglab_data.set" if args.dataset == "cont" else "eeglab_data_epochs_ica.set"
+        sample = Path(__file__).resolve().parents[4] / "sample_data" / filename
+        if not sample.is_file():
+            sample = Path(sysconfig.get_path("data")) / "share" / "eegprep" / "sample_data" / filename
+        session.store_current(
+            pop_loadset(sample), new=True, command=f"EEG = pop_loadset({str(sample)!r});", mark_saved=True
+        )
     try:
         window = gui_launcher(
             "full" if args.full else None,

@@ -2102,3 +2102,25 @@ def test_reref_history_replay_preserves_one_based_reference_and_exclusion():
     exec(console_module._console_python_command(command), namespace)
     np.testing.assert_array_equal(namespace["EEG"]["data"], out["data"])
     np.testing.assert_array_equal(out["data"][3], eeg["data"][3])
+
+
+@pytest.mark.parametrize(("mode", "trials", "pnts"), [("cont", 1, 30504), ("epoch", 80, 384)])
+def test_console_starts_with_sample_dataset(mode, trials, pnts):
+    sessions = []
+    namespaces = []
+
+    def gui_launcher(*args, session, **kwargs):
+        sessions.append(session)
+        return SimpleNamespace(refresh=lambda: None)
+
+    def shell_factory(namespace, banner):
+        namespaces.append(namespace)
+        return _FakeShell()
+
+    assert console_module.run_console(["--full", mode], shell_factory=shell_factory, gui_launcher=gui_launcher) == 0
+    session = sessions[0]
+    namespace = namespaces[0]
+    assert namespace["CURRENTSET"] == 1
+    assert namespace["EEG"] is session.EEG
+    assert session.EEG["data"].shape == ((32, pnts) if trials == 1 else (32, pnts, trials))
+    assert "pop_loadset" in session.LASTCOM

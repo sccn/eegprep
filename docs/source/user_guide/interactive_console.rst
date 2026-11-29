@@ -4,6 +4,14 @@
 Interactive Console
 ===================
 
+Start with sample data
+----------------------
+
+Run ``eegprep-console --full cont`` to open the continuous sample recording, or
+``eegprep-console --full epoch`` to open its epoched sample with ICA. In a source
+checkout, prefix either command with ``uv run --no-sync``. Both samples are
+included with EEGPrep. The GUI and console open with dataset 1 selected.
+
 EEGPrep can run the main GUI and a Python console against one shared session.
 This is the recommended workflow when you want to move back and forth between
 menu-driven actions and Python commands.
