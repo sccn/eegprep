@@ -73,8 +73,10 @@ prefills ``1``. The merged data, ICA, and history are unchanged.
 
 ``pop_editeventvals`` shows numbers with five significant digits and jumps to
 the last event when the typed event number, including 999, is past the end.
-Field buttons show the field name; clicking one shows the description. Delete,
-insert, and append edit the event list. Sort stays a command-line action and
+Field buttons show the field name with a capital first letter, as in EEGLAB,
+and the latency and duration buttons name their unit: seconds for continuous
+data, milliseconds for epoched data. Clicking a button shows the description.
+Delete, insert, and append edit the event list. Sort stays a command-line action and
 keeps the other edits. EEGLAB's sort-from-the-GUI path discards the edits.
 
 ``pop_selectcomps`` asks which components to plot, then opens a scalp map and a

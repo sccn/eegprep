@@ -395,6 +395,9 @@ def test_event_editor_leaves_one_row_between_fields_and_navigation(qt_dialogs):
     assert widgets["desc_type"].text() == "Type"
     fields = [widgets[f"desc_{name}"] for name in ("latency", "type", "stimulus_category_at_trial_onset")]
     assert len({button.mapTo(dialog, button.rect().topLeft()).x() for button in fields}) == 1
+    # The long caption fits its button and leaves a usable edit box beside it.
+    assert all(button.width() >= button.sizeHint().width() for button in fields)
+    assert widgets["field_stimulus_category_at_trial_onset"].width() >= 60
     # One blank row, then the "Event Num" row, separate the last field row from the navigation buttons.
     pitch = top("desc_type") - top("desc_latency")
     assert top("insert_button") - top("desc_stimulus_category_at_trial_onset") >= 3 * pitch - 2
