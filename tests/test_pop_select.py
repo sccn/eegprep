@@ -214,6 +214,14 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
                         EEG_out = pop_select(copy.deepcopy(EEG), **{key: [n, n]})
                         self._check(EEG_out, n - 1, [(n - 0.5, 1.0)])
                         np.testing.assert_array_equal(np.ravel(EEG_out['data']), np.arange(0, n - 1, dtype=float))
+                with self.subTest(srate=srate, n=n, case='event_on_first_removed_sample'):
+                    # EEGLAB kept this event at 1024 Hz before the fix: the region
+                    # started 1e-7 sample after the event.
+                    EEG_ev = copy.deepcopy(EEG)
+                    EEG_ev['event'] = [{'type': 'a', 'latency': 2.0}]
+                    EEG_out = pop_select(EEG_ev, nopoint=[2, 4])
+                    self._check(EEG_out, n - 3, [(1.5, 3.0)])
+                    self.assertEqual(len(EEG_out['event']), 1)
                 with self.subTest(srate=srate, n=n, case='disjoint_point_refused'):
                     with self.assertRaisesRegex(ValueError, 'does not overlap'):
                         pop_select(EEG, point=[n + 5, n + 10])
