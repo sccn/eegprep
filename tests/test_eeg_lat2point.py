@@ -1,6 +1,11 @@
 # test_eeg_lat2point.py
 import numpy as np
+import pytest
 
+from eegprep.functions.popfunc._file_io import eeg_from_data
+from eegprep.functions.popfunc.eeg_lat2point import eeg_lat2point
+from eegprep.functions.popfunc.eeg_point2lat import eeg_point2lat
+from eegprep.functions.popfunc.pop_select import pop_select
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
 
 
@@ -60,3 +65,64 @@ def test_eeg_lat2point_current_suite_default_time_unit(eeglab_backend):
         time_limits=(-1, 2),
         time_unit=None,
     )
+
+
+@pytest.mark.parametrize("n", [10, 100_000])
+@pytest.mark.parametrize("srate", [250.0, 500.0, 1000.0])
+def test_eeg_lat2point_roundoff_tolerance_matches_eeglab(n, srate, caplog):
+    # Matches sccn/eeglab#1002 (579a27d0d) and sccn/eeglab_tests#17 (pass_roundoff.m).
+    xmin = 0.0
+    xmax = xmin + (n - 1) / srate
+    last_region_start = float(eeg_point2lat(n - 1, 1, srate, [xmin, xmax])[0]) + 1.0 / srate
+
+    caplog.clear()
+    pts, flag = eeg_lat2point([xmin, last_region_start], 1, srate, [xmin, xmax])
+    assert flag == 0
+    assert caplog.records == []
+    np.testing.assert_array_equal(pts, [1.0, float(n)])
+
+    pts_strict, flag_strict = eeg_lat2point([xmin, last_region_start], 1, srate, [xmin, xmax], outrange=0)
+    assert flag_strict == 0
+    np.testing.assert_array_equal(pts_strict, [1.0, float(n)])
+
+    pts_mixed, flag_mixed = eeg_lat2point([xmin, last_region_start, xmax + 1e-3 / srate], 1, srate, [xmin, xmax])
+    assert flag_mixed == 1
+    np.testing.assert_array_equal(pts_mixed, [1.0, float(n), float(n)])
+
+
+@pytest.mark.parametrize("excess_samples", [1e-6, 1.0])
+def test_eeg_lat2point_out_of_range_on_long_recording(excess_samples):
+    n = 100_000
+    srate = 250.0
+    xmax = (n - 1) / srate
+    beyond = xmax + excess_samples / srate
+
+    pts, flag = eeg_lat2point([0.0, beyond], 1, srate, [0.0, xmax])
+    assert flag == 1
+    np.testing.assert_array_equal(pts, [1.0, float(n)])
+
+    with pytest.raises(ValueError, match="Points out of range"):
+        eeg_lat2point([0.0, beyond], 1, srate, [0.0, xmax], outrange=0)
+
+
+def test_eeg_lat2point_extreme_and_nonfinite_limits_match_eeglab():
+    pts, flag = eeg_lat2point(1e12 + 1.0 + 0.001, 1, 1000.0, [1e12, 1e12 + 1.0])
+    assert flag == 1
+    np.testing.assert_array_equal(pts, [1001.0])
+
+    pts_ovf, flag_ovf = eeg_lat2point(1e306 + 1e292, 1, 1e3, [1e306, 1e306 + 1e291])
+    assert flag_ovf == 1
+    np.testing.assert_array_equal(pts_ovf, [9.3555014509439988e293])
+    with pytest.raises(ValueError, match="Points out of range"):
+        eeg_lat2point(1e306 + 1e292, 1, 1e3, [1e306, 1e306 + 1e291], outrange=0)
+
+    pts_nan, flag_nan = eeg_lat2point([np.nan, 0.05], [1, 1], 250.0, [0.0, 0.036])
+    assert flag_nan == 1
+    assert np.isnan(pts_nan[0]) and pts_nan[1] == 10.0
+
+
+def test_pop_select_long_recording_drops_last_sample():
+    eeg = eeg_from_data(np.arange(100_000, dtype=float).reshape(1, -1), srate=250.0, xmin=0.0)
+    out = pop_select(eeg, point=[2, 99999])
+    assert out["pnts"] == 99_998
+    np.testing.assert_array_equal(np.ravel(out["data"]), np.arange(1, 99_999, dtype=float))

@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``eeg_lat2point`` scales its upper-bound round-off tolerance with the recording
+  length and time limits as EEGLAB does, so ``pop_select`` no longer keeps the
+  last sample above 8,192 samples at 250, 500, and 1000 Hz. (#867)
+
 - ``pop_select`` removes a single sample when a point or time range asks for it:
   ``point=[2, n - 1]`` drops the first and the last sample, and ``nopoint=[5, 5]``
   drops sample 5, as in EEGLAB. (#853)
