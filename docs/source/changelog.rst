@@ -10,6 +10,14 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- File > Import data has a new entry, From EDF/EDF+/BDF/BDF+ files (EEGPrep reader), that
+  calls the new ``pop_readedf``. It needs nothing to install: EEGPrep's own NumPy reader
+  decodes the file, with the samples of EEGLAB's ``pop_biosig``. The EEG-BIDS import reads
+  EDF and BDF files with the same reader and no longer passes EDF+D files with gaps to MNE:
+  their records are joined as in EEGLAB. Channels at different sampling rates are repeated
+  up to their common rate, and a file shorter than its header announces is read up to its
+  last complete record. ``pop_biosig`` and the BioSig menus are unchanged. (#865)
+
 - With a font whose leading exceeds two pixels, every row of a dialog with no fixed height is
   as high as its edit-box rows, which the layout made one pixel taller than the row height.
   Windows with its usual fonts is unchanged. (#834)

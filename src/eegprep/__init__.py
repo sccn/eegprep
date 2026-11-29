@@ -391,6 +391,7 @@ _LAZY_EXPORTS = {
     "pop_prop": ("eegprep.functions.popfunc.pop_prop", "pop_prop"),
     "pop_prop_extended": ("eegprep.plugins.ICLabel.pop_prop_extended", "pop_prop_extended"),
     "pop_read_erpss": ("eegprep.functions.popfunc.pop_read_erpss", "pop_read_erpss"),
+    "pop_readedf": ("eegprep.functions.popfunc.pop_readedf", "pop_readedf"),
     "pop_readegi": ("eegprep.functions.popfunc.pop_readegi", "pop_readegi"),
     "pop_readlocs": ("eegprep.functions.popfunc.pop_readlocs", "pop_readlocs"),
     "pop_readsegegi": ("eegprep.functions.popfunc.pop_readsegegi", "pop_readsegegi"),
