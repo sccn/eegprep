@@ -200,7 +200,9 @@ def test_f10_accept_menu_import_updates_shared_session(app, tmp_path, action, sh
             return
         seen.append(dialog.objectName())
         if action == 'pop_readegi' and isinstance(dialog, QtWidgets.QFileDialog):
-            dialog.selectFile(str(path))
+            # selectFile() leaves the name box alone once it has keyboard focus,
+            # and accept() then returns without closing the dialog.
+            dialog.findChild(QtWidgets.QLineEdit, 'fileNameEdit').setText(str(path))
         if dialog.objectName() == action:
             for tag, value in values.items():
                 widget = dialog.findChild(QtWidgets.QWidget, tag)
