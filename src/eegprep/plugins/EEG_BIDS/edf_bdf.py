@@ -33,7 +33,9 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
 
     Signals are calibrated as in BIOSIG (``digital * Cal + Off`` in double
     precision) and stored as float32. EDF+ and BDF+ annotations become events
-    at ``onset * srate + 1``, so an onset of 0 s is sample 1. A BioSemi ``Status`` channel is removed and its
+    at ``(onset - t0) * srate + 1``, where ``t0`` is the time stamp of the first
+    data record (EDF+ counts onsets from the header start time), so an onset at
+    ``t0`` is sample 1. Annotations outside the data are dropped. A BioSemi ``Status`` channel is removed and its
     rising edges become events, as with ``pop_biosig`` defaults.
     """
     path = Path(filename)
@@ -80,9 +82,13 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
     duration = float(fixed[244:252])
     rate = stride / duration
     points = record_count * stride
+    annotation = labels.index(annotation_label) if annotation_label in labels else None
+    onsets = (
+        [float(bytes(record[starts[annotation] :]).split(b"\x14", 1)[0].split(b"\x15")[0]) for record in records]
+        if annotation is not None and record_count
+        else [0.0]
+    )
     if fixed[192:197] in {b"EDF+D", b"BDF+D"}:
-        i = labels.index(annotation_label)
-        onsets = [float(bytes(record[starts[i] :]).split(b"\x14", 1)[0].split(b"\x15")[0]) for record in records]
         if not np.allclose(np.diff(onsets), duration, rtol=0, atol=0.5 / rate):
             logger.warning(
                 "%s has gaps between its data records. pop_mneio joins the records and drops the gaps.", path
@@ -101,7 +107,10 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
         if label == annotation_label:
             text = records[:, starts[i] : starts[i] + per_record[i] * sample_bytes].tobytes()
             for onset, duration, description in _annotations(text):
-                events.append({"type": description, "latency": onset * rate + 1, "duration": duration * rate})
+                latency = (onset - onsets[0]) * rate + 1
+                if 1 <= latency < points + 1:
+                    span = min(duration * rate, points + 1 - latency)
+                    events.append({"type": description, "latency": latency, "duration": span})
     if status is not None:
         _words, triggers = _bdf_status(path, 0, points, rate, _BDF_EVENT_MODE)
         events = sorted([*triggers, *events], key=lambda event: event["latency"])

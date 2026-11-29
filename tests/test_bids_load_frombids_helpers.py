@@ -1071,3 +1071,21 @@ def test_pop_load_frombids_leaves_unknown_frame_unlocated(tmp_path: Path, system
     assert any(repr(system) in warning and "_coordsystem.json" in warning for warning in report["Warnings"]), report[
         "Warnings"
     ]
+
+
+def test_bids_edf_reader_counts_annotations_from_the_first_record(tmp_path: Path) -> None:
+    """EDF+ onsets count from the header start time, and sample 1 is at the first record's time stamp."""
+    from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    payload = bytearray(edf_path.read_bytes())
+    # The first record now starts 1 s after the header start time (same length, so the records stay aligned).
+    assert payload.count(b"+0\x14\x14") == 1
+    edf_path.write_bytes(payload.replace(b"+0\x14\x14", b"+1\x14\x14"))
+
+    eeg, reader = read_edf_bdf(edf_path)
+
+    assert reader == "read_edf_bdf"
+    # A (0 s) falls before the data and is dropped, B (1 s) is sample 1, C (9.99 s) is sample 900.
+    assert [(event["type"], round(event["latency"], 6)) for event in eeg["event"]] == [("B", 1), ("C", 900)]
+    assert eeg["event"][-1]["duration"] == pytest.approx(50)
