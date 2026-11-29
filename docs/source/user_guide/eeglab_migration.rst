@@ -721,6 +721,35 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
 File menu and data I/O
 =======================
 
+Scripts that used ``pop_fileio(path, dataformat=...)`` can call the reader
+directly. The old format selectors map to these Python calls.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Former ``dataformat`` selector
+     - Replacement call
+   * - ``"eeglab"``
+     - ``pop_loadset(path)``
+   * - ``"brainvision"``
+     - ``pop_loadbv(path)``, using the ``.vhdr`` or ``.ahdr`` header
+   * - ``"neuroscan-cnt"`` or ``"neuroscan-eeg"``
+     - ``pop_loadcnt(path)`` for CNT or ``pop_loadeeg(path)`` for EEG
+   * - ``"egi-mff"``
+     - ``pop_mffimport(path)``, using the ``.mff`` folder
+   * - ``"matlab-array"``
+     - ``pop_importdata(data=path, dataformat="matlab")``
+   * - ``"biosig"``
+     - ``pop_mneio(path)`` reads EDF, BDF, or GDF through MNE, as the old
+       selector did. Use ``pop_biosig(path)`` for BioSemi Status decoding.
+
+With no selector, choose the reader for the file extension. EGI Simple Binary
+``.raw`` files use ``pop_readegi(path)``. For BrainVision, replace
+``channels=[1, 2], samples=[2, 5]`` with ``chans=[1, 2], srange=[2, 5]``.
+Both ranges include sample 5. For Neuroscan EEG, ``pop_loadeeg`` creates
+time-locking and reaction-time events. The former reader stored each sweep
+field as a separate event.
+
 These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
 
 * Datasets stay ``float64``. ``option_single`` is not shown in Preferences and

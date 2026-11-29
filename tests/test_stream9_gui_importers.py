@@ -156,6 +156,7 @@ def test_f10_import_dialogs_cancel_without_reading_or_mutating(app, name, kwargs
     'action,shape,values,expected',
     [
         ('pop_mneio', None, {}, 'pop_mneio'),
+        ('pop_readegi', None, {'datachunks': '2:4'}, 'pop_readegi'),
         ('pop_importdata', None, {'srate': '128', 'nbchan': '2', 'setname': 'imported'}, 'pop_importdata'),
         (
             'pop_importevent',
@@ -173,6 +174,9 @@ def test_f10_accept_menu_import_updates_shared_session(app, tmp_path, action, sh
     if action == 'pop_mneio':
         pytest.importorskip('mne')
         values = {'filename': str(_write_edf_bids_dataset(tmp_path))}
+    elif action == 'pop_readegi':
+        path = tmp_path / 'recording.RAW'
+        _write_egi_raw(path, 2, np.arange(40).reshape(2, 20))
     elif action == 'pop_importdata':
         np.savetxt(path, np.arange(40).reshape(2, 20))
         values = dict(values, data=str(path))
@@ -195,6 +199,10 @@ def test_f10_accept_menu_import_updates_shared_session(app, tmp_path, action, sh
         if dialog is None:
             return
         seen.append(dialog.objectName())
+        if action == 'pop_readegi' and isinstance(dialog, QtWidgets.QFileDialog):
+            # selectFile() leaves the name box alone once it has keyboard focus,
+            # and accept() then returns without closing the dialog.
+            dialog.findChild(QtWidgets.QLineEdit, 'fileNameEdit').setText(str(path))
         if dialog.objectName() == action:
             for tag, value in values.items():
                 widget = dialog.findChild(QtWidgets.QWidget, tag)
@@ -218,6 +226,8 @@ def test_f10_accept_menu_import_updates_shared_session(app, tmp_path, action, sh
     assert session.EEG is session.ALLEEG[session.CURRENTSET[0] - 1]
     if action == 'pop_mneio':
         assert session.EEG['srate'] == EDF_SRATE
+    elif action == 'pop_readegi':
+        np.testing.assert_array_equal(session.EEG['data'], np.arange(40).reshape(2, 20)[:, 1:4])
     elif action == 'pop_importdata':
         assert session.EEG['srate'] == 128
         assert session.EEG['setname'] == 'imported'
