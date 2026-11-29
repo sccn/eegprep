@@ -199,3 +199,14 @@ def test_current_pop_importepoch_option_cases(tmp_path: Path, case: int) -> None
     expected_durations = [0, 10, 0, 20, 0, 30] if case == 4 else [0, 0, 0, 0, 0, 0]
     assert [event["duration"] for event in events] == pytest.approx(expected_durations)
     assert all(output["urevent"][event["urevent"]]["latency"] == event["latency"] for event in events)
+
+
+def test_current_pop_importepoch_single_sweep_and_continuous_rejection() -> None:
+    single = eeg_from_data(np.zeros((1, 3), dtype=float), srate=100, xmin=0)
+    single["data"] = np.zeros((1, 3, 1), dtype=float)
+    output = pop_importepoch(single, [["Correct"]], ["response"])
+    assert [(event["type"], event["response"]) for event in output["event"]] == [("TLE", "Correct")]
+
+    continuous = eeg_from_data(np.zeros((1, 3), dtype=float), srate=100)
+    with pytest.raises(ValueError, match="requires an epoched dataset"):
+        pop_importepoch(continuous, [["Correct"]], ["response"])
