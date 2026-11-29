@@ -11,9 +11,23 @@ GUI and Console Together
    datasets opens Dataset info so you can name or save the merged result. An
    empty processing result is rejected before replacing the current dataset.
 
-   Saved session history scripts use MATLAB commands, including dataset storage,
-   concrete selection indices, and ``eeglab redraw``. These scripts are for
-   EEGLAB; File > History scripts > Run script executes Python ``.py`` files.
+   File > History scripts saves session history (``ALLCOM``) or the current
+   dataset's ``EEG.history``. A ``.m`` file keeps the recorded MATLAB commands;
+   a session ``.m`` script starts with ``[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;``
+   and ends with ``eeglab redraw;``.
+   A ``.py`` file translates every command to Python; a session ``.py`` script
+   starts with no dataset and with ``ALLCOM`` holding the recorded commands, so
+   the replayed session keeps its history, and a dataset ``.py`` script expects
+   the starting ``EEG``. Only session ``.py`` scripts end with
+   ``eegprep.eeglab('redraw', workspace=globals())``, which shows the datasets
+   the script built: the main window on screen is updated, and a new one opens
+   only when there is none, so a script run twice or from File > History
+   scripts > Run script never leaves two windows.
+   A line of history that Python can parse is kept as Python, so ``x = 7 % 3``
+   stays a modulo and a double-quoted string keeps its text. Any other
+   line is read as MATLAB: its ``%`` starts a comment, a quote after a name or
+   a closing bracket is a transpose, and a backslash in a string is an
+   ordinary character, as in ``'C:\data\'``.
    The console translates displayed commands to Python while preserving the
    MATLAB form in ``ALLCOM`` and dataset history.
 
