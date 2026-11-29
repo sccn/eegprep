@@ -61,6 +61,53 @@ def test_pop_readedf_reads_eeglab_test_edf_as_eeglab() -> None:
     assert len(eeg["event"]) == 0
 
 
+_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "edf"
+
+
+def test_last_channel_with_a_trigger_label_becomes_events_as_in_eeglab() -> None:
+    # pop_biosig of sccn/eeglab agent/issue-1004 (b30386c05): 24 channels, 12 events of type 100.
+    path = _FIXTURES / "test_edf_stim_channel.edf"
+
+    eeg = pop_readedf(path)
+
+    assert eeg["data"].shape == (24, 1228)
+    assert "DIG DTRIG" not in [channel["labels"] for channel in eeg["chanlocs"]]
+    assert [event["type"] for event in eeg["event"]] == [100] * 12
+    assert [event["latency"] for event in eeg["event"]] == [122, 171, 194, 256, 308, 341, 389, 529, 559, 592, 645, 669]
+    assert float(np.abs(eeg["data"].astype(np.float64)).sum()) == 5548727569.484375
+
+
+def test_importevent_off_keeps_the_trigger_channel_as_data() -> None:
+    path = _FIXTURES / "test_edf_stim_channel.edf"
+
+    eeg, command = pop_readedf(path, importevent="off", return_com=True)
+
+    assert eeg["data"].shape == (25, 1228)
+    assert eeg["chanlocs"][-1]["labels"] == "DIG DTRIG"
+    assert len(eeg["event"]) == 0
+    assert command == f"EEG = pop_readedf('{path.as_posix()}', 'importevent', 'off');"
+
+
+def test_last_channel_with_a_sine_wave_stays_a_data_channel() -> None:
+    # The 50 Hz sine wave holds 3 different values at 200 Hz. EEGLAB develop turned it into 1999 events.
+    eeg = pop_readedf(_FIXTURES / "test_utf8_annotations.edf")
+
+    assert eeg["data"].shape == (11, 2000)
+    assert eeg["chanlocs"][-1]["labels"] == "sine 50 Hz"
+    assert len(np.unique(eeg["data"][-1])) == 3
+    assert all(isinstance(event["type"], str) for event in eeg["event"])
+    assert float(np.abs(eeg["data"].astype(np.float64)).sum()) == 1144146.0597626306
+
+
+def test_label_decides_for_a_last_channel_with_few_values() -> None:
+    # test.edf: the last channel, EEG O2, holds 48 different values and one in its first 100 samples.
+    eeg = pop_readedf(_recording("test.edf"))
+
+    assert eeg["data"].shape == (16, 15360)
+    assert len(np.unique(eeg["data"][-1, :100])) == 1
+    assert len(eeg["event"]) == 0
+
+
 def test_bare_console_call_stores_the_dataset_and_its_command() -> None:
     from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
     from eegprep.functions.guifunc.session import EEGPrepSession

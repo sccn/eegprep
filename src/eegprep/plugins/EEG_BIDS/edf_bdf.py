@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -28,11 +29,51 @@ logger = logging.getLogger(__name__)
 _SIGNAL_FIELD_WIDTHS = (16, 80, 8, 8, 8, 8, 8, 80, 8, 32)
 _STATUS_LABEL = "Status"
 _BDF_EVENT_MODE = 4
+# Labels of a trigger channel, as islasteventchan in EEGLAB's biosig2eeglab.m.
+_TRIGGER_LABEL = re.compile("status|trig|event|marker|^sti")
+# biosig2eeglab.m drops the events of the last channel above this number.
+_MAX_CHANNEL_EVENTS = 100000
 # Largest float32 array built when channels at different rates are repeated up to their common rate.
 _MIXED_RATE_BYTES = 2**32
 
 
-def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
+def _is_last_event_channel(label: str, values: np.ndarray) -> bool:
+    """Tell whether the last channel holds triggers and not a signal.
+
+    Port of ``islasteventchan`` in EEGLAB's ``biosig2eeglab.m``, line for line.
+    Both conditions are required, so that a signal is never turned into events
+    and removed: the label names a trigger channel, and the channel holds few
+    different values (20 at most in its first 100 samples, 1000 at most overall).
+    """
+    label = label.lower()
+    if label.startswith("eeg "):
+        return False
+    if not _TRIGGER_LABEL.search(label):
+        return False
+    if len(np.unique(values[:100])) > 20:
+        return False
+    if len(np.unique(values)) > 1000:
+        return False
+    return True
+
+
+def _last_channel_events(values: np.ndarray) -> list[dict[str, Any]]:
+    """Return the events ``biosig2eeglab.m`` builds from a trigger channel.
+
+    The code of a sample is its value modulo 65536. A sample starts an event
+    when its code is not 0 and differs from the code of the sample before it.
+    As in EEGLAB, the last sample is not read.
+    """
+    codes = np.mod(values[:-1], 65536)
+    previous = np.concatenate(([0.0], codes[:-1]))
+    events = []
+    for index in np.flatnonzero((codes != 0) & (codes != previous)):
+        code = float(codes[index])
+        events.append({"type": int(code) if code.is_integer() else code, "latency": int(index) + 1})
+    return events
+
+
+def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[str, Any], str]:
     """Return an EEG dictionary and the name of the reader that produced it.
 
     Signals are calibrated as in BIOSIG (``digital * Cal + Off`` in double
@@ -42,12 +83,21 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
     ``t0`` is sample 1. Annotations outside the data are dropped. A BioSemi ``Status`` channel is removed and its
     rising edges become events, as with ``pop_biosig`` defaults.
 
+    Without a ``Status`` channel, the last channel becomes events and is
+    removed only when its label names a trigger channel and it holds few
+    different values (``_is_last_event_channel``, the rule of EEGLAB's
+    ``biosig2eeglab.m``); any other last channel stays a data channel.
+    ``importevent='off'`` imports no event and keeps the last channel, as in
+    ``pop_biosig``.
+
     As BIOSIG does in MATLAB, the records of an EDF+D or BDF+D file are joined
     without a boundary event (a warning gives the number of gaps, and each
     annotation keeps its place inside its own record), channels at different
     sampling rates are repeated up to their least common rate, and a file that
     holds fewer records than announced is read up to the last complete one.
     """
+    if importevent not in {"on", "off"}:
+        raise ValueError(f"importevent must be 'on' or 'off', not {importevent!r}")
     path = Path(filename)
     with path.open("rb") as stream:
         fixed = stream.read(256)
@@ -127,7 +177,8 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
         digital = _digital(records[:, starts[i] : starts[i] + per_record[i] * sample_bytes], sample_bytes)
         # BIOSIG sopen: Cal = (PhysMax-PhysMin)/(DigMax-DigMin), Off = PhysMin - Cal*DigMin.
         cal = (phys_max[i] - phys_min[i]) / (dig_max[i] - dig_min[i])
-        values = (digital.reshape(-1) * cal + (phys_min[i] - cal * dig_min[i])).astype(np.float32)
+        last_values = digital.reshape(-1) * cal + (phys_min[i] - cal * dig_min[i])
+        values = last_values.astype(np.float32)
         repeat = stride // int(per_record[i])
         data[row] = values if repeat == 1 else np.repeat(values, repeat)
 
@@ -155,6 +206,21 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
         step = stride // int(per_record[status])
         triggers = _decode_bdf_status(words.reshape(-1).astype(np.int64) & 0xFFFFFF, _BDF_EVENT_MODE, anchor=0)
         events = [*({"type": trigger, "latency": index * step + 1} for trigger, index in triggers), *events]
+    elif importevent == "on":
+        # biosig2eeglab.m: with no Status channel, a last channel that holds triggers becomes events and is removed.
+        last_values = np.repeat(last_values, stride // int(per_record[signals[-1]]))
+        if _is_last_event_channel(labels[signals[-1]], last_values):
+            triggers = _last_channel_events(last_values)
+            if len(triggers) > _MAX_CHANNEL_EVENTS:
+                logger.warning(
+                    "%s: more than %d events in the last channel. They are dropped.", path, _MAX_CHANNEL_EVENTS
+                )
+                triggers = []
+            events = [*triggers, *events]
+            signals = signals[:-1]
+            data = data[:-1]
+    if importevent == "off":
+        events = []
     # Stable sort: triggers come before annotations at the same sample, and ties keep the order of the file.
     events.sort(key=lambda event: event["latency"])
 

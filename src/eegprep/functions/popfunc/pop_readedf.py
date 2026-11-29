@@ -15,19 +15,28 @@ from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
 
 
-def pop_readedf(filename: str | Path, *, return_com: bool = False) -> dict[str, Any] | tuple[dict[str, Any], str]:
+def pop_readedf(
+    filename: str | Path, *, importevent: str = "on", return_com: bool = False
+) -> dict[str, Any] | tuple[dict[str, Any], str]:
     """Import an EDF, EDF+, BDF or BDF+ file.
 
     EDF+ and BDF+ annotations and the rising edges of a BioSemi ``Status``
     channel become events. The annotation and ``Status`` channels are not kept
     as data. As in EEGLAB, the records of an EDF+D or BDF+D file are joined
     without a boundary event, and channels stored at different sampling rates
-    are repeated up to their common rate.
+    are repeated up to their common rate. In a file without a ``Status``
+    channel, the last channel becomes events and is removed only when its
+    label names a trigger channel (``Status``, ``Trigger``, ``Event``,
+    ``Marker``, ``STI``) and it holds few different values, as in EEGLAB's
+    ``biosig2eeglab``. Any other last channel stays a data channel.
 
     Parameters
     ----------
     filename : str or Path
         File with the extension ``.edf`` or ``.bdf``.
+    importevent : {'on', 'off'}, optional
+        ``'off'`` imports no event and keeps the last channel as data, as
+        ``'importevent', 'off'`` in ``pop_biosig``. Default ``'on'``.
     return_com : bool, optional
         When true, also return the history command.
 
@@ -42,8 +51,9 @@ def pop_readedf(filename: str | Path, *, return_com: bool = False) -> dict[str, 
             f"pop_readedf cannot import {path} because the extension is not .edf or .bdf. "
             "Import a GDF file with pop_biosig."
         )
-    eeg, _reader = read_edf_bdf(path)
-    command = f"EEG = pop_readedf({format_history_value(path)});"
+    eeg, _reader = read_edf_bdf(path, importevent=importevent)
+    options = "" if importevent == "on" else ", 'importevent', 'off'"
+    command = f"EEG = pop_readedf({format_history_value(path)}{options});"
     history = str(eeg.get("history") or "").strip()
     eeg["history"] = f"{history}\n{command}".lstrip()
     return (eeg, command) if return_com else eeg
