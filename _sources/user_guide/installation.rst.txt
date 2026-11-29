@@ -113,14 +113,18 @@ This installs four extras:
   the RANSAC octave subroutine used by ``clean_channels``, and
   ``eeglab_clean_artifacts``.
 - ``mne``, conversion to and from MNE objects and import of EDF, BDF, and GDF
-  files with ``pop_biosig`` or ``pop_fileio``. The extra also supports EGI
-  ``.mff`` folders with ``pop_mffimport`` or ``pop_fileio``. BrainVision
+  files with ``pop_biosig``. The extra also supports EGI ``.mff`` folders
+  with ``pop_mffimport``. BrainVision
   recordings use EEGPrep's own reader, including for time-range imports.
   EEGLAB ``.set``, CNT, and BrainVision Analyzer ``.mat`` imports also work
   without this extra.
 - ``pybids``, BIDS import and ``bids_preproc``.
 - ``picard`` (``python-picard``), Picard ICA. The default ``runica`` path
   does not need it. This extra also installs scikit-learn.
+
+The separate ``mne-io`` extra installs MNE's additional recording readers.
+Choose MNE-IO in File > Manage EEGPrep extensions or run
+``pip install "eegprep[mne-io]"``.
 
 ``eegprep[all]`` includes these four extras plus the GUI, console, docs,
 ICLabel, and PyTorch extras.

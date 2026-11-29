@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- File > Import data opens format-specific readers for BrainVision, Neuroscan,
+  and EGI. Scripts that call ``pop_fileio`` now get a message listing those
+  alternatives because FieldTrip File-IO is unavailable. (#814)
+
 - Tools > Reject data epochs > Reject by inspection and Tools > Reject data
   using ICA > Reject by inspection ask whether to add to previously marked
   rejections and whether to reject marked trials before the browser opens,

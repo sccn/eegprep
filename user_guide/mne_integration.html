@@ -539,13 +539,29 @@ you want EEGPrep preprocessing, <code class="docutils literal notranslate"><span
 plugin ports, then convert to MNE when your downstream analysis belongs in MNE.</p>
 <section id="install">
 <h2>Install<a class="headerlink" href="#install" title="Link to this heading">#</a></h2>
-<p>MNE-Python is a core dependency in current EEGPrep source installs. If you are
-building a custom environment, make sure it is present:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>add<span class="w"> </span>mne
+<p>For MNE conversions, install the optional MNE dependency:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>add<span class="w"> </span><span class="s2">&quot;eegprep[mne]&quot;</span>
 </pre></div>
 </div>
 <p>EEGPrep’s conversion helpers use MNE’s EEGLAB import/export path internally.
 Keep MNE and EEGPrep in the same environment.</p>
+</section>
+<section id="import-an-mne-recording">
+<h2>Import an MNE recording<a class="headerlink" href="#import-an-mne-recording" title="Link to this heading">#</a></h2>
+<p>Choose File &gt; Import data &gt; Using the MNE-IO interface. Select a recording
+file or directory. The extension manager can install MNE and its optional
+readers. From a terminal, run <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;eegprep[mne-io]&quot;</span></code>.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">eegprep</span><span class="w"> </span><span class="kn">import</span> <span class="n">pop_mneio</span>
+
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_mneio</span><span class="p">(</span><span class="s2">&quot;participant_raw.fif&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The file name selects the underlying <code class="docutils literal notranslate"><span class="pre">mne.io.read_raw</span></code> reader. EEGPrep stores
+bioelectric channels in microvolts and keeps other channels in
+MNE’s units. Annotations become EEG events. BioSemi trigger codes stay in
+the Status channel. Use <code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> to decode the triggers into events.
+Channel labels and types are preserved. MNE montage coordinates are currently
+omitted.</p>
 </section>
 <section id="eegprep-to-mne-raw">
 <h2>EEGPrep to MNE Raw<a class="headerlink" href="#eegprep-to-mne-raw" title="Link to this heading">#</a></h2>
@@ -704,6 +720,7 @@ MNE-native.</p></li>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#install">Install</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#import-an-mne-recording">Import an MNE recording</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep-to-mne-raw">EEGPrep to MNE Raw</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#mne-raw-to-eegprep">MNE Raw to EEGPrep</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#mne-epochs-to-eegprep">MNE Epochs to EEGPrep</a></li>

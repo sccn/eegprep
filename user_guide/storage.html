@@ -675,15 +675,10 @@ when the file omits it), <code class="docutils literal notranslate"><span class=
 <code class="docutils literal notranslate"><span class="pre">[cel#:</span> <span class="pre">1,</span> <span class="pre">...]</span></code>, <code class="docutils literal notranslate"><span class="pre">mffkeysbackup</span></code>, <code class="docutils literal notranslate"><span class="pre">status</span></code>, and <code class="docutils literal notranslate"><span class="pre">urevent</span></code>. A clock
 latency is the exact microsecond difference between the event <code class="docutils literal notranslate"><span class="pre">beginTime</span></code>
 and <code class="docutils literal notranslate"><span class="pre">info.xml</span></code> <code class="docutils literal notranslate"><span class="pre">recordTime</span></code>, times <code class="docutils literal notranslate"><span class="pre">srate</span></code>. EEGLAB’s <code class="docutils literal notranslate"><span class="pre">mff_decodetime</span></code>
-path differs; see the migration notes. For <code class="docutils literal notranslate"><span class="pre">.eeg</span></code> and <code class="docutils literal notranslate"><span class="pre">.EEG</span></code> files,
-<code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code> first looks for a sibling <code class="docutils literal notranslate"><span class="pre">.vhdr</span></code> or <code class="docutils literal notranslate"><span class="pre">.ahdr</span></code> header and
-uses the BrainVision reader when one exists. Without a sibling header it
-uses the native Neuroscan epoch reader, which does not require MNE.
-Each sweep retains trial, accept, correct, response, and reaction-time events,
-including rejected sweeps. That matches EEGLAB’s <code class="docutils literal notranslate"><span class="pre">loadeeg</span></code> /
-<code class="docutils literal notranslate"><span class="pre">pop_loadeeg</span></code> default (<code class="docutils literal notranslate"><span class="pre">accepttype='all'</span></code>), which also keeps rejected
-sweeps and exposes the per-sweep <code class="docutils literal notranslate"><span class="pre">accept</span></code> field (0 rejected, 1 accepted)
-so callers can filter later.</p>
+path differs; see the migration notes. For BrainVision <code class="docutils literal notranslate"><span class="pre">.eeg</span></code> data, select the accompanying
+<code class="docutils literal notranslate"><span class="pre">.vhdr</span></code> or <code class="docutils literal notranslate"><span class="pre">.ahdr</span></code> header with <code class="docutils literal notranslate"><span class="pre">pop_loadbv</span></code>. For Neuroscan <code class="docutils literal notranslate"><span class="pre">.eeg</span></code>
+files, use <code class="docutils literal notranslate"><span class="pre">pop_loadeeg</span></code>. Its default includes accepted and rejected
+sweeps. The <code class="docutils literal notranslate"><span class="pre">accept</span></code> field identifies rejected (0) and accepted (1) sweeps.</p>
 <p>The F119 audit’s File-IO comparison reports 1,193 trials and 5,960 events.
 The same recording contains 1,200 sweeps, including seven marked rejected.
 FieldTrip’s <code class="docutils literal notranslate"><span class="pre">read_ns_hdr</span></code> uses the accepted-count field at byte 364 as

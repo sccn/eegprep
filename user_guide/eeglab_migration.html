@@ -588,8 +588,8 @@ tutorial <code class="docutils literal notranslate"><span class="pre">eeglab_dat
 <code class="docutils literal notranslate"><span class="pre">xmax=0.4921875</span></code>. A time range that does not overlap the data raises
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> from <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> and leaves the caller’s dataset unchanged.
 EEGLAB clips that range and continues. A range that only partly overlaps is
-still clipped to the data. A <code class="docutils literal notranslate"><span class="pre">point</span></code> or <code class="docutils literal notranslate"><span class="pre">samples</span></code> range includes both
-named samples. <code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code> samples <code class="docutils literal notranslate"><span class="pre">1:384</span></code> on the tutorial epochs file
+still clipped to the data. A <code class="docutils literal notranslate"><span class="pre">point</span></code> range includes both
+named samples. <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> with <code class="docutils literal notranslate"><span class="pre">point=[1,</span> <span class="pre">384]</span></code> on the tutorial epochs file
 therefore keeps all 384 points. Passing those same points through <code class="docutils literal notranslate"><span class="pre">epoch.m</span></code>
 would drop the last one.</p>
 <p><code class="docutils literal notranslate"><span class="pre">pop_runica</span></code> lists Extended Infomax, Robust Extended Infomax, AMICA, Infomax
@@ -1341,12 +1341,11 @@ scripts that table. Replay the recorded line in EEGLAB to open the dialog.</p></
 three extra samples. <code class="docutils literal notranslate"><span class="pre">loadcnt</span></code> stores the same 0-based sample offset as
 MATLAB <code class="docutils literal notranslate"><span class="pre">loadcnt</span></code>, and <code class="docutils literal notranslate"><span class="pre">pop_loadcnt</span></code> adds 1, matching <code class="docutils literal notranslate"><span class="pre">pop_loadcnt.m</span></code>
 line 152. The first boundary is kept because its duration is left unset.</p></li>
-<li><p>File &gt; Import data &gt; Using the FILE-IO interface and Using the BIOSIG
-interface are named Using the EEG-IO interface (<code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code>) and Using
-the MNE-IO interface (<code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code>); EEGPrep ships neither toolbox, and
-EDF, BDF and GDF are read through MNE-Python.</p></li>
-<li><p>File-IO names an empty discontinuity annotation <code class="docutils literal notranslate"><span class="pre">boundary</span></code>. EEGLAB’s
-file-io plugin can leave that type empty.</p></li>
+<li><p>FieldTrip File-IO is unavailable in EEGPrep. Choose the recording format
+under File &gt; Import data &gt; Using EEGPrep functions and plugins. Calling
+<code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code> lists native readers for scripts that used FieldTrip.
+For MNE’s file and folder readers, choose Using the MNE-IO interface
+(<code class="docutils literal notranslate"><span class="pre">pop_mneio</span></code>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_saveset</span></code> creates a missing folder. EEGLAB errors when the folder does
 not exist. A failed save does not leave a partial <code class="docutils literal notranslate"><span class="pre">.set</span></code> or <code class="docutils literal notranslate"><span class="pre">.fdt</span></code>, and
 it does not replace a file that was already there.</p></li>

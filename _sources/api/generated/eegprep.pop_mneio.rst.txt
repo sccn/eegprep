@@ -1,0 +1,6 @@
+﻿pop\_mneio
+==========
+
+.. currentmodule:: eegprep
+
+.. autofunction:: pop_mneio

@@ -729,7 +729,8 @@ empty string when the marker omits its seventh field, matching EEGLAB.
 Uniform marker-based or fixed-time segments are
 returned as trials rather than a flattened continuous array. BIDS import uses
 this same reader for <code class="docutils literal notranslate"><span class="pre">.vhdr</span></code> files.</p>
-<p><code class="docutils literal notranslate"><span class="pre">pop_fileio_brainvision_mat</span></code> reads a BrainVision Analyzer MATLAB export.
+<p>Choose the BrainVision Analyzer MATLAB entry under File &gt; Import data to run
+<code class="docutils literal notranslate"><span class="pre">pop_loadbva</span></code>. It reads a BrainVision Analyzer MATLAB export.
 The file has one variable per channel plus <code class="docutils literal notranslate"><span class="pre">Channels</span></code>, <code class="docutils literal notranslate"><span class="pre">SampleRate</span></code>,
 <code class="docutils literal notranslate"><span class="pre">t</span></code> (milliseconds), <code class="docutils literal notranslate"><span class="pre">SegmentCount</span></code>, and <code class="docutils literal notranslate"><span class="pre">Markers</span></code>. A segmented channel
 matrix is segments by time. A marker with an empty <code class="docutils literal notranslate"><span class="pre">Description</span></code> is not an

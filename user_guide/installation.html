@@ -622,8 +622,8 @@ it. <code class="docutils literal notranslate"><span class="pre">help</span></co
 the RANSAC octave subroutine used by <code class="docutils literal notranslate"><span class="pre">clean_channels</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">eeglab_clean_artifacts</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">mne</span></code>, conversion to and from MNE objects and import of EDF, BDF, and GDF
-files with <code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> or <code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code>. The extra also supports EGI
-<code class="docutils literal notranslate"><span class="pre">.mff</span></code> folders with <code class="docutils literal notranslate"><span class="pre">pop_mffimport</span></code> or <code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code>. BrainVision
+files with <code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code>. The extra also supports EGI <code class="docutils literal notranslate"><span class="pre">.mff</span></code> folders
+with <code class="docutils literal notranslate"><span class="pre">pop_mffimport</span></code>. BrainVision
 recordings use EEGPrep’s own reader, including for time-range imports.
 EEGLAB <code class="docutils literal notranslate"><span class="pre">.set</span></code>, CNT, and BrainVision Analyzer <code class="docutils literal notranslate"><span class="pre">.mat</span></code> imports also work
 without this extra.</p></li>
@@ -631,6 +631,9 @@ without this extra.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">picard</span></code> (<code class="docutils literal notranslate"><span class="pre">python-picard</span></code>), Picard ICA. The default <code class="docutils literal notranslate"><span class="pre">runica</span></code> path
 does not need it. This extra also installs scikit-learn.</p></li>
 </ul>
+<p>The separate <code class="docutils literal notranslate"><span class="pre">mne-io</span></code> extra installs MNE’s additional recording readers.
+Choose MNE-IO in File &gt; Manage EEGPrep extensions or run
+<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;eegprep[mne-io]&quot;</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">eegprep[all]</span></code> includes these four extras plus the GUI, console, docs,
 ICLabel, and PyTorch extras.</p>
 <p>Riemannian ASR (<code class="docutils literal notranslate"><span class="pre">clean_asr(...,</span> <span class="pre">useriemannian=True)</span></code> and
