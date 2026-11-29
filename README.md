@@ -59,7 +59,7 @@ Four heavier libraries are extras. `pip install "eegprep[full]"` puts them
 back and restores the previous complete install:
 
 ```bash
-uv add "eegprep[full]"   # oct2py, mne, pybids, and python-picard
+uv add "eegprep[full]"   # oct2py, mne, pybids, python-picard, and eegprep-sample-data
 ```
 
 | Extra | Installs | Used for |
@@ -68,7 +68,7 @@ uv add "eegprep[full]"   # oct2py, mne, pybids, and python-picard
 | `mne` | mne | MNE conversion and EDF, BDF, and GDF import |
 | `pybids` | pybids | BIDS import and `bids_preproc` |
 | `picard` | python-picard | Picard ICA; the default `runica` path does not need it |
-| `full` | the four above | the previous complete install |
+| `full` | the four above, and eegprep-sample-data | the previous complete install, and the two sample recordings that `eegprep-console cont` and `eegprep-console epoch` open |
 | `iclabel` | onnxruntime | ICLabel classification (`iclabel`, `pop_iclabel`); not part of `full` |
 | `gui`, `console`, `docs` | Qt, IPython, Sphinx | unchanged |
 | `torch` | PyTorch, onnx | regenerating the packaged ICLabel network from `netICL.mat`; ICLabel does not need it |

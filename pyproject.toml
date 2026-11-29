@@ -84,11 +84,14 @@ pybids = [
 picard = [
   "python-picard>=0.8,<0.9",
 ]
+# eegprep-sample-data carries the two recordings that eegprep-console cont and epoch open, which the
+# eegprep wheel leaves out. Its source is packages/eegprep-sample-data.
 full = [
   "eegprep[eeglab]",
   "eegprep[mne]",
   "eegprep[pybids]",
   "eegprep[picard]",
+  "eegprep-sample-data>=1.0.0",
 ]
 # Developer-only, and very large: regenerates the shipped iclabel.onnx from netICL.mat, and
 # onnxruntime comes from the iclabel extra or the dev group. tools/iclabel/export_iclabel_onnx.py
@@ -143,6 +146,7 @@ all = [
   "eegprep[mne]",
   "eegprep[pybids]",
   "eegprep[picard]",
+  "eegprep-sample-data>=1.0.0",
 ]
 
 [project.scripts]

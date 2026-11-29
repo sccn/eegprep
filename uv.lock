@@ -623,6 +623,7 @@ all = [
     { name = "antio" },
     { name = "curryreader" },
     { name = "defusedxml" },
+    { name = "eegprep-sample-data" },
     { name = "ipython" },
     { name = "mffpy" },
     { name = "mne" },
@@ -671,6 +672,7 @@ eeglab = [
 ]
 full = [
     { name = "defusedxml" },
+    { name = "eegprep-sample-data" },
     { name = "mne" },
     { name = "oct2py" },
     { name = "pybids" },
@@ -760,6 +762,8 @@ requires-dist = [
     { name = "eegprep", extras = ["pybids"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["pybids"], marker = "extra == 'full'" },
     { name = "eegprep", extras = ["torch"], marker = "extra == 'all'" },
+    { name = "eegprep-sample-data", marker = "extra == 'all'", specifier = ">=1.0.0" },
+    { name = "eegprep-sample-data", marker = "extra == 'full'", specifier = ">=1.0.0" },
     { name = "h5py", specifier = ">=3.12.1" },
     { name = "ipython", marker = "extra == 'console'", specifier = ">=8.0" },
     { name = "matplotlib", specifier = ">=3.8.0" },
@@ -820,6 +824,15 @@ dev = [
 release = [
     { name = "build", specifier = ">=1.2" },
     { name = "twine", specifier = ">=5.0" },
+]
+
+[[package]]
+name = "eegprep-sample-data"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/33/ee/37e5272b5634559b8fa579dfed51104c571d3aaae7fc1a6cf36affac9967/eegprep_sample_data-1.0.0.tar.gz", hash = "sha256:e55101e322ed0e82ed6c0de4f7ca2df0532b613eeace4e7f4d722dc7418cc36b", size = 7256364, upload-time = "2026-11-29T18:59:36.403Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/11/0a/b5cdb938fdf0c273ab1c8c3f4f8534fc5c5fd41033d00ea3c82ff6299c7f/eegprep_sample_data-1.0.0-py3-none-any.whl", hash = "sha256:8e461810fdb3053726c73cd51f9dc9e127801917a412192fb7dd585903287dbe", size = 7254091, upload-time = "2026-11-29T18:59:31.796Z" },
 ]
 
 [[package]]

@@ -10,6 +10,12 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pip install "eegprep[full]"`` installs ``eegprep-sample-data``, a new PyPI
+  package with the continuous and the epoched sample recordings (7.3 MB), so
+  ``eegprep-console cont`` and ``eegprep-console epoch`` open them from an
+  installed EEGPrep and not only from a source checkout. A plain
+  ``pip install eegprep`` still leaves them out. (#866)
+
 - ``eeg_lat2point`` scales its upper-bound round-off tolerance with the recording
   length and time limits as EEGLAB does, so ``pop_select`` no longer keeps the
   last sample above 8,192 samples at 250, 500, and 1000 Hz. (#867)

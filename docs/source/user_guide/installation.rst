@@ -106,8 +106,12 @@ it. ``help`` is not exported by ``from eegprep import *``.
 
     uv add "eegprep[full]"
 
-This installs four extras:
+This installs four extras and the sample recordings:
 
+- ``eegprep-sample-data``, the continuous and the epoched sample recordings
+  (7.3 MB) that ``eegprep-console cont`` and ``eegprep-console epoch`` open.
+  ``pip install eegprep-sample-data`` installs them alone, and
+  ``eegprep_sample_data.path()`` returns their folder.
 - ``eeglab`` (``oct2py``), the Octave runtime for
   ``pop_resample(..., engine="octave")``, ``iclabel(..., engine="octave")``,
   the RANSAC octave subroutine used by ``clean_channels``, and
@@ -126,8 +130,8 @@ The separate ``mne-io`` extra installs MNE's additional recording readers.
 Choose MNE-IO in File > Manage EEGPrep extensions or run
 ``pip install "eegprep[mne-io]"``.
 
-``eegprep[all]`` includes these four extras plus the GUI, console, docs,
-ICLabel, and PyTorch extras.
+``eegprep[all]`` includes these four extras and the sample recordings, plus
+the GUI, console, docs, ICLabel, and PyTorch extras.
 
 Riemannian ASR (``clean_asr(..., useriemannian=True)`` and
 ``Distance="Riemannian"``) is included. It uses NumPy and SciPy; there is no

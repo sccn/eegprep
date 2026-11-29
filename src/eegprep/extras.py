@@ -66,7 +66,10 @@ EXTRA_SUMMARY: dict[str, str] = {
         "ICLabel classification with the packaged network in iclabel, pop_iclabel, and their async versions. "
         "Not part of full. Installs onnxruntime."
     ),
-    "full": "The eeglab, mne, pybids, and picard extras together. This restores the previous complete install.",
+    "full": (
+        "The eeglab, mne, pybids, and picard extras together, and the two sample recordings that "
+        "eegprep-console cont and epoch open. This restores the previous complete install."
+    ),
 }
 
 
