@@ -188,6 +188,20 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
                 EEG_out = pop_select(EEG, point=[[1, 3], [4, 8]])
                 np.testing.assert_array_equal(np.ravel(EEG_out['data']), [0, 1, 4, 5, 6, 7])
 
+    def test_last_sample_point_ranges_when_rounded_time_passes_xmax(self):
+        # eeg_point2lat rounds to 1e-9 s, which put the last edge past xmax at
+        # these rates (sccn/eegprep#880, sccn/eeglab#1007).
+        cases = [
+            (300, {'point': [3, 9]}, [2, 3, 4, 5, 6, 7, 8]),
+            (1024, {'nopoint': [10, 10]}, [0, 1, 2, 3, 4, 5, 6, 7, 8]),
+            (1024, {'rmpoint': [10, 10]}, [0, 1, 2, 3, 4, 5, 6, 7, 8]),
+        ]
+        for srate, kwargs, kept in cases:
+            with self.subTest(srate=srate, **kwargs):
+                EEG = eeg_from_data(np.arange(10, dtype=float).reshape(1, -1), srate=srate, xmin=0)
+                EEG_out = pop_select(EEG, **kwargs)
+                np.testing.assert_array_equal(np.ravel(EEG_out['data']), kept)
+
 
 class TestPopSelectFunctional(unittest.TestCase):
     def setUp(self):

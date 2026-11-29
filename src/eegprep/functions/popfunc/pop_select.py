@@ -58,6 +58,40 @@ def _clip_time_matrix(mat: np.ndarray, xmin: float, xmax: float) -> np.ndarray:
     return mat
 
 
+def _continuous_point_rejections(point_mat: np.ndarray, nopoint_mat: np.ndarray, pnts: int) -> np.ndarray:
+    """Return 1-based sample regions to reject for continuous point ranges.
+
+    Mirrors the time path below in samples, so ranges never pass through the
+    1e-9 s rounding of ``eeg_point2lat`` (sccn/eeglab#1007).
+    """
+    mat = nopoint_mat if nopoint_mat.size else point_mat
+    for p0, p1 in mat:
+        lo, hi = min(p0, p1), max(p0, p1)
+        if hi < 1 or lo > pnts:
+            raise ValueError(
+                f"pop_select: point range [{lo:g} {hi:g}] does not overlap the data "
+                f"[1 {pnts}]. Enter a range inside that interval. The dataset was not changed."
+            )
+    mat = np.clip(mat, 1, pnts)
+    if nopoint_mat.size:
+        return mat
+    bounds = []
+    cur = 1.0
+    for p0, p1 in mat[np.argsort(mat[:, 0])]:
+        if p0 > cur:
+            bounds.append([cur, p0])
+        cur = max(cur, p1)
+    if cur < pnts:
+        bounds.append([cur, pnts])
+    # Same one-sample shift of interior edges as the time path.
+    for bound in bounds:
+        if bound[0] != 1:
+            bound[0] += 1
+        if bound[1] != pnts:
+            bound[1] -= 1
+    return np.array(bounds, dtype=float).reshape(-1, 2)
+
+
 def _epoch_item(value: Any) -> Any:
     names = getattr(getattr(value, "dtype", None), "names", None)
     if names:
@@ -310,14 +344,20 @@ def _pop_select_apply(EEG, **kwargs):
     point_mat = _normalize_range_matrix(g['point'])
     nopoint_mat = _normalize_range_matrix(g['nopoint'])
 
-    if point_mat.size:
+    point_rej = np.empty((0, 2))
+    if not epoched and (point_mat.size or nopoint_mat.size):
+        point_rej = _continuous_point_rejections(point_mat, nopoint_mat, pnts)
+        g['time'] = np.array([]).reshape(0, 2)
+        g['notime'] = np.array([]).reshape(0, 2)
+
+    if epoched and point_mat.size:
         points_flat = point_mat.reshape(-1)
         epochs_flat = np.ones(points_flat.shape, dtype=float)
         tflat = eeg_point2lat(points_flat, epochs_flat, srate, [xmin, xmax])
         g['time'] = np.asarray(tflat, dtype=float).reshape(point_mat.shape)
         g['notime'] = np.array([]).reshape(0, 2)
 
-    if nopoint_mat.size:
+    if epoched and nopoint_mat.size:
         points_flat = nopoint_mat.reshape(-1)
         epochs_flat = np.ones(points_flat.shape, dtype=float)
         tflat = eeg_point2lat(points_flat, epochs_flat, srate, [xmin, xmax])
@@ -511,6 +551,9 @@ def _pop_select_apply(EEG, **kwargs):
                     pnts = EEG['pnts']
                     xmin = EEG['xmin']
                     xmax = EEG['xmax']
+
+    if point_rej.size:
+        EEG = eeg_eegrej(EEG, point_rej)
 
     # respect memory-mapped constraints lightly: we subset in place
     chan_idx = np.array(g['channel'], dtype=int)
