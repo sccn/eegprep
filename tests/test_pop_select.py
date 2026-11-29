@@ -179,6 +179,15 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
                     EEG_out = pop_select(copy.deepcopy(EEG), **kwargs)
                     np.testing.assert_array_equal(np.ravel(EEG_out['data']), kept)
 
+    def test_adjacent_keep_ranges_match_eeglab(self):
+        # MATLAB R2025b keeps 0,1,4,5,6,7 of 0:9: the two samples where the keep
+        # ranges touch are removed. sccn/eegprep#864 fixes EEGLAB and EEGPrep together.
+        for srate in (100, 2048):
+            with self.subTest(srate=srate):
+                EEG = eeg_from_data(np.arange(10, dtype=float).reshape(1, -1), srate=srate, xmin=0)
+                EEG_out = pop_select(EEG, point=[[1, 3], [4, 8]])
+                np.testing.assert_array_equal(np.ravel(EEG_out['data']), [0, 1, 4, 5, 6, 7])
+
 
 class TestPopSelectFunctional(unittest.TestCase):
     def setUp(self):
