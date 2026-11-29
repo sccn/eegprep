@@ -4,7 +4,7 @@
 
 - EDF+ and BDF+ annotations become events. An annotation at 0 seconds is at the first sample (latency 1).
 - The rising edges of a BioSemi `Status` channel become events, and the channel is removed.
-- The records of an EDF+D or BDF+D file are joined as in EEGLAB. Each gap gets a `boundary` event half a sample before the first sample after the gap, whose duration is the missing time in samples (not rounded, and NaN where two records overlap). A warning gives the number of gaps.
+- The records of an EDF+D or BDF+D file are joined as in EEGLAB. Each gap gets a `boundary` event half a sample before the first sample after the gap, whose duration is the missing time in samples (not rounded, and NaN where two records overlap). A difference of less than one sample between two records is not a gap. A warning gives the number of gaps.
 - Channels stored at different sampling rates are repeated up to their common rate, as in EEGLAB.
 - A file shorter than its header announces is read up to its last complete record.
 

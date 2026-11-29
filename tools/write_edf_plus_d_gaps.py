@@ -15,7 +15,10 @@ library, so that every value is known:
   unit, so the values read are these integers.
 - Two annotations: ``stim`` at 3.5 s and ``resp`` at 5.75 s for 0.2 s.
 
-Usage: ``python tools/write_edf_plus_d_gaps.py [output file]``
+``edf_plus_d_gaps(bdf=True)`` returns the same recording as a BDF+D file
+(24-bit samples), written with ``--bdf``.
+
+Usage: ``python tools/write_edf_plus_d_gaps.py [--bdf] [output file]``
 """
 
 from __future__ import annotations
@@ -33,20 +36,21 @@ ANNOTATION_SAMPLES = 30
 LABELS = ("ramp", "time", "sine", "EDF Annotations")
 
 
-def edf_plus_d_gaps() -> bytes:
-    """Return the bytes of the example file."""
+def edf_plus_d_gaps(bdf: bool = False) -> bytes:
+    """Return the bytes of the example file, or of its BDF+D twin (24-bit samples) when ``bdf`` is true."""
     count = len(LABELS)
+    labels = [label.replace("EDF", "BDF") if bdf else label for label in LABELS]
     samples = [RATE, RATE, RATE, ANNOTATION_SAMPLES]
 
     def field(values: list[str], width: int) -> bytes:
         return b"".join(value.ljust(width).encode("ascii") for value in values)
 
-    header = field(["0"], 8) + field(["X X X X"], 80)
+    header = (b"\xffBIOSEMI" if bdf else field(["0"], 8)) + field(["X X X X"], 80)
     header += field(["Startdate 29-NOV-2026 X X EEGPrep_gap_example"], 80)
-    header += field(["29.11.26", "09.00.00", str(256 * (count + 1))], 8) + field(["EDF+D"], 44)
+    header += field(["29.11.26", "09.00.00", str(256 * (count + 1))], 8) + field(["BDF+D" if bdf else "EDF+D"], 44)
     header += field([str(len(RECORD_STARTS)), "1"], 8) + field([str(count)], 4)
     signals = count - 1
-    header += field(list(LABELS), 16) + field([""] * count, 80) + field(["uV"] * signals + [""], 8)
+    header += field(labels, 16) + field([""] * count, 80) + field(["uV"] * signals + [""], 8)
     for limit in ("-32768", "32767", "-32768", "32767"):
         header += field([limit] * count, 8)
     header += field([""] * count, 80) + field([str(n) for n in samples], 8) + field([""] * count, 32)
@@ -58,13 +62,20 @@ def edf_plus_d_gaps() -> bytes:
         time = np.round(seconds * 100)
         sine = np.round(1000 * np.sin(2 * np.pi * 2 * seconds))
         stamp = b"+%s\x14\x14\x00" % f"{start:g}".encode("ascii") + ANNOTATIONS.get(index, b"")
-        records.append(np.concatenate([ramp, time, sine]).astype("<i2").tobytes())
-        records.append(stamp.ljust(ANNOTATION_SAMPLES * 2, b"\x00"))
+        values = np.concatenate([ramp, time, sine])
+        if bdf:
+            words = values.astype("<i4").view(np.uint8).reshape(-1, 4)[:, :3]
+            records.append(words.tobytes())
+        else:
+            records.append(values.astype("<i2").tobytes())
+        records.append(stamp.ljust(ANNOTATION_SAMPLES * (3 if bdf else 2), b"\x00"))
     return header + b"".join(records)
 
 
 if __name__ == "__main__":
-    default = Path(__file__).resolve().parents[1] / "tests" / "data" / "edf_plus_d_gaps.edf"
-    target = Path(sys.argv[1]) if len(sys.argv) > 1 else default
-    target.write_bytes(edf_plus_d_gaps())
+    arguments = [argument for argument in sys.argv[1:] if argument != "--bdf"]
+    bdf = "--bdf" in sys.argv[1:]
+    name = "bdf_plus_d_gaps.bdf" if bdf else "edf_plus_d_gaps.edf"
+    target = Path(arguments[0]) if arguments else Path(__file__).resolve().parents[1] / "tests" / "data" / name
+    target.write_bytes(edf_plus_d_gaps(bdf=bdf))
     print(f"{target}: {target.stat().st_size} bytes")
