@@ -208,7 +208,7 @@ def pop_selectevent_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         function_name="pop_selectevent",
         eeglab_source="functions/popfunc/pop_selectevent.m",
         size=(960, None),
-        shared_columns=True,
+        weighted_columns=True,
         content_margins=(42, 26, 42, 30),
         row_spacing=6,
         help_text="pophelp('pop_selectevent')",

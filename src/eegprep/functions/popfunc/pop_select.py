@@ -669,7 +669,7 @@ def pop_select_dialog_spec(EEG) -> DialogSpec:
             (1, 1, 1),
         ),
         size=(695, None),
-        shared_columns=True,
+        weighted_columns=True,
         geomvert=(1, 1, 1, 1, 1, 1, 1, 1),
         help_text="pophelp('pop_select')",
         controls=(

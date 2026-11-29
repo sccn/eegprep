@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from itertools import accumulate, islice
 import math
 import re
 import sys
@@ -231,11 +230,7 @@ class QtDialogRenderer:
         if column_spacing is None:
             column_spacing = 0 if spec.weighted_columns else 4
         row_height = _row_height(qt_widgets, dialog, spec)
-        rows = spec.geometry
-        if spec.shared_columns:
-            self._add_grid_rows(content_layout, spec, row_height, initial_values, widgets)
-            rows = ()
-        for row_index, row_geometry in enumerate(rows):
+        for row_index, row_geometry in enumerate(spec.geometry):
             weights = self._row_weights(row_geometry)
             row_total = sum(weights)
             row_container = qt_widgets.QWidget()
@@ -259,6 +254,9 @@ class QtDialogRenderer:
                     widgets[control.tag] = widget
                 if spec.weighted_columns:
                     widget.setSizePolicy(qt_widgets.QSizePolicy.Ignored, widget.sizePolicy().verticalPolicy())
+                    if control.style.lower() == "pushbutton":
+                        # MATLAB centres a caption in its cell with no side padding, so a narrow cell shows it whole.
+                        widget.setStyleSheet("padding: 0 2px;")
                     if column and spec.column_spacing is None:
                         row_layout.addStretch(round(10000 * gap_share))
                     stretch = max(1, round(10000 * (weight / row_total - gap_share)))
@@ -306,53 +304,6 @@ class QtDialogRenderer:
         dialog.adjustSize()
         self._apply_spec_size(dialog, spec)
         return app, dialog, widgets
-
-    def _add_grid_rows(
-        self,
-        layout: Any,
-        spec: DialogSpec,
-        row_height: int | None,
-        initial_values: Mapping[str, Any],
-        widgets: dict[str, Any],
-    ) -> None:
-        qt_core, qt_widgets = _require_qt()
-        # supergui places a column at the same fraction of the row for every geometry.
-        # Grid spans preserve those boundaries while Qt fits the labels inside the window.
-        edges = []
-        for geometry in spec.geometry:
-            weights = self._row_weights(geometry)
-            total = sum(weights)
-            edges.append([round(value / total, 9) for value in accumulate(weights, initial=0)])
-        positions = sorted({edge for row in edges for edge in row})
-        columns = {edge: i for i, edge in enumerate(positions)}
-        grid = qt_widgets.QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(4 if spec.column_spacing is None else spec.column_spacing)
-        grid.setVerticalSpacing(spec.row_spacing)
-        for i, (left, right) in enumerate(zip(positions, positions[1:])):
-            grid.setColumnStretch(i, max(1, round((right - left) * 10000)))
-        layout.addLayout(grid)
-        controls = iter(spec.controls)
-        for i, row in enumerate(edges):
-            grid.setRowMinimumHeight(i, _content_row_height(spec, i, row_height) or 0)
-            grid.setRowStretch(i, self._row_stretch(spec, i))
-            row_controls = tuple(islice(controls, len(row) - 1))
-            single = None
-            if len(row_controls) > 1 and sum(c.style != "spacer" for c in row_controls) == 1:
-                # A lone control can use the space left by its surrounding empty cells.
-                single = qt_widgets.QHBoxLayout()
-                single.setSpacing(0)
-                grid.addLayout(single, i, 0, 1, len(positions) - 1)
-            for control, left, right in zip(row_controls, row, row[1:]):
-                widget = self._build_widget(qt_widgets, control, initial_values)
-                if control.tag:
-                    widgets[control.tag] = widget
-                if control.style == "pushbutton":
-                    widget.setSizePolicy(qt_widgets.QSizePolicy.MinimumExpanding, widget.sizePolicy().verticalPolicy())
-                if single is not None:
-                    single.addWidget(widget, max(1, round((right - left) * 10000)), qt_core.Qt.AlignVCenter)
-                else:
-                    grid.addWidget(widget, i, columns[left], 1, columns[right] - columns[left], qt_core.Qt.AlignVCenter)
 
     def _build_widget(self, QtWidgets: Any, control: ControlSpec, initial_values: Mapping[str, Any]) -> Any:
         style = control.style.lower()

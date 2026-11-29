@@ -90,8 +90,6 @@ class DialogSpec:
     validate: Any = None
     # Explicit pixel gap, or the supergui proportion in weighted rows and 4 px otherwise.
     column_spacing: int | None = None
-    # Use shared geometry boundaries, with room for labels in the existing window width.
-    shared_columns: bool = False
 
 
 def controls_by_tag(spec: DialogSpec) -> dict[str, ControlSpec]:
