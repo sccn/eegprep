@@ -10,8 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
-- On Windows, every row of a dialog with no fixed height is as high as its edit-box rows,
-  which the layout made one pixel taller than the row height. (#834)
+- With a font whose leading exceeds two pixels, every row of a dialog with no fixed height is
+  as high as its edit-box rows, which the layout made one pixel taller than the row height.
+  Windows with its usual fonts is unchanged. (#834)
 
 - File > Import data opens format-specific readers for BrainVision, Neuroscan,
   and EGI. Scripts that call ``pop_fileio`` now get a message listing those
