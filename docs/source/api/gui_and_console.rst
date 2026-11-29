@@ -12,6 +12,18 @@ labels. ``inputgui(..., mode="plot")`` opens a nonmodal preview and returns the
 application, dialog, and tagged widget mapping. ``supergui`` exposes the same
 renderer-level construction without showing or executing the dialog.
 
+A ``DialogSpec`` with ``layout="supergui"`` is drawn from the parameters EEGLAB's
+``supergui`` and ``inputgui`` take, with the same meaning and the same defaults:
+``geometry`` (the relative widths of the controls of each row), ``geomvert`` (the
+relative height of each row), ``borders``, ``spacing``, ``minwidth``, ``skipline``
+and ``addbuttons``. Every control fills the rectangle EEGLAB gives it, the window
+takes the width of its longest text and the height of its rows, and controls keep
+their share of the window when it is resized. Copy the geometry and the control
+list of the EEGLAB function without adjusting them, and leave ``size`` out.
+``tools/gui_geometry`` draws ten such dialogs in MATLAB and in Python from the same
+geometry and compares them. Dialogs without this setting keep the earlier layout,
+which sizes rows by their content.
+
 .. autosummary::
    :toctree: generated/
 

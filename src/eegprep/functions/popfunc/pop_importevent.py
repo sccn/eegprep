@@ -400,7 +400,7 @@ def pop_importevent_dialog_spec(EEG) -> DialogSpec:
         ControlSpec('pushbutton', 'Browse', tag='browse', callback=browse),
         ControlSpec('edit', tag='indices', horizontal_alignment='center'),
         ControlSpec('checkbox', tag='append', value=False),
-        ControlSpec('edit', tag='event'),
+        ControlSpec('edit', tag='event', horizontal_alignment='left'),
         ControlSpec('spacer'),
         ControlSpec('text', 'Unchecked = overwrite'),
         ControlSpec('spacer'),

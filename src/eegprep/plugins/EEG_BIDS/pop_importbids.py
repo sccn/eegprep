@@ -201,7 +201,12 @@ def pop_importbids_dialog_spec(path: str | Path, type_fields: tuple[str, ...] | 
             ControlSpec("text", ""),
             ControlSpec("text", ""),
             ControlSpec("text", "Study output folder"),
-            ControlSpec("edit", tag="folder", value=(folder / "derivatives" / "eeglab").as_posix()),
+            ControlSpec(
+                "edit",
+                tag="folder",
+                value=(folder / "derivatives" / "eeglab").as_posix(),
+                horizontal_alignment="left",
+            ),
             ControlSpec("pushbutton", "...", tag="browse", callback=browse),
         ]
     )

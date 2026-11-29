@@ -221,7 +221,7 @@ def pop_editset_dialog_spec(EEG: dict[str, Any], alleeg: list[dict[str, Any]] | 
             ControlSpec("spacer"),
             ControlSpec("text", "Channel location file or info", font_weight="bold"),
             _dataset_button("chanfile", "chanlocs", alleeg),
-            ControlSpec("edit", tag="chanfile"),
+            ControlSpec("edit", tag="chanfile", horizontal_alignment="left"),
             _browse_button(
                 "chanfile", "Channel location file", "Location files (*.locs *.elp *.elc *.sfp *.ced);;All files (*)"
             ),
@@ -231,15 +231,15 @@ def pop_editset_dialog_spec(EEG: dict[str, Any], alleeg: list[dict[str, Any]] | 
             ),
             ControlSpec("text", "ICA weights array or text/binary file (if any):"),
             _dataset_button("weightfile", "icaweights", alleeg),
-            ControlSpec("edit", tag="weightfile"),
+            ControlSpec("edit", tag="weightfile", horizontal_alignment="left"),
             _browse_button("weightfile", "ICA weights file", "Matrix files (*.txt *.mat *.npy);;All files (*)"),
             ControlSpec("text", "ICA sphere array:"),
             _dataset_button("sphfile", "icasphere", alleeg),
-            ControlSpec("edit", tag="sphfile"),
+            ControlSpec("edit", tag="sphfile", horizontal_alignment="left"),
             _browse_button("sphfile", "ICA sphere file", "Matrix files (*.txt *.mat *.npy);;All files (*)"),
             ControlSpec("text", "ICA channel indices (by default all):"),
             _dataset_button("icainds", "icachansind", alleeg),
-            ControlSpec("edit", tag="icainds"),
+            ControlSpec("edit", tag="icainds", horizontal_alignment="left"),
             ControlSpec("spacer"),
         ),
         known_differences=(

@@ -17,6 +17,16 @@ Unreleased
 - ``pop_importepoch`` accepts a one-row table on a dataset with a single trial,
   as EEGLAB does, instead of raising "requires an epoched dataset". (#843)
 
+- Ten dialogs open with the rows, row heights, edit-box alignment and button row
+  EEGLAB gives them: Resample, Remove baseline, Re-reference, automatic epoch
+  rejection, rejection by threshold and by spectrum, the ERP topographic plot,
+  the windowed sinc FIR filter, the coarse dipole fit and the ICLabel version
+  choice. A dialog specification asks for this with ``layout="supergui"``, which
+  reads ``geometry``, ``geomvert``, ``borders``, ``spacing`` and ``minwidth`` the
+  way EEGLAB's ``supergui`` and ``inputgui`` do. The text of an edit box is
+  centered in every dialog, as in MATLAB, unless the specification asks for
+  ``horizontal_alignment="left"``. (#875)
+
 - With a font whose leading exceeds two pixels, every row of a dialog with no fixed height is
   as high as its edit-box rows, which the layout made one pixel taller than the row height.
   Windows with its usual fonts is unchanged. (#834)
