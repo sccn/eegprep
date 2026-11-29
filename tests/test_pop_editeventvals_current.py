@@ -41,13 +41,15 @@ def test_pop_editeventvals_current_suite_changes_multiple_fields_on_one_event():
 
 
 def test_event_editor_leaves_one_row_between_fields_and_navigation(qt_dialogs):
-    eeg = {"event": [{"latency": 1, "type": "A"}], "srate": 100, "trials": 1}
+    eeg = {"event": [{"latency": 1, "type": "A", "stimulus_category_at_trial_onset": 1}], "srate": 100, "trials": 1}
     spec = pop_editeventvals_dialog_spec(eeg)
     widgets = qt_dialogs.build(spec)
     dialog = qt_dialogs.dialogs[-1]
     dialog.show()
     assert widgets["desc_latency"].text() == "latency (sec)"
     assert spec.geometry[-4] == (1,)
-    assert widgets["desc_latency"].x() == widgets["desc_type"].x()
+    assert (
+        widgets["desc_latency"].x() == widgets["desc_type"].x() == widgets["desc_stimulus_category_at_trial_onset"].x()
+    )
     button = widgets["append_button"]
     assert button.width() >= button.sizeHint().width()

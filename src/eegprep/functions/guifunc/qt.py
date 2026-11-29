@@ -253,11 +253,7 @@ class QtDialogRenderer:
                 if control.tag:
                     widgets[control.tag] = widget
                 if spec.weighted_columns:
-                    policy = qt_widgets.QSizePolicy
-                    horizontal = (
-                        policy.Minimum if spec.fit_weighted_labels and control.style == "pushbutton" else policy.Ignored
-                    )
-                    widget.setSizePolicy(horizontal, widget.sizePolicy().verticalPolicy())
+                    widget.setSizePolicy(qt_widgets.QSizePolicy.Ignored, widget.sizePolicy().verticalPolicy())
                     if column and spec.column_spacing is None:
                         row_layout.addStretch(round(10000 * gap_share))
                     stretch = max(1, round(10000 * (weight / row_total - gap_share)))
@@ -1047,30 +1043,41 @@ def _apply_spec_size(dialog: Any, spec: DialogSpec) -> None:
         return
     width, height = spec.size
     if spec.fit_weighted_labels:
-        width = max(width, _width_fitting_weighted_labels(dialog, spec))
+        width = max(width, _fit_weighted_row_labels(dialog, spec))
     dialog.resize(width, dialog.height() if height is None else height)
 
 
-def _width_fitting_weighted_labels(dialog: Any, spec: DialogSpec) -> int:
-    """Return the window width at which no label of a weighted row is cut.
+def _fit_weighted_row_labels(dialog: Any, spec: DialogSpec) -> int:
+    """Fit matching button columns and return the width needed for weighted labels.
 
     Weighted columns ignore the size of their content, so a font wider than
     the one the dialog was sized for would cut its labels.
     """
     left, _top, right, _bottom = spec.content_margins
     needed = 0
+    button_columns: dict[tuple[tuple[int, ...], int], list[Any]] = {}
     layout = dialog.layout()
     for index in range(layout.count()):
         container = layout.itemAt(index).widget()
         row = container.layout() if container is not None else None
         if row is None:
             continue
-        total = sum(row.stretch(column) for column in range(row.count()))
+        weights = tuple(row.stretch(column) for column in range(row.count()))
+        total = sum(weights)
         gaps = (row.spacing() + 1) * (row.count() - 1)  # one pixel per column for the rounding of the shares
-        for column in range(row.count()):
+        for column, weight in enumerate(weights):
             widget = row.itemAt(column).widget()
-            if row.stretch(column) and _qt_isinstance(widget, "QLabel", "QCheckBox"):
-                needed = max(needed, math.ceil(widget.sizeHint().width() * total / row.stretch(column)) + gaps)
+            if not weight:
+                continue
+            if _qt_isinstance(widget, "QPushButton"):
+                button_columns.setdefault((weights, column), []).append(widget)
+            elif _qt_isinstance(widget, "QLabel", "QCheckBox"):
+                needed = max(needed, math.ceil(widget.sizeHint().width() * total / weight) + gaps)
+    # Repeated geometry rows share a button width even when one field name is longer.
+    for buttons in button_columns.values():
+        minimum = max(button.sizeHint().width() for button in buttons)
+        for button in buttons:
+            button.setMinimumWidth(minimum)
     return needed + left + right
 
 
