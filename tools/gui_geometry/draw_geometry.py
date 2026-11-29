@@ -106,14 +106,15 @@ def draw(casefile: Path, outprefix: Path, layout: str = "supergui") -> None:
     app, dialog, _widgets = inputgui(dialog_spec(record, layout), mode="plot")
     app.processEvents()
     outprefix.parent.mkdir(parents=True, exist_ok=True)
-    dialog.grab().save(str(outprefix.with_suffix(".png")))
+    # not with_suffix: the name of a variant has a dot (pop_rmbase.continuous)
+    dialog.grab().save(f"{outprefix}.png")
     result = {
         "name": record["name"],
         "figure": {"width": dialog.width(), "height": dialog.height()},
         "font": QtWidgets.QLabel.fontInfo(dialog.findChild(QtWidgets.QPushButton)).family(),
         "controls": control_positions(dialog),
     }
-    outprefix.with_suffix(".json").write_text(json.dumps(result, indent=2) + "\n")
+    Path(f"{outprefix}.json").write_text(json.dumps(result, indent=2) + "\n")
     dialog.close()
 
 
