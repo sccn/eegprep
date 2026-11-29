@@ -124,7 +124,7 @@ def asr_process_r(
         )
         # asr_process_r.m divides by the full chunk length, including samples
         # that belong to other memory splits.
-        sample_covariance = (filtered @ filtered.T) / samples
+        sample_covariance = finite_matmul(filtered, filtered.T) / samples
         chunk_covariance = (
             sample_covariance if covariance is None else spd_geodesic_midpoint(sample_covariance, covariance)
         )
