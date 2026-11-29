@@ -169,6 +169,8 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         controls=tuple(controls),
         known_differences=(
             "Event numbers outside the dataset, including 999, jump to the last event. Field buttons show the field description. Sort is command-line only and keeps other edits.",
+            "After Delete, Insert or Append, the 'originally N' line keeps the text each event had when the dialog "
+            "opened; EEGLAB works it out again from the event's new position.",
         ),
     )
 
