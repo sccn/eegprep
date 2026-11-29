@@ -310,11 +310,11 @@ class QtDialogRenderer:
             layout.insertWidget(0, scroll_area, 1)
             # A scroll area does not pass the minimum width of its rows on to the window (on Windows the rows of
             # pop_rejmenu were cut by 353 pixels): keep that width, plus the scroll bar, its spacing, the frame and
-            # the margins, never wider than the screen. The rows are polished and laid out in their new parent
-            # first, since that sets their minimum width.
+            # the margins, as a window that does not scroll keeps it. The rows are polished and laid out in their
+            # new parent first, since that sets their minimum width.
             scroll_area.ensurePolished()
             content_layout.activate()
-            margins, outer = scroll_area.contentsMargins(), layout.contentsMargins()
+            margins = scroll_area.contentsMargins()
             spacing = scroll_area.style().pixelMetric(
                 qt_widgets.QStyle.PixelMetric.PM_ScrollView_ScrollBarSpacing, None, scroll_area
             )
@@ -326,14 +326,9 @@ class QtDialogRenderer:
                 + margins.left()
                 + margins.right()
             )
-            screen = dialog.screen().availableGeometry().width() - outer.left() - outer.right()
-            scroll_area.setMinimumWidth(min(needed, screen))
-            if needed > screen:  # rows wider than the screen: let them scroll sideways rather than cut them
-                scroll_area.setHorizontalScrollBarPolicy(qt_core.Qt.ScrollBarAsNeeded)
+            scroll_area.setMinimumWidth(needed)
             layout.activate()  # drops the minimum height the rows gave the window
             self._apply_spec_size(dialog, replace(spec, scrollable=True), available_height)
-            if dialog.width() > (screen_width := dialog.screen().availableGeometry().width()):
-                dialog.resize(screen_width, dialog.height())  # a preset width wider than the screen
         return app, dialog, widgets
 
     def _build_widget(self, QtWidgets: Any, control: ControlSpec, initial_values: Mapping[str, Any]) -> Any:

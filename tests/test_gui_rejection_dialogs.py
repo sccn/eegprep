@@ -69,18 +69,12 @@ def test_rejmenu_fits_the_screen_with_its_buttons_in_reach(qt_dialogs, available
 
 
 def _assert_rows_reachable(scroll):
-    """The rows are never cut: they fit the width, or (on a screen narrower than they are) scroll sideways."""
-    from PySide6.QtCore import Qt
-
+    """The rows are never cut: the visible part of the scroll area is as wide as they are."""
     sizes = (
         f"rows {scroll.widget().width()} (minimum {scroll.widget().minimumSizeHint().width()}), "
-        f"viewport {scroll.viewport().width()}, window {scroll.window().width()}, "
-        f"screen {scroll.screen().availableGeometry().width()}"
+        f"viewport {scroll.viewport().width()}, window {scroll.window().width()}"
     )
-    if scroll.widget().width() > scroll.viewport().width():
-        assert scroll.horizontalScrollBarPolicy() == Qt.ScrollBarAsNeeded, sizes
-        assert scroll.window().width() <= scroll.screen().availableGeometry().width(), sizes
-        assert scroll.horizontalScrollBar().maximum() == scroll.widget().width() - scroll.viewport().width(), sizes
+    assert scroll.widget().width() <= scroll.viewport().width(), sizes
 
 
 @pytest.mark.gui
