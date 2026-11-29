@@ -38,8 +38,7 @@ The file name selects the underlying ``mne.io.read_raw`` reader. EEGPrep stores
 bioelectric channels in microvolts and keeps other channels in
 MNE's units. Annotations become EEG events. BioSemi trigger codes stay in
 the Status channel. Use ``pop_biosig`` to decode the triggers into events.
-Channel labels and types are preserved. MNE montage coordinates are currently
-omitted.
+Channel labels and types are preserved.
 
 EEGPrep to MNE Raw
 ==================
@@ -148,6 +147,9 @@ Boundary Notes
   comparing absolute amplitudes.
 * EEGPrep event latencies are EEGLAB-facing sample positions. MNE annotations
   are onset times in seconds and events arrays are sample-index rows.
+* Electrode positions from an MNE montage become ``chanlocs`` ``X``, ``Y``
+  and ``Z`` in metres, with +X toward the nose and +Y toward the left ear.
+  Channels without a position keep empty coordinates.
 * ``EEG['subject']`` is stored in ``info['subject_info']['his_id']`` and
   restored from that field.
 * The urevent table and ``event['urevent']`` are dropped. Boolean, non-finite,
