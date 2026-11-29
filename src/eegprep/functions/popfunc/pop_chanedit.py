@@ -14,7 +14,7 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
 from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, eeg_checkchanlocs
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.pophelp import pophelp
@@ -93,7 +93,7 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
         ('Spherical radius ("sph_radius")', "sph_radius", "Set head radius"),
         ("Channel type", "type", "Set channel types"),
         ("Reference", "ref", "Set reference"),
-        ('Index in backup "urchanlocs" structure', "urchan", ""),
+        ("Index in backup 'urchanlocs' structure", "urchan", ""),
         ("Channel in data array (set=yes)", "datachan", ""),
     ]
     field_displays = [_channel_field_displays(chan, field_rows) for chan in chanlocs]
@@ -121,18 +121,11 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
 
     channel_callback = _nav("channel", 0)
 
-    controls: list[ControlSpec] = [
-        ControlSpec('text', 'Channel information ("field_name"):', font_weight="bold"),
-        ControlSpec("spacer"),
-        ControlSpec("spacer"),
-        ControlSpec("spacer"),
-    ]
-    geometry: list[tuple[float, ...]] = [(1.5, 1, 0.2, 1)]
+    controls: list[ControlSpec] = [ControlSpec('text', 'Channel information ("field_name"):', font_weight="bold")]
+    geometry: list[tuple[float, ...]] = [(1,)]
     for label, field, button_label in field_rows:
         value = current.get(field, "")
-        if field == "urchan":
-            value = current.get("urchan", "")
-        elif field == "datachan":
+        if field == "datachan":
             value = _is_data_location(current)
         else:
             value = _display_channel_value(current, field)
@@ -144,7 +137,7 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
                 _channel_side_button(button_label),
             ]
         )
-        geometry.append((1.5, 1, 0.2, 1))
+        geometry.append((2, 0.35, 0.5, 1) if field == "datachan" else (1.5, 1, 0.2, 1))
     controls.extend(
         [
             ControlSpec("spacer"),
@@ -179,11 +172,7 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
             ControlSpec("pushbutton", "Look up locs", tag="lookup"),
             ControlSpec("pushbutton", "Save (as .ced)", tag="save"),
             ControlSpec("pushbutton", "Save (other types)", tag="saveothers"),
-            ControlSpec("spacer"),
-            ControlSpec("spacer"),
             ControlSpec("checkbox", "Overwrite Original Channels", tag="rplurchan", value=False),
-            ControlSpec("spacer"),
-            ControlSpec("spacer"),
         ]
     )
     geometry.extend(
@@ -195,7 +184,7 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
             (0.9, 1.3, 0.6, 1.1, 0.9),
             (1,),
             (1, 1, 1, 1, 1),
-            (0.5, 0.5, 1, 0.5, 0.5),
+            (1,),
         ]
     )
     controls = [
@@ -220,13 +209,10 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
         title="Edit channel info -- pop_chanedit()",
         function_name="pop_chanedit",
         eeglab_source="functions/popfunc/pop_chanedit.m",
-        size=(872, 900),
-        content_margins=(42, 26, 42, 30),
-        row_spacing=5,
+        layout="supergui",
         help_text="pophelp('pop_chanedit')",
         geometry=tuple(geometry),
         controls=tuple(controls),
-        geomvert=tuple(1 for _row in geometry),
     )
 
 
@@ -272,11 +258,15 @@ def _store_form_edits(state: dict, values: Mapping[str, Any]) -> int:
     commands = []
     for index, current in enumerate(locs, start=1):
         source = values if index == channel else state["displays"][index - 1]
-        for field in _CHANNEL_FIELDS:
+        # pop_chanedit.m edits urchan like the other fields and datachan with its checkbox
+        for field in (*_CHANNEL_FIELDS, "urchan"):
             text = str(source.get(f"field_{field}") or "").strip()
             if text != _display_channel_value(current, field).strip():
                 value = _validated_field_value(field, _parse_field_value(text))
                 commands.append(("changefield", [index, field, value]))
+        datachan = bool(source.get("field_datachan"))
+        if datachan != _is_data_location(current):
+            commands.append(("changefield", [index, "datachan", int(datachan)]))
     plotrad = str(values.get("plotrad") or "").strip()
     if plotrad != _display_value(state["chaninfo"].get("plotrad", "")):
         radius = [] if plotrad in {"", "[]"} else _validated_field_value("radius", plotrad)
@@ -597,18 +587,14 @@ def _transform_locations(locs, expression):
 
 def _channel_value_control(field: str, value: Any) -> ControlSpec:
     if field == "datachan":
-        return ControlSpec("checkbox", tag="field_datachan", value=bool(value), enabled=False)
-    if field == "urchan":
-        return ControlSpec("text", _display_value(value), tag="field_urchan")
+        return ControlSpec("checkbox", tag="field_datachan", value=bool(value), fit_width=False)
     return ControlSpec("edit", tag=f"field_{field}", value=_display_value(value))
 
 
 def _channel_field_displays(chan: dict[str, Any], field_rows: list[tuple[str, str, str]]) -> dict[str, Any]:
     values: dict[str, Any] = {}
     for _label, field, _button_label in field_rows:
-        if field == "urchan":
-            values["field_urchan"] = _display_value(chan.get("urchan", ""))
-        elif field == "datachan":
+        if field == "datachan":
             values["field_datachan"] = _is_data_location(chan)
         else:
             values[f"field_{field}"] = _display_channel_value(chan, field)
@@ -616,6 +602,10 @@ def _channel_field_displays(chan: dict[str, Any], field_rows: list[tuple[str, st
 
 
 def _display_channel_value(chan: dict[str, Any], field: str) -> str:
+    if field == "urchan":
+        # urchan is 0-based in memory (pop_loadset.py) and 1-based in EEGLAB's window
+        urchan = chan.get("urchan", "")
+        return _display_value(urchan + 1 if isinstance(urchan, (int, float, np.integer, np.floating)) else urchan)
     if field not in {"theta", "radius", "sph_theta", "sph_phi", "sph_radius"}:
         return _display_value(chan.get(field, ""))
     converted = dict(chan)
@@ -750,7 +740,11 @@ def _change_field(chanlocs: list[dict[str, Any]], item: Any) -> None:
         raise ValueError("changefield requires [channel, field, value]")
     index = _single_index(item[0], len(chanlocs))
     field = str(item[1])
-    chanlocs[index][field] = _validated_field_value(field, item[2])
+    value = _validated_field_value(field, item[2])
+    if field == "urchan" and isinstance(value, (int, float, np.integer, np.floating)):
+        # the command carries EEGLAB's 1-based index; memory keeps it 0-based (pop_loadset.py)
+        value -= 1
+    chanlocs[index][field] = value
 
 
 def _change_channel(chanlocs: list[dict[str, Any]], value: Any) -> None:
@@ -925,7 +919,7 @@ def _display_value(value: Any) -> str:
     if _is_blank(value):
         return ""
     if isinstance(value, (int, float, np.integer, np.floating)):
-        return f"{float(value):.5g}"
+        return _matlab_num2str(float(value))
     return str(value)
 
 

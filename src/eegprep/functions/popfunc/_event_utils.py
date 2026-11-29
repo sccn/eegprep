@@ -41,6 +41,28 @@ def event_field_names(events: Any, *, include_urevent: bool = False) -> list[str
     return fields
 
 
+def event_description_rows(EEG: dict[str, Any], field: str) -> list[str]:
+    """Rows of the description of one event field as ``EEG.eventdescription`` stores them, padding kept.
+
+    ``EEG.eventdescription`` is aligned with the event field names, ``urevent`` included.
+    """
+    descriptions = EEG.get("eventdescription")
+    if isinstance(descriptions, dict):
+        value = descriptions.get(field)
+    else:
+        if isinstance(descriptions, np.ndarray):
+            descriptions = descriptions.tolist()
+        fields = event_field_names(EEG.get("event"), include_urevent=True)
+        if not isinstance(descriptions, list) or field not in fields or fields.index(field) >= len(descriptions):
+            return []
+        value = descriptions[fields.index(field)]
+    if isinstance(value, np.ndarray):
+        value = value.tolist()
+    if isinstance(value, list):
+        return [str(row) for row in value]
+    return [] if value is None or value == "" else str(value).split("\n")
+
+
 def normalize_event_indices(
     indices: Any,
     length: int,

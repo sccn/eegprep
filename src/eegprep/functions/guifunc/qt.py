@@ -63,7 +63,7 @@ from eegprep.plugins.firfilt.firwsord import firwsord
 from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_calc
 
 from .spec import CallbackSpec, ControlSpec, DialogSpec
-from .supergui import SuperguiControl, inputgui_layout
+from .supergui import SuperguiControl, button_text, inputgui_layout
 
 try:  # pragma: no cover - depends on optional GUI dependency
     from PySide6 import QtCore, QtGui, QtWidgets
@@ -354,6 +354,10 @@ class QtDialogRenderer:
             if control.style.lower() == "text":
                 # MATLAB draws a text from the top of its box
                 widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignTop)
+            elif control.style.lower() == "pushbutton":
+                # MATLAB draws the label as HTML, which collapses runs of white space; && keeps Qt from
+                # reading & as a shortcut marker
+                widget.setText(" ".join(button_text(control.string).split()).replace("&", "&&"))
             if control.tag:
                 widgets[control.tag] = widget
             placed.append(widget)
