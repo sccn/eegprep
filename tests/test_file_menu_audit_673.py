@@ -287,6 +287,25 @@ def test_pop_saveh_empty_loaded_history_is_dataset_history(tmp_path, suffix):
     assert lines == ([] if suffix == ".m" else ["import eegprep", "from eegprep import *"])
 
 
+def test_pop_saveh_python_dataset_history_turns_matlab_comments_into_python(tmp_path):
+    # eeg_checkset.m:1299 writes "EEG.etc.eeglabvers = '...'; % this tracks ..." into most datasets.
+    history = pop_loadset(str(SAMPLE))["history"]
+    assert "; % this tracks" in history
+    pop_saveh(history, "hist.py", tmp_path)
+    text = (tmp_path / "hist.py").read_text(encoding="utf-8")
+    compile(text, "hist.py", "exec")
+    assert "EEG.etc.eeglabvers = 'development head'  # this tracks which version" in text
+    pop_saveh(history, "hist.m", tmp_path)
+    assert "; % this tracks" in (tmp_path / "hist.m").read_text(encoding="utf-8")
+
+
+def test_pop_saveh_python_history_keeps_percent_inside_strings(tmp_path):
+    pop_saveh("EEG = pop_editset(EEG, 'setname', '50%; % done'); % renamed", "hist.py", tmp_path)
+    lines = (tmp_path / "hist.py").read_text(encoding="utf-8").splitlines()
+    assert lines[-1] == "EEG = pop_editset(EEG, setname='50%; % done')  # renamed"
+    ast.parse(lines[-1])
+
+
 def test_pop_runscript_runs_a_matlab_assignment_and_names_an_unsupported_line(tmp_path):
     script = tmp_path / "history.m"
     script.write_text("x = 1;\n", encoding="utf-8")

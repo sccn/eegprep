@@ -53,19 +53,12 @@ def pop_saveh(
         lines += PYTHON_IMPORTS
         if is_session:
             lines.append(PYTHON_EMPTY_WORKSPACE)
-        lines += [_python_line(command) for command in commands]
+        lines += [_console_python_command(command) for command in commands]
     else:
         lines += commands
     path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
     target = "ALLCOM" if is_session else "EEG.history"
     return f"pop_saveh({target}, {format_history_value(path.name)}, {format_history_value(str(path.parent))});"
-
-
-def _python_line(command: str) -> str:
-    text = command.strip()
-    if text.startswith("%"):
-        return "#" + text[1:]
-    return _console_python_command(text)
 
 
 def _history_commands(allcoms: Any) -> list[str] | None:

@@ -879,14 +879,17 @@ def _format_ipython_input(command: str, line_number: int) -> str:
 def _console_python_command(command: str) -> str:
     """Convert EEGLAB-style history text to pasteable Python console input."""
     text = command.strip()
+    if text.startswith("%"):
+        return "#" + text[1:]
     if text.endswith(";"):
         text = text[:-1].rstrip()
     if _is_figure_statement(text):
         return ""
     statements = _split_history_statements(text)
     if len(statements) > 1:
+        comment = _console_python_command(statements.pop()) if statements[-1].startswith("%") else ""
         converted = [item for item in (_console_python_command(statement) for statement in statements) if item.strip()]
-        return "; ".join(converted)
+        return "  ".join(item for item in ("; ".join(converted), comment) if item)
     text = _matlab_strings_to_python(text)
     text = _matlab_multi_assign_to_python(text)
     text = _matlab_cells_to_python_lists(text)
@@ -962,6 +965,9 @@ def _split_history_statements(text: str) -> list[str]:
             if statement:
                 statements.append(statement)
             start = index + 1
+        elif char == "%" and depth == 0 and not text[start:index].strip():
+            # MATLAB comment after a statement, as in eeg_checkset.m:1299. A "%" elsewhere may be Python's modulo.
+            break
         index += 1
     statement = text[start:].strip()
     if statement:
