@@ -43,9 +43,10 @@ def _is_last_event_channel(label: str, values: np.ndarray) -> bool:
     """Tell whether the last channel holds triggers and not a signal.
 
     Port of ``islasteventchan`` in EEGLAB's ``biosig2eeglab.m``, line for line.
-    Both conditions are required, so that a signal is never turned into events
-    and removed: the label names a trigger channel, and the channel holds few
-    different values (20 at most in its first 100 samples, 1000 at most overall).
+    Both conditions are required, so that a channel is not turned into events
+    and removed on its values alone: the label names a trigger channel, and the
+    channel holds few different values (20 at most in its first 100 samples,
+    1000 at most overall). When in doubt the channel stays data.
     """
     label = label.lower()
     if label.startswith("eeg "):
@@ -225,6 +226,8 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
         events = [*({"type": trigger, "latency": index * step + 1} for trigger, index in triggers), *events]
     elif importevent == "on":
         # biosig2eeglab.m: with no Status channel, a last channel that holds triggers becomes events and is removed.
+        # EEGLAB does it in files with annotations too (BIOSIG 3.8.4 leaves its event table empty for EDF and BDF
+        # files: test_reduced.edf gives 14 events from its Status channel beside its annotations).
         last_values = np.repeat(last_values, stride // int(per_record[signals[-1]]))
         if _is_last_event_channel(labels[signals[-1]], last_values):
             triggers = _last_channel_events(last_values)

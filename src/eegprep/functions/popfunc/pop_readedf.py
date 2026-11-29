@@ -37,8 +37,9 @@ def pop_readedf(
     filename : str or Path
         File with the extension ``.edf`` or ``.bdf``.
     importevent : {'on', 'off'}, optional
-        ``'off'`` imports no event and keeps the last channel as data, as
-        ``'importevent', 'off'`` in ``pop_biosig``. Default ``'on'``.
+        ``'off'`` imports no trigger and no annotation and keeps the last
+        channel as data, as ``'importevent', 'off'`` in ``pop_biosig``. The
+        boundary events of the gaps are kept. Default ``'on'``.
     return_com : bool, optional
         When true, also return the history command.
 
