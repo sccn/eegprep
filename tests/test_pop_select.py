@@ -10,6 +10,7 @@ import scipy.io
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
+from eegprep.functions.popfunc._file_io import eeg_from_data
 from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -150,6 +151,15 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
         EEG_out = pop_select(copy.deepcopy(self.EEG), point=[2, 30503])
         self._check(EEG_out, 30502, [(0.5, 1.0), (30502.5, 1.0)])
         np.testing.assert_array_equal(EEG_out['data'], self.EEG['data'][:, 1:30503])
+
+    def test_point_keep_range_when_sample_period_is_inexact(self):
+        # 1/2048 s is not exact once eeg_point2lat rounds times. MATLAB R2025b
+        # returns samples 2:5000 and 1000:122882 of a 122882-sample recording.
+        EEG = eeg_from_data(np.arange(122882, dtype=float).reshape(1, -1), srate=2048, xmin=0)
+        EEG_out = pop_select(copy.deepcopy(EEG), point=[2, 5000])
+        np.testing.assert_array_equal(EEG_out['data'], EEG['data'][:, 1:5000])
+        EEG_out = pop_select(copy.deepcopy(EEG), point=[1000, 122882])
+        np.testing.assert_array_equal(EEG_out['data'], EEG['data'][:, 999:])
 
 
 class TestPopSelectFunctional(unittest.TestCase):
