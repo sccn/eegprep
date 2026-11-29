@@ -1053,11 +1053,13 @@ def _split_history_statements(text: str, matlab: bool = False) -> list[str]:
             index = _string_end(text, index, matlab)
             continue
         elif char == "#" and not matlab:
-            # Python comment: kept as written, after the statement it follows.
-            statement = text[start:index].strip()
-            if statement:
-                statements.append(statement)
-            start = index
+            # Python comment: kept as written, after the statement it follows. A cell of several
+            # lines is one statement, since its header does not parse alone.
+            if "\n" not in text:
+                statement = text[start:index].strip()
+                if statement:
+                    statements.append(statement)
+                start = index
             break
         elif char in "([{":
             depth += 1

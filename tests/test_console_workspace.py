@@ -1868,7 +1868,10 @@ def test_console_python_command_tells_matlab_history_from_python_input():
         r"pop_saveset(EEG, filename='a.set', filepath='C:\\')"
     )
     assert convert(r"EEG['notes'] = 'line1\nline2'  # it's [1:0:5]") == r"EEG['notes'] = 'line1\nline2'  # it's [1:0:5]"
-    # A double-quoted Python string keeps its text, and a backslash keeps a quote inside a string.
+    # A cell of several lines is one statement: its comment is not split off the header.
+    cell = "if EEG['nbchan'] % 2 == 0:  # even\n    EEG['setname'] = 'even'"
+    assert convert(cell) == "if EEG['nbchan'] % 2 == 0:\n    EEG['setname'] = 'even'"
+    # A double-quoted Python string keeps its text, as does a string beside a ['name'] index.
     assert convert('EEG["setname"] = "don\'t"') == 'EEG[\'setname\'] = "don\'t"'
     assert convert('print(f"{x}; % it\'s kept")') == 'print(f"{x}; % it\'s kept")'
     assert convert("EEG['setname'] = 'don\\'t'") == 'EEG[\'setname\'] = "don\'t"'

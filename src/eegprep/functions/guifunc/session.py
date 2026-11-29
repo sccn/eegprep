@@ -508,7 +508,7 @@ class EEGPrepSession:
     ) -> None:
         """Apply a GUI/console workspace update as one session transaction."""
         dataset_changed = eeg is not _UNSET or alleeg is not _UNSET or currentset is not _UNSET
-        if eeg is None or (isinstance(eeg, (dict, list, np.ndarray)) and len(eeg) == 0):
+        if eeg is None or (eeg.size == 0 if isinstance(eeg, np.ndarray) else isinstance(eeg, (dict, list)) and not eeg):
             # EEG = [] or {} holds no dataset: the current one follows ALLEEG and CURRENTSET,
             # and is eeg_emptyset() when none is selected.
             eeg = _UNSET
