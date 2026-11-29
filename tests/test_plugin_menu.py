@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
@@ -547,13 +548,17 @@ def test_builtin_reader_offers_install_and_cancel_preserves_session(qt_dialogs):
     install = dialog.findChild(qt.QtWidgets.QPushButton, "install_reader")
     assert install.isVisible() == (not reader["installed"])
     if not reader["installed"]:
+        prompts = []
 
         def decline():
             prompt = qt.QtWidgets.QApplication.activeModalWidget()
+            prompts.append(prompt.text())
             prompt.button(qt.QtWidgets.QMessageBox.StandardButton.No).click()
 
         qt.QtCore.QTimer.singleShot(0, decline)
         assert not ensure_reader_installed("biosig", dialog)
+        system_library = {"linux": "sudo apt install libbiosig-dev", "darwin": "brew install biosig"}
+        assert system_library.get(sys.platform, "") in prompts[0]
     dialog.close()
 
 

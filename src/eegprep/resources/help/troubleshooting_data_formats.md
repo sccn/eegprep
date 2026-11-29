@@ -20,8 +20,10 @@ If import fails:
   plugins > Import Magstim/EGI .mff file.
 - Use `pop_importbids` for BIDS folders or supported BIDS EEG files.
 - Use File > Import data > Using the BIOSIG interface (`pop_biosig`) for EDF,
-  BDF, and GDF files. Install BioSig from the Extension Manager. This also
-  enables EDF and BDF import from BIDS datasets.
+  BDF, and GDF files. Install BioSig from the Extension Manager. On Linux
+  and macOS it needs the system library first: `sudo apt install libbiosig-dev`
+  on Ubuntu or Debian, `brew install biosig` on macOS. EDF and BDF import from
+  BIDS datasets does not need BioSig.
   pyEDFlib is used when writing EDF or BDF.
 
 See also: POP_LOADSET, POP_IMPORTDATA, POP_LOADBV, POP_BIOSIG, POP_IMPORTBIDS

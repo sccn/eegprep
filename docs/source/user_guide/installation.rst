@@ -138,10 +138,18 @@ BioSig file import
 Choose **File > Manage EEGPrep extensions**, select **BioSig**, and click
 **Install reader**. Opening the BioSig import menu also offers installation.
 Scripts can install the same reader with ``pip install "eegprep[biosig]"``.
-BioSig reads EDF, BDF, and GDF, including EDF and BDF recordings in BIDS
-datasets. On Ubuntu or Debian, run ``sudo apt install libbiosig-dev`` first.
-On macOS, run ``brew install biosig`` first. On 64-bit Windows, the PyPI wheel
-includes the native library.
+BioSig reads EDF, BDF, and GDF from the BioSig import menu and ``pop_biosig``.
+EDF and BDF recordings in BIDS datasets do not need it.
+
+The Python package is compiled during installation on Linux and macOS and
+needs the BioSig system library, ``libbiosig``, with its header files:
+
+- Ubuntu or Debian: ``sudo apt install libbiosig-dev``
+- macOS with Homebrew: ``brew install biosig``
+
+Install the system library first, then the reader. When it is missing, the
+installation stops and EEGPrep shows the command for your system. On 64-bit
+Windows, the PyPI wheel includes the native library.
 
 ICLabel (component classification)
 ----------------------------------

@@ -59,6 +59,20 @@ OPTIONAL_READERS = {
 }
 
 
+_BIOSIG_SYSTEM_LIBRARY = {"linux": "sudo apt install libbiosig-dev", "darwin": "brew install biosig"}
+
+
+def _system_library_note(module: str) -> str:
+    """Name the system library BioSig compiles against, with the command that installs it."""
+    command = _BIOSIG_SYSTEM_LIBRARY.get(sys.platform) if module == "biosig" else None
+    if command is None:
+        return ""
+    return (
+        "BioSig is compiled during installation and needs the system library libbiosig. "
+        f"If it is missing, run this command in a terminal first:\n{command}"
+    )
+
+
 def _reader_available(module: str) -> bool:
     try:
         if not all(version(req.name) in req.specifier for req in map(Requirement, OPTIONAL_READERS[module][1])):
@@ -79,7 +93,11 @@ def ensure_reader_installed(module: str, parent: Any) -> bool:
     core = importlib.import_module("PySide6.QtCore")
     box = widgets.QMessageBox
     if (
-        box.question(parent, f"Install {name}", f"Install {target} in this Python environment?")
+        box.question(
+            parent,
+            f"Install {name}",
+            "\n\n".join(filter(None, (f"Install {target} in this Python environment?", _system_library_note(module)))),
+        )
         != box.StandardButton.Yes
     ):
         return False
@@ -121,7 +139,10 @@ def ensure_reader_installed(module: str, parent: Any) -> bool:
     if process.exitCode() == 0 and _reader_available(module):
         return True
     output = bytes(process.readAllStandardOutput()).decode(errors="replace")
-    box.warning(parent, f"{name} installation failed", output[-2500:] or process.errorString())
+    details = output[-2500:] or process.errorString()
+    box.warning(
+        parent, f"{name} installation failed", "\n\n".join(filter(None, (_system_library_note(module), details)))
+    )
     return False
 
 
