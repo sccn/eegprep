@@ -19,6 +19,10 @@ Unreleased
   alternatives because FieldTrip File-IO is unavailable. The separate MNE-IO
   interface calls ``pop_mneio``. (#761, #813, #814)
 
+- GDF files written by ``pop_writeeeg`` and ``writegdf`` keep one count between
+  the data and each channel's digital limits, so BioSig no longer reads the
+  smallest and largest samples as overflow (NaN). (#847)
+
 - Tools > Reject data epochs > Reject by inspection and Tools > Reject data
   using ICA > Reject by inspection ask whether to add to previously marked
   rejections and whether to reject marked trials before the browser opens,
