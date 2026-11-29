@@ -464,7 +464,9 @@ class QtDialogRenderer:
         self._apply_font_hints(widget, control)
         self._apply_widget_size_policy(QtWidgets, widget, style)
         widget.setEnabled(control.enabled)
-        widget.setVisible(control.visible)
+        if not control.visible:
+            # setVisible(True) would open this widget, which has no parent yet, as a window of its own
+            widget.hide()
         return widget
 
     def _bind_index_navigation(self, widgets: dict[str, Any], params: Mapping[str, Any], index_tag: str) -> None:
