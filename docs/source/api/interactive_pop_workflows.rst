@@ -6,10 +6,10 @@ Interactive Pop Workflows
 Dialog height follows the number of rows, the platform font, and the controls
 in each row. Long forms scroll within the available screen height, keeping
 the confirmation buttons visible. Multiline editors expand to fit longer notes.
-Fourteen dialogs (``pop_resample``, ``pop_rmbase``, ``pop_reref``, ``pop_autorej``,
+Fifteen dialogs (``pop_resample``, ``pop_rmbase``, ``pop_reref``, ``pop_autorej``,
 ``pop_eegthresh``, ``pop_rejspec``, ``pop_plottopo``, ``pop_firws``,
 ``pop_dipfit_gridsearch``, the version choice of ``pop_iclabel``, ``pop_select``,
-``pop_editeventfield``, ``pop_selectevent`` and ``pop_chanedit``) place every
+``pop_editeventfield``, ``pop_selectevent``, ``pop_chanedit`` and ``pop_editeventvals``) place every
 control where EEGLAB places it. The text of an edit box is centered, as in EEGLAB.
 
 User-facing ``pop_*`` wrappers. Each accepts ``return_com=True`` and returns a replayable history command.
