@@ -792,7 +792,9 @@ def run_console(
     if args.dataset:
         filename = "eeglab_data.set" if args.dataset == "cont" else "eeglab_data_epochs_ica.set"
         sample = SAMPLE_DATA_DIR / filename
-        if sample.is_file():
+        # src/eegprep beside sample_data marks a source checkout, not an unrelated folder near an installed package.
+        in_checkout = (SAMPLE_DATA_DIR.parent / "src" / "eegprep").is_dir()
+        if in_checkout and sample.is_file() and sample.with_suffix(".fdt").is_file():
             session.store_current(
                 pop_loadset(sample), new=True, command=f"EEG = pop_loadset({str(sample)!r});", mark_saved=True
             )

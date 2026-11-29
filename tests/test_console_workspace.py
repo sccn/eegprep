@@ -6,6 +6,7 @@ from contextlib import redirect_stderr
 import io
 import importlib
 import logging
+import shutil
 import sys
 import threading
 import textwrap
@@ -2126,9 +2127,18 @@ def test_console_starts_with_sample_dataset(mode, trials, pnts):
     assert "pop_loadset" in session.LASTCOM
 
 
-def test_console_starts_empty_when_sample_data_is_not_installed(tmp_path, monkeypatch, caplog):
+@pytest.mark.parametrize("layout", ["no_folder", "folder_outside_checkout", "checkout_without_fdt"])
+def test_console_starts_empty_when_sample_data_is_not_installed(layout, tmp_path, monkeypatch, caplog):
     namespaces = []
-    monkeypatch.setattr(console_module, "SAMPLE_DATA_DIR", tmp_path)
+    sample_dir = tmp_path / "sample_data"
+    if layout != "no_folder":
+        sample_dir.mkdir()
+        shutil.copy(console_module.SAMPLE_DATA_DIR / "eeglab_data.set", sample_dir)
+    if layout == "folder_outside_checkout":
+        shutil.copy(console_module.SAMPLE_DATA_DIR / "eeglab_data.fdt", sample_dir)
+    if layout == "checkout_without_fdt":
+        (tmp_path / "src" / "eegprep").mkdir(parents=True)
+    monkeypatch.setattr(console_module, "SAMPLE_DATA_DIR", sample_dir)
 
     def shell_factory(namespace, banner):
         namespaces.append(namespace)
