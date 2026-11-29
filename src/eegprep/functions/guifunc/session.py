@@ -537,7 +537,7 @@ class EEGPrepSession:
             if not isinstance(allcom, list):
                 raise ValueError("ALLCOM must be a list of command strings")
             self.ALLCOM = [str(item) for item in allcom if str(item).strip()]
-            self.LASTCOM = self.ALLCOM[-1] if self.ALLCOM else ""
+            self.LASTCOM = self.ALLCOM[-1].strip() if self.ALLCOM else ""
         if lastcom is not _UNSET:
             last_command = str(lastcom or "").strip()
             if last_command and (not self.ALLCOM or self.ALLCOM[-1].strip() != last_command):

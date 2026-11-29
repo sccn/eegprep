@@ -294,6 +294,7 @@ def test_session_script_run_again_redraws_the_open_window_and_keeps_allcom(tmp_p
     exec(text, {})
     window = open_main_window()
     try:
+        assert window.session.LASTCOM == commands[-1].strip()
         # Run alone a second time, then from File > History scripts > Run script: the same window.
         exec(text, {})
 
