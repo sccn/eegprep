@@ -91,7 +91,17 @@ def test_f18_mff_picker_selects_directory(app, tmp_path, monkeypatch):
         (
             'pop_biosig',
             {'filename': 'unused.edf'},
-            {'channels', 'blockrange', 'ref', 'bdfeventmode', 'importevent', 'rmeventchan'},
+            {
+                'channels',
+                'blockrange',
+                'ref',
+                'bdfeventmode',
+                'importevent',
+                'importannot',
+                'uncalibrated',
+                'overflow',
+                'blockepoch',
+            },
         ),
         ('pop_mneio', {}, {'filename', 'file', 'folder'}),
         ('pop_loadbv', {'path': 'unused.vhdr'}, {'chans', 'srange'}),
@@ -358,13 +368,26 @@ def test_f8_import_menu_keeps_pinned_labels_and_order():
     labels = [item.label for item in native.children if item.action]
     assert labels[:3] == [
         'From ASCII/float file or MATLAB array',
-        'From Biosemi BDF file (MNE-IO)',
-        'From EDF/EDF+/GDF files (MNE-IO)',
+        'From Biosemi BDF file (BIOSIG toolbox)',
+        'From EDF/EDF+/GDF files (BIOSIG toolbox)',
     ]
     actions = [item.action for item in native.children]
     assert actions.index('pop_importbids') < actions.index('pop_loadbv') < actions.index('pop_mffimport')
     assert actions.index('pop_mffimport') < actions.index('pop_loadcnt')
     assert [item.label for item in imported.children if item.action == 'pop_mneio'] == ['Using the MNE-IO interface']
+    assert [item.label for item in imported.children if item.action == 'pop_biosig'] == ['Using the BIOSIG interface']
+
+
+def test_biosig_menu_checks_installation_before_opening_a_file_dialog(app, monkeypatch):
+    prompt = []
+    monkeypatch.setattr(
+        'eegprep.functions.adminfunc.plugin_menu.ensure_reader_installed', lambda module, parent: prompt.append(module)
+    )
+    monkeypatch.setattr(QtWidgets.QFileDialog, 'getOpenFileName', lambda *args, **kwargs: pytest.fail('opened a file'))
+    session = EEGPrepSession()
+    MenuActionDispatcher(session, native_file_dialogs=False).dispatch('pop_biosig')
+    assert prompt == ['biosig']
+    assert session.CURRENTSET == []
 
 
 def test_native_readers_are_available_without_plugins():

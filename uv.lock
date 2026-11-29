@@ -150,6 +150,21 @@ wheels = [
 ]
 
 [[package]]
+name = "biosig"
+version = "4.0.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b2/29/cedcd652d01043548c79c698541534e9635caa4bc7aea71abcd460705a2b/biosig-4.0.2.tar.gz", hash = "sha256:abb002fb91d2dfdb33a819b01bec451ca854bf971c17fffd614d1e06c7cfaf3b", size = 22918, upload-time = "2026-11-22T19:24:59.957Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2b/e6/62465b000970e68b7439b308765f0b697392a03811ba941b6b6e4f613eda/biosig-4.0.2-cp312-cp312-win_amd64.whl", hash = "sha256:8b520bb100f4c29a994da0784dbb0835b62f147e77235a8949d074fca6370aed", size = 2263913, upload-time = "2026-11-22T19:24:45.599Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/8a/f8a6f945febdb781990074a6c991247f197a313c4b1ac6274e03d0811b44/biosig-4.0.2-cp313-cp313-win_amd64.whl", hash = "sha256:3a844dcb7a431cc95a47ba74a1078516e014857ba60de21f39e9ea370ae75828", size = 2264117, upload-time = "2026-11-22T19:24:48.09Z" },
+    { url = "https://files.pythonhosted.org/packages/56/dd/3d6e08d19e07c7e2c305ed9366e9d22383c26d47d9454eb90c519836e0c6/biosig-4.0.2-cp314-cp314-win_amd64.whl", hash = "sha256:0b6296c3a272be5b955b7b5e8a0559e00cc737d3056e84d036d15da480a7a7d4", size = 2309213, upload-time = "2026-11-22T19:24:51.776Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/48/ac5c3e7bf356c494f1c19fd89a0928d0ceb817cbbe3381ebacf5f316dfbe/biosig-4.0.2-cp315-cp315-win_amd64.whl", hash = "sha256:6a2c2c3b443fc79da2413e0c759bf2e4ab30c928744d144700d73a8810dd1a26", size = 2309210, upload-time = "2026-11-22T19:24:55.918Z" },
+]
+
+[[package]]
 name = "build"
 version = "1.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -621,6 +636,7 @@ dependencies = [
 [package.optional-dependencies]
 all = [
     { name = "antio" },
+    { name = "biosig" },
     { name = "curryreader" },
     { name = "defusedxml" },
     { name = "ipython" },
@@ -649,6 +665,9 @@ all = [
     { name = "sphinx-togglebutton" },
     { name = "sphinxcontrib-spelling" },
     { name = "torch" },
+]
+biosig = [
+    { name = "biosig" },
 ]
 console = [
     { name = "ipython" },
@@ -739,11 +758,13 @@ release = [
 [package.metadata]
 requires-dist = [
     { name = "antio", marker = "extra == 'mne-io'", specifier = ">=0.5.0" },
+    { name = "biosig", marker = "extra == 'biosig'", specifier = ">=4.0.2" },
     { name = "colorama", specifier = ">=0.4.6" },
     { name = "curryreader", marker = "extra == 'mne-io'", specifier = ">=0.1.2" },
     { name = "defusedxml", marker = "extra == 'mne'", specifier = ">=0.7.1" },
     { name = "defusedxml", marker = "extra == 'mne-io'", specifier = ">=0.7.1" },
     { name = "eeglabio", specifier = ">=0.1.2" },
+    { name = "eegprep", extras = ["biosig"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["console"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["docs"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["eeglab"], marker = "extra == 'all'" },
@@ -797,7 +818,7 @@ requires-dist = [
     { name = "threadpoolctl", specifier = ">=3.5.0" },
     { name = "torch", marker = "extra == 'torch'", specifier = ">=2.4" },
 ]
-provides-extras = ["eeglab", "mne", "mne-io", "pybids", "picard", "full", "torch", "iclabel", "pamica", "gui", "console", "docs", "all"]
+provides-extras = ["biosig", "eeglab", "mne", "mne-io", "pybids", "picard", "full", "torch", "iclabel", "pamica", "gui", "console", "docs", "all"]
 
 [package.metadata.requires-dev]
 dev = [

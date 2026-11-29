@@ -7,7 +7,9 @@ from copy import deepcopy
 import html
 import importlib
 import importlib.util
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import version
+from pathlib import Path
+import platform
 import shutil
 import sys
 from typing import Any
@@ -35,7 +37,7 @@ from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT
 
 EXTERNAL_PLUGIN_NOTICE = (
     "EEGPrep discovers installed Python extension packages through entry points and shows curated catalog metadata. "
-    "This manager never downloads, unzips, installs, updates, or removes extension code."
+    "Install reader adds an optional file reader to this Python environment. Catalog extensions have copyable install commands."
 )
 
 OPTIONAL_READERS = {
@@ -57,24 +59,21 @@ OPTIONAL_READERS = {
 }
 
 
-def _reader_available(module: str, *, complete: bool = False) -> bool:
+def _reader_available(module: str) -> bool:
     try:
+        if not all(version(req.name) in req.specifier for req in map(Requirement, OPTIONAL_READERS[module][1])):
+            return False
         importlib.import_module(module)
     except (ImportError, OSError):
         return False
-    if complete:
-        try:
-            return all(version(req.name) in req.specifier for req in map(Requirement, OPTIONAL_READERS[module][1]))
-        except PackageNotFoundError:
-            return False
     return True
 
 
-def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False) -> bool:
+def ensure_reader_installed(module: str, parent: Any) -> bool:
     """Offer to install a built-in reader in the interpreter running EEGPrep."""
     name, requirements = OPTIONAL_READERS[module]
     target = " ".join(requirements)
-    if _reader_available(module, complete=complete):
+    if _reader_available(module):
         return True
     widgets = importlib.import_module("PySide6.QtWidgets")
     core = importlib.import_module("PySide6.QtCore")
@@ -95,6 +94,18 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     progress = widgets.QProgressDialog(f"Installing {name}…", "Cancel", 0, 0, parent)
     progress.setWindowTitle(f"Install {name}")
     process = core.QProcess(progress)
+    if module == "biosig" and sys.platform == "darwin":
+        brew = shutil.which("brew")
+        prefix = (
+            Path(brew).parent.parent
+            if brew
+            else Path("/opt/homebrew" if platform.machine() == "arm64" else "/usr/local")
+        )
+        env = core.QProcessEnvironment.systemEnvironment()
+        for variable, directory in (("C_INCLUDE_PATH", "include"), ("LIBRARY_PATH", "lib")):
+            value = str(prefix / "opt" / "biosig" / directory)
+            env.insert(variable, ":".join(filter(None, (value, env.value(variable)))))
+        process.setProcessEnvironment(env)
     process.setProcessChannelMode(core.QProcess.ProcessChannelMode.MergedChannels)
     process.finished.connect(progress.accept)
     progress.canceled.connect(process.kill)
@@ -107,7 +118,7 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     if progress.wasCanceled():
         return False
     importlib.invalidate_caches()
-    if process.exitCode() == 0 and _reader_available(module, complete=True):
+    if process.exitCode() == 0 and _reader_available(module):
         return True
     output = bytes(process.readAllStandardOutput()).decode(errors="replace")
     box.warning(parent, f"{name} installation failed", output[-2500:] or process.errorString())
@@ -383,7 +394,7 @@ def _plugins_for_manager(
                         "package_name": module,
                         "version": "",
                         "source": "Optional reader",
-                        "installed": _reader_available(module, complete=True),
+                        "installed": _reader_available(module),
                         "description": f"Import data using {name}.",
                         "install_commands": {"pip": f"pip install {targets}"},
                     },
@@ -820,7 +831,7 @@ def _build_plugin_dialog(
 
     def install_selected() -> None:
         plugin = selected_plugin()
-        if plugin and ensure_reader_installed(plugin["reader_module"], dialog, complete=True):
+        if plugin and ensure_reader_installed(plugin["reader_module"], dialog):
             plugin.update(installed=True, active=True, status="ok", state_label="Installed")
             table.setItem(table.currentRow(), 1, QtWidgets.QTableWidgetItem("Installed"))
             update_details()

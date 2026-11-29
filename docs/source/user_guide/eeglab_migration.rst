@@ -745,6 +745,10 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   three extra samples. ``loadcnt`` stores the same 0-based sample offset as
   MATLAB ``loadcnt``, and ``pop_loadcnt`` adds 1, matching ``pop_loadcnt.m``
   line 152. The first boundary is kept because its duration is left unset.
+* File > Import data > Using the BIOSIG interface (``pop_biosig``) reads EDF,
+  BDF and GDF with the optional BioSig Python binding. The Extension Manager
+  and the import menu can install it. For GDF, the binding always uses
+  overflow detection and returns NaN for samples at the digital limits.
 * FieldTrip File-IO is unavailable in EEGPrep. Choose the recording format
   under File > Import data > Using EEGPrep functions and plugins. Calling
   ``pop_fileio`` lists native readers for scripts that used FieldTrip.

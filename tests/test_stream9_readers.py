@@ -2,7 +2,7 @@
 
 import struct
 from eegprep.functions.popfunc.pop_biosig import pop_biosig
-from tests.test_bids_load_frombids_helpers import _write_edf_bids_dataset
+from tests.test_bids_load_frombids_helpers import _signal_headers, _write_edf_bids_dataset
 import eegprep
 from eegprep import pop_loadbv
 from tests.test_pop_loadbv import _write_binary_brainvision
@@ -53,6 +53,48 @@ def test_f10_biosig_reference_range_and_event_controls(tmp_path):
     np.testing.assert_allclose(selected['data'], expected)
     assert len(selected['event']) == 0
     assert "'ref', [2]" in command
+    subsection = pop_biosig(path, blockrange=[1, 2], samples=[2, 5], trials=[1, 1])
+    np.testing.assert_array_equal(subsection['data'], original['data'][:, 101:105])
+
+
+def test_biosig_imports_digital_counts_and_record_epochs(tmp_path):
+    path = _write_edf_bids_dataset(tmp_path)
+    with pyedflib.EdfReader(str(path)) as recording:
+        digital = np.stack([recording.readSignal(i, digital=True) for i in range(recording.signals_in_file)])
+        points = recording.samples_in_datarecord(0)
+    eeg, command = pop_biosig(path, uncalibrated='on', blockepoch='on', return_com=True)
+    np.testing.assert_array_equal(eeg['data'], digital.reshape(digital.shape[0], -1, points).transpose(0, 2, 1))
+    assert (eeg['pnts'], eeg['trials']) == (points, digital.shape[1] // points)
+    assert [event["epoch"] for event in eeg["event"]] == [1, 2, 10]
+    assert "'uncalibrated', 'on'" in command
+
+
+def test_biosig_reads_edf_with_a_quoted_transducer_description(tmp_path):
+    path = _write_edf_bids_dataset(tmp_path)
+    with path.open("r+b") as stream:
+        stream.seek(252)
+        n_channels = int(stream.read(4))
+        stream.seek(256 + 16 * n_channels)
+        stream.write(b'Ag/AgCl "clip"'.ljust(80))
+    assert pop_biosig(path)["nbchan"] == 2
+
+
+def test_biosig_reads_bdf_annotations_alongside_status_triggers(tmp_path):
+    path = tmp_path / "annotations.bdf"
+    samples = np.zeros(100, dtype=np.int32)
+    status = samples.copy()
+    status[49:51] = 9
+    with pyedflib.EdfWriter(str(path), 2, file_type=pyedflib.FILETYPE_BDFPLUS) as writer:
+        writer.setSignalHeaders(_signal_headers(["Cz", "Status"], srate=100, digital_min=-8388608, digital_max=8388607))
+        writer.writeSamples([samples, status], digital=True)
+        writer.writeAnnotation(0.75, 0.2, "stimulus")
+
+    for options, expected in [
+        ({}, [(9, 50), ("stimulus", 76)]),
+        ({"importevent": "off"}, [("stimulus", 76)]),
+        ({"importannot": "off"}, [(9, 50)]),
+    ]:
+        assert [(e["type"], e["latency"]) for e in pop_biosig(path, **options)["event"]] == expected
 
 
 def test_f23_brainvision_returns_single_precision(tmp_path):

@@ -31,7 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = REPO_ROOT / "src" / "eegprep"
 SAMPLE_SET = REPO_ROOT / "sample_data" / "eeglab_data.set"
 SAMPLE_ICA_SET = REPO_ROOT / "sample_data" / "eeglab_data_with_ica_tmp.set"
-MOVED = ("oct2py", "mne", "bids", "picard")
+MOVED = ("oct2py", "mne", "bids", "picard", "biosig")
 STILL_REQUIRED = ("numpy", "scipy", "matplotlib", "psutil", "pyedflib", "h5py")
 # Packages a browser install does not have: the extras, and the two base packages that carry
 # the emscripten marker.
@@ -81,6 +81,7 @@ def test_base_install_keeps_plotting_and_edf_and_moves_heavy_libraries() -> None
     assert {"oct2py", "mne", "pybids", "python-picard", "neo"}.isdisjoint(base)
     assert _requirement_names(extras["eeglab"]) == {"oct2py"}
     assert _requirement_names(extras["mne"]) == {"mne", "defusedxml"}
+    assert "biosig" not in base and _requirement_names(extras["biosig"]) == {"biosig"}
     assert _requirement_names(extras["pybids"]) == {"pybids"}
     assert _requirement_names(extras["picard"]) == {"python-picard"}
     assert set(extras["full"]) == {"eegprep[eeglab]", "eegprep[mne]", "eegprep[pybids]", "eegprep[picard]"}
@@ -287,7 +288,7 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
         "get_eeglab": ("oct2py", "eegprep[eeglab]", "get_eeglab"),
         "eeg_eeg2mne": ("mne", "eegprep[mne]", "eeg_eeg2mne"),
         "eeg_picard": ("picard", "eegprep[picard]", "eeg_picard"),
-        "pop_biosig": ("mne", "eegprep[mne]", "pop_biosig"),
+        "pop_biosig": ("BioSig", "eegprep[biosig]", "pop_biosig"),
         "bids_list_eeg_files": ("bids", "eegprep[pybids]", "bids_list_eeg_files"),
         "pop_resample": ("oct2py", "eegprep[eeglab]", "pop_resample"),
         "iclabel": ("oct2py", "eegprep[eeglab]", "iclabel"),
@@ -301,7 +302,8 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
         assert library in call["message"]
         assert feature in call["message"]
         assert f'pip install "{extra}"' in call["message"]
-        assert 'pip install "eegprep[full]"' in call["message"]
+        if name != "pop_biosig":
+            assert 'pip install "eegprep[full]"' in call["message"]
     assert result["calls"]["pop_importbids_file"]["message"] == "no ImportError"
 
 
@@ -336,7 +338,8 @@ def test_each_missing_extra_names_the_function_the_extra_and_the_install_command
         assert message.startswith(f"{feature} needs "), message
         assert extra in message
         assert f'pip install "eegprep[{extra}]"' in message
-        assert 'pip install "eegprep[full]"' in message
+        if extra != "biosig":
+            assert 'pip install "eegprep[full]"' in message
         note = _INSTEAD.get(feature)
         if note:
             assert note in message, message

@@ -112,9 +112,8 @@ This installs four extras:
   ``pop_resample(..., engine="octave")``, ``iclabel(..., engine="octave")``,
   the RANSAC octave subroutine used by ``clean_channels``, and
   ``eeglab_clean_artifacts``.
-- ``mne``, conversion to and from MNE objects and import of EDF, BDF, and GDF
-  files with ``pop_biosig``. The extra also supports EGI ``.mff`` folders
-  with ``pop_mffimport``. BrainVision
+- ``mne``, conversion to and from MNE objects and import of EGI ``.mff``
+  folders with ``pop_mffimport``. BrainVision
   recordings use EEGPrep's own reader, including for time-range imports.
   EEGLAB ``.set``, CNT, and BrainVision Analyzer ``.mat`` imports also work
   without this extra.
@@ -127,11 +126,22 @@ Choose MNE-IO in File > Manage EEGPrep extensions or run
 ``pip install "eegprep[mne-io]"``.
 
 ``eegprep[all]`` includes these four extras plus the GUI, console, docs,
-ICLabel, and PyTorch extras.
+ICLabel, PyTorch, and BioSig extras.
 
 Riemannian ASR (``clean_asr(..., useriemannian=True)`` and
 ``Distance="Riemannian"``) is included. It uses NumPy and SciPy; there is no
 separate manifold package to install.
+
+BioSig file import
+------------------
+
+Choose **File > Manage EEGPrep extensions**, select **BioSig**, and click
+**Install reader**. Opening the BioSig import menu also offers installation.
+Scripts can install the same reader with ``pip install "eegprep[biosig]"``.
+BioSig reads EDF, BDF, and GDF, including EDF and BDF recordings in BIDS
+datasets. On Ubuntu or Debian, run ``sudo apt install libbiosig-dev`` first.
+On macOS, run ``brew install biosig`` first. On 64-bit Windows, the PyPI wheel
+includes the native library.
 
 ICLabel (component classification)
 ----------------------------------

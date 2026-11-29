@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
@@ -554,3 +555,22 @@ def test_builtin_reader_offers_install_and_cancel_preserves_session(qt_dialogs):
         qt.QtCore.QTimer.singleShot(0, decline)
         assert not ensure_reader_installed("biosig", dialog)
     dialog.close()
+
+
+def test_mne_install_offers_missing_reader_dependencies(qt_dialogs, monkeypatch):
+    pytest.importorskip("mne")
+    calls = []
+
+    def installed_version(name):
+        if name == "antio":
+            raise PackageNotFoundError(name)
+        return version(name)
+
+    def decline(parent, title, prompt):
+        calls.append((title, prompt))
+        return qt_dialogs.qt.QtWidgets.QMessageBox.StandardButton.No
+
+    monkeypatch.setattr("eegprep.functions.adminfunc.plugin_menu.version", installed_version)
+    monkeypatch.setattr(qt_dialogs.qt.QtWidgets.QMessageBox, "question", decline)
+    assert not ensure_reader_installed("mne", None)
+    assert len(calls) == 1 and "antio" in calls[0][1]

@@ -13,14 +13,16 @@ continuous recordings. Choose the file or recording folder. MNE detects its
 format. In scripts, pass options for the underlying MNE reader to
 ``pop_mneio``, for example ``pop_mneio("recording.edf", exclude=["ECG"])``.
 
-For EDF, BDF, and GDF, ``pop_biosig`` accepts keywords or positional
-name/value pairs.
-``blockrange=[start, stop]`` requests a half-open, seconds-based read of continuous EDF, BDF, and other MNE-backed
-formats. A window or a whole recording with fewer samples than channels stays
-channel-major. BioSemi BDF import decodes ``Status`` with ``bdfeventmode`` (default
+File > Import data > Using the BIOSIG interface opens ``pop_biosig`` for EDF,
+BDF, and GDF recordings with the optional BioSig Python binding. In scripts,
+``pop_biosig`` accepts its options as keywords or positional
+name/value pairs. ``blockrange=[start, stop]`` selects a time interval in seconds
+that excludes its endpoint. BioSig reads the recording before selecting this
+interval. Short recordings and windows keep their channels on the first axis. BioSemi BDF import decodes ``Status`` with ``bdfeventmode`` (default
 4, rising edges of the lower 16 bits), stores those triggers when
 ``importevent`` is ``on`` (also when ``channels`` leaves ``Status`` out),
-and removes ``Status`` when ``rmeventchan`` is ``on``. A requested time range reads only the overlapping BDF records.
+and removes ``Status`` when ``rmeventchan`` is ``on``. The trigger decoder only
+reads the BDF records needed for that window.
 
 Under File > Import data > Using EEGPrep functions and plugins, choose the
 recording format. Use ``pop_loadbv`` for BrainVision headers, ``pop_loadbva`` for

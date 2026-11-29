@@ -55,6 +55,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# BioSig reads EDF, BDF, and GDF. Unix installations need system libbiosig.
+biosig = ["biosig>=4.0.2"]
 # Octave runtime for pop_resample, iclabel, the clean_channels RANSAC path, and eeglab_clean_artifacts.
 eeglab = [
   "oct2py>=5.5.0",
@@ -132,6 +134,7 @@ docs = [
   "sphinxcontrib-spelling>=7.1.0"
 ]
 all = [
+  "eegprep[biosig]",
   "eegprep[mne-io]",
   "eegprep[iclabel]",
   "eegprep[torch]",
