@@ -571,6 +571,10 @@ def test_bids_edf_reader_reads_the_complete_records_of_a_shortened_file(tmp_path
     payload[236:244] = b"-1      "
     path.write_bytes(payload)
     assert read_edf_bdf(path)[0]["pnts"] == EDF_SRATE * 2
+    # EEGLAB reads every record as well when the header announces 0 (test.edf with that header, MATLAB R2025b).
+    payload[236:244] = b"0       "
+    path.write_bytes(payload)
+    assert read_edf_bdf(path)[0]["pnts"] == EDF_SRATE * 2
 
     # BIOSIG reads the records that are complete; so does this reader, whatever the header announces.
     path.write_bytes(payload[:-10])

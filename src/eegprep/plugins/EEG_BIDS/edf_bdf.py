@@ -69,9 +69,9 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
     kind, sample_bytes = ("BDF", 3) if bdf else ("EDF", 2)
     record_bytes = int(per_record.sum()) * sample_bytes
     announced = int(fixed[236:244])
-    # A header written before the recording ended announces -1 records.
+    # A header written before the recording ended announces -1 records. EEGLAB also reads every record when it announces 0.
     record_count = records.size // record_bytes if record_bytes else 0
-    if 0 <= announced < record_count:
+    if 0 < announced < record_count:
         record_count = announced
     elif announced > record_count:
         logger.warning(
