@@ -175,6 +175,8 @@ def data_distance(a: dict[str, Any], b: dict[str, Any]) -> tuple[float | None, s
         da = da[[a["labels"].index(label) for label in common]]
         db = db[[b["labels"].index(label) for label in common]]
         note = f"{len(common)} common channels"
+    elif [label.strip() for label in a["labels"]] != [label.strip() for label in b["labels"]]:
+        note = "labels differ, channels compared by position"
     if da.shape[1] != db.shape[1]:
         points = min(da.shape[1], db.shape[1])
         note = (note + ", " if note else "") + f"first {points} samples"

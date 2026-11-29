@@ -87,9 +87,11 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
     signals = [i for i, label in enumerate(labels) if label != annotation_label and i != status]
     if not signals:
         raise ValueError(f"{path} has no signal channel")
-    # BIOSIG: channels at different rates are repeated up to their least common multiple.
-    stride = math.lcm(*(int(per_record[i]) for i in signals))
-    if stride > per_record[signals].max() and len(signals) * record_count * stride * 4 > _MIXED_RATE_BYTES:
+    # BIOSIG: channels at different rates are repeated up to their least common multiple. It counts
+    # the Status channel among them (sopen leaves out the annotation channel only).
+    rated = signals if status is None else [*signals, status]
+    stride = math.lcm(*(int(per_record[i]) for i in rated))
+    if stride > per_record[rated].max() and len(signals) * record_count * stride * 4 > _MIXED_RATE_BYTES:
         raise ValueError(
             f"{path} stores channels at sampling rates whose common rate is {stride} samples per record, "
             "too many to hold in memory. EEGLAB cannot read this file either."
@@ -126,15 +128,21 @@ def read_edf_bdf(filename: str | Path) -> tuple[dict[str, Any], str]:
         if label == annotation_label:
             text = records[:, starts[i] : starts[i] + per_record[i] * sample_bytes].tobytes()
             for onset, duration, description in _annotations(text):
-                latency = (
-                    _latency(onset, onsets, stride, rate, record_seconds) if gaps else (onset - onsets[0]) * rate + 1
-                )
+                if gaps:
+                    # The end goes through the same joining as the onset, so a duration counts recorded samples only.
+                    latency = _latency(onset, onsets, stride, rate, record_seconds)
+                    span = _latency(onset + duration, onsets, stride, rate, record_seconds) - latency
+                else:
+                    latency = (onset - onsets[0]) * rate + 1
+                    span = duration * rate
                 if 1 <= latency < points + 1:
-                    span = min(duration * rate, points + 1 - latency)
-                    events.append({"type": description, "latency": latency, "duration": span})
+                    events.append(
+                        {"type": description, "latency": latency, "duration": min(span, points + 1 - latency)}
+                    )
     if status is not None:
-        _words, triggers = _bdf_status(path, 0, points, rate, _BDF_EVENT_MODE)
-        events = sorted([*triggers, *events], key=lambda event: event["latency"])
+        events = [*_bdf_status(path, 0, points, rate, _BDF_EVENT_MODE)[1], *events]
+    # Stable sort: triggers come before annotations at the same sample, and ties keep the order of the file.
+    events.sort(key=lambda event: event["latency"])
 
     chanlocs, _, _ = eeg_checkchanlocs([{"labels": labels[i], "type": "EEG"} for i in signals])
     eeg = eeg_from_data(
