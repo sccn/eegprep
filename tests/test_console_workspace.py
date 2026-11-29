@@ -1852,6 +1852,36 @@ def test_ipython_adapter_echoes_gui_commands_as_valid_python():
     )
 
 
+def test_console_python_command_tells_matlab_history_from_python_input():
+    convert = console_module._console_python_command
+    # Python cannot parse these, so "%" starts a comment and the quote after a name is a transpose.
+    assert (
+        convert("EEG = pop_reref( EEG, []) % average reference") == "EEG = pop_reref(EEG, ref=[])  # average reference"
+    )
+    assert convert("x = A'; % note") == "x = A'  # note"
+    assert convert("x = (A*B)'; y = x.' % two transposes") == "x = (A*B)'; y = x.'  # two transposes"
+    # Python parses these, so "%" stays the modulo operator and the quote opens a string.
+    assert convert("x = 7 % 3") == "x = 7 % 3"
+    assert convert("print(f'{x}; % kept')") == "print(f'{x}; % kept')"
+    # A keyword argument or a ['name'] index is Python: its strings and its comment are kept.
+    assert convert(r"pop_saveset(EEG, filename='a.set', filepath='C:\\')") == (
+        r"pop_saveset(EEG, filename='a.set', filepath='C:\\')"
+    )
+    assert convert(r"EEG['notes'] = 'line1\nline2'  # it's [1:0:5]") == r"EEG['notes'] = 'line1\nline2'  # it's [1:0:5]"
+    # A cell of several lines is one statement: its comment is not split off the header.
+    cell = "if EEG['nbchan'] % 2 == 0:  # even\n    EEG['setname'] = 'even'"
+    assert convert(cell) == "if EEG['nbchan'] % 2 == 0:\n    EEG['setname'] = 'even'"
+    # A double-quoted Python string keeps its text, as does a string beside a ['name'] index.
+    assert convert('EEG["setname"] = "don\'t"') == 'EEG[\'setname\'] = "don\'t"'
+    assert convert('print(f"{x}; % it\'s kept")') == 'print(f"{x}; % it\'s kept")'
+    assert convert("EEG['setname'] = 'don\\'t'") == 'EEG[\'setname\'] = "don\'t"'
+    # A MATLAB string has no backslash escape: a Windows folder ends at its quote, the comment follows.
+    assert (
+        convert(r"EEG = pop_saveset(EEG, 'filename', 'a.set', 'filepath', 'C:\data\'); % saved")
+        == r"EEG = pop_saveset(EEG, filename='a.set', filepath='C:\\data\\')  # saved"
+    )
+
+
 def test_console_python_command_converts_common_eeglab_history_syntax():
     commands = [
         "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, 'retrieve', 1);",
