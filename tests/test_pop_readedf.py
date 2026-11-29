@@ -108,6 +108,100 @@ def test_label_decides_for_a_last_channel_with_few_values() -> None:
     assert len(eeg["event"]) == 0
 
 
+_GAPS = Path(__file__).resolve().parent / "data" / "edf_plus_d_gaps.edf"
+
+
+def _events(eeg: dict) -> list[tuple[str, float, float]]:
+    return [(str(event["type"]), float(event["latency"]), float(event["duration"])) for event in eeg["event"]]
+
+
+def test_pop_readedf_places_a_boundary_at_each_gap_of_an_edf_d_file() -> None:
+    """Records of 1 s at 50 Hz that start at 0, 1, 3, 4, 5.25, 6.25, 7.25 and 10.25 s.
+
+    By hand from these time stamps: 1 s is missing before record 3 (first
+    sample 101), 0.25 s before record 5 (first sample 201) and 2 s before
+    record 8 (first sample 351). A boundary sits half a sample before the
+    first sample after its gap and lasts the missing time in samples, not
+    rounded, as ``eeg_eegrej`` writes it in EEGLAB.
+    """
+    from tools.write_edf_plus_d_gaps import edf_plus_d_gaps
+
+    assert _GAPS.read_bytes() == edf_plus_d_gaps()
+
+    eeg = pop_readedf(_GAPS)
+
+    assert eeg["data"].shape == (3, 400)
+    assert eeg["srate"] == 50
+    # The records are joined: the ramp counts the recorded samples, the true time jumps at each gap.
+    np.testing.assert_array_equal(eeg["data"][0], np.arange(1, 401))
+    np.testing.assert_array_equal(eeg["data"][1, [99, 100, 199, 200, 349, 350]], [198, 300, 498, 525, 823, 1025])
+    assert _events(eeg) == [
+        ("boundary", 100.5, 50.0),
+        ("stim", 126.0, 0.0),
+        ("boundary", 200.5, 12.5),
+        ("resp", 226.0, pytest.approx(10.0)),
+        ("boundary", 350.5, 100.0),
+    ]
+
+
+def test_pop_readedf_places_no_boundary_before_a_file_that_starts_late(tmp_path: Path) -> None:
+    from tools.write_edf_plus_d_gaps import edf_plus_d_gaps
+
+    # Without its first two records the file starts at 3 s: that is the start of the data, not a gap.
+    payload = bytearray(edf_plus_d_gaps())
+    header, record = 256 * 5, (3 * 50 + 30) * 2
+    assert payload[236:244] == b"8       "
+    payload[236:244] = b"6       "
+    path = tmp_path / "late.edf"
+    path.write_bytes(payload[:header] + payload[header + 2 * record :])
+
+    eeg = pop_readedf(path)
+
+    np.testing.assert_array_equal(eeg["data"][0], np.arange(101, 401))
+    assert _events(eeg) == [
+        ("stim", 26.0, 0.0),
+        ("boundary", 100.5, 12.5),
+        ("resp", 126.0, pytest.approx(10.0)),
+        ("boundary", 250.5, 100.0),
+    ]
+
+
+def test_pop_readedf_counts_a_boundary_in_the_common_rate_of_mixed_rates(tmp_path: Path) -> None:
+    from tools.write_edf_plus_d_gaps import edf_plus_d_gaps
+
+    # The ramp is announced at 100 samples per record and the two others at 25: common rate 100 Hz.
+    payload = bytearray(edf_plus_d_gaps())
+    samples = 256 + 4 * (16 + 80 + 8 + 8 + 8 + 8 + 8 + 80)
+    assert payload[samples : samples + 32] == b"50      50      50      30      "
+    payload[samples : samples + 24] = b"100     25      25      "
+
+    eeg = pop_readedf(_write(tmp_path / "mixed.edf", payload))
+
+    assert eeg["srate"] == 100
+    assert eeg["data"].shape == (3, 800)
+    boundaries = [event for event in _events(eeg) if event[0] == "boundary"]
+    assert boundaries == [("boundary", 200.5, 100.0), ("boundary", 400.5, 25.0), ("boundary", 700.5, 200.0)]
+
+
+def test_bids_import_keeps_the_boundaries_of_an_edf_d_file() -> None:
+    from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
+
+    eeg, srate, _times_sec, report = load_raw_eeg_file(str(_GAPS), dtype=np.float64)
+
+    assert report["ImporterUsed"] == "read_edf_bdf"
+    assert srate == 50
+    assert [event for event in _events(eeg) if event[0] == "boundary"] == [
+        ("boundary", 100.5, 50.0),
+        ("boundary", 200.5, 12.5),
+        ("boundary", 350.5, 100.0),
+    ]
+
+
+def _write(path: Path, payload: bytes) -> Path:
+    path.write_bytes(payload)
+    return path
+
+
 def test_bare_console_call_stores_the_dataset_and_its_command() -> None:
     from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
     from eegprep.functions.guifunc.session import EEGPrepSession

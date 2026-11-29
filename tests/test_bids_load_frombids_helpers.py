@@ -479,7 +479,7 @@ def test_bids_edf_reader_joins_edf_d_records_across_gaps_as_eeglab(tmp_path: Pat
     np.testing.assert_array_equal(gapless["data"], continuous["data"])
     assert [(event["type"], event["latency"]) for event in gapless["event"]] == [("A", 1), ("B", 101), ("C", 1000)]
 
-    # The record that starts at 5 s now starts at 7 s, a gap of 2 s. EEGLAB joins the records
+    # The record that starts at 5 s now starts at 7 s, a gap of 2 s. The records are joined as in EEGLAB
     # (edfPlusD.edf of the comparison in issue 865), so the samples do not change.
     assert payload.count(b"+5\x14\x14") == 1
     edf_path.write_bytes(payload.replace(b"+5\x14\x14", b"+7\x14\x14"))
@@ -488,24 +488,51 @@ def test_bids_edf_reader_joins_edf_d_records_across_gaps_as_eeglab(tmp_path: Pat
 
     assert report["ImporterUsed"] == "read_edf_bdf"
     np.testing.assert_array_equal(with_gap["data"], continuous["data"])
-    assert not [event for event in with_gap["event"] if event["type"] == "boundary"]
     # The time stamps are no longer in order (..., 4, 7, 6, ...): each event stays in the record that holds its time.
-    assert [event["type"] for event in with_gap["event"]] == ["A", "B", "C"]
-    assert [event["latency"] for event in with_gap["event"]] == pytest.approx([1, 101, 1000])
+    # A boundary half a sample before sample 501 holds the 2 s missing (200 samples). The next record starts
+    # before the end of that one: a boundary too, of unknown length (NaN, as pop_mergeset), never negative.
+    assert [event["type"] for event in with_gap["event"]] == ["A", "B", "boundary", "boundary", "C"]
+    assert [event["latency"] for event in with_gap["event"]] == pytest.approx([1, 101, 500.5, 600.5, 1000])
+    assert [event["duration"] for event in with_gap["event"]] == pytest.approx([50, 50, 200, np.nan, 1], nan_ok=True)
+
+
+def test_pop_load_frombids_keeps_gap_boundaries_unless_events_tsv_replaces_the_events(tmp_path: Path) -> None:
+    from eegprep import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    payload = bytearray(edf_path.read_bytes())
+    payload[192:197] = b"EDF+D"
+    # Records 5 to 9 start 2 s later: one gap of 200 samples before sample 501.
+    for second in (9, 8, 7, 6, 5):
+        old, new = b"+%d\x14\x14\x00" % second, (b"+%d\x14\x14\x00" % (second + 2))[:5]
+        assert payload.count(old) == 1
+        payload = payload.replace(old, new)
+    edf_path.write_bytes(payload)
+
+    def boundaries(**options: object) -> list[tuple[float, float]]:
+        eeg = pop_load_frombids(str(edf_path), verbose=False, **options)
+        return [(event["latency"], event["duration"]) for event in eeg["event"] if event["type"] == "boundary"]
+
+    assert boundaries(bidsevent=False) == [(500.5, 200.0)]
+    assert boundaries(bidsevent="merge") == [(500.5, 200.0)]
+    assert boundaries(bidsevent="append") == [(500.5, 200.0)]
+    # The default replaces the events of the file by those of events.tsv, as pop_importbids does in EEGLAB.
+    assert boundaries() == []
 
 
 @pytest.mark.parametrize(
     ("last_onset", "types", "latencies", "durations"),
     [
-        (b"+9.9900", ["B", "A", "C"], [101, 301, 800], [400, 50, 50]),
-        # In the gap: the first sample of the next record, and no recorded sample to last.
-        (b"+5.5000", ["B", "A", "C"], [101, 301, 501], [400, 50, 0]),
+        # The boundary of the 2 s gap (200 samples) moves no annotation and changes no duration.
+        (b"+9.9900", ["B", "A", "boundary", "C"], [101, 301, 500.5, 800], [400, 50, 200, 50]),
+        # In the gap: the first sample of the next record, after the boundary, and no recorded sample to last.
+        (b"+5.5000", ["B", "A", "boundary", "C"], [101, 301, 500.5, 501], [400, 50, 200, 0]),
         # After the last record: dropped.
-        (b"+99.900", ["B", "A"], [101, 301], [400, 50]),
+        (b"+99.900", ["B", "A", "boundary"], [101, 301, 500.5], [400, 50, 200]),
     ],
 )
 def test_bids_edf_reader_sorts_events_and_counts_durations_across_gaps(
-    tmp_path: Path, last_onset: bytes, types: list[str], latencies: list[int], durations: list[int]
+    tmp_path: Path, last_onset: bytes, types: list[str], latencies: list[float], durations: list[int]
 ) -> None:
     from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
 
