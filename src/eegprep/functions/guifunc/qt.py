@@ -306,7 +306,16 @@ class QtDialogRenderer:
                     content_layout.addWidget(item.widget(), stretch)
                 else:
                     content_layout.addItem(item)
-            layout.insertWidget(0, _scroll_area(spec, content_widget), 1)
+            scroll_area = _scroll_area(spec, content_widget)
+            layout.insertWidget(0, scroll_area, 1)
+            # A scroll area does not pass the minimum width of its rows on to the window (on Windows the rows of
+            # pop_rejmenu were cut by 353 pixels): keep that width, plus room for the vertical scroll bar. The rows
+            # are polished and laid out in their new parent first, since that sets their minimum width.
+            content_widget.ensurePolished()
+            content_layout.activate()
+            scroll_area.setMinimumWidth(
+                content_widget.minimumSizeHint().width() + scroll_area.verticalScrollBar().sizeHint().width()
+            )
             layout.activate()  # drops the minimum height the rows gave the window
             self._apply_spec_size(dialog, replace(spec, scrollable=True), available_height)
         return app, dialog, widgets

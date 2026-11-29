@@ -2,6 +2,8 @@ import unittest
 from unittest import mock
 
 import numpy as np
+from dataclasses import replace
+
 import pytest
 
 from eegprep.functions.adminfunc.console import _console_python_command
@@ -56,7 +58,17 @@ def test_rejmenu_fits_the_screen_with_its_buttons_in_reach(qt_dialogs, available
     # The rows are moved, not built again: the widgets with connected callbacks are the ones on screen.
     assert all(dialog.isAncestorOf(widget) for widget in widgets.values())
     assert scroll.horizontalScrollBar().maximum() == 0
+    assert scroll.widget().width() <= scroll.viewport().width()
     assert widgets.keys() == qt_dialogs.build(spec, available_height=10**6).keys()
+
+    # A preset width narrower than the rows (as Windows fonts make pop_rejmenu's) does not cut the rows.
+    qt_dialogs.build(replace(spec, size=(400, spec.size[1])), available_height=available_height)
+    narrow = qt_dialogs.dialogs[-1]
+    narrow.show()
+    qt.QApplication.processEvents()
+    scroll = narrow.findChild(qt.QScrollArea, "content_scroll")
+    assert scroll.widget().width() <= scroll.viewport().width()
+    assert scroll.widget().width() >= scroll.widget().minimumSizeHint().width()
 
 
 @pytest.mark.gui
