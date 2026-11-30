@@ -431,6 +431,33 @@ class TestMNEEventsToEEGLABEvents(unittest.TestCase):
         self.assertEqual(latencies, expected_latencies)
 
     @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+    def test_eeg_mne2eeg_annotations_with_nonzero_first_samp(self):
+        """Annotations on Raw with nonzero first_samp are placed relative to the first imported sample."""
+        sfreq = 100.0
+        info = mne.create_info(['EEG000'], sfreq, ch_types='eeg')
+        raw = mne.io.RawArray(np.zeros((1, 100)), info, first_samp=100, verbose=False)
+        raw.set_annotations(mne.Annotations(onset=[0.2], duration=[0.0], description=['stim']))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fif_path = Path(tmpdir) / 'nonzero_first_samp_raw.fif'
+            raw.save(fif_path, verbose=False)
+            loaded = mne.io.read_raw_fif(fif_path, preload=True, verbose=False)
+
+        result = eeg_mne2eeg(loaded)
+        self.assertEqual(result['pnts'], 100)
+        self.assertEqual(len(result['event']), 1)
+        self.assertEqual(result['event'][0]['type'], 'stim')
+        self.assertEqual(result['event'][0]['latency'], 21)
+
+        cropped = mne.io.RawArray(np.zeros((1, 500)), info.copy(), verbose=False)
+        cropped.set_annotations(mne.Annotations(onset=[2.5], duration=[0.0], description=['stim']))
+        cropped.crop(tmin=2.0)
+
+        cropped_result = eeg_mne2eeg(cropped)
+        self.assertEqual(len(cropped_result['event']), 1)
+        self.assertEqual(cropped_result['event'][0]['latency'], 51)
+
+    @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
     def test_mne_events_to_eeglab_events_events_array(self):
         """Test conversion of MNE events array to EEGLAB events."""
         events = np.array(
