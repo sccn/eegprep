@@ -491,6 +491,17 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>Four Edit menu dialogs open with EEGLAB’s rows, row heights and controls: Select
+data (<code class="docutils literal notranslate"><span class="pre">pop_select</span></code>), Event fields (<code class="docutils literal notranslate"><span class="pre">pop_editeventfield</span></code>), Select epochs or
+events (<code class="docutils literal notranslate"><span class="pre">pop_selectevent</span></code>) and Channel locations (<code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code>). Event
+fields no longer lists the <code class="docutils literal notranslate"><span class="pre">epoch</span></code> field, and the field buttons of Event fields
+and Select events show the field description. In Channel locations, the
+<code class="docutils literal notranslate"><span class="pre">urchan</span></code> index is an edit box counted from 1, as in EEGLAB (it showed the
+0-based index), and the “Channel in data array” checkbox can be changed. Look up
+locs no longer stores <code class="docutils literal notranslate"><span class="pre">urchan</span></code> one too high, which <code class="docutils literal notranslate"><span class="pre">pop_saveset</span></code> then wrote
+to the file. Button
+labels in these dialogs start with a capital letter, as EEGLAB’s <code class="docutils literal notranslate"><span class="pre">supergui</span></code>
+writes them. (#821)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_lat2point</span></code> scales its upper-bound round-off tolerance with the recording
 length and time limits as EEGLAB does, so <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> no longer keeps the
 last sample above 8,192 samples at 250, 500, and 1000 Hz. (#867)</p></li>
