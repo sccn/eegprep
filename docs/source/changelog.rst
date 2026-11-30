@@ -22,7 +22,9 @@ Unreleased
   fields no longer lists the ``epoch`` field, and the field buttons of Event fields
   and Select events show the field description. In Channel locations, the
   ``urchan`` index is an edit box counted from 1, as in EEGLAB (it showed the
-  0-based index), and the "Channel in data array" checkbox can be changed. Button
+  0-based index), and the "Channel in data array" checkbox can be changed. Look up
+  locs no longer stores ``urchan`` one too high, which ``pop_saveset`` then wrote
+  to the file. Button
   labels in these dialogs start with a capital letter, as EEGLAB's ``supergui``
   writes them. (#821)
 
