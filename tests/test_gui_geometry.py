@@ -75,6 +75,11 @@ SHOWN_VALUES = {"pop_chanedit": {46}}
 _NO_WIDTH_STYLES = {"edit", "pushbutton"}
 
 
+class _CancelledDialog:
+    def run(self, spec, initial_values=None):
+        self.spec = spec
+
+
 def _record(name: str) -> dict:
     return json.loads((GEOMETRY / "cases" / f"{name}.json").read_text())
 
@@ -162,11 +167,7 @@ def test_button_text_is_uniformized_as_supergui_does(label, shown):
 def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg):
     recorded = dialog_spec(_record(name))
     if name in FILTER_CALLS:
-        class Capture:
-            def run(self, spec, initial_values=None):
-                self.spec = spec
-
-        capture = Capture()
+        capture = _CancelledDialog()
         eeg = pop_loadset(str(SAMPLE.with_name("eeglab_data.set"))) if name.endswith(".continuous") else sample_eeg
         args = () if name == "pop_kaiserbeta" else (eeg,)
         FILTER_CALLS[name](*args, renderer=capture)
@@ -177,7 +178,9 @@ def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg)
     assert spec.layout == "supergui"
     assert spec.title == recorded.title
     assert [[float(weight) for weight in row] for row in spec.geometry] == [list(row) for row in recorded.geometry]
-    assert tuple(spec.geomvert or (1,) * len(spec.geometry)) == tuple(recorded.geomvert or (1,) * len(recorded.geometry))
+    assert tuple(spec.geomvert or (1,) * len(spec.geometry)) == tuple(
+        recorded.geomvert or (1,) * len(recorded.geometry)
+    )
     assert bool(spec.help_text) == bool(recorded.help_text)
     shown = SHOWN_VALUES.get(name, set())
     described = [_described(control) for control in spec.controls]
