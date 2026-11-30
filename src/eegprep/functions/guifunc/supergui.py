@@ -43,6 +43,18 @@ class SuperguiControl:
     fit_width: bool = True
 
 
+def button_text(text: str) -> str:
+    """Label of a pushbutton as supergui.m shows it: a capital first letter, the rest in lower case.
+
+    supergui.m lines 387-394 rewrite a label whose first letter is not upper case, or whose second letter
+    is not lower case (``STATS`` excepted); MATLAB's ``&&`` binds tighter than its ``||``.
+    """
+    if len(text) > 1 and (text[0].upper() != text[0] or (text[1].lower() != text[1] and text.upper() != "STATS")):
+        text = text.lower()
+        return text[0].upper() + text[1:]
+    return text
+
+
 @dataclass(frozen=True)
 class SuperguiLayout:
     """Figure size and control rectangles in pixels, origin at the top left of the figure."""

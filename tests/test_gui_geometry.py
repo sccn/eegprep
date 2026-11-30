@@ -1,4 +1,4 @@
-"""Geometry of ten EEGLAB dialogs: EEGPrep places the same controls where MATLAB places them.
+"""Geometry of EEGLAB dialogs: EEGPrep places the same controls where MATLAB places them.
 
 ``tools/gui_geometry/cases`` holds the geometry and the uicontrol list that each EEGLAB pop function passes
 to ``inputgui`` (recorded by ``matlab/record_geometry.m``). ``tools/gui_geometry/reference`` holds the pixel
@@ -14,8 +14,10 @@ import sys
 
 import pytest
 
-from eegprep.functions.guifunc.supergui import SuperguiControl, inputgui_layout
+from eegprep.functions.guifunc.supergui import SuperguiControl, button_text, inputgui_layout
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
+from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
+from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_plottopo import pop_plottopo_dialog_spec
@@ -23,6 +25,8 @@ from eegprep.functions.popfunc.pop_rejspec import pop_rejspec_dialog_spec
 from eegprep.functions.popfunc.pop_reref import pop_reref_dialog_spec
 from eegprep.functions.popfunc.pop_resample import pop_resample_dialog_spec
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase_dialog_spec
+from eegprep.functions.popfunc.pop_select import pop_select_dialog_spec
+from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spec
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch_dialog_spec
 from eegprep.plugins.firfilt.pop_firws import pop_firws_dialog_spec
 from eegprep.plugins.ICLabel.pop_iclabel import pop_iclabel_dialog_spec
@@ -45,8 +49,15 @@ POP_DIALOGS = {
     "pop_firws": pop_firws_dialog_spec,
     "pop_dipfit_gridsearch": pop_dipfit_gridsearch_dialog_spec,
     "pop_iclabel": lambda EEG: pop_iclabel_dialog_spec(),
+    "pop_select": pop_select_dialog_spec,
+    "pop_editeventfield": pop_editeventfield_dialog_spec,
+    "pop_selectevent": pop_selectevent_dialog_spec,
+    "pop_chanedit": pop_chanedit_dialog_spec,
 }
 CASES = sorted(POP_DIALOGS)
+# uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
+# pop_chanedit.m line 347 tests a channel field named 'urchans', which never exists, so urchan starts empty.
+SHOWN_VALUES = {"pop_chanedit": {46}}
 # Styles whose text supergui.m never reads for the figure width.
 _NO_WIDTH_STYLES = {"edit", "pushbutton"}
 
@@ -116,6 +127,24 @@ def _described(control) -> tuple:
     return (style, text, value, control.enabled, control.visible, control.font_weight or "normal", fit_width)
 
 
+@pytest.mark.parametrize(
+    ("label", "shown"),
+    [
+        ("type", "Type"),
+        ("latency (ms)", "Latency (ms)"),
+        ("xyz -> polar & sph.", "Xyz -> polar & sph."),
+        ("OK", "Ok"),
+        ("STATS", "STATS"),
+        ("Opt. head center", "Opt. head center"),
+        ("<<", "<<"),
+        ("   Event latency  ", "   Event latency  "),
+        ("x", "x"),
+    ],
+)
+def test_button_text_is_uniformized_as_supergui_does(label, shown):
+    assert button_text(label) == shown
+
+
 @pytest.mark.parametrize("name", CASES)
 def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg):
     recorded = dialog_spec(_record(name))
@@ -126,7 +155,14 @@ def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg)
     assert [[float(weight) for weight in row] for row in spec.geometry] == [list(row) for row in recorded.geometry]
     assert set(spec.geomvert or (1,)) == set(recorded.geomvert or (1,)) == {1}
     assert bool(spec.help_text) == bool(recorded.help_text)
-    assert [_described(control) for control in spec.controls] == [_described(control) for control in recorded.controls]
+    shown = SHOWN_VALUES.get(name, set())
+    described = [_described(control) for control in spec.controls]
+    expected = [_described(control) for control in recorded.controls]
+    assert [row for index, row in enumerate(described) if index not in shown] == [
+        row for index, row in enumerate(expected) if index not in shown
+    ]
+    for index in shown:
+        assert described[index][:2] == expected[index][:2]
 
 
 @pytest.mark.gui

@@ -20,8 +20,10 @@ and ``addbuttons``. Every control fills the rectangle EEGLAB gives it, the windo
 takes the width of its longest text and the height of its rows, and controls keep
 their share of the window when it is resized. Copy the geometry and the control
 list of the EEGLAB function without adjusting them, and leave ``size`` out.
-``tools/gui_geometry`` draws ten such dialogs in MATLAB and in Python from the same
-geometry and compares them. Dialogs without this setting keep the earlier layout,
+As in EEGLAB, a button label starts with a capital letter and continues in lower
+case, and runs of spaces in a label show as one space.
+``tools/gui_geometry`` draws fourteen such dialogs in MATLAB and in Python from the
+same geometry and compares them. Dialogs without this setting keep the earlier layout,
 which sizes rows by their content.
 
 .. autosummary::
