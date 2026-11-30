@@ -15,7 +15,7 @@ import sys
 
 import pytest
 
-from eegprep.functions.guifunc.supergui import SuperguiControl, inputgui_layout
+from eegprep.functions.guifunc.supergui import SuperguiControl, button_text, inputgui_layout
 from eegprep.functions.popfunc.pop_autorej import pop_autorej
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -24,6 +24,10 @@ from eegprep.functions.popfunc.pop_rejspec import pop_rejspec
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_resample import pop_resample
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase
+from eegprep.functions.popfunc.pop_chanedit import pop_chanedit
+from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield
+from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.popfunc.pop_selectevent import pop_selectevent
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch
 from eegprep.plugins.firfilt.pop_firws import pop_firws
 from eegprep.plugins.ICLabel.pop_iclabel import pop_iclabel
@@ -33,7 +37,6 @@ from tools.gui_geometry.draw_geometry import control_positions, dialog_spec
 ROOT = Path(__file__).resolve().parents[1]
 GEOMETRY = ROOT / "tools" / "gui_geometry"
 SAMPLE_DATA = ROOT / "sample_data"
-# The ten dialogs MATLAB's control positions were measured for.
 CASES = sorted(path.stem for path in (GEOMETRY / "reference").glob("*.json"))
 # The head model matlab/record_geometry.m gives the dipole fit, which only reads its coordinate format.
 _DIPFIT = {"hdmfile": "standard_vol.mat", "coordformat": "MNI"}
@@ -53,6 +56,10 @@ def _referenced(EEG: dict, reference: str) -> dict:
 # Each recorded case as the EEGPrep pop function opens it: the same call on the same data as the EEGLAB
 # call of matlab/record_geometry.m. ``epochs`` is the epoched sample with ICA, ``continuous`` the other one.
 POP_CALLS = {
+    "pop_chanedit": lambda epochs, continuous, renderer: pop_chanedit(epochs, renderer=renderer),
+    "pop_editeventfield": lambda epochs, continuous, renderer: pop_editeventfield(epochs, renderer=renderer),
+    "pop_select": lambda epochs, continuous, renderer: pop_select(epochs, renderer=renderer),
+    "pop_selectevent": lambda epochs, continuous, renderer: pop_selectevent(epochs, renderer=renderer),
     "pop_resample": lambda epochs, continuous, renderer: pop_resample(epochs, renderer=renderer),
     "pop_resample.continuous": lambda epochs, continuous, renderer: pop_resample(continuous, renderer=renderer),
     "pop_rmbase": lambda epochs, continuous, renderer: pop_rmbase(epochs, renderer=renderer),
@@ -174,6 +181,24 @@ def _described(control, initial_values=()) -> dict:
     return shown
 
 
+@pytest.mark.parametrize(
+    ("label", "shown"),
+    [
+        ("type", "Type"),
+        ("latency (ms)", "Latency (ms)"),
+        ("xyz -> polar & sph.", "Xyz -> polar & sph."),
+        ("OK", "Ok"),
+        ("STATS", "STATS"),
+        ("Opt. head center", "Opt. head center"),
+        ("<<", "<<"),
+        ("   Event latency  ", "   Event latency  "),
+        ("x", "x"),
+    ],
+)
+def test_button_text_is_uniformized_as_supergui_does(label, shown):
+    assert button_text(label) == shown
+
+
 def test_every_recorded_case_is_compared():
     assert sorted(POP_CALLS) == sorted(path.stem for path in (GEOMETRY / "cases").glob("*.json"))
 
@@ -199,9 +224,18 @@ def test_pop_function_opens_the_dialog_eeglab_passes_to_inputgui(name, samples):
         recorded.addbuttons,
     )
     assert (spec.ok_label, spec.cancel_label, spec.help_label) == ("Ok", "Cancel", "Help")
-    assert [_described(control, opened.initial_values) for control in spec.controls] == [
-        _described(control) for control in recorded.controls
-    ]
+    actual = [_described(control, opened.initial_values) for control in spec.controls]
+    expected = [_described(control) for control in recorded.controls]
+    if name == "pop_chanedit":
+        # MATLAB checks the nonexistent 'urchans' field. EEGPrep shows the original channel index.
+        expected[46]["text"] = "1"
+    if name == "pop_editeventfield":
+        # EEGPrep also shows each field description on hover.
+        for index, control in enumerate(spec.controls):
+            if control.style == "pushbutton" and control.tooltip:
+                assert control.tooltip.splitlines()[0].strip() == control.string.strip()
+                expected[index]["has_tooltip"] = True
+    assert actual == expected
 
 
 @pytest.mark.gui

@@ -10,6 +10,18 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
+  data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
+  events (``pop_selectevent``) and Channel locations (``pop_chanedit``). Event
+  fields no longer lists the ``epoch`` field, and the field buttons of Event fields
+  and Select events show the field description. In Channel locations, the
+  ``urchan`` index is an edit box counted from 1, as in EEGLAB (it showed the
+  0-based index), and the "Channel in data array" checkbox can be changed. Look up
+  locs no longer stores ``urchan`` one too high, which ``pop_saveset`` then wrote
+  to the file. Button
+  labels in these dialogs start with a capital letter, as EEGLAB's ``supergui``
+  writes them. (#821)
+
 - ``eeg_lat2point`` scales its upper-bound round-off tolerance with the recording
   length and time limits as EEGLAB does, so ``pop_select`` no longer keeps the
   last sample above 8,192 samples at 250, 500, and 1000 Hz. (#867)
