@@ -10,6 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The basic FIR filter, moving average, Parks–McClellan filter and Kaiser beta
+  dialogs now use the recorded EEGLAB row heights and column proportions.
+
 - Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
   data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
   events (``pop_selectevent``) and Channel locations (``pop_chanedit``). Event

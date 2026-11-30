@@ -1,0 +1,29 @@
+{
+  "title": "Estimate Kaiser window beta -- pop_kaiserbeta()",
+  "geometry": [
+    [
+      1,
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Max passband deviation/ripple:"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ]
+  ],
+  "name": "pop_kaiserbeta",
+  "source": "plugins/firfilt/pop_kaiserbeta.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

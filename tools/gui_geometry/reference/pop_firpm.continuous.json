@@ -1,0 +1,373 @@
+{
+  "name": "pop_firpm.continuous",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 983.98160919540248,
+    "height": 325.92592592592644
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Cutoff frequency(ies) [hp lp] (~-6 dB; Hz):",
+      "tag": "",
+      "position": [
+        49.430344827586218,
+        284.61481481481525,
+        334.40000000000003,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        304,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "fcutoffedit",
+      "position": [
+        418.42344827586214,
+        283.81481481481524,
+        242.15172413793096,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Transition band width:",
+      "tag": "",
+      "position": [
+        49.430344827586218,
+        257.9481481481485,
+        334.40000000000003,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        168,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "ftransedit",
+      "position": [
+        418.42344827586214,
+        257.14814814814849,
+        242.15172413793096,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Filter type:",
+      "tag": "",
+      "position": [
+        49.430344827586218,
+        231.28148148148185,
+        334.40000000000003,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        80,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "string": [
+        "bandpass",
+        "highpass",
+        "lowpass",
+        "bandstop"
+      ],
+      "tag": "ftypepop",
+      "position": [
+        418.42344827586214,
+        230.48148148148184,
+        242.15172413793096,
+        24.000000000000028
+      ],
+      "extent": [
+        0,
+        0,
+        77.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Passband weight:",
+      "tag": "",
+      "position": [
+        49.430344827586218,
+        177.94814814814842,
+        334.40000000000003,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        136,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "wtpassedit",
+      "position": [
+        418.42344827586214,
+        177.14814814814841,
+        242.15172413793096,
+        24.000000000000028
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Stopband weight:",
+      "tag": "",
+      "position": [
+        49.430344827586218,
+        151.28148148148173,
+        334.40000000000003,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        133.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "wtstopedit",
+      "position": [
+        418.42344827586214,
+        150.48148148148172,
+        242.15172413793096,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Filter order (mandatory even):",
+      "tag": "",
+      "position": [
+        49.430344827586218,
+        124.61481481481502,
+        334.40000000000003,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        221.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "forderedit",
+      "position": [
+        418.42344827586214,
+        123.81481481481501,
+        242.15172413793096,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Estimate",
+      "tag": "orderpush",
+      "position": [
+        695.16827586206887,
+        123.81481481481501,
+        242.15172413793118,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        69.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Plot filter responses",
+      "tag": "plotpush",
+      "position": [
+        695.16827586206887,
+        70.48148148148158,
+        242.15172413793118,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        150.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        49.430344827586218,
+        17.148148148148177,
+        80,
+        24.000000000000046
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        769.32000000000028,
+        17.148148148148177,
+        80,
+        24.000000000000046
+      ],
+      "extent": [
+        0,
+        0,
+        57.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        857.32000000000028,
+        17.148148148148177,
+        80,
+        24.000000000000046
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}
