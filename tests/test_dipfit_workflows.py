@@ -203,6 +203,32 @@ def test_pop_dipfit_settings_gui_uses_first_dataset_and_applies_to_all():
     assert "'chanomit', [2]" in com
 
 
+@pytest.mark.parametrize(("unit", "units_per_mm"), [("mm", 1.0), ("cm", 0.1)])
+def test_ctf_grid_dialog_and_history_locate_the_same_source(unit, units_per_mm):
+    eeg, source_mm, _ = _known_dipole_eeg()
+    headmodel = standard_besa_headmodel()
+    headmodel["unit"] = unit
+    headmodel["r"] *= units_per_mm
+    eeg["dipfit"].update(coordformat="CTF", vol=headmodel)
+    for channel in eeg["chanlocs"]:
+        for axis in ("X", "Y", "Z"):
+            channel[axis] *= units_per_mm
+
+    class SubmitGrid:
+        def run(self, spec, initial_values=None):
+            defaults = {control.tag: control.value for control in spec.controls if control.tag}
+            assert defaults["xgrid"] == "linspace(-8.5,8.5,24)"
+            return {**defaults, "xgrid": "1", "ygrid": "-2", "zgrid": "linspace(4,4,1)", "reject": "100"}
+
+    fit, history = pop_dipfit_gridsearch(eeg, renderer=SubmitGrid(), return_com=True)
+    namespace = {"EEG": eeg, "pop_dipfit_gridsearch": pop_dipfit_gridsearch, "linspace": np.linspace}
+    exec(_console_python_command(history), namespace)
+    for result in (fit, namespace["EEG"]):
+        model = result["dipfit"]["model"][0]
+        np.testing.assert_allclose(model["posxyz"], [source_mm * units_per_mm], atol=1e-10)
+        assert model["rv"] < 1e-10
+
+
 def test_dipfit_native_gridsearch_and_nonlinear_fit_known_spherical_source():
     eeg, true_pos, _true_mom = _known_dipole_eeg()
 

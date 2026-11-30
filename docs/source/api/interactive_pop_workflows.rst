@@ -223,6 +223,10 @@ STUDY
 Other
 -----
 
+In the coarse dipole fit dialog, CTF coordinates and MEG channels use centimeters.
+EEGPrep converts the submitted grid to the head model's declared length unit.
+Explicit grid arguments and the command saved in history use head model coordinates.
+
 .. autosummary::
    :toctree: generated/
 

@@ -12,6 +12,7 @@ from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.plugins.dipfit._utils import (
     component_count,
     dipfit_history,
+    dipfit_record,
     ensure_channel_locations,
     ensure_dipfit_settings,
     ensure_ica,
@@ -23,6 +24,11 @@ from eegprep.plugins.dipfit.dipfit_gridsearch import (
     dipfit_gridsearch as run_gridsearch,
     parse_grid_values,
 )
+
+from eegprep.plugins.dipfit.ft_dipolefitting import resolve_headmodel
+
+
+_MODEL_UNITS_PER_CM = {"mm": 10.0, "cm": 1.0, "m": 0.01, "dm": 0.1, "um": 10_000.0}
 
 
 def pop_dipfit_gridsearch(
@@ -58,6 +64,17 @@ def pop_dipfit_gridsearch(
     components = one_based_indices(select, limit=count, default_all=True)
     reject_value = _blank_to_none(reject)
     x_default, y_default, z_default = default_search_grids(EEG)
+    if gui and _grid_in_centimeters(EEG):
+        unit = str(resolve_headmodel(EEG["dipfit"]).get("unit", "")).strip().lower()
+        if unit not in _MODEL_UNITS_PER_CM:
+            raise ValueError(
+                f"pop_dipfit_gridsearch: set the head model's length unit before submitting a CTF grid (got {unit!r})"
+            )
+        scale = _MODEL_UNITS_PER_CM[unit]
+        xgrid, ygrid, zgrid = (
+            parse_grid_values(value, default=default / scale) * scale
+            for value, default in ((xgrid, x_default), (ygrid, y_default), (zgrid, z_default))
+        )
     out = run_gridsearch(EEG, component=components, xgrid=xgrid, ygrid=ygrid, zgrid=zgrid, reject=reject_value)
     command = dipfit_history(
         "pop_dipfit_gridsearch",
@@ -73,12 +90,7 @@ def pop_dipfit_gridsearch(
 def pop_dipfit_gridsearch_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
     """Return the EEGLAB-like coarse dipole fit dialog."""
     ncomp = max(component_count(EEG), 1)
-    # pop_dipfit_gridsearch.m: 8.5 cm for a CTF head model or MEG channels, the 85 mm of dipfitdefs.m otherwise
-    channels = chanlocs_as_list(EEG.get("chanlocs", []))
-    in_cm = str(EEG.get("dipfit", {}).get("coordformat", "")).lower() == "ctf" or (
-        bool(channels) and "meg" in str(channels[0].get("type", "")).lower()
-    )
-    radius = "8.5" if in_cm else "85"
+    radius = "8.5" if _grid_in_centimeters(EEG) else "85"
     return DialogSpec(
         title="Batch dipole fit -- pop_dipfit_gridsearch()",
         function_name="pop_dipfit_gridsearch",
@@ -101,6 +113,13 @@ def pop_dipfit_gridsearch_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         known_differences=(
             "standardBEM uses the packaged dipoli leadfield. standardBESA uses the four-shell BESA leadfield.",
         ),
+    )
+
+
+def _grid_in_centimeters(EEG: dict) -> bool:
+    channels = chanlocs_as_list(EEG.get("chanlocs", []))
+    return str(dipfit_record(EEG).get("coordformat", "")).lower() == "ctf" or (
+        bool(channels) and "meg" in str(channels[0].get("type", "")).lower()
     )
 
 
