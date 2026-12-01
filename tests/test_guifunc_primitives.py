@@ -240,6 +240,8 @@ def test_inputdlg2_single_and_multiline_prompts_stack_all_fields(prompts, rows, 
     assert spec.layout == "supergui"
     assert spec.geometry == rows
     assert spec.geomvert == heights
+    assert spec.show_help_button
+    assert spec.help_text == "inputdlg2"
 
 
 def test_inputdlg2_returns_answers_in_prompt_order():

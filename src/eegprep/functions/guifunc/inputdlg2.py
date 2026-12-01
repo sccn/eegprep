@@ -58,8 +58,7 @@ def inputdlg2_dialog_spec(
         geomvert=geomvert,
         function_name=funcname or "inputdlg2",
         eeglab_source="functions/guifunc/inputdlg2.m",
-        help_text=funcname or None,
-        show_help_button=bool(funcname),
+        help_text=funcname or "inputdlg2",
     )
 
 
