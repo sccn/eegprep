@@ -135,7 +135,7 @@ def pop_chanplot_dialog_spec(STUDY: dict[str, Any], ALLEEG: Any) -> DialogSpec:
             _params_button("ersp_params", enabled=available["ersp"]),
             _plot_button("Plot ERSP(s)", "ersp", "plot_onechan_ersp", enabled=available["ersp"]),
             _plot_button("Plot ITCs", "itc", "plot_chan_itc", enabled=available["itc"]),
-            ControlSpec("spacer", tag="measure_action"),
+            ControlSpec("text", tag="measure_action", visible=False),
             _plot_button("Plot ITC(s)", "itc", "plot_onechan_itc", enabled=available["itc"]),
         ),
         geometry=(
