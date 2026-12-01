@@ -627,8 +627,10 @@ array indexing remains zero-based internally.</p>
 <p>In <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, browser accept callbacks keep GUI state, <code class="docutils literal notranslate"><span class="pre">EEG</span></code>,
 <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code>, and history synchronized. Rejecting marked data from the GUI menu
 records <code class="docutils literal notranslate"><span class="pre">eeg_eegrej</span></code> or <code class="docutils literal notranslate"><span class="pre">pop_rejepoch</span></code> and then opens the dataset dialog
-(<code class="docutils literal notranslate"><span class="pre">pop_newset</span></code>). The dialog’s default is a new dataset. Cancel discards the
-rejection. A console <code class="docutils literal notranslate"><span class="pre">pop_eegplot</span></code> call stores the returned dataset directly.</p>
+(<code class="docutils literal notranslate"><span class="pre">pop_newset</span></code>). The dialog defaults to a new dataset unless a <code class="docutils literal notranslate"><span class="pre">STUDY</span></code> is
+active or <code class="docutils literal notranslate"><span class="pre">option_storedisk</span></code> is enabled with unsaved changes, where
+overwriting in memory is checked. Cancel discards the rejection. A console
+<code class="docutils literal notranslate"><span class="pre">pop_eegplot</span></code> call stores the returned dataset directly.</p>
 <p>In normal Python, call the lower-level rejection helpers explicitly after
 reviewing the browser model or marks.</p>
 </section>
