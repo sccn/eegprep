@@ -8,6 +8,9 @@ Group-level STUDY functions for design, clustering, measures, and plotting.
 The Add variable editor lists the available factors above their values.
 Each list spans three rows so several entries remain visible.
 
+The design editor opens existing EEGLAB designs with empty variable slots
+and groups their independent variables in a titled panel.
+
 Study Setup and Validation
 --------------------------
 

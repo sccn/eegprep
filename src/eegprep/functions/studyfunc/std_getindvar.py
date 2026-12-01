@@ -106,9 +106,9 @@ def _append_design_values(study: dict[str, Any], factors: list[str], factorvals:
         for variable in design.get("variable") or []:
             if not isinstance(variable, dict) or str(variable.get("vartype") or "categorical") != "categorical":
                 continue
-            label = str(variable.get("label") or "")
-            if not label:
+            if _empty_value(variable.get("label")):
                 continue
+            label = str(variable["label"])
             if label not in factors:
                 factors.append(label)
                 factorvals.append([])

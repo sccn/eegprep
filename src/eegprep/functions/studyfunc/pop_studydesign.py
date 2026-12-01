@@ -8,6 +8,7 @@ from typing import Any
 from eegprep.functions.guifunc.inputdlg2 import inputdlg2
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.studyfunc._study_utils import (
     available_variables,
@@ -119,7 +120,13 @@ def pop_studydesign_dialog_spec(STUDY: dict[str, Any], ALLEEG: list[dict[str, An
             callback=CallbackSpec("studydesign_select_subjects", state),
         ),
         ControlSpec("text", "Design name", font_weight="bold"),
-        ControlSpec("spacer"),
+        ControlSpec(
+            "listbox",
+            "|".join(design_names or [f"STUDY.design {current}"]),
+            tag="designind",
+            value=current,
+            callback=CallbackSpec("studydesign_select_design", state),
+        ),
         ControlSpec("pushbutton", "New", tag="new_design", callback=CallbackSpec("studydesign_add_design", state)),
         ControlSpec(
             "pushbutton",
@@ -134,19 +141,12 @@ def pop_studydesign_dialog_spec(STUDY: dict[str, Any], ALLEEG: list[dict[str, An
             callback=CallbackSpec("studydesign_delete_design", state),
         ),
         ControlSpec(
-            "listbox",
-            "|".join(design_names or [f"STUDY.design {current}"]),
-            tag="designind",
-            value=current,
-            callback=CallbackSpec("studydesign_select_design", state),
-        ),
-        ControlSpec(
-            "text",
+            "panel",
             "Edit the independent variables for this design",
             tag="independent_header",
             font_weight="bold",
         ),
-        ControlSpec("spacer"),
+        ControlSpec("text", "", font_weight="bold"),
         ControlSpec(
             "pushbutton",
             "New",
@@ -179,68 +179,30 @@ def pop_studydesign_dialog_spec(STUDY: dict[str, Any], ALLEEG: list[dict[str, An
     return DialogSpec(
         title="Edit STUDY design -- pop_studydesign()",
         controls=tuple(controls),
-        geometry=(
-            (2.5, 1.5, 0.45),
-            (1,),
-            (2.8, 0.45, 0.6, 0.6),
-            (1,),
-            (1,),
-            (1.6, 0.45, 0.45, 0.55, 0.8),
-            (1,),
-            (1,),
+        layout="supergui",
+        geometry=(),
+        geom=(
+            (3, 11.5, (0, 0), (2, 1)),
+            (3, 11.5, (1.55, 0), (1, 1)),
+            (3, 11.5, (2.6, 0), (0.4, 1)),
+            (3, 11.5, (0, 1.5), (1, 1)),
+            (3, 11.5, (0, 2.5), (3, 2.6)),
+            (3, 11.5, (1.85, 1.65), (0.4, 1)),
+            (3, 11.5, (2.15, 1.65), (0.5, 1)),
+            (3, 11.5, (2.55, 1.65), (0.45, 1)),
+            (3, 11.5, (0, 5.5), (3, 5.1)),
+            (3, 11.5, (0.07, 6.1), (1, 1)),
+            (3, 11.5, (1.2, 6.3), (0.4, 1)),
+            (3, 11.5, (1.5, 6.3), (0.4, 1)),
+            (3, 11.5, (1.8, 6.3), (0.45, 1)),
+            (3, 11.5, (2.15, 6.3), (0.75, 1)),
+            (3, 11.5, (0.07, 7.1), (2.85, 3)),
+            (3, 11.5, (0, 11.1), (3, 1)),
         ),
         function_name="pop_studydesign",
         eeglab_source="functions/studyfunc/pop_studydesign.m",
         help_text="pop_studydesign",
         help_label="Web help",
-        size=(484, 568),
-        content_margins=(24, 22, 24, 14),
-        row_spacing=5,
-        geomvert=(1, 0.65, 0.01, 3.1, 0.65, 0.01, 3.4, 1),
-        button_size=(86, 22),
-        extra_stylesheet="""
-            QDialog#pop_studydesign QLabel,
-            QDialog#pop_studydesign QCheckBox,
-            QDialog#pop_studydesign QPushButton,
-            QDialog#pop_studydesign QLineEdit,
-            QDialog#pop_studydesign QListWidget {
-                font-size: 12px;
-            }
-            QDialog#pop_studydesign QLineEdit,
-            QDialog#pop_studydesign QPushButton {
-                min-height: 20px;
-                max-height: 20px;
-            }
-            QDialog#pop_studydesign QListWidget#designind {
-                min-height: 90px;
-                max-height: 90px;
-            }
-            QDialog#pop_studydesign QLabel#independent_header {
-                border: 1px solid #7f7f7f;
-                border-bottom: 0;
-                padding-left: 4px;
-            }
-            QDialog#pop_studydesign QListWidget#variable_summary {
-                min-height: 105px;
-                max-height: 105px;
-            }
-            QDialog#pop_studydesign QPushButton#select_subjects,
-            QDialog#pop_studydesign QPushButton#new_design,
-            QDialog#pop_studydesign QPushButton#rename_design,
-            QDialog#pop_studydesign QPushButton#delete_design,
-            QDialog#pop_studydesign QPushButton#new_variable,
-            QDialog#pop_studydesign QPushButton#edit_variable,
-            QDialog#pop_studydesign QPushButton#delete_variable {
-                min-width: 54px;
-                max-width: 54px;
-                padding: 0 3px;
-            }
-            QDialog#pop_studydesign QPushButton#list_factors {
-                min-width: 82px;
-                max-width: 82px;
-                padding: 0 3px;
-            }
-        """,
         known_differences=(
             "Web help opens the packaged pop_studydesign help. EEGLAB opens the STUDY design wiki page.",
             "Paired-statistics checkboxes, Plot, data-trial selection, and the design folder field are commented out of the current EEGLAB dialog.",
@@ -317,6 +279,8 @@ def studydesign_varlist(study: dict[str, Any], datasets: list[dict[str, Any]]) -
 def studydesign_editor_state(study: dict[str, Any], datasets: list[dict[str, Any]]) -> dict[str, Any]:
     """Return the mutable design-editor state shared by the dialog callbacks."""
     designs = [deepcopy(design) for design in study.get("design") or [] if isinstance(design, dict)]
+    for design in designs:
+        design["variable"] = [var for var in _ensure_variable_list(design) if not is_matlab_empty(var.get("label"))]
     if not designs:
         designs = [_blank_design(1, list(study.get("subject") or []))]
     current = int(study.get("currentdesign") or 1)

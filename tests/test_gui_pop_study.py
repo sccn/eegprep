@@ -413,6 +413,18 @@ def _two_condition_study():
     return pop_study(None, datasets, name="Study")
 
 
+@pytest.mark.gui
+def test_studydesign_opens_legacy_empty_variable_and_preserves_other_factors(qt_dialogs):
+    study, datasets = _two_condition_study()
+    study["design"][0]["variable"].append({"label": np.empty((0, 0)), "value": [], "vartype": "categorical"})
+    spec = pop_studydesign_dialog_spec(study, datasets)
+    controls = qt_dialogs.build(spec)
+    panel = controls["independent_header"]
+    assert panel.title() == "Edit the independent variables for this design"
+    assert panel.geometry().contains(controls["variable_summary"].geometry())
+    assert all(v["label"] for v in controls_by_tag(spec)["new_design"].callback.params["variables"])
+
+
 def _editor_state(study, alleeg):
     return controls_by_tag(pop_studydesign_dialog_spec(study, alleeg))["new_design"].callback.params
 
