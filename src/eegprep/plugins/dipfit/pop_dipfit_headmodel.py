@@ -5,7 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from eegprep.functions.guifunc.file_dialogs import file_dialog_kwargs
 from eegprep.functions.guifunc.inputgui import inputgui
+from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.plugins.dipfit._utils import unavailable
@@ -27,6 +29,24 @@ def pop_dipfit_headmodel(
     if gui is None:
         gui = mriFile is None and not options
     if gui:
+        if not mriFile:
+            from PySide6 import QtWidgets
+
+            answer = questdlg2(
+                "First, select the subject’s anatomical T1 MRI.\n"
+                "Call the DIPFIT settings after this menu item to align\n"
+                "electrodes with the newly created head model.",
+                "Subject's MRI",
+                "Continue",
+                "Continue",
+            )
+            if not answer:
+                return (EEG, "") if return_com else EEG
+            mriFile, _filter = QtWidgets.QFileDialog.getOpenFileName(
+                None, "Select the MRI file", "", "All files (*)", **file_dialog_kwargs(QtWidgets)
+            )
+            if not mriFile:
+                return (EEG, "") if return_com else EEG
         result = inputgui(pop_dipfit_headmodel_dialog_spec(EEG, mriFile or ""), renderer=renderer)
         if result is None:
             return (EEG, "") if return_com else EEG

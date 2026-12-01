@@ -49,6 +49,32 @@ from eegprep.plugins.dipfit.pop_multifit import pop_multifit
 from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
 
 
+@pytest.mark.gui
+def test_headmodel_mri_chooser_passes_selected_filename_or_cancels(monkeypatch, tmp_path, qt_dialogs):
+    from importlib import import_module
+
+    module = import_module("eegprep.plugins.dipfit.pop_dipfit_headmodel")
+    mri = tmp_path / "sample.nii.gz"
+    mri.touch()
+    mri.with_suffix("").with_suffix(".json").write_text("{}")
+    monkeypatch.setattr(module, "questdlg2", lambda *_args: "Continue")
+    selected = iter((str(mri), ""))
+    monkeypatch.setattr(qt_dialogs.qt.QtWidgets.QFileDialog, "getOpenFileName", lambda *_a, **_k: (next(selected), ""))
+
+    class ReadDialog:
+        def run(self, spec, initial_values=None):
+            self.widgets = {c.tag: c for c in spec.controls if c.tag}
+
+    renderer = ReadDialog()
+    eeg = {}
+    assert module.pop_dipfit_headmodel(eeg, renderer=renderer, return_com=True) == (eeg, "")
+    assert renderer.widgets["mrifile"].value == str(mri)
+    for tag in ("nasion", "lpa", "rpa"):
+        assert renderer.widgets[tag].value == "Use BIDS coordsystem file"
+        assert not renderer.widgets[tag].enabled
+    assert module.pop_dipfit_headmodel(eeg, return_com=True) == (eeg, "")
+
+
 def _ica_eeg() -> dict:
     eeg = create_test_eeg_with_ica(n_channels=4, n_samples=80, n_components=4)
     eeg["dipfit"] = {}
