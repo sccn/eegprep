@@ -27,6 +27,7 @@ from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.plugins.ICLabel.pop_icflag import pop_icflag_dialog_spec
 from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps_dialog_spec
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.functions.popfunc.pop_interp import pop_interp
@@ -62,6 +63,7 @@ GEOMETRY = ROOT / "tools" / "gui_geometry"
 SAMPLE = ROOT / "sample_data" / "eeglab_data_epochs_ica.set"
 # The dialog of each case as the EEGPrep pop function builds it for that dataset.
 POP_DIALOGS = {
+    "pop_icflag": lambda EEG: pop_icflag_dialog_spec(),
     "pop_selectcomps": lambda EEG: pop_selectcomps_dialog_spec(EEG),
     "tf_cycle_calc": lambda EEG: tf_cycle_calc_dialog_spec(),
     "pop_resample": lambda EEG: pop_resample_dialog_spec(EEG["srate"]),
