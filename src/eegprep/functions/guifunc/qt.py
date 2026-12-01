@@ -62,6 +62,7 @@ from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
 from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
 from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_calc
 
+from .qt_comments import build_comments_figure
 from .spec import CallbackSpec, ControlSpec, DialogSpec
 from .supergui import SuperguiControl, button_text, inputgui_layout
 
@@ -211,6 +212,10 @@ class QtDialogRenderer:
         less its title bar). A window whose rows need more scrolls them, so its buttons stay in reach.
         """
         qt_core, qt_widgets = _require_qt()
+        if spec.layout == "comments":
+            app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+            dialog, editor = build_comments_figure(qt_core, qt_widgets, spec, initial_values or {})
+            return app, dialog, {"comments": editor}
         if spec.layout not in ("qt", "supergui"):
             raise ValueError(f"Unknown dialog layout: {spec.layout}")
 
