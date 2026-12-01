@@ -282,3 +282,5 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.
 The text export dialog fits its option rows and places the output controls beside their labels.
 
 The epoch information form fits the file, event-field and epoch options to the dialog contents.
+
+The event import form fits the file, column and timing options to the dialog contents.

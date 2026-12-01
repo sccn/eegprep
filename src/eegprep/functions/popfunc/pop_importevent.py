@@ -428,11 +428,10 @@ def pop_importevent_dialog_spec(EEG) -> DialogSpec:
     return DialogSpec(
         title='Import event info -- pop_importevent()',
         function_name='pop_importevent',
+        layout="supergui",
         help_text='pop_importevent',
         eeglab_source='functions/popfunc/pop_importevent.m',
         geometry=([1, 1.1, 1.1, 1], [1, 1, 2], [1, 1, 2], *[[1.2, 1, 1]] * 4, [1.2, 0.2, 1.8]),
         controls=tuple(controls),
-        weighted_columns=True,
-        size=(1030, 310),
         validate=lambda values: _validate_dialog_values(EEG, values),
     )
