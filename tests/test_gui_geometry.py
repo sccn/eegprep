@@ -19,6 +19,7 @@ from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog_spec
+from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_plottopo import pop_plottopo_dialog_spec
@@ -63,6 +64,8 @@ POP_DIALOGS = {
     "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
 FILTER_CALLS = {
+    "pop_eegfilt": pop_eegfilt,
+    "pop_eegfilt.continuous": pop_eegfilt,
     "pop_eegfiltnew": pop_eegfiltnew,
     "pop_eegfiltnew.continuous": pop_eegfiltnew,
     "pop_firma": pop_firma,
