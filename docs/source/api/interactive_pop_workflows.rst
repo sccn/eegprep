@@ -96,6 +96,8 @@ The 2-D scalp map dialog sizes itself to the requested channel or component cont
 
 The channel and component property dialogs start with the spectral frequency range set to 2 through 50 Hz.
 
+The component activity dialog displays the available index range and puts each multi-line prompt above its answer.
+
 Event and Epoch Tables
 ----------------------
 

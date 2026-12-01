@@ -1,0 +1,61 @@
+{
+  "title": "Channel ERPs in rect. array -- pop_plotdata()",
+  "geometry": [
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Channel number(s):"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1:32"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Plot title:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "Continuous EEG Data ERP"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Vertical limits ([0 0]-> data range):"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "0 0"
+    ]
+  ],
+  "name": "pop_plotdata.continuous",
+  "source": "functions/popfunc/pop_plotdata.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
