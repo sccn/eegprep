@@ -229,6 +229,77 @@ def test_precompute_component_menu_keeps_its_target_on_submission():
     assert "'components'" in command
 
 
+def _dialog_defaults_renderer(overrides: dict):
+    class _DefaultsRenderer:
+        def run(self, spec, initial_values=None):
+            values = {control.tag: control.value for control in spec.controls if control.tag}
+            if initial_values:
+                values.update(initial_values)
+            values.update(overrides)
+            return values
+
+    return _DefaultsRenderer()
+
+
+def test_pop_precomp_gui_ersp_respects_ntimesout():
+    first = create_test_eeg(n_channels=2, n_samples=256, n_trials=3, srate=128)
+    first["xmin"] = -1.0
+    first["xmax"] = 255.0 / 128.0 - 1.0
+    first["times"] = (np.arange(256, dtype=float) / 128.0 - 1.0) * 1000.0
+    first.update({"setname": "one", "subject": "S01", "condition": "target"})
+    second = deepcopy(first)
+    second.update({"setname": "two", "subject": "S02", "condition": "standard"})
+    study, datasets = pop_study(None, [first, second], name="ERSP study")
+    renderer = _dialog_defaults_renderer(
+        {
+            "ersp_on": True,
+            "ersp_params": "'cycles', [3 0.8], 'nfreqs', 10, 'ntimesout', 12",
+        }
+    )
+
+    study, _datasets = pop_precomp(study, datasets, "channels", gui=True, renderer=renderer)
+
+    assert len(study["changrp"][0]["ersptimes"]) == 12
+
+
+def test_pop_precomp_gui_components_scalp_only_populates_topo():
+    eeg = create_test_eeg_with_ica(n_channels=4, n_samples=64, n_trials=3, n_components=2)
+    eeg.update({"subject": "S01", "condition": "target"})
+    study, datasets = pop_study(None, [eeg], name="Scalp only study")
+    renderer = _dialog_defaults_renderer({"scalp_on": True})
+
+    study, _datasets, command = pop_precomp(study, datasets, "components", gui=True, renderer=renderer, return_com=True)
+
+    topo = np.asarray(study["cluster"][0]["topo"], dtype=float)
+    assert topo.shape == (1, 2, 4)
+    assert np.all(np.isfinite(topo))
+    assert "scalp='on'" in command
+
+
+def test_pop_precomp_gui_erp_only_ignores_unchecked_parameter_boxes():
+    study, datasets = _study_pair()
+    default_renderer = _dialog_defaults_renderer({"erp_on": True})
+    _study, _datasets, command = pop_precomp(
+        study, datasets, "channels", gui=True, renderer=default_renderer, return_com=True
+    )
+    assert "specparams" not in command
+    assert "erspparams" not in command
+
+    broken_renderer = _dialog_defaults_renderer(
+        {
+            "erp_on": True,
+            "spec_params": "'orphan_key'",
+            "ersp_params": "'unclosed",
+        }
+    )
+    study, _datasets, command = pop_precomp(
+        study, datasets, "channels", gui=True, renderer=broken_renderer, return_com=True
+    )
+    assert "erpdata" in study["changrp"][0]
+    assert "specparams" not in command
+    assert "erspparams" not in command
+
+
 @pytest.mark.gui
 def test_precomp_itc_and_ersp_share_parameter_field_enable_state(qt_dialogs):
     study, datasets = _study_pair()
