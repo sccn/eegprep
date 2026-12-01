@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The Interpolate channel(s) dialog (``pop_interp``) sizes its rows from EEGLAB's
+  geometry, so the continuous window grows by its time range row and the epoched
+  window stays shorter. The first row is bold, as in EEGLAB. (#935)
+
 - The linear trend rejection dialog (``pop_rejtrend``) opens with EEGLAB's rows
   and labels: the slope label gives its unit and the R-square label its example,
   as in EEGLAB. EEGLAB swaps the slope units, so the data dialog reads
