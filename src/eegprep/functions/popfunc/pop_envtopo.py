@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.guifunc.inputdlg2 import inputdlg2_geometry
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.misc import finite_matmul
@@ -15,6 +16,7 @@ from eegprep.functions.popfunc.plot_utils import (
     component_channel_indices,
     component_maps,
     data_time_slice,
+    dialog_time_range,
     eeg_times_ms,
     history_command,
     numeric_vector,
@@ -49,6 +51,8 @@ def pop_envtopo(
     subindices: tuple[int, int] | None = None
     if gui:
         compare_gui = len(datasets) > 1
+        if len(datasets) == 1 and np.asarray(datasets[0].get("icasphere", [])).size == 0:
+            raise ValueError("pop_envtopo: compute ICA weights before plotting component envelopes")
         result = _run_gui(datasets if compare_gui else datasets[0], renderer=renderer, compare=compare_gui)
         if result is None:
             return (None, "") if return_com else None
@@ -151,13 +155,13 @@ def pop_envtopo_dialog_spec(EEG: dict[str, Any] | list[dict[str, Any]], *, compa
             ControlSpec(
                 "edit",
                 tag="timerange",
-                value=f"{float(dataset.get('xmin', 0)) * 1000:g} {float(dataset.get('xmax', 0)) * 1000:g}",
+                value=dialog_time_range(dataset),
             ),
             ControlSpec("text", "Enter time range (in ms) to rank component contributions:"),
             ControlSpec(
                 "edit",
                 tag="limcontrib",
-                value=f"{float(dataset.get('xmin', 0)) * 1000:g} {float(dataset.get('xmax', 0)) * 1000:g}",
+                value=dialog_time_range(dataset),
             ),
             ControlSpec("text", "Number of largest contributing components to plot (7):"),
             ControlSpec("edit", tag="compsplot", value="7"),
@@ -168,17 +172,19 @@ def pop_envtopo_dialog_spec(EEG: dict[str, Any] | list[dict[str, Any]], *, compa
             ControlSpec("text", "Plot title:"),
             ControlSpec("edit", tag="title", value=_envtopo_title(dataset)),
             ControlSpec("text", "Optional topoplot() and envtopo() arguments:"),
-            ControlSpec("edit", tag="options", value="'electrodes', 'off'"),
+            ControlSpec("edit", tag="options", value="'electrodes','off'"),
         ]
     )
+    geometry, geomvert = inputdlg2_geometry([control.string for control in controls if control.style == "text"])
     return DialogSpec(
         title="Plot component and ERP envelopes -- pop_envtopo()",
         controls=tuple(controls),
-        geometry=tuple((2, 1) for _ in range(len(controls) // 2)),
+        geometry=geometry,
+        geomvert=geomvert,
         function_name="pop_envtopo",
         eeglab_source="functions/popfunc/pop_envtopo.m",
         help_text="pophelp('pop_envtopo')",
-        size=(825, 369 if not compare else 420),
+        layout="supergui",
     )
 
 

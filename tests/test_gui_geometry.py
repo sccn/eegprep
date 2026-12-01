@@ -20,6 +20,7 @@ from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
+from eegprep.functions.popfunc.pop_envtopo import pop_envtopo
 from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_eventstat import pop_eventstat
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -71,6 +72,7 @@ POP_DIALOGS = {
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_envtopo": lambda eeg, renderer: pop_envtopo(eeg, renderer=renderer),
     "pop_spectopo": lambda eeg, renderer: pop_spectopo(eeg, 1, renderer=renderer),
     "pop_spectopo.continuous": lambda eeg, renderer: pop_spectopo(eeg, 1, renderer=renderer),
     "pop_erpimage": lambda eeg, renderer: pop_erpimage(eeg, 1, renderer=renderer),
