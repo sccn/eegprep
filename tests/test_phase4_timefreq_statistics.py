@@ -679,6 +679,13 @@ def test_tf_cycle_calc_converts_width_units_and_dialog_inventory():
     assert controls["plot"].callback.name == "tf_cycle_calc_plot"
 
 
+@pytest.mark.parametrize(("freqs_text", "expected"), [("", ""), ("8 16", "8 16"), ("10", "10"), ("8:4:16", "8 12 16")])
+def test_tf_cycle_calc_dialog_accepts_pop_newtimef_freqs_text(freqs_text, expected):
+    controls = controls_by_tag(tf_cycle_calc_dialog_spec(freqs=freqs_text))
+
+    assert controls["freqedit"].value == expected
+
+
 def test_newcrossf_identical_synthetic_signals_have_unit_phase_coherence():
     srate = 128
     times = np.arange(0, 1, 1 / srate)

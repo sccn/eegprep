@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.value_parsing import parse_numeric_sequence
 from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS
 
 WIDTH_LABELS = (
@@ -59,12 +58,7 @@ def tf_cycle_calc_dialog_spec(
 
 
 def _format_vector(value: Any) -> str:
-    if value is None:
-        return ""
-    values = np.asarray(value, dtype=float).ravel()
-    if values.size == 0:
-        return ""
-    return " ".join(f"{item:g}" for item in values)
+    return " ".join(f"{item:g}" for item in parse_numeric_sequence(value, dtype=float))
 
 
 __all__ = ["WIDTH_LABELS", "tf_cycle_calc_dialog_spec"]
