@@ -56,6 +56,10 @@ In the leadfield dialog the selected source model sets the file, transformation 
 downsampling fields. Choose Custom to browse for source positions. The transformation
 button previews supported sources and the head model together.
 
+The head-model settings dialog keeps a previously configured custom file and transform,
+including an empty transform. The custom file controls let you browse for head model,
+MRI and channel landmark files.
+
 .. autosummary::
    :toctree: generated/
 
