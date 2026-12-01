@@ -59,8 +59,10 @@ The interpolation dialog includes a time range for continuous recordings and use
 with the frequencies found, the chunks, the components removed per chunk, the
 power at each noise frequency before and after, and the fitted per-chunk
 filters. ``zapline_plus_apply`` re-applies those filters to the same channels
-without re-fitting; its docstring gives the formula. The run is deterministic
-(float64, no random numbers, BLAS on one thread). MATLAB parity is not yet
+without re-fitting, also after ``pop_saveset`` and ``pop_loadset``; its
+docstring gives the formula. The run is deterministic for fixed inputs
+(float64, no random numbers, and BLAS on one thread where ``threadpoolctl``
+controls it: OpenBLAS, MKL or BLIS, not Apple Accelerate). MATLAB parity is not yet
 measured; ``tools/zapline_plus/zapline_plus_reference.m`` produces the
 reference outputs that ``tests/test_zapline_plus_parity.py`` compares.
 

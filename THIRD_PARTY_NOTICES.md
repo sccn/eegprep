@@ -15,8 +15,12 @@ and of `pop_zapline_plus.m` by Arnaud Delorme, from the repository
 at [commit `42d4a9a`](https://github.com/MariusKlug/zapline-plus/tree/42d4a9a),
 which is licensed under the MIT License.
 The ZapLine steps in `_zapline.py` (smoothing, PCA, bias covariance, denoising source separation
-and regression) are written from the published method (de Cheveigné 2020; de Cheveigné and Simon 2008)
-and do not translate the NoiseTools functions that Zapline-plus bundles, which carry no stated license.
+and regression) implement the published method (de Cheveigné 2020; de Cheveigné and Simon 2008)
+and follow the NoiseTools functions that Zapline-plus bundles (`nt_smooth`, `nt_pca`, `nt_bias_fft`,
+`nt_dss0`, `nt_tsr`, `nt_regcov`, by Alain de Cheveigné) closely, including their numerical conventions
+(Hann window, frame layout, column normalization, eigenvalue floors), so that results match MATLAB.
+Those files carry no license statement; the Zapline-plus README says they are included with
+Alain de Cheveigné's permission. Written permission from him for this port has been requested.
 EEGPrep's changes: the data are channel-major EEG arrays, no figures are drawn, the fitted per-chunk
 filters are returned, a recording too short for MATLAB's chunking stays one chunk, and the chunking
 band-pass filter is a Kaiser-window FIR in place of MATLAB's `bandpass`.
