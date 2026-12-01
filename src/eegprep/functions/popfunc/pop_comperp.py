@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
-from scipy.stats import ttest_1samp, ttest_rel
 from scipy.signal import butter, sosfiltfilt
+from scipy.stats import ttest_1samp, ttest_rel
 
 from eegprep.functions.guifunc.inputgui import inputgui
-from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc._pop_utils import is_on
 from eegprep.functions.popfunc.plot_utils import (
     as_eeg_list,
     component_activations,
@@ -20,8 +22,6 @@ from eegprep.functions.popfunc.plot_utils import (
     parse_plot_options_text,
     show_figures,
 )
-from eegprep.functions.popfunc._chanutils import chanlocs_as_list
-from eegprep.functions.popfunc._pop_utils import is_on
 from eegprep.functions.sigprocfunc.plottopo import plottopo
 
 
@@ -114,11 +114,7 @@ def pop_comperp_dialog_spec(_datasets: list[dict[str, Any]], *, flag: int = 1) -
         title="ERP grand average/RMS - pop_comperp()",
         controls=(
             ControlSpec("spacer"),
-            ControlSpec("spacer"),
-            ControlSpec("text", "avg."),
-            ControlSpec("text", "std."),
-            ControlSpec("text", "all ERPs"),
-            ControlSpec("spacer"),
+            ControlSpec("text", "avg.        std.      all ERPs"),
             ControlSpec("text", "Datasets to average (ex: 1 3 4):"),
             ControlSpec("edit", tag="datadd", value=""),
             ControlSpec("checkbox", tag="addavg", value=True),
@@ -138,7 +134,7 @@ def pop_comperp_dialog_spec(_datasets: list[dict[str, Any]], *, flag: int = 1) -
             ControlSpec("checkbox", tag="diffall", value=False),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
-            ControlSpec("text", f"{label} subset ([] = all):"),
+            ControlSpec("text", f"{label} subset ([]=all):"),
             ControlSpec("edit", tag="chans", value=""),
             ControlSpec("spacer"),
             ControlSpec("text", "Highlight significant regions (.01 -> p=.01)"),
@@ -152,25 +148,29 @@ def pop_comperp_dialog_spec(_datasets: list[dict[str, Any]], *, flag: int = 1) -
             ControlSpec("spacer"),
             ControlSpec("text", "Plottopo options ('key', 'val'):"),
             ControlSpec("edit", tag="tplotopt", value="'ydir', -1"),
-            ControlSpec("pushbutton", "Help"),
+            ControlSpec(
+                "pushbutton",
+                "Help",
+                tag="options_help",
+                callback=CallbackSpec("show_help", params={"button": "options_help", "function": "plottopo"}),
+            ),
         ),
         geometry=(
-            (1.1, 0.8, 0.21, 0.21, 0.21, 0.1),
+            (2.6, 0.95),
             (1.1, 0.8, 0.21, 0.21, 0.21, 0.1),
             (1.1, 0.8, 0.21, 0.21, 0.21, 0.1),
             (1.1, 0.8, 0.21, 0.21, 0.21, 0.1),
             (1,),
             (1.48, 1.03, 1),
             (1.48, 1.03, 1),
-            (1.48, 1.03, 1),
+            (1.48, 0.25, 1.75),
             (1.48, 1.03, 1),
             (1.48, 1.03, 1),
         ),
         function_name="pop_comperp",
         eeglab_source="functions/popfunc/pop_comperp.m",
         help_text="pophelp('pop_comperp')",
-        size=(938, 476),
-        row_spacing=8,
+        layout="supergui",
     )
 
 
