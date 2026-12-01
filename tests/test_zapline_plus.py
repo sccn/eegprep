@@ -521,3 +521,20 @@ def test_apply_rejects_report_with_missing_chunk():
         zapline_plus_apply(raw, gapped)
     with pytest.raises(ValueError, match="start at sample 0"):
         zapline_plus_apply(raw, {"filters": [stage[1:]]})
+
+
+def test_rank2_parity_case_exercises_adaptive_paths(caplog):
+    """The strict rank-2 parity case must keep covering several components and both sigma branches."""
+    from tools.zapline_plus.parity_cases import case_input
+
+    raw, srate, options = case_input("synthetic_rank2_50_37")
+    noisefreqs = options.pop("noisefreqs")
+
+    with caplog.at_level("INFO", logger="eegprep.plugins.zapline_plus.clean_data_with_zapline_plus"):
+        _, config, analytics = clean_data_with_zapline_plus(raw, srate, noisefreqs, **options)
+
+    steps = [m for m in caplog.messages if m.startswith("Cleaning too")]
+    assert config["noisefreqs"] == [50.0, 37.0]
+    assert [stage.tolist() for stage in analytics["NremoveFinal"]] == [[3] * 5, [2] * 5]
+    assert any(m.startswith("Cleaning too weak") for m in steps)
+    assert any(m.startswith("Cleaning too strong") for m in steps)

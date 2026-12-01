@@ -12,6 +12,7 @@ compares with this port.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -30,15 +31,24 @@ N_SAMPLED = 200
 SAMPLE_DATASET = REPO_ROOT / "sample_data" / "eeglab_data.set"
 SRATE = 250
 
-# Cases whose chunks are fixed and frequencies given do not depend on MATLAB's
-# `bandpass` (used only for adaptive chunking), so they are compared strictly.
+# Strict cases have fixed chunks, and a given frequency or 'line' (whole-recording pwelch only,
+# no bandpass): they do not depend on MATLAB's `bandpass`, which only adaptive chunking uses.
 CASES: dict[str, dict] = {
     "synthetic_fixed_50": {"source": "synthetic", "fline": 50.0, "options": {"noisefreqs": 50, "chunkLength": 30}},
+    # Rank-2 noise at 50 Hz and at 37 Hz: several components per chunk, both sigma-loop branches
+    # (too weak, then too strong), and two stages.
+    "synthetic_rank2_50_37": {
+        "source": "synthetic_rank2",
+        "fline": 50.0,
+        "options": {"noisefreqs": [50, 37], "chunkLength": 30},
+    },
     "synthetic_line_60": {"source": "synthetic", "fline": 60.0, "options": {"noisefreqs": "line", "chunkLength": 30}},
     "synthetic_auto_50": {"source": "synthetic", "fline": 50.0, "options": {}},
     "sample_data_line": {"source": "sample", "options": {"noisefreqs": "line"}},
 }
-STRICT_CASES = ("synthetic_fixed_50", "synthetic_line_60")
+STRICT_CASES = ("synthetic_fixed_50", "synthetic_rank2_50_37", "synthetic_line_60")
+# Rounding before hashing the inputs, so last-bit FFT differences between platforms do not change the hash.
+INPUT_HASH_DECIMALS = 4
 
 
 def synthetic_data(fline: float, seconds: int = 180, n_channels: int = 16, seed: int = 0) -> np.ndarray:
@@ -57,12 +67,33 @@ def synthetic_data(fline: float, seconds: int = 180, n_channels: int = 16, seed:
     return 5 * brain / brain.std() + 2 * alpha + 20 * rng.uniform(0.5, 1.5, (n_channels, 1)) * line
 
 
+def synthetic_rank2_data(seed: int = 1) -> np.ndarray:
+    """``synthetic_data(50)`` plus 50 Hz with a per-channel phase and 37 Hz from two spatial patterns."""
+    data = synthetic_data(50.0)
+    rng = np.random.default_rng(seed)
+    n_channels, n_samples = data.shape
+    t = np.arange(n_samples) / SRATE
+    phase = rng.uniform(0, 2 * np.pi, (n_channels, 1))
+    data = data + 10 * rng.uniform(0.5, 1.5, (n_channels, 1)) * np.sin(2 * np.pi * 50 * t + phase)
+    first = (1 + 0.5 * np.sin(2 * np.pi * t / t[-1])) * np.sin(2 * np.pi * 37 * t)
+    second = (1 + 0.5 * np.cos(2 * np.pi * 3 * t / t[-1])) * np.sin(2 * np.pi * 37 * t + 1.0)
+    pattern1, pattern2 = rng.uniform(-1, 1, (n_channels, 1)), rng.uniform(-1, 1, (n_channels, 1))
+    return data + 8 * (pattern1 * first + pattern2 * second)
+
+
+def input_digest(raw: np.ndarray) -> str:
+    """sha256 of the input rounded to ``INPUT_HASH_DECIMALS`` decimals, C order."""
+    return hashlib.sha256(np.round(np.asarray(raw, dtype=np.float64), INPUT_HASH_DECIMALS).tobytes()).hexdigest()
+
+
 def case_input(name: str) -> tuple[np.ndarray, float, dict]:
     """Return ``(data, srate, options)`` for one case."""
     case = CASES[name]
     if case["source"] == "sample":
         eeg = pop_loadset(str(SAMPLE_DATASET))
         return np.asarray(eeg["data"], dtype=np.float64), float(eeg["srate"]), dict(case["options"])
+    if case["source"] == "synthetic_rank2":
+        return synthetic_rank2_data(), float(SRATE), dict(case["options"])
     return synthetic_data(case["fline"]), float(SRATE), dict(case["options"])
 
 
@@ -101,7 +132,10 @@ def summarize(raw: np.ndarray, clean: np.ndarray, srate: float, noisefreqs: list
         "scores": [
             np.where(np.isnan(v), None, v).tolist() for v in (np.asarray(x, float) for x in analytics["scores"])
         ],
-        "clean_noise_power_db": [band_power_db(clean, srate, f) for f in noisefreqs],
+        # Power after cleaning at each noise frequency and its harmonics below Nyquist.
+        "clean_noise_power_db": [
+            [band_power_db(clean, srate, k * f) for k in range(1, int((srate / 2 - 0.5) // f) + 1)] for f in noisefreqs
+        ],
         "removed_rms": np.sqrt(np.mean(removed**2, axis=1)).tolist(),
         "removed_sampled": removed[:, sample_indices(raw.shape[1])].tolist(),
     }
@@ -125,14 +159,23 @@ def _matlab_analytics(reference: dict, n_freqs: int) -> dict:
 
 
 def write_summary(folder: Path = DEFAULT_FOLDER, output: Path = REFERENCE_JSON) -> None:
+    """Reduce each ``<case>_matlab.mat`` (with the ``<case>_input.mat`` it came from) into ``output``."""
     summary = {}
+    provenance = None
     for name in CASES:
         reference = loadmat(folder / f"{name}_matlab.mat", squeeze_me=True, struct_as_record=False)
-        raw, srate, _ = case_input(name)
+        given = loadmat(folder / f"{name}_input.mat", squeeze_me=True)
+        raw, srate = np.asarray(given["data"], dtype=np.float64), float(given["srate"])
         noisefreqs = np.atleast_1d(np.asarray(reference["noisefreqs"], dtype=float)).tolist()
         clean = np.asarray(reference["cleanData"], dtype=np.float64)
         summary[name] = summarize(raw, clean, srate, noisefreqs, _matlab_analytics(reference, len(noisefreqs)))
-    output.write_text(json.dumps({"source": "MariusKlug/zapline-plus 42d4a9a", "cases": summary}) + "\n")
+        summary[name]["input_sha256"] = input_digest(raw)
+        provenance = {
+            "matlab_version": str(reference["matlabVersion"]),
+            "plugin_file": str(reference["pluginFile"]),
+            "plugin_sha256": str(reference["pluginSha256"]),
+        }
+    output.write_text(json.dumps({"provenance": provenance, "cases": summary}) + "\n")
     print(f"wrote {output}")
 
 
