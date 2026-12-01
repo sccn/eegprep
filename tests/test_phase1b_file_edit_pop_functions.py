@@ -558,6 +558,8 @@ def test_pop_chanedit_protects_reference_and_backup_index_in_gui():
         assert widgets["field_urchan"].text() == ""
         widgets["next1"].click()
         assert widgets["field_urchan"].text() == "2"
+        widgets["back1"].click()
+        assert widgets["field_urchan"].text() == "1"
     finally:
         dialog.close()
     assert edited["chanlocs"][0]["urchan"] == 6

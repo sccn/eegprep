@@ -1901,7 +1901,8 @@ def _store_displayed_fields(widgets: Mapping[str, Any], display: Mapping[str, An
         return
     for tag, previous in list(display.items()):
         widget = widgets.get(tag)
-        if widget is None:
+        # a display field (a label) holds no edit: reading it back would replace the stored value of the row
+        if widget is None or _qt_isinstance(widget, "QLabel"):
             continue
         value = _read_widget(widget)
         if _same_displayed_value(previous, value):
