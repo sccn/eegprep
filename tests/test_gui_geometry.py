@@ -21,6 +21,7 @@ from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dial
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.plugins.ICLabel.pop_viewprops import pop_viewprops_dialog_spec
 from eegprep.plugins.ICLabel.pop_prop_extended import pop_prop_extended_dialog_spec
 from eegprep.plugins.ICLabel.pop_icflag import pop_icflag_dialog_spec
 from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps_dialog_spec
@@ -58,6 +59,11 @@ GEOMETRY = ROOT / "tools" / "gui_geometry"
 SAMPLE = ROOT / "sample_data" / "eeglab_data_epochs_ica.set"
 # The dialog of each case as the EEGPrep pop function builds it for that dataset.
 POP_DIALOGS = {
+    "pop_viewprops.labeled": lambda EEG: pop_viewprops_dialog_spec(
+        dict(EEG, etc={"ic_classification": {"ICLabel": {}}}), 0
+    ),
+    "pop_viewprops.channel": lambda EEG: pop_viewprops_dialog_spec(EEG, 1),
+    "pop_viewprops.epoched": lambda EEG: pop_viewprops_dialog_spec(EEG, 0),
     "pop_prop_extended.labeled": lambda EEG: pop_prop_extended_dialog_spec(
         dict(EEG, etc={"ic_classification": {"ICLabel": {}}}), 0
     ),

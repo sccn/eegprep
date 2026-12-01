@@ -34,6 +34,9 @@ accepts a lower and upper probability for marking components.
 The extended properties prompt starts with a 2 to 80 Hz spectrum range. A labeled
 component dataset also shows the available classifiers.
 
+The property overview prompt lists channel or component indices and draws a separate
+classifier row when classifications are available.
+
 .. autosummary::
    :toctree: generated/
 
