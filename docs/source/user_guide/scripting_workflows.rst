@@ -165,3 +165,7 @@ Guardrails
   command strings.
 * Do not rely on the vendored ``src/eegprep/eeglab`` tree at runtime.
 * Prefer packaged resources, project-relative paths, and ``pathlib.Path``.
+
+When storing a processed recording, the dataset dialog offers to save the previous
+recording if it contains unsaved changes. Its separate filename field lets you
+keep a copy before replacing it in memory.
