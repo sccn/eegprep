@@ -268,3 +268,52 @@ def test_channel_dialog_subset_changrp_raw_erp_fallback_uses_group_channel(qt_di
     assert study["etc"]["last_chanplot"]["channels"] == [3]
     assert "channels=[3]" in command
     plt.close(figure)
+
+
+def test_channel_dialog_subset_changrp_without_inds_resolves_channel_label():
+    study, datasets = _study_pair()
+    study["changrp"] = [{"name": "ch3", "channels": ["Ch3"]}]
+
+    study, command, figure = pop_chanplot(
+        study, datasets, gui=True, renderer=_Renderer({"chan_list": [1]}), plot="off", return_com=True
+    )
+
+    assert study["etc"]["last_chanplot"]["channels"] == [3]
+    assert figure.axes[0].get_legend().get_texts()[0].get_text() == "Ch3"
+    assert "channels=[3]" in command
+    plt.close(figure)
+
+
+@pytest.mark.gui
+def test_channel_dialog_select_all_and_spectra_action(qt_dialogs):
+    study, datasets = _study_pair()
+    study, datasets = std_precomp(study, datasets, "channels", spec="on")
+
+    class DriveDialog:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec, initial_values=initial_values)
+            assert not widgets["plot_chan_erp"].isEnabled()
+            assert widgets["plot_chan_spectra"].isEnabled()
+            assert [widgets["chan_onechan"].item(i).text() for i in range(widgets["chan_onechan"].count())] == [
+                "All subjects",
+                "S01 Ch1",
+                "S02 Ch1",
+            ]
+            widgets["select_all_channels"].click()
+            assert qt_dialogs.qt._read_widget(widgets["chan_list"]) == [1, 2, 3]
+            assert [widgets["chan_onechan"].item(i).text() for i in range(widgets["chan_onechan"].count())] == [
+                "All subjects",
+                "S01",
+                "S02",
+            ]
+            widgets["plot_chan_spectra"].click()
+            return {tag: qt_dialogs.qt._read_widget(widget) for tag, widget in widgets.items()}
+
+    study, command, figure = pop_chanplot(
+        study, datasets, gui=True, renderer=DriveDialog(), plot="off", return_com=True
+    )
+
+    assert study["etc"]["last_chanplot"] == {"measure": "spec", "mode": "channels", "channels": [1, 2, 3]}
+    assert "measure='spec'" in command
+    assert "channels=[1, 2, 3]" in command
+    plt.close(figure)

@@ -6,6 +6,7 @@ import time
 
 import numpy as np
 import pytest
+import scipy.io
 
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.guifunc.spec import controls_by_tag
@@ -14,6 +15,7 @@ from eegprep.functions.studyfunc.pop_addindepvar import (
     pop_addindepvar,
     pop_addindepvar_dialog_spec,
 )
+from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_study import pop_study, pop_study_dialog_spec
 from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.pop_studydesign import (
@@ -427,6 +429,89 @@ def test_studydesign_opens_legacy_empty_variable_and_preserves_other_factors(qt_
     assert all(v["label"] for v in controls_by_tag(spec)["new_design"].callback.params["variables"])
     _, _, com = commit_studydesign_editor(study, datasets, studydesign_editor_state(study, datasets), resave=False)
     assert com == ""
+
+
+def test_studydesign_mat_roundtrip_legacy_empty_fields(tmp_path):
+    study_path = tmp_path / "legacy.study"
+    scipy.io.savemat(
+        study_path,
+        {
+            "STUDY": {
+                "name": "Legacy",
+                "filename": "legacy.study",
+                "filepath": "",
+                "datasetinfo": np.array(
+                    [
+                        {
+                            "filename": "S01.set",
+                            "filepath": "",
+                            "subject": "S01",
+                            "condition": "target",
+                            "session": 1.0,
+                            "index": 1.0,
+                        },
+                        {
+                            "filename": "S02.set",
+                            "filepath": "",
+                            "subject": "S02",
+                            "condition": "standard",
+                            "session": 2.0,
+                            "index": 2.0,
+                        },
+                    ],
+                    dtype=object,
+                ),
+                "design": {
+                    "name": "STUDY.design 1",
+                    "filepath": "",
+                    "cases": {"label": "subject", "value": np.array(["S01", "S02"], dtype=object)},
+                    "variable": np.array(
+                        [
+                            {
+                                "label": "condition",
+                                "value": np.array(["standard", "target"], dtype=object),
+                                "vartype": "categorical",
+                            },
+                            {
+                                "label": "session",
+                                "value": [],
+                                "vartype": "continuous",
+                            },
+                            {
+                                "label": "",
+                                "value": [],
+                                "vartype": "",
+                            },
+                        ],
+                        dtype=object,
+                    ),
+                    "include": [],
+                    "limo": [],
+                },
+            }
+        },
+    )
+    study, alleeg = pop_loadstudy(study_path, load_datasets=False)
+
+    spec = pop_studydesign_dialog_spec(study, alleeg)
+    controls = controls_by_tag(spec)
+    assert [v["label"] for v in controls["new_design"].callback.params["variables"]] == ["condition", "session"]
+    assert controls["variable_summary"].string.split("|") == [
+        "Categorical variable: condition - Values (standard - target)",
+        "Continuous variable: session",
+    ]
+
+    state = studydesign_editor_state(study, alleeg)
+    unchanged, _, com = commit_studydesign_editor(study, alleeg, state, resave=False)
+    assert com == ""
+    assert unchanged["design"][0]["name"] == "STUDY.design 1"
+
+    apply_studydesign_rename(state, "Renamed design")
+    renamed, _, rename_com = commit_studydesign_editor(study, alleeg, state, resave=False)
+    assert renamed["design"][0]["name"] == "Renamed design"
+    assert [v["label"] for v in renamed["design"][0]["variable"]] == ["condition", "session"]
+    assert "std_makedesign" in rename_com
+    assert "name='Renamed design'" in rename_com
 
 
 def _editor_state(study, alleeg):
