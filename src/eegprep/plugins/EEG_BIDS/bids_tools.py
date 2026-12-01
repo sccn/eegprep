@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import shutil
 import subprocess
+from io import StringIO
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +16,7 @@ from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
+from eegprep.plugins.EEG_BIDS.sidecar import read_bids_text
 
 _TASK_FIELDS = (
     ("Name", "* Dataset name"),
@@ -129,12 +132,12 @@ def pop_participantinfo(
     rows = options.pop("rows", rows)
     column_info = options.pop("column_info", column_info)
     metadata = options
-    if rows is not None or (datasets and gui and renderer is None):
+    if rows is not None or (gui and renderer is None):
         if rows is None:
-            edited, dialog_columns = _participant_table(datasets or [])
+            edited, dialog_columns = _participant_table(datasets or [target])
             if edited is None:
                 return target, ""
-            column_info = dialog_columns or column_info
+            column_info = dialog_columns
         else:
             edited = rows
         _store_participant_rows(datasets or [target], edited, column_info)
@@ -788,13 +791,28 @@ def _participant_history() -> str:
 
 
 def _participant_table(datasets: list[dict[str, Any]]) -> tuple[list[dict[str, str]] | None, dict[str, dict[str, str]]]:
+    from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton
+
+    QDialog, QDialogButtonBox, _, Item, QVBoxLayout = _qt_widgets("pop_participantinfo")
+    names = list(_PARTICIPANT_COLUMNS)
+    descriptions = {}
     rows = []
+    subjects = {}
+    assignments = []
     for dataset in datasets:
-        stored = _section(dataset, "participant")
-        row = {column: str(stored.get(column) or "") for column in _PARTICIPANT_COLUMNS}
-        if not row["participant_id"]:
-            row["participant_id"] = _subject_text(dataset.get("subject"))
-        rows.append(row)
+        row = _section(dataset, "participant")
+        row["participant_id"] = str(row.get("participant_id") or _subject_text(dataset.get("subject")))
+        for key in row:
+            if key not in names:
+                names.append(key)
+        descriptions.update(_section(dataset, "participant_columns"))
+        subject = row["participant_id"]
+        position = subjects.get(subject) if subject else None
+        if position is None:
+            position = len(rows)
+            rows.append({key: str(value) for key, value in row.items()})
+            subjects[subject] = position
+        assignments.append(position)
     defaults = {
         "Gender": "Participant gender",
         "Age": "Participant age",
@@ -802,26 +820,130 @@ def _participant_table(datasets: list[dict[str, Any]]) -> tuple[list[dict[str, s
         "HeadCircumference": "Head circumference",
         "SubjectArtefactDescription": "Subject artefact description",
     }
-    column_rows = [{"Field": field, "Description": text, "Units": ""} for field, text in defaults.items()]
-    QDialog, QDialogButtonBox, _table, _item, QVBoxLayout = _qt_widgets("pop_participantinfo")
+    keys = ("Field", "Description", "Levels", "Units")
+    details = []
+    for key in names:
+        item = descriptions.get(key, {})
+        details.append(
+            {
+                "Field": key,
+                "Description": str(item.get("Description", defaults.get(key, ""))),
+                "Units": str(item.get("Units", "")),
+                "Levels": _levels_text(item.get("Levels")),
+            }
+        )
     dialog = QDialog()
     dialog.setWindowTitle("Edit BIDS participant info - pop_participantinfo")
-    participants = _fill_table(dialog, "bids-table", _PARTICIPANT_COLUMNS, rows)
-    columns = _fill_table(dialog, "bids-column-table", ("Field", "Description", "Units"), column_rows)
+    participants = _fill_table(dialog, "bids-table", tuple(names), rows)
+    columns = _fill_table(dialog, "bids-column-table", keys, details)
+    participants.verticalHeader().hide()
+    columns.verticalHeader().hide()
+    columns.setColumnHidden(0, True)
+    columns.verticalHeader().show()
+    columns.setVerticalHeaderLabels(names)
+    participants.setCurrentCell(0, 0)
+
+    def add_column(name):
+        name = name.strip()
+        if not name or name in names:
+            return
+        index = len(names)
+        names.append(name)
+        participants.insertColumn(index)
+        participants.setHorizontalHeaderItem(index, Item(name))
+        columns.insertRow(index)
+        columns.setItem(index, 0, Item(name))
+        columns.setVerticalHeaderItem(index, Item(name))
+
+    def edit_column():
+        name, ok = QInputDialog.getText(dialog, "Participant column", "Column name")
+        if ok and name.strip():
+            add_column(name)
+            columns.setCurrentCell(names.index(name.strip()), 1)
+            cell = columns.currentItem()
+            if cell is None:
+                cell = Item("")
+                columns.setItem(columns.currentRow(), 1, cell)
+            columns.editItem(cell)
+
+    def remove_column():
+        index = participants.currentColumn()
+        if index < 0 or names[index] in _PARTICIPANT_COLUMNS:
+            return
+        names.pop(index)
+        participants.removeColumn(index)
+        columns.removeRow(index)
+
+    def import_columns():
+        path, _ = QFileDialog.getOpenFileName(
+            dialog, "Import participant columns", "", "Participant tables (*.tsv *.csv)"
+        )
+        if not path:
+            return
+        try:
+            reader = csv.DictReader(StringIO(read_bids_text(path)), delimiter="," if path.endswith(".csv") else "\t")
+            if not reader.fieldnames or "participant_id" not in reader.fieldnames:
+                raise ValueError("The table needs a participant_id column.")
+            records = list(reader)
+            matched = {participants.item(i, 0).text(): i for i in range(participants.rowCount())}
+            if not any(row["participant_id"] in matched for row in records):
+                raise ValueError("No participant_id matches a displayed subject.")
+            for key in reader.fieldnames:
+                add_column(key)
+            for row in records:
+                if row["participant_id"] in matched:
+                    for key, value in row.items():
+                        if key and value:
+                            participants.setItem(matched[row["participant_id"]], names.index(key), Item(value))
+        except (OSError, UnicodeError, ValueError) as exc:
+            QMessageBox.warning(dialog, "Import participant columns", str(exc))
+
+    tools = QHBoxLayout()
+    for label, action in (
+        ("Import column(s)", import_columns),
+        ("Add/Edit column", edit_column),
+        ("Remove column", remove_column),
+    ):
+        button = QPushButton(label)
+        button.clicked.connect(action)
+        tools.addWidget(button)
+    grid = QGridLayout()
+    for col, title in enumerate(("Participant information", "BIDS metadata for participant fields")):
+        heading = QLabel(title)
+        font = heading.font()
+        font.setBold(True)
+        heading.setFont(font)
+        grid.addWidget(heading, 0, col)
+    grid.addWidget(participants, 1, 0, 2, 1)
+    grid.addWidget(columns, 1, 1)
+    grid.addLayout(tools, 3, 0)
+    grid.setRowStretch(1, 1)
+    grid.setRowStretch(2, 1)
+    grid.setColumnStretch(0, 2)
+    grid.setColumnStretch(1, 3)
     buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, dialog)
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     layout = QVBoxLayout(dialog)
-    layout.addWidget(participants)
-    layout.addWidget(columns)
+    layout.addLayout(grid)
     layout.addWidget(buttons)
+    dialog.resize(
+        participants.horizontalHeader().length()
+        + columns.horizontalHeader().length()
+        + columns.verticalHeader().width(),
+        2 * (columns.verticalHeader().length() + columns.horizontalHeader().height()) + 4 * buttons.sizeHint().height(),
+    )
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return None, {}
-    return _read_table(participants, _PARTICIPANT_COLUMNS), {
-        item["Field"]: {key: item[key] for key in ("Description", "Units") if item.get(key)}
-        for item in _read_table(columns, ("Field", "Description", "Units"))
-        if item.get("Field")
-    }
+    edited = _read_table(participants, tuple(names))
+    metadata = {}
+    for item in _read_table(columns, keys):
+        field = item.pop("Field", "")
+        if field and item:
+            if item.get("Levels"):
+                item["Levels"] = _levels_value(item["Levels"])
+            metadata[field] = item
+    return [edited[index] for index in assignments], metadata
 
 
 def _event_table(stored: dict[str, Any]) -> list[dict[str, str]] | None:
@@ -1016,7 +1138,7 @@ def _store_participant_rows(
         etc = dataset.setdefault("etc", {})
         bids = etc.setdefault("bids", {})
         bids["participant"] = {key: value for key, value in row.items() if str(value).strip()}
-        if column_info:
+        if column_info is not None:
             bids["participant_columns"] = column_info
         dataset["saved"] = "no"
 

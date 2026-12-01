@@ -1927,3 +1927,41 @@ def test_bids_event_table_can_remove_custom_fields(qapp):
         timer.stop()
     assert command
     assert "stimulus_rating" not in eeg["etc"]["bids"]["event"]
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_gui_reopens_custom_values_once_per_subject(qapp):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QTableWidget
+    from eegprep.plugins.EEG_BIDS.bids_tools import pop_participantinfo
+
+    recordings = [_continuous(), _continuous()]
+    for eeg in recordings:
+        eeg["subject"] = "S01"
+    initial = [{"participant_id": "S01", "Handedness": "left"}] * 2
+    pop_participantinfo(
+        recordings[0], rows=initial, datasets=recordings, column_info={"Handedness": {"Description": "Writing hand"}}
+    )
+    seen = []
+
+    def inspect():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        grid = dialog.findChild(QTableWidget, "bids-table")
+        labels = [grid.horizontalHeaderItem(i).text() for i in range(grid.columnCount())]
+        seen.append((grid.rowCount(), labels))
+        dialog.accept()
+
+    timer = QTimer()
+    timer.timeout.connect(inspect)
+    timer.start(20)
+    try:
+        pop_participantinfo(recordings[0], gui=True, datasets=recordings)
+    finally:
+        timer.stop()
+    assert seen[0][0] == 1
+    assert "Handedness" in seen[0][1]
+    assert all(x["etc"]["bids"]["participant"]["Handedness"] == "left" for x in recordings)
+    assert recordings[0]["etc"]["bids"]["participant_columns"]["Handedness"]["Description"] == "Writing hand"
