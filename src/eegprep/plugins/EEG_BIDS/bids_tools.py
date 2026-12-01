@@ -835,6 +835,7 @@ def _participant_table(datasets: list[dict[str, Any]]) -> tuple[list[dict[str, s
         )
     dialog = QDialog()
     dialog.setWindowTitle("Edit BIDS participant info - pop_participantinfo")
+    _style_metadata_dialog(dialog)
     participants = _fill_table(dialog, "bids-table", tuple(names), rows)
     columns = _fill_table(dialog, "bids-column-table", keys, details)
     participants.verticalHeader().hide()
