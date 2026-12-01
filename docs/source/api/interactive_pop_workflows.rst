@@ -86,6 +86,10 @@ and ``latpoint0`` is expressed in milliseconds.
    eegprep.pop_saveset
    eegprep.pop_writeeeg
 
+Text entry dialogs put a single answer below its prompt. Multiple short prompts
+share rows with their answers. If a prompt spans several lines, every answer
+moves below its prompt so the instructions remain visible.
+
 Event and Epoch Tables
 ----------------------
 
