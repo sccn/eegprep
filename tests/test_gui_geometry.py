@@ -18,6 +18,7 @@ from eegprep.functions.guifunc.supergui import SuperguiControl, button_text, inp
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
+from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog_spec
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -60,6 +61,7 @@ POP_DIALOGS = {
     "pop_editeventfield": pop_editeventfield_dialog_spec,
     "pop_selectevent": pop_selectevent_dialog_spec,
     "pop_chanedit": pop_chanedit_dialog_spec,
+    "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
 FILTER_CALLS = {
     "pop_eegfilt": pop_eegfilt,
@@ -76,8 +78,9 @@ FILTER_CALLS = {
 }
 CASES = sorted(POP_DIALOGS.keys() | FILTER_CALLS.keys())
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
-# pop_chanedit.m line 347 tests a channel field named 'urchans', which never exists, so urchan starts empty.
-SHOWN_VALUES = {"pop_chanedit": {46}}
+# pop_chanedit.m line 347 tests a channel field named 'urchans', which never exists, so urchan starts empty;
+# pop_editeventvals.m fills its four event fields after inputgui returns, with pop_editeventvals('goto', 0).
+SHOWN_VALUES = {"pop_chanedit": {46}, "pop_editeventvals": {4, 8, 12, 16}}
 # Styles whose text supergui.m never reads for the figure width.
 _NO_WIDTH_STYLES = {"edit", "pushbutton"}
 
