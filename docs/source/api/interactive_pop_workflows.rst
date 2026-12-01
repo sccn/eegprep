@@ -110,6 +110,8 @@ The spectra and scalp maps dialog displays the dataset time limits in millisecon
 
 The component envelope dialog requires an ICA decomposition for a single dataset. Its initial time limits reflect the epoch boundaries in milliseconds.
 
+The ERP and scalp map dialog fills the time limits from the dataset and includes the set name in the suggested plot title when available.
+
 Event and Epoch Tables
 ----------------------
 
