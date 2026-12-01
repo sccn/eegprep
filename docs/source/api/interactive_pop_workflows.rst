@@ -100,6 +100,8 @@ The channel and component property dialogs start with the spectral frequency ran
 
 The channel and component rectangular ERP array dialogs prompt for the indices, plot title, and vertical limits beside their fields, starting with ``1:N``, ``<setname> ERP`` (or ``ERP``), and ``0 0``.
 
+The time-frequency dialog sizes its rows to the displayed options. The ERSP and ITC plots can be turned on or off independently, and *Plot curve at each frequency* draws them as curves instead of images.
+
 Event and Epoch Tables
 ----------------------
 
