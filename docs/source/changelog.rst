@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The windowed-sinc filter order dialog (``pop_firwsord``, also opened by Estimate
+  in Filter the data) has EEGLAB's size and columns, and shows the passband
+  deviation of the chosen window (0.0022 for the default Hamming window). (#892)
+
 - Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
   data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
   events (``pop_selectevent``) and Channel locations (``pop_chanedit``). Event

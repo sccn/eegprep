@@ -1593,13 +1593,15 @@ def _estimate_firws_order(button: Any, widgets: dict[str, Any], params: Mapping[
     df = _widget_number(df_widget)
     if df is None:
         from eegprep.functions.guifunc.inputgui import inputgui
-        from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord_dialog_spec
+        from eegprep.plugins.firfilt.pop_firwsord import WINDOW_DEVIATIONS, pop_firwsord_dialog_spec
 
+        wtype_index = list(WINDOW_TYPES).index(wtype) if wtype in WINDOW_TYPES else 2
         result = inputgui(
             pop_firwsord_dialog_spec(),
             initial_values={
                 "fs": f"{float(srate):g}",
-                "wtype": list(WINDOW_TYPES).index(wtype) + 1 if wtype in WINDOW_TYPES else 3,
+                "wtype": wtype_index + 1,
+                "dev": WINDOW_DEVIATIONS[wtype_index],
             },
         )
         if result is None:

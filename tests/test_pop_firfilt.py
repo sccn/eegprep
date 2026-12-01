@@ -335,6 +335,27 @@ def test_pop_order_helpers_gui_results():
     assert dev == pytest.approx(0.001)
 
 
+def test_pop_firwsord_dialog_fills_window_deviation():
+    pytest.importorskip("PySide6")
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from eegprep.functions.guifunc import qt as qt_module
+    from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord_dialog_spec
+
+    if qt_module.QtWidgets is None:
+        pytest.skip("PySide6 Qt libraries unavailable in this environment")
+    _app, dialog, widgets = qt_module.QtDialogRenderer().build_dialog(pop_firwsord_dialog_spec())
+    try:
+        assert widgets["dev"].text() == "0.0022"
+        assert not widgets["dev"].isEnabled()
+        widgets["wtype"].setCurrentIndex(1)
+        assert widgets["dev"].text() == "0.0063"
+        widgets["wtype"].setCurrentIndex(4)
+        assert widgets["dev"].text() == ""
+        assert widgets["dev"].isEnabled()
+    finally:
+        dialog.close()
+
+
 @pytest.mark.parametrize("srate", [128.0, 250.0])
 def test_design_eegfiltnew_default_order_recomputes_transition_width(srate):
     """pop_eegfiltnew.m:238 recomputes df after the default order is ceiled even."""

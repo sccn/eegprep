@@ -10,6 +10,9 @@ from eegprep.plugins.firfilt._filtering import WINDOW_TYPES
 from eegprep.plugins.firfilt._pop_common import numeric_or_none, value_history_command
 from eegprep.plugins.firfilt.firwsord import firwsord
 
+# Deviation shown per window type, as num2str prints firwsord.m's table; Kaiser has none
+WINDOW_DEVIATIONS = ("0.089", "0.0063", "0.0022", "0.0002", "")
+
 
 def pop_firwsord(
     wtype: Any = None,
@@ -60,7 +63,7 @@ def pop_firwsord_dialog_spec() -> DialogSpec:
         eeglab_source="plugins/firfilt/pop_firwsord.m",
         geometry=((1, 1), (1, 1), (1, 1), (1, 1)),
         geomvert=(1, 1, 1, 1),
-        size=(480, 232),
+        layout="supergui",
         help_text="pophelp('pop_firwsord')",
         controls=(
             ControlSpec("text", "Sampling frequency:"),
@@ -79,6 +82,14 @@ def pop_firwsord_dialog_spec() -> DialogSpec:
             ControlSpec("text", "Transition bandwidth (Hz):"),
             ControlSpec("edit", tag="df", value=""),
             ControlSpec("text", "Max passband deviation/ripple:", tag="dev_label", enabled=False),
-            ControlSpec("edit", tag="dev", value="", enabled=False),
+            ControlSpec(
+                "edit",
+                tag="dev",
+                value=WINDOW_DEVIATIONS[2],
+                enabled=False,
+                callback=CallbackSpec(
+                    "choice_text", params={"source": "wtype", "target": "dev", "texts": WINDOW_DEVIATIONS}
+                ),
+            ),
         ),
     )
