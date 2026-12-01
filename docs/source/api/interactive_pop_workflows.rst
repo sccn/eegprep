@@ -277,3 +277,5 @@ Other
    eegprep.pop_snapread
    eegprep.pop_timef
    eegprep.pop_writelocs
+
+BioSig import settings show the time span from the recording header. Leave the range empty to read every sample.
