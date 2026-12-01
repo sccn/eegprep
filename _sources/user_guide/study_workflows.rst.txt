@@ -132,6 +132,10 @@ cached arrays. Cached measure fields follow EEGLAB names such as ``erpdata``,
 in each measure group's metadata. EEGPrep stores dataset-level averages, and
 optionally single-trial values, in the current standalone cache rather than
 EEGLAB sidecar measure files.
+Channel and component precomputation open separate dialogs. Select a measure
+to edit its parameters. Component precomputation can include all components or
+restrict the calculation to those selected for the study.
+
 In the channel plot dialog each row names one channel across subjects. Select
 several rows or use **Sel. all** to include every channel. The measure buttons
 show which cached results are available.
