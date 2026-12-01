@@ -98,6 +98,8 @@ The channel and component property dialogs start with the spectral frequency ran
 
 The component activity dialog displays the available index range and puts each multi-line prompt above its answer.
 
+The time-frequency dialog sizes its rows to the displayed options. ERSP, ITC and the optional significance curve can be selected independently.
+
 Event and Epoch Tables
 ----------------------
 
