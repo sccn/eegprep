@@ -17,6 +17,7 @@ import pytest
 from eegprep.functions.guifunc.supergui import SuperguiControl, button_text, inputgui_layout
 from eegprep.functions.popfunc.pop_adjustevents import pop_adjustevents
 from eegprep.functions.popfunc.pop_copyset import pop_copyset
+from eegprep.functions.popfunc.pop_rmdat import pop_rmdat
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
@@ -66,6 +67,8 @@ POP_DIALOGS = {
     "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_rmdat": pop_rmdat,
+    "pop_rmdat.continuous": pop_rmdat,
     "pop_copyset.continuous": lambda eeg, renderer: pop_copyset([eeg], 1, renderer=renderer),
     "pop_adjustevents.continuous": pop_adjustevents,
     "pop_eegfilt": pop_eegfilt,

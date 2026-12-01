@@ -89,6 +89,9 @@ and ``latpoint0`` is expressed in milliseconds.
 Event and Epoch Tables
 ----------------------
 
+**Edit > Select data using events** aligns the event types and time limits in one column.
+Choose whether to keep or remove the selected intervals.
+
 **Edit > Copy current dataset** shows the new dataset index directly below its label.
 The initial value is one above the current index.
 
