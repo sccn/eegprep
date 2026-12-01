@@ -7,12 +7,12 @@ and Simon 2008) finds the spatial components of the residual whose power is
 most concentrated at the line frequency and its harmonics; the first few are
 regressed out of the residual and the smoothed part is added back.
 
-This module is written from those published method descriptions. The MATLAB
-NoiseTools functions that Zapline-plus bundles (``nt_smooth``, ``nt_pca``,
-``nt_bias_fft``, ``nt_dss0``, ``nt_tsr``) carry no stated license, so no code is
-translated from them; their numerical conventions (window, eigenvalue
-thresholds, frame layout) are followed so that the results can be compared
-with MATLAB.
+The steps follow the NoiseTools functions that Zapline-plus bundles
+(``nt_smooth``, ``nt_pca``, ``nt_bias_fft``, ``nt_dss0``, ``nt_tsr``, by Alain
+de Cheveigne) closely, including their numerical conventions (Hann window,
+frame layout, column normalization, eigenvalue floors), so that results match
+the MATLAB plugin. Those files carry no license statement; see
+``THIRD_PARTY_NOTICES.md``.
 
 Data here are time-major, ``(samples, channels)``, as in the MATLAB code.
 """
@@ -32,8 +32,8 @@ DSS_EIGENVALUE_FLOOR = 1e-9
 REGRESSION_PCA_FLOOR = 1e-6
 REGRESSION_EIGENVALUE_FLOOR = 1e-20
 DEFAULT_NFFT = 1024
-# ZapLine-plus never removes more than this fraction of the DSS components.
-MAX_REMOVED_FRACTION = 5
+# Zapline-plus never removes more than (number of DSS components) / MAX_REMOVED_DIVISOR components.
+MAX_REMOVED_DIVISOR = 5
 
 
 @dataclass(frozen=True)
@@ -42,7 +42,8 @@ class ChunkFit:
 
     n_removed: int
     scores: np.ndarray
-    projector: np.ndarray  # (channels, channels), time-major: removed = residual @ projector
+    # (channels, channels), time-major: removed = residual @ projector. All zeros when n_removed == 0.
+    projector: np.ndarray
 
 
 def matlab_round(value: float) -> int:
@@ -108,15 +109,15 @@ def _bias_covariance(z: np.ndarray, fline: float, nfft: int) -> np.ndarray:
     for harmonic in range(1, n_harmonics + 1):
         half[matlab_round(fline * harmonic * nfft + 0.5) - 1] = 1
     mask = np.r_[half, half[1:-1][::-1]]
-    window = matlab_hanning(nfft)
+    window = matlab_hanning(nfft)[:, None]
     n_samples = z.shape[0]
     hop = nfft // 2
     n_frames = int(np.ceil((n_samples - hop) / hop))
-    starts = [min(k * hop, n_samples - nfft) for k in range(n_frames)]
-    frames = np.stack([z[start : start + nfft] for start in starts])  # (frames, nfft, comps)
-    spectra = np.fft.fft(frames * window[None, :, None], axis=1) * mask[None, :, None]
     biased = np.zeros((z.shape[1], z.shape[1]))
-    for spectrum in spectra:
+    # One frame at a time keeps memory at one frame's spectrum instead of a multiple of the chunk.
+    for k in range(n_frames):
+        start = min(k * hop, n_samples - nfft)
+        spectrum = np.fft.fft(z[start : start + nfft] * window, axis=0) * mask[:, None]
         biased += np.real(spectrum.conj().T @ spectrum)
     return biased
 
@@ -192,6 +193,11 @@ def outlier_count(scores: np.ndarray, sigma: float) -> int:
     return n_removed
 
 
+def smoothing_period(fline: float) -> float:
+    """Boxcar length in samples for a noise frequency normalized by the sampling rate (MATLAB ``1/fline``)."""
+    return 1 / fline
+
+
 def fit_chunk(
     chunk: np.ndarray,
     fline: float,
@@ -202,8 +208,9 @@ def fit_chunk(
 ) -> ChunkFit:
     """Fit ZapLine on a time-major chunk without flat channels.
 
-    ``fline`` is the noise frequency divided by the sampling rate. ``nremove`` is
-    the fixed number of components, or the minimum when ``adaptive``.
+    ``fline`` is the noise frequency divided by the sampling rate; the residual
+    is taken with ``smoothing_period(fline)``, the value stored in the report.
+    ``nremove`` is the fixed number of components, or the minimum when ``adaptive``.
     """
     if fline > 0.5:
         raise ValueError("fline should be less than Nyquist")
@@ -213,7 +220,7 @@ def fit_chunk(
         # MATLAB uses nfft = n_samples and fails on an odd count; use the even one below.
         nfft = n_samples - n_samples % 2
         logger.warning("reducing nfft to %d", nfft)
-    residual = chunk - smooth(chunk, 1 / fline)
+    residual = chunk - smooth(chunk, smoothing_period(fline))
     values, vectors = _eig_descending(residual.T @ residual)
     rotation = vectors[:, : min(nkeep, vectors.shape[1])]
     components = residual @ rotation
@@ -225,8 +232,8 @@ def fit_chunk(
             logger.info("Fixed nremove (%d) is larger than adaptive nremove, using fixed nremove!", nremove)
         else:
             nremove = found
-        cap = matlab_round(len(scores) / MAX_REMOVED_FRACTION)
-        if nremove > len(scores) / MAX_REMOVED_FRACTION:
+        cap = matlab_round(len(scores) / MAX_REMOVED_DIVISOR)
+        if nremove > len(scores) / MAX_REMOVED_DIVISOR:
             logger.info("Nremove is larger than 1/5th of the components, using that (%d)!", cap)
             nremove = cap
 

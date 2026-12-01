@@ -18,7 +18,7 @@ from scipy.signal import fftconvolve, find_peaks, firwin, kaiserord
 from scipy.spatial.distance import pdist
 from threadpoolctl import threadpool_limits
 
-from ._zapline import apply_chunk, fit_chunk, matlab_quantile, matlab_round, pwelch
+from ._zapline import apply_chunk, fit_chunk, matlab_quantile, matlab_round, pwelch, smoothing_period
 from .find_next_noisefreq import DEFAULT_LOWER_THRESHDIFF, find_next_noisefreq
 
 logger = logging.getLogger(__name__)
@@ -101,39 +101,79 @@ def run_zapline_plus(
 ) -> ZaplineResult:
     """Run Zapline-plus and return the cleaned data, analytics and fitted filters.
 
-    See :func:`clean_data_with_zapline_plus` for the arguments. BLAS runs on one
-    thread here so that results do not depend on the machine's thread count.
+    See :func:`clean_data_with_zapline_plus` for the arguments. Options are
+    validated as the MATLAB ``inputParser`` does. BLAS is limited to one thread
+    where ``threadpoolctl`` controls it (OpenBLAS, MKL, BLIS), so results do not
+    depend on the thread count there; Apple Accelerate is not controlled.
     """
+    opts = {
+        "fixedNremove": int(_scalar("fixedNremove", fixedNremove, integer=True, nonnegative=True)),
+        "minfreq": _scalar("minfreq", minfreq, positive=True),
+        "maxfreq": _scalar("maxfreq", maxfreq, positive=True),
+        "detectionWinsize": _scalar("detectionWinsize", detectionWinsize, positive=True),
+        "coarseFreqDetectPowerDiff": _scalar("coarseFreqDetectPowerDiff", coarseFreqDetectPowerDiff, positive=True),
+        "coarseFreqDetectLowerPowerDiff": _scalar(
+            "coarseFreqDetectLowerPowerDiff", coarseFreqDetectLowerPowerDiff, positive=True
+        ),
+        "searchIndividualNoise": _flag("searchIndividualNoise", searchIndividualNoise),
+        "freqDetectMultFine": _scalar("freqDetectMultFine", freqDetectMultFine, positive=True),
+        "maxProportionAboveUpper": _scalar("maxProportionAboveUpper", maxProportionAboveUpper, positive=True),
+        "maxProportionBelowLower": _scalar("maxProportionBelowLower", maxProportionBelowLower, positive=True),
+        "adaptiveNremove": _flag("adaptiveNremove", adaptiveNremove),
+        "noiseCompDetectSigma": _scalar("noiseCompDetectSigma", noiseCompDetectSigma, positive=True),
+        "adaptiveSigma": _flag("adaptiveSigma", adaptiveSigma),
+        "minsigma": _scalar("minsigma", minsigma, positive=True),
+        "maxsigma": _scalar("maxsigma", maxsigma, positive=True),
+        "chunkLength": _scalar("chunkLength", chunkLength, integer=True, nonnegative=True),
+        "winSizeCompleteSpectrum": _scalar(
+            "winSizeCompleteSpectrum", winSizeCompleteSpectrum, integer=True, positive=True
+        ),
+        "detailedFreqBoundsUpper": _bounds("detailedFreqBoundsUpper", detailedFreqBoundsUpper),
+        "detailedFreqBoundsLower": _bounds("detailedFreqBoundsLower", detailedFreqBoundsLower),
+        "nkeep": int(_scalar("nkeep", nkeep, integer=True, nonnegative=True)),
+        "segmentLength": _scalar("segmentLength", segmentLength, positive=True),
+        "minChunkLength": _scalar("minChunkLength", minChunkLength, nonnegative=True),
+        "prominenceQuantile": _scalar("prominenceQuantile", prominenceQuantile, nonnegative=True),
+        "saveSpectra": _flag("saveSpectra", saveSpectra),
+    }
+    if opts["prominenceQuantile"] > 1:
+        raise ValueError("prominenceQuantile must be between 0 and 1")
+    srate = _scalar("srate", srate, positive=True)
     with threadpool_limits(limits=1, user_api="blas"):
-        return _run(
-            data,
-            float(srate),
-            noisefreqs,
-            fixedNremove=int(fixedNremove),
-            minfreq=float(minfreq),
-            maxfreq=float(maxfreq),
-            detectionWinsize=float(detectionWinsize),
-            coarseFreqDetectPowerDiff=float(coarseFreqDetectPowerDiff),
-            coarseFreqDetectLowerPowerDiff=float(coarseFreqDetectLowerPowerDiff),
-            searchIndividualNoise=bool(searchIndividualNoise),
-            freqDetectMultFine=float(freqDetectMultFine),
-            maxProportionAboveUpper=float(maxProportionAboveUpper),
-            maxProportionBelowLower=float(maxProportionBelowLower),
-            adaptiveNremove=bool(adaptiveNremove),
-            noiseCompDetectSigma=float(noiseCompDetectSigma),
-            adaptiveSigma=bool(adaptiveSigma),
-            minsigma=float(minsigma),
-            maxsigma=float(maxsigma),
-            chunkLength=float(chunkLength),
-            winSizeCompleteSpectrum=float(winSizeCompleteSpectrum),
-            detailedFreqBoundsUpper=tuple(float(v) for v in detailedFreqBoundsUpper),
-            detailedFreqBoundsLower=tuple(float(v) for v in detailedFreqBoundsLower),
-            nkeep=int(nkeep),
-            segmentLength=float(segmentLength),
-            minChunkLength=float(minChunkLength),
-            prominenceQuantile=float(prominenceQuantile),
-            saveSpectra=bool(saveSpectra),
-        )
+        return _run(data, srate, noisefreqs, **opts)
+
+
+def _scalar(
+    name: str, value: Any, *, positive: bool = False, nonnegative: bool = False, integer: bool = False
+) -> float:
+    """Validate a numeric scalar option as MATLAB's ``validateattributes`` does in Zapline-plus."""
+    array = np.asarray(value)
+    if array.size != 1 or array.dtype.kind not in "biuf":
+        raise ValueError(f"{name} must be a numeric scalar, not {value!r}")
+    number = float(array.reshape(()))
+    if not np.isfinite(number):
+        raise ValueError(f"{name} must be finite, not {number}")
+    if integer and number != np.floor(number):
+        raise ValueError(f"{name} must be an integer, not {number}")
+    if positive and number <= 0:
+        raise ValueError(f"{name} must be positive, not {number}")
+    if nonnegative and number < 0:
+        raise ValueError(f"{name} must not be negative, not {number}")
+    return number
+
+
+def _flag(name: str, value: Any) -> bool:
+    array = np.asarray(value)
+    if array.size != 1 or array.dtype.kind not in "biuf" or float(array.reshape(())) not in (0.0, 1.0):
+        raise ValueError(f"{name} must be true/false or 1/0, not {value!r}")
+    return bool(array.reshape(()))
+
+
+def _bounds(name: str, value: Any) -> tuple[float, float]:
+    array = np.asarray(value, dtype=np.float64).ravel()
+    if array.size != 2 or not np.isfinite(array).all():
+        raise ValueError(f"{name} must be two finite frequency offsets in Hz, not {value!r}")
+    return float(array[0]), float(array[1])
 
 
 def apply_stage(data_tm: np.ndarray, stage: list[dict[str, Any]]) -> np.ndarray:
@@ -212,9 +252,17 @@ def _chunk_starts_adaptive(
         if props["prominences"].size:
             threshold = matlab_quantile(props["prominences"], prominence_quantile)
             locs = _matlab_findpeaks(distances, threshold, min_chunk_length)
-    # MATLAB: chunkIndices = [1; locs*segmentLength*srate; length+1] with 1-based locs.
+    return _chunk_bounds_from_peaks(locs, segment_samples, n_samples, min_chunk_length * srate)
+
+
+def _chunk_bounds_from_peaks(locs: np.ndarray, segment_samples: int, n_samples: int, min_samples: float) -> list[int]:
+    """0-based chunk boundaries from 0-based peak positions in the segment-distance series.
+
+    MATLAB: ``chunkIndices = [1; locs*segmentLength*srate; length(data)+1]`` with
+    1-based ``locs``, then the first and the last chunk are merged into their
+    neighbor when shorter than ``minChunkLength``.
+    """
     bounds = [0] + [int((loc + 1) * segment_samples) - 1 for loc in locs] + [n_samples]
-    min_samples = min_chunk_length * srate
     # MATLAB drops these unconditionally and fails when one chunk is left; keep one chunk.
     if len(bounds) > 2 and bounds[1] - bounds[0] < min_samples:
         del bounds[1]
@@ -267,10 +315,44 @@ def _chunk_noise_peak(
     return noisefreq, False
 
 
+def _next_sigma(
+    too_strong: bool,
+    too_weak: bool,
+    sigma: float,
+    fixed_nremove: int,
+    too_strong_once: bool,
+    opts: dict[str, Any],
+) -> tuple[bool, float, int, bool]:
+    """One step of the adaptive loop: ``(done, sigma, fixed_nremove, too_strong_once)``.
+
+    Too strong raises sigma by 0.25 (up to ``maxsigma``) and lowers the minimum
+    component count by one (not below ``fixedNremove``). Too weak, if cleaning
+    was never too strong, lowers sigma (down to ``minsigma``) and raises the
+    minimum count by one. Otherwise the loop ends.
+    """
+    if too_strong and sigma < opts["maxsigma"]:
+        sigma = min(sigma + SIGMA_STEP, opts["maxsigma"])
+        fixed_nremove = max(fixed_nremove - 1, opts["fixedNremove"])
+        logger.info("Cleaning too strong! Sigma %g, minimum removed components %d.", sigma, fixed_nremove)
+        return False, sigma, fixed_nremove, True
+    if too_weak and not too_strong_once and sigma > opts["minsigma"]:
+        sigma = max(sigma - SIGMA_STEP, opts["minsigma"])
+        fixed_nremove += 1
+        logger.info("Cleaning too weak! Sigma %g, minimum removed components %d.", sigma, fixed_nremove)
+        return False, sigma, fixed_nremove, too_strong_once
+    return True, sigma, fixed_nremove, too_strong_once
+
+
 def _run(data: np.ndarray, srate: float, noisefreqs: Any, **opts: Any) -> ZaplineResult:
     data = np.asarray(data, dtype=np.float64)
     if data.ndim != 2:
         raise ValueError("Zapline-plus needs continuous data shaped (channels, samples)")
+    if not np.isfinite(data).all():
+        raise ValueError("Zapline-plus needs finite data; the data contain NaN or Inf")
+    if isinstance(noisefreqs, str) and noisefreqs == "":
+        noisefreqs = None
+    if noisefreqs is not None and not isinstance(noisefreqs, str) and np.asarray(noisefreqs).size == 0:
+        noisefreqs = None  # MATLAB: isempty(noisefreqs) means automatic detection
     if srate > RECOMMENDED_MAX_SRATE:
         logger.warning(
             "It is recommended to downsample the data to around 250Hz to 500Hz before applying Zapline-plus! "
@@ -355,6 +437,8 @@ def _run(data: np.ndarray, srate: float, noisefreqs: Any, **opts: Any) -> Zaplin
         freq_list = [] if first is None else [first]
     else:
         freq_list = [float(v) for v in np.atleast_1d(np.asarray(noisefreqs, dtype=np.float64))]
+        if any(not 0 < freq < srate / 2 for freq in freq_list):
+            raise ValueError(f"noisefreqs must lie between 0 Hz and Nyquist ({srate / 2:g} Hz), not {freq_list}")
 
     filters: list[list[dict[str, Any]]] = []
     bounds_upper = opts["detailedFreqBoundsUpper"]
@@ -399,9 +483,8 @@ def _run(data: np.ndarray, srate: float, noisefreqs: Any, **opts: Any) -> Zaplin
                         adaptive = False
                 else:
                     peak, found = noisefreq, False
-                fit = fit_chunk(
-                    np.ascontiguousarray(chunk[:, keep]), peak / srate, fixed_nremove, nkeep, adaptive, sigma
-                )
+                fline = peak / srate
+                fit = fit_chunk(np.ascontiguousarray(chunk[:, keep]), fline, fixed_nremove, nkeep, adaptive, sigma)
                 projector = np.zeros((n_channels, n_channels))
                 projector[np.ix_(keep, keep)] = fit.projector.T
                 stage.append(
@@ -409,7 +492,7 @@ def _run(data: np.ndarray, srate: float, noisefreqs: Any, **opts: Any) -> Zaplin
                         "start": int(start),
                         "stop": int(stop),
                         "noise_peak": peak,
-                        "smoothing_period": srate / peak,
+                        "smoothing_period": smoothing_period(fline),
                         "n_removed": fit.n_removed,
                         "projector": projector if fit.n_removed else np.zeros((0, 0)),
                     }
@@ -429,18 +512,11 @@ def _run(data: np.ndarray, srate: float, noisefreqs: Any, **opts: Any) -> Zaplin
             f = metrics.pop("f")
             if not (opts["adaptiveNremove"] and opts["adaptiveSigma"]):
                 break
-            if metrics["too_strong"] and sigma < opts["maxsigma"]:
-                too_strong_once = True
-                sigma = min(sigma + SIGMA_STEP, opts["maxsigma"])
-                fixed_nremove = max(fixed_nremove - 1, opts["fixedNremove"])
-                logger.info("Cleaning too strong! Sigma %g, minimum removed components %d.", sigma, fixed_nremove)
-                continue
-            if metrics["too_weak"] and not too_strong_once and sigma > opts["minsigma"]:
-                sigma = max(sigma - SIGMA_STEP, opts["minsigma"])
-                fixed_nremove += 1
-                logger.info("Cleaning too weak! Sigma %g, minimum removed components %d.", sigma, fixed_nremove)
-                continue
-            break
+            done, sigma, fixed_nremove, too_strong_once = _next_sigma(
+                metrics["too_strong"], metrics["too_weak"], sigma, fixed_nremove, too_strong_once, opts
+            )
+            if done:
+                break
 
         data_tm = clean_tm
         filters.append(stage)

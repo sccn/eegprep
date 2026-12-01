@@ -46,9 +46,12 @@ def find_next_noisefreq(
     half = matlab_round(winsize / 2)
     meandata = np.mean(pxx, axis=1)
 
+    above, below = np.flatnonzero(f > minfreq), np.flatnonzero(f < maxfreq)
+    if above.size == 0 or below.size == 0:
+        return None, None  # MATLAB fails here; nothing lies in the search range.
     # 1-based indices, as in the MATLAB source.
-    i_start = max(int(np.flatnonzero(f > minfreq)[0]) + 1 + 1, half)
-    i_end = min(int(np.flatnonzero(f < maxfreq)[-1]) + 1, len(f) - half)
+    i_start = max(int(above[0]) + 1 + 1, half)
+    i_end = min(int(below[-1]) + 1, len(f) - half)
 
     detectionstart = False
     detected = True

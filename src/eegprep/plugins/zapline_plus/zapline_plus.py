@@ -55,8 +55,11 @@ def zapline_plus(
         ``filters``, which :func:`zapline_plus_apply` re-applies without
         re-fitting.
 
-    The run is deterministic: no random numbers are drawn, all arithmetic is
-    float64, and BLAS is limited to one thread during the run.
+    The run is deterministic for fixed inputs: no random numbers are drawn,
+    all arithmetic is float64, and BLAS is limited to one thread where
+    ``threadpoolctl`` controls it (OpenBLAS, MKL, BLIS), so results do not
+    depend on the thread count there. Apple Accelerate is not controlled by
+    ``threadpoolctl``; set ``VECLIB_MAXIMUM_THREADS=1`` to pin it.
     """
     data = np.asarray(EEG["data"])
     if data.ndim != 2 or int(EEG.get("trials", 1) or 1) > 1:
@@ -82,9 +85,10 @@ def zapline_plus_apply(data: np.ndarray, report: dict[str, Any]) -> np.ndarray:
     ``report['filters']`` has one list per noise frequency, in the order they
     were cleaned, and each list holds one entry per chunk with ``start`` and
     ``stop`` (0-based samples, stop exclusive), ``smoothing_period`` (samples,
-    ``srate / noise_peak``), ``n_removed`` and ``projector`` (``nbchan`` by
-    ``nbchan``). Each frequency is applied to the output of the previous one.
-    For a chunk ``x`` with ``n_removed > 0``::
+    ``1 / (noise_peak / srate)``), ``n_removed`` and ``projector``
+    (``nbchan`` by ``nbchan``; an empty 0 by 0 array when ``n_removed`` is 0).
+    Each frequency is applied to the output of the previous one. For a chunk
+    ``x`` with ``n_removed > 0``::
 
         s = smooth(x, T)      # causal boxcar: taps [1, ..., 1, T - floor(T)] / T,
                               # applied to x minus the mean of its first
@@ -96,11 +100,69 @@ def zapline_plus_apply(data: np.ndarray, report: dict[str, Any]) -> np.ndarray:
     A chunk with ``n_removed == 0`` is left unchanged. Flat channels have zero
     rows and columns in ``projector`` and come out unchanged.
 
-    Applied to the data that produced the report, this returns the cleaned data
-    exactly.
+    The report may come from ``EEG['etc']['zapline']`` after ``pop_saveset``
+    and ``pop_loadset``, which squeeze and convert its nested lists. Applied to
+    the data that produced the report, this returns the cleaned data exactly.
+
+    Raises:
+        ValueError: if the data's length or channel count does not match the report.
     """
-    data_tm = np.ascontiguousarray(np.asarray(data, dtype=np.float64).T)
+    data = np.asarray(data, dtype=np.float64)
+    if data.ndim != 2:
+        raise ValueError("zapline_plus_apply needs continuous data shaped (channels, samples)")
+    stages = normalize_filters(report["filters"])
+    for number, stage in enumerate(stages, start=1):
+        if stage[-1]["stop"] != data.shape[1]:
+            raise ValueError(
+                f"The report's chunks for frequency {number} end at sample {stage[-1]['stop']}, "
+                f"but the data have {data.shape[1]} samples"
+            )
+        for chunk in stage:
+            if chunk["n_removed"] and chunk["projector"].shape != (data.shape[0], data.shape[0]):
+                raise ValueError(
+                    f"The report's filters are for {chunk['projector'].shape[0]} channels, "
+                    f"but the data have {data.shape[0]}"
+                )
+    data_tm = np.ascontiguousarray(data.T)
     with threadpool_limits(limits=1, user_api="blas"):
-        for stage in report["filters"]:
+        for stage in stages:
             data_tm = apply_stage(data_tm, stage)
     return np.ascontiguousarray(data_tm.T)
+
+
+def normalize_filters(filters: Any) -> list[list[dict[str, Any]]]:
+    """Rebuild ``report['filters']`` as a list of stages of chunk dicts with typed fields.
+
+    Saving to a ``.set`` file and loading it back squeezes single-element lists
+    and turns nested lists into object arrays, so the stage structure can be
+    lost. Each stage's chunks are contiguous and start at sample 0, so the chunk
+    sequence is split into stages wherever a chunk starts at 0.
+    """
+    chunks: list[dict[str, Any]] = []
+
+    def collect(item: Any) -> None:
+        if isinstance(item, dict):
+            chunks.append(item)
+        elif isinstance(item, (list, tuple, np.ndarray)):
+            for element in np.asarray(item, dtype=object).ravel() if isinstance(item, np.ndarray) else item:
+                collect(element)
+        else:
+            raise ValueError(f"Unexpected entry in report['filters']: {item!r}")
+
+    collect(filters)
+    stages: list[list[dict[str, Any]]] = []
+    for chunk in chunks:
+        typed = {
+            "start": int(chunk["start"]),
+            "stop": int(chunk["stop"]),
+            "noise_peak": float(chunk["noise_peak"]),
+            "smoothing_period": float(chunk["smoothing_period"]),
+            "n_removed": int(chunk["n_removed"]),
+        }
+        typed["projector"] = (
+            np.atleast_2d(np.asarray(chunk["projector"], dtype=np.float64)) if typed["n_removed"] else np.zeros((0, 0))
+        )
+        if typed["start"] == 0 or not stages:
+            stages.append([])
+        stages[-1].append(typed)
+    return stages
