@@ -39,6 +39,10 @@ component dataset also shows the available classifiers.
 The property overview prompt lists channel or component indices and draws a separate
 classifier row when classifications are available.
 
+The distributed localization prompt uses a two-line component instruction followed by
+the source-analysis and source-plot options. Source analysis still requires a separate
+FieldTrip workflow.
+
 .. autosummary::
    :toctree: generated/
 
