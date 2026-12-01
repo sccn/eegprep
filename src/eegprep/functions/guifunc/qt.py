@@ -589,18 +589,18 @@ class QtDialogRenderer:
 
             source.currentIndexChanged.connect(apply_template)
         elif callback.name == "dipfit_source_model":
+            source = widgets[params.get("source", "source_choice")]
 
-            def update_model(index: int) -> None:
+            def update_model(index: int, params=params) -> None:
+                custom = index == params["custom_index"]
                 widgets["sourcemodel"].setText(params["files"][index])
-                widgets["sourcemodel"].setEnabled(index == 4)
-                widgets["source_browse"].setEnabled(index == 4)
-                widgets["sourcemodel2mni"].setText(
-                    "0  -24  -45  0  0  -1.5707963  1000  1000  1000" if index < 2 else ""
-                )
-                widgets["downsample"].setText("4" if index == 3 else "1")
-                widgets["downsample"].setEnabled(index >= 3)
+                widgets["sourcemodel"].setEnabled(custom)
+                widgets["source_browse"].setEnabled(custom)
+                widgets["sourcemodel2mni"].setText(params["transforms"][index])
+                widgets["downsample"].setText(params["downsample"][index])
+                widgets["downsample"].setEnabled(bool(params["downsample_enabled"][index]))
 
-            widgets["source_choice"].currentIndexChanged.connect(update_model)
+            source.currentIndexChanged.connect(update_model)
         elif callback.name == "choice_text":
             source = widgets[params["source"]]
             target = widgets[params["target"]]

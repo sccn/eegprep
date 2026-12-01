@@ -564,12 +564,19 @@ def test_loreta_key_leadfield_and_missing_source_analysis():
         pop_dipfit_loreta(leadfield, [1])
 
 
-def test_gui_leadfield_loreta_key_choice_fills_the_source_field(qapp):
+def test_gui_leadfield_loreta_key_choice_fills_the_source_field(qapp, monkeypatch):
     from PySide6.QtWidgets import QApplication
 
     from eegprep.functions.guifunc.qt import QtDialogRenderer
 
-    spec = pop_leadfield_dialog_spec(create_test_eeg_with_ica(n_channels=2, n_samples=16, n_components=1))
+    shown = []
+    monkeypatch.setattr(matplotlib.figure.Figure, "show", lambda self: shown.append(self))
+    eeg = pop_dipfit_settings(
+        create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
+        model="standardBESA",
+        coord_transform=[],
+    )
+    spec = pop_leadfield_dialog_spec(eeg)
     assert _dialog_control(spec, "sourcemodel").value == "loreta-key"
     _app, dialog, widgets = QtDialogRenderer().build_dialog(spec, {})
     try:
@@ -579,6 +586,9 @@ def test_gui_leadfield_loreta_key_choice_fills_the_source_field(qapp):
         assert widgets["downsample"].text() == "1"
         assert not widgets["downsample"].isEnabled()
         assert widgets["transform_browse"].isEnabled()
+        widgets["transform_browse"].click()
+        assert len(shown) == 1
+        assert shown[0].axes[0].collections
         widgets["source_choice"].setCurrentIndex(3)
         assert widgets["downsample"].text() == "4"
         assert widgets["downsample"].isEnabled()
@@ -589,19 +599,35 @@ def test_gui_leadfield_loreta_key_choice_fills_the_source_field(qapp):
         assert widgets["source_browse"].isEnabled()
         widgets["source_choice"].setCurrentIndex(0)
         QApplication.processEvents()
-        with pytest.raises(ValueError, match="pop_leadfield"):
+        assert widgets["sourcemodel"].text() == "head_modelColin27_5003_Standard-10-5-Cap339.mat"
+        assert "0  -24  -45" in widgets["sourcemodel2mni"].text()
+        with pytest.raises(ValueError, match=r"pop_leadfield:.*not bundled"):
             pop_leadfield(
-                create_test_eeg_with_ica(n_channels=2, n_samples=16, n_components=1),
+                eeg,
                 gui=True,
                 renderer=_LeadfieldChoiceRenderer(),
             )
     finally:
+        plt.close("all")
         dialog.close()
 
 
 class _LeadfieldChoiceRenderer:
     def run(self, spec, initial_values=None):
-        return {"source_choice": 1, "sourcemodel": "", "sourcemodel2mni": "", "downsample": ""}
+        from PySide6.QtWidgets import QPushButton
+
+        from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+        qt_renderer = QtDialogRenderer()
+        app, dialog, widgets = qt_renderer.build_dialog(spec, initial_values=initial_values)
+        try:
+            widgets["source_choice"].setCurrentIndex(0)
+            app.processEvents()
+            dialog.findChild(QPushButton, "ok").click()
+            assert dialog.result() == dialog.DialogCode.Accepted
+            return {tag: qt_renderer._read_widget(widget) for tag, widget in widgets.items()}
+        finally:
+            dialog.close()
 
 
 def test_autofit_plot_accepts_quoted_normlen_and_shows_dipoles(monkeypatch):
