@@ -128,7 +128,7 @@ def pop_firpmord_dialog_spec() -> DialogSpec:
         eeglab_source="plugins/firfilt/pop_firpmord.m",
         geometry=((1, 1), (1, 1)),
         geomvert=(1, 1),
-        size=(560, 176),
+        layout="supergui",
         help_text="pophelp('pop_firpmord')",
         controls=(
             ControlSpec("text", "Peak-to-peak passband ripple (dB):"),

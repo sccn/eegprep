@@ -1,9 +1,10 @@
 # Dialog geometry test suite
 
-Fourteen EEGLAB dialogs drawn from the same geometry and the same list of controls by EEGLAB (MATLAB) and by
+EEGLAB dialogs drawn from the same geometry and the same list of controls by EEGLAB (MATLAB) and by
 EEGPrep (Python), with no data. It checks that EEGPrep's `supergui` and `inputgui` place controls where
 MATLAB's do: rows that mix a checkbox and an edit box, edit boxes sized by `supergui`, blank rows, the row
-of Help, Cancel and Ok.
+of Help, Cancel and Ok. The checks include the basic FIR, moving-average, Parks–McClellan and Kaiser beta
+functions. Their public calls are recorded on the epoched and continuous samples where they take a dataset.
 
 | File | Role |
 | --- | --- |
@@ -23,7 +24,7 @@ aligned edit boxes.
 To add a dialog, add its call to the list in `matlab/record_geometry.m`, run it against the EEGLAB
 develop branch (`record_geometry(eeglabroot, 'tools/gui_geometry/cases')`, no window opens), run
 `run_linux.sh`, copy `<output>/matlab/<function>.json` to `reference/`, and add the same call to
-`POP_CALLS` in the test. A variant needs its line in the recorder and in `POP_CALLS` only.
+`PUBLIC_CALLS` in the test. A variant needs its line in the recorder and in `PUBLIC_CALLS` only.
 
 The reference positions and the fit of text widths hold for Linux, where MATLAB draws controls in
 Helvetica 12 points. The Mac and Windows height factors of `supergui.m` are ported and not yet compared.

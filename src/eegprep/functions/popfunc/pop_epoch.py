@@ -113,8 +113,7 @@ def pop_epoch_dialog_spec(EEG: dict[str, Any], *, multiple: bool = False) -> Dia
         function_name="pop_epoch",
         eeglab_source="functions/popfunc/pop_epoch.m",
         geometry=((2, 1, 0.5), (2, 1, 0.5), (2, 1.5), (2, 1, 0.5)),
-        size=(665, 264),
-        content_margins=(42, 33, 42, 35),
+        layout="supergui",
         help_text="pophelp('pop_epoch')",
         controls=(
             ControlSpec("text", "Time-locking event type(s) ([]=all)"),
@@ -527,7 +526,7 @@ def _default_epoch_limits(EEG: dict[str, Any]) -> str:
         is_epoched = data.ndim == 3 and data.shape[2] > 1
     is_epoched = is_epoched or int(EEG.get("trials", 1) or 1) > 1
     if is_epoched:
-        return f"{int(round_mat(float(EEG.get('xmin', 0) or 0))):g} {int(round_mat(float(EEG.get('xmax', 0) or 0))):g}"
+        return f"{int(round_mat(float(EEG.get('xmin', 0) or 0))):g}  {int(round_mat(float(EEG.get('xmax', 0) or 0))):g}"
     return "-1 2"
 
 
