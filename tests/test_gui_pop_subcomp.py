@@ -4,6 +4,7 @@ import numpy as np
 
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.guifunc.supergui import SuperguiControl, inputgui_layout
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp, pop_subcomp_dialog_spec
 
 
@@ -47,6 +48,19 @@ class PopSubcompGuiTests(unittest.TestCase):
         self.assertEqual(spec.eeglab_source, "functions/popfunc/pop_subcomp.m")
         self.assertEqual(controls["remove"].value, "2")
         self.assertEqual(controls["retain"].value, "")
+
+    def test_dialog_is_as_high_as_eeglab_on_linux(self):
+        spec = pop_subcomp_dialog_spec(_eeg())
+        # Text and button extents MATLAB R2025b measures on Linux (tools/gui_geometry/reference/pop_rmbase.json).
+        text = [SuperguiControl("text", (7.3 * len(control.string), 26.67)) for control in spec.controls]
+        controls = [SuperguiControl("edit", (5.33, 26.67)) if c.style == "edit" else t for c, t in zip(spec.controls, text)]
+        buttons = [SuperguiControl("pushbutton", (width, 26.67)) for width in (40, 57.33, 26.67)]
+
+        layout = inputgui_layout(spec.geometry, controls, tuple(buttons), platform="linux")
+
+        self.assertEqual(spec.layout, "supergui")
+        # Remove components from data is 171 px high in EEGLAB on the ICA sample.
+        self.assertAlmostEqual(layout.height, 171, delta=0.5)
 
     def test_gui_result_removes_components_and_returns_replayable_history(self):
         class Renderer:
