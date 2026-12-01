@@ -313,13 +313,11 @@ def pop_importepoch_dialog_spec(EEG) -> DialogSpec:
     return DialogSpec(
         title='Import epoch info (data epochs only) -- pop_importepoch()',
         function_name='pop_importepoch',
+        layout="supergui",
         help_text='pop_importepoch',
         eeglab_source='functions/popfunc/pop_importepoch.m',
         # One edit column: every box starts at 2.5 of 4.5 of the row, the file row after its Browse button.
         # The third column keeps weight 1 (0.6 in EEGLAB) because EEGPrep's hints are longer than NOTE.
         geometry=([1.5, 1, 2], 1, *[[2.5, 1, 1]] * 4, 1, *[[2.5, 1, 1]] * 3),
         controls=tuple(controls),
-        weighted_columns=True,
-        fit_weighted_labels=True,
-        size=(900, 350),
     )
