@@ -17,6 +17,7 @@ import pytest
 from eegprep.functions.guifunc.supergui import SuperguiControl, button_text, inputgui_layout
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
+from eegprep.functions.popfunc.pop_comperp import pop_comperp
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
@@ -75,6 +76,7 @@ POP_DIALOGS = {
 }
 PUBLIC_CALLS = {
     "pop_headplot": lambda eeg, renderer: pop_headplot(eeg, 1, renderer=renderer),
+    "pop_comperp": lambda eeg, renderer: pop_comperp([eeg, eeg], 1, renderer=renderer),
     "pop_timtopo": lambda eeg, renderer: pop_timtopo(eeg, renderer=renderer),
     "pop_timtopo.continuous": lambda eeg, renderer: pop_timtopo(eeg, renderer=renderer),
     "pop_envtopo": lambda eeg, renderer: pop_envtopo(eeg, renderer=renderer),
