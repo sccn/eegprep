@@ -40,6 +40,7 @@ from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
 from eegprep.plugins.firfilt.pop_kaiserbeta import pop_kaiserbeta
 from eegprep.plugins.firfilt.pop_firws import pop_firws_dialog_spec
 from eegprep.plugins.ICLabel.pop_iclabel import pop_iclabel_dialog_spec
+from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from tools.gui_geometry.compare_positions import compare_case, matlab_rects
 from tools.gui_geometry.draw_geometry import control_positions, dialog_spec
 
@@ -49,6 +50,7 @@ GEOMETRY = ROOT / "tools" / "gui_geometry"
 SAMPLE = ROOT / "sample_data" / "eeglab_data_epochs_ica.set"
 # The dialog of each case as the EEGPrep pop function builds it for that dataset.
 POP_DIALOGS = {
+    "tf_cycle_calc": lambda EEG: tf_cycle_calc_dialog_spec(),
     "pop_resample": lambda EEG: pop_resample_dialog_spec(EEG["srate"]),
     "pop_rmbase": pop_rmbase_dialog_spec,
     "pop_reref": lambda EEG: pop_reref_dialog_spec("unknown"),
