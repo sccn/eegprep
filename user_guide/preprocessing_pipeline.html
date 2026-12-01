@@ -611,6 +611,9 @@ coefficients. A missing passband edge is NaN. A highpass is stored as the
 reversed lowpass that was designed. Design the same FIR without
 filtering by calling <code class="docutils literal notranslate"><span class="pre">design_eegfiltnew</span></code>. The history command still records
 the options you requested.</p>
+<p>In the legacy FIR dialog, the low cutoff, high cutoff and filter order
+share one column. Enter the cutoffs in Hz and leave the order blank for
+automatic selection.</p>
 <p>In the windowed-sinc filter, <strong>Estimate</strong> opens the order dialog with the
 current sampling rate and window. Choosing a fixed window displays its
 passband deviation. Choosing Kaiser makes that field editable.</p>
