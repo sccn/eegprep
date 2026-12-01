@@ -89,6 +89,9 @@ and ``latpoint0`` is expressed in milliseconds.
 Event and Epoch Tables
 ----------------------
 
+In **Edit > Adjust event latencies**, the time and sample offsets share a column.
+Choose event types with the button next to the first field.
+
 ``importevent`` converts standalone event tables into event dictionaries using
 the same field, delimiter, time-unit, alignment, and append rules as
 ``pop_importevent``. ``pop_importevent`` accepts text files or record sequences
