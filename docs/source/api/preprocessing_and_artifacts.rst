@@ -10,6 +10,8 @@ The channel rejection dialog keeps the spectrum range disabled until Spectrum is
 
 The continuous rejection dialog starts with the full channel range in brackets, for example ``[1:32]``. Its seven rows show the frequency, threshold, epoch and taper settings together.
 
+The interpolation dialog includes a time range for continuous recordings and uses a shorter layout for epoched recordings.
+
 .. autosummary::
    :toctree: generated/
 
