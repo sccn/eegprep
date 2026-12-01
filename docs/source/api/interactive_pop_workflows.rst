@@ -94,6 +94,8 @@ Event statistics shows each answer underneath its prompt so the multi-line field
 
 The 2-D scalp map dialog sizes itself to the requested channel or component controls. Component maps also show the dipole option.
 
+The channel and component property dialogs start with the spectral frequency range set to 2 through 50 Hz.
+
 Event and Epoch Tables
 ----------------------
 

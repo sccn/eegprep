@@ -23,6 +23,7 @@ from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_eventstat import pop_eventstat
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_plottopo import pop_plottopo_dialog_spec
+from eegprep.functions.popfunc.pop_prop import pop_prop
 from eegprep.functions.popfunc.pop_rejspec import pop_rejspec_dialog_spec
 from eegprep.functions.popfunc.pop_reref import pop_reref_dialog_spec
 from eegprep.functions.popfunc.pop_resample import pop_resample_dialog_spec
@@ -65,6 +66,8 @@ POP_DIALOGS = {
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_prop": lambda eeg, renderer: pop_prop(eeg, 1, renderer=renderer),
+    "pop_prop.continuous": lambda eeg, renderer: pop_prop(eeg, 1, renderer=renderer),
     "pop_topoplot": lambda eeg, renderer: pop_topoplot(eeg, 1, renderer=renderer),
     "pop_topoplot.continuous": lambda eeg, renderer: pop_topoplot(eeg, 1, renderer=renderer),
     "pop_eventstat": lambda eeg, renderer: pop_eventstat(eeg, renderer=renderer),
