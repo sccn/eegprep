@@ -17,6 +17,7 @@ from eegprep.plugins.dipfit._mri import (
     load_standard_mri_volume,
 )
 from eegprep.plugins.dipfit._coordinates import (
+    apply_transform,
     electroderealign,
     headcoordinates,
     homogenous2traditional,
@@ -44,7 +45,11 @@ from eegprep.plugins.dipfit.pop_dipfit_nonlinear import (
 )
 from eegprep.plugins.dipfit.pop_dipfit_settings import pop_dipfit_settings, pop_dipfit_settings_dialog_spec
 from eegprep.plugins.dipfit.pop_dipplot import pop_dipplot, pop_dipplot_dialog_spec
-from eegprep.plugins.dipfit.pop_leadfield import pop_leadfield, pop_leadfield_dialog_spec
+from eegprep.plugins.dipfit.pop_leadfield import (
+    loreta_key_source_points,
+    pop_leadfield,
+    pop_leadfield_dialog_spec,
+)
 from eegprep.plugins.dipfit.pop_multifit import pop_multifit
 from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
 
@@ -571,6 +576,7 @@ def test_gui_leadfield_loreta_key_choice_fills_the_source_field(qapp, monkeypatc
 
     shown = []
     monkeypatch.setattr(matplotlib.figure.Figure, "show", lambda self: shown.append(self))
+    monkeypatch.setattr("eegprep.functions.popfunc.plot_utils.backend_can_display", lambda: True)
     eeg = pop_dipfit_settings(
         create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
         model="standardBESA",
@@ -628,6 +634,64 @@ class _LeadfieldChoiceRenderer:
             return {tag: qt_renderer._read_widget(widget) for tag, widget in widgets.items()}
         finally:
             dialog.close()
+
+
+def test_leadfield_preview_applies_traditionaldipfit_radian_rotation(qt_dialogs, monkeypatch, close_figures):
+    shown = []
+    monkeypatch.setattr(matplotlib.figure.Figure, "show", lambda self: shown.append(self))
+    monkeypatch.setattr("eegprep.functions.popfunc.plot_utils.backend_can_display", lambda: True)
+    eeg = pop_dipfit_settings(
+        create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
+        model="standardBESA",
+        coord_transform=[],
+    )
+    transform = np.array([0.0, -24.0, -45.0, 0.2, -0.35, -1.5707963, 1.0, 1.0, 1.0])
+    widgets = qt_dialogs.build(pop_leadfield_dialog_spec(eeg))
+    widgets["sourcemodel2mni"].setText(" ".join(str(value) for value in transform))
+    widgets["transform_browse"].click()
+
+    assert len(shown) == 1
+    scattered = np.column_stack(shown[0].axes[0].collections[-1]._offsets3d)
+    expected = apply_transform(traditionaldipfit(transform), loreta_key_source_points())
+    np.testing.assert_allclose(scattered, expected)
+
+
+def test_leadfield_preview_draws_the_bem_brain_surface(qt_dialogs, monkeypatch, close_figures):
+    shown = []
+    monkeypatch.setattr(matplotlib.figure.Figure, "show", lambda self: shown.append(self))
+    monkeypatch.setattr("eegprep.functions.popfunc.plot_utils.backend_can_display", lambda: True)
+    eeg = pop_dipfit_settings(
+        create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
+        model="standardBEM",
+        coord_transform=[],
+    )
+    comp = eeglab2fieldtrip(eeg)
+    vol, _sens = prepare_headmodel_sens(fitting_config(eeg), comp["elec"], eeg["chanlocs"])
+    brain = vol["bnd"][vol["source"]]
+    assert vol["source"] != 0
+    widgets = qt_dialogs.build(pop_leadfield_dialog_spec(eeg))
+    widgets["transform_browse"].click()
+
+    assert len(shown) == 1
+    plotted = shown[0].axes[0].collections[0]._vec[:3].T.reshape(-1, 3, 3)
+    np.testing.assert_allclose(plotted, brain["pos"][brain["tri"]])
+
+
+def test_leadfield_preview_reports_unbundled_colin27_choice(qt_dialogs, close_figures):
+    eeg = pop_dipfit_settings(
+        create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
+        model="standardBESA",
+        coord_transform=[],
+    )
+    widgets = qt_dialogs.build(pop_leadfield_dialog_spec(eeg))
+    widgets["source_choice"].setCurrentIndex(0)
+    widgets["transform_browse"].click()
+
+    assert len(qt_dialogs.messages) == 1
+    title, message = qt_dialogs.messages[0]
+    assert title == "pop_leadfield"
+    assert message.startswith("pop_leadfield:")
+    assert "not bundled" in message
 
 
 def test_autofit_plot_accepts_quoted_normlen_and_shows_dipoles(monkeypatch):

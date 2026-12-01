@@ -12,14 +12,14 @@ from matplotlib import pyplot as plt
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
-from eegprep.functions.popfunc.plot_utils import numeric_vector
+from eegprep.functions.popfunc.plot_utils import numeric_vector, show_figures
 from eegprep.plugins.dipfit._utils import (
     DIPFITUnavailableError,
     copy_eeg,
     dipfit_history,
     ensure_dipfit_settings,
 )
-from eegprep.plugins.dipfit._coordinates import apply_transform, traditional
+from eegprep.plugins.dipfit._coordinates import apply_transform, traditionaldipfit
 from eegprep.plugins.dipfit.dipfit_gridsearch import fitting_config
 from eegprep.plugins.dipfit.eeglab2fieldtrip import eeglab2fieldtrip
 from eegprep.plugins.dipfit.ft_dipolefitting import (
@@ -170,20 +170,21 @@ def pop_leadfield_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
 
 
 def _preview_source_model(eeg, values):
+    options = _leadfield_options_from_result(values)
     try:
-        points = _source_points_from_option(values["sourcemodel"])
+        points = _source_points_from_option(options["sourcemodel"])
         cfg = fitting_config(eeg)
         comp = eeglab2fieldtrip(eeg)
         vol, _sens = prepare_headmodel_sens(cfg, comp["elec"], eeg["chanlocs"])
     except (OSError, DIPFITUnavailableError) as exc:
         raise ValueError(str(exc)) from exc
-    transform = numeric_vector(values["sourcemodel2mni"])
+    transform = numeric_vector(options["sourcemodel2mni"])
     if transform.size:
-        points = apply_transform(traditional(transform), points)
+        points = apply_transform(traditionaldipfit(transform), points)
     fig = plt.figure()
     ax = fig.add_subplot(projection="3d")
     if "bnd" in vol:
-        surface = vol["bnd"][0]
+        surface = vol["bnd"][vol["source"]]
         ax.plot_trisurf(*surface["pos"].T, triangles=surface["tri"], color="gray", alpha=0.2)
     else:
         azimuth, polar = np.mgrid[0 : 2 * np.pi : 40j, 0 : np.pi : 20j]
@@ -199,7 +200,7 @@ def _preview_source_model(eeg, values):
     ax.scatter(*points.T, color="red", s=4)
     ax.set_box_aspect((1, 1, 1))
     ax.set_axis_off()
-    fig.show()
+    show_figures(fig)
 
 
 def _leadfield_options_from_result(result: dict[str, Any]) -> dict[str, Any]:
