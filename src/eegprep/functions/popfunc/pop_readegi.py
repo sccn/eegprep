@@ -14,6 +14,7 @@ from eegprep.functions.popfunc._file_io import eeg_from_data
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
 from eegprep.functions.sigprocfunc.readegi import readegi
+from eegprep.functions.sigprocfunc.readegihdr import readegihdr
 from eegprep.functions.sigprocfunc.readegilocs import readegilocs
 
 
@@ -38,14 +39,18 @@ def pop_readegi(
     ``epoc`` latency is the last sample of one of those trials, the pauses
     become the trial boundaries and the ``epoc`` events are removed.
     """
-    if gui:
-        result = inputgui(pop_readegi_dialog_spec(), renderer=renderer)
-        if result is None:
-            return ({}, '') if return_com else {}
-        datachunks = parse_numeric_sequence(result['datachunks'], dtype=int) or None
-        forceversion = int(result['forceversion']) if result['forceversion'].strip() else None
-        fileloc = result['fileloc'] or None
+    if forceversion is not None and np.size(forceversion) == 0:
+        forceversion = None
     path = Path(filename)
+    if gui:
+        head = readegihdr(path, forceversion)
+        if head["segments"]:
+            montage_options = _montage_options(head["nchan"])
+            result = inputgui(pop_readegi_dialog_spec(head["segments"], montage_options), renderer=renderer)
+            if result is None:
+                return ({}, "") if return_com else {}
+            datachunks = parse_numeric_sequence(result["datachunks"], dtype=int) or None
+            fileloc = montage_options[int(result["fileloc"]) - 1] or None
     header, trial_data, event_data, categories = readegi(path, datachunks, forceversion)
     command = _history_command(path, datachunks, forceversion, fileloc)
     eeg = _egi_to_eeg(
@@ -296,20 +301,36 @@ def _history_command(
 __all__ = ["pop_readegi"]
 
 
-def pop_readegi_dialog_spec() -> DialogSpec:
-    """Return EGI Simple Binary frame and location options."""
+def _montage_options(channels: int) -> tuple[str, ...]:
+    montages = ("GSN-HydroCel-32.sfp", "GSN65v2_0.sfp", "GSN129.sfp", "GSN-HydroCel-257.sfp")
+    for index, count in enumerate((32, 64, 128, 256)):
+        if channels in (count, count + 1):
+            return montages[index:] + montages[:index]
+    return ("",)
+
+
+def pop_readegi_dialog_spec(segments: int, montages: tuple[str, ...]) -> DialogSpec:
+    """Select frames and an electrode montage for a segmented EGI RAW recording."""
     return DialogSpec(
-        title='Import EGI Simple Binary -- pop_readegi()',
-        function_name='pop_readegi',
-        help_text='pop_readegi',
-        eeglab_source='functions/popfunc/pop_readegi.m',
-        geometry=tuple([[2, 1]] * 3),
+        title="Import EGI file -- pop_readegi()",
+        function_name="pop_readegi",
+        eeglab_source="functions/popfunc/pop_readegi.m",
+        layout="supergui",
+        geometry=((2, 1), (2, 1), (1,), (1,)),
+        geomvert=(1, 1, 1.5, 3),
         controls=(
-            ControlSpec('text', 'Frames or segments (default all)'),
-            ControlSpec('edit', tag='datachunks'),
-            ControlSpec('text', 'Force file version (blank = auto)'),
-            ControlSpec('edit', tag='forceversion'),
-            ControlSpec('text', 'Channel locations (auto, filename, or blank)'),
-            ControlSpec('edit', tag='fileloc', value='auto'),
+            ControlSpec("text", f"Segment/frame number (default: 1:{segments})"),
+            ControlSpec("edit", tag="datachunks"),
+            ControlSpec("text", "Channel location file"),
+            ControlSpec("popupmenu", "|".join(montages) or "None", tag="fileloc", value=1),
+            ControlSpec("spacer"),
+            ControlSpec(
+                "text",
+                "Note: Choosing the correct electrode location file for your data is critical.\n"
+                "None of the listed channel location files may correspond to your montage.\n"
+                "EGI has different versions of its caps and continues to create new models.\n"
+                "Check the locations in the channel editor after importing the recording.\n"
+                "The standard location files are included with EEGPrep.",
+            ),
         ),
     )

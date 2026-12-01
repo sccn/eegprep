@@ -96,7 +96,6 @@ def test_f18_mff_picker_selects_directory(app, tmp_path, monkeypatch):
         ('pop_mneio', {}, {'filename', 'file', 'folder'}),
         ('pop_loadbv', {'path': 'unused.vhdr'}, {'chans', 'srange'}),
         ('pop_loadcnt', {'filename': 'unused.cnt'}, {'dataformat', 't1', 'lddur', 'keystroke'}),
-        ('pop_readegi', {'filename': 'unused.raw'}, {'datachunks', 'forceversion', 'fileloc'}),
         ('pop_importerplab', {'EEG': 'continuous'}, {'file1', 'file2', 'ncbins'}),
         (
             'pop_importevent',
@@ -176,7 +175,7 @@ def test_f10_accept_menu_import_updates_shared_session(app, tmp_path, action, sh
         values = {'filename': str(_write_edf_bids_dataset(tmp_path))}
     elif action == 'pop_readegi':
         path = tmp_path / 'recording.RAW'
-        _write_egi_raw(path, 2, np.arange(40).reshape(2, 20))
+        _write_egi_raw(path, 5, np.arange(40).reshape(2, 2, 10))
     elif action == 'pop_importdata':
         np.savetxt(path, np.arange(40).reshape(2, 20))
         values = dict(values, data=str(path))
@@ -227,7 +226,7 @@ def test_f10_accept_menu_import_updates_shared_session(app, tmp_path, action, sh
     if action == 'pop_mneio':
         assert session.EEG['srate'] == EDF_SRATE
     elif action == 'pop_readegi':
-        np.testing.assert_array_equal(session.EEG['data'], np.arange(40).reshape(2, 20)[:, 1:4])
+        np.testing.assert_array_equal(session.EEG['data'], np.arange(40).reshape(2, 2, 10)[:, :, 1:4])
     elif action == 'pop_importdata':
         assert session.EEG['srate'] == 128
         assert session.EEG['setname'] == 'imported'
@@ -547,9 +546,9 @@ def test_f10_reader_options_apply_selection_and_replay(app, tmp_path, name):
         expected_shape = (1, 3)
     elif name == 'pop_readegi':
         path = tmp_path / 'recording.raw'
-        _write_egi_raw(path, 2, data)
+        _write_egi_raw(path, 5, data.reshape(2, 2, 10))
         fields = {'datachunks': '2:5'}
-        expected_shape = (2, 4)
+        expected_shape = (2, 2)
     else:
         path = _write_edf_bids_dataset(tmp_path)
         fields = {'channels': '2', 'blockrange': '0 1', 'importannot': False}
@@ -576,6 +575,8 @@ def test_f10_reader_options_apply_selection_and_replay(app, tmp_path, name):
     finally:
         timer.stop()
     assert eeg['data'].shape[:2] == expected_shape
+    if name == 'pop_readegi':
+        np.testing.assert_array_equal(eeg['data'], data.reshape(2, 2, 10)[:, :, 1:5])
     if name == 'pop_loadeeg':
         assert [(event['type'], event['latency']) for event in eeg['event']] == [('TLE', 1)]
     session = EEGPrepSession()

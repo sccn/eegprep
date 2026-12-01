@@ -303,3 +303,5 @@ For Neuroscan EEG data, enter Auto, 16 or 32 for precision, followed by any tria
 BIDS import sizes the options window for the tasks, sessions, runs and recordings found in the selected folder.
 
 STUDY BIDS export uses the saved task name. If the STUDY lacks a task name, enter it after selecting the export options. The CHANGES box accepts multiple lines.
+
+EGI RAW import reads the header first. Continuous data opens directly. For segmented data, select frames and check the suggested electrode montage against the cap used for the recording.
