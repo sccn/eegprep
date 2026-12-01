@@ -7,6 +7,7 @@ position MATLAB R2025b gives every control on Linux (written by ``matlab/draw_ge
 
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 import os
 import sys
@@ -34,7 +35,7 @@ from eegprep.functions.popfunc.pop_rejtrend import pop_rejtrend
 from eegprep.functions.popfunc.pop_reref import pop_reref_dialog_spec
 from eegprep.functions.popfunc.pop_resample import pop_resample_dialog_spec
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase_dialog_spec
-from eegprep.functions.popfunc.pop_runica import pop_runica
+from eegprep.functions.popfunc.pop_runica import pop_runica, pop_runica_dialog_spec
 from eegprep.functions.popfunc.pop_select import pop_select_dialog_spec
 from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spec
@@ -295,3 +296,30 @@ def test_drawn_dialog_has_matlab_rows_and_aligned_edit_boxes(name):
         for second in range(first):
             if abs(matlab_edits[first] - matlab_edits[second]) < 0.5:
                 assert drawn_edits[first] == drawn_edits[second]
+
+
+@pytest.mark.gui
+def test_runica_width_follows_first_visible_algorithm_only(sample_eeg):
+    pytest.importorskip("PySide6")
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    spec = pop_runica_dialog_spec(sample_eeg)
+    control = next(item for item in spec.controls if item.style == "listbox")
+    first, longer = control.string.split("|")[:2]
+
+    def dialog_width(labels, selected=1):
+        controls = tuple(
+            replace(item, string="|".join(labels), value=selected) if item is control else item
+            for item in spec.controls
+        )
+        _, dialog, _ = QtDialogRenderer().build_dialog(replace(spec, controls=controls), {})
+        try:
+            return dialog.width()
+        finally:
+            dialog.close()
+
+    first_width = dialog_width([first])
+    longer_width = dialog_width([longer])
+    assert first_width < longer_width
+    assert dialog_width([first, longer], selected=2) == first_width
+    assert dialog_width([longer, first], selected=2) == longer_width
