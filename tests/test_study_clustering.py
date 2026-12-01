@@ -532,3 +532,15 @@ def _labels_from_clusters(study: dict, component_numbers: np.ndarray) -> np.ndar
         rows = np.flatnonzero(np.isin(component_numbers, np.asarray(cluster["comps"], dtype=int)))
         labels[rows] = label
     return labels
+
+
+def test_cluster_editor_creates_an_empty_child_without_reassigning_components():
+    study, datasets = _preclustered_study()
+    parent = study["cluster"][0]
+    result, command, _ = pop_clustedit(study, datasets, action="create", name="Manual", return_com=True)
+    child = result["cluster"][-1]
+    assert child["name"] in result["cluster"][0]["child"]
+    assert child["parent"] == [parent["name"]]
+    assert child["comps"] == [] and child["sets"] == []
+    assert result["cluster"][0]["comps"] == parent["comps"]
+    assert "action='create'" in command
