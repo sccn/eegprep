@@ -293,3 +293,5 @@ To export EDF, GDF or BDF, select an output filename followed by the file format
 For epoched data, first confirm that the epochs should be concatenated.
 
 The ERPLAB event and bin import form fits its two file rows and bin selection checkbox.
+
+The Presentation import dialog shows the LOG column names beside the event type, latency and duration labels.

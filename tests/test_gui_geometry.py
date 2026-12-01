@@ -21,6 +21,7 @@ from eegprep.functions.popfunc.pop_importevent import pop_importevent
 from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
 from eegprep.functions.popfunc.pop_importerplab import pop_importerplab
+from eegprep.functions.popfunc.pop_importpres import pop_importpres
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
@@ -129,6 +130,26 @@ def test_public_file_dialog_matches_matlab_height(name, sample_eeg):
     capture = _CancelledDialog()
     eeg = pop_loadset(str(SAMPLE.with_name("eeglab_data.set"))) if name.endswith(".continuous") else sample_eeg
     FILE_DIALOG_CALLS[name](eeg, capture)
+    _, dialog, _ = QtDialogRenderer().build_dialog(capture.spec)
+    try:
+        assert dialog.height() == pytest.approx(_reference(name)["figure"]["height"], abs=1)
+    finally:
+        dialog.close()
+
+
+@pytest.mark.gui
+@pytest.mark.skipif(sys.platform != "linux", reason="the reference is MATLAB on Linux")
+@pytest.mark.parametrize("name", ["pop_importpres"])
+def test_public_loader_settings(name, tmp_path, sample_eeg):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    capture = _CancelledDialog()
+    if name == "pop_importpres":
+        file = tmp_path / "events.log"
+        file.write_text("Event Type\tCode\tTime\tDuration\n")
+        pop_importpres(sample_eeg, str(file), gui=True, renderer=capture)
     _, dialog, _ = QtDialogRenderer().build_dialog(capture.spec)
     try:
         assert dialog.height() == pytest.approx(_reference(name)["figure"]["height"], abs=1)
