@@ -1200,9 +1200,15 @@ def _text_extent(widget: Any) -> tuple[float, float]:
     size = font.pixelSize() if font.pixelSize() > 0 else QtGui.QFontInfo(font).pixelSize()
     metrics = QtGui.QFontMetricsF(font)
     advance = max(metrics.horizontalAdvance(line) for line in lines)
+    extra_lines = len(lines) - 1
+    extra_height = extra_lines * metrics.lineSpacing()
+    if extra_lines and sys.platform == "linux" and _qt_isinstance(widget, "QLabel"):
+        # At 12 pt Helvetica, MATLAB's extra label lines measure 14, 29 and 43 pt on Linux.
+        points_per_pixel = 72 / 96
+        extra_height = round(extra_lines * size * points_per_pixel * 1.2) / points_per_pixel
     return (
         advance * _EXTENT_WIDTH_SCALE + size * _EXTENT_WIDTH_PADDING,
-        size * _EXTENT_LINE_HEIGHT + (len(lines) - 1) * metrics.lineSpacing(),
+        size * _EXTENT_LINE_HEIGHT + extra_height,
     )
 
 

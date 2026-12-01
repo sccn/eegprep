@@ -10,6 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The basic FIR filter, moving average, Parks–McClellan filter and Kaiser beta
+  dialogs now use the recorded EEGLAB row heights and column proportions.
+
 - Event values (``pop_editeventvals``) opens with EEGLAB's rows, row heights and
   controls: the empty row above Event Num, field buttons such as ``Latency (ms)``
   in one column whatever the field names and the platform fonts, and EEGLAB's
