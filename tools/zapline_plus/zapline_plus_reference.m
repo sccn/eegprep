@@ -5,7 +5,9 @@
 %
 %   1. In the EEGPrep checkout:  uv run python -m tools.zapline_plus.parity_cases
 %   2. In MATLAB:                zapline_plus_reference('tests/parity_expected/zapline_plus')
-%   3. In the EEGPrep checkout:  uv run pytest tests/test_zapline_plus_parity.py
+%   3. In the EEGPrep checkout:  uv run python -m tools.zapline_plus.parity_cases summarize
+%      (writes tests/parity_expected/zapline_plus.json, which is committed)
+%   4. In the EEGPrep checkout:  uv run pytest tests/test_zapline_plus_parity.py
 %
 % Each <case>_input.mat holds data (channels x samples, double), srate and
 % options_json; this writes <case>_matlab.mat with cleanData, noisefreqs and

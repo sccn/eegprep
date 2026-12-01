@@ -3,8 +3,11 @@
 ``python -m tools.zapline_plus.parity_cases [folder]`` writes one
 ``<case>_input.mat`` per case (``data`` as channels x samples float64,
 ``srate``, ``options_json``). ``zapline_plus_reference.m`` then runs the
-MATLAB Zapline-plus on each and writes ``<case>_matlab.mat``, which
-``tests/test_zapline_plus_parity.py`` compares with this port.
+MATLAB Zapline-plus on each and writes ``<case>_matlab.mat``.
+``python -m tools.zapline_plus.parity_cases summarize [folder]`` reduces those
+outputs to ``tests/parity_expected/zapline_plus.json`` (a few hundred kB instead
+of about 25 MB of cleaned data), which ``tests/test_zapline_plus_parity.py``
+compares with this port.
 """
 
 from __future__ import annotations
@@ -14,12 +17,16 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.io import savemat
+from scipy.io import loadmat, savemat
+from scipy.signal import welch
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_FOLDER = REPO_ROOT / "tests" / "parity_expected" / "zapline_plus"
+REFERENCE_JSON = REPO_ROOT / "tests" / "parity_expected" / "zapline_plus.json"
+# The removed signal (raw - clean) is stored at this many evenly spaced samples per channel.
+N_SAMPLED = 200
 SAMPLE_DATASET = REPO_ROOT / "sample_data" / "eeglab_data.set"
 SRATE = 250
 
@@ -67,5 +74,70 @@ def write_inputs(folder: Path = DEFAULT_FOLDER) -> None:
         print(f"wrote {folder / f'{name}_input.mat'}")
 
 
+def sample_indices(n_samples: int) -> np.ndarray:
+    """Evenly spaced sample indices at which the removed signal is compared."""
+    return np.linspace(0, n_samples - 1, N_SAMPLED).round().astype(int)
+
+
+def band_power_db(data: np.ndarray, srate: float, freq: float) -> float:
+    """Mean power within 0.5 Hz of ``freq`` over channels, in dB (Welch, 4 s windows)."""
+    f, pxx = welch(data, fs=srate, nperseg=int(4 * srate), axis=1)
+    band = (f >= freq - 0.5) & (f <= freq + 0.5)
+    return float(10 * np.log10(pxx[:, band].mean()))
+
+
+def summarize(raw: np.ndarray, clean: np.ndarray, srate: float, noisefreqs: list[float], analytics: dict) -> dict:
+    """Reduce one run to what the parity test compares.
+
+    ``analytics`` maps NremoveFinal, noisePeaks, sigmaFinal and scores to one
+    entry per noise frequency (per-chunk arrays for the first three).
+    """
+    removed = raw - clean
+    return {
+        "noisefreqs": [float(v) for v in noisefreqs],
+        "NremoveFinal": [np.asarray(v, dtype=float).ravel().tolist() for v in analytics["NremoveFinal"]],
+        "noisePeaks": [np.asarray(v, dtype=float).ravel().tolist() for v in analytics["noisePeaks"]],
+        "sigmaFinal": [float(v) for v in analytics["sigmaFinal"]],
+        "scores": [
+            np.where(np.isnan(v), None, v).tolist() for v in (np.asarray(x, float) for x in analytics["scores"])
+        ],
+        "clean_noise_power_db": [band_power_db(clean, srate, f) for f in noisefreqs],
+        "removed_rms": np.sqrt(np.mean(removed**2, axis=1)).tolist(),
+        "removed_sampled": removed[:, sample_indices(raw.shape[1])].tolist(),
+    }
+
+
+def _matlab_analytics(reference: dict, n_freqs: int) -> dict:
+    """Per-frequency entries from MATLAB's analyticsResults (zero-padded to the longest stage)."""
+    matlab = reference["analytics"]
+    nremove = np.atleast_2d(np.asarray(matlab.NremoveFinal, dtype=float)).reshape(n_freqs, -1)
+    peaks = np.atleast_2d(np.asarray(matlab.noisePeaks, dtype=float)).reshape(n_freqs, -1)
+    scores = np.asarray(matlab.scores, dtype=float).reshape(n_freqs, nremove.shape[1], -1)
+    # MATLAB pads shorter stages with zeros; a stage's chunks all remove at least one component
+    # or have a positive peak, so trailing zero peaks mark padding.
+    lengths = [int(np.count_nonzero(row)) for row in peaks]
+    return {
+        "NremoveFinal": [nremove[k, : lengths[k]] for k in range(n_freqs)],
+        "noisePeaks": [peaks[k, : lengths[k]] for k in range(n_freqs)],
+        "sigmaFinal": np.atleast_1d(np.asarray(matlab.sigmaFinal, dtype=float)).tolist(),
+        "scores": [scores[k, : lengths[k]] for k in range(n_freqs)],
+    }
+
+
+def write_summary(folder: Path = DEFAULT_FOLDER, output: Path = REFERENCE_JSON) -> None:
+    summary = {}
+    for name in CASES:
+        reference = loadmat(folder / f"{name}_matlab.mat", squeeze_me=True, struct_as_record=False)
+        raw, srate, _ = case_input(name)
+        noisefreqs = np.atleast_1d(np.asarray(reference["noisefreqs"], dtype=float)).tolist()
+        clean = np.asarray(reference["cleanData"], dtype=np.float64)
+        summary[name] = summarize(raw, clean, srate, noisefreqs, _matlab_analytics(reference, len(noisefreqs)))
+    output.write_text(json.dumps({"source": "MariusKlug/zapline-plus 42d4a9a", "cases": summary}) + "\n")
+    print(f"wrote {output}")
+
+
 if __name__ == "__main__":
-    write_inputs(Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_FOLDER)
+    if len(sys.argv) > 1 and sys.argv[1] == "summarize":
+        write_summary(Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_FOLDER)
+    else:
+        write_inputs(Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_FOLDER)
