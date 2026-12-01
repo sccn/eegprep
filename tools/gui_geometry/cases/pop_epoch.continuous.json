@@ -1,0 +1,92 @@
+{
+  "title": "Extract data epochs - pop_epoch()",
+  "geometry": [
+    [
+      2,
+      1,
+      0.5
+    ],
+    [
+      2,
+      1,
+      0.5
+    ],
+    [
+      2,
+      1.5
+    ],
+    [
+      2,
+      1,
+      0.5
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Time-locking event type(s) ([]=all)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "events"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "..."
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Epoch limits [start, end] in seconds"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "-1 2"
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Name for the new dataset"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "Continuous EEG Data epochs",
+      "enable",
+      "on"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Out-of-bounds EEG limits if any [min max]"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    []
+  ],
+  "name": "pop_epoch.continuous",
+  "source": "functions/popfunc/pop_epoch.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
