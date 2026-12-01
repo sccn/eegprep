@@ -94,6 +94,8 @@ The channel and component statistics dialogs align the signal index and trimming
 
 Event statistics shows each answer underneath its prompt so the multi-line field and event-type instructions stay visible.
 
+The 2-D scalp map dialog sizes itself to the requested channel or component controls. Component maps also show the dipole option.
+
 Event and Epoch Tables
 ----------------------
 
