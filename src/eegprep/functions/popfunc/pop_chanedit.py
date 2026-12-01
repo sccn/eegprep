@@ -125,7 +125,9 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
     geometry: list[tuple[float, ...]] = [(1,)]
     for label, field, button_label in field_rows:
         value = current.get(field, "")
-        if field == "datachan":
+        if field == "urchan" and "urchans" not in current:
+            value = ""
+        elif field == "datachan":
             value = _is_data_location(current)
         else:
             value = _display_channel_value(current, field)
@@ -258,8 +260,9 @@ def _store_form_edits(state: dict, values: Mapping[str, Any]) -> int:
     commands = []
     for index, current in enumerate(locs, start=1):
         source = values if index == channel else state["displays"][index - 1]
-        # pop_chanedit.m edits urchan like the other fields and datachan with its checkbox
-        for field in (*_CHANNEL_FIELDS, "urchan"):
+        for field in _CHANNEL_FIELDS:
+            if field == "ref":
+                continue
             text = str(source.get(f"field_{field}") or "").strip()
             if text != _display_channel_value(current, field).strip():
                 value = _validated_field_value(field, _parse_field_value(text))
@@ -588,7 +591,9 @@ def _transform_locations(locs, expression):
 def _channel_value_control(field: str, value: Any) -> ControlSpec:
     if field == "datachan":
         return ControlSpec("checkbox", tag="field_datachan", value=bool(value), fit_width=False)
-    return ControlSpec("edit", tag=f"field_{field}", value=_display_value(value))
+    return ControlSpec(
+        "edit", tag=f"field_{field}", value=_display_value(value), display_as_text=field in {"ref", "urchan"}
+    )
 
 
 def _channel_field_displays(chan: dict[str, Any], field_rows: list[tuple[str, str, str]]) -> dict[str, Any]:

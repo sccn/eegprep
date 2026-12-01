@@ -84,6 +84,10 @@ and ``latpoint0`` is expressed in milliseconds.
    eegprep.pop_saveset
    eegprep.pop_writeeeg
 
+In the channel editor, **Set reference** changes the reference. The reference
+and original channel index are display fields. Moving between channels shows
+the original channel index using one-based numbering.
+
 Event and Epoch Tables
 ----------------------
 

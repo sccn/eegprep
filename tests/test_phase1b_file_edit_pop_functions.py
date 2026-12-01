@@ -11,17 +11,17 @@ import pytest
 
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
-from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.guifunc.select_multiple_datasets import select_multiple_datasets
 from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit, pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_copyset import pop_copyset
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_readlocs import pop_readlocs
 from eegprep.functions.popfunc.pop_reref import pop_reref
-from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_rmdat import pop_rmdat, pop_rmdat_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent, pop_selectevent_dialog_spec
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
@@ -537,15 +537,26 @@ def test_pop_chanedit_classifies_location_types_unless_datachan_is_explicit(loca
     np.testing.assert_array_equal(edited["data"], eeg["data"])
 
 
-def test_pop_chanedit_shows_and_edits_urchan_one_based():
+def test_pop_chanedit_protects_reference_and_backup_index_in_gui():
     eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
     assert eeg["chanlocs"][0]["urchan"] == 0
 
-    controls = controls_by_tag(pop_chanedit_dialog_spec(eeg))
     edited = pop_chanedit(eeg, changefield=[1, "urchan", 7])
 
     # EEGLAB's window and its changefield command count urchan from 1; memory counts from 0
-    assert controls["field_urchan"].value == "1"
+    pytest.importorskip("PySide6")
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    renderer = QtDialogRenderer()
+    _app, dialog, widgets = renderer.build_dialog(pop_chanedit_dialog_spec(eeg))
+    try:
+        for field in ("field_urchan", "field_ref"):
+            assert widgets[field].inherits("QLabel")
+        assert widgets["field_urchan"].text() == ""
+        widgets["next1"].click()
+        assert widgets["field_urchan"].text() == "2"
+    finally:
+        dialog.close()
     assert edited["chanlocs"][0]["urchan"] == 6
 
 
@@ -557,7 +568,7 @@ def test_pop_chanedit_lookup_keeps_urchan_zero_based(tmp_path):
     looked_up = pop_chanedit(eeg, "lookup", loc_file)
 
     assert [loc["urchan"] for loc in looked_up["chanlocs"]] == [0, 1]
-    assert controls_by_tag(pop_chanedit_dialog_spec(looked_up))["field_urchan"].value == "1"
+    assert controls_by_tag(pop_chanedit_dialog_spec(looked_up))["field_urchan"].value == ""
 
 
 def test_pop_chanedit_applies_same_edit_to_selected_datasets():

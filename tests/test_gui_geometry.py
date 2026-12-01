@@ -87,9 +87,6 @@ PUBLIC_CALLS = {
     "pop_firpmord": lambda renderer: pop_firpmord([0.76, 0.84], [1, 0], renderer=renderer),
 }
 CASES = sorted(POP_DIALOGS.keys() | PUBLIC_CALLS.keys())
-# uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
-# pop_chanedit.m line 347 tests a channel field named 'urchans', which never exists, so urchan starts empty.
-SHOWN_VALUES = {"pop_chanedit": {46}}
 # Styles whose text supergui.m never reads for the figure width.
 _NO_WIDTH_STYLES = {"edit", "pushbutton"}
 
@@ -207,14 +204,7 @@ def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg)
         recorded.geomvert or (1,) * len(recorded.geometry)
     )
     assert bool(spec.help_text) == bool(recorded.help_text)
-    shown = SHOWN_VALUES.get(name, set())
-    described = [_described(control) for control in spec.controls]
-    expected = [_described(control) for control in recorded.controls]
-    assert [row for index, row in enumerate(described) if index not in shown] == [
-        row for index, row in enumerate(expected) if index not in shown
-    ]
-    for index in shown:
-        assert described[index][:2] == expected[index][:2]
+    assert [_described(control) for control in spec.controls] == [_described(control) for control in recorded.controls]
 
 
 @pytest.mark.gui

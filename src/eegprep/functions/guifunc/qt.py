@@ -412,7 +412,8 @@ class QtDialogRenderer:
             if control.wrap:
                 widget.setWordWrap(True)
         elif style == "edit":
-            widget = QtWidgets.QLineEdit("" if value is None else str(value))
+            text = "" if value is None else str(value)
+            widget = QtWidgets.QLabel(text) if control.display_as_text else QtWidgets.QLineEdit(text)
             if control.horizontal_alignment == "center":
                 widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         elif style == "textarea":
