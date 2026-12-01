@@ -158,8 +158,10 @@ def test_public_loader_settings(name, tmp_path, sample_eeg):
         file = tmp_path / "data.eeg"
         file.touch()
         pop_loadeeg(file, gui=True, renderer=capture)
-    _, dialog, _ = QtDialogRenderer().build_dialog(capture.spec)
+    _, dialog, widgets = QtDialogRenderer().build_dialog(capture.spec)
     try:
+        if name == "pop_loadeeg":
+            assert widgets["precision"].text() == "Auto"
         assert dialog.height() == pytest.approx(_reference(name)["figure"]["height"], abs=1)
     finally:
         dialog.close()

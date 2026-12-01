@@ -122,7 +122,7 @@ def pop_loadeeg_dialog_spec() -> DialogSpec:
         geometry=((1, 0.6),) * 5,
         controls=(
             ControlSpec("text", "Data precision in bits (16 / 32 bit or Auto for NS v4.3):"),
-            ControlSpec("edit", "Auto", tag="precision"),
+            ControlSpec("edit", tag="precision", value="Auto"),
             ControlSpec("text", "Trial range subset:"),
             ControlSpec("edit", tag="trials"),
             ControlSpec("text", "Type range subset:"),
