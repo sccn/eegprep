@@ -278,3 +278,5 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.
    eegprep.pop_snapread
    eegprep.pop_timef
    eegprep.pop_writelocs
+
+The text export dialog fits its option rows and places the output controls beside their labels.

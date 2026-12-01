@@ -15,6 +15,7 @@ import sys
 import pytest
 
 from eegprep.functions.guifunc.supergui import SuperguiControl, button_text, inputgui_layout
+from eegprep.functions.popfunc.pop_export import pop_export
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
@@ -98,6 +99,30 @@ def _reference(name: str) -> dict:
 @pytest.fixture(scope="module")
 def sample_eeg():
     return pop_loadset(str(SAMPLE))
+
+
+FILE_DIALOG_CALLS = {
+    "pop_export": lambda eeg, renderer: pop_export(eeg, renderer=renderer),
+}
+
+
+@pytest.mark.gui
+@pytest.mark.skipif(sys.platform != "linux", reason="the reference is MATLAB on Linux")
+@pytest.mark.parametrize("name", FILE_DIALOG_CALLS)
+def test_public_file_dialog_matches_matlab_height(name, sample_eeg):
+    """Open the public File menu form and compare its content height to the native MATLAB capture."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    capture = _CancelledDialog()
+    eeg = pop_loadset(str(SAMPLE.with_name("eeglab_data.set"))) if name.endswith(".continuous") else sample_eeg
+    FILE_DIALOG_CALLS[name](eeg, capture)
+    _, dialog, _ = QtDialogRenderer().build_dialog(capture.spec)
+    try:
+        assert dialog.height() == pytest.approx(_reference(name)["figure"]["height"], abs=1)
+    finally:
+        dialog.close()
 
 
 @pytest.mark.parametrize("name", CASES)
