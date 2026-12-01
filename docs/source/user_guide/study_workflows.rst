@@ -132,6 +132,10 @@ cached arrays. Cached measure fields follow EEGLAB names such as ``erpdata``,
 in each measure group's metadata. EEGPrep stores dataset-level averages, and
 optionally single-trial values, in the current standalone cache rather than
 EEGLAB sidecar measure files.
+In the channel plot dialog each row names one channel across subjects. Select
+several rows or use **Sel. all** to include every channel. The measure buttons
+show which cached results are available.
+
 ``pop_chanplot`` reads cached channel and component measures through the same
 ``std_readdata``/``std_erpplot``/``std_erspplot`` cache contract used by scripts,
 so GUI and console plots slice axes and cached channel groups consistently.

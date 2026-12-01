@@ -217,3 +217,13 @@ def test_std_interp_adds_requested_missing_channels_without_dropping_existing():
     assert study["etc"]["eegprep"]["std_interp"]["changed_datasets"] == [2]
     assert command.startswith("STUDY, ALLEEG = std_interp(")
     assert eegprep.std_interp is std_interp
+
+
+def test_channel_dialog_second_row_plots_second_channel():
+    study, datasets = _study_pair()
+    study, command, figure = pop_chanplot(
+        study, datasets, gui=True, renderer=_Renderer({"chan_list": [2]}), plot="off", return_com=True
+    )
+    assert study["etc"]["last_chanplot"]["channels"] == [2]
+    assert "channels=[2]" in command
+    plt.close(figure)
