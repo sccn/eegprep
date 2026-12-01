@@ -311,3 +311,5 @@ MFF import lists the event metadata fields present in the recording. Selecting s
 In a simple ERP STUDY, enter each condition name above its dataset column. Use a separate row for each subject and select the corresponding dataset for each condition.
 
 File > Preferences groups settings by function. The window fits the visible groups and uses grey text for settings that currently have no effect.
+
+EDF, BDF and GDF import settings show the time span of the selected recording. Leave the range empty to read all samples.

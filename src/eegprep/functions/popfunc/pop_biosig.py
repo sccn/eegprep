@@ -23,7 +23,7 @@ from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.adminfunc.storage import MemmapData
-from eegprep.functions.popfunc.pop_fileio import _read_recording
+from eegprep.functions.popfunc.pop_fileio import _read_recording, _reader_for_suffix
 from eegprep.functions.sigprocfunc.openbdf import openbdf
 from eegprep.functions.sigprocfunc.readbdf import readbdf
 
@@ -58,7 +58,10 @@ def pop_biosig(
         )
     options = parse_key_value_args(args, kwargs, lowercase_keys=True, lowercase_kwargs=True)
     if gui:
-        result = inputgui(pop_biosig_dialog_spec(), renderer=renderer)
+        reader = _reader_for_suffix(path.suffix.lower(), "pop_biosig")
+        with reader(str(path), preload=False, verbose=False) as raw:
+            duration = raw.n_times / raw.info["sfreq"]
+        result = inputgui(pop_biosig_dialog_spec(duration), renderer=renderer)
         if result is None:
             return ({}, '') if return_com else {}
         for key in ('channels', 'ref', 'blockrange'):
@@ -390,12 +393,12 @@ def _drop_channel(eeg: dict[str, Any], index: int) -> None:
         eeg["chanlocs"] = locations
 
 
-def pop_biosig_dialog_spec() -> DialogSpec:
+def pop_biosig_dialog_spec(duration: float) -> DialogSpec:
     """Return BIOSIG import selections supported by the Python readers."""
     controls = []
     for label, tag, default in [
         ('Channel list (default all):', 'channels', ''),
-        ('Data range (in seconds) to read (default all)', 'blockrange', ''),
+        (f'Data range (in seconds) to read (default all [0 {duration:g}])', 'blockrange', ''),
         ('Reference chan(s) indices - recommended for BIOSEMI', 'ref', ''),
         ('Event mode import (see bdf2biosig_events help)', 'bdfeventmode', '4'),
     ]:
@@ -403,13 +406,14 @@ def pop_biosig_dialog_spec() -> DialogSpec:
     for label, tag, default in [
         ('Extract event from marker channel', 'importevent', True),
         ('Remove marker channel', 'rmeventchan', True),
-        ('Import as memory mapped file', 'memorymapped', False),
+        ('Import as memory mapped file (use if out of memory error)', 'memorymapped', False),
         ('Import EDF+ annotations', 'importannot', True),
     ]:
         controls.append(ControlSpec('checkbox', label, tag=tag, value=default))
     return DialogSpec(
         title='Load data using MNE-IO -- pop_biosig()',
         function_name='pop_biosig',
+        layout='supergui',
         help_text='pop_biosig',
         eeglab_source='functions/popfunc/pop_biosig.m',
         geometry=(*[[3, 1]] * 4, 1, 1, 1, 1),
