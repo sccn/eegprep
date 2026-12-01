@@ -1904,6 +1904,8 @@ def test_bids_event_table_can_remove_custom_fields(qapp):
     eeg = _continuous()
     pop_eventinfo(eeg, event_fields=[{"bids_field": "stimulus_rating", "Description": "Rating"}])
 
+    seen = []
+
     def edit():
         dialog = qapp.activeModalWidget()
         if dialog is None:
@@ -1913,6 +1915,8 @@ def test_bids_event_table_can_remove_custom_fields(qapp):
         if table is None or remove is None:
             dialog.reject()
             return
+        sample = next(i for i in range(table.rowCount()) if table.item(i, 0).text() == "sample")
+        seen.append(table.item(sample, 1).text())
         row = next(i for i in range(table.rowCount()) if table.item(i, 0).text() == "stimulus_rating")
         table.setCurrentCell(row, 0)
         remove.click()
@@ -1926,4 +1930,5 @@ def test_bids_event_table_can_remove_custom_fields(qapp):
     finally:
         timer.stop()
     assert command
+    assert seen == ["latency"]
     assert "stimulus_rating" not in eeg["etc"]["bids"]["event"]
