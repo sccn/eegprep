@@ -104,6 +104,8 @@ The cross-coherence dialog includes a Help button next to the optional arguments
 
 The ERP image dialog displays the full epoch time limits in milliseconds and places all controls on content-sized rows.
 
+The spectra and scalp maps dialog displays the dataset time limits in milliseconds and leaves electrode markers off by default.
+
 Event and Epoch Tables
 ----------------------
 
