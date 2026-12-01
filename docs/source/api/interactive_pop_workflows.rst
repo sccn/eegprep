@@ -112,6 +112,10 @@ The component envelope dialog requires an ICA decomposition for a single dataset
 
 The ERP and scalp map dialog fills the time limits from the dataset and includes the set name in the suggested plot title when available.
 
+When a montage has no spline file, the 3-D head plot dialog first explains
+how to create one. Acknowledge the notice to choose the mesh, check
+co-registration and set the latencies or components to plot.
+
 The ERP comparison dialog aligns the mean, standard deviation and individual
 ERP choices across the three dataset groups. The Help button beside plot
 options describes the channel trace display.

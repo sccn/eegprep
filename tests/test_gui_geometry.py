@@ -30,6 +30,7 @@ from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_envtopo import pop_envtopo
 from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_eventstat import pop_eventstat
+from eegprep.functions.popfunc.pop_headplot import pop_headplot
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newcrossf import pop_newcrossf
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
@@ -113,6 +114,7 @@ POP_DIALOGS = {
     "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_headplot": lambda eeg, renderer: pop_headplot(eeg, 1, renderer=renderer),
     "pop_comperp": lambda eeg, renderer: pop_comperp([eeg, eeg], 1, renderer=renderer),
     "pop_timtopo": lambda eeg, renderer: pop_timtopo(eeg, renderer=renderer),
     "pop_timtopo.continuous": lambda eeg, renderer: pop_timtopo(eeg, renderer=renderer),
@@ -273,7 +275,12 @@ def test_button_text_is_uniformized_as_supergui_does(label, shown):
 
 @pytest.mark.parametrize("name", CASES)
 def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg):
-    recorded = dialog_spec(_record(name))
+    record = _record(name)
+    if name == "pop_headplot":
+        for control in record["uilist"]:
+            if control and control[0:2] == ["style", "edit"] and control[control.index("string") + 1].endswith(".spl"):
+                control[control.index("string") + 1] = str(SAMPLE.with_suffix(".spl"))
+    recorded = dialog_spec(record)
     if name in PUBLIC_CALLS:
         capture = _CancelledDialog()
         eeg = pop_loadset(str(SAMPLE.with_name("eeglab_data.set"))) if name.endswith(".continuous") else sample_eeg
@@ -298,6 +305,18 @@ def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg)
     ]
     for index in shown:
         assert described[index][:2] == expected[index][:2]
+
+
+def test_headplot_without_spline_opens_a_notice_then_setup(sample_eeg):
+    dialogs = []
+
+    class Cancel:
+        def run(self, spec, initial_values=None):
+            dialogs.append(spec)
+
+    pop_headplot(sample_eeg, 1, renderer=Cancel())
+    assert [spec.function_name for spec in dialogs] == ["headplot_spline_notice", "pop_headplot"]
+    assert dialogs[0].controls[-1].string == "Ok"
 
 
 @pytest.mark.gui
