@@ -89,6 +89,9 @@ and ``latpoint0`` is expressed in milliseconds.
 Event and Epoch Tables
 ----------------------
 
+In **Edit > Dataset info**, enter the ICA sphere array in its field or copy it
+from another dataset. The ICA weights field also accepts a file through **Browse**.
+
 **Edit > Append datasets** opens with the first available dataset index when called
 without a selection. Enter the indices of the datasets to append in their desired order.
 
