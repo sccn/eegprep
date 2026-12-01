@@ -288,3 +288,6 @@ The event import form fits the file, column and timing options to the dialog con
 The data import form fits the dataset, channel and ICA rows using the GUI font and screen metrics.
 
 Select leading, trailing or both edges in the channel-event transition list. The duration option follows the selected transition.
+
+To export EDF, GDF or BDF, select an output filename followed by the file format.
+For epoched data, first confirm that the epochs should be concatenated.
