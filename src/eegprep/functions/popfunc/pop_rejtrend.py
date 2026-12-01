@@ -87,13 +87,15 @@ def pop_rejtrend_dialog_spec(EEG: dict[str, Any], icacomp: int | bool = 1) -> Di
     rows = int(EEG.get("nbchan", 0) or 0) if is_data else int(np.asarray(EEG.get("icaweights", [])).shape[0])
     title = "Data trend rejection -- pop_rejtrend()" if is_data else "Trend rejection in component(s) -- pop_rejtrend()"
     row_label = "Electrode (indices; Ex: 2 6:8 10):" if is_data else "Component (indices; Ex: 2 6:8 10):"
+    # pop_rejtrend.m line 118 swaps the units of its fastif: data shows std. dev., components show uV.
+    slope_unit = "std. dev./epoch" if is_data else "uV/epoch"
     return DialogSpec(
         title=title,
         function_name="pop_rejtrend",
         eeglab_source="functions/popfunc/pop_rejtrend.m",
         help_text="pophelp('pop_rejtrend')",
-        size=(600, 304),
-        geometry=((1, 0.1, 0.75),) * 4 + (1,) + ((1, 0.22, 0.85),) * 2,
+        layout="supergui",
+        geometry=((1, 0.1, 0.75),) * 4 + ((1,),) + ((1, 0.22, 0.85),) * 2,
         controls=(
             ControlSpec("text", row_label),
             ControlSpec("spacer"),
@@ -101,19 +103,19 @@ def pop_rejtrend_dialog_spec(EEG: dict[str, Any], icacomp: int | bool = 1) -> Di
             ControlSpec("text", "Slope window width (in points)"),
             ControlSpec("spacer"),
             ControlSpec("edit", tag="winsize", value=str(int(EEG.get("pnts", 1) or 1))),
-            ControlSpec("text", "Maximum slope to allow"),
+            ControlSpec("text", f"Maximum slope to allow ({slope_unit})"),
             ControlSpec("spacer"),
             ControlSpec("edit", tag="minslope", value="0.5"),
-            ControlSpec("text", "R-square limit to allow ([0:1])"),
+            ControlSpec("text", "R-square limit to allow ([0:1], Ex: 0.8)"),
             ControlSpec("spacer"),
             ControlSpec("edit", tag="minstd", value="0.3"),
             ControlSpec("spacer"),
             ControlSpec("text", "Display previous rejection marks"),
             ControlSpec("spacer"),
-            ControlSpec("checkbox", tag="superpose", value=False),
+            ControlSpec("checkbox", " ", tag="superpose", value=False),
             ControlSpec("text", "Reject marked trial(s)"),
             ControlSpec("spacer"),
-            ControlSpec("checkbox", tag="reject", value=False),
+            ControlSpec("checkbox", " ", tag="reject", value=False),
         ),
     )
 

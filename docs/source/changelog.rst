@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The linear trend rejection dialog (``pop_rejtrend``) opens with EEGLAB's rows
+  and labels: the slope label gives its unit and the R-square label its example,
+  as in EEGLAB. EEGLAB swaps the slope units, so the data dialog reads
+  "std. dev./epoch" and the component dialog "uV/epoch". (#910)
+
 - Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
   data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
   events (``pop_selectevent``) and Channel locations (``pop_chanedit``). Event
