@@ -28,6 +28,7 @@ from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_eventstat import pop_eventstat
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_plotdata import pop_plotdata
 from eegprep.plugins.ICLabel.pop_viewprops import pop_viewprops_dialog_spec
 from eegprep.plugins.ICLabel.pop_prop_extended import pop_prop_extended_dialog_spec
 from eegprep.plugins.ICLabel.pop_icflag import pop_icflag_dialog_spec
@@ -105,6 +106,9 @@ POP_DIALOGS = {
     "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_plotdata": lambda eeg, renderer: pop_plotdata(eeg, 1, renderer=renderer),
+    "pop_plotdata.component": lambda eeg, renderer: pop_plotdata(eeg, 0, renderer=renderer),
+    "pop_plotdata.continuous": lambda eeg, renderer: pop_plotdata(eeg, 1, renderer=renderer),
     "pop_prop": lambda eeg, renderer: pop_prop(eeg, 1, renderer=renderer),
     "pop_prop.continuous": lambda eeg, renderer: pop_prop(eeg, 1, renderer=renderer),
     "pop_topoplot": lambda eeg, renderer: pop_topoplot(eeg, 1, renderer=renderer),
