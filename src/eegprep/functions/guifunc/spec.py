@@ -68,6 +68,7 @@ class ControlSpec:
     # False for a control whose MATLAB uilist entry does not have 'string' as its second property:
     # supergui.m then leaves the control out of the figure width (layout="supergui").
     fit_width: bool = True
+    vertshift: bool = False
 
 
 @dataclass(frozen=True)

@@ -87,10 +87,12 @@ def std_precomp(
     if unsupported:
         raise ValueError(f"Unknown std_precomp option(s): {', '.join(unsupported)}")
 
+    kind = _measure_kind(chanorcomp)
     computed = _selected_measures(erp=erp, spec=spec, ersp=ersp, itc=itc)
+    if kind == "components" and is_on(scalp):
+        computed.append("scalp")
     if not computed:
         raise ValueError("std_precomp requires at least one measure enabled")
-    kind = _measure_kind(chanorcomp)
     force = is_on(recompute)
     if kind == "channels":
         study["changrp"] = _precompute_channels(
@@ -725,6 +727,7 @@ def _newtimef(data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]):
         nfreqs=params.get("nfreqs", 40),
         freqscale=params.get("freqscale"),
         timesout=params.get("timesout", 80),
+        ntimesout=params.get("ntimesout"),
         padratio=params.get("padratio"),
         baseline=params.get("baseline", 0),
         plot="off",
