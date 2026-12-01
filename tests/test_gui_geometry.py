@@ -28,6 +28,7 @@ from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_eventstat import pop_eventstat
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_newcrossf import pop_newcrossf
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
 from eegprep.functions.popfunc.pop_plotdata import pop_plotdata
 from eegprep.plugins.ICLabel.pop_viewprops import pop_viewprops_dialog_spec
@@ -107,6 +108,8 @@ POP_DIALOGS = {
     "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_newcrossf": lambda eeg, renderer: pop_newcrossf(eeg, 1, renderer=renderer),
+    "pop_newcrossf.continuous": lambda eeg, renderer: pop_newcrossf(eeg, 1, renderer=renderer),
     "pop_newtimef": lambda eeg, renderer: pop_newtimef(eeg, 1, renderer=renderer),
     "pop_newtimef.continuous": lambda eeg, renderer: pop_newtimef(eeg, 1, renderer=renderer),
     "pop_plotdata": lambda eeg, renderer: pop_plotdata(eeg, 1, renderer=renderer),
