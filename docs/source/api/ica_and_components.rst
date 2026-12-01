@@ -36,6 +36,9 @@ The power spectrum in the extended dashboard averages within epochs and scales c
 The extended properties prompt starts with a 2 to 80 Hz spectrum range. A labeled
 component dataset also shows the available classifiers.
 
+The property overview prompt lists channel or component indices and draws a separate
+classifier row when classifications are available.
+
 .. autosummary::
    :toctree: generated/
 
