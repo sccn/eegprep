@@ -98,6 +98,8 @@ The 2-D scalp map dialog sizes itself to the requested channel or component cont
 
 The channel and component property dialogs start with the spectral frequency range set to 2 through 50 Hz.
 
+The channel and component rectangular ERP array dialogs prompt for the indices, plot title, and vertical limits beside their fields, starting with ``1:N``, ``<setname> ERP`` (or ``ERP``), and ``0 0``.
+
 Event and Epoch Tables
 ----------------------
 
@@ -313,3 +315,9 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.
    eegprep.pop_snapread
    eegprep.pop_timef
    eegprep.pop_writelocs
+
+The **Edit > About this dataset** window shows dataset comments in a
+monospaced editor. Resize the window to enlarge the editor. **SAVE** applies
+the edited text. **CANCEL** preserves the original comments. Long paragraphs
+wrap for display; opening and saving without edits preserves their stored
+line breaks.

@@ -13,6 +13,15 @@ Unreleased
 - Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
   column widths, 171 px high on Linux instead of 254 px. (#936)
 
+- The Interpolate channel(s) dialog (``pop_interp``) sizes its rows from EEGLAB's
+  geometry, so the continuous window grows by its time range row and the epoched
+  window stays shorter. The first row is bold, as in EEGLAB. (#935)
+
+- The linear trend rejection dialog (``pop_rejtrend``) opens with EEGLAB's rows
+  and labels: the slope label gives its unit and the R-square label its example,
+  as in EEGLAB. EEGLAB swaps the slope units, so the data dialog reads
+  "std. dev./epoch" and the component dialog "uV/epoch". (#910)
+
 - ``pip install "eegprep[full]"`` installs ``eegprep-sample-data``, a new PyPI
   package with the continuous and the epoched sample recordings (7.3 MB), so
   ``eegprep-console cont`` and ``eegprep-console epoch`` open them from an

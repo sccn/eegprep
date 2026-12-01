@@ -17,7 +17,6 @@ from eegprep.functions.guifunc.theme import (
 )
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.gui import close_reference_gui
-from eegprep.functions.popfunc.pop_comments import pop_comments_dialog_spec
 
 
 SUPERGUI_WRAPPER = "unittesting_guifunc/supergui/guifunc_supergui_wrapperTest.m"
@@ -205,24 +204,6 @@ def test_preset_height_is_a_floor_shared_by_the_rows(qt_dialogs):
     assert high.height() == round(EEGLAB_ROW_SCALE * 400)
     assert first > pitch
     assert abs(first - second) <= 1
-
-
-def test_multiline_editor_grows_with_long_comments(qt_dialogs):
-    def build(lines):
-        fields = qt_dialogs.build(pop_comments_dialog_spec("Dataset", "\n".join(["event note"] * lines)))
-        dialog = qt_dialogs.dialogs[-1]
-        dialog.show()
-        qt_dialogs.qt.QtWidgets.QApplication.processEvents()
-        return dialog, fields["comments"]
-
-    short, short_edit = build(1)
-    long, long_edit = build(100)
-    assert short.height() < long.height() <= long.screen().availableGeometry().height()
-    assert long_edit.viewport().height() > short_edit.viewport().height()
-    old_height = short_edit.height()
-    short.resize(short.width(), short.height() + 50)
-    qt_dialogs.qt.QtWidgets.QApplication.processEvents()
-    assert short_edit.height() > old_height
 
 
 @pytest.mark.parametrize(

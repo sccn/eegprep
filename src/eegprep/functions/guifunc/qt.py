@@ -62,6 +62,7 @@ from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
 from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
 from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_calc
 
+from .qt_comments import build_comments_figure
 from .spec import CallbackSpec, ControlSpec, DialogSpec
 from .supergui import SuperguiControl, button_text, inputgui_layout
 
@@ -211,6 +212,10 @@ class QtDialogRenderer:
         less its title bar). A window whose rows need more scrolls them, so its buttons stay in reach.
         """
         qt_core, qt_widgets = _require_qt()
+        if spec.layout == "comments":
+            app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+            dialog, editor = build_comments_figure(qt_core, qt_widgets, spec, initial_values or {})
+            return app, dialog, {"comments": editor}
         if spec.layout not in ("qt", "supergui"):
             raise ValueError(f"Unknown dialog layout: {spec.layout}")
 
@@ -386,6 +391,7 @@ class QtDialogRenderer:
             ],
             None if buttons is None else (measured(buttons[0]), measured(buttons[1]), measured(buttons[2])),
             geomvert=geomvert,
+            geom=spec.geom,
             skipline=spec.skipline,
             borders=spec.borders,
             spacing=spec.spacing,
@@ -1563,19 +1569,18 @@ def _estimate_fir_kaiser_beta(button: Any, widgets: dict[str, Any], params: Mapp
     if target is None or not _is_text_widget(target):
         return
     dev_widget = widgets.get(params.get("dev", ""))
-    dev = _widget_number(dev_widget)
-    if dev is None:
-        dev, accepted = qt_widgets.QInputDialog.getDouble(
-            button,
-            "Estimate Kaiser window beta",
-            "Max passband deviation/ripple:",
-            0.001,
-            1e-12,
-            1.0,
-            6,
-        )
-        if not accepted:
-            return
+    default_dev = _widget_number(dev_widget)
+    dev, accepted = qt_widgets.QInputDialog.getDouble(
+        button,
+        "Estimate Kaiser window beta",
+        "Max passband deviation/ripple:",
+        0.001 if default_dev is None else default_dev,
+        1e-12,
+        1.0,
+        6,
+    )
+    if not accepted:
+        return
     try:
         beta = kaiserbeta(dev)
     except ValueError as exc:
