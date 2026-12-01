@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import sys
 from typing import Any
 
-from .spec import BORDERS, INPUTGUI_MINWIDTH, SPACING, DialogSpec
+from .spec import BORDERS, INPUTGUI_MINWIDTH, SPACING, DialogSpec, GeomCell
 
 # Size in pixels of the MATLAB figure that supergui.m fills before it rescales it.
 FIGURE_SIZE = (560, 420)
@@ -113,6 +113,7 @@ def supergui_layout(
     controls: Sequence[SuperguiControl],
     *,
     geomvert: Sequence[float] | None = None,
+    geom: Sequence[GeomCell] = (),
     borders: Sequence[float] = BORDERS,
     spacing: Sequence[float] = SPACING,
     minwidth: float = INPUTGUI_MINWIDTH,
@@ -125,6 +126,7 @@ def supergui_layout(
         geomhoriz: Relative widths of the controls of each row, as MATLAB's ``'geomhoriz'``.
         controls: One entry per geometry cell, in row order.
         geomvert: Relative height of each row, all 1 by default.
+        geom: Explicit cells from MATLAB’s geom option, including controls spanning several rows.
         borders: ``[left right top bottom]`` borders in normalized units.
         spacing: ``[horizontal vertical]`` spacing in normalized units.
         minwidth: Smallest figure width in pixels.
@@ -136,18 +138,19 @@ def supergui_layout(
         The figure size and one rectangle ``(x, y, width, height)`` per control, in pixels from the top
         left, or ``None`` for an empty entry.
     """
-    geom = geomhoriz_to_geom(geomhoriz, geomvert)
+    if not geom:
+        geom = geomhoriz_to_geom(geomhoriz, geomvert)
+        maxhoriz = max(len(row) for row in geomhoriz)
+        sumvert = geom[0][1]
+        borders = [
+            borders[0] / maxhoriz * 5,
+            borders[1] / maxhoriz * 5,
+            borders[2] / sumvert * 10,
+            borders[3] / sumvert * 10,
+        ]
+        spacing = [spacing[0] / maxhoriz * 5, spacing[1] / sumvert * 10]
     if len(geom) != len(controls):
         raise ValueError(f"geometry has {len(geom)} cells for {len(controls)} controls")
-    maxhoriz = max(len(row) for row in geomhoriz)
-    sumvert = geom[0][1]
-    borders = [
-        borders[0] / maxhoriz * 5,
-        borders[1] / maxhoriz * 5,
-        borders[2] / sumvert * 10,
-        borders[3] / sumvert * 10,
-    ]
-    spacing = [spacing[0] / maxhoriz * 5, spacing[1] / sumvert * 10]
 
     # normalized positions in the default figure, and the factors that make every text visible
     positions: list[list[float] | None] = []
@@ -198,6 +201,7 @@ def inputgui_layout(
     buttons: tuple[SuperguiControl | None, SuperguiControl, SuperguiControl] | None,
     *,
     geomvert: Sequence[float] | None = None,
+    geom: Sequence[GeomCell] = (),
     skipline: bool = True,
     borders: Sequence[float] = BORDERS,
     spacing: Sequence[float] = SPACING,
@@ -210,6 +214,15 @@ def inputgui_layout(
     (Help or ``None``, Cancel, Ok; ``None`` for no row of buttons, MATLAB's ``'addbuttons', 'off'``) in its
     first, third and fourth cells. The rectangles returned cover ``controls``, then the cells added.
     """
+    if geom:
+        # inputgui.m extends the grid height before adding its empty row and button cells.
+        rows = geom[0][1]
+        extra = int(skipline) + int(buttons is not None)
+        geom = [(columns, height + extra, point, span) for columns, height, point, span in geom]
+        if skipline:
+            geom.append((1, rows + extra, (0, rows - 1), (1, 1)))
+        if buttons is not None:
+            geom.extend((4, rows + extra, (column, rows + extra - 1), (1, 1)) for column in range(4))
     geometry = [list(row) for row in geometry]
     controls = list(controls)
     if skipline:
@@ -228,6 +241,7 @@ def inputgui_layout(
         geometry,
         controls,
         geomvert=geomvert,
+        geom=geom,
         borders=borders,
         spacing=spacing,
         minwidth=minwidth,

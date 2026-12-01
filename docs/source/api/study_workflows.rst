@@ -5,6 +5,9 @@ STUDY Workflows
 
 Group-level STUDY functions for design, clustering, measures, and plotting.
 
+The Add variable editor lists the available factors above their values.
+Each list spans three rows so several entries remain visible.
+
 Study Setup and Validation
 --------------------------
 
