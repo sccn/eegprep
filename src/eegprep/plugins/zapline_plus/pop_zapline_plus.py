@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from eegprep.functions.guifunc.inputgui import inputgui
-from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.value_parsing import parse_key_value_args
 from eegprep.plugins.firfilt._pop_common import bool_value, history_command, vector_or_none
 
@@ -109,9 +109,6 @@ def pop_zapline_plus_dialog_spec() -> DialogSpec:
         geomvert=(1, 1, 1, 1, 1, 1),
         layout="supergui",
         help_text="pophelp('pop_zapline_plus')",
-        known_differences=(
-            "The component count field stays enabled; it is used only when automatic detection is off.",
-        ),
         controls=(
             ControlSpec(
                 "text",
@@ -122,10 +119,23 @@ def pop_zapline_plus_dialog_spec() -> DialogSpec:
             ControlSpec("edit", tag="detectorthreshold", value="4"),
             ControlSpec("checkbox", "Divide data in chunks", tag="chunks", value=True),
             ControlSpec(
-                "checkbox", "Automatically detect the number of noise components", tag="autodetect", value=True
+                "checkbox",
+                "Automatically detect the number of noise components",
+                tag="autodetect",
+                value=True,
+                # MATLAB cb_auto: the count is disabled while checked, and set to '' or '3' on a toggle.
+                callback=CallbackSpec(
+                    "toggle_enabled",
+                    params={
+                        "source": "autodetect",
+                        "targets": ("comptext", "comp"),
+                        "invert": True,
+                        "text": {"target": "comp", "checked": "", "unchecked": "3"},
+                    },
+                ),
             ),
-            ControlSpec("text", "Or enter the number of components:"),
-            ControlSpec("edit", tag="comp", value=""),
+            ControlSpec("text", "Or enter the number of components:", tag="comptext", enabled=False),
+            ControlSpec("edit", tag="comp", value="", enabled=False),
             ControlSpec("checkbox", "Plot results", tag="plot", value=True),
         ),
     )

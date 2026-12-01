@@ -260,6 +260,16 @@ def test_gui_pop_zapline_plus_dialog_builds(qt_dialogs):
     widgets = qt_dialogs.build(pop_zapline_plus_dialog_spec(), {})
 
     assert {"freq", "detectorthreshold", "chunks", "autodetect", "comp", "plot"} <= set(widgets)
+    # MATLAB cb_auto: the component count is disabled while automatic detection is checked,
+    # becomes '3' and editable when unchecked, and empties again when rechecked.
+    assert widgets["autodetect"].isChecked()
+    assert not widgets["comp"].isEnabled() and not widgets["comptext"].isEnabled()
+    widgets["autodetect"].setChecked(False)
+    assert widgets["comp"].isEnabled() and widgets["comptext"].isEnabled()
+    assert widgets["comp"].text() == "3"
+    widgets["autodetect"].setChecked(True)
+    assert not widgets["comp"].isEnabled()
+    assert widgets["comp"].text() == ""
 
 
 def test_pop_zapline_plus_rejects_unknown_option():
