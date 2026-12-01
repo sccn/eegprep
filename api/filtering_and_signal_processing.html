@@ -535,6 +535,9 @@
   <section id="filtering-and-signal-processing">
 <span id="api-filtering-and-signal-processing"></span><h1>Filtering and Signal Processing<a class="headerlink" href="#filtering-and-signal-processing" title="Link to this heading">#</a></h1>
 <p>FIR filter design, filtering helpers, and window functions.</p>
+<p><code class="docutils literal notranslate"><span class="pre">pop_xfirws</span></code> enables the beta field for Kaiser windows in the windowed sinc
+filter exporter. Changing the window clears the previous beta. The deviation
+from the beta estimator is passed to the filter order estimator.</p>
 <p><code class="docutils literal notranslate"><span class="pre">dftfilt3</span></code> accepts <code class="docutils literal notranslate"><span class="pre">cycleinc</span></code>, <code class="docutils literal notranslate"><span class="pre">winsize</span></code>, and <code class="docutils literal notranslate"><span class="pre">timesupport</span></code> as keywords
 or positional name/value pairs. Defaults are linear cycle spacing, a
 variable-length Morlet wavelet, and a time support of seven standard
