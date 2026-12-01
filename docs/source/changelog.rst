@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The kurtosis rejection dialog (``pop_rejkurt``) lays out its rows and the Help,
+  Cancel and Ok buttons as EEGLAB does, instead of spreading them over a fixed
+  600 by 320 pixel window. (#906)
+
 - Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
   data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
   events (``pop_selectevent``) and Channel locations (``pop_chanedit``). Event
