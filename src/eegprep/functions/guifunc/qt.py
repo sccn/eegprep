@@ -391,6 +391,7 @@ class QtDialogRenderer:
             ],
             None if buttons is None else (measured(buttons[0]), measured(buttons[1]), measured(buttons[2])),
             geomvert=geomvert,
+            geom=spec.geom,
             skipline=spec.skipline,
             borders=spec.borders,
             spacing=spec.spacing,

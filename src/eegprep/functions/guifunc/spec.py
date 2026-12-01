@@ -16,6 +16,9 @@ BORDERS = (0.05, 0.04, 0.07, 0.06)
 SPACING = (0.02, 0.01)
 INPUTGUI_MINWIDTH = 200
 
+# MATLAB geom cell: column count, row count, (column, row), (width, height).
+GeomCell = tuple[float, float, tuple[float, float], tuple[float, float]]
+
 
 def field_text(value: Any) -> str:
     """Render MATLAB field text as stripped, nonempty lines for a dialog."""
@@ -82,6 +85,7 @@ class DialogSpec:
     # ``horizontal_scroll``, ``weighted_columns``, ``fit_weighted_labels`` nor ``column_spacing``.
     # "qt" is the earlier layout, which sizes rows by their content, kept for the dialogs not moved yet.
     layout: str = "qt"
+    geom: tuple[GeomCell, ...] = ()
     borders: tuple[float, float, float, float] = BORDERS
     spacing: tuple[float, float] = SPACING
     minwidth: int = INPUTGUI_MINWIDTH
