@@ -123,19 +123,22 @@ def pop_zapline_plus_dialog_spec() -> DialogSpec:
                 "Automatically detect the number of noise components",
                 tag="autodetect",
                 value=True,
-                # MATLAB cb_auto: the count is disabled while checked, and set to '' or '3' on a toggle.
+                # MATLAB cb_auto: the count is disabled while checked, and set to '' or '3' (below).
                 callback=CallbackSpec(
                     "toggle_enabled",
-                    params={
-                        "source": "autodetect",
-                        "targets": ("comptext", "comp"),
-                        "invert": True,
-                        "text": {"target": "comp", "checked": "", "unchecked": "3"},
-                    },
+                    params={"source": "autodetect", "targets": ("comptext", "comp"), "invert": True},
                 ),
             ),
             ControlSpec("text", "Or enter the number of components:", tag="comptext", enabled=False),
-            ControlSpec("edit", tag="comp", value="", enabled=False),
+            ControlSpec(
+                "edit",
+                tag="comp",
+                value="",
+                enabled=False,
+                callback=CallbackSpec(
+                    "toggle_checked_text", {"source": "autodetect", "target": "comp", "checked": "", "unchecked": "3"}
+                ),
+            ),
             ControlSpec("checkbox", "Plot results", tag="plot", value=True),
         ),
     )

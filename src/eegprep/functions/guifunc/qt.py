@@ -572,22 +572,13 @@ class QtDialogRenderer:
             source = widgets[params["source"]]
             sources = [widgets[tag] for tag in params.get("sources", (params["source"],)) if tag in widgets]
             targets = [widgets[tag] for tag in params["targets"] if tag in widgets]
-            # "invert": targets are enabled while the sources are unchecked. "text": on a toggle, set
-            # {"target": tag, "checked": text, "unchecked": text}, as an EEGLAB callback that also edits a field.
+            # "invert": targets are enabled while the sources are unchecked.
             invert = bool(params.get("invert", False))
-            text = params.get("text")
-            text_target = widgets.get(text["target"]) if text else None
             source.toggled.connect(
                 lambda _checked, sources=sources, targets=targets: self._set_enabled(
                     targets, any(box.isChecked() for box in sources) != invert
                 )
             )
-            if text and text_target is not None:
-                source.toggled.connect(
-                    lambda checked, text=text, target=text_target: target.setText(
-                        str(text["checked"] if checked else text["unchecked"])
-                    )
-                )
             self._set_enabled(targets, any(box.isChecked() for box in sources) != invert)
         elif callback.name == "toggle_checked_text":
             source = widgets[params["source"]]
