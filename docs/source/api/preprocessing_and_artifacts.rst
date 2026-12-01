@@ -12,6 +12,8 @@ The continuous rejection dialog starts with the full channel range in brackets, 
 
 The interpolation dialog includes a time range for continuous recordings and uses a shorter layout for epoched recordings.
 
+The artifact cleaning window arranges drift, channel, ASR and window rejection options by section. Check a section to enable its thresholds.
+
 .. autosummary::
    :toctree: generated/
 

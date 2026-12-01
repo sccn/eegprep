@@ -39,6 +39,7 @@ from eegprep.functions.popfunc.pop_select import pop_select_dialog_spec
 from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spec
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
+from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch_dialog_spec
 from eegprep.plugins.dipfit.pop_dipfit_headmodel import pop_dipfit_headmodel_dialog_spec
 from eegprep.plugins.dipfit.pop_dipfit_loreta import pop_dipfit_loreta_dialog_spec
@@ -97,6 +98,7 @@ POP_DIALOGS = {
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
 POP_CALLS = {
+    "pop_clean_rawdata.continuous": lambda eeg, renderer: pop_clean_rawdata(eeg, renderer=renderer),
     "pop_runica": lambda eeg, renderer: pop_runica(eeg, renderer=renderer, gui=True),
     "pop_runica.continuous": lambda eeg, renderer: pop_runica(eeg, renderer=renderer, gui=True),
     "pop_subcomp": pop_subcomp,

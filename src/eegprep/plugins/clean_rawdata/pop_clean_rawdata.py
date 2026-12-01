@@ -19,7 +19,6 @@ from eegprep.functions.popfunc._pop_utils import (
 from eegprep.plugins.clean_rawdata.clean_artifacts import clean_artifacts
 from eegprep.plugins.clean_rawdata.vis_artifacts import vis_artifacts
 
-
 logger = logging.getLogger(__name__)
 _SHOW_VIS_ARTIFACTS_KEY = "_show_vis_artifacts"
 
@@ -92,9 +91,30 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
         title="pop_clean_rawdata()",
         function_name="pop_clean_rawdata",
         eeglab_source="plugins/clean_rawdata/pop_clean_rawdata.m",
-        geometry=(1, row, 1, 1, row4, row4, row, row, row, 1, 1, row, row2, row2, 1, 1, row, row, 1, 1),
+        geometry=(
+            (1,),
+            row,
+            (1,),
+            (1,),
+            row4,
+            row4,
+            row,
+            row,
+            row,
+            (1,),
+            (1,),
+            row,
+            row2,
+            row2,
+            (1,),
+            (1,),
+            row,
+            row,
+            (1,),
+            (1,),
+        ),
         geomvert=(1, 1, 0.3, 1, 1, 1, 1, 1, 1, 0.3, 1, 1, 1, 1, 0.3, 1, 1, 1, 0.3, 1),
-        size=(681, 733),
+        layout="supergui",
         help_text="pophelp('pop_clean_rawdata')",
         controls=(
             ControlSpec(
@@ -106,7 +126,7 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
                 callback=CallbackSpec("toggle_enabled", params={"source": "filter", "targets": ("filterfreqs",)}),
             ),
             ControlSpec("spacer"),
-            ControlSpec("text", "Linear filter (FIR) transition band [lo hi] in Hz", enabled=False),
+            ControlSpec("text", "Linear filter (FIR) transition band [lo hi] in Hz            ", enabled=False),
             ControlSpec("edit", tag="filterfreqs", value="0.25 0.75", enabled=False),
             ControlSpec("spacer"),
             ControlSpec("checkbox", "Process/remove channels", tag="chanrm", value=True, font_weight="bold"),
@@ -165,7 +185,11 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
             ControlSpec("spacer"),
             ControlSpec("spacer"),
             ControlSpec(
-                "checkbox", "Remove bad data periods (when uncheck, correct using ASR)", tag="asrrej", value=True
+                "checkbox",
+                "Remove bad data periods (when uncheck, correct using ASR)",
+                fit_width=False,
+                tag="asrrej",
+                value=True,
             ),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
@@ -177,10 +201,10 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
                 font_weight="bold",
             ),
             ControlSpec("spacer"),
-            ControlSpec("text", "Acceptable [min max] channel RMS range (+/- std dev)"),
+            ControlSpec("text", "Acceptable [min max] channel RMS range (+/- std dev)", fit_width=False),
             ControlSpec("edit", tag="rejwinval1", value="-Inf 7"),
             ControlSpec("spacer"),
-            ControlSpec("text", "Maximum out-of-bound channels (%)"),
+            ControlSpec("text", "Maximum out-of-bound channels (%)", fit_width=False),
             ControlSpec("edit", tag="rejwinval2", value="25"),
             ControlSpec("spacer"),
             ControlSpec(
