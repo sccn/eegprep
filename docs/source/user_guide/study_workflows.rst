@@ -136,6 +136,10 @@ Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.
 
+In the channel plot dialog each row names one channel across subjects. Select
+several rows or use **Sel. all** to include every channel. The measure buttons
+show which cached results are available.
+
 ``pop_chanplot`` reads cached channel and component measures through the same
 ``std_readdata``/``std_erpplot``/``std_erspplot`` cache contract used by scripts,
 so GUI and console plots slice axes and cached channel groups consistently.
