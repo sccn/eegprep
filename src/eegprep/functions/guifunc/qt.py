@@ -660,6 +660,14 @@ class QtDialogRenderer:
         elif callback.name == "run_dialog_action":
             source = widgets[params["button"]]
             source.clicked.connect(lambda: _run_dialog_action(source, widgets, params))
+        elif callback.name == "close_dialog":
+            source = widgets[params["button"]]
+            dialog = source.window()
+            if params["accept"]:
+                source.setDefault(True)
+                source.clicked.connect(dialog.accept)
+            else:
+                source.clicked.connect(dialog.reject)
         elif callback.name == "show_help":
             source = widgets[params["button"]]
             source.clicked.connect(lambda: pophelp(params["function"], parent=source))

@@ -266,9 +266,9 @@ def test_fine_fit_dialog_reads_nested_autofit_coordinates():
     values = {control.tag: control.value for control in spec.controls if control.tag}
     labels = {control.tag: control.string for control in spec.controls if control.tag}
 
-    assert values["dip1pos"] == "-6 -21 48"
-    assert values["dip1mom"] == "0.1 0.2 0.3"
-    assert labels["relvar"] == "2.6%"
+    assert values["dip1pos"] == "-6.000 -21.000 48.000"
+    assert values["dip1mom"] == "0.100 0.200 0.300"
+    assert labels["relvar"] == "2.60%"
 
 
 def test_mni_nonlinear_fit_uses_the_packaged_bem():
@@ -800,7 +800,7 @@ def test_nonlinear_ok_keeps_the_flipped_moment(qapp, monkeypatch):
             _app, dialog, widgets = renderer.build_dialog(spec)
             try:
                 widgets["flip1"].click()
-                assert widgets["dip1mom"].text().split() == ["-1", "-2", "-3"]
+                assert widgets["dip1mom"].text().split() == ["-1.000", "-2.000", "-3.000"]
                 widgets["dip1pos"].setText("4 5 6")
                 dialog.findChild(qt_module.QtWidgets.QPushButton, "ok").click()
                 return {tag: renderer._read_widget(widget) for tag, widget in widgets.items()}
@@ -846,8 +846,8 @@ def test_nonlinear_ok_keeps_a_moment_only_fit(qapp, monkeypatch):
             _app, dialog, widgets = renderer.build_dialog(spec)
             try:
                 widgets["fitmoment"].click()
-                assert widgets["dip1pos"].text().split()[:3] == ["1", "2", "3"]
-                assert widgets["dip1mom"].text().split()[:3] == ["9", "8", "7"]
+                assert widgets["dip1pos"].text().split()[:3] == ["1.000", "2.000", "3.000"]
+                assert widgets["dip1mom"].text().split()[:3] == ["9.000", "8.000", "7.000"]
                 dialog.findChild(qt_module.QtWidgets.QPushButton, "ok").click()
                 return {tag: renderer._read_widget(widget) for tag, widget in widgets.items()}
             finally:
@@ -972,10 +972,10 @@ def test_nonlinear_fit_button_updates_the_displayed_model(qapp, monkeypatch):
         assert widgets["fitposition"].isEnabled()
         widgets["dip1mom"].setText("1340.8900000000001 0 0")
         widgets["flip1"].click()
-        assert widgets["dip1mom"].text().split()[0] == "-1340.89"
+        assert widgets["dip1mom"].text().split()[0] == "-1340.890"
         widgets["fitposition"].click()
-        assert widgets["dip1pos"].text().split()[:3] == ["9", "8", "7"]
-        assert widgets["relvar"].text() == "1%"
+        assert widgets["dip1pos"].text().split()[:3] == ["9.000", "8.000", "7.000"]
+        assert widgets["relvar"].text() == "1.00%"
     finally:
         dialog.close()
 

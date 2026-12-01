@@ -60,6 +60,9 @@ The head-model settings dialog keeps a previously configured custom file and tra
 including an empty transform. The custom file controls let you browse for head model,
 MRI and channel landmark files.
 
+The fine-fit dialog groups the symmetry constraint and the numerical fit actions
+separately. It shows positions to three decimal places and residual variance to two.
+
 .. autosummary::
    :toctree: generated/
 
