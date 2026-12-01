@@ -98,6 +98,8 @@ The 2-D scalp map dialog sizes itself to the requested channel or component cont
 
 The channel and component property dialogs start with the spectral frequency range set to 2 through 50 Hz.
 
+The channel and component rectangular ERP array dialogs prompt for the indices, plot title, and vertical limits beside their fields, starting with ``1:N``, ``<setname> ERP`` (or ``ERP``), and ``0 0``.
+
 Event and Epoch Tables
 ----------------------
 
