@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import sys
 import unittest
 
 import numpy as np
@@ -11,7 +12,7 @@ from eegprep.functions.guifunc.qt import _firpm_order_shape
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt, pop_eegfilt_dialog_spec
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew, pop_eegfiltnew_dialog_spec
 from eegprep.plugins.firfilt.pop_firpm import pop_firpm, pop_firpm_dialog_spec
-from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
+from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord, pop_firpmord_dialog_spec
 from eegprep.plugins.firfilt.pop_firws import pop_firws
 
 
@@ -76,6 +77,17 @@ def test_firpm_estimate_opens_ripple_attenuation_dialog(qt_dialogs, accept):
         ]
     else:
         assert {tag: widgets[tag].text() for tag in original} == original
+
+
+@pytest.mark.gui
+@pytest.mark.skipif(sys.platform != "linux", reason="the MATLAB height was measured on Linux")
+def test_firpmord_dialog_has_matlab_height_and_aligned_edit_boxes(qt_dialogs):
+    widgets = qt_dialogs.build(pop_firpmord_dialog_spec())
+    dialog = widgets["rp"].window()
+
+    # MATLAB R2025b draws this two-row inputgui 147 pixels tall on Linux (issue #891).
+    assert abs(dialog.height() - 147) <= 1
+    assert widgets["rp"].x() == widgets["rs"].x()
 
 
 class PopFirfiltGuiTests(unittest.TestCase):
