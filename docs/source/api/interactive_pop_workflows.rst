@@ -90,6 +90,8 @@ moves below its prompt so the instructions remain visible.
 
 The channel and component statistics dialogs align the signal index and trimming percentage in one column.
 
+Event statistics shows each answer underneath its prompt so the multi-line field and event-type instructions stay visible.
+
 Event and Epoch Tables
 ----------------------
 
