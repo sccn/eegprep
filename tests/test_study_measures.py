@@ -15,7 +15,7 @@ import pytest
 import eegprep
 from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
-from eegprep.functions.studyfunc.pop_precomp import pop_precomp
+from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_interp import std_interp
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
@@ -227,3 +227,17 @@ def test_precompute_component_menu_keeps_its_target_on_submission():
     study, _, command = pop_precomp(study, datasets, "components", gui=True, renderer=renderer, return_com=True)
     assert "erpdata" in study["cluster"][0]
     assert "'components'" in command
+
+
+@pytest.mark.gui
+def test_precomp_itc_and_ersp_share_parameter_field_enable_state(qt_dialogs):
+    study, datasets = _study_pair()
+    widgets = qt_dialogs.build(pop_precomp_dialog_spec(study, datasets, "channels"))
+    assert not widgets["ersp_params"].isEnabled()
+    widgets["itc_on"].setChecked(True)
+    assert widgets["ersp_params"].isEnabled()
+    widgets["ersp_on"].setChecked(True)
+    widgets["ersp_on"].setChecked(False)
+    assert widgets["ersp_params"].isEnabled()
+    widgets["itc_on"].setChecked(False)
+    assert not widgets["ersp_params"].isEnabled()

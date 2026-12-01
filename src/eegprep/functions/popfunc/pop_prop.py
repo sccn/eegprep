@@ -24,8 +24,8 @@ from eegprep.functions.popfunc.plot_utils import (
 )
 from eegprep.functions.sigprocfunc.erpimage import erpimage
 from eegprep.functions.sigprocfunc.erpimage_engine import order_of_magnitude
-from eegprep.functions.sigprocfunc.spectra import compute_spectra
 from eegprep.functions.sigprocfunc.spectopo import frequency_window, spectra_ylim
+from eegprep.functions.sigprocfunc.spectra import compute_spectra
 from eegprep.functions.sigprocfunc.topoplot import plot_channel_location, topoplot
 
 # EEGLAB pop_prop() spectrum-axis label and 3-contour component map. EEGLAB draws the
@@ -130,14 +130,14 @@ def pop_prop_dialog_spec(EEG: dict[str, Any], *, typecomp: int = 1) -> DialogSpe
                 ),
             ),
             ControlSpec("text", "Spectral options (see spectopo() help):"),
-            ControlSpec("edit", tag="spec_opt", value="'freqrange', [2, 50]"),
+            ControlSpec("edit", tag="spec_opt", value="'freqrange', [2 50]"),
             ControlSpec("spacer"),
         ),
         geometry=((2, 1, 0.5), (2, 1, 0.5)),
         function_name="pop_prop",
         eeglab_source="functions/popfunc/pop_prop.m",
         help_text="pophelp('pop_prop')",
-        size=(615, 199),
+        layout="supergui",
     )
 
 

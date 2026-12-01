@@ -56,9 +56,12 @@ and advanced menu items.
 
 The two recordings live in the ``sample_data`` folder of the repository. They
 are not part of the ``pip install eegprep`` wheel, which keeps the download
-small. When they are missing, the console starts without a dataset and prints
-how to get them: run ``git clone https://github.com/sccn/eegprep``, then
-``uv run eegprep-console cont`` in the new ``eegprep`` folder.
+small. ``pip install "eegprep[full]"`` installs them as the separate
+``eegprep-sample-data`` package, and ``pip install eegprep-sample-data``
+installs them alone, so ``eegprep-console cont`` and ``eegprep-console epoch``
+work from an installed EEGPrep too. The console looks in the source checkout
+first, then in that package. When neither has them, the console starts
+without a dataset and prints how to get them.
 
 You can also start the console without an argument and load the tutorial
 dataset from the GUI with ``File > Load existing dataset``. Select
