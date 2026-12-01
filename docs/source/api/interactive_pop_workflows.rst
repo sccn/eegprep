@@ -90,6 +90,14 @@ Text entry dialogs put a single answer below its prompt. Multiple short prompts
 share rows with their answers. If a prompt spans several lines, every answer
 moves below its prompt so the instructions remain visible.
 
+The channel and component statistics dialogs align the signal index and trimming percentage in one column.
+
+Event statistics shows each answer underneath its prompt so the multi-line field and event-type instructions stay visible.
+
+The 2-D scalp map dialog sizes itself to the requested channel or component controls. Component maps also show the dipole option.
+
+The channel and component property dialogs start with the spectral frequency range set to 2 through 50 Hz.
+
 Event and Epoch Tables
 ----------------------
 
