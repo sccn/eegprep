@@ -561,6 +561,14 @@ def test_gui_leadfield_loreta_key_choice_fills_the_source_field(qapp):
     try:
         assert widgets["sourcemodel"].text() == "loreta-key"
         assert not widgets["source_browse"].isEnabled()
+        assert not widgets["sourcemodel"].isEnabled()
+        assert widgets["downsample"].text() == "1"
+        assert not widgets["downsample"].isEnabled()
+        assert widgets["transform_browse"].isEnabled()
+        widgets["source_choice"].setCurrentIndex(3)
+        assert widgets["downsample"].text() == "4"
+        assert widgets["downsample"].isEnabled()
+        assert not widgets["source_browse"].isEnabled()
         widgets["source_choice"].setCurrentIndex(4)
         QApplication.processEvents()
         assert widgets["sourcemodel"].text() == ""

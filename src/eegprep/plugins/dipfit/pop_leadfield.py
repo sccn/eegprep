@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 from scipy.io import loadmat
+from matplotlib import pyplot as plt
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
@@ -18,6 +19,7 @@ from eegprep.plugins.dipfit._utils import (
     dipfit_history,
     ensure_dipfit_settings,
 )
+from eegprep.plugins.dipfit._coordinates import apply_transform, traditional
 from eegprep.plugins.dipfit.dipfit_gridsearch import fitting_config
 from eegprep.plugins.dipfit.eeglab2fieldtrip import eeglab2fieldtrip
 from eegprep.plugins.dipfit.ft_dipolefitting import (
@@ -95,12 +97,19 @@ def pop_leadfield(EEG=None, *args, gui=None, renderer=None, return_com=False, **
 
 def pop_leadfield_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
     """Return the EEGLAB-like leadfield source-model dialog."""
+    source_files = (
+        "head_modelColin27_5003_Standard-10-5-Cap339.mat",
+        "tess_cortex_mid_low_2000V.mat",
+        "loreta-key",
+        "TTatlas+tlrc.HEAD",
+        "",
+    )
     return DialogSpec(
         title="Compute ROI activity",
         function_name="pop_leadfield",
         eeglab_source="plugins/dipfit/pop_leadfield.m",
         help_text="pophelp('pop_leadfield')",
-        size=(650, 230),
+        layout="supergui",
         geometry=((1,), (1,), (0.1, 0.8, 0.8, 0.2), (0.1, 0.8, 0.8, 0.2), (0.1, 0.8, 0.2, 0.8)),
         controls=(
             ControlSpec("text", "Choose source model for Leadfield matrix", font_weight="bold"),
@@ -110,18 +119,13 @@ def pop_leadfield_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 tag="source_choice",
                 value=3,
                 callback=CallbackSpec(
-                    "choice_text",
-                    params={
-                        "source": "source_choice",
-                        "target": "sourcemodel",
-                        "browse": "source_browse",
-                        "texts": ["", "", "loreta-key", "", ""],
-                    },
+                    "dipfit_source_model",
+                    params={"files": source_files},
                 ),
             ),
             ControlSpec("spacer"),
             ControlSpec("text", "File name"),
-            ControlSpec("edit", tag="sourcemodel", value="loreta-key"),
+            ControlSpec("edit", tag="sourcemodel", value="loreta-key", enabled=False),
             ControlSpec(
                 "pushbutton",
                 "...",
@@ -132,10 +136,22 @@ def pop_leadfield_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec("spacer"),
             ControlSpec("text", "Transformation to MNI (if any)"),
             ControlSpec("edit", tag="sourcemodel2mni", value=""),
-            ControlSpec("pushbutton", "...", tag="transform_browse", enabled=False),
+            ControlSpec(
+                "pushbutton",
+                "...",
+                tag="transform_browse",
+                callback=CallbackSpec(
+                    "run_dialog_action",
+                    params={
+                        "button": "transform_browse",
+                        "function": "pop_leadfield",
+                        "action": lambda values, _update: _preview_source_model(EEG, values),
+                    },
+                ),
+            ),
             ControlSpec("spacer"),
             ControlSpec("text", "Downsampling (AFNI only)"),
-            ControlSpec("edit", tag="downsample", value="4", enabled=False),
+            ControlSpec("edit", tag="downsample", value="1", enabled=False),
             ControlSpec("spacer"),
         ),
         known_differences=(
@@ -143,6 +159,39 @@ def pop_leadfield_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             "Colin27, ICBM152, and AFNI atlas files are not bundled. MRI source-model construction and eLORETA are not implemented.",
         ),
     )
+
+
+def _preview_source_model(eeg, values):
+    try:
+        points = _source_points_from_option(values["sourcemodel"])
+        cfg = fitting_config(eeg)
+        comp = eeglab2fieldtrip(eeg)
+        vol, _sens = prepare_headmodel_sens(cfg, comp["elec"], eeg["chanlocs"])
+    except (OSError, DIPFITUnavailableError) as exc:
+        raise ValueError(str(exc)) from exc
+    transform = numeric_vector(values["sourcemodel2mni"])
+    if transform.size:
+        points = apply_transform(traditional(transform), points)
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
+    if "bnd" in vol:
+        surface = vol["bnd"][0]
+        ax.plot_trisurf(*surface["pos"].T, triangles=surface["tri"], color="gray", alpha=0.2)
+    else:
+        azimuth, polar = np.mgrid[0 : 2 * np.pi : 40j, 0 : np.pi : 20j]
+        radius = min(vol["r"])
+        center = vol["o"]
+        ax.plot_surface(
+            center[0] + radius * np.cos(azimuth) * np.sin(polar),
+            center[1] + radius * np.sin(azimuth) * np.sin(polar),
+            center[2] + radius * np.cos(polar),
+            color="gray",
+            alpha=0.2,
+        )
+    ax.scatter(*points.T, color="red", s=4)
+    ax.set_box_aspect((1, 1, 1))
+    ax.set_axis_off()
+    fig.show()
 
 
 def _leadfield_options_from_result(result: dict[str, Any]) -> dict[str, Any]:
