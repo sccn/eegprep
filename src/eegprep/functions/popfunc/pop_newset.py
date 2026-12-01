@@ -229,8 +229,8 @@ def _run_gui(
         gui_options["comments"] = str(comments)
     if is_on(result.get("savenew")):
         gui_options["savenew"] = str(result.get("savefile") or "on").strip() or "on"
-    if is_on(result.get("saveold")) and result.get("oldfile"):
-        gui_options["saveold"] = str(result["oldfile"])
+    if is_on(result.get("saveold")):
+        gui_options["saveold"] = str(result.get("oldfile") or "on").strip() or "on"
     return gui_options
 
 

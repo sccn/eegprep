@@ -83,6 +83,15 @@ def test_newset_prompts_to_save_only_a_modified_previous_dataset(
         assert "saveold" in command
 
 
+def test_newset_gui_saveold_with_empty_filename_raises():
+    class EmptyOldFile:
+        def run(self, _spec, initial_values=None):
+            return {"overwrite": True, "saveold": True, "oldfile": ""}
+
+    with pytest.raises(ValueError, match="saveold requires the existing dataset to have filename and filepath"):
+        pop_newset([_eeg(name="original")], _eeg(name="processed"), 1, gui=True, renderer=EmptyOldFile())
+
+
 def test_pop_newset_gui_choice_can_create_new_dataset():
     class Renderer:
         def run(self, _spec, initial_values=None):
