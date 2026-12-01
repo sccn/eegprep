@@ -9,10 +9,12 @@ import pytest
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.guifunc.qt import _firpm_order_shape
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt, pop_eegfilt_dialog_spec
+from eegprep.plugins.firfilt.kaiserbeta import kaiserbeta
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew, pop_eegfiltnew_dialog_spec
 from eegprep.plugins.firfilt.pop_firpm import pop_firpm, pop_firpm_dialog_spec
 from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
 from eegprep.plugins.firfilt.pop_firws import pop_firws
+from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
 from eegprep.plugins.firfilt.pop_xfirws import pop_xfirws_dialog_spec
 
 
@@ -38,13 +40,54 @@ def _eeg():
 
 
 @pytest.mark.gui
-def test_xfirws_keeps_deviation_private_and_resets_kaiser_beta(qt_dialogs):
+def test_xfirws_keeps_deviation_private_and_resets_kaiser_beta(qt_dialogs, monkeypatch):
     fields = qt_dialogs.build(pop_xfirws_dialog_spec())
     assert fields["dev"].isHidden()
     assert fields["wtype"].currentText() == "hamming"
     fields["wtype"].setCurrentIndex(4)
     assert fields["warg"].isEnabled()
-    fields["warg"].setText("5.65")
+
+    prompt_defaults = []
+    responses = iter([(0.002, True), (0.0001, True)])
+
+    def get_double(_parent, _title, _label, value=0.0, *_args, **_kwargs):
+        prompt_defaults.append(value)
+        return next(responses)
+
+    monkeypatch.setattr(qt_dialogs.qt.QtWidgets.QInputDialog, "getDouble", get_double)
+
+    fields["wargpush"].click()
+    assert prompt_defaults == [pytest.approx(0.001)]
+    assert fields["warg"].text() == f"{kaiserbeta(0.002):g}"
+    assert fields["dev"].text() == "0.002"
+
+    fields["wargpush"].click()
+    assert prompt_defaults == [pytest.approx(0.001), pytest.approx(0.002)]
+    assert fields["warg"].text() == f"{kaiserbeta(0.0001):g}"
+    assert fields["dev"].text() == "0.0001"
+
+    fields["srate"].setText("200")
+    seen_order_dev = []
+    timer = qt_dialogs.qt.QtCore.QTimer()
+
+    def accept_order():
+        dialog = qt_dialogs.qt.QtWidgets.QApplication.activeModalWidget()
+        if dialog is None:
+            return
+        timer.stop()
+        seen_order_dev.append(dialog.findChild(qt_dialogs.qt.QtWidgets.QLineEdit, "dev").text())
+        dialog.findChild(qt_dialogs.qt.QtWidgets.QLineEdit, "df").setText("4")
+        dialog.accept()
+
+    timer.timeout.connect(accept_order)
+    timer.start(10)
+    fields["forderpush"].click()
+    timer.stop()
+
+    assert seen_order_dev == ["0.0001"]
+    assert len(prompt_defaults) == 2
+    assert fields["forder"].text() == str(pop_firwsord("kaiser", 200, 4, 0.0001))
+
     fields["wtype"].setCurrentIndex(2)
     assert not fields["warg"].isEnabled()
     assert fields["warg"].text() == ""
