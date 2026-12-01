@@ -50,7 +50,7 @@ def control_spec(entry: list[Any]) -> ControlSpec:
         enabled=properties.get("enable", "on") == "on",
         visible=properties.get("visible", "on") == "on",
         font_weight=properties.get("fontweight"),
-        fit_width=str(entry[2]).lower() == "string",
+        fit_width=len(entry) > 2 and str(entry[2]).lower() == "string",
     )
 
 
