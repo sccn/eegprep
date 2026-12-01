@@ -25,6 +25,9 @@ zero-based component and sample indices.
 
 The Remove components dialog aligns the list of components to remove with the alternative list of components to retain.
 
+Inspect components by map shows the component selection and instructions in a three-row
+prompt. Selecting components here opens the component browser.
+
 .. autosummary::
    :toctree: generated/
 
