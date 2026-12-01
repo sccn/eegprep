@@ -899,6 +899,35 @@ def test_pop_comperp_significance_shading_marks_known_effect(sample_epoch):
     plt.close(result["figure"])
 
 
+def test_pop_comperp_gui_passes_tplotopt_to_plot(sample_epoch):
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            return {
+                "datadd": "1",
+                "datsub": "",
+                "chans": "1",
+                "alpha": "",
+                "mode_rms": False,
+                "lowpass": "",
+                "tplotopt": "'ydir', 1",
+                "addavg": True,
+                "addstd": False,
+                "addall": False,
+                "subavg": True,
+                "substd": False,
+                "suball": False,
+                "diffavg": True,
+                "diffstd": False,
+                "diffall": False,
+            }
+
+    result, command = pop_comperp([sample_epoch], flag=1, gui=True, renderer=Renderer(), plot="off", return_com=True)
+
+    assert not result["figure"].axes[0].yaxis_inverted()
+    _assert_python_command(command)
+    plt.close(result["figure"])
+
+
 def test_python_literal_writes_numpy_values_as_plain_literals():
     values = [np.str_("rt"), np.int64(3), np.float32(0.5), np.bool_(True), np.float64(np.nan)]
     assert python_literal(values) == "['rt', 3, 0.5, True, float('nan')]"

@@ -22,6 +22,7 @@ from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_editset import pop_editset
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
+from eegprep.functions.popfunc.pop_comperp import pop_comperp
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog_spec
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
@@ -112,6 +113,7 @@ POP_DIALOGS = {
     "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_comperp": lambda eeg, renderer: pop_comperp([eeg, eeg], 1, renderer=renderer),
     "pop_timtopo": lambda eeg, renderer: pop_timtopo(eeg, renderer=renderer),
     "pop_timtopo.continuous": lambda eeg, renderer: pop_timtopo(eeg, renderer=renderer),
     "pop_envtopo": lambda eeg, renderer: pop_envtopo(eeg, renderer=renderer),

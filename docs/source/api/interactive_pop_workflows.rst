@@ -112,6 +112,10 @@ The component envelope dialog requires an ICA decomposition for a single dataset
 
 The ERP and scalp map dialog fills the time limits from the dataset and includes the set name in the suggested plot title when available.
 
+The ERP comparison dialog aligns the mean, standard deviation and individual
+ERP choices across the three dataset groups. The Help button beside plot
+options describes the channel trace display.
+
 Event and Epoch Tables
 ----------------------
 
