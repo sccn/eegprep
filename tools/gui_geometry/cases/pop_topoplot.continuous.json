@@ -1,0 +1,96 @@
+{
+  "title": "Plot ERP scalp maps in 2-D -- pop_topoplot()",
+  "geometry": [
+    [
+      1.5,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1.5,
+      1
+    ],
+    [
+      1.5,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Plotting ERP scalp maps at these latencies"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "(range: 0 to 238305 ms, NaN -> empty):"
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Plot title"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "Continuous EEG Data"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Plot geometry (rows,col.); [] -> near square"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "[]"
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "-> Additional topoplot() options (see Help)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "'electrodes', 'on'"
+    ]
+  ],
+  "name": "pop_topoplot.continuous",
+  "source": "functions/popfunc/pop_topoplot.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
