@@ -1,6 +1,8 @@
 % RECORD_GEOMETRY - record the geometry and uicontrol list that EEGLAB pop
 %                   functions pass to INPUTGUI, one JSON file per function.
 %
+% To refresh the optional MRI chooser case, set EEGPREP_RECORD_HEADMODEL_MRI=1 and select single_subj_T1.nii.
+%
 % Usage:
 %   >> record_geometry(eeglabroot, outdir);
 %
@@ -86,6 +88,10 @@ cases = { ...
     'pop_editeventfield'     'functions/popfunc/pop_editeventfield.m'     @() pop_editeventfield(EEG); ...
     'pop_selectevent'        'functions/popfunc/pop_selectevent.m'        @() pop_selectevent(EEG); ...
     'pop_chanedit'           'functions/popfunc/pop_chanedit.m'           @() pop_chanedit(EEG) };
+
+if strcmp(getenv('EEGPREP_RECORD_HEADMODEL_MRI'), '1')
+    cases(end+1,:) = { 'pop_dipfit_headmodel' 'plugins/dipfit/pop_dipfit_headmodel.m' @() pop_dipfit_headmodel(EEG) };
+end
 
 for iCase = 1:size(cases, 1)
     setappdata(0, 'gui_geometry_record', []);

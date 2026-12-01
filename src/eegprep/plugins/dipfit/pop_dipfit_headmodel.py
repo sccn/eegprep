@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from eegprep.functions.guifunc.inputgui import inputgui
@@ -42,12 +43,14 @@ def pop_dipfit_headmodel(
 
 def pop_dipfit_headmodel_dialog_spec(EEG: dict[str, Any], mri_file: str = "") -> DialogSpec:
     """Return the EEGLAB-like headmodel dialog after MRI selection."""
+    sidecar = Path(mri_file).with_suffix("").with_suffix(".json") if mri_file else None
+    fiducial = "Use BIDS coordsystem file" if sidecar and sidecar.is_file() else ""
     return DialogSpec(
         title="Create headmodel from MRI - pop_dipfit_headmodel",
         function_name="pop_dipfit_headmodel",
         eeglab_source="plugins/dipfit/pop_dipfit_headmodel.m",
         help_text="pophelp('pop_dipfit_headmodel')",
-        size=(650, 280),
+        layout="supergui",
         geometry=((3, 0.5, 0.5), (2, 1.5, 0.5), (2, 1.5, 0.5), (2, 1.5, 0.5), (2, 1.5, 0.5), (2, 1.5, 0.5)),
         controls=(
             ControlSpec("text", "Parameters to calculate head model from MRI", font_weight="bold"),
@@ -57,13 +60,13 @@ def pop_dipfit_headmodel_dialog_spec(EEG: dict[str, Any], mri_file: str = "") ->
             ControlSpec("edit", tag="mrifile", value=mri_file),
             ControlSpec("spacer"),
             ControlSpec("text", "Nasion X, Y, Z (MRI voxels space)"),
-            ControlSpec("edit", tag="nasion", value=""),
+            ControlSpec("edit", tag="nasion", value=fiducial, enabled=False),
             ControlSpec("checkbox", tag="plotnasion", value=False),
             ControlSpec("text", "Left ear (LPA) X, Y, Z (MRI voxels space)"),
-            ControlSpec("edit", tag="lpa", value=""),
+            ControlSpec("edit", tag="lpa", value=fiducial, enabled=False),
             ControlSpec("checkbox", tag="plotlpa", value=False),
             ControlSpec("text", "Right ear (RPA) X, Y, Z (MRI voxels space)"),
-            ControlSpec("edit", tag="rpa", value=""),
+            ControlSpec("edit", tag="rpa", value=fiducial, enabled=False),
             ControlSpec("checkbox", tag="plotrpa", value=False),
             ControlSpec("text", "Select EEG (3 surfaces) or MEG (1 surface)"),
             ControlSpec("popupmenu", "EEG|MEG", tag="datatype", value=1),

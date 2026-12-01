@@ -41,6 +41,7 @@ from eegprep.functions.popfunc.pop_rmbase import pop_rmbase_dialog_spec
 from eegprep.functions.popfunc.pop_select import pop_select_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spec
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch_dialog_spec
+from eegprep.plugins.dipfit.pop_dipfit_headmodel import pop_dipfit_headmodel_dialog_spec
 from eegprep.plugins.dipfit.pop_dipplot import pop_dipplot_dialog_spec
 from eegprep.plugins.dipfit.pop_multifit import pop_multifit_dialog_spec
 from eegprep.plugins.dipfit.pop_dipfit_loreta import pop_dipfit_loreta_dialog_spec
@@ -62,6 +63,7 @@ GEOMETRY = ROOT / "tools" / "gui_geometry"
 SAMPLE = ROOT / "sample_data" / "eeglab_data_epochs_ica.set"
 # The dialog of each case as the EEGPrep pop function builds it for that dataset.
 POP_DIALOGS = {
+    "pop_dipfit_headmodel": lambda EEG: pop_dipfit_headmodel_dialog_spec(EEG, "single_subj_T1.nii"),
     "pop_dipplot": lambda EEG: pop_dipplot_dialog_spec(dict(EEG, dipfit={"mrifile": "standard_mri.mat"})),
     "pop_multifit": lambda EEG: pop_multifit_dialog_spec(EEG),
     "pop_dipfit_loreta": lambda EEG: pop_dipfit_loreta_dialog_spec(EEG),
