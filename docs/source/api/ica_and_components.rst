@@ -46,6 +46,9 @@ FieldTrip workflow.
 The multiple-dipole fit prompt aligns the component range and residual variance
 threshold above the bilateral fitting and plotting controls.
 
+The dipole plot prompt aligns the MRI selection with the summary, projection and dipole
+display settings.
+
 .. autosummary::
    :toctree: generated/
 
