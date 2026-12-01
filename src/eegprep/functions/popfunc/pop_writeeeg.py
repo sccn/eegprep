@@ -99,6 +99,7 @@ def pop_writeeeg_dialog_spec() -> DialogSpec:
     return DialogSpec(
         title="Write data using BIOSIG -- pop_writeeeg()",
         function_name="pop_writeeeg",
+        help_text="pop_writeeeg",
         eeglab_source="functions/popfunc/pop_writeeeg.m",
         layout="supergui",
         geometry=(1, 1),
