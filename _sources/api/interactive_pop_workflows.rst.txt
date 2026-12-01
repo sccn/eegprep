@@ -102,6 +102,8 @@ The channel and component rectangular ERP array dialogs prompt for the indices, 
 
 The time-frequency dialog sizes its rows to the displayed options. The ERSP and ITC plots can be turned on or off independently, and *Plot curve at each frequency* draws them as curves instead of images.
 
+The cross-coherence dialog includes a Help button next to the optional arguments. Use it to check options before submitting the form.
+
 Event and Epoch Tables
 ----------------------
 
