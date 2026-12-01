@@ -1,0 +1,263 @@
+{
+  "name": "pop_epoch",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 685.6347826086958,
+    "height": 195.9183673469389
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Time-locking event type(s) ([]=all)",
+      "visible": "on",
+      "position": [
+        34.746086956521744,
+        152.79319727891166,
+        343.20000000000005,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        250.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "events",
+      "string": "",
+      "visible": "on",
+      "position": [
+        402.05043478260865,
+        151.99319727891168,
+        159.5478260869566,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "",
+      "string": "...",
+      "visible": "on",
+      "position": [
+        585.7026086956522,
+        151.99319727891168,
+        67.7217391304348,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        16,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Epoch limits [start, end] in seconds",
+      "visible": "on",
+      "position": [
+        34.746086956521744,
+        126.12653061224498,
+        343.20000000000005,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        260,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "-1  2",
+      "visible": "on",
+      "position": [
+        402.05043478260865,
+        125.326530612245,
+        159.5478260869566,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        37.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Name for the new dataset",
+      "visible": "on",
+      "position": [
+        34.746086956521744,
+        99.45986394557829,
+        343.20000000000005,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        194.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "EEG Data epochs epochs",
+      "visible": "on",
+      "position": [
+        402.05043478260865,
+        98.6598639455783,
+        251.37391304347835,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        196,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Out-of-bounds EEG limits if any [min max]",
+      "visible": "on",
+      "position": [
+        34.746086956521744,
+        72.79319727891162,
+        343.20000000000005,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        312,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        402.05043478260865,
+        71.99319727891162,
+        159.5478260869566,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "help",
+      "string": "Help",
+      "visible": "on",
+      "position": [
+        34.746086956521744,
+        18.659863945578245,
+        80,
+        24.00000000000002
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        485.4243478260872,
+        18.659863945578245,
+        80,
+        24.00000000000002
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        573.4243478260872,
+        18.659863945578245,
+        80,
+        24.00000000000002
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

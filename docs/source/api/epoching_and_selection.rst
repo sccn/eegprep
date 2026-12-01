@@ -5,6 +5,8 @@ Epoching and Selection
 
 Extracting epochs, selecting data, and converting between latencies and sample points.
 
+The Extract data epochs dialog uses the rounded epoch boundaries as defaults for epoched data. Its four rows keep the event selection, epoch limits, dataset name and amplitude limits aligned.
+
 .. autosummary::
    :toctree: generated/
 

@@ -55,6 +55,9 @@ jobs:
         run: |
           uv python install 3.12
 
+      - name: Install BioSig development files
+        run: sudo apt-get update && sudo apt-get install -y libbiosig-dev
+
       - name: Install dependencies
         run: |
           uv sync --python 3.12 --all-extras --group dev
@@ -113,11 +116,12 @@ jobs:
         run: |
           uv python install ${{ matrix.python-version }}
 
-      - name: Install Linux GUI runtime libraries
+      - name: Install Linux GUI and BioSig libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
+            libbiosig-dev \
             libegl1 \
             libgl1 \
             libxkbcommon-x11-0 \
@@ -143,6 +147,13 @@ jobs:
           fi
           echo "available=${available}" >> "$GITHUB_OUTPUT"
           echo "EEGPREP_SKIP_MATLAB=1" >> "$GITHUB_ENV"
+
+      - name: Install BioSig development files on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install biosig
+          echo "C_INCLUDE_PATH=$(brew --prefix biosig)/include" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=$(brew --prefix biosig)/lib" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: |
@@ -319,6 +330,12 @@ jobs:
       - name: Install Python 3.12
         run: |
           uv python install 3.12
+
+      - name: Install BioSig development files on macOS
+        run: |
+          brew install biosig
+          echo "C_INCLUDE_PATH=$(brew --prefix biosig)/include" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=$(brew --prefix biosig)/lib" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: |
@@ -594,11 +611,12 @@ jobs:
         run: |
           uv python install 3.12
 
-      - name: Install Linux GUI runtime libraries
+      - name: Install Linux GUI and BioSig libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             git-lfs \
+            libbiosig-dev \
             libegl1 \
             libgl1 \
             libxkbcommon-x11-0 \
