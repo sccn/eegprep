@@ -544,3 +544,45 @@ def test_cluster_editor_creates_an_empty_child_without_reassigning_components():
     assert child["comps"] == [] and child["sets"] == []
     assert result["cluster"][0]["comps"] == parent["comps"]
     assert "action='create'" in command
+
+
+def test_clustedit_gui_reassign_offers_only_non_outlier_leaf_clusters():
+    study, datasets = _preclustered_study()
+    study = pop_clust(study, datasets, clus_num=2, random_state=11)
+    study["cluster"][2]["child"] = ["Leaf 1"]
+    for name, parent in (
+        ("Outliers Cls 1", "Cls 1"),
+        ("Notclust 1", "ParentCluster"),
+        ("Leaf 1", "Cls 2"),
+        ("Manual 2", "ParentCluster"),
+    ):
+        study["cluster"].append(
+            {
+                "name": name,
+                "sets": [],
+                "comps": [],
+                "parent": [parent],
+                "child": [],
+                "preclust": {"preclustparams": [], "preclustdata": []},
+            }
+        )
+
+    offered = []
+
+    class Scripted:
+        def run(self, spec, initial_values=None):
+            if spec.title == "Reassign selected components":
+                offered.extend(spec.controls[0].string.split("|"))
+                return {"destination": 2}
+            return {"action": "movecomp", "clust_comp": [1]}
+
+    moved, command, _ = pop_clustedit(study, datasets, gui=True, renderer=Scripted(), return_com=True)
+    assert offered == ["Leaf 1", "Manual 2"]
+    assert len(moved["cluster"][6]["comps"]) == 1
+    assert "to_cluster=7" in command
+
+
+def test_clustedit_dipparams_without_dipmode_raises_listing_modes():
+    study, datasets = _preclustered_study()
+    with pytest.raises(ValueError, match="apart.*together.*multicolor.*centroid"):
+        pop_clustedit(study, datasets, action="dipparams")

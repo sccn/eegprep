@@ -36,6 +36,7 @@ ACTIONS = (
     "componentdipoles",
     "dipparams",
 )
+DIP_MODES = ("apart", "together", "multicolor", "centroid")
 
 
 def pop_clustedit(
@@ -92,7 +93,13 @@ def pop_clustedit(
             name = reply[0].strip() or "Cls"
         elif action == "movecomp" and to_cluster is None:
             targets = cluster_list(study)
-            options = [n for n in range(2, len(targets) + 1) if n != cluster]
+            options = [
+                n
+                for n in range(2, len(targets) + 1)
+                if n != cluster
+                and not targets[n - 1]["child"]
+                and not targets[n - 1]["name"].lower().startswith(("parentcluster", "outliers", "notclust"))
+            ]
             if not options:
                 return cancelled
             target = inputgui(
@@ -114,7 +121,6 @@ def pop_clustedit(
                 return cancelled
             to_cluster = options[int(target["destination"]) - 1]
         elif action == "dipparams":
-            modes = ("apart", "together", "multicolor", "centroid")
             selected = inputgui(
                 DialogSpec(
                     title="Dipole plot parameters",
@@ -124,14 +130,14 @@ def pop_clustedit(
                     geometry=((1, 2),),
                     controls=(
                         ControlSpec("text", "Display mode"),
-                        ControlSpec("popupmenu", "|".join(modes), tag="mode", value=1),
+                        ControlSpec("popupmenu", "|".join(DIP_MODES), tag="mode", value=1),
                     ),
                 ),
                 renderer=renderer,
             )
             if selected is None:
                 return cancelled
-            dipmode = modes[int(selected["mode"]) - 1]
+            dipmode = DIP_MODES[int(selected["mode"]) - 1]
 
     figure = None
     command_kwargs = {"action": action}
@@ -159,8 +165,11 @@ def pop_clustedit(
         study["saved"] = "no"
         command_kwargs["name"] = name
     elif action == "dipparams":
-        study.setdefault("etc", {}).setdefault("dipparams", {})["mode"] = dipmode
-        command_kwargs["dipmode"] = dipmode
+        mode = str(dipmode or "").strip().lower()
+        if mode not in DIP_MODES:
+            raise ValueError(f"dipparams requires dipmode in {', '.join(DIP_MODES)}")
+        study.setdefault("etc", {}).setdefault("dipparams", {})["mode"] = mode
+        command_kwargs["dipmode"] = mode
     elif action in {"dipoles", "componentdipoles"}:
         subset = action == "componentdipoles"
         selected_clusters = [cluster] if subset else clusters

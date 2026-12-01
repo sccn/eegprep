@@ -42,6 +42,7 @@ class SuperguiControl:
     extent: tuple[float, float] = (0.0, 0.0)
     fit_width: bool = True
     vertshift: bool = False
+    vertexpand: float = 1.0
 
 
 def button_text(text: str) -> str:
@@ -167,7 +168,8 @@ def supergui_layout(
             # The four decorative strokes defined by supergui.m span two adjacent rows.
             positions.append([posx - width / 2, posy + 0.05 * height, width, 1.45 * height + 0.005])
             continue
-        positions.append([posx, posy - (0.5 * height if control.vertshift else 0), width, height])
+        offset = 0.5 if control.vertshift else control.vertexpand - 1
+        positions.append([posx, posy - offset * height, width, control.vertexpand * height])
         ratio = control.extent[0] / (width * FIGURE_SIZE[0])
         if control.style not in _NO_WIDTH_STYLES and control.fit_width and ratio < 3:
             factmultx = max(factmultx, ratio)
