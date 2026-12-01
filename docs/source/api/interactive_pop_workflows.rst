@@ -293,3 +293,9 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.
    eegprep.pop_snapread
    eegprep.pop_timef
    eegprep.pop_writelocs
+
+The **Edit > About this dataset** window shows dataset comments in a
+monospaced editor. Resize the window to enlarge the editor. **SAVE** applies
+the edited text. **CANCEL** preserves the original comments. Long paragraphs
+wrap for display; opening and saving without edits preserves their stored
+line breaks.
