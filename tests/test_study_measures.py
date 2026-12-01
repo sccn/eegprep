@@ -217,3 +217,13 @@ def test_std_interp_adds_requested_missing_channels_without_dropping_existing():
     assert study["etc"]["eegprep"]["std_interp"]["changed_datasets"] == [2]
     assert command.startswith("STUDY, ALLEEG = std_interp(")
     assert eegprep.std_interp is std_interp
+
+
+def test_precompute_component_menu_keeps_its_target_on_submission():
+    eeg = create_test_eeg_with_ica(n_channels=4, n_samples=64, n_trials=3, n_components=2)
+    eeg.update({"subject": "S01", "condition": "target"})
+    study, datasets = pop_study(None, [eeg], name="Component study")
+    renderer = _Renderer({"erp_on": True, "component_rv_on": False})
+    study, _, command = pop_precomp(study, datasets, "components", gui=True, renderer=renderer, return_com=True)
+    assert "erpdata" in study["cluster"][0]
+    assert "'components'" in command

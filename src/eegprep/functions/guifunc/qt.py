@@ -378,18 +378,26 @@ class QtDialogRenderer:
                 layout.addWidget(widget)
                 widget.ensurePolished()
 
-        def measured(widget: Any, fit_width: bool = True) -> SuperguiControl:
+        def measured(widget: Any, control: ControlSpec | None = None) -> SuperguiControl:
             if widget is None:
                 return SuperguiControl(None)
             if _qt_isinstance(widget, "QGroupBox"):
                 # MATLAB positions uipanels without including their title in figure sizing.
                 return SuperguiControl("panel")
-            return SuperguiControl(_supergui_style(widget), _text_extent(widget), fit_width)
+            if control is not None and control.style == "link2lines":
+                return SuperguiControl("link2lines")
+            return SuperguiControl(
+                _supergui_style(widget),
+                _text_extent(widget),
+                control.fit_width if control else True,
+                control.vertshift if control else False,
+                control.vertexpand if control else 1.0,
+            )
 
         figure = inputgui_layout(
             geometry,
             [
-                measured(widget, control.fit_width)
+                measured(widget, control)
                 for widget, control in zip(placed[: len(spec.controls)], spec.controls, strict=True)
             ],
             None if buttons is None else (measured(buttons[0]), measured(buttons[1]), measured(buttons[2])),
@@ -419,6 +427,8 @@ class QtDialogRenderer:
             widget = QtWidgets.QLineEdit("" if value is None else str(value))
             if control.horizontal_alignment == "center":
                 widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        elif style == "link2lines":
+            widget = _LinkedRows()
         elif style == "panel":
             widget = QtWidgets.QGroupBox(control.string)
         elif style == "textarea":
@@ -1226,6 +1236,17 @@ def _text_extent(widget: Any) -> tuple[float, float]:
 
 
 if QtWidgets is not None:
+
+    class _LinkedRows(QtWidgets.QWidget):
+        def paintEvent(self, event: Any) -> None:  # noqa: N802 - Qt API name
+            painter = QtGui.QPainter(self)
+            painter.setPen(QtGui.QPen(self.palette().mid().color(), 2))
+            x, y = self.width() // 2, self.height() - 1
+            painter.drawLine(0, 1, x, 1)
+            painter.drawLine(0, y, x, y)
+            painter.drawLine(x, 1, x, y)
+            painter.drawLine(x, y // 2, self.width(), y // 2)
+            painter.end()
 
     class _FigureLayout(QtWidgets.QLayout):
         """Keep every control at its share of the window, as MATLAB's normalized units do."""
