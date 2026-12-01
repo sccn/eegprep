@@ -21,6 +21,7 @@ from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dial
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_rejchan import pop_rejchan
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_rejtrend import pop_rejtrend
 from eegprep.functions.popfunc.pop_jointprob import pop_jointprob
@@ -68,6 +69,8 @@ POP_DIALOGS = {
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
 POP_CALLS = {
+    "pop_rejchan.continuous": pop_rejchan,
+    "pop_rejchan": pop_rejchan,
     "pop_epoch.continuous": pop_epoch,
     "pop_epoch": pop_epoch,
     "pop_rejtrend": pop_rejtrend,
