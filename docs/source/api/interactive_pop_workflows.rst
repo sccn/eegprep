@@ -284,3 +284,5 @@ The text export dialog fits its option rows and places the output controls besid
 The epoch information form fits the file, event-field and epoch options to the dialog contents.
 
 The event import form fits the file, column and timing options to the dialog contents.
+
+The data import form fits the dataset, channel and ICA rows using the GUI font and screen metrics.

@@ -18,6 +18,7 @@ from eegprep.functions.guifunc.supergui import SuperguiControl, button_text, inp
 from eegprep.functions.popfunc.pop_export import pop_export
 from eegprep.functions.popfunc.pop_importepoch import pop_importepoch
 from eegprep.functions.popfunc.pop_importevent import pop_importevent
+from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
@@ -104,6 +105,7 @@ def sample_eeg():
 
 
 FILE_DIALOG_CALLS = {
+    "pop_importdata": lambda eeg, renderer: pop_importdata(renderer=renderer),
     "pop_importevent.continuous": lambda eeg, renderer: pop_importevent(eeg, renderer=renderer),
     "pop_importepoch.epoched": lambda eeg, renderer: pop_importepoch(eeg, renderer=renderer),
     "pop_importepoch.continuous": lambda eeg, renderer: pop_importepoch(eeg, renderer=renderer),
