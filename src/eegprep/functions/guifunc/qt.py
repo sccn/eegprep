@@ -915,10 +915,10 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
             color: {EEGLAB_TEXT};
             font-size: 16px;
         }}
-        QLabel, QCheckBox, QRadioButton, QPushButton, QLineEdit, QTextEdit, QComboBox, QListWidget {{
+        QGroupBox, QLabel, QCheckBox, QRadioButton, QPushButton, QLineEdit, QTextEdit, QComboBox, QListWidget {{
             font-size: 16px;
         }}
-        QLabel, QCheckBox, QRadioButton {{
+        QGroupBox, QLabel, QCheckBox, QRadioButton {{
             color: {EEGLAB_TEXT};
         }}
         QLabel {{

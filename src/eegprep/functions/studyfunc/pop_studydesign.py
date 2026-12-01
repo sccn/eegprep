@@ -5,6 +5,8 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+import numpy as np
+
 from eegprep.functions.guifunc.inputdlg2 import inputdlg2
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
@@ -252,14 +254,14 @@ def variable_summary_lines(variables: list[dict[str, Any]]) -> list[str]:
     """Return the independent-variable list text for the design dialog."""
     rows: list[str] = []
     for variable in variables:
-        if not isinstance(variable, dict):
+        if not isinstance(variable, dict) or is_matlab_empty(variable.get("label")):
             continue
-        label = str(variable.get("label") or "")
-        if not label:
-            continue
-        values = variable.get("value") or []
-        vartype = str(variable.get("vartype") or "categorical").lower()
-        if values and vartype == "categorical":
+        label = str(variable["label"])
+        raw_values = variable.get("value")
+        values = [] if is_matlab_empty(raw_values) else raw_values
+        raw_vartype = variable.get("vartype")
+        vartype = "categorical" if is_matlab_empty(raw_vartype) else str(raw_vartype).lower()
+        if not is_matlab_empty(values) and vartype == "categorical":
             encoded = [encode_design_value(value) for value in values]
             rows.append(f"Categorical variable: {label} - Values ({' - '.join(encoded)})")
         else:
@@ -625,9 +627,30 @@ def _ensure_variable_list(design: dict[str, Any]) -> list[dict[str, Any]]:
     return variables
 
 
+def _normalize_editor_variable(variable: dict[str, Any]) -> dict[str, Any]:
+    normalized = dict(variable)
+    if is_matlab_empty(normalized.get("value")):
+        normalized["value"] = []
+    if is_matlab_empty(normalized.get("vartype")):
+        normalized["vartype"] = "categorical"
+    return normalized
+
+
 def _without_empty_variables(design: dict[str, Any]) -> dict[str, Any]:
     copy = deepcopy(design)
-    copy["variable"] = [var for var in _ensure_variable_list(copy) if not is_matlab_empty(var.get("label"))]
+    if "name" in copy and is_matlab_empty(copy["name"]):
+        copy["name"] = ""
+    if "filepath" in copy and is_matlab_empty(copy["filepath"]):
+        copy["filepath"] = ""
+    if "include" in copy and is_matlab_empty(copy["include"]):
+        copy["include"] = []
+    if isinstance(copy.get("cases"), dict) and is_matlab_empty(copy["cases"].get("value")):
+        copy["cases"]["value"] = []
+    copy["variable"] = [
+        _normalize_editor_variable(var)
+        for var in _ensure_variable_list(copy)
+        if isinstance(var, dict) and not is_matlab_empty(var.get("label"))
+    ]
     return copy
 
 
@@ -656,27 +679,33 @@ def _blank_design(index: int, subjects: list[str]) -> dict[str, Any]:
 
 
 def _options_from_editor_design(design: dict[str, Any]) -> dict[str, Any]:
+    raw_variables = design.get("variable")
+    variables = [] if is_matlab_empty(raw_variables) else raw_variables
     labeled = [
-        variable for variable in design.get("variable") or [] if isinstance(variable, dict) and variable.get("label")
+        variable for variable in variables if isinstance(variable, dict) and not is_matlab_empty(variable.get("label"))
     ]
     options: dict[str, Any] = {
-        "name": str(design.get("name") or ""),
+        "name": "" if is_matlab_empty(design.get("name")) else str(design["name"]),
         "defaultdesign": "off",
     }
     if not labeled:
         options["variable1"] = "none"
         options["variable2"] = "none"
     for index, variable in enumerate(labeled[:_STORED_DESIGN_VARIABLES], start=1):
-        vartype = str(variable.get("vartype") or "categorical")
+        raw_vartype = variable.get("vartype")
+        vartype = "categorical" if is_matlab_empty(raw_vartype) else str(raw_vartype)
+        raw_values = variable.get("value")
         options[f"variable{index}"] = str(variable["label"])
         options[f"vartype{index}"] = vartype
-        options[f"values{index}"] = [] if vartype == "continuous" else list(variable.get("value") or [])
-    cases = list((design.get("cases") or {}).get("value") or [])
+        options[f"values{index}"] = [] if vartype == "continuous" or is_matlab_empty(raw_values) else list(raw_values)
+    raw_cases = design.get("cases")
+    case_values = raw_cases.get("value") if isinstance(raw_cases, dict) else None
+    cases = [] if is_matlab_empty(case_values) else list(case_values)
     if cases:
         options["subjselect"] = cases
-    if design.get("filepath"):
+    if not is_matlab_empty(design.get("filepath")):
         options["filepath"] = str(design["filepath"])
-    if design.get("include"):
+    if not is_matlab_empty(design.get("include")):
         options["datselect"] = design["include"]
     return options
 
@@ -688,6 +717,8 @@ def _same_design(left: dict[str, Any], right: dict[str, Any]) -> bool:
 def _plain_value(value: Any) -> Any:
     if isinstance(value, dict):
         return {str(key): _plain_value(item) for key, item in value.items()}
+    if isinstance(value, np.ndarray):
+        return _plain_value(value.tolist())
     if isinstance(value, (list, tuple)):
         return [_plain_value(item) for item in value]
     if hasattr(value, "item") and not isinstance(value, (bytes, str)):
