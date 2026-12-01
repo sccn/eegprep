@@ -15,6 +15,7 @@ import sys
 import pytest
 
 from eegprep.functions.guifunc.supergui import SuperguiControl, button_text, inputgui_layout
+from eegprep.functions.popfunc.pop_adjustevents import pop_adjustevents
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
@@ -61,7 +62,8 @@ POP_DIALOGS = {
     "pop_selectevent": pop_selectevent_dialog_spec,
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
-FILTER_CALLS = {
+PUBLIC_CALLS = {
+    "pop_adjustevents.continuous": pop_adjustevents,
     "pop_eegfilt": pop_eegfilt,
     "pop_eegfilt.continuous": pop_eegfilt,
     "pop_eegfiltnew": pop_eegfiltnew,
@@ -74,7 +76,7 @@ FILTER_CALLS = {
     "pop_firwsord": pop_firwsord,
     "pop_firpmord": lambda renderer: pop_firpmord([0.76, 0.84], [1, 0], renderer=renderer),
 }
-CASES = sorted(POP_DIALOGS.keys() | FILTER_CALLS.keys())
+CASES = sorted(POP_DIALOGS.keys() | PUBLIC_CALLS.keys())
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
 # pop_chanedit.m line 347 tests a channel field named 'urchans', which never exists, so urchan starts empty.
 SHOWN_VALUES = {"pop_chanedit": {46}}
@@ -177,11 +179,11 @@ def test_button_text_is_uniformized_as_supergui_does(label, shown):
 @pytest.mark.parametrize("name", CASES)
 def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg):
     recorded = dialog_spec(_record(name))
-    if name in FILTER_CALLS:
+    if name in PUBLIC_CALLS:
         capture = _CancelledDialog()
         eeg = pop_loadset(str(SAMPLE.with_name("eeglab_data.set"))) if name.endswith(".continuous") else sample_eeg
         args = () if name in {"pop_kaiserbeta", "pop_firpmord", "pop_firwsord"} else (eeg,)
-        FILTER_CALLS[name](*args, renderer=capture)
+        PUBLIC_CALLS[name](*args, renderer=capture)
         spec = capture.spec
     else:
         spec = POP_DIALOGS[name](sample_eeg)
