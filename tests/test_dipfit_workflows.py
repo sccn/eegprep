@@ -17,6 +17,7 @@ from eegprep.plugins.dipfit._mri import (
     load_standard_mri_volume,
 )
 from eegprep.plugins.dipfit._coordinates import (
+    apply_transform,
     electroderealign,
     headcoordinates,
     homogenous2traditional,
@@ -44,7 +45,11 @@ from eegprep.plugins.dipfit.pop_dipfit_nonlinear import (
 )
 from eegprep.plugins.dipfit.pop_dipfit_settings import pop_dipfit_settings, pop_dipfit_settings_dialog_spec
 from eegprep.plugins.dipfit.pop_dipplot import pop_dipplot, pop_dipplot_dialog_spec
-from eegprep.plugins.dipfit.pop_leadfield import pop_leadfield, pop_leadfield_dialog_spec
+from eegprep.plugins.dipfit.pop_leadfield import (
+    loreta_key_source_points,
+    pop_leadfield,
+    pop_leadfield_dialog_spec,
+)
 from eegprep.plugins.dipfit.pop_multifit import pop_multifit
 from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
 
@@ -550,16 +555,35 @@ def test_loreta_key_leadfield_and_missing_source_analysis():
         pop_dipfit_loreta(leadfield, [1])
 
 
-def test_gui_leadfield_loreta_key_choice_fills_the_source_field(qapp):
+def test_gui_leadfield_loreta_key_choice_fills_the_source_field(qapp, monkeypatch):
     from PySide6.QtWidgets import QApplication
 
     from eegprep.functions.guifunc.qt import QtDialogRenderer
 
-    spec = pop_leadfield_dialog_spec(create_test_eeg_with_ica(n_channels=2, n_samples=16, n_components=1))
+    shown = []
+    monkeypatch.setattr(matplotlib.figure.Figure, "show", lambda self: shown.append(self))
+    monkeypatch.setattr("eegprep.functions.popfunc.plot_utils.backend_can_display", lambda: True)
+    eeg = pop_dipfit_settings(
+        create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
+        model="standardBESA",
+        coord_transform=[],
+    )
+    spec = pop_leadfield_dialog_spec(eeg)
     assert _dialog_control(spec, "sourcemodel").value == "loreta-key"
     _app, dialog, widgets = QtDialogRenderer().build_dialog(spec, {})
     try:
         assert widgets["sourcemodel"].text() == "loreta-key"
+        assert not widgets["source_browse"].isEnabled()
+        assert not widgets["sourcemodel"].isEnabled()
+        assert widgets["downsample"].text() == "1"
+        assert not widgets["downsample"].isEnabled()
+        assert widgets["transform_browse"].isEnabled()
+        widgets["transform_browse"].click()
+        assert len(shown) == 1
+        assert shown[0].axes[0].collections
+        widgets["source_choice"].setCurrentIndex(3)
+        assert widgets["downsample"].text() == "4"
+        assert widgets["downsample"].isEnabled()
         assert not widgets["source_browse"].isEnabled()
         widgets["source_choice"].setCurrentIndex(4)
         QApplication.processEvents()
@@ -567,19 +591,93 @@ def test_gui_leadfield_loreta_key_choice_fills_the_source_field(qapp):
         assert widgets["source_browse"].isEnabled()
         widgets["source_choice"].setCurrentIndex(0)
         QApplication.processEvents()
-        with pytest.raises(ValueError, match="pop_leadfield"):
+        assert widgets["sourcemodel"].text() == "head_modelColin27_5003_Standard-10-5-Cap339.mat"
+        assert "0  -24  -45" in widgets["sourcemodel2mni"].text()
+        with pytest.raises(ValueError, match=r"pop_leadfield:.*not bundled"):
             pop_leadfield(
-                create_test_eeg_with_ica(n_channels=2, n_samples=16, n_components=1),
+                eeg,
                 gui=True,
                 renderer=_LeadfieldChoiceRenderer(),
             )
     finally:
+        plt.close("all")
         dialog.close()
 
 
 class _LeadfieldChoiceRenderer:
     def run(self, spec, initial_values=None):
-        return {"source_choice": 1, "sourcemodel": "", "sourcemodel2mni": "", "downsample": ""}
+        from PySide6.QtWidgets import QPushButton
+
+        from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+        qt_renderer = QtDialogRenderer()
+        app, dialog, widgets = qt_renderer.build_dialog(spec, initial_values=initial_values)
+        try:
+            widgets["source_choice"].setCurrentIndex(0)
+            app.processEvents()
+            dialog.findChild(QPushButton, "ok").click()
+            assert dialog.result() == dialog.DialogCode.Accepted
+            return {tag: qt_renderer._read_widget(widget) for tag, widget in widgets.items()}
+        finally:
+            dialog.close()
+
+
+def test_leadfield_preview_applies_traditionaldipfit_radian_rotation(qt_dialogs, monkeypatch, close_figures):
+    shown = []
+    monkeypatch.setattr(matplotlib.figure.Figure, "show", lambda self: shown.append(self))
+    monkeypatch.setattr("eegprep.functions.popfunc.plot_utils.backend_can_display", lambda: True)
+    eeg = pop_dipfit_settings(
+        create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
+        model="standardBESA",
+        coord_transform=[],
+    )
+    transform = np.array([0.0, -24.0, -45.0, 0.2, -0.35, -1.5707963, 1.0, 1.0, 1.0])
+    widgets = qt_dialogs.build(pop_leadfield_dialog_spec(eeg))
+    widgets["sourcemodel2mni"].setText(" ".join(str(value) for value in transform))
+    widgets["transform_browse"].click()
+
+    assert len(shown) == 1
+    scattered = np.column_stack(shown[0].axes[0].collections[-1]._offsets3d)
+    expected = apply_transform(traditionaldipfit(transform), loreta_key_source_points())
+    np.testing.assert_allclose(scattered, expected)
+
+
+def test_leadfield_preview_draws_the_bem_brain_surface(qt_dialogs, monkeypatch, close_figures):
+    shown = []
+    monkeypatch.setattr(matplotlib.figure.Figure, "show", lambda self: shown.append(self))
+    monkeypatch.setattr("eegprep.functions.popfunc.plot_utils.backend_can_display", lambda: True)
+    eeg = pop_dipfit_settings(
+        create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
+        model="standardBEM",
+        coord_transform=[],
+    )
+    comp = eeglab2fieldtrip(eeg)
+    vol, _sens = prepare_headmodel_sens(fitting_config(eeg), comp["elec"], eeg["chanlocs"])
+    brain = vol["bnd"][vol["source"]]
+    assert vol["source"] != 0
+    widgets = qt_dialogs.build(pop_leadfield_dialog_spec(eeg))
+    widgets["transform_browse"].click()
+
+    assert len(shown) == 1
+    plotted = shown[0].axes[0].collections[0]._vec[:3].T.reshape(-1, 3, 3)
+    np.testing.assert_allclose(plotted, brain["pos"][brain["tri"]])
+
+
+def test_leadfield_preview_reports_unbundled_colin27_choice(qt_dialogs, close_figures):
+    eeg = pop_dipfit_settings(
+        create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
+        model="standardBESA",
+        coord_transform=[],
+    )
+    widgets = qt_dialogs.build(pop_leadfield_dialog_spec(eeg))
+    widgets["source_choice"].setCurrentIndex(0)
+    widgets["transform_browse"].click()
+
+    assert len(qt_dialogs.messages) == 1
+    title, message = qt_dialogs.messages[0]
+    assert title == "pop_leadfield"
+    assert message.startswith("pop_leadfield:")
+    assert "not bundled" in message
 
 
 def test_autofit_plot_accepts_quoted_normlen_and_shows_dipoles(monkeypatch):

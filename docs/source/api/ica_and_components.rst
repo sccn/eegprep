@@ -52,6 +52,10 @@ display settings.
 Select the anatomical T1 MRI in the file chooser. The head-model prompt displays the BIDS sidecar indicator, when available, in its
 read-only fiducial fields. MRI segmentation requires a separate FieldTrip workflow.
 
+In the leadfield dialog the selected source model sets the file, transformation and
+downsampling fields. Choose Custom to browse for source positions. The transformation
+button previews supported sources and the head model together.
+
 .. autosummary::
    :toctree: generated/
 
