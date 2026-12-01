@@ -193,23 +193,24 @@ def pop_precomp_dialog_spec(
 
 
 def _options_from_gui(result: dict[str, Any]) -> dict[str, Any]:
+    erp_on = is_on(result.get("erp_on"))
+    spec_on = is_on(result.get("spectra_on"))
+    ersp_on = is_on(result.get("ersp_on"))
+    itc_on = is_on(result.get("itc_on"))
     options: dict[str, Any] = {
-        "erp": "on" if is_on(result.get("erp_on")) else "off",
-        "spec": "on" if is_on(result.get("spectra_on")) else "off",
-        "ersp": "on" if is_on(result.get("ersp_on")) else "off",
-        "itc": "on" if is_on(result.get("itc_on")) else "off",
+        "erp": "on" if erp_on else "off",
+        "spec": "on" if spec_on else "off",
+        "ersp": "on" if ersp_on else "off",
+        "itc": "on" if itc_on else "off",
         "scalp": "on" if is_on(result.get("scalp_on")) else "off",
         "allcomps": "off" if is_on(result.get("component_rv_on", True)) else "on",
         "recompute": "on" if is_on(result.get("recomp_on")) else "off",
     }
-    spec_params = _params_from_text(result.get("spec_params"))
-    ersp_params = _params_from_text(result.get("ersp_params"))
-    erp_params = _params_from_text(result.get("erp_params"))
-    if spec_params:
+    if spec_on and (spec_params := _params_from_text(result.get("spec_params"))):
         options["specparams"] = spec_params
-    if ersp_params:
+    if (ersp_on or itc_on) and (ersp_params := _params_from_text(result.get("ersp_params"))):
         options["erspparams"] = ersp_params
-    if erp_params:
+    if erp_on and (erp_params := _params_from_text(result.get("erp_params"))):
         options["erpparams"] = erp_params
     return options
 
