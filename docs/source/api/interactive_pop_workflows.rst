@@ -152,6 +152,8 @@ dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
    eegprep.pop_selectevent
    eegprep.pop_xfirws
 
+The trend dialog shows the slope window in samples and gives an example of the R-squared limit.
+
 The joint probability dialog keeps the individual and group thresholds on separate rows.
 
 The kurtosis dialog shows separate limits for a single channel or component and for the group.

@@ -21,6 +21,7 @@ from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dial
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_rejtrend import pop_rejtrend
 from eegprep.functions.popfunc.pop_jointprob import pop_jointprob
 from eegprep.functions.popfunc.pop_rejkurt import pop_rejkurt
 from eegprep.functions.popfunc.pop_plottopo import pop_plottopo_dialog_spec
@@ -64,6 +65,8 @@ POP_DIALOGS = {
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
 POP_CALLS = {
+    "pop_rejtrend": pop_rejtrend,
+    "pop_rejtrend.ica": lambda eeg, renderer: pop_rejtrend(eeg, 0, renderer=renderer),
     "pop_jointprob": pop_jointprob,
     "pop_jointprob.ica": lambda eeg, renderer: pop_jointprob(eeg, 0, renderer=renderer),
     "pop_rejkurt": pop_rejkurt,
