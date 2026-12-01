@@ -13,6 +13,7 @@ from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew, pop_eegfiltne
 from eegprep.plugins.firfilt.pop_firpm import pop_firpm, pop_firpm_dialog_spec
 from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
 from eegprep.plugins.firfilt.pop_firws import pop_firws
+from eegprep.plugins.firfilt.pop_xfirws import pop_xfirws_dialog_spec
 
 
 def _eeg():
@@ -34,6 +35,19 @@ def _eeg():
             {"labels": "EOG", "type": "EOG"},
         ],
     }
+
+
+@pytest.mark.gui
+def test_xfirws_keeps_deviation_private_and_resets_kaiser_beta(qt_dialogs):
+    fields = qt_dialogs.build(pop_xfirws_dialog_spec())
+    assert fields["dev"].isHidden()
+    assert fields["wtype"].currentText() == "hamming"
+    fields["wtype"].setCurrentIndex(4)
+    assert fields["warg"].isEnabled()
+    fields["warg"].setText("5.65")
+    fields["wtype"].setCurrentIndex(2)
+    assert not fields["warg"].isEnabled()
+    assert fields["warg"].text() == ""
 
 
 @pytest.mark.gui

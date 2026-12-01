@@ -10,6 +10,10 @@ or positional name/value pairs. Defaults are linear cycle spacing, a
 variable-length Morlet wavelet, and a time support of seven standard
 deviations. ``type`` is not an option.
 
+The windowed sinc filter exporter enables the beta field for Kaiser windows.
+Changing the window clears the previous beta. The deviation from the beta
+estimator is passed to the filter order estimator.
+
 .. autosummary::
    :toctree: generated/
 
