@@ -1,0 +1,46 @@
+{
+  "title": "Reject comp. by map -- pop_selectcomps",
+  "geometry": [
+    [
+      1,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [
+    1,
+    0.3,
+    3
+  ],
+  "helpcom": false,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Components to plot:"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "1:32"
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Note: in the next interface, click on buttons to see\ncomponent properties and label them for rejection.\nTo actually reject labelled components use menu item\n\"Tools > Remove components\" or use STUDY menus."
+    ]
+  ],
+  "name": "pop_selectcomps",
+  "source": "functions/popfunc/pop_selectcomps.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

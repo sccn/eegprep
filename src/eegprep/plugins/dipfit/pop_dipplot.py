@@ -76,7 +76,7 @@ def pop_dipplot_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         function_name="pop_dipplot",
         eeglab_source="plugins/dipfit/pop_dipplot.m",
         help_text="pophelp('pop_dipplot')",
-        size=(660, 410),
+        layout="supergui",
         geometry=(
             (2, 1),
             (2, 1),
@@ -138,7 +138,6 @@ def pop_dipplot_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         known_differences=(
             "Spherical plots use the packaged avg152t1 volume. MNI plots use standard_mri. A custom MRI file is refused.",
         ),
-        row_spacing=4,
     )
 
 

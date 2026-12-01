@@ -283,9 +283,7 @@ def studydesign_varlist(study: dict[str, Any], datasets: list[dict[str, Any]]) -
 
 def studydesign_editor_state(study: dict[str, Any], datasets: list[dict[str, Any]]) -> dict[str, Any]:
     """Return the mutable design-editor state shared by the dialog callbacks."""
-    designs = [deepcopy(design) for design in study.get("design") or [] if isinstance(design, dict)]
-    for design in designs:
-        design["variable"] = [var for var in _ensure_variable_list(design) if not is_matlab_empty(var.get("label"))]
+    designs = [_without_empty_variables(design) for design in study.get("design") or [] if isinstance(design, dict)]
     if not designs:
         designs = [_blank_design(1, list(study.get("subject") or []))]
     current = int(study.get("currentdesign") or 1)
@@ -525,7 +523,7 @@ def commit_studydesign_editor(
     resave: bool,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], str]:
     """Write the editor state with the same command sequence EEGLAB runs on OK."""
-    original = [deepcopy(design) for design in study.get("design") or []]
+    original = [_without_empty_variables(design) for design in study.get("design") or [] if isinstance(design, dict)]
     designs = state["designs"]
     commands: list[str] = []
     while len(study.get("design") or []) > len(designs):
@@ -625,6 +623,12 @@ def _ensure_variable_list(design: dict[str, Any]) -> list[dict[str, Any]]:
         variables = []
         design["variable"] = variables
     return variables
+
+
+def _without_empty_variables(design: dict[str, Any]) -> dict[str, Any]:
+    copy = deepcopy(design)
+    copy["variable"] = [var for var in _ensure_variable_list(copy) if not is_matlab_empty(var.get("label"))]
+    return copy
 
 
 def _sync_variable_alias(state: dict[str, Any]) -> None:

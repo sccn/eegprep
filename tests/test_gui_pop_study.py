@@ -25,8 +25,10 @@ from eegprep.functions.studyfunc.pop_studydesign import (
     apply_studydesign_select,
     apply_studydesign_select_subjects,
     apply_studydesign_set_subjects,
+    commit_studydesign_editor,
     pop_studydesign,
     pop_studydesign_dialog_spec,
+    studydesign_editor_state,
     studydesign_factor_lines,
 )
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
@@ -423,6 +425,8 @@ def test_studydesign_opens_legacy_empty_variable_and_preserves_other_factors(qt_
     assert panel.title() == "Edit the independent variables for this design"
     assert panel.geometry().contains(controls["variable_summary"].geometry())
     assert all(v["label"] for v in controls_by_tag(spec)["new_design"].callback.params["variables"])
+    _, _, com = commit_studydesign_editor(study, datasets, studydesign_editor_state(study, datasets), resave=False)
+    assert com == ""
 
 
 def _editor_state(study, alleeg):
