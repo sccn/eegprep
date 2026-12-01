@@ -49,7 +49,9 @@ Unreleased
   ``pop_eegthresh`` on ICA components shows EEGLAB's two threshold labels,
   ``pop_plottopo`` leaves the plot title empty for a dataset with no name,
   ``pop_dipfit_gridsearch`` proposes grids in centimeters for a CTF head model
-  or MEG channels, and the version choice of ``pop_iclabel`` has its tooltip. (#875)
+  or MEG channels, and the version choice of ``pop_iclabel`` has its tooltip.
+  A grid submitted in the ``pop_dipfit_gridsearch`` dialog is converted to the
+  head model's unit, and history records it in head-model coordinates. (#875)
 
 - File > History scripts > Save session history script records
   ``pop_saveh(ALLCOM, ...)`` instead of ``EEG.history``. ``pop_saveh`` writes

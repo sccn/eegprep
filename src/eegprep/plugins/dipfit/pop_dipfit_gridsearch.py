@@ -18,13 +18,11 @@ from eegprep.plugins.dipfit._utils import (
     ensure_ica,
     one_based_indices,
 )
-
 from eegprep.plugins.dipfit.dipfit_gridsearch import (
     default_search_grids,
     dipfit_gridsearch as run_gridsearch,
     parse_grid_values,
 )
-
 from eegprep.plugins.dipfit.ft_dipolefitting import resolve_headmodel
 
 
@@ -68,7 +66,8 @@ def pop_dipfit_gridsearch(
         unit = str(resolve_headmodel(EEG["dipfit"]).get("unit", "")).strip().lower()
         if unit not in _MODEL_UNITS_PER_CM:
             raise ValueError(
-                f"pop_dipfit_gridsearch: set the head model's length unit before submitting a CTF grid (got {unit!r})"
+                "pop_dipfit_gridsearch: set EEG['dipfit']['vol']['unit'], or the unit field of the head model file, "
+                f"to 'mm' or 'cm' before submitting a CTF grid (got {unit!r})"
             )
         scale = _MODEL_UNITS_PER_CM[unit]
         xgrid, ygrid, zgrid = (
