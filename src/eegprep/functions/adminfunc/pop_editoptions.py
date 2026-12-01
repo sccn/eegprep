@@ -173,10 +173,7 @@ def pop_editoptions_dialog_spec(options: dict[str, Any], path: Path | None = Non
         help_text="pophelp('pop_editoptions')",
         controls=tuple(controls),
         geometry=tuple(geometry),
-        size=(1050, 620),
-        scrollable=True,
-        weighted_columns=True,
-        geomvert=(1,) * len(geometry),
+        layout="supergui",
     )
 
 

@@ -111,3 +111,26 @@ def test_eeg_readoptions_fills_requested_backup_records_only():
         {"varname": "option_storedisk", "description": "stored", "value": 0},
         {"varname": "option_rememberfolder", "description": "folder", "value": 1},
     ]
+
+
+def test_preferences_height_follows_the_visible_rows(qt_dialogs):
+    from dataclasses import replace
+
+    from eegprep.functions.adminfunc.pop_editoptions import pop_editoptions_dialog_spec
+
+    spec = pop_editoptions_dialog_spec(EEG_OPTIONS)
+    heights = []
+    for form in (
+        spec,
+        replace(
+            spec,
+            geometry=spec.geometry[:-1],
+            controls=spec.controls[:-2],
+            geomvert=spec.geomvert[:-1] if spec.geomvert else (),
+        ),
+    ):
+        qt_dialogs.build(form)
+        dialog = qt_dialogs.dialogs[-1]
+        dialog.show()
+        heights.append(dialog.height())
+    assert heights[0] > heights[1]
