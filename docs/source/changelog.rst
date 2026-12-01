@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The windowed-sinc filter order dialog (``pop_firwsord``, also opened by Estimate
+  in Filter the data) has EEGLAB's size and columns, and shows the passband
+  deviation of the chosen window (0.0022 for the default Hamming window). (#892)
+
 - The basic FIR filter, moving average, Parks–McClellan filter and Kaiser beta
   dialogs now use the recorded EEGLAB row heights and column proportions.
 

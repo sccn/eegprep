@@ -96,6 +96,10 @@ reversed lowpass that was designed. Design the same FIR without
 filtering by calling ``design_eegfiltnew``. The history command still records
 the options you requested.
 
+In the windowed-sinc filter, **Estimate** opens the order dialog with the
+current sampling rate and window. Choosing a fixed window displays its
+passband deviation. Choosing Kaiser makes that field editable.
+
 Use FIRFilt helpers for custom filter design:
 
 .. code-block:: python

@@ -33,6 +33,7 @@ from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 from eegprep.plugins.firfilt.pop_firma import pop_firma
 from eegprep.plugins.firfilt.pop_firpm import pop_firpm
 from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
+from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
 from eegprep.plugins.firfilt.pop_kaiserbeta import pop_kaiserbeta
 from eegprep.plugins.firfilt.pop_firws import pop_firws_dialog_spec
 from eegprep.plugins.ICLabel.pop_iclabel import pop_iclabel_dialog_spec
@@ -69,6 +70,7 @@ FILTER_CALLS = {
     "pop_firpm": pop_firpm,
     "pop_firpm.continuous": pop_firpm,
     "pop_kaiserbeta": pop_kaiserbeta,
+    "pop_firwsord": pop_firwsord,
     "pop_firpmord": lambda renderer: pop_firpmord([0.76, 0.84], [1, 0], renderer=renderer),
 }
 CASES = sorted(POP_DIALOGS.keys() | FILTER_CALLS.keys())
@@ -178,7 +180,7 @@ def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg)
     if name in FILTER_CALLS:
         capture = _CancelledDialog()
         eeg = pop_loadset(str(SAMPLE.with_name("eeglab_data.set"))) if name.endswith(".continuous") else sample_eeg
-        args = () if name in {"pop_kaiserbeta", "pop_firpmord"} else (eeg,)
+        args = () if name in {"pop_kaiserbeta", "pop_firpmord", "pop_firwsord"} else (eeg,)
         FILTER_CALLS[name](*args, renderer=capture)
         spec = capture.spec
     else:

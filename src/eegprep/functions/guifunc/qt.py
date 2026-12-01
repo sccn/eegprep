@@ -59,7 +59,7 @@ from eegprep.plugins.firfilt._pop_common import numeric_or_none, vector_or_none
 from eegprep.plugins.firfilt.kaiserbeta import kaiserbeta
 from eegprep.plugins.firfilt.plotfresp import plotfresp
 from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
-from eegprep.plugins.firfilt.firwsord import firwsord
+from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
 from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_calc
 
 from .spec import CallbackSpec, ControlSpec, DialogSpec
@@ -601,6 +601,8 @@ class QtDialogRenderer:
                     browse.setEnabled(text == "")
 
             source.currentIndexChanged.connect(apply_choice)
+            if params.get("initialize"):
+                apply_choice(source.currentIndex())
         elif callback.name == "select_interp_channels":
             button = widgets[params["button"]]
             target = widgets[params["target"]]
@@ -1597,42 +1599,12 @@ def _estimate_firws_order(button: Any, widgets: dict[str, Any], params: Mapping[
     dev = _widget_number(dev_widget)
     df_widget = widgets.get(params.get("df", ""))
     df = _widget_number(df_widget)
-    if df is None:
-        from eegprep.functions.guifunc.inputgui import inputgui
-        from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord_dialog_spec
-
-        result = inputgui(
-            pop_firwsord_dialog_spec(),
-            initial_values={
-                "fs": f"{float(srate):g}",
-                "wtype": list(WINDOW_TYPES).index(wtype) + 1 if wtype in WINDOW_TYPES else 3,
-            },
-        )
-        if result is None:
-            return
-        try:
-            chosen = WINDOW_TYPES[int(result.get("wtype", 3)) - 1]
-            order, out_dev = firwsord(
-                chosen,
-                float(result.get("fs")),
-                float(result.get("df")),
-                result.get("dev") if str(result.get("dev") or "").strip() else dev,
-            )
-        except (TypeError, ValueError) as exc:
-            qt_widgets.QMessageBox.warning(
-                button,
-                "pop_firwsord",
-                f"pop_firwsord: transition bandwidth and sampling rate must be positive numbers in Hz. {exc}",
-            )
-            return
-        target.setText(str(int(order)))
-        if dev_widget is not None and _is_text_widget(dev_widget) and out_dev is not None:
-            dev_widget.setText(f"{float(out_dev):g}")
-        return
     try:
-        order, out_dev = firwsord(wtype, srate, df, dev)
-    except ValueError as exc:
+        order, out_dev = pop_firwsord(wtype, srate, df, dev, return_dev=True)
+    except (TypeError, ValueError) as exc:
         qt_widgets.QMessageBox.warning(button, "Warning", str(exc))
+        return
+    if order is None:
         return
     target.setText(str(int(order)))
     if dev_widget is not None and _is_text_widget(dev_widget) and out_dev is not None:
