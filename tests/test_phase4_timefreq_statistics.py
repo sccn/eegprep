@@ -27,7 +27,7 @@ from eegprep.functions.popfunc.pop_eventstat import event_values, pop_eventstat
 from eegprep.functions.popfunc.pop_crossf import pop_crossf
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newcrossf import pop_newcrossf
-from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
+from eegprep.functions.popfunc.pop_newtimef import pop_newtimef, pop_newtimef_dialog_spec
 from eegprep.functions.popfunc.pop_timef import pop_timef
 from eegprep.functions.popfunc.pop_signalstat import pop_signalstat
 from eegprep.functions.sigprocfunc.signalstat import signalstat
@@ -677,6 +677,48 @@ def test_tf_cycle_calc_converts_width_units_and_dialog_inventory():
     assert controls["freqedit"].value == "8 16"
     assert controls["widthedit"].value == "0.2 0.3"
     assert controls["plot"].callback.name == "tf_cycle_calc_plot"
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("parent_frequency", "initial"), [("", ""), ("8 16", "8 16"), ("8:4:16", "8 12 16"), ("invalid", "")]
+)
+def test_cycle_calculator_reads_the_parent_and_returns_submitted_wavelet_cycles(
+    ica_epoch, parent_frequency, initial, qt_dialogs
+):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6 import QtCore, QtWidgets
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    app, parent, widgets = QtDialogRenderer().build_dialog(pop_newtimef_dialog_spec(ica_epoch))
+    widgets["freqs"].setText(parent_frequency)
+    seen = []
+
+    def submit_calculator():
+        dialog = app.activeModalWidget()
+        if dialog is None:
+            return
+        timer.stop()
+        field = dialog.findChild(QtWidgets.QLineEdit, "freqedit")
+        seen.append(field.text())
+        field.setText("8 16")
+        dialog.findChild(QtWidgets.QComboBox, "widthpop").setCurrentIndex(6)
+        dialog.findChild(QtWidgets.QLineEdit, "widthedit").setText("3 5")
+        dialog.accept()
+
+    timer = QtCore.QTimer(parent)
+    timer.timeout.connect(submit_calculator)
+    try:
+        timer.start(10)
+        widgets["calcpush"].click()
+        assert seen == [initial]
+        assert widgets["freqs"].text() == "8 16"
+        assert widgets["cycles"].text() == "3 5"
+    finally:
+        timer.stop()
+        parent.close()
+        parent.deleteLater()
 
 
 def test_newcrossf_identical_synthetic_signals_have_unit_phase_coherence():
