@@ -9,10 +9,12 @@ a different module is re-raised.
 from __future__ import annotations
 
 import importlib
+import sys
 from types import ModuleType
 
 #: Import name to the extra that installs it.
 OPTIONAL_LIBRARIES: dict[str, str] = {
+    "biosig": "biosig",
     "bids": "pybids",
     "mne": "mne",
     "defusedxml": "mne",
@@ -34,13 +36,13 @@ PUBLIC_EXTRAS: dict[str, tuple[str, str]] = {
     "iclabel_async": ("eeglab", "the Octave runtime"),
     "mne2eeg": ("mne", "converting from an MNE object"),
     "picard": ("picard", "Picard ICA"),
-    "pop_biosig": ("mne", "EDF, BDF, and GDF import"),
-    "pop_fileio": ("mne", "EDF, BDF, GDF, EGI .mff, and BrainVision .vhdr with a block range"),
+    "pop_biosig": ("biosig", "EDF, BDF, and GDF import"),
     "pop_iclabel": ("eeglab", "engine='octave'"),
     "pop_iclabel_async": ("eeglab", "engine='octave'"),
     "pop_importbids": ("pybids", "reading a BIDS dataset"),
     "pop_load_frombids": ("pybids", "reading a BIDS dataset"),
     "pop_mffimport": ("mne", "EGI .mff import"),
+    "pop_mneio": ("mne-io", "MNE recording import"),
     "pop_resample": ("eeglab", "engine='octave'"),
     "pop_runica": ("picard", "icatype='picard'"),
     "resample": ("eeglab", "engine='octave'"),
@@ -48,16 +50,13 @@ PUBLIC_EXTRAS: dict[str, tuple[str, str]] = {
 
 #: What each extra is for. ``full`` restores the packages this release moved out of the base.
 EXTRA_SUMMARY: dict[str, str] = {
+    "biosig": "EDF, BDF, and GDF import with pop_biosig. BIDS EDF and BDF recordings do not need it.",
     "eeglab": (
         "Octave runtime for pop_resample(engine='octave'), iclabel(engine='octave'), "
         "the clean_channels RANSAC octave subroutine, and eeglab_clean_artifacts. Installs oct2py."
     ),
-    "mne": (
-        "MNE conversion and the EDF, BDF, GDF, and EGI .mff readers in pop_biosig, pop_fileio, and pop_mffimport. "
-        "BrainVision .vhdr files when a block range is set also use it. "
-        "EEGLAB .set, CNT, Neuroscan .EEG, and BrainVision .vhdr without a block range do not. "
-        "Installs mne and defusedxml for MFF XML parsing."
-    ),
+    "mne": ("MNE conversion and EGI .mff import with pop_mffimport. Installs mne and defusedxml for MFF XML parsing."),
+    "mne-io": "MNE recording import, including the optional libraries used by its file readers.",
     "pybids": "BIDS import and bids_preproc. Installs pybids.",
     "picard": (
         "Picard ICA (eeg_picard, and pop_runica with icatype='picard'). "
@@ -67,8 +66,25 @@ EXTRA_SUMMARY: dict[str, str] = {
         "ICLabel classification with the packaged network in iclabel, pop_iclabel, and their async versions. "
         "Not part of full. Installs onnxruntime."
     ),
-    "full": "The eeglab, mne, pybids, and picard extras together. This restores the previous complete install.",
+    "full": (
+        "The eeglab, mne, mne-io, pybids, and picard extras together, and the two sample recordings that "
+        "eegprep-console cont and epoch open. This restores the previous complete install."
+    ),
 }
+
+
+#: BioSig 4.0.2, the latest on PyPI, ships a Windows wheel built against NumPy 1.
+BIOSIG_WINDOWS_MESSAGE = (
+    "BioSig cannot be used on Windows yet because the BioSig package on PyPI was built for NumPy 1, "
+    "and EEGPrep needs NumPy 2. To read EDF, BDF, and GDF files, use File > Import data > "
+    "Using the MNE-IO interface, or pop_mneio in a script. EDF and BDF recordings in a BIDS dataset "
+    "load with File > Import data > From BIDS folder structure (pop_importbids), which does not need BioSig."
+)
+
+
+def biosig_unavailable_message() -> str | None:
+    """Why BioSig cannot run on this platform, or ``None`` where it can."""
+    return BIOSIG_WINDOWS_MESSAGE if sys.platform == "win32" else None
 
 
 def install_command(extra: str) -> str:
@@ -77,6 +93,7 @@ def install_command(extra: str) -> str:
 
 
 _LIBRARY_LABEL = {
+    "biosig": "BioSig",
     "bids": "PyBIDS",
     "mne": "MNE",
     "defusedxml": "defusedxml",
@@ -92,7 +109,10 @@ _INSTEAD = {
     "iclabel": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "iclabel_async": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "picard": "pop_runica() uses runica unless icatype is 'picard'.",
-    "pop_fileio": "EEGLAB .set, CNT, and BrainVision .vhdr without a block range do not need MNE.",
+    "pop_biosig": (
+        "You can also install BioSig from File > Manage EEGPrep extensions. "
+        "On Ubuntu or Debian, install libbiosig-dev first. On macOS, run brew install biosig first."
+    ),
     "pop_iclabel": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "pop_iclabel_async": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "pop_resample": "Leave engine unset to resample in Python.",
@@ -106,13 +126,18 @@ def _instead(feature: str) -> str:
     return f" {note}" if note else ""
 
 
+def extra_for_library(feature: str, library: str) -> str:
+    """Return the install extra that provides a library for this feature."""
+    return "mne-io" if (feature, library) == ("pop_mneio", "mne") else OPTIONAL_LIBRARIES[library]
+
+
 def missing_extra_message(feature: str, library: str) -> str:
     """Plain-language ``ImportError`` text for a library that lives behind an extra."""
-    extra = OPTIONAL_LIBRARIES[library]
+    extra = extra_for_library(feature, library)
     return (
         f"{feature} needs {_LIBRARY_LABEL[library]}, and it is not installed. "
         f"Install it with {install_command(extra)}. "
-        f"{install_command('full')} installs MNE, PyBIDS, Octave, and Picard."
+        f"{install_command('full')} installs MNE with its readers, PyBIDS, Octave, and Picard."
         f"{_instead(feature)}"
     )
 
@@ -144,7 +169,7 @@ def import_optional_dependency(name: str, *, feature: str) -> ModuleType:
 
     Args:
         name: Import name, such as ``mne`` or ``mne.export``.
-        feature: Function that needs the library, such as ``pop_fileio``.
+        feature: Function that needs the library, such as ``pop_mffimport``.
 
     Returns:
         The imported module.

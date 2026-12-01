@@ -2,7 +2,8 @@
 
 import struct
 from eegprep.functions.popfunc.pop_biosig import pop_biosig
-from tests.test_bids_load_frombids_helpers import _write_edf_bids_dataset
+from tests.test_bids_load_frombids_helpers import _signal_headers, _write_edf_bids_dataset
+import eegprep
 from eegprep import pop_loadbv
 from tests.test_pop_loadbv import _write_binary_brainvision
 
@@ -10,8 +11,9 @@ import numpy as np
 import pyedflib
 import pytest
 
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording
 from tests.test_legacy_signal_io_eeglab_tests import _write_neuroscan_eeg
+from tests.fixtures import skip_biosig_on_windows
 
 
 @pytest.mark.parametrize('dtype', ['short', 'int32'])
@@ -21,7 +23,7 @@ def test_f119_neuroscan_eeg_loads_epochs_and_sweep_events(tmp_path, dtype):
     raw = bytearray(path.read_bytes())
     struct.pack_into('<f', raw, 505, 0.0)
     path.write_bytes(raw)
-    eeg, command = pop_fileio(path, return_com=True)
+    eeg = _read_recording(path)
     expected = np.stack([first, second], axis=2).astype(float) - np.array([100, 200])[:, None, None]
     expected *= np.array([2 / 204.8, 8 / 204.8])[:, None, None]
     np.testing.assert_allclose(eeg['data'], expected)
@@ -30,18 +32,18 @@ def test_f119_neuroscan_eeg_loads_epochs_and_sweep_events(tmp_path, dtype):
     assert [event['type'] for event in eeg['event']] == ['trial', 'accept', 'correct', 'response', 'rt'] * 2
     assert [event['value'] for event in eeg['event']] == [11, 1, 1, 21, 350, 12, 0, 0, 22, 450]
     assert [event['latency'] for event in eeg['event']] == [1] * 5 + [4] * 5
-    assert 'pop_fileio' in command
 
 
 def test_f119_neuroscan_selection_keeps_trial_metadata(tmp_path):
     path = tmp_path / 'recording.eeg'
     _write_neuroscan_eeg(path)
-    eeg = pop_fileio(path, channels=[2], trials=[2, 2])
+    eeg = _read_recording(path, channels=[2], trials=[2, 2])
     assert eeg['data'].shape[:2] == (1, 3)
     assert eeg['chanlocs'][0]['labels'] == 'Cz'
     assert eeg['event'][0]['value'] == 12
 
 
+@skip_biosig_on_windows
 def test_f10_biosig_reference_range_and_event_controls(tmp_path):
 
     path = _write_edf_bids_dataset(tmp_path)
@@ -53,6 +55,51 @@ def test_f10_biosig_reference_range_and_event_controls(tmp_path):
     np.testing.assert_allclose(selected['data'], expected)
     assert len(selected['event']) == 0
     assert "'ref', [2]" in command
+    subsection = pop_biosig(path, blockrange=[1, 2], samples=[2, 5], trials=[1, 1])
+    np.testing.assert_array_equal(subsection['data'], original['data'][:, 101:105])
+
+
+@skip_biosig_on_windows
+def test_biosig_imports_digital_counts_and_record_epochs(tmp_path):
+    path = _write_edf_bids_dataset(tmp_path)
+    with pyedflib.EdfReader(str(path)) as recording:
+        digital = np.stack([recording.readSignal(i, digital=True) for i in range(recording.signals_in_file)])
+        points = recording.samples_in_datarecord(0)
+    eeg, command = pop_biosig(path, uncalibrated='on', blockepoch='on', return_com=True)
+    np.testing.assert_array_equal(eeg['data'], digital.reshape(digital.shape[0], -1, points).transpose(0, 2, 1))
+    assert (eeg['pnts'], eeg['trials']) == (points, digital.shape[1] // points)
+    assert [event["epoch"] for event in eeg["event"]] == [1, 2, 10]
+    assert "'uncalibrated', 'on'" in command
+
+
+@skip_biosig_on_windows
+def test_biosig_reads_edf_with_a_quoted_transducer_description(tmp_path):
+    path = _write_edf_bids_dataset(tmp_path)
+    with path.open("r+b") as stream:
+        stream.seek(252)
+        n_channels = int(stream.read(4))
+        stream.seek(256 + 16 * n_channels)
+        stream.write(b'Ag/AgCl "clip"'.ljust(80))
+    assert pop_biosig(path)["nbchan"] == 2
+
+
+@skip_biosig_on_windows
+def test_biosig_reads_bdf_annotations_alongside_status_triggers(tmp_path):
+    path = tmp_path / "annotations.bdf"
+    samples = np.zeros(100, dtype=np.int32)
+    status = samples.copy()
+    status[49:51] = 9
+    with pyedflib.EdfWriter(str(path), 2, file_type=pyedflib.FILETYPE_BDFPLUS) as writer:
+        writer.setSignalHeaders(_signal_headers(["Cz", "Status"], srate=100, digital_min=-8388608, digital_max=8388607))
+        writer.writeSamples([samples, status], digital=True)
+        writer.writeAnnotation(0.75, 0.2, "stimulus")
+
+    for options, expected in [
+        ({}, [(9, 50), ("stimulus", 76)]),
+        ({"importevent": "off"}, [("stimulus", 76)]),
+        ({"importannot": "off"}, [(9, 50)]),
+    ]:
+        assert [(e["type"], e["latency"]) for e in pop_biosig(path, **options)["event"]] == expected
 
 
 def test_f23_brainvision_returns_single_precision(tmp_path):
@@ -63,6 +110,7 @@ def test_f23_brainvision_returns_single_precision(tmp_path):
     np.testing.assert_array_equal(eeg['data'], np.arange(10).reshape(2, 5))
 
 
+@skip_biosig_on_windows
 def test_f10_edf_annotations_are_independent_of_marker_events(tmp_path):
     path = _write_edf_bids_dataset(tmp_path)
     original = pop_biosig(path)
@@ -71,6 +119,7 @@ def test_f10_edf_annotations_are_independent_of_marker_events(tmp_path):
     assert [event['type'] for event in annotations['event']] == [event['type'] for event in original['event']]
 
 
+@skip_biosig_on_windows
 def test_edf_import_removes_eeg_label_prefix_like_eeglab(tmp_path):
     path = tmp_path / 'labels.edf'
     labels = ['EEG Fp1', 'EEG-Fp2', 'EEG Cz']
@@ -93,5 +142,49 @@ def test_edf_import_removes_eeg_label_prefix_like_eeglab(tmp_path):
     )
     writer.writeSamples([np.zeros(200) for _ in labels])
     writer.close()
-    for eeg in (pop_fileio(path), pop_biosig(path)):
+    for eeg in (_read_recording(path), pop_biosig(path)):
         assert [loc['labels'] for loc in eeg['chanlocs']] == ['Fp1', 'Fp2', 'Cz']
+
+
+def test_mneio_mixed_channels_and_nonzero_first_sample(tmp_path):
+    mne = pytest.importorskip('mne')
+    path = tmp_path / 'mixed_raw.fif'
+    types = ['eeg', 'eog', 'stim']
+    raw = mne.io.RawArray(
+        np.tile([[5e-6], [7e-6], [3.0]], (1, 100)),
+        mne.create_info(['Cz', 'VEOG', 'STI'], 100, types),
+        first_samp=100,
+        verbose=False,
+    )
+    raw.set_annotations(mne.Annotations([0.2], [0.05], ['trial']))
+    raw.save(path, verbose=False)
+    eeg, command = eegprep.pop_mneio(path, 'allow_maxshield', 'yes', return_com=True)
+    np.testing.assert_allclose(eeg['data'], np.tile([[5], [7], [3]], (1, 100)), rtol=1e-6)
+    assert [ch['type'] for ch in eeg['chanlocs']] == ['EEG', 'EOG', 'STIM']
+    assert eeg['event'][0]['latency'] == pytest.approx(21)
+    assert eeg['event'][0]['duration'] == pytest.approx(5, abs=1e-5)
+    assert command == eeg['history'] == f"EEG = pop_mneio('{path.as_posix()}', 'allow_maxshield', 'yes');"
+
+
+def test_mne_import_keeps_montage_positions_in_eeglab_frame():
+    mne = pytest.importorskip('mne')
+    from eegprep.functions.miscfunc.eeg_mne2eeg import eeg_mne2eeg
+    from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
+
+    labels = ['Fpz', 'T7', 'Cz', 'STI']
+    info = mne.create_info(labels, 100.0, ['eeg', 'eeg', 'eeg', 'stim'])
+    raw = mne.io.RawArray(np.zeros((len(labels), 200)), info, verbose=False)
+    raw.set_montage('standard_1020', on_missing='ignore')
+    eeg = mne_raw_to_eeg(raw)
+    expected = eeg_mne2eeg(raw.copy().pick(['Fpz', 'T7', 'Cz']))['chanlocs']
+    for loc, reference in zip(eeg['chanlocs'][:3], expected):
+        for field in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi'):
+            assert loc[field] == pytest.approx(reference[field], abs=1e-9)
+    fpz, t7, cz, stim = eeg['chanlocs']
+    # MNE stores metres in RAS head coordinates; EEGLAB's default nosedir +X is ALS.
+    assert fpz['X'] == pytest.approx(raw.info['chs'][0]['loc'][1])
+    assert fpz['X'] > 0.08 and abs(fpz['Y']) < 0.005
+    assert t7['Y'] == pytest.approx(-raw.info['chs'][1]['loc'][0])
+    assert t7['Y'] > 0.07 and cz['Z'] > 0.08
+    assert abs(fpz['theta']) < 1 and t7['theta'] < -45
+    assert stim['X'] is None

@@ -23,16 +23,15 @@ from Python:
 The Extension Manager separates installed runtime state from curated catalog
 metadata. Installed state comes from the local Python environment. Catalog
 entries are metadata-only records that point to a package name, repository,
-documentation URL, maintainer, and capabilities. EEGPrep does not host extension
-zips, does not host arbitrary extension zip files, and the manager does not
-download, unzip, install, update, or remove extension code.
+documentation URL, maintainer, and capabilities. The manager also lists the
+BioSig and MNE-IO readers and can install their Python packages.
 
 Installing Extensions
 =====================
 
 Install EEGPrep first, then add extension packages to the same project or
-virtual environment. The manager shows copyable commands when catalog metadata
-is available; it never runs them for you.
+virtual environment. For catalog extensions, copy the install command from
+the manager and run it in that environment.
 
 Local or private editable extension
 -----------------------------------
@@ -383,3 +382,11 @@ that:
 * No runtime code imports from the vendored EEGLAB reference checkout.
 
 See :ref:`api_extensions` for the SDK API reference.
+
+Optional file readers
+---------------------
+
+Select BioSig or MNE-IO and choose **Install reader** to add its Python packages
+to the environment running EEGPrep. On Ubuntu or Debian, install
+``libbiosig-dev`` before installing BioSig. On macOS, run ``brew install biosig``
+first.

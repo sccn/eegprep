@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import sys
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,7 @@ from eegprep.functions.adminfunc.plugin_menu import (
     _command_text,
     bundled_plugins,
     format_plugin_menu,
+    ensure_reader_installed,
     plugin_menu,
     plugin_status,
 )
@@ -28,6 +31,7 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND
 from eegprep.extensions import ExtensionRegistry
+from tests.fixtures import skip_biosig_on_windows
 
 
 def test_bundled_plugins_match_extension_registry_records() -> None:
@@ -74,6 +78,8 @@ def test_file_menu_plugin_action_uses_bundled_inventory_headlessly() -> None:
         "firfilt",
         "dipfit",
         "EEG_BIDS",
+        "BioSig",
+        "MNE-IO",
     ]
 
 
@@ -530,3 +536,52 @@ def _record(
         enabled=enabled,
         errors=errors,
     )
+
+
+@skip_biosig_on_windows
+def test_builtin_reader_offers_install_and_cancel_preserves_session(qt_dialogs):
+    qt = qt_dialogs.qt
+    plugins = plugin_menu(show=False)
+    reader = next(p for p in plugins if p.get("reader_module") == "biosig")
+    dialog = _build_plugin_dialog(plugins)
+    dialog.show()
+    table = dialog.findChild(qt.QtWidgets.QTableWidget, "extension_table")
+    table.selectRow(plugins.index(reader))
+    install = dialog.findChild(qt.QtWidgets.QPushButton, "install_reader")
+    assert install.isVisible() == (not reader["installed"])
+    if not reader["installed"]:
+        prompts = []
+
+        def decline():
+            prompt = qt.QtWidgets.QApplication.activeModalWidget()
+            prompts.append(prompt.text())
+            prompt.button(qt.QtWidgets.QMessageBox.StandardButton.No).click()
+
+        qt.QtCore.QTimer.singleShot(0, decline)
+        assert not ensure_reader_installed("biosig", dialog)
+        system_library = {"linux": "sudo apt install libbiosig-dev", "darwin": "brew install biosig"}
+        assert system_library.get(sys.platform, "") in prompts[0]
+    dialog.close()
+
+
+def test_mne_io_menu_needs_only_mne_and_manager_installs_every_reader(qt_dialogs, monkeypatch):
+    pytest.importorskip("mne")
+    calls = []
+
+    def installed_version(name):
+        if name == "antio":
+            raise PackageNotFoundError(name)
+        return version(name)
+
+    def decline(parent, title, prompt):
+        calls.append((title, prompt))
+        return qt_dialogs.qt.QtWidgets.QMessageBox.StandardButton.No
+
+    monkeypatch.setattr("eegprep.functions.adminfunc.plugin_menu.version", installed_version)
+    monkeypatch.setattr(qt_dialogs.qt.QtWidgets.QMessageBox, "question", decline)
+    # Import menu (Arno, November 28, 2026): MNE is enough, the other eight packages are not asked for.
+    assert ensure_reader_installed("mne", None)
+    assert calls == []
+    # Extension Manager: every package of the mne-io extra.
+    assert not ensure_reader_installed("mne", None, complete=True)
+    assert len(calls) == 1 and "antio" in calls[0][1] and "pymatreader" in calls[0][1]

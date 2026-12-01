@@ -55,6 +55,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# BioSig reads EDF, BDF, and GDF. Unix installations need system libbiosig.
+biosig = ["biosig>=4.0.2"]
 # Octave runtime for pop_resample, iclabel, the clean_channels RANSAC path, and eeglab_clean_artifacts.
 eeglab = [
   "oct2py>=5.5.0",
@@ -64,6 +66,18 @@ mne = [
   "mne>=1.10.0",
   "defusedxml>=0.7.1",
 ]
+# Additional dependencies used by MNE's raw recording readers.
+mne-io = [
+  "mne>=1.10.0",
+  "antio>=0.5.0",
+  "curryreader>=0.1.2",
+  "defusedxml>=0.7.1",
+  "mffpy>=0.5.7",
+  "neo",
+  "pandas>=2.2",
+  "pymef",
+  "pymatreader",
+]
 # BIDS dataset import and bids_preproc.
 pybids = [
   "pybids>=0.4",
@@ -72,11 +86,15 @@ pybids = [
 picard = [
   "python-picard>=0.8,<0.9",
 ]
+# eegprep-sample-data carries the two recordings that eegprep-console cont and epoch open, which the
+# eegprep wheel leaves out. Its source is packages/eegprep-sample-data.
 full = [
   "eegprep[eeglab]",
   "eegprep[mne]",
+  "eegprep[mne-io]",
   "eegprep[pybids]",
   "eegprep[picard]",
+  "eegprep-sample-data>=1.0.0",
 ]
 # Developer-only, and very large: regenerates the shipped iclabel.onnx from netICL.mat, and
 # onnxruntime comes from the iclabel extra or the dev group. tools/iclabel/export_iclabel_onnx.py
@@ -120,6 +138,8 @@ docs = [
   "sphinxcontrib-spelling>=7.1.0"
 ]
 all = [
+  "eegprep[biosig]",
+  "eegprep[mne-io]",
   "eegprep[iclabel]",
   "eegprep[torch]",
   "eegprep[pamica]",
@@ -130,6 +150,7 @@ all = [
   "eegprep[mne]",
   "eegprep[pybids]",
   "eegprep[picard]",
+  "eegprep-sample-data>=1.0.0",
 ]
 
 [project.scripts]

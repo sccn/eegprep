@@ -54,8 +54,9 @@ def pop_dipfit_loreta_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         function_name="pop_dipfit_loreta",
         eeglab_source="plugins/dipfit/pop_dipfit_loreta.m",
         help_text="pophelp('pop_dipfit_loreta')",
-        size=(620, 250),
+        layout="supergui",
         geometry=((1,), (1,), (1,), (1,), (1,), (1,)),
+        geomvert=(2, 1, 1, 1, 1, 1),
         controls=(
             ControlSpec("text", "Enter indices of components \n(one figure generated per component)"),
             ControlSpec("edit", tag="select", value="1"),

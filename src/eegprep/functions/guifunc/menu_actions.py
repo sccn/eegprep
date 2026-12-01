@@ -45,7 +45,6 @@ def _with_file_dialog_override(method: Callable[..., Any]) -> Callable[..., Any]
 # Action handlers import user-facing pop/plugin modules lazily so launching the
 # main GUI does not eagerly load heavier signal-processing and optional stacks.
 _EXTENSION_FILE_PARAMETERS = ("filename", "filepath", "path")
-_MNE_IO_SUFFIXES = {".edf", ".bdf", ".gdf"}  # read through MNE-Python: the MNE-IO menu imports them
 
 IMPLEMENTED_ACTIONS = {
     "clear_study",
@@ -89,12 +88,12 @@ IMPLEMENTED_ACTIONS = {
     "pop_expevents",
     "pop_expica",
     "pop_export",
-    "pop_fileio",
-    "pop_fileio_brainvision",
-    "pop_fileio_brainvision_mat",
-    "pop_fileio_cnt",
-    "pop_fileio_eeg",
-    "pop_fileio_mff",
+    "pop_readegi",
+    "pop_loadbv",
+    "pop_loadbva",
+    "pop_loadcnt",
+    "pop_loadeeg",
+    "pop_mffimport",
     "pop_firma",
     "pop_firpm",
     "pop_firws",
@@ -103,6 +102,7 @@ IMPLEMENTED_ACTIONS = {
     "pop_iclabel",
     "pop_jointprob",
     "pop_leadfield",
+    "pop_mneio",
     "pop_importbids",
     "pop_importdata",
     "pop_importepoch",
@@ -436,13 +436,14 @@ class MenuActionDispatcher:
             return
         if base in {
             "pop_biosig",
-            "pop_fileio",
-            "pop_fileio_brainvision",
-            "pop_fileio_brainvision_mat",
-            "pop_fileio_cnt",
-            "pop_fileio_eeg",
-            "pop_fileio_mff",
+            "pop_readegi",
+            "pop_loadbv",
+            "pop_loadbva",
+            "pop_loadcnt",
+            "pop_loadeeg",
+            "pop_mffimport",
             "pop_importbids",
+            "pop_mneio",
             "pop_importdata",
         }:
             self._import_dataset(base, parent)
@@ -684,6 +685,11 @@ class MenuActionDispatcher:
 
     def _import_dataset(self, action: str, parent: Any | None) -> None:
         qt_widgets = _require_qt_widgets()
+        if action in {"pop_biosig", "pop_mneio"}:
+            from eegprep.functions.adminfunc.plugin_menu import ensure_reader_installed
+
+            if not ensure_reader_installed("biosig" if action == "pop_biosig" else "mne", parent):
+                return
         if action == "pop_importbids":
             source = qt_widgets.QFileDialog.getExistingDirectory(
                 parent,
@@ -703,6 +709,11 @@ class MenuActionDispatcher:
             self.session.set_study(study, loaded, command=command)
             self._refresh()
             return
+        elif action == "pop_mneio":
+            from eegprep.functions.popfunc.pop_mneio import pop_mneio
+
+            eeg_out, command = pop_mneio(gui=True, return_com=True)
+            filename = str(Path(eeg_out["filepath"]) / eeg_out["filename"]) if command else ""
         else:
             filename = "" if action == "pop_importdata" else self._open_import_filename(action, parent)
             if not filename and action != "pop_importdata":
@@ -715,42 +726,30 @@ class MenuActionDispatcher:
                 from eegprep.functions.popfunc.pop_biosig import pop_biosig
 
                 eeg_out, command = pop_biosig(filename, gui=True, return_com=True)
-            elif action == "pop_fileio_brainvision_mat":
+            elif action == "pop_loadbva":
                 from eegprep.functions.popfunc.pop_fileio_brainvision_mat import pop_loadbva
 
                 eeg_out, command = pop_loadbva(filename, return_com=True)
-            elif action == "pop_fileio_brainvision":
+            elif action == "pop_loadbv":
                 from eegprep.functions.popfunc.pop_loadbv import pop_loadbv
 
                 eeg_out, command = pop_loadbv(filename, gui=True, return_com=True)
-            elif action == "pop_fileio_cnt":
+            elif action == "pop_loadcnt":
                 from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
 
                 eeg_out, command = pop_loadcnt(filename, gui=True, return_com=True)
-            elif Path(filename).suffix.lower() == ".raw":
+            elif action == "pop_readegi":
                 from eegprep.functions.popfunc.pop_readegi import pop_readegi
 
                 eeg_out, command = pop_readegi(filename, gui=True, return_com=True)
-            elif Path(filename).suffix.lower() == ".eeg":
+            elif action == "pop_loadeeg":
                 from eegprep.functions.popfunc.pop_loadeeg import pop_loadeeg
 
                 eeg_out, command = pop_loadeeg(filename, gui=True, return_com=True)
-            elif Path(filename).suffix.lower() == ".mff" or action == "pop_fileio_mff":
+            else:
                 from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 
                 eeg_out, command = pop_mffimport(filename, gui=True, return_com=True)
-            elif action == "pop_fileio" and Path(filename).suffix.lower() in _MNE_IO_SUFFIXES:
-                _require_qt_widgets().QMessageBox.information(
-                    parent,
-                    "EEG-IO",
-                    "EDF, BDF and GDF files are read through MNE-Python. "
-                    "Use File > Import data > Using the MNE-IO interface.",
-                )
-                return
-            else:
-                from eegprep.functions.popfunc.pop_fileio import pop_fileio
-
-                eeg_out, command = pop_fileio(filename, gui=True, return_com=True)
         if not command:
             return
         self._last_data_folder = str(Path(filename).parent) if filename else getattr(self, "_last_data_folder", "")
@@ -762,7 +761,7 @@ class MenuActionDispatcher:
 
     def _open_import_filename(self, action: str, parent: Any | None) -> str:
         qt_widgets = _require_qt_widgets()
-        if action == "pop_fileio_mff":
+        if action == "pop_mffimport":
             return qt_widgets.QFileDialog.getExistingDirectory(
                 parent,
                 "Select an EGI MFF folder",
@@ -771,12 +770,12 @@ class MenuActionDispatcher:
             )
         filters = {
             "pop_importdata": "Data arrays (*.txt *.csv *.tsv *.mat *.npy *.npz *.fdt);;All files (*)",
-            "pop_biosig": "MNE-IO files (*.bdf *.edf *.gdf);;All files (*)",
-            "pop_fileio_mff": "EGI MFF (*.mff);;All files (*)",
-            "pop_fileio_cnt": "Neuroscan CNT (*.cnt);;All files (*)",
-            "pop_fileio_eeg": "Neuroscan EEG (*.eeg *.EEG);;All files (*)",
-            "pop_fileio_brainvision": "BrainVision header (*.vhdr);;All files (*)",
-            "pop_fileio_brainvision_mat": "BrainVision Analyzer MATLAB (*.mat);;All files (*)",
+            "pop_biosig": "BioSig files (*.bdf *.edf *.gdf);;All files (*)",
+            "pop_readegi": "EGI Simple Binary (*.raw *.RAW);;All files (*)",
+            "pop_loadcnt": "Neuroscan CNT (*.cnt);;All files (*)",
+            "pop_loadeeg": "Neuroscan EEG (*.eeg *.EEG);;All files (*)",
+            "pop_loadbv": "BrainVision header (*.vhdr *.ahdr);;All files (*)",
+            "pop_loadbva": "BrainVision Analyzer MATLAB (*.mat);;All files (*)",
         }
         filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
             parent,
@@ -1069,8 +1068,6 @@ class MenuActionDispatcher:
             if variant == "dataset" and isinstance(self.session.EEG, dict)
             else self.session.ALLCOM
         )
-        if isinstance(history, list):
-            history = "\n".join(["[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;", *history, "eeglab redraw;"])
         command = pop_saveh(history, path.name, path.parent)
         self._add_history_from_gui(command)
         self._refresh()
@@ -1989,7 +1986,7 @@ class MenuActionDispatcher:
     def _warn(self, parent: Any | None, message: str) -> None:
         action = self.session.active_gui_action().partition(":")[0]
         if action and not message.startswith(action):
-            if action in {"pop_loadset", "pop_fileio", "pop_fileio_eeg", "pop_biosig"}:
+            if action in {"pop_loadset", "pop_loadeeg", "pop_biosig"}:
                 message = (
                     f"{action}: the dataset was not loaded, for the reason below. If the file cannot be read, "
                     f"check the filename and file format; re-export the file if it is damaged.\n{message}"

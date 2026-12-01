@@ -51,8 +51,7 @@ def pop_mffimport(
 ) -> dict[str, Any] | tuple[dict[str, Any], str]:
     """Import an EGI ``.mff`` folder.
 
-    Segmented files stay epoched. Continuous files use the same MNE reader as
-    File-IO. Synthetic stimulus channels (``stm+``, ``resp``, ``fbk+``,
+    Segmented files stay epoched. MNE reads continuous samples. Synthetic stimulus channels (``stm+``, ``resp``, ``fbk+``,
     ``LRND``) are dropped. Cancel on the type-field dialog leaves the caller
     unchanged.
     """
@@ -72,6 +71,7 @@ def pop_mffimport(
             )
         chosen = _TYPE_FIELDS[index - 1]
     mne = import_optional_dependency("mne", feature="pop_mffimport")
+    import_optional_dependency("defusedxml", feature="pop_mffimport")
     raw = mne.io.read_raw_egi(path, preload=True, verbose="error")
     if _looks_segmented(path):
         eeg = _epochs_from_categories(raw, path, chosen)

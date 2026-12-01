@@ -34,5 +34,9 @@ copyable install/update commands when catalog metadata is available.
 
 Installing Python packages executes third-party code. Review the package,
 maintainer, source repository, and documentation before running any command.
-EEGPrep displays install guidance but never downloads, unzips, installs,
-updates, or removes extension code from this manager.
+Choose **Install reader** for BioSig or MNE-IO to install its Python packages in
+the running environment. For MNE-IO this installs the nine packages of the
+`mne-io` extra. The MNE-IO import menu needs only MNE and offers to install MNE
+alone when it is missing. For a catalog extension, copy its install or update
+command and run it in that environment. BioSig needs libbiosig development files
+on Linux and macOS.

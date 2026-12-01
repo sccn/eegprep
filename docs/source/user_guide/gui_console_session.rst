@@ -11,9 +11,23 @@ GUI and Console Together
    datasets opens Dataset info so you can name or save the merged result. An
    empty processing result is rejected before replacing the current dataset.
 
-   Saved session history scripts use MATLAB commands, including dataset storage,
-   concrete selection indices, and ``eeglab redraw``. These scripts are for
-   EEGLAB; File > History scripts > Run script executes Python ``.py`` files.
+   File > History scripts saves session history (``ALLCOM``) or the current
+   dataset's ``EEG.history``. A ``.m`` file keeps the recorded MATLAB commands;
+   a session ``.m`` script starts with ``[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;``
+   and ends with ``eeglab redraw;``.
+   A ``.py`` file translates every command to Python; a session ``.py`` script
+   starts with no dataset and with ``ALLCOM`` holding the recorded commands, so
+   the replayed session keeps its history, and a dataset ``.py`` script expects
+   the starting ``EEG``. Only session ``.py`` scripts end with
+   ``eegprep.eeglab('redraw', workspace=globals())``, which shows the datasets
+   the script built: the main window on screen is updated, and a new one opens
+   only when there is none, so a script run twice or from File > History
+   scripts > Run script never leaves two windows.
+   A line of history that Python can parse is kept as Python, so ``x = 7 % 3``
+   stays a modulo and a double-quoted string keeps its text. Any other
+   line is read as MATLAB: its ``%`` starts a comment, a quote after a name or
+   a closing bracket is a transpose, and a backslash in a string is an
+   ordinary character, as in ``'C:\data\'``.
    The console translates displayed commands to Python while preserving the
    MATLAB form in ``ALLCOM`` and dataset history.
 
@@ -258,24 +272,27 @@ with more rows than columns are transposed unless ``nbchan`` specifies the
 orientation. Samples are float32; absent channel locations and names remain
 empty. A sampling rate of zero uses 1 Hz, which is also recorded in history.
 
-File > Import data has two reader menus. Using the EEG-IO interface
-(``pop_fileio``) reads BrainVision, Neuroscan CNT and EEG, EEGLAB ``.set``,
-and MATLAB arrays. For EDF, BDF, or GDF files, choose Using the MNE-IO
-interface (``pop_biosig``). For an MFF folder, choose Using EEGPrep functions
-and plugins > Import Magstim/EGI .mff file (``pop_mffimport``). Both
-``pop_biosig`` and ``pop_mffimport`` read samples through MNE-Python.
+File > Import data > Using EEGPrep functions and plugins has direct entries
+for BrainVision headers and Analyzer MATLAB exports, Neuroscan CNT and EEG,
+EGI Simple Binary RAW and MFF, and numeric arrays. Each import records its own
+reader in session history, so the command can be replayed in the console.
+For EEGLAB ``.set`` files, use File > Load existing dataset.
 
-MNE-IO import exposes channels, a time range in seconds, reference channels,
-BDF event decoding, EDF+ annotations, and memory mapping. Channel and reference
-indices are 1-based; references index the loaded channel list after removing
-the Status channel. Marker events and EDF+ annotations have independent
-switches. Channel labels such as ``EEG Fp1`` or ``EEG-Fp1`` are imported as
-``Fp1``, unless 30 or more labels are numbered (``EEG001``). The Python
-readers use calibrated continuous data; MATLAB-only
-BIOSIG mexSLOAD, overflow, and uncalibrated-reader switches are absent.
-BrainVision uses inclusive 1-based sample ranges and channel indices. CNT
-exposes precision, start time, duration, and keyboard-response import. EGI
-Simple Binary exposes frame/segment selection, format version, and locations.
+Using the MNE-IO interface (``pop_mneio``) opens a continuous MNE recording
+from a file or folder. The recording becomes the current dataset in the GUI
+and console. Its history includes the path and any reader options.
+
+Choose Using the BIOSIG interface (``pop_biosig``) for EDF, BDF, or GDF.
+Install BioSig from the Extension Manager or the prompt when opening this menu.
+
+BioSig import offers channel and time selections, rereferencing, BDF trigger
+decoding and EDF+ annotations. Channel and reference indices start at 1.
+Reference indices refer to selected channels after the Status channel is
+removed. EDF and BDF recordings can be read in physical units or digital
+counts. Clear **Force continuous data when data is stored in blocks** to
+import one epoch per record. For GDF, BioSig returns calibrated values and
+marks samples at the digital limits as NaN. Its Python binding reads the
+data into memory and has no mexSLOAD backend.
 
 File > Import event info includes column names, header lines, time units,
 append/overwrite, event indices, alignment, and automatic rate adjustment.

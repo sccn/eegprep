@@ -788,7 +788,11 @@ def _levels_value(text: str) -> str | dict[str, str]:
 
 def _load_recording(path: str) -> dict[str, Any]:
     suffix = Path(path).suffix.lower()
-    if suffix in {".edf", ".bdf", ".gdf"}:
+    if suffix in {".edf", ".bdf"}:
+        from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
+
+        loaded = read_edf_bdf(path)[0]
+    elif suffix == ".gdf":
         from eegprep.functions.popfunc.pop_biosig import pop_biosig
 
         loaded = pop_biosig(path)
@@ -799,9 +803,9 @@ def _load_recording(path: str) -> dict[str, Any]:
     elif suffix == ".set":
         loaded = pop_loadset(path)
     else:
-        from eegprep.functions.popfunc.pop_fileio import pop_fileio
+        from eegprep.functions.popfunc.pop_fileio import _read_recording
 
-        loaded = pop_fileio(path)
+        loaded = _read_recording(path)
     if isinstance(loaded, tuple):
         loaded = loaded[0]
     if not isinstance(loaded, dict):

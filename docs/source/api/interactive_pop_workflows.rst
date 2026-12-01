@@ -3,29 +3,43 @@
 Interactive Pop Workflows
 =========================
 
+Dialog height follows the number of rows, the platform font, and the controls
+in each row. Long forms scroll within the available screen height, keeping
+the confirmation buttons visible. Multiline editors expand to fit longer notes.
+Fifteen dialogs (``pop_resample``, ``pop_rmbase``, ``pop_reref``, ``pop_autorej``,
+``pop_eegthresh``, ``pop_rejspec``, ``pop_plottopo``, ``pop_firws``,
+``pop_dipfit_gridsearch``, the version choice of ``pop_iclabel``, ``pop_select``,
+``pop_editeventfield``, ``pop_selectevent``, ``pop_chanedit`` and ``pop_editeventvals``) place every
+control where EEGLAB places it. The text of an edit box is centered, as in EEGLAB.
+
 User-facing ``pop_*`` wrappers. Each accepts ``return_com=True`` and returns a replayable history command.
 
 Loading and Saving
 ------------------
 
-File > Import data > Using the MNE-IO interface opens ``pop_biosig`` for EDF,
-BDF, and GDF recordings. In scripts, ``pop_biosig`` and ``pop_fileio`` accept
-their options as keywords or positional name/value pairs.
-``blockrange=[start, stop]`` requests a half-open, seconds-based read of continuous EDF, BDF, and other MNE-backed
-formats. A window or a whole recording with fewer samples than channels stays
-channel-major. BioSemi BDF import decodes ``Status`` with ``bdfeventmode`` (default
+File > Import data > Using the MNE-IO interface opens ``pop_mneio`` for
+continuous recordings. Choose the file or recording folder. MNE detects its
+format. In scripts, pass options for the underlying MNE reader to
+``pop_mneio``, for example ``pop_mneio("recording.edf", exclude=["ECG"])``.
+
+File > Import data > Using the BIOSIG interface opens ``pop_biosig`` for EDF,
+BDF, and GDF recordings with the optional BioSig Python binding. In scripts,
+``pop_biosig`` accepts its options as keywords or positional
+name/value pairs. ``blockrange=[start, stop]`` selects a time interval in seconds
+that excludes its endpoint. BioSig reads the recording before selecting this
+interval. Short recordings and windows keep their channels on the first axis. BioSemi BDF import decodes ``Status`` with ``bdfeventmode`` (default
 4, rising edges of the lower 16 bits), stores those triggers when
 ``importevent`` is ``on`` (also when ``channels`` leaves ``Status`` out),
-and removes ``Status`` when ``rmeventchan`` is ``on``. A requested time range reads only the overlapping BDF records.
-``pop_fileio`` does not use FieldTrip's File-IO library. It picks a reader
-from the file extension: EEGPrep's ``pop_loadset``, ``pop_loadcnt``,
-``pop_loadbv``, ``pop_readegi``, ``loadeeg``, and ``pop_importdata`` for
-``.set``, ``.cnt``, ``.vhdr``/``.ahdr``, ``.raw``, Neuroscan ``.eeg``, and
-array files, and MNE-Python's ``read_raw_edf``, ``read_raw_bdf``,
-``read_raw_gdf``, and ``read_raw_egi`` for ``.edf``, ``.bdf``, ``.gdf``, and
-``.mff``. ``pop_fileio`` also accepts EEGLAB's 1-based ``channels`` selection
-and inclusive ``samples`` and ``trials`` ranges. ``pop_loadset`` supports
-metadata-only and 1-based channel loading through ``loadmode``.
+and removes ``Status`` when ``rmeventchan`` is ``on``. The trigger decoder only
+reads the BDF records needed for that window.
+
+Under File > Import data > Using EEGPrep functions and plugins, choose the
+recording format. Use ``pop_loadbv`` for BrainVision headers, ``pop_loadbva`` for
+Analyzer MATLAB exports, ``pop_loadcnt`` or ``pop_loadeeg`` for Neuroscan,
+and ``pop_readegi`` or ``pop_mffimport`` for EGI. For an EEGLAB ``.set`` file
+use ``pop_loadset``, which supports metadata-only and 1-based channel loading
+through ``loadmode``. ``pop_fileio`` reports that FieldTrip File-IO is unavailable.
+
 ``pop_importpres`` recognizes tab-delimited Presentation headers and also
 accepts EEGLAB's positional event-type, time, and duration field names.
 ``pop_read_erpss`` imports uncompressed and delta-compressed ERPSS ``.RAW``
@@ -50,6 +64,7 @@ and ``latpoint0`` is expressed in milliseconds.
    :toctree: generated/
 
    eegprep.pop_biosig
+   eegprep.pop_mneio
    eegprep.pop_chanedit
    eegprep.pop_editset
    eegprep.pop_expevents
@@ -71,8 +86,35 @@ and ``latpoint0`` is expressed in milliseconds.
    eegprep.pop_saveset
    eegprep.pop_writeeeg
 
+Text entry dialogs put a single answer below its prompt. Multiple short prompts
+share rows with their answers. If a prompt spans several lines, every answer
+moves below its prompt so the instructions remain visible.
+
+The channel and component statistics dialogs align the signal index and trimming percentage in one column.
+
+Event statistics shows each answer underneath its prompt so the multi-line field and event-type instructions stay visible.
+
+The 2-D scalp map dialog sizes itself to the requested channel or component controls. Component maps also show the dipole option.
+
+The channel and component property dialogs start with the spectral frequency range set to 2 through 50 Hz.
+
 Event and Epoch Tables
 ----------------------
+
+In **Edit > Dataset info**, enter the ICA sphere array in its field or copy it
+from another dataset. The ICA weights field also accepts a file through **Browse**.
+
+**Edit > Append datasets** opens with the first available dataset index when called
+without a selection. Enter the indices of the datasets to append in their desired order.
+
+**Edit > Select data using events** aligns the event types and time limits in one column.
+Choose whether to keep or remove the selected intervals.
+
+**Edit > Copy current dataset** shows the new dataset index directly below its label.
+The initial value is one above the current index.
+
+In **Edit > Adjust event latencies**, the time and sample offsets share a column.
+Choose event types with the button next to the first field.
 
 ``importevent`` converts standalone event tables into event dictionaries using
 the same field, delimiter, time-unit, alignment, and append rules as
@@ -138,6 +180,12 @@ dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
    eegprep.pop_selectcomps
    eegprep.pop_selectevent
    eegprep.pop_xfirws
+
+The trend dialog shows the slope window in samples and gives an example of the R-squared limit.
+
+The joint probability dialog keeps the individual and group thresholds on separate rows.
+
+The kurtosis dialog shows separate limits for a single channel or component and for the group.
 
 ICA and Components
 ------------------
@@ -209,6 +257,9 @@ STUDY
 
 Other
 -----
+
+The Parks–McClellan filter’s **Estimate** button opens two aligned fields for
+peak-to-peak passband ripple and stopband attenuation, both in decibels.
 
 .. autosummary::
    :toctree: generated/

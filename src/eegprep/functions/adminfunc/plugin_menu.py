@@ -6,8 +6,17 @@ from collections.abc import Sequence
 from copy import deepcopy
 import html
 import importlib
+import importlib.util
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+import platform
+import shutil
+import sys
 from typing import Any
 
+from packaging.requirements import Requirement
+
+from eegprep.extras import biosig_unavailable_message
 from eegprep.extensions import (
     ExtensionRecord,
     ExtensionRegistry,
@@ -29,8 +38,129 @@ from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT
 
 EXTERNAL_PLUGIN_NOTICE = (
     "EEGPrep discovers installed Python extension packages through entry points and shows curated catalog metadata. "
-    "This manager never downloads, unzips, installs, updates, or removes extension code."
+    "Install reader adds an optional file reader to this Python environment. Catalog extensions have copyable install commands."
 )
+
+OPTIONAL_READERS = {
+    "biosig": ("BioSig", ("biosig>=4.0.2",)),
+    "mne": (
+        "MNE-IO",
+        (
+            "mne>=1.10.0",
+            "antio>=0.5.0",
+            "curryreader>=0.1.2",
+            "defusedxml>=0.7.1",
+            "mffpy>=0.5.7",
+            "neo",
+            "pandas>=2.2",
+            "pymef",
+            "pymatreader",
+        ),
+    ),
+}
+
+
+_BIOSIG_SYSTEM_LIBRARY = {"linux": "sudo apt install libbiosig-dev", "darwin": "brew install biosig"}
+
+
+def _system_library_note(module: str) -> str:
+    """Name the system library BioSig compiles against, with the command that installs it."""
+    command = _BIOSIG_SYSTEM_LIBRARY.get(sys.platform) if module == "biosig" else None
+    if command is None:
+        return ""
+    return (
+        "BioSig is compiled during installation and needs the system library libbiosig. "
+        f"If it is missing, run this command in a terminal first:\n{command}"
+    )
+
+
+def _reader_available(module: str, *, complete: bool = False) -> bool:
+    if module == "biosig" and biosig_unavailable_message():
+        return False  # Importing the NumPy 1 Windows wheel prints an ImportError under NumPy 2.
+    try:
+        importlib.import_module(module)
+    except (ImportError, OSError):
+        return False
+    if complete:
+        try:
+            return all(version(req.name) in req.specifier for req in map(Requirement, OPTIONAL_READERS[module][1]))
+        except PackageNotFoundError:
+            return False
+    return True
+
+
+def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False) -> bool:
+    """Offer to install a built-in reader in the interpreter running EEGPrep.
+
+    The import menus pass ``complete=False``: MNE-IO opens once MNE imports and, when MNE is
+    missing, offers to install MNE only. The Extension Manager passes ``complete=True`` and
+    installs every package of the reader (for MNE-IO, the nine packages of the ``mne-io`` extra).
+    """
+    name, requirements = OPTIONAL_READERS[module]
+    requirements = requirements if complete else requirements[:1]
+    target = " ".join(requirements)
+    if _reader_available(module, complete=complete):
+        return True
+    widgets = importlib.import_module("PySide6.QtWidgets")
+    core = importlib.import_module("PySide6.QtCore")
+    box = widgets.QMessageBox
+    unavailable = biosig_unavailable_message() if module == "biosig" else None
+    if unavailable:
+        box.warning(parent, "BioSig unavailable on Windows", unavailable)
+        return False
+    if (
+        box.question(
+            parent,
+            f"Install {name}",
+            "\n\n".join(filter(None, (f"Install {target} in this Python environment?", _system_library_note(module)))),
+        )
+        != box.StandardButton.Yes
+    ):
+        return False
+    if importlib.util.find_spec("pip") is not None:
+        program, args = sys.executable, ["-m", "pip", "install", *requirements]
+    elif uv := shutil.which("uv"):
+        program, args = uv, ["pip", "install", "--python", sys.executable, *requirements]
+    else:
+        box.warning(parent, name, f"Install {target} in {sys.executable} using pip or uv.")
+        return False
+
+    progress = widgets.QProgressDialog(f"Installing {name}…", "Cancel", 0, 0, parent)
+    progress.setWindowTitle(f"Install {name}")
+    process = core.QProcess(progress)
+    if module == "biosig" and sys.platform == "darwin":
+        brew = shutil.which("brew")
+        prefix = (
+            Path(brew).parent.parent
+            if brew
+            else Path("/opt/homebrew" if platform.machine() == "arm64" else "/usr/local")
+        )
+        env = core.QProcessEnvironment.systemEnvironment()
+        for variable, directory in (("C_INCLUDE_PATH", "include"), ("LIBRARY_PATH", "lib")):
+            value = str(prefix / "opt" / "biosig" / directory)
+            env.insert(variable, ":".join(filter(None, (value, env.value(variable)))))
+        process.setProcessEnvironment(env)
+    process.setProcessChannelMode(core.QProcess.ProcessChannelMode.MergedChannels)
+    process.finished.connect(progress.accept)
+    progress.canceled.connect(process.kill)
+    process.start(program, args)
+    if not process.waitForStarted():
+        box.warning(parent, name, process.errorString())
+        return False
+    progress.exec()
+    process.waitForFinished()
+    if progress.wasCanceled():
+        return False
+    importlib.invalidate_caches()
+    if process.exitCode() == 0 and _reader_available(module, complete=complete):
+        return True
+    output = bytes(process.readAllStandardOutput()).decode(errors="replace")
+    details = output[-2500:] or process.errorString()
+    box.warning(
+        parent, f"{name} installation failed", "\n\n".join(filter(None, (_system_library_note(module), details)))
+    )
+    return False
+
 
 _STATUS_LABELS = {
     ExtensionStatus.BUNDLED.value: "Bundled",
@@ -289,7 +419,26 @@ def _plugins_for_manager(
     else:
         records = registry.records or registry.discover()
 
-    return _plugins_from_records(records, loaded_catalog, catalog_info), catalog_info
+    plugins = _plugins_from_records(records, loaded_catalog, catalog_info)
+    if include_bundled:
+        for module, (name, requirements) in OPTIONAL_READERS.items():
+            targets = " ".join(f'"{req}"' for req in requirements)
+            plugins.append(
+                _normalize_plugin(
+                    {
+                        "name": name,
+                        "reader_module": module,
+                        "package_name": module,
+                        "version": "",
+                        "source": "Optional reader",
+                        "installed": _reader_available(module, complete=True),
+                        "description": f"Import data using {name}.",
+                        "install_commands": {"pip": f"pip install {targets}"},
+                    },
+                    catalog_info=catalog_info,
+                )
+            )
+    return plugins, catalog_info
 
 
 def _plugins_from_records(
@@ -664,6 +813,9 @@ def _build_plugin_dialog(
     copy_button = QtWidgets.QPushButton("Copy commands", detail_widget)
     copy_button.setObjectName("copy_extension_commands")
     detail_layout.addWidget(copy_button)
+    install = QtWidgets.QPushButton("Install reader", detail_widget)
+    install.setObjectName("install_reader")
+    detail_layout.addWidget(install)
     splitter.addWidget(detail_widget)
     splitter.setSizes([520, 580])
 
@@ -695,6 +847,7 @@ def _build_plugin_dialog(
 
     def update_details() -> None:
         plugin = selected_plugin()
+        install.setVisible(bool(plugin and plugin.get("reader_module") and not plugin["installed"]))
         if plugin is None:
             details.setHtml(_empty_details_html())
             guidance.setText("No extensions were discovered.")
@@ -713,6 +866,14 @@ def _build_plugin_dialog(
             return
         QtWidgets.QApplication.clipboard().setText(text)
 
+    def install_selected() -> None:
+        plugin = selected_plugin()
+        if plugin and ensure_reader_installed(plugin["reader_module"], dialog, complete=True):
+            plugin.update(installed=True, active=True, status="ok", state_label="Installed")
+            table.setItem(table.currentRow(), 1, QtWidgets.QTableWidgetItem("Installed"))
+            update_details()
+
+    install.clicked.connect(install_selected)
     table.itemSelectionChanged.connect(update_details)
     copy_button.clicked.connect(copy_commands)
     if plugins:

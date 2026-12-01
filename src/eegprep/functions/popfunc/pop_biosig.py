@@ -1,36 +1,36 @@
-"""Import EDF, BDF, and GDF files with MNE-Python readers (the MNE-IO menu).
+"""Import EDF, BDF, and GDF with the optional BioSig Python binding.
 
-File > Import data > Using the MNE-IO interface calls ``pop_biosig`` for
-EDF, BDF, and GDF recordings. EEGPrep uses MNE-Python in place of the BIOSIG
-toolbox. Install the readers with ``pip install "eegprep[mne]"``.
-
-How it works: ``pop_fileio`` reads the samples with ``mne.io.read_raw_edf``,
-``read_raw_bdf``, or ``read_raw_gdf`` and converts them to an EEG structure.
-Channel and time selections are passed to ``pop_fileio``. ``pop_biosig``
-handles the reference and event options. BioSemi BDF ``Status`` events are decoded by
-EEGPrep's own ``openbdf`` and ``readbdf``.
+BioSig supplies the signals, calibration, record structure and annotations.
+BioSemi Status words are read separately because BioSig omits that channel
+from its signal array. The Python binding reads into memory and has no
+mexSLOAD backend. Memory mapping is available after import from a script.
 """
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from eegprep.extras import biosig_unavailable_message, import_optional_dependency
+from eegprep.functions.adminfunc.eeg_checkchanlocs import eeg_checkchanlocs
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.popfunc._file_io import eeg_from_data
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args, parse_numeric_sequence
+from eegprep.functions.popfunc.pop_fileio import _blockrange_values, _inclusive_bounds, _select_imported_data
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.adminfunc.storage import MemmapData
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
 from eegprep.functions.sigprocfunc.openbdf import openbdf
 from eegprep.functions.sigprocfunc.readbdf import readbdf
 
 
 _BIOSIG_SUFFIXES = {".edf", ".bdf", ".gdf"}
 _STATUS_LABEL = "Status"
-_BIOSEMI_MAGIC = b"\xffBIOSEMI"
 _SUPPORTED_BDF_EVENT_MODES = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 99})
 _LOWER_16 = 0xFFFF
 _LOWER_8 = 0xFF
@@ -43,30 +43,30 @@ _EPOCH_END = 0xFFFE
 def pop_biosig(
     filename: str | Path, *args: Any, return_com: bool = False, gui: bool = False, renderer: Any = None, **kwargs: Any
 ) -> dict[str, Any] | tuple[dict[str, Any], str]:
-    """Import EDF/BDF/GDF files with MNE-Python, optionally over a time range.
+    """Import EDF/BDF/GDF files with BioSig, optionally over a time range.
 
     BioSemi BDF files decode the ``Status`` channel with ``bdfeventmode``
     (default 4: rising edges of the lower 16 bits). ``importevent`` (default
     ``on``) stores those triggers, and ``rmeventchan`` (default ``on``) removes
     ``Status`` from the data. Unsupported values raise ``ValueError``.
-    Options may be keywords or positional name/value pairs.
+    Options may be keywords or positional name/value pairs. On Windows it
+    raises ``RuntimeError``: the BioSig wheel on PyPI was built for NumPy 1.
     """
     path = Path(filename)
     if path.suffix.lower() not in _BIOSIG_SUFFIXES:
-        raise ValueError(
-            "pop_biosig supports EDF, BDF, and GDF files. Use pop_fileio or pop_loadset for other formats."
-        )
+        raise ValueError("pop_biosig supports EDF, BDF, and GDF files. Choose a reader for the file format.")
     options = parse_key_value_args(args, kwargs, lowercase_keys=True, lowercase_kwargs=True)
     if gui:
-        result = inputgui(pop_biosig_dialog_spec(), renderer=renderer)
+        result = inputgui(pop_biosig_dialog_spec(path.suffix.lower() == ".gdf"), renderer=renderer)
         if result is None:
             return ({}, '') if return_com else {}
         for key in ('channels', 'ref', 'blockrange'):
             if result[key].strip():
                 options[key] = parse_numeric_sequence(result[key], dtype=float if key == 'blockrange' else int)
         options['bdfeventmode'] = int(result['bdfeventmode'])
-        for key in ('importevent', 'importannot', 'rmeventchan', 'memorymapped'):
+        for key in ('importevent', 'importannot', 'uncalibrated'):
             options[key] = 'on' if result[key] else 'off'
+        options['blockepoch'] = 'off' if result['blockepoch'] else 'on'
     history_options = dict(options)
     reference = parse_numeric_sequence(options.pop('ref', None), dtype=int)
     import_annotations = _on_off('importannot', options.pop('importannot', 'on'))
@@ -74,24 +74,102 @@ def pop_biosig(
     event_mode = _bdf_event_mode(options.pop("bdfeventmode", 4))
     remove_event_channel = _on_off("rmeventchan", options.pop("rmeventchan", "on"))
     import_events = _on_off("importevent", options.pop("importevent", "on"))
-    blockrange = options.get("blockrange")
-    eeg, _command = pop_fileio(filename, return_com=True, feature="pop_biosig", **options)
-    kind = {".bdf": "BDF file", ".edf": "EDF file", ".gdf": "GDF file"}.get(path.suffix.lower())
-    if kind:
-        eeg["setname"] = kind
-    eeg["comments"] = f"Original file: {path}"
-    if not import_annotations or (path.suffix.lower() == '.gdf' and not import_events):
-        eeg['event'], eeg['urevent'], eeg['epoch'] = [], [], []
-    if path.suffix.lower() == ".bdf":
-        eeg = _import_bdf_status_channel(
-            eeg,
-            path,
-            blockrange,
-            event_mode=event_mode,
-            import_events=import_events,
-            remove_event_channel=remove_event_channel,
-        )
-    if reference is not None and len(reference):
+    uncalibrated = _on_off("uncalibrated", options.pop("uncalibrated", "off"))
+    blockepoch = _on_off("blockepoch", options.pop("blockepoch", "off"))
+    overflow = _on_off("overflow", options.pop("overflow", "on" if path.suffix.lower() == ".gdf" else "off"))
+    blockrange = options.pop("blockrange", None)
+    channels = parse_numeric_sequence(options.pop("channels", None), dtype=int)
+    samples, trials = options.pop("samples", None), options.pop("trials", None)
+    if options:
+        raise ValueError(f"Unsupported pop_biosig options: {', '.join(options)}")
+    unavailable = biosig_unavailable_message()
+    if unavailable:
+        raise RuntimeError(unavailable)
+    biosig = import_optional_dependency("biosig", feature="pop_biosig")
+    header_text = biosig.jsonheader(path.as_posix(), "utf-8")
+    # libbiosig writes the optional transducer description into JSON without escaping it.
+    header_text = re.sub(r'(?ms)^\t\t"Transducer"\t: ".*?",\n(?=\t\t")', '', header_text)
+    header = json.loads(header_text, strict=False)
+    kind = header["TYPE"]
+    if kind == "GDF" and (not overflow or uncalibrated):
+        raise ValueError("The BioSig Python binding reads GDF with overflow detection and physical calibration.")
+    rate = float(header["Samplingrate"])
+    points = int(header["NumberOfSamples"])
+    first, last = 0, points
+    if blockrange is not None:
+        start, stop = _blockrange_values(blockrange)
+        first, last = round(start * rate), min(round(stop * rate), points)
+        if first >= last:
+            raise ValueError("blockrange contains no samples within the recording")
+    if samples is not None and not blockepoch:
+        start, stop = _inclusive_bounds(samples, "samples")
+        if stop > last - first:
+            raise ValueError("samples exceeds the recording or the selected blockrange")
+        first, last = first + start - 1, first + stop
+        samples = None
+    data = biosig.data(str(path))[first:last].T
+    signal_channels = [ch for ch in header["CHANNEL"] if ch["Label"].strip() != f"{kind} Annotations"]
+    labels = [ch["Label"].strip() for ch in signal_channels]
+    status_index = labels.index(_STATUS_LABEL) if kind == "BDF" and _STATUS_LABEL in labels else None
+    data_channels = [ch for index, ch in enumerate(signal_channels) if index != status_index]
+    if len(data_channels) != data.shape[0]:
+        raise ValueError("BioSig signal channel count differs from its header")
+    if uncalibrated:
+        data = _digital_samples(path, data, data_channels, len(header["CHANNEL"]))
+    if channels and any(index < 1 or index > len(labels) for index in channels):
+        raise ValueError("channels must be 1-based indices into the recording")
+    selected = [index - 1 for index in channels] if channels else list(range(len(labels)))
+    events = []
+    if import_annotations and (kind != "GDF" or import_events):
+        for event in header.get("EVENT", []):
+            index = round(event["POS"] * rate)
+            if first <= index < last and (status_index is None or "TimeStamp" in event):
+                events.append(
+                    {
+                        "type": event.get("Description") or int(event["TYP"], 16),
+                        "latency": index - first + 1,
+                        "duration": min(event.get("DUR", 0) * rate, last - index),
+                    }
+                )
+    if status_index is not None:
+        keep_status = not remove_event_channel and status_index in selected
+        if import_events or keep_status:
+            status, triggers = _bdf_status(path, first, last, rate, event_mode)
+            if import_events:
+                events = sorted([*triggers, *events], key=lambda event: event["latency"])
+            if keep_status:
+                data = np.insert(data, status_index, status, axis=0)
+        if not keep_status:
+            selected = [index - int(index > status_index) for index in selected if index != status_index]
+            labels.pop(status_index)
+    if not selected:
+        raise ValueError("No signal channels remain after removing the BioSemi Status channel")
+    if selected != list(range(data.shape[0])):
+        data = data[selected]
+    data = data.astype(np.float32, copy=False)
+    chanlocs, _, _ = eeg_checkchanlocs([{"labels": labels[i], "type": "EEG"} for i in selected])
+    if blockepoch:
+        stride = int(header["SamplesPerRecords"])
+        if first % stride or last % stride:
+            raise ValueError("blockepoch='on' requires a range containing whole data records")
+        data = data.reshape(len(selected), -1, stride).transpose(0, 2, 1)
+        for event in events:
+            event["epoch"] = (event["latency"] - 1) // stride + 1
+    eeg = eeg_from_data(
+        data,
+        srate=rate,
+        setname=f"{kind} file",
+        nbchan=len(selected),
+        chanlocs=chanlocs,
+        filename=path.name,
+        filepath=str(path.parent),
+        comments=f"Original file: {path}",
+    )
+    _replace_events(eeg, events)
+    if blockepoch and events:
+        eeg = eeg_checkset(eeg, "eventconsistency")
+    eeg = _select_imported_data(eeg, channels=None, samples=samples, trials=trials)
+    if reference:
         indices = np.asarray(reference, dtype=int)
         if np.any(indices < 1) or np.any(indices > eeg['nbchan']):
             raise ValueError(
@@ -131,67 +209,41 @@ def _on_off(name: str, value: Any) -> bool:
     return value.lower() == "on"
 
 
-def _import_bdf_status_channel(
-    eeg: dict[str, Any],
-    path: Path,
-    blockrange: Any,
-    *,
-    event_mode: int,
-    import_events: bool,
-    remove_event_channel: bool,
-) -> dict[str, Any]:
-    """Decode BioSemi Status triggers and optionally remove that channel.
-
-    A ``blockrange`` reads only the records overlapping the requested samples.
-    The preceding record is included when the window starts on a record
-    boundary, so the edge at the first requested sample uses the real preceding
-    status word. Mode 7 also reads the file's first status sample, because its
-    active level is relative to that sample.
-    """
-    if not _is_biosemi(path):
-        return eeg
-    # As in EEGLAB, triggers come from the file's Status channel even when the channel list leaves it out.
-    file_labels = [str(label).strip() for label in openbdf(path)["Head"]["Label"]]
-    if import_events and _STATUS_LABEL in file_labels:
-        _replace_events(eeg, _blockrange_status_events(path, blockrange, event_mode))
-    labels = [_channel_label(loc) for loc in list(eeg.get("chanlocs", []))]
-    if remove_event_channel and _STATUS_LABEL in labels:
-        _drop_channel(eeg, labels.index(_STATUS_LABEL))
-    return eeg
+def _digital_samples(path: Path, data: np.ndarray, channels: list[dict], count: int) -> np.ndarray:
+    # libbiosig rounds calibration fields to six significant digits in its JSON.
+    # EDF and BDF store the four original limits as eight-character fields.
+    with path.open("rb") as stream:
+        stream.seek(256 + (16 + 80 + 8) * count)
+        limits = np.frombuffer(stream.read(32 * count), dtype="S8").astype(float).reshape(4, count)
+    phys_min, phys_max, dig_min, dig_max = limits[:, [ch["ChannelNumber"] - 1 for ch in channels], None]
+    return np.rint((data - phys_min) * (dig_max - dig_min) / (phys_max - phys_min) + dig_min)
 
 
-def _blockrange_status_events(path: Path, blockrange: Any, event_mode: int) -> list[dict[str, Any]]:
-    """Return Status events for the requested half-open sample window."""
+def _bdf_status(
+    path: Path, first: int, last: int, rate: float, event_mode: int
+) -> tuple[np.ndarray, list[dict[str, Any]]]:
     opened = openbdf(path)
     head = opened["Head"]
-    file_labels = [str(label).strip() for label in head["Label"]]
-    status_index = file_labels.index(_STATUS_LABEL)
+    status_index = head["Label"].index(_STATUS_LABEL)
     record_count = int(head["NRec"])
     samples_per_record = int(head["SPR"][status_index])
-    total_samples = record_count * samples_per_record
-    if blockrange is None:
-        start_sample = 0
-        stop_sample = total_samples
-    else:
-        start, stop = _blockrange_seconds(blockrange)
-        sample_rate = float(head["SampleRate"][status_index])
-        start_sample = max(0, int(start * sample_rate))
-        stop_sample = min(total_samples, int(stop * sample_rate))
-    if stop_sample <= start_sample:
-        return []
+    status_rate = float(head["SampleRate"][status_index])
+    scale = rate / status_rate
+    start_sample = int(np.floor(first / scale))
+    stop_sample = int(np.ceil(last / scale))
     first_record, last_record = _status_record_span(start_sample, stop_sample, samples_per_record, record_count)
     decoded, _raw = readbdf(opened, np.arange(first_record, last_record + 1), 3)
-    status = np.asarray(decoded["Record"][status_index], dtype=np.int64)
+    count = (last_record - first_record + 1) * samples_per_record
+    status = np.asarray(decoded["Record"][status_index][:count], dtype=np.int64)
     origin = (first_record - 1) * samples_per_record
     anchor = _status_anchor(opened, status_index, status, origin) if event_mode == 7 else 0
-    return _status_events(
-        status,
-        origin=origin,
-        start_sample=start_sample,
-        stop_sample=stop_sample,
-        mode=event_mode,
-        anchor=anchor,
-    )
+    words = status[np.floor(np.arange(first, last) / scale).astype(int) - origin]
+    events = []
+    for event_type, index in _decode_bdf_status(status & 0xFFFFFF, event_mode, anchor=anchor):
+        sample = round((origin + index) * scale)
+        if first <= sample < last and (index or not origin):
+            events.append({"type": event_type, "latency": sample - first + 1})
+    return words, events
 
 
 def _status_record_span(
@@ -215,30 +267,6 @@ def _status_anchor(opened: dict[str, Any], status_index: int, status: np.ndarray
     decoded, _raw = readbdf(opened, [1], 3)
     first = np.asarray(decoded["Record"][status_index], dtype=np.int64).reshape(-1)
     return int(first[0]) & 0xFFFFFF
-
-
-def _status_events(
-    status: np.ndarray,
-    *,
-    origin: int,
-    start_sample: int,
-    stop_sample: int,
-    mode: int,
-    anchor: int,
-) -> list[dict[str, Any]]:
-    """Return in-window events for one contiguous Status excerpt.
-
-    ``origin`` is the 0-based file sample of ``status[0]``. Positions before
-    ``start_sample`` are dropped, including an edge created where the excerpt
-    itself begins after sample 0.
-    """
-    words = np.asarray(status, dtype=np.int64).reshape(-1) & 0xFFFFFF
-    events = []
-    for event_type, index in _decode_bdf_status(words, mode, anchor=anchor):
-        position = origin + index
-        if start_sample <= position < stop_sample:
-            events.append({"type": event_type, "latency": int(position - start_sample + 1)})
-    return events
 
 
 def _decode_bdf_status(words: np.ndarray, mode: int, *, anchor: int) -> list[tuple[int, int]]:
@@ -347,23 +375,6 @@ def _sorted_events(groups: list[tuple[np.ndarray, np.ndarray]]) -> list[tuple[in
     return [(int(types[index]), int(positions[index])) for index in order]
 
 
-def _is_biosemi(path: Path) -> bool:
-    """Return whether ``path`` starts with the BioSemi BDF magic."""
-    with path.open("rb") as stream:
-        return stream.read(len(_BIOSEMI_MAGIC)) == _BIOSEMI_MAGIC
-
-
-def _channel_label(loc: Any) -> str:
-    if isinstance(loc, dict):
-        return str(loc.get("labels", "")).strip()
-    return str(loc).strip()
-
-
-def _blockrange_seconds(blockrange: Any) -> tuple[float, float]:
-    values = np.asarray(blockrange, dtype=float).reshape(-1)
-    return float(values[0]), float(values[1])
-
-
 def _replace_events(eeg: dict[str, Any], events: list[dict[str, Any]]) -> None:
     """Replace dataset events and give each new event a 0-based urevent index."""
     urevents = [dict(event) for event in events]
@@ -376,45 +387,31 @@ def _replace_events(eeg: dict[str, Any], events: list[dict[str, Any]]) -> None:
     eeg["urevent"] = urevents
 
 
-def _drop_channel(eeg: dict[str, Any], index: int) -> None:
-    """Remove one channel from data and channel locations."""
-    data = np.asarray(eeg["data"])
-    keep = np.ones(data.shape[0], dtype=bool)
-    keep[index] = False
-    eeg["data"] = data[keep]
-    eeg["nbchan"] = int(np.count_nonzero(keep))
-    locations = [loc for channel, loc in enumerate(list(eeg["chanlocs"])) if channel != index]
-    if isinstance(eeg["chanlocs"], np.ndarray):
-        eeg["chanlocs"] = np.asarray(locations, dtype=object)
-    else:
-        eeg["chanlocs"] = locations
-
-
-def pop_biosig_dialog_spec() -> DialogSpec:
+def pop_biosig_dialog_spec(gdf: bool = False) -> DialogSpec:
     """Return BIOSIG import selections supported by the Python readers."""
     controls = []
     for label, tag, default in [
         ('Channel list (default all):', 'channels', ''),
         ('Data range (in seconds) to read (default all)', 'blockrange', ''),
         ('Reference chan(s) indices - recommended for BIOSEMI', 'ref', ''),
-        ('Event mode import (see bdf2biosig_events help)', 'bdfeventmode', '4'),
+        ('Event mode import (see bdf2biosig_events function help)', 'bdfeventmode', '4'),
     ]:
         controls.extend([ControlSpec('text', label), ControlSpec('edit', tag=tag, value=default)])
     for label, tag, default in [
         ('Extract event from marker channel', 'importevent', True),
-        ('Remove marker channel', 'rmeventchan', True),
-        ('Import as memory mapped file', 'memorymapped', False),
+        ('Force continuous data when data is stored in blocks', 'blockepoch', True),
+        ('Import uncalibrated data', 'uncalibrated', False),
         ('Import EDF+ annotations', 'importannot', True),
     ]:
-        controls.append(ControlSpec('checkbox', label, tag=tag, value=default))
+        controls.append(
+            ControlSpec('checkbox', label, tag=tag, value=default, enabled=not (gdf and tag == 'uncalibrated'))
+        )
     return DialogSpec(
-        title='Load data using MNE-IO -- pop_biosig()',
+        title='Load data using BIOSIG -- pop_biosig()',
         function_name='pop_biosig',
         help_text='pop_biosig',
         eeglab_source='functions/popfunc/pop_biosig.m',
         geometry=(*[[3, 1]] * 4, 1, 1, 1, 1),
         controls=tuple(controls),
-        known_differences=(
-            'Python readers use calibrated continuous data; BIOSIG mexSLOAD, overflow and uncalibrated switches do not apply.',
-        ),
+        known_differences=('The Python binding reads into memory and does not use mexSLOAD.',),
     )

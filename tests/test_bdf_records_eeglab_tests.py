@@ -9,8 +9,10 @@ import pytest
 from eegprep import openbdf, readbdf
 from tests.eeglab_tests.matlab_output_transport import present_compared_output
 from eegprep.functions.popfunc.pop_biosig import pop_biosig
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording
+from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
 from tests.eeglab_tests import eeglab_test
+from tests.fixtures import skip_biosig_on_windows
 
 
 OPENBDF_SUITE = "unittesting_sigprocfunc/openbdf/sigprocfunc_openbdf_wrapperTest.m"
@@ -105,6 +107,7 @@ def _write_bdf(
     path.write_bytes(fixed + signal_header + data)
 
 
+@skip_biosig_on_windows
 def test_pop_biosig_drops_bdf_status_and_reads_trigger_edges(tmp_path: Path) -> None:
     path = tmp_path / "status.bdf"
     labels = ["A1", "A2", "Status"]
@@ -163,6 +166,31 @@ def _event_pairs(eeg: dict) -> list[tuple[object, object]]:
     return [(event["type"], event["latency"]) for event in eeg["event"]]
 
 
+def test_bids_reader_drops_bdf_status_and_reads_trigger_edges(tmp_path: Path) -> None:
+    path = tmp_path / "status.bdf"
+    status = np.array([0, 0, 5, 5, 0, 0, 7, 0], dtype=int)
+    _write_bdf(
+        path,
+        labels=["A1", "A2", "Status"],
+        samples_per_record=[8, 8, 8],
+        records=[[np.arange(8, dtype=int), np.arange(8, dtype=int) + 20, status]],
+        physical_minimum=[-262144, -262144, -8388608],
+        physical_maximum=[262144, 262144, 8388607],
+        digital_minimum=[-8388608, -8388608, -8388608],
+        digital_maximum=[8388607, 8388607, 8388607],
+    )
+
+    eeg, importer = read_edf_bdf(path)
+    calibrated, _raw = readbdf(openbdf(path), [1])
+
+    assert importer == "read_edf_bdf"
+    assert [loc["labels"] for loc in eeg["chanlocs"]] == ["A1", "A2"]
+    assert eeg["data"].shape == (2, 8)
+    np.testing.assert_allclose(eeg["data"], calibrated["Record"][:2])
+    assert [(event["type"], event["latency"]) for event in eeg["event"]] == [(5, 3), (7, 7)]
+
+
+@skip_biosig_on_windows
 def test_pop_biosig_honors_status_import_and_removal(tmp_path: Path) -> None:
     path = tmp_path / "options.bdf"
     _write_status_bdf(path, [np.array([0, 0, 5, 5, 0, 0, 7, 0])])
@@ -183,6 +211,7 @@ def test_pop_biosig_honors_status_import_and_removal(tmp_path: Path) -> None:
     assert _event_pairs(kept_without_events) == []
 
 
+@skip_biosig_on_windows
 def test_pop_biosig_reads_status_events_when_channel_list_omits_status(tmp_path: Path) -> None:
     path = tmp_path / "options.bdf"
     _write_status_bdf(path, [np.array([0, 0, 5, 5, 0, 0, 7, 0])])
@@ -209,6 +238,7 @@ def test_pop_biosig_rejects_unsupported_bdf_event_options(tmp_path: Path) -> Non
         pop_biosig(path, importevent="yes")
 
 
+@skip_biosig_on_windows
 def test_pop_biosig_decodes_each_supported_bdfeventmode(tmp_path: Path) -> None:
     path = tmp_path / "modes.bdf"
     _write_status_bdf(path, [np.array([5, 0, 0x105, 0x10005, 4])])
@@ -238,6 +268,7 @@ def test_pop_biosig_decodes_each_supported_bdfeventmode(tmp_path: Path) -> None:
     assert _event_pairs(pop_biosig(high_bit, bdfeventmode=99)) == [(0x8001, 2), (0x8001 | 0x8000, 3)]
 
 
+@skip_biosig_on_windows
 @pytest.mark.filterwarnings("ignore:Number of records from the header does not match the file size:RuntimeWarning")
 def test_pop_biosig_reads_only_blockrange_status_records(tmp_path: Path) -> None:
     early = tmp_path / "early.bdf"
@@ -268,6 +299,7 @@ def test_pop_biosig_reads_only_blockrange_status_records(tmp_path: Path) -> None
     assert _event_pairs(anchored_eeg) == [(32769, 2), (1, 4)]
 
 
+@skip_biosig_on_windows
 def test_pop_biosig_short_status_window_stays_channel_major(tmp_path: Path) -> None:
     path = tmp_path / "short-status.bdf"
     samples = 4
@@ -289,7 +321,7 @@ def test_pop_biosig_short_status_window_stays_channel_major(tmp_path: Path) -> N
 
     window = pop_biosig(path, blockrange=[0, 1])
     entire = pop_biosig(path)
-    via_fileio = pop_fileio(path, blockrange=[0, 1])
+    via_dispatcher = _read_recording(path, blockrange=[0, 1])
 
     assert window["data"].shape == (5, 2)
     assert window["nbchan"] == 5
@@ -301,8 +333,8 @@ def test_pop_biosig_short_status_window_stays_channel_major(tmp_path: Path) -> N
     assert entire["data"].shape == (5, samples)
     assert entire["nbchan"] > entire["pnts"]
     np.testing.assert_allclose(entire["data"], calibrated["Record"][:5])
-    assert via_fileio["data"].shape == (len(labels), 2)
-    np.testing.assert_allclose(via_fileio["data"][:-1], window["data"])
+    assert via_dispatcher["data"].shape == (len(labels), 2)
+    np.testing.assert_allclose(via_dispatcher["data"][:-1], window["data"])
 
 
 def test_openbdf_general_header_matches_current_suite(tmp_path: Path) -> None:

@@ -48,10 +48,11 @@ jobs:
         run: |
           uv python install 3.12
 
-      - name: Install Linux GUI runtime libraries
+      - name: Install Linux GUI and BioSig libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
+            libbiosig-dev \
             libegl1 \
             libgl1 \
             libxkbcommon-x11-0 \
@@ -178,12 +179,14 @@ jobs:
         uses: matlab-actions/setup-matlab@v2
         with:
           release: R2024b
-          # EEGLAB's reference functions need resample/firls/pwelch and the
-          # statistics functions (tcdf, ttest, kmeans, ...).
+          # EEGLAB's reference functions need resample/firls/pwelch, statistics
+          # functions (tcdf, ttest, kmeans, ...), and Optimization Toolbox
+          # fminunc for DIPFIT/FieldTrip coregistration and dipole fitting parity.
           products: >-
             MATLAB
             Signal_Processing_Toolbox
             Statistics_and_Machine_Learning_Toolbox
+            Optimization_Toolbox
 
       - name: Locate MATLAB root
         shell: bash

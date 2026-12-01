@@ -17,11 +17,14 @@ EEGLAB_PROGRESS_CHUNK = "#0078d7"
 # A checked box on Windows 11 as MATLAB draws it: a white mark on this blue.
 EEGLAB_WINDOWS_CHECKED_FILL = "#005fb8"
 EEGLAB_WINDOWS_CHECKED_MARK = "#ffffff"
+# Font of MATLAB's uicontrols where it is not the font Qt takes by default (dialogs with layout="supergui").
+EEGLAB_FONT_FAMILY = {"linux": "Helvetica"}
 # Smallest height of one dialog row in pixels, gap included, by platform. EEGLAB's supergui.m gets the
 # height of a figure from its number of rows and one row height: the height of a line of text times a
 # platform factor (lines 417 to 429). 28 is EEGLAB's own row on Linux (pop_importdata: 450 pixels, 15 rows).
-# A dialog raises it to its tallest one-line control plus the gap when its font needs more room.
-EEGLAB_ROW_HEIGHT = {"linux": 28, "darwin": 28, "win32": 28}
+# Use ten percent more space in EEGPrep and grow further if the controls need it.
+EEGLAB_ROW_SCALE = 1.1
+EEGLAB_ROW_HEIGHT = dict.fromkeys(("linux", "darwin", "win32"), round(28 * EEGLAB_ROW_SCALE))
 
 
 def eeglab_floating_dialog_stylesheet() -> str:

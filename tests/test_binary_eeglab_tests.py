@@ -12,7 +12,7 @@ from pyedflib import highlevel
 
 from eegprep.functions.popfunc._file_io import eeg_from_data
 from eegprep.functions.popfunc.pop_biosig import pop_biosig
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording
 from eegprep.functions.sigprocfunc.writegdf import writegdf
 from eegprep.functions.popfunc.pop_chancoresp import pop_chancoresp
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
@@ -20,6 +20,7 @@ from eegprep.functions.popfunc.pop_importpres import pop_importpres
 from eegprep.functions.popfunc.pop_snapread import pop_snapread
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
+from tests.fixtures import skip_biosig_on_windows
 
 
 BINARY_SUITE = "unittesting_binary"
@@ -40,6 +41,7 @@ def _write_edf_family(path: Path, data: np.ndarray, srate: int, *, bdf: bool = F
     assert highlevel.write_edf(str(path), data, headers, file_type=file_type)
 
 
+@skip_biosig_on_windows
 def test_pop_biosig_reads_bdf_blockrange_with_exact_metadata(tmp_path: Path) -> None:
     srate = 8
     data = np.vstack(
@@ -69,6 +71,7 @@ def test_pop_biosig_reads_bdf_blockrange_with_exact_metadata(tmp_path: Path) -> 
     assert cropped["history"] == command
 
 
+@skip_biosig_on_windows
 def test_short_windows_stay_channel_major_for_edf_bdf_and_gdf(tmp_path: Path) -> None:
     """Keep EDF, BDF, and GDF windows channel-major when they are shorter than the channel count.
 
@@ -94,7 +97,7 @@ def test_short_windows_stay_channel_major_for_edf_bdf_and_gdf(tmp_path: Path) ->
     for path in (edf, bdf, gdf):
         full = pop_biosig(path)
         window = pop_biosig(path, blockrange=[0.5, 1.5])
-        file_window = pop_fileio(path, blockrange=[0.5, 1.5])
+        file_window = _read_recording(path, blockrange=[0.5, 1.5])
         start = int(0.5 * full["srate"])
         stop = int(1.5 * full["srate"])
         assert full["nbchan"] == nchan
@@ -116,12 +119,12 @@ def test_short_windows_stay_channel_major_for_edf_bdf_and_gdf(tmp_path: Path) ->
     writegdf(short_gdf, short, 4, labels=[f"E{index}" for index in range(1, nchan + 1)])
     for path in (short_edf, short_gdf):
         loaded = pop_biosig(path)
-        via_fileio = pop_fileio(path)
+        via_dispatcher = _read_recording(path)
         assert loaded["data"].shape == (nchan, 4)
         assert loaded["nbchan"] == nchan
         assert loaded["pnts"] == 4
-        assert via_fileio["data"].shape == (nchan, 4)
-        np.testing.assert_allclose(loaded["data"], via_fileio["data"])
+        assert via_dispatcher["data"].shape == (nchan, 4)
+        np.testing.assert_allclose(loaded["data"], via_dispatcher["data"])
 
 
 def test_pop_snapread_imports_a_recording_shorter_than_its_channel_count(tmp_path: Path) -> None:

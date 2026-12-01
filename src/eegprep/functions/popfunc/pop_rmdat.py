@@ -57,8 +57,7 @@ def pop_rmdat_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         title="Remove data portions around events - pop_rmdat()",
         function_name="pop_rmdat",
         eeglab_source="functions/popfunc/pop_rmdat.m",
-        size=(616, None),
-        content_margins=(42, 30, 42, 30),
+        layout="supergui",
         help_text="pophelp('pop_rmdat')",
         geometry=((2, 1, 1.2), (2, 1, 1.2)),
         controls=(

@@ -5,11 +5,17 @@ import asyncio
 from contextlib import redirect_stderr
 import io
 import importlib
+import json
 import logging
+import os
+import shutil
+import subprocess
 import sys
 import threading
 import textwrap
 import warnings
+import zipfile
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -42,6 +48,8 @@ from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
 from eegprep.plugins.ICLabel.iclabel import iclabel
 from tests.fixtures import create_erpimage_epochs, gate_iclabel_backend, opened_dialog_values
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 pytestmark = pytest.mark.usefixtures("close_figures")
 
@@ -744,10 +752,10 @@ def test_command_echo_is_separate_from_session_history():
 def test_default_console_eegh_uses_session_history_after_public_exports_bind():
     session = EEGPrepSession()
     workspace = EEGPrepConsoleWorkspace(session)
-    session.add_history("EEG = pop_fileio('sample.set');")
+    session.add_history("EEG = pop_loadset('sample.set');")
 
-    assert workspace.namespace["eegh"]() == "1. EEG = pop_fileio('sample.set');"
-    assert workspace.namespace["eegprep"].eegh() == "1. EEG = pop_fileio('sample.set');"
+    assert workspace.namespace["eegh"]() == "1. EEG = pop_loadset('sample.set');"
+    assert workspace.namespace["eegprep"].eegh() == "1. EEG = pop_loadset('sample.set');"
     workspace.close()
 
 
@@ -1820,14 +1828,14 @@ def test_ipython_adapter_records_gui_command_as_input_and_advances_prompt():
     adapter = console_module._IPythonShellAdapter(shell, workspace)
 
     with mock.patch.object(console_module, "_terminal_write") as terminal_write:
-        adapter.echo_gui_command("EEG = pop_fileio('demo.set');")
+        adapter.echo_gui_command("EEG = pop_loadset('demo.set');")
 
     assert shell.execution_count == 2
     assert shell.history_manager.inputs == [
-        (1, "EEG = pop_fileio(filename='demo.set')", "EEG = pop_fileio(filename='demo.set')")
+        (1, "EEG = pop_loadset(file_path='demo.set')", "EEG = pop_loadset(file_path='demo.set')")
     ]
     terminal_write.assert_called_once_with(
-        "In [1]: EEG = pop_fileio(filename='demo.set')\n",
+        "In [1]: EEG = pop_loadset(file_path='demo.set')\n",
         stream=console_module.sys.stderr,
         sync=True,
     )
@@ -1848,6 +1856,36 @@ def test_ipython_adapter_echoes_gui_commands_as_valid_python():
         "In [1]: EEG = pop_interp(EEG, bad_elec=[1], method='spherical', t_range=[5, 10])\n",
         stream=console_module.sys.stderr,
         sync=True,
+    )
+
+
+def test_console_python_command_tells_matlab_history_from_python_input():
+    convert = console_module._console_python_command
+    # Python cannot parse these, so "%" starts a comment and the quote after a name is a transpose.
+    assert (
+        convert("EEG = pop_reref( EEG, []) % average reference") == "EEG = pop_reref(EEG, ref=[])  # average reference"
+    )
+    assert convert("x = A'; % note") == "x = A'  # note"
+    assert convert("x = (A*B)'; y = x.' % two transposes") == "x = (A*B)'; y = x.'  # two transposes"
+    # Python parses these, so "%" stays the modulo operator and the quote opens a string.
+    assert convert("x = 7 % 3") == "x = 7 % 3"
+    assert convert("print(f'{x}; % kept')") == "print(f'{x}; % kept')"
+    # A keyword argument or a ['name'] index is Python: its strings and its comment are kept.
+    assert convert(r"pop_saveset(EEG, filename='a.set', filepath='C:\\')") == (
+        r"pop_saveset(EEG, filename='a.set', filepath='C:\\')"
+    )
+    assert convert(r"EEG['notes'] = 'line1\nline2'  # it's [1:0:5]") == r"EEG['notes'] = 'line1\nline2'  # it's [1:0:5]"
+    # A cell of several lines is one statement: its comment is not split off the header.
+    cell = "if EEG['nbchan'] % 2 == 0:  # even\n    EEG['setname'] = 'even'"
+    assert convert(cell) == "if EEG['nbchan'] % 2 == 0:\n    EEG['setname'] = 'even'"
+    # A double-quoted Python string keeps its text, as does a string beside a ['name'] index.
+    assert convert('EEG["setname"] = "don\'t"') == 'EEG[\'setname\'] = "don\'t"'
+    assert convert('print(f"{x}; % it\'s kept")') == 'print(f"{x}; % it\'s kept")'
+    assert convert("EEG['setname'] = 'don\\'t'") == 'EEG[\'setname\'] = "don\'t"'
+    # A MATLAB string has no backslash escape: a Windows folder ends at its quote, the comment follows.
+    assert (
+        convert(r"EEG = pop_saveset(EEG, 'filename', 'a.set', 'filepath', 'C:\data\'); % saved")
+        == r"EEG = pop_saveset(EEG, filename='a.set', filepath='C:\\data\\')  # saved"
     )
 
 
@@ -2102,3 +2140,117 @@ def test_reref_history_replay_preserves_one_based_reference_and_exclusion():
     exec(console_module._console_python_command(command), namespace)
     np.testing.assert_array_equal(namespace["EEG"]["data"], out["data"])
     np.testing.assert_array_equal(out["data"][3], eeg["data"][3])
+
+
+@pytest.mark.parametrize(("mode", "trials", "pnts"), [("cont", 1, 30504), ("epoch", 80, 384)])
+def test_console_starts_with_sample_dataset(mode, trials, pnts):
+    sessions = []
+    namespaces = []
+
+    def gui_launcher(*args, session, **kwargs):
+        sessions.append(session)
+        return SimpleNamespace(refresh=lambda: None)
+
+    def shell_factory(namespace, banner):
+        namespaces.append(namespace)
+        return _FakeShell()
+
+    assert console_module.run_console(["--full", mode], shell_factory=shell_factory, gui_launcher=gui_launcher) == 0
+    session = sessions[0]
+    namespace = namespaces[0]
+    assert namespace["CURRENTSET"] == 1
+    assert namespace["EEG"] is session.EEG
+    assert session.EEG["data"].shape == ((32, pnts) if trials == 1 else (32, pnts, trials))
+    assert "pop_loadset" in session.LASTCOM
+
+
+@pytest.mark.parametrize("layout", ["no_folder", "folder_outside_checkout", "checkout_without_fdt"])
+def test_console_starts_empty_when_sample_data_is_not_installed(layout, tmp_path, monkeypatch, caplog):
+    namespaces = []
+    sample_dir = tmp_path / "sample_data"
+    if layout != "no_folder":
+        sample_dir.mkdir()
+        shutil.copy(console_module.SAMPLE_DATA_DIR / "eeglab_data.set", sample_dir)
+    if layout == "folder_outside_checkout":
+        shutil.copy(console_module.SAMPLE_DATA_DIR / "eeglab_data.fdt", sample_dir)
+    if layout == "checkout_without_fdt":
+        (tmp_path / "src" / "eegprep").mkdir(parents=True)
+    monkeypatch.setattr(console_module, "SAMPLE_DATA_DIR", sample_dir)
+    monkeypatch.setattr(console_module, "eegprep_sample_data", None)
+
+    def shell_factory(namespace, banner):
+        namespaces.append(namespace)
+        return _FakeShell()
+
+    with caplog.at_level("WARNING", logger=console_module.__name__):
+        status = console_module.run_console(
+            ["cont"], shell_factory=shell_factory, gui_launcher=lambda *args, **kwargs: SimpleNamespace()
+        )
+
+    assert status == 0
+    assert namespaces[0]["CURRENTSET"] == 0
+    assert "eeglab_data.set" in caplog.text
+    assert 'pip install "eegprep[full]"' in caplog.text
+    assert "git clone https://github.com/sccn/eegprep" in caplog.text
+
+
+_FRESH_INSTALL_CONSOLE = textwrap.dedent(
+    """
+    import json
+    from types import SimpleNamespace
+
+    from eegprep.functions.adminfunc import console
+
+
+    class Shell:
+        events = SimpleNamespace(register=lambda name, callback: None)
+        history_manager = None
+        execution_count = 1
+
+        def enable_matplotlib(self, gui):
+            pass
+
+        def __call__(self):
+            pass
+
+
+    loaded = {}
+    for mode in ("cont", "epoch"):
+        namespaces = []
+        console.run_console(
+            [mode],
+            shell_factory=lambda namespace, banner: namespaces.append(namespace) or Shell(),
+            gui_launcher=lambda *args, **kwargs: SimpleNamespace(),
+        )
+        loaded[mode] = {"shape": list(namespaces[0]["EEG"]["data"].shape), "command": namespaces[0]["LASTCOM"]}
+    print(json.dumps(loaded))
+    """
+)
+
+
+@pytest.mark.slow
+def test_installed_wheels_open_both_sample_recordings_from_eegprep_sample_data(tmp_path):
+    """Built wheels in a fresh environment have no source checkout, so the recordings come from the package."""
+    uv = shutil.which("uv")
+    if uv is None:
+        pytest.skip("uv builds the wheels and the fresh environment")
+    dist = tmp_path / "dist"
+    for project in (REPO_ROOT, REPO_ROOT / "packages" / "eegprep-sample-data"):
+        subprocess.run([uv, "build", "--out-dir", str(dist), str(project)], check=True)
+    wheels = sorted(dist.glob("*.whl"))
+    with zipfile.ZipFile(next(dist.glob("eegprep_sample_data-*.whl"))) as wheel:
+        for name in ("eeglab_data.set", "eeglab_data.fdt", "eeglab_data_epochs_ica.set", "eeglab_data_epochs_ica.fdt"):
+            assert wheel.read(f"eegprep_sample_data/data/{name}") == (REPO_ROOT / "sample_data" / name).read_bytes()
+    environment = tmp_path / "env"
+    subprocess.run([uv, "venv", "--python", sys.executable, str(environment)], check=True)
+    python = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    subprocess.run([uv, "pip", "install", "--python", str(python), *map(str, wheels)], check=True)
+
+    result = subprocess.run(
+        [str(python), "-I", "-c", _FRESH_INSTALL_CONSOLE], cwd=tmp_path, check=True, capture_output=True, text=True
+    )
+
+    loaded = json.loads(result.stdout.splitlines()[-1])
+    assert loaded["cont"]["shape"] == [32, 30504]
+    assert loaded["epoch"]["shape"] == [32, 384, 80]
+    assert all("eegprep_sample_data" in item["command"] for item in loaded.values()), loaded

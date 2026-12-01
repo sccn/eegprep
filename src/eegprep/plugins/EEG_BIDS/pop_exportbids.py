@@ -130,7 +130,7 @@ def pop_exportbids_dialog_spec(*, task: str = "eeg") -> DialogSpec:
             ControlSpec("text", "Licence for distributing:"),
             ControlSpec("edit", tag="license", value="Creative Common 0 (CC0)"),
             ControlSpec("text", "CHANGES compared to previous releases:"),
-            ControlSpec("edit", tag="changes"),
+            ControlSpec("edit", tag="changes", horizontal_alignment="left"),
             ControlSpec("pushbutton", "Edit task & EEG info", tag="task"),
             ControlSpec("pushbutton", "Edit participants", tag="participants"),
             ControlSpec("pushbutton", "Edit event info", tag="events"),

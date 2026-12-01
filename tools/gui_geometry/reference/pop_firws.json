@@ -1,0 +1,421 @@
+{
+  "name": "pop_firws",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 1442.2687830687837,
+    "height": 352
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Cutoff frequency(ies) [hp lp] (-6 dB; Hz):",
+      "tag": "",
+      "position": [
+        71.9866666666667,
+        311.14556574923569,
+        490.14603174603189,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        294.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "fcutoffedit",
+      "position": [
+        612.83746031746057,
+        310.34556574923567,
+        354.93333333333328,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Filter type:",
+      "tag": "",
+      "position": [
+        71.9866666666667,
+        284.478899082569,
+        490.14603174603189,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        80,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "string": [
+        "Bandpass",
+        "Highpass",
+        "Lowpass",
+        "Bandstop"
+      ],
+      "tag": "ftypepop",
+      "position": [
+        612.83746031746057,
+        283.67889908256905,
+        354.93333333333328,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        80,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Window type:",
+      "tag": "",
+      "position": [
+        71.9866666666667,
+        231.14556574923563,
+        490.14603174603189,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        104,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "string": [
+        "Rectangular (PB dev=0.089, SB att=-21dB)",
+        "Hann (PB dev=0.006, SB att=-44dB)",
+        "Hamming (PB dev=0.002, SB att=-53dB)",
+        "Blackman (PB dev=0.0002, SB att=-74dB)",
+        "Kaiser"
+      ],
+      "tag": "wtypepop",
+      "position": [
+        612.83746031746057,
+        230.34556574923565,
+        354.93333333333328,
+        24.000000000000028
+      ],
+      "extent": [
+        0,
+        0,
+        322.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Kaiser window beta:",
+      "tag": "wargtext",
+      "position": [
+        71.9866666666667,
+        204.47889908256894,
+        490.14603174603189,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        153.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "wargedit",
+      "position": [
+        612.83746031746057,
+        203.67889908256893,
+        354.93333333333328,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Estimate",
+      "tag": "wargpush",
+      "position": [
+        1018.4755555555556,
+        203.67889908256893,
+        354.93333333333374,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        69.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Filter order (mandatory even):",
+      "tag": "",
+      "position": [
+        71.9866666666667,
+        177.81223241590229,
+        490.14603174603189,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        221.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "forderedit",
+      "position": [
+        612.83746031746057,
+        177.01223241590228,
+        354.93333333333328,
+        24.000000000000028
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Estimate",
+      "tag": "",
+      "position": [
+        1018.4755555555556,
+        177.01223241590228,
+        354.93333333333374,
+        24.000000000000028
+      ],
+      "extent": [
+        0,
+        0,
+        69.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Use minimum-phase converted causal filter (non-linear!)",
+      "tag": "minphase",
+      "position": [
+        612.83746031746068,
+        150.34556574923559,
+        760.57142857142844,
+        24.000000000000028
+      ],
+      "extent": [
+        0,
+        0,
+        417.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Use frequency domain filtering (faster for high filter orders > ~2000)",
+      "tag": "usefftfilt",
+      "position": [
+        612.83746031746068,
+        123.67889908256892,
+        760.57142857142844,
+        23.999999999999986
+      ],
+      "extent": [
+        0,
+        0,
+        496,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "devedit",
+      "position": [
+        71.9866666666667,
+        97.0122324159022,
+        1301.4222222222229,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "off",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Plot filter responses",
+      "tag": "",
+      "position": [
+        1018.4755555555556,
+        70.345565749235519,
+        354.93333333333374,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        150.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        71.9866666666667,
+        17.012232415902158,
+        79.999999999999986,
+        24.000000000000032
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        1205.4088888888896,
+        17.012232415902158,
+        80,
+        24.000000000000032
+      ],
+      "extent": [
+        0,
+        0,
+        57.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        1293.4088888888896,
+        17.012232415902158,
+        80,
+        24.000000000000032
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}
