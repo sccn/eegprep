@@ -57,6 +57,14 @@ Unreleased
   length and time limits as EEGLAB does, so ``pop_select`` no longer keeps the
   last sample above 8,192 samples at 250, 500, and 1000 Hz. (#867)
 
+- Four dialogs open as in EEGLAB on data the first comparison did not cover:
+  ``pop_eegthresh`` on ICA components shows EEGLAB's two threshold labels,
+  ``pop_plottopo`` leaves the plot title empty for a dataset with no name,
+  ``pop_dipfit_gridsearch`` proposes grids in centimeters for a CTF head model
+  or MEG channels, and the version choice of ``pop_iclabel`` has its tooltip.
+  A grid submitted in the ``pop_dipfit_gridsearch`` dialog is converted to the
+  head model's unit, and history records it in head-model coordinates. (#875)
+
 - File > History scripts > Save session history script records
   ``pop_saveh(ALLCOM, ...)`` instead of ``EEG.history``. ``pop_saveh`` writes
   Python when the filename ends in ``.py``, and ``pop_loadset`` accepts
