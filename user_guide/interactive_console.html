@@ -573,9 +573,12 @@ console start with dataset 1 selected. Add <code class="docutils literal notrans
 and advanced menu items.</p>
 <p>The two recordings live in the <code class="docutils literal notranslate"><span class="pre">sample_data</span></code> folder of the repository. They
 are not part of the <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">eegprep</span></code> wheel, which keeps the download
-small. When they are missing, the console starts without a dataset and prints
-how to get them: run <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">clone</span> <span class="pre">https://github.com/sccn/eegprep</span></code>, then
-<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">eegprep-console</span> <span class="pre">cont</span></code> in the new <code class="docutils literal notranslate"><span class="pre">eegprep</span></code> folder.</p>
+small. <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;eegprep[full]&quot;</span></code> installs them as the separate
+<code class="docutils literal notranslate"><span class="pre">eegprep-sample-data</span></code> package, and <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">eegprep-sample-data</span></code>
+installs them alone, so <code class="docutils literal notranslate"><span class="pre">eegprep-console</span> <span class="pre">cont</span></code> and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span> <span class="pre">epoch</span></code>
+work from an installed EEGPrep too. The console looks in the source checkout
+first, then in that package. When neither has them, the console starts
+without a dataset and prints how to get them.</p>
 <p>You can also start the console without an argument and load the tutorial
 dataset from the GUI with <code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Load</span> <span class="pre">existing</span> <span class="pre">dataset</span></code>. Select
 <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data.set</span></code>. Then inspect the shared state:</p>

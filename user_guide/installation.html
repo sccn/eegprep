@@ -616,8 +616,12 @@ it. <code class="docutils literal notranslate"><span class="pre">help</span></co
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>add<span class="w"> </span><span class="s2">&quot;eegprep[full]&quot;</span>
 </pre></div>
 </div>
-<p>This installs five extras:</p>
+<p>This installs five extras and the sample recordings:</p>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">eegprep-sample-data</span></code>, the continuous and the epoched sample recordings
+(7.3 MB) that <code class="docutils literal notranslate"><span class="pre">eegprep-console</span> <span class="pre">cont</span></code> and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span> <span class="pre">epoch</span></code> open.
+<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">eegprep-sample-data</span></code> installs them alone, and
+<code class="docutils literal notranslate"><span class="pre">eegprep_sample_data.path()</span></code> returns their folder.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeglab</span></code> (<code class="docutils literal notranslate"><span class="pre">oct2py</span></code>), the Octave runtime for
 <code class="docutils literal notranslate"><span class="pre">pop_resample(...,</span> <span class="pre">engine=&quot;octave&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">iclabel(...,</span> <span class="pre">engine=&quot;octave&quot;)</span></code>,
 the RANSAC octave subroutine used by <code class="docutils literal notranslate"><span class="pre">clean_channels</span></code>, and
@@ -638,8 +642,8 @@ does not need it. This extra also installs scikit-learn.</p></li>
 alone when it is missing. To add MNE’s additional recording readers, choose
 MNE-IO in File &gt; Manage EEGPrep extensions and click <strong>Install reader</strong>, or run
 <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;eegprep[mne-io]&quot;</span></code>.</p>
-<p><code class="docutils literal notranslate"><span class="pre">eegprep[all]</span></code> includes these five extras plus the GUI, console, docs,
-ICLabel, PyTorch, and BioSig extras.</p>
+<p><code class="docutils literal notranslate"><span class="pre">eegprep[all]</span></code> includes these five extras and the sample recordings, plus
+the GUI, console, docs, ICLabel, PyTorch, and BioSig extras.</p>
 <p>Riemannian ASR (<code class="docutils literal notranslate"><span class="pre">clean_asr(...,</span> <span class="pre">useriemannian=True)</span></code> and
 <code class="docutils literal notranslate"><span class="pre">Distance=&quot;Riemannian&quot;</span></code>) is included. It uses NumPy and SciPy; there is no
 separate manifold package to install.</p>

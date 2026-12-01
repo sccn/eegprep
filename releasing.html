@@ -634,6 +634,25 @@ git<span class="w"> </span>tag<span class="w"> </span>-f<span class="w"> </span>
 </pre></div>
 </div>
 </section>
+<section id="eegprep-sample-data">
+<h2>eegprep-sample-data<a class="headerlink" href="#eegprep-sample-data" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">packages/eegprep-sample-data</span></code> is the PyPI package that the <code class="docutils literal notranslate"><span class="pre">full</span></code> and
+<code class="docutils literal notranslate"><span class="pre">all</span></code> extras install for <code class="docutils literal notranslate"><span class="pre">eegprep-console</span> <span class="pre">cont</span></code> and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span>
+<span class="pre">epoch</span></code>. It has its own version, <code class="docutils literal notranslate"><span class="pre">__version__</span></code> in
+<code class="docutils literal notranslate"><span class="pre">packages/eegprep-sample-data/src/eegprep_sample_data/__init__.py</span></code>, and is
+released by hand, only when the recordings change. Its four files are copies of
+<code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data.set</span></code>, <code class="docutils literal notranslate"><span class="pre">eeglab_data.fdt</span></code>,
+<code class="docutils literal notranslate"><span class="pre">eeglab_data_epochs_ica.set</span></code>, and <code class="docutils literal notranslate"><span class="pre">eeglab_data_epochs_ica.fdt</span></code>, and a slow
+test in <code class="docutils literal notranslate"><span class="pre">tests/test_console_workspace.py</span></code> fails when they differ. Copy the
+changed files, raise the version and, when EEGPrep needs the new recordings,
+the floor in the two extras. Then, from that folder:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>build<span class="w"> </span>--out-dir<span class="w"> </span>dist
+uvx<span class="w"> </span>twine<span class="w"> </span>check<span class="w"> </span>--strict<span class="w"> </span>dist/*
+<span class="nv">TWINE_USERNAME</span><span class="o">=</span>__token__<span class="w"> </span>uvx<span class="w"> </span>twine<span class="w"> </span>upload<span class="w"> </span>dist/*
+</pre></div>
+</div>
+<p>The upload reads a PyPI token from <code class="docutils literal notranslate"><span class="pre">TWINE_PASSWORD</span></code>.</p>
+</section>
 <section id="docker-image">
 <h2>Docker image<a class="headerlink" href="#docker-image" title="Link to this heading">#</a></h2>
 <p>CI does not build Docker images. After the tag is published, build and push the
@@ -711,6 +730,7 @@ executed” no matter what is installed.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-the-workflow-does">What the workflow does</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#regenerating-the-iclabel-network">Regenerating the ICLabel network</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#if-a-tag-was-pushed-at-a-bad-commit">If a tag was pushed at a bad commit</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep-sample-data">eegprep-sample-data</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#docker-image">Docker image</a></li>
 </ul>
   </nav></div>

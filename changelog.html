@@ -491,6 +491,11 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;eegprep[full]&quot;</span></code> installs <code class="docutils literal notranslate"><span class="pre">eegprep-sample-data</span></code>, a new PyPI
+package with the continuous and the epoched sample recordings (7.3 MB), so
+<code class="docutils literal notranslate"><span class="pre">eegprep-console</span> <span class="pre">cont</span></code> and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span> <span class="pre">epoch</span></code> open them from an
+installed EEGPrep and not only from a source checkout. A plain
+<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">eegprep</span></code> still leaves them out. (#866)</p></li>
 <li><p>The windowed-sinc filter order dialog (<code class="docutils literal notranslate"><span class="pre">pop_firwsord</span></code>, also opened by Estimate
 in Filter the data) has EEGLAB’s size and columns, and shows the passband
 deviation of the chosen window (0.0022 for the default Hamming window). (#892)</p></li>
