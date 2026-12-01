@@ -55,20 +55,22 @@ zero-dependency reader. NumPy, SciPy, Matplotlib, psutil, pyedflib, and h5py
 are part of this base install, so loading, cleaning, plotting, and EDF, BDF,
 and GDF export need no brackets.
 
-Four heavier libraries are extras. `pip install "eegprep[full]"` puts them
+Heavier libraries are extras. `pip install "eegprep[full]"` puts them
 back and restores the previous complete install:
 
 ```bash
-uv add "eegprep[full]"   # oct2py, mne, pybids, and python-picard
+uv add "eegprep[full]"   # oct2py, mne and its readers, pybids, and python-picard
 ```
 
 | Extra | Installs | Used for |
 | --- | --- | --- |
 | `eeglab` | oct2py | Octave runtime |
-| `mne` | mne | MNE conversion and EDF, BDF, and GDF import |
+| `mne` | mne | MNE conversion and EGI .mff import |
+| `mne-io` | mne and its file readers | the MNE-IO import menu with every MNE reader |
 | `pybids` | pybids | BIDS import and `bids_preproc` |
 | `picard` | python-picard | Picard ICA; the default `runica` path does not need it |
-| `full` | the four above | the previous complete install |
+| `full` | the five above | the previous complete install |
+| `biosig` | biosig | EDF, BDF, and GDF import with `pop_biosig`; Linux and macOS need the system library libbiosig; not part of `full` |
 | `iclabel` | onnxruntime | ICLabel classification (`iclabel`, `pop_iclabel`); not part of `full` |
 | `gui`, `console`, `docs` | Qt, IPython, Sphinx | unchanged |
 | `torch` | PyTorch, onnx | regenerating the packaged ICLabel network from `netICL.mat`; ICLabel does not need it |

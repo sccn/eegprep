@@ -17,6 +17,12 @@ Unreleased
 - The basic FIR filter, moving average, Parks–McClellan filter and Kaiser beta
   dialogs now use the recorded EEGLAB row heights and column proportions.
 
+- Event values (``pop_editeventvals``) opens with EEGLAB's rows, row heights and
+  controls: the empty row above Event Num, field buttons such as ``Latency (ms)``
+  in one column whatever the field names and the platform fonts, and EEGLAB's
+  ``originally N`` line under the event number when an event's ``urevent`` is not
+  its number, in place of the label "Original value below". (#823, #859)
+
 - Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
   data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
   events (``pop_selectevent``) and Channel locations (``pop_chanedit``). Event
