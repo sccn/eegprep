@@ -147,8 +147,6 @@ PUBLIC_CALLS = {
     "pop_firpmord": lambda renderer: pop_firpmord([0.76, 0.84], [1, 0], renderer=renderer),
 }
 CASES = sorted(POP_DIALOGS.keys() | PUBLIC_CALLS.keys())
-# Cases whose pixel positions MATLAB has measured (matlab/draw_geometry.m).
-MEASURED = [name for name in CASES if (GEOMETRY / "reference" / f"{name}.json").exists()]
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
 # pop_chanedit.m line 347 tests a channel field named 'urchans', which never exists, so urchan starts empty;
 # pop_editeventvals.m fills its four event fields after inputgui returns, with pop_editeventvals('goto', 0).
@@ -175,7 +173,7 @@ def sample_eeg():
     return pop_loadset(str(SAMPLE))
 
 
-@pytest.mark.parametrize("name", MEASURED)
+@pytest.mark.parametrize("name", CASES)
 def test_layout_places_controls_where_matlab_does(name):
     """Given MATLAB's own text extents, the port returns MATLAB's figure size and control positions."""
     record, reference = _record(name), _reference(name)
@@ -282,7 +280,7 @@ def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg)
 
 @pytest.mark.gui
 @pytest.mark.skipif(sys.platform != "linux", reason="the MATLAB reference positions were measured on Linux")
-@pytest.mark.parametrize("name", MEASURED)
+@pytest.mark.parametrize("name", CASES)
 def test_drawn_dialog_has_matlab_rows_and_aligned_edit_boxes(name):
     """Rows, row heights and the vertical alignment of edit boxes do not depend on the font of the machine."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
