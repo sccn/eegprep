@@ -31,6 +31,11 @@ prompt. Selecting components here opens the component browser.
 Flag components opens a threshold dialog with one row per ICLabel class. Each row
 accepts a lower and upper probability for marking components.
 
+The power spectrum in the extended dashboard averages within epochs and scales component power by its scalp map. The requested frequency limits set the displayed range.
+
+The extended properties prompt starts with a 2 to 80 Hz spectrum range. A labeled
+component dataset also shows the available classifiers.
+
 .. autosummary::
    :toctree: generated/
 
