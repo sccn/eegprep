@@ -310,6 +310,7 @@ def test_pop_writeeeg_dialog_selects_filename_then_format(tmp_path, monkeypatch)
     assert pop_writeeeg(epoched, renderer=_Renderer(None)) == ""
     assert not written.exists()
     spec = pop_writeeeg_dialog_spec()
+    assert spec.help_text == "pop_writeeeg"
     assert [control.style for control in spec.controls] == ["text", "listbox"]
     assert controls_by_tag(spec)["format"].string == "EDF|GDF|BDF"
     assert pop_writeeeg(epoched, renderer=_Renderer({"format": 1})) == (
