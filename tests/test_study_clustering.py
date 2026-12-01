@@ -7,12 +7,14 @@ import numpy as np
 import pytest
 from matplotlib import pyplot as plt
 
+from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.miscfunc.kmeans_st import kmeans_st
 from eegprep.functions.sigprocfunc.kmeanscluster import kmeanscluster
 from eegprep.functions.studyfunc._cluster_utils import ensure_parent_cluster
+from eegprep.functions.studyfunc import pop_clustedit as clustedit_module
 from eegprep.functions.studyfunc.pop_clust import pop_clust, pop_clust_dialog_spec
-from eegprep.functions.studyfunc.pop_clustedit import pop_clustedit
+from eegprep.functions.studyfunc.pop_clustedit import pop_clustedit, pop_clustedit_dialog_spec
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.optimal_kmeans import optimal_kmeans
@@ -625,3 +627,187 @@ def test_clustedit_dipparams_without_dipmode_raises_listing_modes():
     study, datasets = _preclustered_study()
     with pytest.raises(ValueError, match="apart.*together.*multicolor.*centroid"):
         pop_clustedit(study, datasets, action="dipparams")
+
+
+def _dipole_clustered_study() -> tuple[dict, list[dict]]:
+    study, datasets = _preclustered_study()
+    for dataset_idx, eeg in enumerate(datasets):
+        eeg["dipfit"] = {
+            "coordformat": "MNI",
+            "model": [
+                {
+                    "posxyz": [10.0 * comp, 5.0 * (dataset_idx + 1), -2.0 * comp],
+                    "momxyz": [1.0, 0.0, 0.0],
+                    "rv": 0.04,
+                }
+                for comp in range(1, 4)
+            ],
+        }
+    study = std_createclust(study, datasets, clusterind=[0, 1, 1, 2, 2, 2])
+    return study, datasets
+
+
+def test_clustedit_dipole_actions_filter_all_centroids_and_record_minimal_history():
+    study, datasets = _dipole_clustered_study()
+    study["cluster"].append(
+        {
+            "name": "Notclust 1",
+            "sets": [[1]],
+            "comps": [1],
+            "parent": ["ParentCluster"],
+            "child": [],
+            "preclust": {"preclustdata": []},
+        }
+    )
+    study, _create_cmd, _ = pop_clustedit(study, datasets, action="create", name="Manual", return_com=True)
+
+    plotted, dip_cmd, dip_fig = pop_clustedit(
+        study,
+        datasets,
+        gui=True,
+        renderer=_Renderer({"action": "dipoles", "clus_list": [1]}),
+        return_com=True,
+    )
+    try:
+        plotted_names = [cluster["name"] for cluster in plotted["cluster"] if "dipole" in cluster]
+        assert plotted_names == ["Cls 1", "Cls 2"]
+        assert [ax.get_title() for ax in dip_fig.axes] == ["Cls 1", "Cls 2"]
+        assert dip_cmd == "STUDY = pop_clustedit(STUDY, ALLEEG, action='dipoles', clusters=[3, 4])"
+    finally:
+        plt.close(dip_fig)
+
+    with pytest.raises(ValueError, match="componentdipoles requires a cluster index"):
+        pop_clustedit(plotted, datasets, action="componentdipoles")
+
+    _comp_study, comp_cmd, comp_fig = pop_clustedit(
+        plotted,
+        datasets,
+        action="componentdipoles",
+        cluster=3,
+        comps=[1],
+        return_com=True,
+    )
+    try:
+        assert comp_fig is not None
+        assert comp_cmd == "STUDY = pop_clustedit(STUDY, ALLEEG, action='componentdipoles', cluster=3, comps=[1])"
+    finally:
+        plt.close(comp_fig)
+
+
+def test_clustedit_dipole_actions_display_all_figures(monkeypatch):
+    study, datasets = _dipole_clustered_study()
+    study.setdefault("etc", {})["dipparams"] = {"mode": "apart"}
+    shown = []
+    monkeypatch.setattr(clustedit_module, "show_figures", lambda figures, **_kwargs: shown.append(list(figures)))
+
+    _study, _cmd, first_fig = pop_clustedit(study, datasets, action="dipoles", clusters=[3, 4], return_com=True)
+    _study2, _cmd2, comp_fig = pop_clustedit(
+        study, datasets, action="componentdipoles", cluster=3, comps=[1], return_com=True
+    )
+    try:
+        assert len(shown) == 2
+        assert len(shown[0]) == 2
+        assert shown[0][0] is first_fig
+        assert shown[1] == [comp_fig]
+    finally:
+        for group in shown:
+            for fig in group:
+                plt.close(fig)
+
+
+def test_clustedit_singular_outlier_and_movecomp_guards():
+    study, datasets = _preclustered_study()
+    study = std_createclust(study, datasets, clusterind=[0, 1, 1, 2, 2, 2])
+    assert [c["name"] for c in study["cluster"]] == ["ParentCluster", "outlier 1", "Cls 1", "Cls 2"]
+
+    offered = []
+
+    class ReassignRenderer:
+        def run(self, spec, initial_values=None):
+            if spec.title == "Reassign selected components":
+                offered.extend(spec.controls[0].string.split("|"))
+                return None
+            return {"action": "movecomp", "clust_comp": [2]}
+
+    pop_clustedit(study, datasets, gui=True, renderer=ReassignRenderer(), return_com=True)
+    assert offered == ["Cls 2"]
+
+    opened = []
+
+    class GuardRenderer:
+        def __init__(self, first_payload):
+            self.first_payload = first_payload
+
+        def run(self, spec, initial_values=None):
+            if spec.title != "View and edit current component clusters -- pop_clustedit()":
+                opened.append(spec.title)
+                return {"answer0": "Renamed", "destination": 1}
+            return self.first_payload
+
+    unchanged, rename_cmd, rename_fig = pop_clustedit(
+        study,
+        datasets,
+        gui=True,
+        renderer=GuardRenderer({"action": "rename", "clus_list": [3]}),
+        return_com=True,
+    )
+    assert opened == []
+    assert rename_cmd == ""
+    assert rename_fig is None
+    assert unchanged["cluster"][1]["name"] == "outlier 1"
+
+    study_with_child = std_createclust(_preclustered_study()[0], datasets, clusterind=[0, 1, 1, 2, 2, 2])
+    study_with_child["cluster"][2]["child"] = ["Sub 1"]
+    for payload in (
+        {"action": "movecomp", "clust_comp": [2]},
+        {"action": "movecomp", "clus_list": [2], "comps": [1]},
+        {"action": "movecomp", "clus_list": [4], "clust_comp": []},
+    ):
+        res_study, res_cmd, res_fig = pop_clustedit(
+            study_with_child,
+            datasets,
+            gui=True,
+            renderer=GuardRenderer(payload),
+            return_com=True,
+        )
+        assert opened == []
+        assert res_cmd == ""
+        assert res_fig is None
+        assert res_study["cluster"] == study_with_child["cluster"]
+
+
+def test_clustedit_dipparams_preserves_mode_and_has_dipoles_uses_localized_components():
+    study, datasets = _dipole_clustered_study()
+    study.setdefault("etc", {})["dipparams"] = {"mode": "multicolor"}
+    seen_values = []
+
+    class ParamsRenderer:
+        def run(self, spec, initial_values=None):
+            if spec.title == "Dipole plot parameters":
+                seen_values.append(controls_by_tag(spec)["mode"].value)
+                return {"mode": 4}
+            return {"action": "dipparams"}
+
+    updated, cmd, _ = pop_clustedit(study, datasets, gui=True, renderer=ParamsRenderer(), return_com=True)
+    assert seen_values == [3]
+    assert updated["etc"]["dipparams"]["mode"] == "centroid"
+    assert cmd == "STUDY = pop_clustedit(STUDY, ALLEEG, action='dipparams', dipmode='centroid')"
+
+    for invalid_dipfit in (
+        {"model": None},
+        {"model": "standardBEM"},
+        {"model": [{"posxyz": []}]},
+    ):
+        eeg = _ica_eeg("s1")
+        eeg["dipfit"] = invalid_dipfit
+        controls = controls_by_tag(pop_clustedit_dialog_spec(study, [eeg]))
+        assert not controls["plot_clus_dip"].enabled
+        assert not controls["dip_params"].enabled
+        assert not controls["plot_comp_dip"].enabled
+
+    single_struct_eeg = _ica_eeg("s1")
+    single_struct_eeg["dipfit"] = {"model": {"posxyz": [1.0, 2.0, 3.0]}}
+    enabled_controls = controls_by_tag(pop_clustedit_dialog_spec(study, [single_struct_eeg]))
+    assert enabled_controls["plot_clus_dip"].enabled
+    assert enabled_controls["dip_params"].enabled
+    assert enabled_controls["plot_comp_dip"].enabled

@@ -7,7 +7,7 @@ from typing import Any
 from eegprep.functions.guifunc.inputdlg2 import inputdlg2
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
-from eegprep.functions.popfunc.plot_utils import numeric_vector
+from eegprep.functions.popfunc.plot_utils import numeric_vector, show_figures
 from eegprep.functions.studyfunc._cluster_utils import (
     checked_study_and_datasets,
     cluster_command,
@@ -22,6 +22,7 @@ from eegprep.functions.studyfunc.std_movecomp import std_movecomp
 from eegprep.functions.studyfunc.std_moveoutlier import std_moveoutlier
 from eegprep.functions.studyfunc.std_rejectoutliers import std_rejectoutliers
 from eegprep.functions.studyfunc.std_renameclust import std_renameclust
+from eegprep.plugins.dipfit._utils import localized_components
 
 
 ACTIONS = (
@@ -57,6 +58,7 @@ def pop_clustedit(
 ) -> Any:
     """Run cluster edit and plotting actions on ``STUDY.cluster``."""
     study, datasets = checked_study_and_datasets(STUDY, ALLEEG)
+    all_centroids = False
     if gui:
         result = inputgui(pop_clustedit_dialog_spec(study, datasets), renderer=renderer)
         if result is None:
@@ -72,9 +74,10 @@ def pop_clustedit(
             cluster = list_cluster
         to_cluster = _optional_int(result.get("to_cluster"))
         comps = numeric_vector(result.get("comps", []), dtype=int).tolist() or component_positions
-        clusters = numeric_vector(result.get("clusters", []), dtype=int).tolist() or _clusters_from_list_selection(
-            study, result.get("clus_list")
-        )
+        explicit_clusters = numeric_vector(result.get("clusters", []), dtype=int).tolist()
+        clus_list_values = numeric_vector(result.get("clus_list"), dtype=int)
+        all_centroids = not explicit_clusters and (clus_list_values.size == 0 or bool((clus_list_values == 1).any()))
+        clusters = explicit_clusters or _clusters_from_list_selection(study, result.get("clus_list"))
         name = str(result.get("name") or name)
         threshold = _optional_float(result.get("threshold"), threshold)
         cancelled = (study, "", None) if return_com else study
@@ -82,7 +85,7 @@ def pop_clustedit(
             if action == "rename" and (
                 cluster is None
                 or cluster == 1
-                or cluster_list(study)[cluster - 1]["name"].lower().startswith(("outliers", "notclust"))
+                or cluster_list(study)[cluster - 1]["name"].lower().startswith(("outlier", "notclust"))
             ):
                 return cancelled
             reply = inputdlg2(
@@ -93,12 +96,14 @@ def pop_clustedit(
             name = reply[0].strip() or "Cls"
         elif action == "movecomp" and to_cluster is None:
             targets = cluster_list(study)
+            if cluster is None or cluster == 1 or not comps or targets[cluster - 1]["child"]:
+                return cancelled
             options = [
                 n
                 for n in range(2, len(targets) + 1)
                 if n != cluster
                 and not targets[n - 1]["child"]
-                and not targets[n - 1]["name"].lower().startswith(("parentcluster", "outliers", "notclust"))
+                and not targets[n - 1]["name"].lower().startswith(("parentcluster", "outlier", "notclust"))
             ]
             if not options:
                 return cancelled
@@ -121,6 +126,8 @@ def pop_clustedit(
                 return cancelled
             to_cluster = options[int(target["destination"]) - 1]
         elif action == "dipparams":
+            stored_mode = str(((study.get("etc") or {}).get("dipparams") or {}).get("mode") or "").strip().lower()
+            mode_value = DIP_MODES.index(stored_mode) + 1 if stored_mode in DIP_MODES else 1
             selected = inputgui(
                 DialogSpec(
                     title="Dipole plot parameters",
@@ -130,7 +137,7 @@ def pop_clustedit(
                     geometry=((1, 2),),
                     controls=(
                         ControlSpec("text", "Display mode"),
-                        ControlSpec("popupmenu", "|".join(DIP_MODES), tag="mode", value=1),
+                        ControlSpec("popupmenu", "|".join(DIP_MODES), tag="mode", value=mode_value),
                     ),
                 ),
                 renderer=renderer,
@@ -170,18 +177,35 @@ def pop_clustedit(
             raise ValueError(f"dipparams requires dipmode in {', '.join(DIP_MODES)}")
         study.setdefault("etc", {}).setdefault("dipparams", {})["mode"] = mode
         command_kwargs["dipmode"] = mode
-    elif action in {"dipoles", "componentdipoles"}:
-        subset = action == "componentdipoles"
-        selected_clusters = [cluster] if subset else clusters
+    elif action == "dipoles":
+        if all_centroids or clusters is None or (isinstance(clusters, str) and clusters.lower() == "all"):
+            selected_clusters = _dipole_all_clusters(study)
+            if not selected_clusters:
+                raise ValueError("No STUDY clusters are available to plot")
+        else:
+            selected_clusters = clusters
         study, _, figures = std_dipplot(
             study,
             datasets,
             clusters=selected_clusters,
-            comps=comps if subset else None,
             mode=study.get("etc", {}).get("dipparams", {}).get("mode"),
         )
+        show_figures(figures)
         figure = figures[0] if figures else None
-        command_kwargs.update({"cluster": cluster, "clusters": clusters, "comps": comps})
+        command_kwargs["clusters"] = selected_clusters
+    elif action == "componentdipoles":
+        if cluster is None:
+            raise ValueError("componentdipoles requires a cluster index")
+        study, _, figures = std_dipplot(
+            study,
+            datasets,
+            clusters=[cluster],
+            comps=comps,
+            mode=study.get("etc", {}).get("dipparams", {}).get("mode"),
+        )
+        show_figures(figures)
+        figure = figures[0] if figures else None
+        command_kwargs.update({"cluster": cluster, "comps": comps})
     elif action == "rename":
         if cluster is None:
             raise ValueError("rename requires a cluster index")
@@ -217,9 +241,7 @@ def pop_clustedit_dialog_spec(STUDY: dict[str, Any], ALLEEG: list[dict[str, Any]
     current_design = int(STUDY.get("currentdesign") or 1)
     show_options = _cluster_list_options(STUDY)
     component_options = _component_list_options(STUDY)
-    has_dipoles = any(
-        isinstance(eeg.get("dipfit"), dict) and len(eeg["dipfit"].get("model", [])) for eeg in ALLEEG or []
-    )
+    has_dipoles = any(localized_components(eeg) for eeg in ALLEEG or [])
     controls = [
         ControlSpec("text", "Select design:", font_weight="bold"),
         ControlSpec("popupmenu", "|".join(design_names), tag="design", value=current_design, font_weight="bold"),
@@ -357,6 +379,14 @@ def _subject_label(datasetinfo: Any, study_set: int) -> str:
     ):
         return str(datasetinfo[study_set - 1].get("subject") or f"S{study_set:02d}")
     return f"S{study_set:02d}"
+
+
+def _dipole_all_clusters(study: dict[str, Any]) -> list[int]:
+    return [
+        index
+        for index, entry in enumerate(cluster_list(study)[1:], start=2)
+        if entry["comps"] and not entry["name"].lower().startswith(("parentcluster", "outlier", "notclust"))
+    ]
 
 
 def _clusters_from_list_selection(study: dict[str, Any], selection: Any) -> list[int]:
