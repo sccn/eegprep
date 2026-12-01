@@ -8,6 +8,7 @@ position MATLAB R2025b gives every control on Linux (written by ``matlab/draw_ge
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -50,6 +51,7 @@ from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_resample import pop_resample
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase
 from eegprep.functions.popfunc.pop_rmdat import pop_rmdat
+from eegprep.functions.popfunc.pop_runica import pop_runica, pop_runica_dialog_spec
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent
@@ -59,6 +61,7 @@ from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.functions.popfunc.pop_timtopo import pop_timtopo
 from eegprep.functions.popfunc.pop_topoplot import pop_topoplot
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch
+from eegprep.plugins.dipfit.pop_dipfit_headmodel import pop_dipfit_headmodel_dialog_spec
 from eegprep.plugins.dipfit.pop_dipfit_loreta import pop_dipfit_loreta_dialog_spec
 from eegprep.plugins.dipfit.pop_dipplot import pop_dipplot_dialog_spec
 from eegprep.plugins.dipfit.pop_multifit import pop_multifit_dialog_spec
@@ -97,6 +100,7 @@ def _referenced(EEG: dict, reference: str) -> dict:
 
 # The dialog of each case as the EEGPrep dialog-spec helper builds it for the sample dataset.
 POP_DIALOGS = {
+    "pop_dipfit_headmodel": lambda EEG: pop_dipfit_headmodel_dialog_spec(EEG, "single_subj_T1.nii"),
     "pop_dipplot": lambda EEG: pop_dipplot_dialog_spec(dict(EEG, dipfit={"mrifile": "standard_mri.mat"})),
     "pop_multifit": lambda EEG: pop_multifit_dialog_spec(EEG),
     "pop_dipfit_loreta": lambda EEG: pop_dipfit_loreta_dialog_spec(EEG),
@@ -169,6 +173,8 @@ PUBLIC_CALLS = {
     "pop_eventstat.continuous": lambda eeg, renderer: pop_eventstat(eeg, renderer=renderer),
     "pop_signalstat": lambda eeg, renderer: pop_signalstat(eeg, 1, renderer=renderer),
     "pop_signalstat.continuous": lambda eeg, renderer: pop_signalstat(eeg, 1, renderer=renderer),
+    "pop_runica": lambda eeg, renderer: pop_runica(eeg, renderer=renderer, gui=True),
+    "pop_runica.continuous": lambda eeg, renderer: pop_runica(eeg, renderer=renderer, gui=True),
     "pop_subcomp": pop_subcomp,
     "pop_interp.continuous": pop_interp,
     "pop_interp": pop_interp,
@@ -361,6 +367,14 @@ def test_pop_function_opens_the_dialog_eeglab_passes_to_inputgui(name, samples):
     assert (spec.ok_label, spec.cancel_label, spec.help_label) == ("Ok", "Cancel", "Help")
     actual = [_described(control, opened.initial_values) for control in spec.controls]
     expected = [_described(control) for control in recorded.controls]
+    if name.split(".")[0] == "pop_runica":
+        # EEGPrep ships a different fixed ICA backend set (adds AMICA and Picard, has no
+        # acsobiro or "Executable runica" entries); compare only the shared entries.
+        available, reference = actual[1]["label"].split("|"), expected[1]["label"].split("|")
+        common = set(available) & set(reference)
+        assert [item for item in available if item in common] == [item for item in reference if item in common]
+        assert available[0] == reference[0]
+        expected[1]["label"] = actual[1]["label"]
     if name == "pop_chanedit":
         # MATLAB checks the nonexistent 'urchans' field. EEGPrep shows the original channel index.
         expected[46]["text"] = "1"
@@ -428,5 +442,34 @@ def test_drawn_dialog_has_matlab_rows_and_aligned_edit_boxes(name):
     drawn_edits = [control["rect"][0] for control in drawn["controls"] if control["style"] == "edit"]
     for first in range(len(matlab_edits)):
         for second in range(first):
-            if abs(matlab_edits[first] - matlab_edits[second]) < 0.5:
-                assert drawn_edits[first] == drawn_edits[second]
+            apart = abs(matlab_edits[first] - matlab_edits[second])
+            if apart < 0.5:
+                # pop_newtimef.m has edit boxes 0.49 pixel apart: they can round to neighbouring pixels.
+                assert abs(drawn_edits[first] - drawn_edits[second]) <= (0 if apart < 1e-6 else 1)
+
+
+@pytest.mark.gui
+def test_runica_width_follows_first_visible_algorithm_only(samples):
+    pytest.importorskip("PySide6")
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    spec = pop_runica_dialog_spec(samples[0])
+    control = next(item for item in spec.controls if item.style == "listbox")
+    first, longer = control.string.split("|")[:2]
+
+    def dialog_width(labels, selected=1):
+        controls = tuple(
+            replace(item, string="|".join(labels), value=selected) if item is control else item
+            for item in spec.controls
+        )
+        _, dialog, _ = QtDialogRenderer().build_dialog(replace(spec, controls=controls), {})
+        try:
+            return dialog.width()
+        finally:
+            dialog.close()
+
+    first_width = dialog_width([first])
+    longer_width = dialog_width([longer])
+    assert first_width < longer_width
+    assert dialog_width([first, longer], selected=2) == first_width
+    assert dialog_width([longer, first], selected=2) == longer_width

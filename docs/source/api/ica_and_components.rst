@@ -49,6 +49,22 @@ threshold above the bilateral fitting and plotting controls.
 The dipole plot prompt aligns the MRI selection with the summary, projection and dipole
 display settings.
 
+Select the anatomical T1 MRI in the file chooser. The head-model prompt displays the BIDS sidecar indicator, when available, in its
+read-only fiducial fields. MRI segmentation requires a separate FieldTrip workflow.
+
+In the leadfield dialog the selected source model sets the file, transformation and
+downsampling fields. Choose Custom to browse for source positions. The transformation
+button previews supported sources and the head model together.
+
+The head-model settings dialog keeps a previously configured custom file and transform,
+including an empty transform. The custom file controls let you browse for head model,
+MRI and channel landmark files.
+
+The fine-fit dialog groups the symmetry constraint and the numerical fit actions
+separately. It shows positions to three decimal places and residual variance to two.
+
+The ICA decomposition dialog lists the algorithms EEGPrep supports (Extended Infomax, AMICA, Picard, SOBI and JADE) in a three-row list. Choosing an algorithm fills in its default command-line options. The **... types** and **... channels** buttons next to the channel field pick channels by type or by label.
+
 .. autosummary::
    :toctree: generated/
 
