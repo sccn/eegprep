@@ -30,6 +30,7 @@ from eegprep.functions.popfunc.pop_rmbase import pop_rmbase_dialog_spec
 from eegprep.functions.popfunc.pop_select import pop_select_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spec
 from eegprep.functions.popfunc.pop_signalstat import pop_signalstat
+from eegprep.functions.popfunc.pop_topoplot import pop_topoplot
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch_dialog_spec
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 from eegprep.plugins.firfilt.pop_firma import pop_firma
@@ -64,6 +65,8 @@ POP_DIALOGS = {
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_topoplot": lambda eeg, renderer: pop_topoplot(eeg, 1, renderer=renderer),
+    "pop_topoplot.continuous": lambda eeg, renderer: pop_topoplot(eeg, 1, renderer=renderer),
     "pop_eventstat": lambda eeg, renderer: pop_eventstat(eeg, renderer=renderer),
     "pop_eventstat.continuous": lambda eeg, renderer: pop_eventstat(eeg, renderer=renderer),
     "pop_signalstat": lambda eeg, renderer: pop_signalstat(eeg, 1, renderer=renderer),
