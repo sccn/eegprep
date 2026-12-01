@@ -696,7 +696,7 @@ def _write_events_json(path: Path, eeg: dict[str, Any]) -> None:
         if isinstance(value, dict):
             entry = {
                 name: value[name]
-                for name in ("Description", "LongName", "Levels", "Units", "eeglab_field")
+                for name in ("Description", "LongName", "Levels", "Units", "TermURL", "eeglab_field")
                 if value.get(name) not in (None, "")
             }
             if "eeglab_field" in entry:

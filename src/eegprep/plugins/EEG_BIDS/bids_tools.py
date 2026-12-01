@@ -168,11 +168,17 @@ def pop_eventinfo(
     EEGLAB Field, Levels, LongName, Description, and Units. Export writes
     those columns into ``*_events.json``.
     """
-    if event_fields is not None or (gui and renderer is None and datasets is not None):
+    if event_fields is not None or (gui and renderer is None):
         edited = event_fields if event_fields is not None else _event_table(_section(target, "event"))
         if edited is None:
             return target, ""
         metadata = {**metadata, **_event_field_map(edited)}
+        if event_fields is None:
+            for dataset in (target, *(datasets or [])):
+                section = dataset.get("etc", {}).get("bids", {}).get("event")
+                if isinstance(section, dict):
+                    for name in set(section) - set(metadata):
+                        del section[name]
     elif gui or renderer is not None:
         collected = _dialog_metadata(pop_eventinfo_dialog_spec(), renderer, _section(target, "event"))
         if collected is None:
@@ -397,7 +403,7 @@ _PARTICIPANT_COLUMNS = (
     "HeadCircumference",
     "SubjectArtefactDescription",
 )
-_EVENT_COLUMNS = ("bids_field", "eeglab_field", "Levels", "LongName", "Description", "Units")
+_EVENT_COLUMNS = ("bids_field", "eeglab_field", "Levels", "LongName", "Description", "Units", "UnitPrefix", "TermURL")
 _WIZARD_PAGE_ROWS = 10
 _WIZARD_FIELDS = ("file", "subject", "session", "run", "condition", "group", "task")
 _WIZARD_ROW = (0.2, 1.05, 0.35, 0.4, 0.35, 0.25, 0.6, 0.4, 0.6, 0.3)
@@ -819,7 +825,71 @@ def _participant_table(datasets: list[dict[str, Any]]) -> tuple[list[dict[str, s
 
 
 def _event_table(stored: dict[str, Any]) -> list[dict[str, str]] | None:
-    return _qt_table("Edit BIDS event info - pop_eventinfo", _EVENT_COLUMNS, _event_rows(stored))
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTableWidgetItem
+
+    QDialog, QDialogButtonBox, _, _, QVBoxLayout = _qt_widgets("pop_eventinfo")
+    dialog = QDialog()
+    dialog.setWindowTitle("Edit BIDS event info - pop_eventinfo")
+    rows = _event_rows(stored)
+    table = _fill_table(dialog, "bids-table", _EVENT_COLUMNS, rows)
+    table.setHorizontalHeaderLabels(
+        ["BIDS Field", "EEGLAB Field", "Levels", "LongName", "Description", "Unit Name", "Unit Prefix", "TermURL"]
+    )
+    table.verticalHeader().hide()
+    core = {name for name, _ in _EVENT_FIELDS}
+    for i, row in enumerate(rows):
+        if row["bids_field"] in core:
+            item = table.item(i, 0)
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+    add = QPushButton("Add BIDS field")
+    remove = QPushButton("Remove BIDS field")
+    remove.setObjectName("remove-bids-field")
+    remove.setEnabled(False)
+
+    def add_field():
+        row = table.rowCount()
+        table.insertRow(row)
+        item = QTableWidgetItem("")
+        table.setItem(row, 0, item)
+        table.setCurrentItem(item)
+        table.editItem(item)
+
+    def select_field():
+        item = table.item(table.currentRow(), 0)
+        remove.setEnabled(item is not None and item.text() not in core)
+
+    add.clicked.connect(add_field)
+    remove.clicked.connect(lambda: table.removeRow(table.currentRow()))
+    table.itemSelectionChanged.connect(select_field)
+    buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    tools = QHBoxLayout()
+    tools.addStretch()
+    tools.addWidget(add)
+    tools.addWidget(remove)
+    heading = QLabel("BIDS information for EEG.event fields")
+    heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    font = heading.font()
+    font.setBold(True)
+    heading.setFont(font)
+    layout = QVBoxLayout(dialog)
+    layout.addWidget(heading)
+    layout.addWidget(table, 3)
+    layout.addLayout(tools)
+    layout.addStretch(2)
+    layout.addWidget(buttons)
+    height = table.verticalHeader().length() + table.horizontalHeader().height()
+    dialog.resize(table.horizontalHeader().length() + 24, 2 * height + buttons.sizeHint().height())
+    if dialog.exec() != QDialog.DialogCode.Accepted:
+        return None
+    result = _read_table(table, _EVENT_COLUMNS)
+    for row in result:
+        prefix = row.pop("UnitPrefix", "")
+        if prefix and row.get("Units"):
+            row["Units"] = prefix + row["Units"]
+    return result
 
 
 def _event_rows(stored: dict[str, Any]) -> list[dict[str, str]]:
@@ -840,6 +910,7 @@ def _event_rows(stored: dict[str, Any]) -> list[dict[str, str]]:
                 "LongName": str(current.get("LongName") or ""),
                 "Description": str(current.get("Description") or ""),
                 "Units": str(current.get("Units") or ""),
+                "TermURL": str(current.get("TermURL") or ""),
             }
         )
     return rows
@@ -889,22 +960,6 @@ def _load_recording(path: str) -> dict[str, Any]:
             "Use a .set, .edf, .bdf, .gdf, or BrainVision .vhdr file, then export again."
         )
     return loaded
-
-
-def _qt_table(title: str, columns: tuple[str, ...], rows: list[dict[str, str]]) -> list[dict[str, str]] | None:
-    QDialog, QDialogButtonBox, _table, _item, QVBoxLayout = _qt_widgets("pop_eventinfo")
-    dialog = QDialog()
-    dialog.setWindowTitle(title)
-    table = _fill_table(dialog, "bids-table", columns, rows)
-    buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, dialog)
-    buttons.accepted.connect(dialog.accept)
-    buttons.rejected.connect(dialog.reject)
-    layout = QVBoxLayout(dialog)
-    layout.addWidget(table)
-    layout.addWidget(buttons)
-    if dialog.exec() != QDialog.DialogCode.Accepted:
-        return None
-    return _read_table(table, columns)
 
 
 def _fill_table(parent: Any, name: str, columns: tuple[str, ...], rows: list[dict[str, str]]) -> Any:
@@ -974,7 +1029,7 @@ def _event_field_map(rows: list[dict[str, Any]]) -> dict[str, Any]:
             continue
         mapped[name] = {
             key: _levels_value(str(row[key])) if key == "Levels" else row[key]
-            for key in ("eeglab_field", "Levels", "LongName", "Description", "Units")
+            for key in ("eeglab_field", "Levels", "LongName", "Description", "Units", "TermURL")
             if row.get(key)
         }
     return mapped

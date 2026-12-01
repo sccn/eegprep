@@ -1892,3 +1892,38 @@ def test_bids_task_acquisition_fields_share_the_first_row(qt_dialogs):
     assert cap_pos.x() > name_pos.x()
     assert cap_pos.y() == name_pos.y()
     assert all(isinstance(widgets[key], QTextEdit) for key in ("README", "TaskDescription", "Instructions"))
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_bids_event_table_can_remove_custom_fields(qapp):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QPushButton, QTableWidget
+    from eegprep.plugins.EEG_BIDS.bids_tools import pop_eventinfo
+
+    eeg = _continuous()
+    pop_eventinfo(eeg, event_fields=[{"bids_field": "stimulus_rating", "Description": "Rating"}])
+
+    def edit():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        table = dialog.findChild(QTableWidget, "bids-table")
+        remove = dialog.findChild(QPushButton, "remove-bids-field")
+        if table is None or remove is None:
+            dialog.reject()
+            return
+        row = next(i for i in range(table.rowCount()) if table.item(i, 0).text() == "stimulus_rating")
+        table.setCurrentCell(row, 0)
+        remove.click()
+        dialog.accept()
+
+    timer = QTimer()
+    timer.timeout.connect(edit)
+    timer.start(20)
+    try:
+        _, command = pop_eventinfo(eeg, gui=True, datasets=[eeg])
+    finally:
+        timer.stop()
+    assert command
+    assert "stimulus_rating" not in eeg["etc"]["bids"]["event"]
