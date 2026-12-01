@@ -1018,6 +1018,28 @@ def test_timtopo_mixed_nan_plottimes_fills_slot_with_auto_latency(sample_epoch):
     plt.close(fig)
 
 
+@pytest.mark.parametrize(
+    ("setname", "title"),
+    [("named set", "ERP data and scalp maps of named set"), ("", "ERP data and scalp maps")],
+)
+def test_pop_timtopo_gui_starts_from_the_dataset_limits_and_title(sample_epoch, setname, title):
+    seen = {}
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            seen.update(initial_values)
+            return {**initial_values, "plottimes": "0", "winsize": "", "options": ""}
+
+    eeg = {**deepcopy(sample_epoch), "setname": setname}
+    fig, command = pop_timtopo(eeg, renderer=Renderer(), plot="off", return_com=True)
+
+    limits = [float(np.asarray(eeg[field]).reshape(-1)[0]) * 1000 for field in ("xmin", "xmax")]
+    np.testing.assert_allclose(np.array(seen["timerange"].split(), dtype=float), limits, rtol=1e-4)
+    assert seen["title"] == title
+    assert f"'{title}'" in command
+    plt.close(fig)
+
+
 def test_pop_timtopo_and_eegmovie_split_options_before_topoplot(sample_epoch):
     """timtopo options in options= text (limits, voffsets, plotenvelope) are consumed rather than leaked to topoplot."""
     from eegprep.functions.miscfunc.eegmovie import eegmovie
