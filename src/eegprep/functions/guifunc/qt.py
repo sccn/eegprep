@@ -2209,6 +2209,9 @@ def _edit_text(parent: Any, target: Any, params: Mapping[str, Any]) -> None:
         str(current),
     )
     if accepted:
+        if isinstance(target, qt_widgets.QTextEdit):
+            target.setPlainText(str(value))
+            return
         target.setProperty(_VALUE_PROPERTY, str(value))
         if params.get("label_first_line"):
             target.setText(str(value).split("\n", 1)[0])

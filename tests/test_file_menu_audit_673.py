@@ -1876,3 +1876,19 @@ def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
         assert [e["type"] for e in session.EEG["event"]] == labels
     finally:
         bridge.close()
+
+
+def test_bids_task_acquisition_fields_share_the_first_row(qt_dialogs):
+    from PySide6.QtWidgets import QTextEdit
+    from eegprep.plugins.EEG_BIDS.bids_tools import pop_taskinfo_dialog_spec
+
+    widgets = qt_dialogs.build(pop_taskinfo_dialog_spec())
+    dialog = qt_dialogs.dialogs[-1]
+    dialog.show()
+    name = widgets["Name"]
+    cap = widgets["CapManufacturer"]
+    name_pos = name.mapTo(dialog, name.rect().topLeft())
+    cap_pos = cap.mapTo(dialog, cap.rect().topLeft())
+    assert cap_pos.x() > name_pos.x()
+    assert cap_pos.y() == name_pos.y()
+    assert all(isinstance(widgets[key], QTextEdit) for key in ("README", "TaskDescription", "Instructions"))
