@@ -1,0 +1,222 @@
+{
+  "title": "Edit event values -- pop_editeventvals()",
+  "geometry": [
+    [
+      2,
+      0.5
+    ],
+    [
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1.2,
+      0.6,
+      0.6,
+      1,
+      0.6,
+      0.6,
+      1.2
+    ],
+    [
+      1.2,
+      0.6,
+      0.6,
+      1,
+      0.6,
+      0.6,
+      1.2
+    ],
+    [
+      2,
+      1,
+      2
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Edit event field values (currently 157 events)",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "Delete event"
+    ],
+    [],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "type"
+    ],
+    [
+      "Style",
+      "edit",
+      "tag",
+      "type",
+      "string",
+      ""
+    ],
+    [],
+    [],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "position"
+    ],
+    [
+      "Style",
+      "edit",
+      "tag",
+      "position",
+      "string",
+      ""
+    ],
+    [],
+    [],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "latency (ms)"
+    ],
+    [
+      "Style",
+      "edit",
+      "tag",
+      "latency",
+      "string",
+      ""
+    ],
+    [],
+    [],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "epoch"
+    ],
+    [
+      "Style",
+      "edit",
+      "tag",
+      "epoch",
+      "string",
+      ""
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Event Num",
+      "fontweight",
+      "bold"
+    ],
+    [],
+    [],
+    [],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "Insert event",
+      "tooltipstring",
+      "Insert event before the current event"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "<<"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "<"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1",
+      "tag",
+      "numval"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      ">"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      ">>"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "Append event",
+      "tooltipstring",
+      "Append event after the current event"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      " ",
+      "tag",
+      "original",
+      "horizontalalignment",
+      "center",
+      "tooltipstring",
+      "Original index of the event (in EEG.urevent table)"
+    ],
+    []
+  ],
+  "name": "pop_editeventvals",
+  "source": "functions/popfunc/pop_editeventvals.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
