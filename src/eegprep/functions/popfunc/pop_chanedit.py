@@ -611,7 +611,7 @@ def _display_channel_value(chan: dict[str, Any], field: str) -> str:
         # urchan is 0-based in memory (pop_loadset.py) and 1-based in EEGLAB's window
         urchan = chan.get("urchan", "")
         return _display_value(urchan + 1 if isinstance(urchan, (int, float, np.integer, np.floating)) else urchan)
-    if field not in {"theta", "radius", "sph_theta", "sph_phi", "sph_radius"}:
+    if field not in {"theta", "radius", "sph_theta", "sph_phi", "sph_radius"} or _is_blank(chan.get(field)):
         return _display_value(chan.get(field, ""))
     converted = dict(chan)
     if all(not _is_blank(converted.get(item)) for item in ("X", "Y", "Z")):

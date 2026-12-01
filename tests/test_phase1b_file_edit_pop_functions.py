@@ -563,6 +563,12 @@ def test_pop_chanedit_protects_reference_and_backup_index_in_gui():
     assert edited["chanlocs"][0]["urchan"] == 6
 
 
+def test_pop_chanedit_does_not_invent_a_missing_spherical_radius():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data.set")))
+    assert not np.size(eeg["chanlocs"][0]["sph_radius"])
+    assert controls_by_tag(pop_chanedit_dialog_spec(eeg))["field_sph_radius"].value == ""
+
+
 def test_pop_chanedit_lookup_keeps_urchan_zero_based(tmp_path):
     eeg = _eeg()
     loc_file = tmp_path / "locs.sfp"
