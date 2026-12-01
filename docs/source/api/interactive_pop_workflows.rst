@@ -100,6 +100,8 @@ The component activity dialog displays the available index range and puts each m
 
 The time-frequency dialog sizes its rows to the displayed options. ERSP, ITC and the optional significance curve can be selected independently.
 
+The cross-coherence dialog includes a Help button next to the optional arguments. Use it to check options before submitting the form.
+
 Event and Epoch Tables
 ----------------------
 
