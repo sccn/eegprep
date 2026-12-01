@@ -474,6 +474,20 @@ def test_empty_dipfit_array_is_missing_settings():
         pop_dipplot(eeg)
 
 
+def test_external_dipfit_model_with_standard_basename_keeps_custom_settings():
+    eeg = create_test_eeg(n_channels=2)
+    eeg["dipfit"] = {"hdmfile": "/study/standard_BEM/standard_vol.mat", "coord_transform": np.array([])}
+    supplied = pop_dipfit_settings_dialog_spec(eeg)
+    controls = {control.tag: control for control in supplied.controls}
+    assert controls["model"].value == 3
+    assert controls["hdmfile_browse"].enabled
+    assert controls["coord_transform"].value == ""
+    assert not controls["no_coreg"].value
+    eeg["dipfit"]["coord_transform"] = np.arange(9, dtype=float)
+    supplied = pop_dipfit_settings_dialog_spec(eeg)
+    np.testing.assert_equal(np.fromstring(_dialog_control(supplied, "coord_transform").value, sep=" "), np.arange(9))
+
+
 def test_gui_dipfit_template_choice_updates_files_and_browse(qapp):
     from PySide6.QtWidgets import QApplication
 
