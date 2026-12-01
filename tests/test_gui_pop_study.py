@@ -355,6 +355,20 @@ def test_pop_studydesign_new_variable_lists_and_stores_continuous_rt():
     assert namespace["STUDY"]["design"][0]["variable"][0]["vartype"] == "continuous"
 
 
+@pytest.mark.gui
+def test_add_variable_lists_leave_the_reference_right_margin(qt_dialogs):
+    spec = pop_addindepvar_dialog_spec({"factors": ["condition"], "factorvals": [["A", "B"]], "numerical": [False]})
+    fields = qt_dialogs.build(spec)
+    menu = fields["vartype"].geometry()
+    for tag in ("lbfact0", "lbval0"):
+        rectangle = fields[tag].geometry()
+        assert rectangle.left() == menu.left()
+        # The right edge is inset by 2% of the drawable width (95% of the figure).
+        expected_inset = 0.02 * 0.95 * fields[tag].window().width()
+        assert menu.width() - rectangle.width() == pytest.approx(expected_inset, abs=1)
+        assert rectangle.height() > 3 * menu.height()
+
+
 def test_pop_addindepvar_dialog_selects_categorical_values_and_combines_them():
     varlist = {
         "factors": ["None", "condition"],
