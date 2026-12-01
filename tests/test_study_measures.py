@@ -242,6 +242,7 @@ def test_precomp_itc_and_ersp_share_parameter_field_enable_state(qt_dialogs):
     widgets["itc_on"].setChecked(False)
     assert not widgets["ersp_params"].isEnabled()
 
+
 def test_channel_dialog_second_row_plots_second_channel():
     study, datasets = _study_pair()
     study, command, figure = pop_chanplot(
