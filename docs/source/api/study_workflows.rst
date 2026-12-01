@@ -11,6 +11,9 @@ Each list spans three rows so several entries remain visible.
 The clustering dialog suggests the average number of selected ICA components
 per dataset, rounded up. Select **Separate outliers** to edit the threshold.
 
+The preclustering editor aligns the measure, PCA and weight entries in rows.
+Select a measure to enable its parameters.
+
 Study Setup and Validation
 --------------------------
 
