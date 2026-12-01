@@ -284,6 +284,8 @@ def _plot_activity_image(axis: Any, dashboard: ExtendedPropertyData) -> None:
 
 def _plot_spectrum(axis: Any, dashboard: ExtendedPropertyData) -> None:
     axis.plot(dashboard.spectrum_freqs, dashboard.spectrum_power, color="black", linewidth=1.0)
+    if dashboard.spectrum_xlim[0] < dashboard.spectrum_xlim[1]:
+        axis.set_xlim(dashboard.spectrum_xlim)
     axis.set_title(dashboard.spectrum_title, fontsize=12, fontweight="normal")
     axis.set_xlabel("Frequency (Hz)")
     axis.set_ylabel("Power 10*log10(uV^2/Hz)")
