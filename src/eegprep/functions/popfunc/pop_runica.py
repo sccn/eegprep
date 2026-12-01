@@ -22,6 +22,7 @@ from eegprep.functions.popfunc.eeg_runica import _pca_option_key, apply_runica_d
 from eegprep.functions.sigprocfunc.jader import jader
 from eegprep.functions.sigprocfunc.sobi import sobi
 
+
 _ALGORITHMS = (
     ("runica", "Extended Infomax (runica.m; default)", "'extended', 1"),
     ("runica", "Robust Extended Infomax (runica.m; slow)", "'extended', 1, 'lrate', 1e-5, 'maxsteps', 2000"),
@@ -147,7 +148,12 @@ def pop_runica_dialog_spec(EEG) -> DialogSpec:
             tag="type_button",
             callback=CallbackSpec(
                 "select_channels",
-                params={"button": "type_button", "target": "chantype", "channels": types},
+                params={
+                    "button": "type_button",
+                    "target": "chantype",
+                    "channels": types,
+                    "no_channels_message": "No channel types are defined for this dataset.",
+                },
                 matlab_callback="pop_chansel({tmpchanlocs.type}, 'withindex', 'off')",
             ),
         ),

@@ -293,6 +293,31 @@ class PopRunicaGuiTests(unittest.TestCase):
         finally:
             dialog.close()
 
+    def test_type_button_warns_when_dataset_has_no_channel_types(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        pytest.importorskip("PySide6")
+        from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
+
+        QApplication.instance() or QApplication([])
+        eeg = _eeg()
+        eeg["chanlocs"] = [{"labels": "Fz"}, {"labels": "Cz"}, {"labels": "HEOG"}, {"labels": "VEOG"}]
+        _app, dialog, widgets = QtDialogRenderer().build_dialog(pop_runica_dialog_spec(eeg))
+        try:
+            with (
+                mock.patch.object(QMessageBox, "warning") as warning,
+                mock.patch.object(QInputDialog, "getText", return_value=("", False)) as get_text,
+            ):
+                widgets["type_button"].click()
+            warning.assert_called_once_with(
+                widgets["type_button"],
+                "Warning",
+                "No channel types are defined for this dataset.",
+            )
+            get_text.assert_not_called()
+            self.assertEqual(widgets["chantype"].text(), "")
+        finally:
+            dialog.close()
+
 
 if __name__ == "__main__":
     unittest.main()
