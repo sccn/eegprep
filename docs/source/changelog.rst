@@ -13,6 +13,10 @@ Unreleased
 - Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
   column widths, 171 px high on Linux instead of 254 px. (#936)
 
+- The linear trend rejection dialog (``pop_rejtrend``) labels the maximum slope
+  in ``uV/epoch`` for channel data and in ``std. dev./epoch`` for components.
+  The two units were swapped, as in EEGLAB, where the same fix is proposed. (#910)
+
 - The Interpolate channel(s) dialog (``pop_interp``) sizes its rows from EEGLAB's
   geometry, so the continuous window grows by its time range row and the epoched
   window stays shorter. The first row is bold, as in EEGLAB. (#935)

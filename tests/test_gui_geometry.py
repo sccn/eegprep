@@ -375,6 +375,11 @@ def test_pop_function_opens_the_dialog_eeglab_passes_to_inputgui(name, samples):
         assert [item for item in available if item in common] == [item for item in reference if item in common]
         assert available[0] == reference[0]
         expected[1]["label"] = actual[1]["label"]
+    if name.split(".")[0] == "pop_rejtrend":
+        # The recorded pop_rejtrend.m swaps the two slope units. EEGPrep shows the unit of the data, as EEGLAB
+        # does from sccn/eeglab#1009 on: drop this once the two cases are recorded again from that EEGLAB.
+        unit = "std. dev./epoch" if name.endswith(".ica") else "uV/epoch"
+        expected[6]["label"] = f"Maximum slope to allow ({unit})"
     if name == "pop_chanedit":
         # MATLAB checks the nonexistent 'urchans' field. EEGPrep shows the original channel index.
         expected[46]["text"] = "1"
