@@ -378,15 +378,15 @@ class QtDialogRenderer:
                 layout.addWidget(widget)
                 widget.ensurePolished()
 
-        def measured(widget: Any, fit_width: bool = True) -> SuperguiControl:
+        def measured(widget: Any, fit_width: bool = True, style: str | None = None) -> SuperguiControl:
             if widget is None:
                 return SuperguiControl(None)
-            return SuperguiControl(_supergui_style(widget), _text_extent(widget), fit_width)
+            return SuperguiControl(style or _supergui_style(widget), _text_extent(widget), fit_width)
 
         figure = inputgui_layout(
             geometry,
             [
-                measured(widget, control.fit_width)
+                measured(widget, control.fit_width, control.style if control.display_as_text else None)
                 for widget, control in zip(placed[: len(spec.controls)], spec.controls, strict=True)
             ],
             None if buttons is None else (measured(buttons[0]), measured(buttons[1]), measured(buttons[2])),

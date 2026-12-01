@@ -552,6 +552,9 @@ def test_pop_chanedit_protects_reference_and_backup_index_in_gui():
     try:
         for field in ("field_urchan", "field_ref"):
             assert widgets[field].inherits("QLabel")
+        dialog.show()
+        _app.processEvents()
+        assert widgets["field_ref"].y() == widgets["button_set_reference"].y()
         assert widgets["field_urchan"].text() == ""
         widgets["next1"].click()
         assert widgets["field_urchan"].text() == "2"
