@@ -11,7 +11,7 @@ from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.miscfunc.kmeans_st import kmeans_st
 from eegprep.functions.sigprocfunc.kmeanscluster import kmeanscluster
 from eegprep.functions.studyfunc._cluster_utils import ensure_parent_cluster
-from eegprep.functions.studyfunc.pop_clust import pop_clust
+from eegprep.functions.studyfunc.pop_clust import pop_clust, pop_clust_dialog_spec
 from eegprep.functions.studyfunc.pop_clustedit import pop_clustedit
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_study import pop_study
@@ -336,6 +336,45 @@ def test_pop_preclust_clust_and_clustedit_history_replays():
     )
     exec(rename_command, namespace)
     assert namespace["STUDY"]["cluster"][1]["name"].startswith("Replay")
+
+
+@pytest.mark.gui
+def test_clustering_again_can_be_cancelled_before_editing_options(qt_dialogs):
+    study, alleeg = _preclustered_study()
+    clustered = pop_clust(study, alleeg, clus_num=2)
+    seen = []
+    app = qt_dialogs.qt.QtWidgets.QApplication.instance() or qt_dialogs.qt.QtWidgets.QApplication([])
+
+    def cancel():
+        dialog = app.activeModalWidget()
+        if dialog is not None:
+            seen.append(dialog.windowTitle())
+            dialog.reject()
+
+    timer = qt_dialogs.qt.QtCore.QTimer()
+    timer.timeout.connect(cancel)
+    timer.start(20)
+    try:
+        result, command = pop_clust(clustered, alleeg, gui=True, return_com=True)
+    finally:
+        timer.stop()
+    assert seen == ["Warning"]
+    assert result["cluster"] == clustered["cluster"]
+    assert command == ""
+
+
+@pytest.mark.gui
+def test_cluster_dialog_uses_selected_dataset_components(qt_dialogs):
+    study = {
+        "etc": {"preclust": {"clustlevel": 1, "preclustdata": np.ones((21, 4))}},
+        "cluster": [{"name": "N400 parent"}],
+        "datasetinfo": [{"comps": np.arange(6)}, {"comps": np.arange(9)}],
+    }
+    fields = qt_dialogs.build(pop_clust_dialog_spec(study))
+    assert fields["clus_num"].text() == "8"
+    assert not fields["outliers"].isEnabled()
+    fields["outliers_on"].click()
+    assert fields["outliers"].isEnabled()
 
 
 def test_cluster_gui_submit_paths_accept_blank_optional_numeric_fields():

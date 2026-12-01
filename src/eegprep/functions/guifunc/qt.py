@@ -546,6 +546,21 @@ class QtDialogRenderer:
 
             if source is not None and _qt_isinstance(source, "QListWidget"):
                 source.currentRowChanged.connect(apply_options)
+        elif callback.name == "select_all_rows":
+            widgets[params["source"]].clicked.connect(widgets[params["target"]].selectAll)
+        elif callback.name == "study_channel_subjects":
+            channel_list = widgets[params["source"]]
+            subject_list = widgets[params["target"]]
+
+            def refresh_subjects():
+                selected = channel_list.selectedIndexes()
+                subjects = params["subjects"]
+                label = params["labels"][selected[0].row()] if len(selected) == 1 else ""
+                subject_list.clear()
+                subject_list.addItems([subjects[0], *[f"{name} {label}".strip() for name in subjects[1:]]])
+                subject_list.setCurrentRow(0)
+
+            channel_list.itemSelectionChanged.connect(refresh_subjects)
         elif callback.name == "select_channels":
             button = widgets[params["button"]]
             target = widgets[params["target"]]
@@ -1600,19 +1615,18 @@ def _estimate_fir_kaiser_beta(button: Any, widgets: dict[str, Any], params: Mapp
     if target is None or not _is_text_widget(target):
         return
     dev_widget = widgets.get(params.get("dev", ""))
-    dev = _widget_number(dev_widget)
-    if dev is None:
-        dev, accepted = qt_widgets.QInputDialog.getDouble(
-            button,
-            "Estimate Kaiser window beta",
-            "Max passband deviation/ripple:",
-            0.001,
-            1e-12,
-            1.0,
-            6,
-        )
-        if not accepted:
-            return
+    default_dev = _widget_number(dev_widget)
+    dev, accepted = qt_widgets.QInputDialog.getDouble(
+        button,
+        "Estimate Kaiser window beta",
+        "Max passband deviation/ripple:",
+        0.001 if default_dev is None else default_dev,
+        1e-12,
+        1.0,
+        6,
+    )
+    if not accepted:
+        return
     try:
         beta = kaiserbeta(dev)
     except ValueError as exc:
