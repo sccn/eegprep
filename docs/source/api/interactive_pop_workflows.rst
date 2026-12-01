@@ -87,6 +87,9 @@ and ``latpoint0`` is expressed in milliseconds.
 Event and Epoch Tables
 ----------------------
 
+**Edit > Copy current dataset** shows the new dataset index directly below its label.
+The initial value is one above the current index.
+
 In **Edit > Adjust event latencies**, the time and sample offsets share a column.
 Choose event types with the button next to the first field.
 
