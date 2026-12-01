@@ -158,7 +158,7 @@ def pop_interp_dialog_spec(EEG: dict, alleeg: list[dict] | None = None) -> Dialo
                 ControlSpec("text", "Note: for group level analysis, interpolate in STUDY"),
             ]
         )
-        geometry = (1, 1, 1, 1, 1, 1, 1, (1.1, 1), 1, (1.1, 1), 1, 1)
+        geometry = ((1,), (1,), (1,), (1,), (1,), (1,), (1,), (1.1, 1), (1,), (1.1, 1), (1,), (1,))
         geomvert = (1, 1, 1, 1, 1, 1, 1, 1, 0.5, 1, 0.5, 1)
     else:
         controls.extend(
@@ -167,7 +167,7 @@ def pop_interp_dialog_spec(EEG: dict, alleeg: list[dict] | None = None) -> Dialo
                 ControlSpec("text", "Note: for group level analysis, interpolate in STUDY"),
             ]
         )
-        geometry = (1, 1, 1, 1, 1, 1, 1, (1.1, 1), 1, 1)
+        geometry = ((1,), (1,), (1,), (1,), (1,), (1,), (1,), (1.1, 1), (1,), (1,))
         geomvert = (1, 1, 1, 1, 1, 1, 1, 1, 0.5, 1)
 
     return DialogSpec(
