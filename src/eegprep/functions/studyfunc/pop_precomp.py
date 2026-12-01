@@ -33,8 +33,6 @@ def pop_precomp(
         if result is None:
             return (study, datasets, "") if return_com else (study, datasets)
         options.update(_options_from_gui(result))
-        if "mode" in result:
-            chanorcomp = _kind_from_gui(result)
     study, datasets, _std_command = std_precomp(study, datasets, chanorcomp, return_com=True, **options)
     command = _history_command(chanorcomp, options)
     return (study, datasets, command) if return_com else (study, datasets)
@@ -119,7 +117,10 @@ def pop_precomp_dialog_spec(
             "",
             tag="ersp_on",
             value=False,
-            callback=CallbackSpec("toggle_enabled", {"source": "ersp_on", "targets": ["ersp_params"]}),
+            callback=CallbackSpec(
+                "toggle_enabled",
+                {"source": "ersp_on", "sources": ("ersp_on", "itc_on"), "targets": ["ersp_params"]},
+            ),
         ),
         ControlSpec("text", "ERSPs"),
         ControlSpec("spacer"),
@@ -132,7 +133,16 @@ def pop_precomp_dialog_spec(
         ),
         ControlSpec("pushbutton", "...", tag="ersp_button", vertshift=True, enabled=False),
         ControlSpec("pushbutton", "Test", tag="ersp_test", vertshift=True, enabled=False),
-        ControlSpec("checkbox", "", tag="itc_on", value=False),
+        ControlSpec(
+            "checkbox",
+            "",
+            tag="itc_on",
+            value=False,
+            callback=CallbackSpec(
+                "toggle_enabled",
+                {"source": "itc_on", "sources": ("ersp_on", "itc_on"), "targets": ["ersp_params"]},
+            ),
+        ),
         ControlSpec("text", "ITCs"),
         ControlSpec("link2lines"),
         ControlSpec("spacer"),
@@ -189,7 +199,7 @@ def _options_from_gui(result: dict[str, Any]) -> dict[str, Any]:
         "ersp": "on" if is_on(result.get("ersp_on")) else "off",
         "itc": "on" if is_on(result.get("itc_on")) else "off",
         "scalp": "on" if is_on(result.get("scalp_on")) else "off",
-        "allcomps": "off" if is_on(result.get("component_rv_on", not is_on(result.get("allcomps_on")))) else "on",
+        "allcomps": "off" if is_on(result.get("component_rv_on", True)) else "on",
         "recompute": "on" if is_on(result.get("recomp_on")) else "off",
     }
     spec_params = _params_from_text(result.get("spec_params"))
@@ -202,10 +212,6 @@ def _options_from_gui(result: dict[str, Any]) -> dict[str, Any]:
     if erp_params:
         options["erpparams"] = erp_params
     return options
-
-
-def _kind_from_gui(result: dict[str, Any]) -> str:
-    return "components" if int(result.get("mode") or 1) == 2 else "channels"
 
 
 def _params_from_text(text: Any) -> dict[str, Any]:

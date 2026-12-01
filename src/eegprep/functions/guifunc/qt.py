@@ -391,7 +391,6 @@ class QtDialogRenderer:
                 _text_extent(widget),
                 control.fit_width if control else True,
                 control.vertshift if control else False,
-                control.vertexpand if control else 1.0,
             )
 
         figure = inputgui_layout(
@@ -555,9 +554,14 @@ class QtDialogRenderer:
             source.toggled.connect(lambda checked: self._set_reref_mode(widgets, params["mode"], checked))
         elif callback.name == "toggle_enabled":
             source = widgets[params["source"]]
+            sources = [widgets[tag] for tag in params.get("sources", (params["source"],)) if tag in widgets]
             targets = [widgets[tag] for tag in params["targets"] if tag in widgets]
-            source.toggled.connect(lambda checked: self._set_enabled(targets, checked))
-            self._set_enabled(targets, source.isChecked())
+            source.toggled.connect(
+                lambda _checked, sources=sources, targets=targets: self._set_enabled(
+                    targets, any(box.isChecked() for box in sources)
+                )
+            )
+            self._set_enabled(targets, any(box.isChecked() for box in sources))
         elif callback.name == "toggle_checked_text":
             source = widgets[params["source"]]
             target = widgets[params["target"]]
