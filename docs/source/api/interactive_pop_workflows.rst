@@ -98,6 +98,28 @@ The 2-D scalp map dialog sizes itself to the requested channel or component cont
 
 The channel and component property dialogs start with the spectral frequency range set to 2 through 50 Hz.
 
+The channel and component rectangular ERP array dialogs prompt for the indices, plot title, and vertical limits beside their fields, starting with ``1:N``, ``<setname> ERP`` (or ``ERP``), and ``0 0``.
+
+The time-frequency dialog sizes its rows to the displayed options. The ERSP and ITC plots can be turned on or off independently, and *Plot curve at each frequency* draws them as curves instead of images.
+
+The cross-coherence dialog includes a Help button next to the optional arguments. Use it to check options before submitting the form.
+
+The ERP image dialog displays the full epoch time limits in milliseconds and places all controls on content-sized rows.
+
+The spectra and scalp maps dialog displays the dataset time limits in milliseconds and leaves electrode markers off by default.
+
+The component envelope dialog requires an ICA decomposition for a single dataset. Its initial time limits reflect the epoch boundaries in milliseconds.
+
+The ERP and scalp map dialog fills the time limits from the dataset and includes the set name in the suggested plot title when available.
+
+When a montage has no spline file, the 3-D head plot dialog first explains
+how to create one. Acknowledge the notice to choose the mesh, check
+co-registration and set the latencies or components to plot.
+
+The ERP comparison dialog aligns the mean, standard deviation and individual
+ERP choices across the three dataset groups. The Help button beside plot
+options describes the channel trace display.
+
 Event and Epoch Tables
 ----------------------
 
@@ -317,3 +339,9 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.
    eegprep.pop_snapread
    eegprep.pop_timef
    eegprep.pop_writelocs
+
+The **Edit > About this dataset** window shows dataset comments in a
+monospaced editor. Resize the window to enlarge the editor. **SAVE** applies
+the edited text. **CANCEL** preserves the original comments. Long paragraphs
+wrap for display; opening and saving without edits preserves their stored
+line breaks.

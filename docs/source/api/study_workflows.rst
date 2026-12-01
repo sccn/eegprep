@@ -5,6 +5,12 @@ STUDY Workflows
 
 Group-level STUDY functions for design, clustering, measures, and plotting.
 
+The Add variable editor lists the available factors above their values.
+Each list spans three rows so several entries remain visible.
+
+The clustering dialog suggests the average number of selected ICA components
+per dataset, rounded up. Select **Separate outliers** to edit the threshold.
+
 Study Setup and Validation
 --------------------------
 

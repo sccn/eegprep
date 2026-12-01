@@ -20,18 +20,25 @@ from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_
 from eegprep.functions.popfunc.pop_adjustevents import pop_adjustevents
 from eegprep.functions.popfunc.pop_autorej import pop_autorej
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit
+from eegprep.functions.popfunc.pop_comperp import pop_comperp
 from eegprep.functions.popfunc.pop_copyset import pop_copyset
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog_spec
 from eegprep.functions.popfunc.pop_editset import pop_editset
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh
+from eegprep.functions.popfunc.pop_envtopo import pop_envtopo
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
+from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_eventstat import pop_eventstat
+from eegprep.functions.popfunc.pop_headplot import pop_headplot
 from eegprep.functions.popfunc.pop_interp import pop_interp
 from eegprep.functions.popfunc.pop_jointprob import pop_jointprob
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
+from eegprep.functions.popfunc.pop_newcrossf import pop_newcrossf
+from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
+from eegprep.functions.popfunc.pop_plotdata import pop_plotdata
 from eegprep.functions.popfunc.pop_plottopo import pop_plottopo
 from eegprep.functions.popfunc.pop_prop import pop_prop
 from eegprep.functions.popfunc.pop_rejchan import pop_rejchan
@@ -47,7 +54,9 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent
 from eegprep.functions.popfunc.pop_signalstat import pop_signalstat
+from eegprep.functions.popfunc.pop_spectopo import pop_spectopo
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
+from eegprep.functions.popfunc.pop_timtopo import pop_timtopo
 from eegprep.functions.popfunc.pop_topoplot import pop_topoplot
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch
 from eegprep.plugins.dipfit.pop_dipfit_loreta import pop_dipfit_loreta_dialog_spec
@@ -137,6 +146,21 @@ PUBLIC_CALLS = {
         _with(eeg, dipfit=dict(_DIPFIT, coordformat="CTF")), renderer=renderer
     ),
     "pop_iclabel": pop_iclabel,
+    "pop_headplot": lambda eeg, renderer: pop_headplot(eeg, 1, renderer=renderer),
+    "pop_comperp": lambda eeg, renderer: pop_comperp([eeg, eeg], 1, renderer=renderer),
+    "pop_timtopo": lambda eeg, renderer: pop_timtopo(eeg, renderer=renderer),
+    "pop_timtopo.continuous": lambda eeg, renderer: pop_timtopo(eeg, renderer=renderer),
+    "pop_envtopo": lambda eeg, renderer: pop_envtopo(eeg, renderer=renderer),
+    "pop_spectopo": lambda eeg, renderer: pop_spectopo(eeg, 1, renderer=renderer),
+    "pop_spectopo.continuous": lambda eeg, renderer: pop_spectopo(eeg, 1, renderer=renderer),
+    "pop_erpimage": lambda eeg, renderer: pop_erpimage(eeg, 1, renderer=renderer),
+    "pop_newcrossf": lambda eeg, renderer: pop_newcrossf(eeg, 1, renderer=renderer),
+    "pop_newcrossf.continuous": lambda eeg, renderer: pop_newcrossf(eeg, 1, renderer=renderer),
+    "pop_newtimef": lambda eeg, renderer: pop_newtimef(eeg, 1, renderer=renderer),
+    "pop_newtimef.continuous": lambda eeg, renderer: pop_newtimef(eeg, 1, renderer=renderer),
+    "pop_plotdata": lambda eeg, renderer: pop_plotdata(eeg, 1, renderer=renderer),
+    "pop_plotdata.component": lambda eeg, renderer: pop_plotdata(eeg, 0, renderer=renderer),
+    "pop_plotdata.continuous": lambda eeg, renderer: pop_plotdata(eeg, 1, renderer=renderer),
     "pop_prop": lambda eeg, renderer: pop_prop(eeg, 1, renderer=renderer),
     "pop_prop.continuous": lambda eeg, renderer: pop_prop(eeg, 1, renderer=renderer),
     "pop_topoplot": lambda eeg, renderer: pop_topoplot(eeg, 1, renderer=renderer),
@@ -305,7 +329,12 @@ def test_every_recorded_case_is_compared():
 def test_pop_function_opens_the_dialog_eeglab_passes_to_inputgui(name, samples):
     """Rows, column shares, labels, default values and hidden controls are those of the EEGLAB function."""
     epochs, continuous = samples
-    recorded = dialog_spec(_record(name))
+    record = _record(name)
+    if name == "pop_headplot":
+        for control in record["uilist"]:
+            if control and control[0:2] == ["style", "edit"] and control[control.index("string") + 1].endswith(".spl"):
+                control[control.index("string") + 1] = str(SAMPLE_DATA / "eeglab_data_epochs_ica.spl")
+    recorded = dialog_spec(record)
     opened = _CancelledDialog()
     if name in PUBLIC_CALLS:
         eeg = continuous if name.endswith(".continuous") else epochs
@@ -335,8 +364,17 @@ def test_pop_function_opens_the_dialog_eeglab_passes_to_inputgui(name, samples):
     if name == "pop_chanedit":
         # MATLAB checks the nonexistent 'urchans' field. EEGPrep shows the original channel index.
         expected[46]["text"] = "1"
+    if name in {"pop_timtopo", "pop_timtopo.continuous"}:
+        # pop_timtopo.m leaves time range and title empty until Ok. EEGPrep shows them on open.
+        expected[1]["text"] = "-1000 1992.1875" if name == "pop_timtopo" else "0 238304.6875"
+        expected[7]["text"] = f"ERP data and scalp maps of {eeg['setname']}"
     for index in SHOWN_VALUES.get(name, set()):
         expected[index]["text"] = actual[index]["text"]
+    if name == "pop_erpimage":
+        # pop_erpimage.m passes 'tooltipstring', which EEGPrep ports as ControlSpec.tooltip.
+        for index, entry in enumerate(record["uilist"]):
+            if any(str(key).lower() == "tooltipstring" for key in entry[::2]):
+                expected[index]["has_tooltip"] = True
     if name == "pop_editeventfield":
         # EEGPrep also shows each field description on hover.
         for index, control in enumerate(spec.controls):
@@ -344,6 +382,18 @@ def test_pop_function_opens_the_dialog_eeglab_passes_to_inputgui(name, samples):
                 assert control.tooltip.splitlines()[0].strip() == control.string.strip()
                 expected[index]["has_tooltip"] = True
     assert actual == expected
+
+
+def test_headplot_without_spline_opens_a_notice_then_setup(samples):
+    dialogs = []
+
+    class Cancel:
+        def run(self, spec, initial_values=None):
+            dialogs.append(spec)
+
+    pop_headplot(samples[0], 1, renderer=Cancel())
+    assert [spec.function_name for spec in dialogs] == ["headplot_spline_notice", "pop_headplot"]
+    assert dialogs[0].controls[-1].string == "Ok"
 
 
 @pytest.mark.gui

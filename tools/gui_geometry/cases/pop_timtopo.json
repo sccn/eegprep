@@ -1,0 +1,103 @@
+{
+  "title": "",
+  "geometry": [
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Plotting time range (ms):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "timerange"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Scalp map latencies (ms, NaN -> max-RMS)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "NaN",
+      "tag",
+      "topotime"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Window size at latencies in ms"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "0",
+      "tag",
+      "winsize"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Plot title:"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "title"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Scalp map options (see >> help topoplot):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "options"
+    ]
+  ],
+  "name": "pop_timtopo",
+  "source": "functions/popfunc/pop_timtopo.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
