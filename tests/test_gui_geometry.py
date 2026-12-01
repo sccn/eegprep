@@ -19,6 +19,7 @@ from eegprep.functions.popfunc.pop_adjustevents import pop_adjustevents
 from eegprep.functions.popfunc.pop_copyset import pop_copyset
 from eegprep.functions.popfunc.pop_rmdat import pop_rmdat
 from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
+from eegprep.functions.popfunc.pop_editset import pop_editset
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
@@ -66,6 +67,8 @@ POP_DIALOGS = {
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_editset": pop_editset,
+    "pop_editset.continuous": pop_editset,
     "pop_mergeset.continuous": lambda eeg, renderer: pop_mergeset([eeg, eeg], renderer=renderer),
     "pop_rmdat": pop_rmdat,
     "pop_rmdat.continuous": pop_rmdat,
@@ -155,6 +158,8 @@ def _described(control) -> tuple:
     text, value = control.string, control.value
     if style == "edit":
         text, value = "", "" if value is None else str(value)
+    elif style == "pushbutton":
+        text, value = button_text(text), None
     elif style == "checkbox":
         value = bool(value)
     elif style == "popupmenu":
