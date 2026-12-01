@@ -351,5 +351,7 @@ def test_drawn_dialog_has_matlab_rows_and_aligned_edit_boxes(name):
     drawn_edits = [control["rect"][0] for control in drawn["controls"] if control["style"] == "edit"]
     for first in range(len(matlab_edits)):
         for second in range(first):
-            if abs(matlab_edits[first] - matlab_edits[second]) < 0.5:
-                assert drawn_edits[first] == drawn_edits[second]
+            apart = abs(matlab_edits[first] - matlab_edits[second])
+            if apart < 0.5:
+                # pop_newtimef.m has edit boxes 0.49 pixel apart: they can round to neighbouring pixels.
+                assert abs(drawn_edits[first] - drawn_edits[second]) <= (0 if apart < 1e-6 else 1)
