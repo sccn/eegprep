@@ -102,7 +102,7 @@ def pop_jointprob_dialog_spec(EEG: dict[str, Any], icacomp: int | bool = 1) -> D
         eeglab_source="functions/popfunc/pop_jointprob.m",
         help_text="pophelp('pop_jointprob')",
         layout="supergui",
-        geometry=((1, 0.1, 0.75),) * 3 + ((1, 0.26, 0.9),) + ((1,),) +((1, 0.22, 0.85),) * 2,
+        geometry=((1, 0.1, 0.75),) * 3 + ((1, 0.26, 0.9),) + ((1,),) + ((1, 0.22, 0.85),) * 2,
         controls=(
             ControlSpec("text", row_label),
             ControlSpec("spacer"),
