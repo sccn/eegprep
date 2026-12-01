@@ -1,0 +1,220 @@
+{
+  "title": "Plot dipoles - pop_dipplot",
+  "geometry": [
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      0.8,
+      0.3,
+      1.5
+    ],
+    [
+      2.05,
+      0.26,
+      0.75
+    ],
+    [
+      2.05,
+      0.26,
+      0.75
+    ],
+    [
+      2.05,
+      0.26,
+      0.75
+    ],
+    [
+      2.05,
+      0.26,
+      0.75
+    ],
+    [
+      2.05,
+      0.26,
+      0.75
+    ],
+    [
+      2.05,
+      0.26,
+      0.75
+    ],
+    [
+      2.05,
+      0.26,
+      0.75
+    ],
+    [
+      2,
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Components indices ([]=all avaliable)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Plot dipoles within RV (%) range ([min max])"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Background image"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "...",
+      "enable",
+      "on"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "standard_mri.mat",
+      "enable",
+      "on",
+      "tag",
+      "mrifile"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Plot summary mode"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      ""
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Plot edges"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      ""
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Plot closest MRI slide"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      ""
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Plot dipole's 2-D projections"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      ""
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Plot projection lines"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "value",
+      0
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Make all dipoles point out"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      ""
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Normalized dipole length"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "value",
+      1
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Additionnal dipplot() options"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ]
+  ],
+  "name": "pop_dipplot",
+  "source": "plugins/dipfit/pop_dipplot.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
