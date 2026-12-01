@@ -171,8 +171,13 @@ def pop_studydesign_dialog_spec(STUDY: dict[str, Any], ALLEEG: list[dict[str, An
             tag="list_factors",
             callback=CallbackSpec("studydesign_list_factors", state),
         ),
+        # MATLAB fills this empty list from its selectdesign callback after supergui measures the window.
         ControlSpec(
-            "listbox", "|".join(variable_summary or ["No independent variables"]), tag="variable_summary", value=1
+            "listbox",
+            "|".join(variable_summary or ["No independent variables"]),
+            tag="variable_summary",
+            value=1,
+            fit_width=False,
         ),
         ControlSpec("checkbox", " Re-save STUDY file (if saved previously)", tag="resave", value=True),
     ]
