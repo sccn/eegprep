@@ -23,6 +23,11 @@ pass ``lrate`` 0.001 unless the caller supplies one (``pop_runica.m`` lines
 supplied it. ``varsort`` and ``zica`` return
 zero-based component and sample indices.
 
+The Remove components dialog aligns the list of components to remove with the alternative list of components to retain.
+
+Inspect components by map shows the component selection and instructions in a three-row
+prompt. Selecting components here opens the component browser.
+
 .. autosummary::
    :toctree: generated/
 
