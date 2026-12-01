@@ -129,9 +129,14 @@ def test_public_file_dialog_matches_matlab_height(name, sample_eeg):
     capture = _CancelledDialog()
     eeg = pop_loadset(str(SAMPLE.with_name("eeglab_data.set"))) if name.endswith(".continuous") else sample_eeg
     FILE_DIALOG_CALLS[name](eeg, capture)
-    _, dialog, _ = QtDialogRenderer().build_dialog(capture.spec)
+    _, dialog, widgets = QtDialogRenderer().build_dialog(capture.spec)
     try:
         assert dialog.height() == pytest.approx(_reference(name)["figure"]["height"], abs=1)
+        if name == "pop_importdata":
+            field = widgets["srate"]
+            native_edits = [item for item in _reference(name)["controls"] if item["style"] == "edit"]
+            assert field.height() == pytest.approx(native_edits[0]["position"][3], abs=1)
+            assert field.contentsRect().height() >= field.fontMetrics().boundingRect(field.text()).height()
     finally:
         dialog.close()
 
