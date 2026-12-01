@@ -9,51 +9,52 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import pytest
 
 from eegprep.functions.guifunc.supergui import SuperguiControl, button_text, inputgui_layout
+from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
-from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.ICLabel.pop_viewprops import pop_viewprops_dialog_spec
-from eegprep.plugins.ICLabel.pop_prop_extended import pop_prop_extended_dialog_spec
-from eegprep.plugins.ICLabel.pop_icflag import pop_icflag_dialog_spec
-from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps_dialog_spec
-from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
-from eegprep.functions.popfunc.pop_interp import pop_interp
-from eegprep.functions.popfunc.pop_rejcont import pop_rejcont
-from eegprep.functions.popfunc.pop_rejchan import pop_rejchan
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
-from eegprep.functions.popfunc.pop_rejtrend import pop_rejtrend
+from eegprep.functions.popfunc.pop_interp import pop_interp
 from eegprep.functions.popfunc.pop_jointprob import pop_jointprob
-from eegprep.functions.popfunc.pop_rejkurt import pop_rejkurt
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_plottopo import pop_plottopo_dialog_spec
+from eegprep.functions.popfunc.pop_rejchan import pop_rejchan
+from eegprep.functions.popfunc.pop_rejcont import pop_rejcont
+from eegprep.functions.popfunc.pop_rejkurt import pop_rejkurt
 from eegprep.functions.popfunc.pop_rejspec import pop_rejspec_dialog_spec
+from eegprep.functions.popfunc.pop_rejtrend import pop_rejtrend
 from eegprep.functions.popfunc.pop_reref import pop_reref_dialog_spec
 from eegprep.functions.popfunc.pop_resample import pop_resample_dialog_spec
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase_dialog_spec
+from eegprep.functions.popfunc.pop_runica import pop_runica
 from eegprep.functions.popfunc.pop_select import pop_select_dialog_spec
+from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spec
+from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch_dialog_spec
 from eegprep.plugins.dipfit.pop_dipfit_headmodel import pop_dipfit_headmodel_dialog_spec
+from eegprep.plugins.dipfit.pop_dipfit_loreta import pop_dipfit_loreta_dialog_spec
 from eegprep.plugins.dipfit.pop_dipplot import pop_dipplot_dialog_spec
 from eegprep.plugins.dipfit.pop_multifit import pop_multifit_dialog_spec
-from eegprep.plugins.dipfit.pop_dipfit_loreta import pop_dipfit_loreta_dialog_spec
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 from eegprep.plugins.firfilt.pop_firma import pop_firma
 from eegprep.plugins.firfilt.pop_firpm import pop_firpm
 from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
+from eegprep.plugins.firfilt.pop_firws import pop_firws_dialog_spec
 from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
 from eegprep.plugins.firfilt.pop_kaiserbeta import pop_kaiserbeta
-from eegprep.plugins.firfilt.pop_firws import pop_firws_dialog_spec
+from eegprep.plugins.ICLabel.pop_icflag import pop_icflag_dialog_spec
 from eegprep.plugins.ICLabel.pop_iclabel import pop_iclabel_dialog_spec
-from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
+from eegprep.plugins.ICLabel.pop_prop_extended import pop_prop_extended_dialog_spec
+from eegprep.plugins.ICLabel.pop_viewprops import pop_viewprops_dialog_spec
 from tools.gui_geometry.compare_positions import compare_case, matlab_rects
 from tools.gui_geometry.draw_geometry import control_positions, dialog_spec
 
@@ -96,6 +97,8 @@ POP_DIALOGS = {
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
 POP_CALLS = {
+    "pop_runica": lambda eeg, renderer: pop_runica(eeg, renderer=renderer, gui=True),
+    "pop_runica.continuous": lambda eeg, renderer: pop_runica(eeg, renderer=renderer, gui=True),
     "pop_subcomp": pop_subcomp,
     "pop_interp.continuous": pop_interp,
     "pop_interp": pop_interp,
@@ -244,6 +247,13 @@ def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg)
     shown = SHOWN_VALUES.get(name, set())
     described = [_described(control) for control in spec.controls]
     expected = [_described(control) for control in recorded.controls]
+    if name.split(".")[0] == "pop_runica":
+        # The list of backends depends on the installed ICA implementations.
+        available, reference = described[1][1].split("|"), expected[1][1].split("|")
+        common = set(available) & set(reference)
+        assert [item for item in available if item in common] == [item for item in reference if item in common]
+        assert available[0] == reference[0]
+        expected[1] = (expected[1][0], described[1][1], *expected[1][2:])
     assert [row for index, row in enumerate(described) if index not in shown] == [
         row for index, row in enumerate(expected) if index not in shown
     ]

@@ -52,6 +52,8 @@ display settings.
 Select the anatomical T1 MRI in the file chooser. The head-model prompt displays the BIDS sidecar indicator, when available, in its
 read-only fiducial fields. MRI segmentation requires a separate FieldTrip workflow.
 
+The ICA decomposition window sizes the algorithm list to three rows and uses the installed EEGPrep backends. The channel type and label selectors are alongside their input.
+
 .. autosummary::
    :toctree: generated/
 
