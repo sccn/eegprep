@@ -6,10 +6,10 @@ Interactive Pop Workflows
 Dialog height follows the number of rows, the platform font, and the controls
 in each row. Long forms scroll within the available screen height, keeping
 the confirmation buttons visible. Multiline editors expand to fit longer notes.
-Fourteen dialogs (``pop_resample``, ``pop_rmbase``, ``pop_reref``, ``pop_autorej``,
+Fifteen dialogs (``pop_resample``, ``pop_rmbase``, ``pop_reref``, ``pop_autorej``,
 ``pop_eegthresh``, ``pop_rejspec``, ``pop_plottopo``, ``pop_firws``,
 ``pop_dipfit_gridsearch``, the version choice of ``pop_iclabel``, ``pop_select``,
-``pop_editeventfield``, ``pop_selectevent`` and ``pop_chanedit``) place every
+``pop_editeventfield``, ``pop_selectevent``, ``pop_chanedit`` and ``pop_editeventvals``) place every
 control where EEGLAB places it. The text of an edit box is centered, as in EEGLAB.
 
 User-facing ``pop_*`` wrappers. Each accepts ``return_com=True`` and returns a replayable history command.
@@ -22,14 +22,16 @@ continuous recordings. Choose the file or recording folder. MNE detects its
 format. In scripts, pass options for the underlying MNE reader to
 ``pop_mneio``, for example ``pop_mneio("recording.edf", exclude=["ECG"])``.
 
-For EDF, BDF, and GDF, ``pop_biosig`` accepts keywords or positional
-name/value pairs.
-``blockrange=[start, stop]`` requests a half-open, seconds-based read of continuous EDF, BDF, and other MNE-backed
-formats. A window or a whole recording with fewer samples than channels stays
-channel-major. BioSemi BDF import decodes ``Status`` with ``bdfeventmode`` (default
+File > Import data > Using the BIOSIG interface opens ``pop_biosig`` for EDF,
+BDF, and GDF recordings with the optional BioSig Python binding. In scripts,
+``pop_biosig`` accepts its options as keywords or positional
+name/value pairs. ``blockrange=[start, stop]`` selects a time interval in seconds
+that excludes its endpoint. BioSig reads the recording before selecting this
+interval. Short recordings and windows keep their channels on the first axis. BioSemi BDF import decodes ``Status`` with ``bdfeventmode`` (default
 4, rising edges of the lower 16 bits), stores those triggers when
 ``importevent`` is ``on`` (also when ``channels`` leaves ``Status`` out),
-and removes ``Status`` when ``rmeventchan`` is ``on``. A requested time range reads only the overlapping BDF records.
+and removes ``Status`` when ``rmeventchan`` is ``on``. The trigger decoder only
+reads the BDF records needed for that window.
 
 Under File > Import data > Using EEGPrep functions and plugins, choose the
 recording format. Use ``pop_loadbv`` for BrainVision headers, ``pop_loadbva`` for
@@ -101,6 +103,21 @@ The component activity dialog displays the available index range and puts each m
 Event and Epoch Tables
 ----------------------
 
+In **Edit > Dataset info**, enter the ICA sphere array in its field or copy it
+from another dataset. The ICA weights field also accepts a file through **Browse**.
+
+**Edit > Append datasets** opens with the first available dataset index when called
+without a selection. Enter the indices of the datasets to append in their desired order.
+
+**Edit > Select data using events** aligns the event types and time limits in one column.
+Choose whether to keep or remove the selected intervals.
+
+**Edit > Copy current dataset** shows the new dataset index directly below its label.
+The initial value is one above the current index.
+
+In **Edit > Adjust event latencies**, the time and sample offsets share a column.
+Choose event types with the button next to the first field.
+
 ``importevent`` converts standalone event tables into event dictionaries using
 the same field, delimiter, time-unit, alignment, and append rules as
 ``pop_importevent``. ``pop_importevent`` accepts text files or record sequences
@@ -165,6 +182,12 @@ dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
    eegprep.pop_selectcomps
    eegprep.pop_selectevent
    eegprep.pop_xfirws
+
+The trend dialog shows the slope window in samples and gives an example of the R-squared limit.
+
+The joint probability dialog keeps the individual and group thresholds on separate rows.
+
+The kurtosis dialog shows separate limits for a single channel or component and for the group.
 
 ICA and Components
 ------------------

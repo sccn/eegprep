@@ -23,6 +23,32 @@ pass ``lrate`` 0.001 unless the caller supplies one (``pop_runica.m`` lines
 supplied it. ``varsort`` and ``zica`` return
 zero-based component and sample indices.
 
+The Remove components dialog aligns the list of components to remove with the alternative list of components to retain.
+
+Inspect components by map shows the component selection and instructions in a three-row
+prompt. Selecting components here opens the component browser.
+
+Flag components opens a threshold dialog with one row per ICLabel class. Each row
+accepts a lower and upper probability for marking components.
+
+The power spectrum in the extended dashboard averages within epochs and scales component power by its scalp map. The requested frequency limits set the displayed range.
+
+The extended properties prompt starts with a 2 to 80 Hz spectrum range. A labeled
+component dataset also shows the available classifiers.
+
+The property overview prompt lists channel or component indices and draws a separate
+classifier row when classifications are available.
+
+The distributed localization prompt uses a two-line component instruction followed by
+the source-analysis and source-plot options. Source analysis still requires a separate
+FieldTrip workflow.
+
+The multiple-dipole fit prompt aligns the component range and residual variance
+threshold above the bilateral fitting and plotting controls.
+
+The dipole plot prompt aligns the MRI selection with the summary, projection and dipole
+display settings.
+
 .. autosummary::
    :toctree: generated/
 
