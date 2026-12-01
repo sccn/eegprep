@@ -390,7 +390,7 @@ def pop_chanevent_dialog_spec() -> DialogSpec:
         ControlSpec('text', 'Optional. Ex: X>3'),
         ControlSpec('text', 'Transitions to extract? (up|down)'),
         ControlSpec(
-            'popupmenu',
+            'listbox',
             'up (leading)|both|down (trailing)',
             tag='edge',
             value=1,
@@ -419,6 +419,7 @@ def pop_chanevent_dialog_spec() -> DialogSpec:
     return DialogSpec(
         title='Extract event from channel(s) - pop_chanevent()',
         function_name='pop_chanevent',
+        layout="supergui",
         help_text='pop_chanevent',
         eeglab_source='functions/popfunc/pop_chanevent.m',
         geometry=(
@@ -434,7 +435,4 @@ def pop_chanevent_dialog_spec() -> DialogSpec:
             (1.5, 1, 1),
         ),
         controls=tuple(controls),
-        weighted_columns=True,
-        fit_weighted_labels=True,
-        size=(833, None),
     )

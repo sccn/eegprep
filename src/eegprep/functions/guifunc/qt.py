@@ -551,10 +551,12 @@ class QtDialogRenderer:
         elif callback.name == "toggle_index_enabled":
             source = widgets[params["source"]]
             targets = [widgets[tag] for tag in params["targets"] if tag in widgets]
-            source.currentIndexChanged.connect(
-                lambda index: self._set_enabled(targets, index + 1 == int(params["enabled_index"]))
+            changed = (
+                source.currentRowChanged if isinstance(source, QtWidgets.QListWidget) else source.currentIndexChanged
             )
-            self._set_enabled(targets, source.currentIndex() + 1 == int(params["enabled_index"]))
+            selected = source.currentRow() if isinstance(source, QtWidgets.QListWidget) else source.currentIndex()
+            changed.connect(lambda index: self._set_enabled(targets, index + 1 == int(params["enabled_index"])))
+            self._set_enabled(targets, selected + 1 == int(params["enabled_index"]))
         elif callback.name == "dipfit_coregister":
             button = widgets[params.get("button", "coregister")]
             button.clicked.connect(lambda: self._dipfit_coregister(button, widgets, params))
