@@ -307,3 +307,5 @@ STUDY BIDS export uses the saved task name. If the STUDY lacks a task name, ente
 EGI RAW import reads the header first. Continuous data opens directly. For segmented data, select frames and check the suggested electrode montage against the cap used for the recording.
 
 MFF import lists the event metadata fields present in the recording. Selecting several fields joins their values with underscores to form each event type.
+
+In a simple ERP STUDY, enter each condition name above its dataset column. Use a separate row for each subject and select the corresponding dataset for each condition.

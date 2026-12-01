@@ -1811,6 +1811,11 @@ def test_studyerp_grid_sizes_to_its_contents(qapp):
     _app, dialog, _widgets = QtDialogRenderer().build_dialog(pop_studyerp_grid_dialog_spec(2, 2))
     dialog.show()
     qapp.processEvents()
+    assert (
+        _widgets["cond1"].mapTo(dialog, _widgets["cond1"].rect().topLeft()).y()
+        == _widgets["cond2"].mapTo(dialog, _widgets["cond2"].rect().topLeft()).y()
+    )
+    assert {label.text() for label in dialog.findChildren(QLabel)} >= {"Condition 1 datasets", "Condition 2 datasets"}
     assert dialog.findChildren(QScrollArea) == []
     hint = next(
         label for label in dialog.findChildren(QLabel) if label.text().startswith("When using more than 1 condition")
@@ -1834,11 +1839,13 @@ def test_studyerp_instructions_are_two_complete_rows(qt_dialogs):
     qt_dialogs.build(spec)
     dialog = qt_dialogs.dialogs[-1]
     dialog.show()
-    rows = [dialog.layout().itemAt(i).widget().findChild(qt_dialogs.qt.QtWidgets.QLabel) for i in (1, 2)]
-    assert [row.text() for row in rows] == [
+    expected = [
         "Create a simple STUDY and compute a grand average ERP for each condition.",
         "Store each subject's trials in a separate dataset for each condition.",
     ]
+    rows = [label for label in dialog.findChildren(qt_dialogs.qt.QtWidgets.QLabel) if label.text() in expected]
+    assert [row.text() for row in rows] == expected
+    assert rows[0].mapTo(dialog, rows[0].rect().topLeft()).y() < rows[1].mapTo(dialog, rows[1].rect().topLeft()).y()
     assert all(row.width() >= row.fontMetrics().horizontalAdvance(row.text()) for row in rows)
 
 
