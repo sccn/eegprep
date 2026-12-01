@@ -97,6 +97,7 @@ def pop_leadfield(EEG=None, *args, gui=None, renderer=None, return_com=False, **
 
 def pop_leadfield_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
     """Return the EEGLAB-like leadfield source-model dialog."""
+    surface_transform = "0  -24  -45  0  0  -1.5707963  1000  1000  1000"
     source_files = (
         "head_modelColin27_5003_Standard-10-5-Cap339.mat",
         "tess_cortex_mid_low_2000V.mat",
@@ -120,7 +121,14 @@ def pop_leadfield_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 value=3,
                 callback=CallbackSpec(
                     "dipfit_source_model",
-                    params={"files": source_files},
+                    params={
+                        "source": "source_choice",
+                        "files": source_files,
+                        "transforms": (surface_transform, surface_transform, "", "", ""),
+                        "downsample": ("1", "1", "1", "4", "1"),
+                        "downsample_enabled": (False, False, False, True, True),
+                        "custom_index": 4,
+                    },
                 ),
             ),
             ControlSpec("spacer"),
@@ -199,7 +207,7 @@ def _leadfield_options_from_result(result: dict[str, Any]) -> dict[str, Any]:
     sourcemodel = str(result.get("sourcemodel") or "").strip()
     if not sourcemodel and choice == 3:
         sourcemodel = "loreta-key"
-    if not sourcemodel:
+    if not sourcemodel or (choice in {1, 2, 4} and not Path(sourcemodel).is_file()):
         raise ValueError(
             "pop_leadfield: that source model file is not bundled. "
             "Leave the LORETA-KEY choice selected, or pass source points in sourcemodel."
