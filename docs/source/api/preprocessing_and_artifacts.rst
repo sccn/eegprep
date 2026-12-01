@@ -6,6 +6,8 @@ Preprocessing and Artifacts
 Artifact detection and repair, referencing, resampling, interpolation, and rejection.
 ``eeg_amplitudearea`` takes 1-based channel numbers.
 
+The channel rejection dialog keeps the spectrum range disabled until Spectrum is selected. Its five rows align the channel range, measure, normalization, threshold and spectrum controls.
+
 .. autosummary::
    :toctree: generated/
 
