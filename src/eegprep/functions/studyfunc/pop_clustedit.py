@@ -7,9 +7,11 @@ from typing import Any
 from eegprep.functions.guifunc.inputdlg2 import inputdlg2
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.popfunc.plot_utils import numeric_vector, show_figures
 from eegprep.functions.studyfunc._cluster_utils import (
     checked_study_and_datasets,
+    cluster_at,
     cluster_command,
     cluster_list,
     sets_array,
@@ -196,12 +198,14 @@ def pop_clustedit(
     elif action == "componentdipoles":
         if cluster is None:
             raise ValueError("componentdipoles requires a cluster index")
-        study, _, figures = std_dipplot(
+        if is_matlab_empty(cluster_at(study, int(cluster)).get("dipole")):
+            study, _, _ = std_dipplot(study, datasets, clusters=[cluster], plot=False)
+        _, _, figures = std_dipplot(
             study,
             datasets,
             clusters=[cluster],
             comps=comps,
-            mode=study.get("etc", {}).get("dipparams", {}).get("mode"),
+            mode="comps",
         )
         show_figures(figures)
         figure = figures[0] if figures else None

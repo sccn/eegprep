@@ -679,7 +679,8 @@ def test_clustedit_dipole_actions_filter_all_centroids_and_record_minimal_histor
     with pytest.raises(ValueError, match="componentdipoles requires a cluster index"):
         pop_clustedit(plotted, datasets, action="componentdipoles")
 
-    _comp_study, comp_cmd, comp_fig = pop_clustedit(
+    plotted["etc"]["dipparams"] = {"mode": "centroid"}
+    comp_study, comp_cmd, comp_fig = pop_clustedit(
         plotted,
         datasets,
         action="componentdipoles",
@@ -689,6 +690,11 @@ def test_clustedit_dipole_actions_filter_all_centroids_and_record_minimal_histor
     )
     try:
         assert comp_fig is not None
+        assert comp_fig.axes[0].get_legend_handles_labels()[1] == ["Cls 1: S1 IC2 (RV 4.0%)"]
+        np.testing.assert_array_equal(
+            comp_study["cluster"][2]["dipole"]["posxyz"],
+            plotted["cluster"][2]["dipole"]["posxyz"],
+        )
         assert comp_cmd == "STUDY = pop_clustedit(STUDY, ALLEEG, action='componentdipoles', cluster=3, comps=[1])"
     finally:
         plt.close(comp_fig)
@@ -700,8 +706,8 @@ def test_clustedit_dipole_actions_display_all_figures(monkeypatch):
     shown = []
     monkeypatch.setattr(clustedit_module, "show_figures", lambda figures, **_kwargs: shown.append(list(figures)))
 
-    _study, _cmd, first_fig = pop_clustedit(study, datasets, action="dipoles", clusters=[3, 4], return_com=True)
-    _study2, _cmd2, comp_fig = pop_clustedit(
+    dip_study, _cmd, first_fig = pop_clustedit(study, datasets, action="dipoles", clusters=[3, 4], return_com=True)
+    comp_study, _cmd2, comp_fig = pop_clustedit(
         study, datasets, action="componentdipoles", cluster=3, comps=[1], return_com=True
     )
     try:
@@ -709,6 +715,10 @@ def test_clustedit_dipole_actions_display_all_figures(monkeypatch):
         assert len(shown[0]) == 2
         assert shown[0][0] is first_fig
         assert shown[1] == [comp_fig]
+        np.testing.assert_allclose(
+            comp_study["cluster"][2]["dipole"]["posxyz"],
+            dip_study["cluster"][2]["dipole"]["posxyz"],
+        )
     finally:
         for group in shown:
             for fig in group:
