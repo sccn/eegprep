@@ -10,6 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
+  column widths, 171 px high on Linux instead of 254 px. (#936)
+
 - The Interpolate channel(s) dialog (``pop_interp``) sizes its rows from EEGLAB's
   geometry, so the continuous window grows by its time range row and the epoched
   window stays shorter. The first row is bold, as in EEGLAB. (#935)
