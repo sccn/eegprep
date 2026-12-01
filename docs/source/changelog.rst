@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The Reject channel dialog (``pop_rejchan``) opens with EEGLAB's rows and row
+  heights instead of a fixed 282-pixel-high window, and the disabled spectrum
+  frequency range shows ``1  64`` as ``num2str`` writes it. (#932)
+
 - Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
   data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
   events (``pop_selectevent``) and Channel locations (``pop_chanedit``). Event
