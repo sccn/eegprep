@@ -609,6 +609,11 @@ factor is approximately 1.4826, from
 estimates a normal standard deviation. Units are the units of <code class="docutils literal notranslate"><span class="pre">EEG[&quot;data&quot;]</span></code>.
 A channel that contains a NaN has amplitude NaN. Neither helper modifies the
 dataset.</p>
+<p>In the channel or component time-frequency dialog, open <strong>TF cycle calc</strong> to
+convert wavelet widths into cycles. The calculator starts with the current
+frequency field, which can be empty, a number, a list, or a range such as
+<code class="docutils literal notranslate"><span class="pre">8:4:16</span></code>. On acceptance, the calculated frequencies and cycles appear in
+the time-frequency dialog.</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.compute_spectra.html#eegprep.compute_spectra" title="eegprep.compute_spectra"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.compute_spectra</span></code></a>(data, frames, srate, *)</p></td>
