@@ -61,7 +61,7 @@ def pop_firma_dialog_spec(_EEG: dict[str, Any]) -> DialogSpec:
         eeglab_source="plugins/firfilt/pop_firma.m",
         geometry=((1, 1, 1), (1,), (1, 1, 1)),
         geomvert=(1, 1, 1),
-        size=(862, 231),
+        layout="supergui",
         help_text="pophelp('pop_firma')",
         controls=(
             ControlSpec("text", "Filter order (mandatory even):"),

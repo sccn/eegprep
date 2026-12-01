@@ -223,6 +223,9 @@ STUDY
 Other
 -----
 
+The Parks–McClellan filter’s **Estimate** button opens two aligned fields for
+peak-to-peak passband ripple and stopband attenuation, both in decibels.
+
 .. autosummary::
    :toctree: generated/
 

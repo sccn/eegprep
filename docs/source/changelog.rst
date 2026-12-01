@@ -14,6 +14,9 @@ Unreleased
   in Filter the data) has EEGLAB's size and columns, and shows the passband
   deviation of the chosen window (0.0022 for the default Hamming window). (#892)
 
+- The basic FIR filter, moving average, Parks–McClellan filter and Kaiser beta
+  dialogs now use the recorded EEGLAB row heights and column proportions.
+
 - Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
   data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
   events (``pop_selectevent``) and Channel locations (``pop_chanedit``). Event

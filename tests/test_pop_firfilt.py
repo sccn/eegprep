@@ -16,6 +16,7 @@ from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins import firfilt
 from eegprep.plugins.firfilt._filtering import apply_eegfilt_legacy, apply_fir_filter, design_eegfiltnew
+from eegprep.plugins.firfilt.firwsord import firwsord
 from eegprep.plugins.firfilt.minphaserceps import minphaserceps
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 from eegprep.plugins.firfilt.pop_firma import pop_firma
@@ -318,6 +319,44 @@ def test_pop_firpmord_matches_matlab_orders(freqs, amps, devs, fs, matlab_order)
     assert order == matlab_order
 
 
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("args", "initial", "sample_rate", "bandwidth", "kaiser_ripple"),
+    [
+        ((), "hamming", "2", "", "0.0022"),
+        (("kaiser", 250, None, 0.003), "kaiser", "250", "", "0.003"),
+        (("kaiser", 250, 4), "kaiser", "250", "4", ""),
+    ],
+)
+def test_firws_order_dialog_initializes_and_updates_ripple(args, initial, sample_rate, bandwidth, kaiser_ripple):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    class ChooseWindow(QtDialogRenderer):
+        def run(self, spec, initial_values=None):
+            app, dialog, fields = self.build_dialog(spec, initial_values=initial_values)
+            try:
+                menu = fields["wtype"]
+                assert menu.currentText() == initial
+                assert fields["fs"].text() == sample_rate
+                assert fields["df"].text() == bandwidth
+                for index, expected in enumerate(("0.089", "0.0063", "0.0022", "0.0002", kaiser_ripple)):
+                    menu.setCurrentIndex(index)
+                    assert fields["dev"].text() == expected
+                    assert fields["dev"].isEnabled() == (index == 4)
+                    assert fields["dev_label"].isEnabled() == (index == 4)
+                return {"fs": sample_rate, "wtype": 5, "df": "2", "dev": "0.001"}
+            finally:
+                dialog.close()
+                dialog.deleteLater()
+                app.processEvents()
+
+    assert pop_firwsord(*args, renderer=ChooseWindow(), return_dev=True) == firwsord(
+        "kaiser", float(sample_rate), 2, 0.001
+    )
+
+
 def test_pop_order_helpers_gui_results():
     class KaiserRenderer:
         def run(self, spec, initial_values=None):
@@ -333,27 +372,6 @@ def test_pop_order_helpers_gui_results():
     assert beta == pytest.approx(5.65326, abs=1e-10)
     assert order == 908
     assert dev == pytest.approx(0.001)
-
-
-def test_pop_firwsord_dialog_fills_window_deviation():
-    pytest.importorskip("PySide6")
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from eegprep.functions.guifunc import qt as qt_module
-    from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord_dialog_spec
-
-    if qt_module.QtWidgets is None:
-        pytest.skip("PySide6 Qt libraries unavailable in this environment")
-    _app, dialog, widgets = qt_module.QtDialogRenderer().build_dialog(pop_firwsord_dialog_spec())
-    try:
-        assert widgets["dev"].text() == "0.0022"
-        assert not widgets["dev"].isEnabled()
-        widgets["wtype"].setCurrentIndex(1)
-        assert widgets["dev"].text() == "0.0063"
-        widgets["wtype"].setCurrentIndex(4)
-        assert widgets["dev"].text() == ""
-        assert widgets["dev"].isEnabled()
-    finally:
-        dialog.close()
 
 
 @pytest.mark.parametrize("srate", [128.0, 250.0])

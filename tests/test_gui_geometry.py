@@ -28,6 +28,12 @@ from eegprep.functions.popfunc.pop_rmbase import pop_rmbase_dialog_spec
 from eegprep.functions.popfunc.pop_select import pop_select_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spec
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch_dialog_spec
+from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
+from eegprep.plugins.firfilt.pop_firma import pop_firma
+from eegprep.plugins.firfilt.pop_firpm import pop_firpm
+from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
+from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
+from eegprep.plugins.firfilt.pop_kaiserbeta import pop_kaiserbeta
 from eegprep.plugins.firfilt.pop_firws import pop_firws_dialog_spec
 from eegprep.plugins.ICLabel.pop_iclabel import pop_iclabel_dialog_spec
 from tools.gui_geometry.compare_positions import compare_case, matlab_rects
@@ -54,12 +60,28 @@ POP_DIALOGS = {
     "pop_selectevent": pop_selectevent_dialog_spec,
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
-CASES = sorted(POP_DIALOGS)
+FILTER_CALLS = {
+    "pop_eegfiltnew": pop_eegfiltnew,
+    "pop_eegfiltnew.continuous": pop_eegfiltnew,
+    "pop_firma": pop_firma,
+    "pop_firma.continuous": pop_firma,
+    "pop_firpm": pop_firpm,
+    "pop_firpm.continuous": pop_firpm,
+    "pop_kaiserbeta": pop_kaiserbeta,
+    "pop_firwsord": pop_firwsord,
+    "pop_firpmord": lambda renderer: pop_firpmord([0.76, 0.84], [1, 0], renderer=renderer),
+}
+CASES = sorted(POP_DIALOGS.keys() | FILTER_CALLS.keys())
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
 # pop_chanedit.m line 347 tests a channel field named 'urchans', which never exists, so urchan starts empty.
 SHOWN_VALUES = {"pop_chanedit": {46}}
 # Styles whose text supergui.m never reads for the figure width.
 _NO_WIDTH_STYLES = {"edit", "pushbutton"}
+
+
+class _CancelledDialog:
+    def run(self, spec, initial_values=None):
+        self.spec = spec
 
 
 def _record(name: str) -> dict:
@@ -86,7 +108,11 @@ def test_layout_places_controls_where_matlab_does(name):
             controls.append(SuperguiControl(None))
             continue
         control = next(measured)
-        controls.append(SuperguiControl(control["style"], tuple(control["extent"][2:]), entry[2].lower() == "string"))
+        controls.append(
+            SuperguiControl(
+                control["style"], tuple(control["extent"][2:]), len(entry) > 2 and entry[2].lower() == "string"
+            )
+        )
     buttons = [SuperguiControl("pushbutton", tuple(control["extent"][2:])) for control in measured]
     help_button = buttons.pop(0) if record["helpcom"] else None
 
@@ -148,12 +174,21 @@ def test_button_text_is_uniformized_as_supergui_does(label, shown):
 @pytest.mark.parametrize("name", CASES)
 def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg):
     recorded = dialog_spec(_record(name))
-    spec = POP_DIALOGS[name](sample_eeg)
+    if name in FILTER_CALLS:
+        capture = _CancelledDialog()
+        eeg = pop_loadset(str(SAMPLE.with_name("eeglab_data.set"))) if name.endswith(".continuous") else sample_eeg
+        args = () if name in {"pop_kaiserbeta", "pop_firpmord", "pop_firwsord"} else (eeg,)
+        FILTER_CALLS[name](*args, renderer=capture)
+        spec = capture.spec
+    else:
+        spec = POP_DIALOGS[name](sample_eeg)
 
     assert spec.layout == "supergui"
     assert spec.title == recorded.title
     assert [[float(weight) for weight in row] for row in spec.geometry] == [list(row) for row in recorded.geometry]
-    assert set(spec.geomvert or (1,)) == set(recorded.geomvert or (1,)) == {1}
+    assert tuple(spec.geomvert or (1,) * len(spec.geometry)) == tuple(
+        recorded.geomvert or (1,) * len(recorded.geometry)
+    )
     assert bool(spec.help_text) == bool(recorded.help_text)
     shown = SHOWN_VALUES.get(name, set())
     described = [_described(control) for control in spec.controls]
@@ -190,7 +225,8 @@ def test_drawn_dialog_has_matlab_rows_and_aligned_edit_boxes(name):
     assert difference["same_controls"]
     assert abs(difference["height"]) <= 1
     assert difference["top"] <= 1
-    assert difference["control_height"] <= 1
+    # MATLAB serializes some 24-pixel controls as 24.000000000000014.
+    assert round(difference["control_height"], 12) <= 1
     # edit boxes that start at the same position in MATLAB start at the same position here
     matlab_edits = [control["rect"][0] for control in matlab_rects(reference) if control["style"] == "edit"]
     drawn_edits = [control["rect"][0] for control in drawn["controls"] if control["style"] == "edit"]
