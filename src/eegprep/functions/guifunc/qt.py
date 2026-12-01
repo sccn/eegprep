@@ -644,6 +644,9 @@ class QtDialogRenderer:
             source = widgets.get(params["button"])
             if source is not None:
                 source.clicked.connect(lambda: self._open_rejection_browser(source, widgets, params))
+        elif callback.name == "accept_dialog":
+            source = widgets[params["button"]]
+            source.clicked.connect(source.window().accept)
         elif callback.name == "run_dialog_action":
             source = widgets[params["button"]]
             source.clicked.connect(lambda: _run_dialog_action(source, widgets, params))

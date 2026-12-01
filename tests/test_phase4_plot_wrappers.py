@@ -710,7 +710,7 @@ def test_headplot_mesh_choice_restores_each_template_transform(sample_eeg):
         params,
         1,
     )
-    assert transform.text() == "0 -15 -15 0.05 0 -1.57 100 88 110"
+    np.testing.assert_array_equal(np.fromstring(transform.text(), sep=" "), [0, -15, -15, 0.05, 0, -1.57, 100, 88, 110])
     assert reference.currentIndex() == 1
 
     QtDialogRenderer._set_headplot_mesh_choice(
@@ -718,7 +718,9 @@ def test_headplot_mesh_choice_restores_each_template_transform(sample_eeg):
         params,
         0,
     )
-    assert transform.text() == "0 -10 0 -0.1 0 -1.6 1100 1100 1100"
+    np.testing.assert_array_equal(
+        np.fromstring(transform.text(), sep=" "), [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100]
+    )
     assert reference.currentIndex() == 0
 
 
