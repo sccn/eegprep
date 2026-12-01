@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import pyedflib
 import pytest
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
@@ -802,26 +803,32 @@ def test_event_info_reopen_keeps_levels_longname_and_units():
     assert stored["Units"] == "code"
 
 
-def test_bids_wizard_sends_edf_to_pop_biosig(tmp_path, monkeypatch):
-    from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter
+def test_bids_wizard_reads_edf_without_biosig(tmp_path):
+    from eegprep.plugins.EEG_BIDS.bids_tools import _load_recording
 
     path = tmp_path / "recording.edf"
-    path.write_bytes(b"not a real edf")
-    seen = {}
-
-    def fake(filename, **_kwargs):
-        seen["filename"] = filename
-        eeg = _continuous()
-        eeg["subject"] = "01"
-        return eeg
-
-    monkeypatch.setattr("eegprep.functions.popfunc.pop_biosig.pop_biosig", fake)
-    output, _command = bids_exporter(
-        entries=[{"file": str(path), "subject": "01", "task": "oddball"}],
-        output_dir=tmp_path / "out",
+    writer = pyedflib.EdfWriter(str(path), 1, file_type=pyedflib.FILETYPE_EDF)
+    writer.setSignalHeaders(
+        [
+            {
+                "label": "Cz",
+                "dimension": "uV",
+                "sample_frequency": 100,
+                "physical_min": -100,
+                "physical_max": 100,
+                "digital_min": -32768,
+                "digital_max": 32767,
+            }
+        ]
     )
-    assert seen["filename"] == str(path)
-    assert Path(output, "dataset_description.json").is_file()
+    writer.writeSamples([np.linspace(-50, 50, 200)])
+    writer.close()
+
+    eeg = _load_recording(str(path))
+
+    assert (eeg["nbchan"], eeg["pnts"], eeg["srate"]) == (1, 200, 100)
+    assert [channel["labels"] for channel in eeg["chanlocs"]] == ["Cz"]
+    np.testing.assert_allclose(eeg["data"][0], np.linspace(-50, 50, 200), atol=200 / 65535)
 
 
 def test_matlab_study_history_is_console_replayable():
