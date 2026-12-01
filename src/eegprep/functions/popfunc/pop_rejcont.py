@@ -62,11 +62,11 @@ def pop_rejcont_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         eeglab_source="functions/popfunc/pop_rejcont.m",
         help_text=None,
         show_help_button=False,
-        size=(560, 332),
+        layout="supergui",
         geometry=((2, 1),) * 7,
         controls=(
             ControlSpec("text", "Channel range"),
-            ControlSpec("edit", tag="elecrange", value=f"1:{int(EEG.get('nbchan', 0) or 0)}"),
+            ControlSpec("edit", tag="elecrange", value=f"[1:{int(EEG.get('nbchan', 0) or 0)}]"),
             ControlSpec("text", "Frequency range (Hz)"),
             ControlSpec("edit", tag="freqlimit", value="20 40"),
             ControlSpec("text", "Frequency threshold in dB"),

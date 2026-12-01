@@ -8,10 +8,13 @@ import asyncio
 import importlib.util
 import os
 from pathlib import Path
+import sys
 import unittest
 
 import numpy as np
+import pytest
 
+from eegprep.extras import BIOSIG_WINDOWS_MESSAGE
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins.ICLabel import iclabel_net_onnx
@@ -21,6 +24,9 @@ SAMPLE_DATASET_PATH = Path(__file__).resolve().parents[1] / "sample_data" / "eeg
 SAMPLE_ICA_DATASET_PATH = SAMPLE_DATASET_PATH.parent / "eeglab_data_with_ica_tmp.set"
 
 DROPPED_NULL_RECONSTRUCTION_GAP = 0.5
+
+# The BioSig wheel on PyPI for Windows was built for NumPy 1, and EEGPrep needs NumPy 2.
+skip_biosig_on_windows = pytest.mark.skipif(sys.platform == "win32", reason=BIOSIG_WINDOWS_MESSAGE)
 
 
 def matlab_engine_available():
