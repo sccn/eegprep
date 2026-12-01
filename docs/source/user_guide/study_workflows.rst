@@ -426,3 +426,9 @@ the :ref:`gui_help_menus` guide for menu inventory behavior.
 
 In the simple ERP STUDY wizard, prepare one dataset per subject and condition
 before entering the subject and condition counts.
+
+
+The cluster editor supports creating and naming a cluster, renaming a selected
+child, and moving selected components to another cluster. Choose the action
+and click **Ok** to enter its options. With localized components, the dipole
+buttons plot the selected clusters or components.

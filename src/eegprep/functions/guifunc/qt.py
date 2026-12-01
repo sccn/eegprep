@@ -391,6 +391,7 @@ class QtDialogRenderer:
                 _text_extent(widget),
                 control.fit_width if control else True,
                 control.vertshift if control else False,
+                control.vertexpand if control else 1.0,
             )
 
         figure = inputgui_layout(
