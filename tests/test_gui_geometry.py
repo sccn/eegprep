@@ -37,6 +37,7 @@ from eegprep.functions.popfunc.pop_select import pop_select_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spec
 from eegprep.functions.popfunc.pop_signalstat import pop_signalstat
 from eegprep.functions.popfunc.pop_spectopo import pop_spectopo
+from eegprep.functions.popfunc.pop_timtopo import pop_timtopo
 from eegprep.functions.popfunc.pop_topoplot import pop_topoplot
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch_dialog_spec
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
@@ -72,6 +73,8 @@ POP_DIALOGS = {
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_timtopo": lambda eeg, renderer: pop_timtopo(eeg, renderer=renderer),
+    "pop_timtopo.continuous": lambda eeg, renderer: pop_timtopo(eeg, renderer=renderer),
     "pop_envtopo": lambda eeg, renderer: pop_envtopo(eeg, renderer=renderer),
     "pop_spectopo": lambda eeg, renderer: pop_spectopo(eeg, 1, renderer=renderer),
     "pop_spectopo.continuous": lambda eeg, renderer: pop_spectopo(eeg, 1, renderer=renderer),
