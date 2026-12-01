@@ -529,6 +529,13 @@ writes them. (#821)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_lat2point</span></code> scales its upper-bound round-off tolerance with the recording
 length and time limits as EEGLAB does, so <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> no longer keeps the
 last sample above 8,192 samples at 250, 500, and 1000 Hz. (#867)</p></li>
+<li><p>Four dialogs open as in EEGLAB on data the first comparison did not cover:
+<code class="docutils literal notranslate"><span class="pre">pop_eegthresh</span></code> on ICA components shows EEGLAB’s two threshold labels,
+<code class="docutils literal notranslate"><span class="pre">pop_plottopo</span></code> leaves the plot title empty for a dataset with no name,
+<code class="docutils literal notranslate"><span class="pre">pop_dipfit_gridsearch</span></code> proposes grids in centimeters for a CTF head model
+or MEG channels, and the version choice of <code class="docutils literal notranslate"><span class="pre">pop_iclabel</span></code> has its tooltip.
+A grid submitted in the <code class="docutils literal notranslate"><span class="pre">pop_dipfit_gridsearch</span></code> dialog is converted to the
+head model’s unit, and history records it in head-model coordinates. (#875)</p></li>
 <li><p>File &gt; History scripts &gt; Save session history script records
 <code class="docutils literal notranslate"><span class="pre">pop_saveh(ALLCOM,</span> <span class="pre">...)</span></code> instead of <code class="docutils literal notranslate"><span class="pre">EEG.history</span></code>. <code class="docutils literal notranslate"><span class="pre">pop_saveh</span></code> writes
 Python when the filename ends in <code class="docutils literal notranslate"><span class="pre">.py</span></code>, and <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> accepts
