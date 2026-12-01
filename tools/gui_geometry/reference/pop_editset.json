@@ -1,0 +1,851 @@
+{
+  "name": "pop_editset",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 1086.6952380952382,
+    "height": 431.6546762589933
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Dataset name",
+      "tag": "",
+      "position": [
+        54.52000000000001,
+        390.85515587530017,
+        340.74115772703146,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        113.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "EEG Data epochs",
+      "tag": "",
+      "position": [
+        433.48972915560284,
+        390.05515587530016,
+        602.2302708443974,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        137.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Data sampling rate (Hz)",
+      "tag": "",
+      "position": [
+        54.52000000000001,
+        337.5218225419668,
+        353.8593406593408,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        188,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "128",
+      "tag": "",
+      "position": [
+        446.6079120879122,
+        336.7218225419668,
+        118.6065934065935,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        32,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Subject code",
+      "tag": "",
+      "position": [
+        603.443076923077,
+        337.5218225419668,
+        197.02417582417604,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        102.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        838.6958241758244,
+        336.7218225419668,
+        197.02417582417604,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Time points per epoch (0->continuous)",
+      "tag": "",
+      "position": [
+        54.52000000000001,
+        310.8551558753001,
+        353.8593406593408,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        290.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "384",
+      "tag": "",
+      "position": [
+        446.6079120879122,
+        310.0551558753001,
+        118.6065934065935,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        33.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Task condition",
+      "tag": "",
+      "position": [
+        603.443076923077,
+        310.8551558753001,
+        197.02417582417604,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        113.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        838.6958241758244,
+        310.0551558753001,
+        197.02417582417604,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Start time (sec) (only for data epochs)",
+      "tag": "",
+      "position": [
+        54.52000000000001,
+        284.1884892086334,
+        353.8593406593408,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        280,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "-1",
+      "tag": "",
+      "position": [
+        446.6079120879122,
+        283.3884892086334,
+        118.6065934065935,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        20,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Subject group",
+      "tag": "",
+      "position": [
+        603.443076923077,
+        284.1884892086334,
+        197.02417582417604,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        109.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        838.6958241758244,
+        283.3884892086334,
+        197.02417582417604,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Number of channels (0->set from data)",
+      "tag": "",
+      "position": [
+        54.52000000000001,
+        257.5218225419667,
+        353.8593406593408,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        286.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "32",
+      "tag": "",
+      "position": [
+        446.6079120879122,
+        256.72182254196673,
+        118.6065934065935,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        24,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Run number",
+      "tag": "",
+      "position": [
+        603.443076923077,
+        257.5218225419667,
+        197.02417582417604,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        97.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        838.6958241758244,
+        256.72182254196673,
+        197.02417582417604,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Ref. channel indices or mode (see help)",
+      "tag": "",
+      "position": [
+        54.52000000000001,
+        230.8551558753,
+        353.8593406593408,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        298.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "common",
+      "tag": "",
+      "position": [
+        446.6079120879122,
+        230.0551558753,
+        118.6065934065935,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        68,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Session number",
+      "tag": "",
+      "position": [
+        603.443076923077,
+        230.8551558753,
+        197.02417582417604,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        128,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        838.6958241758244,
+        230.0551558753,
+        197.02417582417604,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Channel location file or info",
+      "tag": "",
+      "position": [
+        54.52000000000001,
+        177.52182254196663,
+        381.53613445378176,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        222.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "string": "From other dataset",
+      "tag": "",
+      "position": [
+        474.2847058823531,
+        176.72182254196662,
+        171.65378151260512,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        144,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "chanfile",
+      "position": [
+        684.1670588235296,
+        176.72182254196662,
+        201.63697478991605,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Browse",
+      "tag": "",
+      "position": [
+        924.0326050420172,
+        176.72182254196662,
+        111.68739495798332,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        61.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": " Note: The file format may be auto-detected from its file extension. See menu \"Edit > Channel locations\" for other options.",
+      "tag": "",
+      "position": [
+        54.52000000000001,
+        150.85515587529994,
+        981.2000000000003,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        892,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "string": "ICA weights array or text/binary file (if any):",
+      "tag": "",
+      "position": [
+        54.52000000000001,
+        124.18848920863326,
+        381.53613445378176,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        318.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "string": "From other dataset",
+      "tag": "",
+      "position": [
+        474.2847058823531,
+        123.38848920863323,
+        171.65378151260512,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        144,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "weightfile",
+      "position": [
+        684.1670588235296,
+        123.38848920863323,
+        201.63697478991605,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Browse",
+      "tag": "",
+      "position": [
+        924.0326050420172,
+        123.38848920863323,
+        111.68739495798332,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        61.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "ICA sphere array:",
+      "tag": "",
+      "position": [
+        54.52000000000001,
+        97.52182254196651,
+        381.53613445378176,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        133.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "string": "From other dataset",
+      "tag": "",
+      "position": [
+        474.2847058823531,
+        96.7218225419665,
+        171.65378151260512,
+        24.00000000000007
+      ],
+      "extent": [
+        0,
+        0,
+        144,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "sphfile",
+      "position": [
+        684.1670588235296,
+        96.7218225419665,
+        201.63697478991605,
+        24.00000000000007
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "string": "ICA channel indices (by default all):",
+      "tag": "",
+      "position": [
+        54.52000000000001,
+        70.85515587529983,
+        381.53613445378176,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        265.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "string": "From other dataset",
+      "tag": "",
+      "position": [
+        474.2847058823531,
+        70.05515587529982,
+        171.65378151260512,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        144,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "icainds",
+      "position": [
+        684.1670588235296,
+        70.05515587529982,
+        201.63697478991605,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        54.52000000000001,
+        16.721822541966446,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        867.7200000000003,
+        16.721822541966446,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        955.7200000000003,
+        16.721822541966446,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}
