@@ -550,15 +550,14 @@ from Python:</p>
 <p>The Extension Manager separates installed runtime state from curated catalog
 metadata. Installed state comes from the local Python environment. Catalog
 entries are metadata-only records that point to a package name, repository,
-documentation URL, maintainer, and capabilities. EEGPrep does not host extension
-zips, does not host arbitrary extension zip files, and the manager does not
-download, unzip, install, update, or remove extension code.</p>
+documentation URL, maintainer, and capabilities. The manager also lists the
+BioSig and MNE-IO readers and can install their Python packages.</p>
 </section>
 <section id="installing-extensions">
 <h1>Installing Extensions<a class="headerlink" href="#installing-extensions" title="Link to this heading">#</a></h1>
 <p>Install EEGPrep first, then add extension packages to the same project or
-virtual environment. The manager shows copyable commands when catalog metadata
-is available; it never runs them for you.</p>
+virtual environment. For catalog extensions, copy the install command from
+the manager and run it in that environment.</p>
 <section id="local-or-private-editable-extension">
 <h2>Local or private editable extension<a class="headerlink" href="#local-or-private-editable-extension" title="Link to this heading">#</a></h2>
 <p>Use an editable install while developing an extension or keeping a lab-only
@@ -864,9 +863,10 @@ that:</p>
 <p>See <a class="reference internal" href="../api/extensions.html#api-extensions"><span class="std std-ref">Extension SDK and Registry</span></a> for the SDK API reference.</p>
 <section id="optional-file-readers">
 <h2>Optional file readers<a class="headerlink" href="#optional-file-readers" title="Link to this heading">#</a></h2>
-<p>Select BioSig in the Extension Manager and choose <strong>Install reader</strong> to add it
-to the Python environment running EEGPrep. On Linux or macOS, install the
-libbiosig development files first if a binary wheel is unavailable.</p>
+<p>Select BioSig or MNE-IO and choose <strong>Install reader</strong> to add its Python packages
+to the environment running EEGPrep. On Ubuntu or Debian, install
+<code class="docutils literal notranslate"><span class="pre">libbiosig-dev</span></code> before installing BioSig. On macOS, run <code class="docutils literal notranslate"><span class="pre">brew</span> <span class="pre">install</span> <span class="pre">biosig</span></code>
+first.</p>
 </section>
 </section>
 

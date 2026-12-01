@@ -660,14 +660,16 @@ control where EEGLAB places it. The text of an edit box is centered, as in EEGLA
 continuous recordings. Choose the file or recording folder. MNE detects its
 format. In scripts, pass options for the underlying MNE reader to
 <code class="docutils literal notranslate"><span class="pre">pop_mneio</span></code>, for example <code class="docutils literal notranslate"><span class="pre">pop_mneio(&quot;recording.edf&quot;,</span> <span class="pre">exclude=[&quot;ECG&quot;])</span></code>.</p>
-<p>For EDF, BDF, and GDF, <code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> accepts keywords or positional
-name/value pairs.
-<code class="docutils literal notranslate"><span class="pre">blockrange=[start,</span> <span class="pre">stop]</span></code> requests a half-open, seconds-based read of continuous EDF, BDF, and other MNE-backed
-formats. A window or a whole recording with fewer samples than channels stays
-channel-major. BioSemi BDF import decodes <code class="docutils literal notranslate"><span class="pre">Status</span></code> with <code class="docutils literal notranslate"><span class="pre">bdfeventmode</span></code> (default
+<p>File &gt; Import data &gt; Using the BIOSIG interface opens <code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> for EDF,
+BDF, and GDF recordings with the optional BioSig Python binding. In scripts,
+<code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> accepts its options as keywords or positional
+name/value pairs. <code class="docutils literal notranslate"><span class="pre">blockrange=[start,</span> <span class="pre">stop]</span></code> selects a time interval in seconds
+that excludes its endpoint. BioSig reads the recording before selecting this
+interval. Short recordings and windows keep their channels on the first axis. BioSemi BDF import decodes <code class="docutils literal notranslate"><span class="pre">Status</span></code> with <code class="docutils literal notranslate"><span class="pre">bdfeventmode</span></code> (default
 4, rising edges of the lower 16 bits), stores those triggers when
 <code class="docutils literal notranslate"><span class="pre">importevent</span></code> is <code class="docutils literal notranslate"><span class="pre">on</span></code> (also when <code class="docutils literal notranslate"><span class="pre">channels</span></code> leaves <code class="docutils literal notranslate"><span class="pre">Status</span></code> out),
-and removes <code class="docutils literal notranslate"><span class="pre">Status</span></code> when <code class="docutils literal notranslate"><span class="pre">rmeventchan</span></code> is <code class="docutils literal notranslate"><span class="pre">on</span></code>. A requested time range reads only the overlapping BDF records.</p>
+and removes <code class="docutils literal notranslate"><span class="pre">Status</span></code> when <code class="docutils literal notranslate"><span class="pre">rmeventchan</span></code> is <code class="docutils literal notranslate"><span class="pre">on</span></code>. The trigger decoder only
+reads the BDF records needed for that window.</p>
 <p>Under File &gt; Import data &gt; Using EEGPrep functions and plugins, choose the
 recording format. Use <code class="docutils literal notranslate"><span class="pre">pop_loadbv</span></code> for BrainVision headers, <code class="docutils literal notranslate"><span class="pre">pop_loadbva</span></code> for
 Analyzer MATLAB exports, <code class="docutils literal notranslate"><span class="pre">pop_loadcnt</span></code> or <code class="docutils literal notranslate"><span class="pre">pop_loadeeg</span></code> for Neuroscan,
@@ -696,7 +698,7 @@ and <code class="docutils literal notranslate"><span class="pre">latpoint0</span
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_biosig.html#eegprep.pop_biosig" title="eegprep.pop_biosig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_biosig</span></code></a>(filename, *args[, ...])</p></td>
-<td><p>Import EDF/BDF/GDF files with MNE-Python, optionally over a time range.</p></td>
+<td><p>Import EDF/BDF/GDF files with BioSig, optionally over a time range.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_mneio.html#eegprep.pop_mneio" title="eegprep.pop_mneio"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_mneio</span></code></a>([filename, return_com, ...])</p></td>
 <td><p>Read a file or recording folder with <code class="docutils literal notranslate"><span class="pre">mne.io.read_raw</span></code>.</p></td>

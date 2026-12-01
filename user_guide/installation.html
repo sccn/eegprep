@@ -559,7 +559,8 @@
 distribution (import name <code class="docutils literal notranslate"><span class="pre">eegprep_lean</span></code>). NumPy, SciPy, Matplotlib,
 psutil, pyedflib, and h5py are part of this base install. Loading, cleaning,
 plotting, and EDF, BDF, and GDF export work with no brackets.</p>
-<p>Octave, MNE, PyBIDS, and Picard are extras. Install them together with:</p>
+<p>Octave, MNE with its recording readers, PyBIDS, and Picard are extras.
+Install them together with:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>add<span class="w"> </span><span class="s2">&quot;eegprep[full]&quot;</span>
 </pre></div>
 </div>
@@ -615,30 +616,54 @@ it. <code class="docutils literal notranslate"><span class="pre">help</span></co
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>add<span class="w"> </span><span class="s2">&quot;eegprep[full]&quot;</span>
 </pre></div>
 </div>
-<p>This installs four extras:</p>
+<p>This installs five extras:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">eeglab</span></code> (<code class="docutils literal notranslate"><span class="pre">oct2py</span></code>), the Octave runtime for
 <code class="docutils literal notranslate"><span class="pre">pop_resample(...,</span> <span class="pre">engine=&quot;octave&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">iclabel(...,</span> <span class="pre">engine=&quot;octave&quot;)</span></code>,
 the RANSAC octave subroutine used by <code class="docutils literal notranslate"><span class="pre">clean_channels</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">eeglab_clean_artifacts</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">mne</span></code>, conversion to and from MNE objects and import of EDF, BDF, and GDF
-files with <code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code>. The extra also supports EGI <code class="docutils literal notranslate"><span class="pre">.mff</span></code> folders
-with <code class="docutils literal notranslate"><span class="pre">pop_mffimport</span></code>. BrainVision
+<li><p><code class="docutils literal notranslate"><span class="pre">mne</span></code>, conversion to and from MNE objects and import of EGI <code class="docutils literal notranslate"><span class="pre">.mff</span></code>
+folders with <code class="docutils literal notranslate"><span class="pre">pop_mffimport</span></code>. BrainVision
 recordings use EEGPrep’s own reader, including for time-range imports.
 EEGLAB <code class="docutils literal notranslate"><span class="pre">.set</span></code>, CNT, and BrainVision Analyzer <code class="docutils literal notranslate"><span class="pre">.mat</span></code> imports also work
 without this extra.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mne-io</span></code>, MNE’s additional recording readers (<code class="docutils literal notranslate"><span class="pre">antio</span></code>,
+<code class="docutils literal notranslate"><span class="pre">curryreader</span></code>, <code class="docutils literal notranslate"><span class="pre">mffpy</span></code>, <code class="docutils literal notranslate"><span class="pre">neo</span></code>, <code class="docutils literal notranslate"><span class="pre">pandas</span></code>, <code class="docutils literal notranslate"><span class="pre">pymef</span></code> and
+<code class="docutils literal notranslate"><span class="pre">pymatreader</span></code>) for File &gt; Import data &gt; Using the MNE-IO interface.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pybids</span></code>, BIDS import and <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">picard</span></code> (<code class="docutils literal notranslate"><span class="pre">python-picard</span></code>), Picard ICA. The default <code class="docutils literal notranslate"><span class="pre">runica</span></code> path
 does not need it. This extra also installs scikit-learn.</p></li>
 </ul>
-<p>The separate <code class="docutils literal notranslate"><span class="pre">mne-io</span></code> extra installs MNE’s additional recording readers.
-Choose MNE-IO in File &gt; Manage EEGPrep extensions or run
+<p>Without <code class="docutils literal notranslate"><span class="pre">full</span></code>, the MNE-IO menu needs only MNE, and offers to install MNE
+alone when it is missing. To add MNE’s additional recording readers, choose
+MNE-IO in File &gt; Manage EEGPrep extensions and click <strong>Install reader</strong>, or run
 <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;eegprep[mne-io]&quot;</span></code>.</p>
-<p><code class="docutils literal notranslate"><span class="pre">eegprep[all]</span></code> includes these four extras plus the GUI, console, docs,
-ICLabel, and PyTorch extras.</p>
+<p><code class="docutils literal notranslate"><span class="pre">eegprep[all]</span></code> includes these five extras plus the GUI, console, docs,
+ICLabel, PyTorch, and BioSig extras.</p>
 <p>Riemannian ASR (<code class="docutils literal notranslate"><span class="pre">clean_asr(...,</span> <span class="pre">useriemannian=True)</span></code> and
 <code class="docutils literal notranslate"><span class="pre">Distance=&quot;Riemannian&quot;</span></code>) is included. It uses NumPy and SciPy; there is no
 separate manifold package to install.</p>
+</section>
+<section id="biosig-file-import">
+<h3>BioSig file import<a class="headerlink" href="#biosig-file-import" title="Link to this heading">#</a></h3>
+<p>Choose <strong>File &gt; Manage EEGPrep extensions</strong>, select <strong>BioSig</strong>, and click
+<strong>Install reader</strong>. Opening the BioSig import menu also offers installation.
+Scripts can install the same reader with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;eegprep[biosig]&quot;</span></code>.
+BioSig reads EDF, BDF, and GDF from the BioSig import menu and <code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code>.
+EDF and BDF recordings in BIDS datasets do not need it.</p>
+<p>The Python package is compiled during installation on Linux and macOS and
+needs the BioSig system library, <code class="docutils literal notranslate"><span class="pre">libbiosig</span></code>, with its header files:</p>
+<ul class="simple">
+<li><p>Ubuntu or Debian: <code class="docutils literal notranslate"><span class="pre">sudo</span> <span class="pre">apt</span> <span class="pre">install</span> <span class="pre">libbiosig-dev</span></code></p></li>
+<li><p>macOS with Homebrew: <code class="docutils literal notranslate"><span class="pre">brew</span> <span class="pre">install</span> <span class="pre">biosig</span></code></p></li>
+</ul>
+<p>Install the system library first, then the reader. When it is missing, the
+installation stops and EEGPrep shows the command for your system.</p>
+<p>BioSig cannot be used on Windows yet. Its wheel on PyPI was built for NumPy 1,
+and EEGPrep needs NumPy 2, so the BioSig import menu shows a warning and
+<code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> raises an error there. On Windows, read EDF, BDF, and GDF files
+with <strong>File &gt; Import data &gt; Using the MNE-IO interface</strong> or <code class="docutils literal notranslate"><span class="pre">pop_mneio</span></code>. EDF
+and BDF recordings in BIDS datasets load without BioSig.</p>
 </section>
 <section id="iclabel-component-classification">
 <h3>ICLabel (component classification)<a class="headerlink" href="#iclabel-component-classification" title="Link to this heading">#</a></h3>
@@ -909,6 +934,7 @@ any companion <code class="docutils literal notranslate"><span class="pre">.fdt<
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#optional-dependencies">Optional Dependencies</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#full-restores-the-previous-base-install"><code class="docutils literal notranslate"><span class="pre">full</span></code> restores the previous base install</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#biosig-file-import">BioSig file import</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#iclabel-component-classification">ICLabel (component classification)</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#pamica">pAMICA</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#amica">AMICA</a></li>

@@ -785,17 +785,16 @@ For EEGLAB <code class="docutils literal notranslate"><span class="pre">.set</sp
 <p>Using the MNE-IO interface (<code class="docutils literal notranslate"><span class="pre">pop_mneio</span></code>) opens a continuous MNE recording
 from a file or folder. The recording becomes the current dataset in the GUI
 and console. Its history includes the path and any reader options.</p>
-<p>The EDF and BDF reader (<code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code>) exposes channels, a time range in seconds, reference channels,
-BDF event decoding, EDF+ annotations, and memory mapping. Channel and reference
-indices are 1-based; references index the loaded channel list after removing
-the Status channel. Marker events and EDF+ annotations have independent
-switches. Channel labels such as <code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">Fp1</span></code> or <code class="docutils literal notranslate"><span class="pre">EEG-Fp1</span></code> are imported as
-<code class="docutils literal notranslate"><span class="pre">Fp1</span></code>, unless 30 or more labels are numbered (<code class="docutils literal notranslate"><span class="pre">EEG001</span></code>). The Python
-readers use calibrated continuous data; MATLAB-only
-BIOSIG mexSLOAD, overflow, and uncalibrated-reader switches are absent.
-BrainVision uses inclusive 1-based sample ranges and channel indices. CNT
-exposes precision, start time, duration, and keyboard-response import. EGI
-Simple Binary exposes frame/segment selection, format version, and locations.</p>
+<p>Choose Using the BIOSIG interface (<code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code>) for EDF, BDF, or GDF.
+Install BioSig from the Extension Manager or the prompt when opening this menu.</p>
+<p>BioSig import offers channel and time selections, rereferencing, BDF trigger
+decoding and EDF+ annotations. Channel and reference indices start at 1.
+Reference indices refer to selected channels after the Status channel is
+removed. EDF and BDF recordings can be read in physical units or digital
+counts. Clear <strong>Force continuous data when data is stored in blocks</strong> to
+import one epoch per record. For GDF, BioSig returns calibrated values and
+marks samples at the digital limits as NaN. Its Python binding reads the
+data into memory and has no mexSLOAD backend.</p>
 <p>File &gt; Import event info includes column names, header lines, time units,
 append/overwrite, event indices, alignment, and automatic rate adjustment.
 Reserved field names are lowercase: <code class="docutils literal notranslate"><span class="pre">type</span></code>, <code class="docutils literal notranslate"><span class="pre">latency</span></code>, and <code class="docutils literal notranslate"><span class="pre">duration</span></code>.

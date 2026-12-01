@@ -1378,6 +1378,10 @@ scripts that table. Replay the recorded line in EEGLAB to open the dialog.</p></
 three extra samples. <code class="docutils literal notranslate"><span class="pre">loadcnt</span></code> stores the same 0-based sample offset as
 MATLAB <code class="docutils literal notranslate"><span class="pre">loadcnt</span></code>, and <code class="docutils literal notranslate"><span class="pre">pop_loadcnt</span></code> adds 1, matching <code class="docutils literal notranslate"><span class="pre">pop_loadcnt.m</span></code>
 line 152. The first boundary is kept because its duration is left unset.</p></li>
+<li><p>File &gt; Import data &gt; Using the BIOSIG interface (<code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code>) reads EDF,
+BDF and GDF with the optional BioSig Python binding. The Extension Manager
+and the import menu can install it. For GDF, the binding always uses
+overflow detection and returns NaN for samples at the digital limits.</p></li>
 <li><p>FieldTrip File-IO is unavailable in EEGPrep. Choose the recording format
 under File &gt; Import data &gt; Using EEGPrep functions and plugins. Calling
 <code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code> lists native readers for scripts that used FieldTrip.
