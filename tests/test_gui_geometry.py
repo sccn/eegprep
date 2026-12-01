@@ -19,6 +19,7 @@ from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
+from eegprep.functions.popfunc.pop_jointprob import pop_jointprob_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_plottopo import pop_plottopo_dialog_spec
 from eegprep.functions.popfunc.pop_rejspec import pop_rejspec_dialog_spec
@@ -44,6 +45,7 @@ POP_DIALOGS = {
     "pop_reref": lambda EEG: pop_reref_dialog_spec("unknown"),
     "pop_autorej": pop_autorej_dialog_spec,
     "pop_eegthresh": lambda EEG: pop_eegthresh_dialog_spec(EEG, 1),
+    "pop_jointprob": lambda EEG: pop_jointprob_dialog_spec(EEG, 1),
     "pop_rejspec": lambda EEG: pop_rejspec_dialog_spec(EEG, 1),
     "pop_plottopo": pop_plottopo_dialog_spec,
     "pop_firws": pop_firws_dialog_spec,
@@ -55,6 +57,8 @@ POP_DIALOGS = {
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
 CASES = sorted(POP_DIALOGS)
+# Cases whose pixel positions MATLAB has measured (matlab/draw_geometry.m).
+MEASURED = [name for name in CASES if (GEOMETRY / "reference" / f"{name}.json").exists()]
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
 # pop_chanedit.m line 347 tests a channel field named 'urchans', which never exists, so urchan starts empty.
 SHOWN_VALUES = {"pop_chanedit": {46}}
@@ -75,7 +79,7 @@ def sample_eeg():
     return pop_loadset(str(SAMPLE))
 
 
-@pytest.mark.parametrize("name", CASES)
+@pytest.mark.parametrize("name", MEASURED)
 def test_layout_places_controls_where_matlab_does(name):
     """Given MATLAB's own text extents, the port returns MATLAB's figure size and control positions."""
     record, reference = _record(name), _reference(name)
@@ -167,7 +171,7 @@ def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg)
 
 @pytest.mark.gui
 @pytest.mark.skipif(sys.platform != "linux", reason="the MATLAB reference positions were measured on Linux")
-@pytest.mark.parametrize("name", CASES)
+@pytest.mark.parametrize("name", MEASURED)
 def test_drawn_dialog_has_matlab_rows_and_aligned_edit_boxes(name):
     """Rows, row heights and the vertical alignment of edit boxes do not depend on the font of the machine."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")

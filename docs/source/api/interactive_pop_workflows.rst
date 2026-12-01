@@ -10,7 +10,8 @@ Fourteen dialogs (``pop_resample``, ``pop_rmbase``, ``pop_reref``, ``pop_autorej
 ``pop_eegthresh``, ``pop_rejspec``, ``pop_plottopo``, ``pop_firws``,
 ``pop_dipfit_gridsearch``, the version choice of ``pop_iclabel``, ``pop_select``,
 ``pop_editeventfield``, ``pop_selectevent`` and ``pop_chanedit``) place every
-control where EEGLAB places it. The text of an edit box is centered, as in EEGLAB.
+control where EEGLAB places it. ``pop_jointprob`` uses the same layout, with
+EEGLAB's rows and controls. The text of an edit box is centered, as in EEGLAB.
 
 User-facing ``pop_*`` wrappers. Each accepts ``return_com=True`` and returns a replayable history command.
 
