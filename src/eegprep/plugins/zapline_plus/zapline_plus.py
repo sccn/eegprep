@@ -43,7 +43,11 @@ def zapline_plus(
             (300 s), ``detailedFreqBoundsUpper`` ((-0.05, 0.05) Hz),
             ``detailedFreqBoundsLower`` ((-0.4, 0.1) Hz), ``nkeep`` (0: all
             channels), ``segmentLength`` (1 s), ``minChunkLength`` (30 s),
-            ``prominenceQuantile`` (0.95), ``saveSpectra`` (False).
+            ``prominenceQuantile`` (0.95), ``saveSpectra`` (False). Options are checked as MATLAB's ``inputParser`` checks them, and some
+            degenerate inputs MATLAB accepts are refused: a negative
+            ``fixedNremove``, ``minChunkLength`` or ``segmentLength``,
+            ``detailedFreqBounds*`` vectors longer than two, and a noise
+            frequency at or above Nyquist.
 
     Returns:
         ``(EEG, report)``. ``EEG['data']`` holds the cleaned float64 data and
@@ -59,7 +63,8 @@ def zapline_plus(
     all arithmetic is float64, and BLAS is limited to one thread where
     ``threadpoolctl`` controls it (OpenBLAS, MKL, BLIS), so results do not
     depend on the thread count there. Apple Accelerate is not controlled by
-    ``threadpoolctl``; set ``VECLIB_MAXIMUM_THREADS=1`` to pin it.
+    ``threadpoolctl``; to pin it, set ``VECLIB_MAXIMUM_THREADS=1`` in the
+    environment before NumPy is first imported (setting it later has no effect).
     """
     data = np.asarray(EEG["data"])
     if data.ndim != 2 or int(EEG.get("trials", 1) or 1) > 1:
@@ -165,4 +170,13 @@ def normalize_filters(filters: Any) -> list[list[dict[str, Any]]]:
         if typed["start"] == 0 or not stages:
             stages.append([])
         stages[-1].append(typed)
+    for number, stage in enumerate(stages, start=1):
+        if stage[0]["start"] != 0:
+            raise ValueError(f"The report's chunks for frequency {number} do not start at sample 0")
+        for previous, chunk in zip(stage, stage[1:]):
+            if chunk["start"] != previous["stop"]:
+                raise ValueError(
+                    f"The report's chunks for frequency {number} are not contiguous: "
+                    f"one ends at sample {previous['stop']} and the next starts at {chunk['start']}"
+                )
     return stages

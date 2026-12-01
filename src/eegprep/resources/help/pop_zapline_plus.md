@@ -17,6 +17,11 @@ filter; otherwise the whole recording is one chunk. With automatic detection,
 the number of removed components is chosen per chunk; otherwise the number you
 enter is removed.
 
+Options are checked as in MATLAB, and a few degenerate inputs MATLAB accepts
+are refused: a negative `fixedNremove`, `minChunkLength` or `segmentLength`,
+`detailedFreqBounds*` vectors longer than two, and a noise frequency at or
+above Nyquist.
+
 The report is stored in `EEG['etc']['zapline']`: the frequencies found, the
 chunks, the components removed per chunk, the power at each noise frequency
 before and after, and the fitted filters, which `zapline_plus_apply` re-applies

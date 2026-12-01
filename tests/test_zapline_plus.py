@@ -497,3 +497,17 @@ def test_bias_covariance_is_exact_and_bounded_in_memory():
     # Peak memory is a few frames' spectra, not a multiple of the chunk (12x before).
     assert peaks[1] < 1.2 * peaks[0]
     assert peaks[1] < z.nbytes / 10
+
+
+def test_apply_rejects_report_with_missing_chunk():
+    eeg = _synthetic_eeg(seconds=90)
+    raw = eeg["data"].copy()
+    _, report = zapline_plus(eeg, fline=50, chunkLength=20)
+    stage = report["filters"][0]
+    assert len(stage) >= 3
+
+    gapped = {"filters": [[stage[0], *stage[2:]]]}
+    with pytest.raises(ValueError, match="not contiguous"):
+        zapline_plus_apply(raw, gapped)
+    with pytest.raises(ValueError, match="start at sample 0"):
+        zapline_plus_apply(raw, {"filters": [stage[1:]]})
