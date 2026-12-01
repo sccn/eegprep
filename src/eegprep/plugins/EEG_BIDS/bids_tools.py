@@ -231,9 +231,14 @@ def pop_taskinfo_dialog_spec() -> DialogSpec:
         multiline = left in ("README", "TaskDescription", "Instructions")
         controls.extend(
             (
-                ControlSpec("text", fields[left], wrap=True),
+                ControlSpec("text", fields[left], wrap=True, fit_width=left not in ("CogAtlasID", "CogPOID")),
                 ControlSpec("textarea" if multiline else "edit", tag=left, horizontal_alignment="left"),
-                ControlSpec("text", fields[right], wrap=True),
+                ControlSpec(
+                    "text",
+                    fields[right],
+                    wrap=True,
+                    fit_width=right not in ("EEGPlacementScheme", "SoftwareVersions", "EEGGround"),
+                ),
             )
         )
         if right == "PowerLineFrequency":
@@ -241,7 +246,7 @@ def pop_taskinfo_dialog_spec() -> DialogSpec:
         else:
             controls.append(ControlSpec("edit", tag=right, horizontal_alignment="left"))
         geometry.append((1.6, 2.2, 1.8, 2.2))
-        heights.append(3 if multiline else 1.5)
+        heights.append(4 if multiline else 1.7)
     controls.extend(
         (
             ControlSpec("text", "For several tasks, script using bids_export"),
