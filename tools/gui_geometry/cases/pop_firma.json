@@ -1,0 +1,50 @@
+{
+  "title": "Filter the data -- pop_firma()",
+  "geometry": [
+    [
+      1,
+      1,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1,
+      1,
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Filter order (mandatory even):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "forderedit"
+    ],
+    [],
+    [],
+    [],
+    [],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "Plot filter responses"
+    ]
+  ],
+  "name": "pop_firma",
+  "source": "plugins/firfilt/pop_firma.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

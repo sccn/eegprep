@@ -13,6 +13,25 @@ Unreleased
 - Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
   column widths, 171 px high on Linux instead of 254 px. (#936)
 
+- ``pip install "eegprep[full]"`` installs ``eegprep-sample-data``, a new PyPI
+  package with the continuous and the epoched sample recordings (7.3 MB), so
+  ``eegprep-console cont`` and ``eegprep-console epoch`` open them from an
+  installed EEGPrep and not only from a source checkout. A plain
+  ``pip install eegprep`` still leaves them out. (#866)
+
+- The windowed-sinc filter order dialog (``pop_firwsord``, also opened by Estimate
+  in Filter the data) has EEGLAB's size and columns, and shows the passband
+  deviation of the chosen window (0.0022 for the default Hamming window). (#892)
+
+- The basic FIR filter, moving average, Parks–McClellan filter and Kaiser beta
+  dialogs now use the recorded EEGLAB row heights and column proportions.
+
+- Event values (``pop_editeventvals``) opens with EEGLAB's rows, row heights and
+  controls: the empty row above Event Num, field buttons such as ``Latency (ms)``
+  in one column whatever the field names and the platform fonts, and EEGLAB's
+  ``originally N`` line under the event number when an event's ``urevent`` is not
+  its number, in place of the label "Original value below". (#823, #859)
+
 - Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
   data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
   events (``pop_selectevent``) and Channel locations (``pop_chanedit``). Event
