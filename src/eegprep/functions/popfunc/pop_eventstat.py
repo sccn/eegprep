@@ -6,11 +6,12 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.guifunc.inputdlg2 import inputdlg2_geometry
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
-from eegprep.functions.popfunc.plot_utils import history_command, numeric_vector, show_figures
 from eegprep.functions.popfunc._pop_utils import is_empty_value as _is_empty
 from eegprep.functions.popfunc.eeg_getepochevent import eeg_getepochevent
+from eegprep.functions.popfunc.plot_utils import history_command, numeric_vector, show_figures
 from eegprep.functions.sigprocfunc.signalstat import signalstat
 
 
@@ -71,14 +72,16 @@ def pop_eventstat_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         ControlSpec("text", "Percent for trimmed statistics:"),
         ControlSpec("edit", tag="percent", value="5"),
     )
+    geometry, geomvert = inputdlg2_geometry([control.string for control in controls if control.style == "text"])
     return DialogSpec(
         title="Plot event statistics -- pop_eventstat()",
         controls=controls,
-        geometry=((1, 1), (1, 1), (1, 1), (1, 1)),
+        geometry=geometry,
+        geomvert=geomvert,
         function_name="pop_eventstat",
         eeglab_source="functions/popfunc/pop_eventstat.m",
         help_text="pophelp('pop_eventstat')",
-        size=(560, 230),
+        layout="supergui",
     )
 
 

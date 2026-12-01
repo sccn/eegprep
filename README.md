@@ -59,7 +59,7 @@ Heavier libraries are extras. `pip install "eegprep[full]"` puts them
 back and restores the previous complete install:
 
 ```bash
-uv add "eegprep[full]"   # oct2py, mne and its readers, pybids, and python-picard
+uv add "eegprep[full]"   # oct2py, mne and its readers, pybids, python-picard, and eegprep-sample-data
 ```
 
 | Extra | Installs | Used for |
@@ -69,7 +69,7 @@ uv add "eegprep[full]"   # oct2py, mne and its readers, pybids, and python-picar
 | `mne-io` | mne and its file readers | the MNE-IO import menu with every MNE reader |
 | `pybids` | pybids | BIDS import and `bids_preproc` |
 | `picard` | python-picard | Picard ICA; the default `runica` path does not need it |
-| `full` | the five above | the previous complete install |
+| `full` | the five above, and eegprep-sample-data | the previous complete install, and the two sample recordings that `eegprep-console cont` and `eegprep-console epoch` open |
 | `biosig` | biosig | EDF, BDF, and GDF import with `pop_biosig`; Linux and macOS need the system library libbiosig; not part of `full` |
 | `iclabel` | onnxruntime | ICLabel classification (`iclabel`, `pop_iclabel`); not part of `full` |
 | `gui`, `console`, `docs` | Qt, IPython, Sphinx | unchanged |

@@ -1,0 +1,123 @@
+{
+  "title": "Filter the data -- pop_eegfilt()",
+  "geometry": [
+    [
+      3,
+      1
+    ],
+    [
+      3,
+      1
+    ],
+    [
+      3,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Lower edge of the frequency pass band (Hz)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Higher edge of the frequency pass band (Hz)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "FIR Filter order (default is automatic)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Notch filter the data instead of pass band"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Use (sharper) FFT linear filter instead of FIR filtering",
+      "value",
+      0
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "(Use the option above if you do not have the Signal Processing Toolbox)"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Use causal filter (useful when performing causal analysis)",
+      "value",
+      0
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Plot the filter frequency response",
+      "value",
+      0
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Use fir1 (check, recommended) or firls (uncheck, legacy)",
+      "value",
+      1
+    ]
+  ],
+  "name": "pop_eegfilt.continuous",
+  "source": "functions/popfunc/pop_eegfilt.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
