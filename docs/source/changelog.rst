@@ -10,6 +10,14 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``zapline_plus`` and ``pop_zapline_plus`` port the Zapline-plus plugin
+  (Klug and Kloosterman 2022; ZapLine, de Cheveigné 2020): line-noise
+  detection, adaptive chunking, per-chunk component removal with the adaptive
+  outlier rule, harmonics, and the over- and under-cleaning loop. The report
+  in ``EEG['etc']['zapline']`` holds the fitted per-chunk filters, and
+  ``zapline_plus_apply`` re-applies them without re-fitting. Parity with the
+  MATLAB plugin is not yet measured. (#534)
+
 - Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
   column widths, 171 px high on Linux instead of 254 px. (#936)
 

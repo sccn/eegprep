@@ -202,6 +202,7 @@ dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
    eegprep.pop_selectcomps
    eegprep.pop_selectevent
    eegprep.pop_xfirws
+   eegprep.pop_zapline_plus
 
 The trend dialog shows the slope window in samples and gives an example of the R-squared limit.
 

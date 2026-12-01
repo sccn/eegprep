@@ -19,6 +19,7 @@ The interpolation dialog includes a time range for continuous recordings and use
    eegprep.clean_asr
    eegprep.clean_channels
    eegprep.clean_channels_nolocs
+   eegprep.clean_data_with_zapline_plus
    eegprep.clean_drifts
    eegprep.clean_flatlines
    eegprep.clean_rawdata_vis_artifacts
@@ -50,6 +51,18 @@ The interpolation dialog includes a time range for continuous recordings and use
    eegprep.rspdfsolv
    eegprep.rspfunc
    eegprep.signalstat
+   eegprep.zapline_plus
+   eegprep.zapline_plus_apply
+
+``zapline_plus`` removes line noise and its harmonics with Zapline-plus
+(Klug and Kloosterman 2022; ZapLine, de Cheveigné 2020) and returns a report
+with the frequencies found, the chunks, the components removed per chunk, the
+power at each noise frequency before and after, and the fitted per-chunk
+filters. ``zapline_plus_apply`` re-applies those filters to the same channels
+without re-fitting; its docstring gives the formula. The run is deterministic
+(float64, no random numbers, BLAS on one thread). MATLAB parity is not yet
+measured; ``tools/zapline_plus/zapline_plus_reference.m`` produces the
+reference outputs that ``tests/test_zapline_plus_parity.py`` compares.
 
 ``realproba`` follows EEGLAB's default discretization of one probability bin
 per five input values, rounded to the nearest integer. Pass ``bins`` explicitly
