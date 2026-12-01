@@ -1589,19 +1589,18 @@ def _estimate_fir_kaiser_beta(button: Any, widgets: dict[str, Any], params: Mapp
     if target is None or not _is_text_widget(target):
         return
     dev_widget = widgets.get(params.get("dev", ""))
-    dev = _widget_number(dev_widget)
-    if dev is None:
-        dev, accepted = qt_widgets.QInputDialog.getDouble(
-            button,
-            "Estimate Kaiser window beta",
-            "Max passband deviation/ripple:",
-            0.001,
-            1e-12,
-            1.0,
-            6,
-        )
-        if not accepted:
-            return
+    default_dev = _widget_number(dev_widget)
+    dev, accepted = qt_widgets.QInputDialog.getDouble(
+        button,
+        "Estimate Kaiser window beta",
+        "Max passband deviation/ripple:",
+        0.001 if default_dev is None else default_dev,
+        1e-12,
+        1.0,
+        6,
+    )
+    if not accepted:
+        return
     try:
         beta = kaiserbeta(dev)
     except ValueError as exc:
