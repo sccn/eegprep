@@ -225,6 +225,23 @@ def test_multiline_editor_grows_with_long_comments(qt_dialogs):
     assert short_edit.height() > old_height
 
 
+@pytest.mark.parametrize(
+    ("prompts", "rows", "heights"),
+    [
+        (["One"], ((1,), (1,)), (1, 1)),
+        (["One", "Two"], ((1, 0.6), (1, 0.6)), None),
+        (["One", ["Two", "lines"]], ((1,),) * 4, (1, 1, 2, 1)),
+    ],
+)
+def test_inputdlg2_single_and_multiline_prompts_stack_all_fields(prompts, rows, heights):
+    renderer = RecordingRenderer(None)
+    inputdlg2(prompts, "Values", renderer=renderer)
+    spec, _ = renderer.calls[0]
+    assert spec.layout == "supergui"
+    assert spec.geometry == rows
+    assert spec.geomvert == heights
+
+
 def test_inputdlg2_returns_answers_in_prompt_order():
     renderer = RecordingRenderer({"answer0": "this", "answer1": "that"})
 
