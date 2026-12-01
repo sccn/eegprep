@@ -267,3 +267,233 @@ def test_pop_zapline_plus_rejects_unknown_option():
 
     with pytest.raises(ValueError, match="unknown option"):
         pop_zapline_plus(eeg, "noisefreq", 50)
+
+
+# --- Input validation -------------------------------------------------------
+
+
+def test_non_finite_data_is_rejected():
+    eeg = _synthetic_eeg(seconds=30)
+    eeg["data"][2, 100] = np.nan
+
+    with pytest.raises(ValueError, match="finite"):
+        zapline_plus(eeg, fline=50)
+
+
+@pytest.mark.parametrize("empty", [[], (), np.array([]), ""])
+def test_empty_noisefreqs_means_automatic_detection(empty):
+    eeg = _synthetic_eeg(seconds=60)
+
+    _, report = zapline_plus(eeg, fline=empty)
+
+    assert len(report["config"]["noisefreqs"]) == 1
+    assert abs(report["config"]["noisefreqs"][0] - 50) < 0.1
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"chunkLength": -10},
+        {"chunkLength": 2.5},
+        {"fixedNremove": 1.5},
+        {"fixedNremove": -1},
+        {"nkeep": -2},
+        {"minfreq": 0},
+        {"noiseCompDetectSigma": -3},
+        {"adaptiveNremove": 2},
+        {"detailedFreqBoundsUpper": [0.1]},
+        {"prominenceQuantile": 1.5},
+        {"winSizeCompleteSpectrum": 0},
+    ],
+)
+def test_invalid_options_are_rejected(options):
+    eeg = _synthetic_eeg(seconds=30)
+
+    with pytest.raises(ValueError):
+        zapline_plus(eeg, fline=50, **options)
+
+
+def test_given_frequency_above_nyquist_is_rejected():
+    with pytest.raises(ValueError, match="Nyquist"):
+        zapline_plus(_synthetic_eeg(seconds=30), fline=130)
+
+
+def test_search_range_above_nyquist_finds_nothing():
+    eeg = _synthetic_eeg(seconds=30)
+    raw = eeg["data"].copy()
+
+    cleaned, report = zapline_plus(eeg, minfreq=200, maxfreq=300)
+
+    assert report["config"]["noisefreqs"] == []
+    np.testing.assert_array_equal(cleaned["data"], raw)
+
+
+# --- Re-application from a saved dataset -------------------------------------
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"fline": 50},  # one stage, one chunk
+        {"fline": 50, "chunkLength": 20},  # one stage, several chunks
+        {"fline": [50, 37], "chunkLength": 20},  # two stages
+    ],
+)
+def test_reapply_after_saveset_loadset(tmp_path, options):
+    from eegprep import pop_saveset
+
+    eeg = _synthetic_eeg(seconds=60)
+    t = np.arange(eeg["pnts"]) / SRATE
+    eeg["data"] = eeg["data"] + 8 * np.sin(2 * np.pi * 37 * t)
+    raw = eeg["data"].copy()
+    cleaned, _ = zapline_plus(eeg, **options)
+    path = tmp_path / "zapline.set"
+
+    pop_saveset(cleaned, str(path))
+    loaded = pop_loadset(str(path))
+
+    np.testing.assert_array_equal(zapline_plus_apply(raw, loaded["etc"]["zapline"]), cleaned["data"])
+
+
+def test_apply_rejects_mismatched_data():
+    eeg = _synthetic_eeg(seconds=40)
+    raw = eeg["data"].copy()
+    _, report = zapline_plus(eeg, fline=50)
+
+    with pytest.raises(ValueError, match="samples"):
+        zapline_plus_apply(raw[:, :-10], report)
+    with pytest.raises(ValueError, match="channels"):
+        zapline_plus_apply(raw[:-1], report)
+
+
+# --- Hand-derived checks against the MATLAB sources -----------------------------
+
+
+def test_outlier_count_follows_iterative_outlier_removal():
+    from eegprep.plugins.zapline_plus._zapline import outlier_count
+
+    scores = np.array([10.0, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+    # mean 1.9, std (N-1) sqrt(72.9 / 9) = 2.846
+    # sigma 3: threshold 10.44 is not below max(scores) = 10, so the loop never runs.
+    assert outlier_count(scores, 3) == 0
+    # sigma 2: threshold 7.59 < 10 flags 10; the rest are all 1, threshold 1 flags none and stops.
+    assert outlier_count(scores, 2) == 1
+    # Two rounds: 100 is flagged first (threshold 68.0), then 20 (threshold 14.2), then none (threshold 1).
+    scores = np.array([100.0, 20, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+    assert outlier_count(scores, 2) == 2
+
+
+def test_find_next_noisefreq_follows_matlab_indexing():
+    from eegprep.plugins.zapline_plus.find_next_noisefreq import find_next_noisefreq
+
+    f = np.arange(101.0)
+    pxx = np.zeros((101, 1))
+    pxx[50] = 10.0
+    # winsize = round(101 / 100 * 3) = 3; the outer thirds of a 3-bin window are
+    # bins [1] and [2:3], so the center includes the middle bin: 10 / 3. The run
+    # starts at the 50 Hz window (10 > 10 / 3 + 4) and ends one window later.
+    freq, threshold = find_next_noisefreq(pxx, f, 17, 4, 3, 85, 1.76091259055681)
+
+    assert freq == 50.0
+    assert threshold == pytest.approx(10 / 3 + 4)
+    assert find_next_noisefreq(pxx, f, 60, 4, 3, 85) == (None, None)
+    assert find_next_noisefreq(pxx, f, 200, 4, 3, 300) == (None, None)
+
+
+def test_findpeaks_applies_prominence_before_distance():
+    from eegprep.plugins.zapline_plus.clean_data_with_zapline_plus import _matlab_findpeaks
+
+    # Peaks at 1 (10, prominence 10), 4 (9.5, prominence 0.5) and 6 (4, prominence 4).
+    # Distance first would let peak 4 remove peak 6 and then drop peak 4 for its prominence.
+    x = np.array([0, 10, 9, 9, 9.5, 0, 4, 0], dtype=float)
+    assert _matlab_findpeaks(x, 1, 2).tolist() == [1, 6]
+    # Taller peaks claim first, and MATLAB's distance test is inclusive: 5 at 1 removes 3 at 3.
+    x = np.array([0, 5, 0, 3, 0, 4, 0, 1, 0], dtype=float)
+    assert _matlab_findpeaks(x, 2, 2).tolist() == [1, 5]
+
+
+def test_fixed_chunk_boundaries():
+    from eegprep.plugins.zapline_plus.clean_data_with_zapline_plus import _chunk_starts_fixed
+
+    # MATLAB, 1-based: 1, 2001, 4001, 6001 (6001 is not < 10000 - 2*20*100), then 10001.
+    assert _chunk_starts_fixed(10000, 100, 20) == [0, 2000, 4000, 6000, 10000]
+
+
+def test_adaptive_chunk_boundaries_from_peaks():
+    from eegprep.plugins.zapline_plus.clean_data_with_zapline_plus import _chunk_bounds_from_peaks
+
+    # 1-based locs 10, 50, 96 at 100 samples per segment: chunkIndices [1 1000 5000 9600 10001];
+    # the first chunk (999 samples) and the last (401) are shorter than 3000 and are merged.
+    assert _chunk_bounds_from_peaks(np.array([9, 49, 95]), 100, 10000, 3000) == [0, 4999, 10000]
+    assert _chunk_bounds_from_peaks(np.array([39]), 100, 10000, 3000) == [0, 3999, 10000]
+    assert _chunk_bounds_from_peaks(np.array([], dtype=int), 100, 2000, 3000) == [0, 2000]
+
+
+def test_sigma_loop_steps():
+    from eegprep.plugins.zapline_plus.clean_data_with_zapline_plus import _next_sigma
+
+    opts = {"minsigma": 2.5, "maxsigma": 5.0, "fixedNremove": 1}
+    # Too strong: sigma up by 0.25, minimum count down by one but not below fixedNremove.
+    assert _next_sigma(True, False, 3.0, 3, False, opts) == (False, 3.25, 2, True)
+    assert _next_sigma(True, True, 3.0, 1, False, opts) == (False, 3.25, 1, True)
+    # Too strong at maxsigma falls through to the too-weak test.
+    assert _next_sigma(True, False, 5.0, 2, True, opts) == (True, 5.0, 2, True)
+    # Too weak: sigma down, minimum count up, unless cleaning was once too strong.
+    assert _next_sigma(False, True, 3.0, 1, False, opts) == (False, 2.75, 2, False)
+    assert _next_sigma(False, True, 3.0, 1, True, opts) == (True, 3.0, 1, True)
+    assert _next_sigma(False, True, 2.5, 3, False, opts) == (True, 2.5, 3, False)
+
+
+def test_60_hz_fixture_loop_path(caplog):
+    eeg = _synthetic_eeg(fline=60.0)
+
+    with caplog.at_level("INFO", logger="eegprep.plugins.zapline_plus.clean_data_with_zapline_plus"):
+        _, report = zapline_plus(eeg)
+
+    analytics = report["analyticsResults"]
+    assert [m for m in caplog.messages if m.startswith("Cleaning too")] == [
+        "Cleaning too weak! Sigma 2.75, minimum removed components 2.",
+        "Cleaning too weak! Sigma 2.5, minimum removed components 3.",
+    ]
+    assert analytics["sigmaFinal"] == [2.5]
+    assert len(analytics["chunkIndices"][0]) - 1 == 2
+    assert analytics["NremoveFinal"][0].tolist() == [3, 3]
+    assert analytics["foundNoise"][0].tolist() == [True, True]
+
+
+def _bias_covariance_batched(z, fline, nfft):
+    """The first implementation: all frames at once (about 12 times the chunk in memory)."""
+    from eegprep.plugins.zapline_plus._zapline import matlab_hanning, matlab_round
+
+    half = np.zeros(nfft // 2 + 1)
+    for harmonic in range(1, int(np.floor(0.5 / fline)) + 1):
+        half[matlab_round(fline * harmonic * nfft + 0.5) - 1] = 1
+    mask = np.r_[half, half[1:-1][::-1]]
+    hop = nfft // 2
+    n_frames = int(np.ceil((z.shape[0] - hop) / hop))
+    frames = np.stack([z[min(k * hop, z.shape[0] - nfft) :][:nfft] for k in range(n_frames)])
+    spectra = np.fft.fft(frames * matlab_hanning(nfft)[None, :, None], axis=1) * mask[None, :, None]
+    biased = np.zeros((z.shape[1], z.shape[1]))
+    for spectrum in spectra:
+        biased += np.real(spectrum.conj().T @ spectrum)
+    return biased
+
+
+def test_bias_covariance_is_exact_and_bounded_in_memory():
+    import tracemalloc
+
+    from eegprep.plugins.zapline_plus._zapline import _bias_covariance
+
+    rng = np.random.default_rng(5)
+    peaks = []
+    for seconds in (60, 600):
+        z = rng.standard_normal((seconds * SRATE, 16))
+        tracemalloc.start()
+        result = _bias_covariance(z, 50 / SRATE, 1024)
+        peaks.append(tracemalloc.get_traced_memory()[1])
+        tracemalloc.stop()
+        np.testing.assert_array_equal(result, _bias_covariance_batched(z, 50 / SRATE, 1024))
+
+    # Peak memory is a few frames' spectra, not a multiple of the chunk (12x before).
+    assert peaks[1] < 1.2 * peaks[0]
+    assert peaks[1] < z.nbytes / 10
