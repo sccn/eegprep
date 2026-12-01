@@ -536,6 +536,21 @@ class QtDialogRenderer:
 
             if source is not None and _qt_isinstance(source, "QListWidget"):
                 source.currentRowChanged.connect(apply_options)
+        elif callback.name == "select_all_rows":
+            widgets[params["source"]].clicked.connect(widgets[params["target"]].selectAll)
+        elif callback.name == "study_channel_subjects":
+            channel_list = widgets[params["source"]]
+            subject_list = widgets[params["target"]]
+
+            def refresh_subjects():
+                selected = channel_list.selectedIndexes()
+                subjects = params["subjects"]
+                label = params["labels"][selected[0].row()] if len(selected) == 1 else ""
+                subject_list.clear()
+                subject_list.addItems([subjects[0], *[f"{name} {label}".strip() for name in subjects[1:]]])
+                subject_list.setCurrentRow(0)
+
+            channel_list.itemSelectionChanged.connect(refresh_subjects)
         elif callback.name == "select_channels":
             button = widgets[params["button"]]
             target = widgets[params["target"]]
