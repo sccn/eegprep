@@ -89,6 +89,9 @@ and ``latpoint0`` is expressed in milliseconds.
 Event and Epoch Tables
 ----------------------
 
+**Edit > Append datasets** opens with the first available dataset index when called
+without a selection. Enter the indices of the datasets to append in their desired order.
+
 **Edit > Select data using events** aligns the event types and time limits in one column.
 Choose whether to keep or remove the selected intervals.
 
