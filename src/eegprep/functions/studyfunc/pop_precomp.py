@@ -66,7 +66,7 @@ def pop_precomp_dialog_spec(
             ControlSpec("checkbox", "", tag="rmica1_on", value=False),
             ControlSpec("text", "Remove ICA artifactual components pre-tagged in each dataset"),
             ControlSpec("checkbox", "", tag="rmica2_on", value=False),
-            ControlSpec("text", "Remove artifactual ICA cluster or clusters (hold shift key)"),
+            ControlSpec("text", "Remove artifactual ICA cluster or clusters (hold shift key)\n "),
             ControlSpec(
                 "listbox",
                 "|".join(str(c.get("name", "")) for c in study.get("cluster", [])),
