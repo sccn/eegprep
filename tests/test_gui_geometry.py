@@ -20,6 +20,7 @@ from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
+from eegprep.functions.popfunc.pop_eegplot import pop_eegplot_epoch_options
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_interp import pop_interp
@@ -98,6 +99,7 @@ POP_DIALOGS = {
     "pop_chanedit": pop_chanedit_dialog_spec,
 }
 POP_CALLS = {
+    "pop_eegplot": lambda eeg, renderer: pop_eegplot_epoch_options(1, renderer=renderer),
     "pop_clean_rawdata.continuous": lambda eeg, renderer: pop_clean_rawdata(eeg, renderer=renderer),
     "pop_runica": lambda eeg, renderer: pop_runica(eeg, renderer=renderer, gui=True),
     "pop_runica.continuous": lambda eeg, renderer: pop_runica(eeg, renderer=renderer, gui=True),
