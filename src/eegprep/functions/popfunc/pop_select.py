@@ -500,10 +500,11 @@ def _pop_select_apply(EEG, **kwargs):
             if notime_mat.size:
                 # map to 1-based sample indices
                 nbtimes = notime_mat.size
-                pts, _ = eeg_lat2point(notime_mat.reshape(-1), np.ones(nbtimes), srate, [xmin, xmax])
+                pts, flag = eeg_lat2point(notime_mat.reshape(-1), np.ones(nbtimes), srate, [xmin, xmax])
                 pts = pts.reshape((-1, 2))
-                keep_rows = (pts[:, 1] - pts[:, 0]) != 0
-                pts = pts[keep_rows]
+                # pop_select.m:592-594: a last region clamped to zero length is not a rejection.
+                if flag and pts[-1, 0] == pts[-1, 1]:
+                    pts = pts[:-1]
                 if pts.size:
                     EEG = eeg_eegrej(EEG, pts)
                     data = EEG['data']
@@ -668,7 +669,7 @@ def pop_select_dialog_spec(EEG) -> DialogSpec:
             (1,),
             (1, 1, 1),
         ),
-        size=(695, 404),
+        layout="supergui",
         geomvert=(1, 1, 1, 1, 1, 1, 1, 1),
         help_text="pophelp('pop_select')",
         controls=(

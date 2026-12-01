@@ -38,8 +38,9 @@ def test_tutorial_event_selection_descriptions(filename):
     buttons = [control for control in spec.controls if control.style == "pushbutton"]
     labels = [control.string for control in buttons]
     messages = [control.callback.params.get("message", "") for control in buttons if control.callback is not None]
-    assert "type" in labels
-    assert "position" in labels
+    # pop_selectevent.m labels each field button with the first stored row of its description
+    assert "Event type                   " in labels
+    assert "Stimulus position" + " " * 46 in labels
     assert "Event type\nHere, either 'square' or 'rt'" in messages
     assert "Stimulus position\n(Here, either position 1 or 2, both in the left hemifield)." in messages
     latency_index = next(index for index, control in enumerate(spec.controls) if control.string.startswith("latency ("))
@@ -534,6 +535,29 @@ def test_pop_chanedit_classifies_location_types_unless_datachan_is_explicit(loca
     assert [loc["labels"] for loc in edited["chanlocs"]] == ["X", "Pz"]
     assert [loc["labels"] for loc in edited["chaninfo"]["nodatchans"]] == ["Landmark", "Reference"]
     np.testing.assert_array_equal(edited["data"], eeg["data"])
+
+
+def test_pop_chanedit_shows_and_edits_urchan_one_based():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+    assert eeg["chanlocs"][0]["urchan"] == 0
+
+    controls = controls_by_tag(pop_chanedit_dialog_spec(eeg))
+    edited = pop_chanedit(eeg, changefield=[1, "urchan", 7])
+
+    # EEGLAB's window and its changefield command count urchan from 1; memory counts from 0
+    assert controls["field_urchan"].value == "1"
+    assert edited["chanlocs"][0]["urchan"] == 6
+
+
+def test_pop_chanedit_lookup_keeps_urchan_zero_based(tmp_path):
+    eeg = _eeg()
+    loc_file = tmp_path / "locs.sfp"
+    loc_file.write_text("Cz 0 0 1\nPz 0 -1 0\n")
+
+    looked_up = pop_chanedit(eeg, "lookup", loc_file)
+
+    assert [loc["urchan"] for loc in looked_up["chanlocs"]] == [0, 1]
+    assert controls_by_tag(pop_chanedit_dialog_spec(looked_up))["field_urchan"].value == "1"
 
 
 def test_pop_chanedit_applies_same_edit_to_selected_datasets():

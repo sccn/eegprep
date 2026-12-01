@@ -1,0 +1,116 @@
+{
+  "name": "pop_resample",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 277.3806051587303,
+    "height": 147
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "New sampling rate",
+      "tag": "",
+      "position": [
+        14.6259033203125,
+        101.52413793103447,
+        249.8082275390625,
+        26.666666666666671
+      ],
+      "extent": [
+        0,
+        0,
+        142.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "128",
+      "tag": "",
+      "position": [
+        14.6259033203125,
+        74.0574712643678,
+        249.8082275390625,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        32,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        10.84375,
+        20.72413793103448,
+        80,
+        23.999999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        98.84375,
+        20.72413793103448,
+        80,
+        23.999999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        57.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        186.84375,
+        20.72413793103448,
+        80,
+        23.999999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

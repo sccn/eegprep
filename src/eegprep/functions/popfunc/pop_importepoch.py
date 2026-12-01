@@ -81,8 +81,6 @@ def pop_importepoch(
     if fields is None:
         fields = list(records[0]) if records else []
     trials = int(EEG.get("trials", 1) or 1)
-    if trials <= 1 and np.ndim(EEG.get("data")) != 3:
-        raise ValueError("pop_importepoch requires an epoched dataset")
     if len(records) != trials:
         raise ValueError("The number of imported epoch rows must match EEG.trials")
 
@@ -286,7 +284,7 @@ def pop_importepoch_dialog_spec(EEG) -> DialogSpec:
     controls = [
         ControlSpec('text', 'Epoch file or array', font_weight='bold'),
         ControlSpec('pushbutton', 'Browse', tag='browse', callback=browse),
-        ControlSpec('edit', tag='filename'),
+        ControlSpec('edit', tag='filename', horizontal_alignment='left'),
         ControlSpec('spacer'),
         ControlSpec('text', 'File input field (col.) names', font_weight='bold'),
         ControlSpec('edit', tag='fieldlist'),

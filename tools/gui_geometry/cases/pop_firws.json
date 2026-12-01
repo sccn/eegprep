@@ -1,0 +1,204 @@
+{
+  "title": "Filter the data -- pop_firws()",
+  "geometry": [
+    [
+      1,
+      0.75,
+      0.75
+    ],
+    [
+      1,
+      0.75,
+      0.75
+    ],
+    [
+      1
+    ],
+    [
+      1,
+      0.75,
+      0.75
+    ],
+    [
+      1,
+      0.75,
+      0.75
+    ],
+    [
+      1,
+      0.75,
+      0.75
+    ],
+    [
+      1,
+      1.5
+    ],
+    [
+      1,
+      1.5
+    ],
+    [
+      1
+    ],
+    [
+      1,
+      0.75,
+      0.75
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "String",
+      "Cutoff frequency(ies) [hp lp] (-6 dB; Hz):"
+    ],
+    [
+      "Style",
+      "edit",
+      "String",
+      "",
+      "Tag",
+      "fcutoffedit"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "String",
+      "Filter type:"
+    ],
+    [
+      "Style",
+      "popupmenu",
+      "String",
+      [
+        "Bandpass",
+        "Highpass",
+        "Lowpass",
+        "Bandstop"
+      ],
+      "Tag",
+      "ftypepop"
+    ],
+    [],
+    [],
+    [
+      "Style",
+      "text",
+      "String",
+      "Window type:"
+    ],
+    [
+      "Style",
+      "popupmenu",
+      "String",
+      [
+        "Rectangular (PB dev=0.089, SB att=-21dB)",
+        "Hann (PB dev=0.006, SB att=-44dB)",
+        "Hamming (PB dev=0.002, SB att=-53dB)",
+        "Blackman (PB dev=0.0002, SB att=-74dB)",
+        "Kaiser"
+      ],
+      "Tag",
+      "wtypepop",
+      "Value",
+      3
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "String",
+      "Kaiser window beta:",
+      "Tag",
+      "wargtext",
+      "Enable",
+      "off"
+    ],
+    [
+      "Style",
+      "edit",
+      "String",
+      "",
+      "Tag",
+      "wargedit",
+      "Enable",
+      "off"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "String",
+      "Estimate",
+      "Tag",
+      "wargpush",
+      "Enable",
+      "off"
+    ],
+    [
+      "Style",
+      "text",
+      "String",
+      "Filter order (mandatory even):"
+    ],
+    [
+      "Style",
+      "edit",
+      "String",
+      "",
+      "Tag",
+      "forderedit"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "String",
+      "Estimate"
+    ],
+    [],
+    [
+      "Style",
+      "checkbox",
+      "String",
+      "Use minimum-phase converted causal filter (non-linear!)",
+      "Tag",
+      "minphase",
+      "Value",
+      0
+    ],
+    [],
+    [
+      "Style",
+      "checkbox",
+      "String",
+      "Use frequency domain filtering (faster for high filter orders > ~2000)",
+      "Tag",
+      "usefftfilt",
+      "Value",
+      0
+    ],
+    [
+      "Style",
+      "edit",
+      "Tag",
+      "devedit",
+      "Visible",
+      "off"
+    ],
+    [],
+    [],
+    [
+      "Style",
+      "pushbutton",
+      "String",
+      "Plot filter responses"
+    ]
+  ],
+  "name": "pop_firws",
+  "source": "plugins/firfilt/pop_firws.m",
+  "eeglab_commit": "f6a410061ac3e3207a1539006870d4e3ad1d54b2"
+}

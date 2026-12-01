@@ -1,0 +1,185 @@
+{
+  "title": "pop_reref - average reference or re-reference data",
+  "geometry": [
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1.8,
+      1,
+      0.3
+    ],
+    [
+      1.8,
+      1,
+      0.3
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1.8,
+      1,
+      0.3
+    ],
+    [
+      1.8,
+      1,
+      0.3
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Current data reference state is: unknown"
+    ],
+    [
+      "style",
+      "checkbox",
+      "tag",
+      "ave",
+      "value",
+      1,
+      "string",
+      "Compute average reference"
+    ],
+    [
+      "style",
+      "checkbox",
+      "tag",
+      "huberef",
+      "value",
+      0,
+      "string",
+      "Huber average ref. with threshold"
+    ],
+    [
+      "style",
+      "edit",
+      "tag",
+      "huberval",
+      "string",
+      "25"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "uV",
+      "tag",
+      "scale"
+    ],
+    [
+      "style",
+      "checkbox",
+      "tag",
+      "rerefstr",
+      "value",
+      0,
+      "string",
+      "Re-reference data to channel(s):"
+    ],
+    [
+      "style",
+      "edit",
+      "tag",
+      "reref",
+      "string",
+      "",
+      "enable",
+      "off"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "...",
+      "enable",
+      "off",
+      "tag",
+      "refbr"
+    ],
+    [
+      "style",
+      "checkbox",
+      "tag",
+      "interp",
+      "value",
+      0,
+      "string",
+      "Interpolate removed channel(s)"
+    ],
+    [],
+    [
+      "style",
+      "checkbox",
+      "value",
+      0,
+      "enable",
+      "off",
+      "tag",
+      "keepref",
+      "string",
+      "Retain ref. channel(s) in data (will be flat for single-channel ref.)"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Exclude channel indices (EMG, EOG)"
+    ],
+    [
+      "style",
+      "edit",
+      "tag",
+      "exclude",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "..."
+    ],
+    [
+      "style",
+      "text",
+      "tag",
+      "reflocstr",
+      "string",
+      "Add old ref. channel back to the data"
+    ],
+    [
+      "style",
+      "edit",
+      "tag",
+      "refloc",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "..."
+    ]
+  ],
+  "name": "pop_reref",
+  "source": "functions/popfunc/pop_reref.m",
+  "eeglab_commit": "f6a410061ac3e3207a1539006870d4e3ad1d54b2"
+}

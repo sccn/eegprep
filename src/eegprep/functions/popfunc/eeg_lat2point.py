@@ -67,8 +67,13 @@ def eeg_lat2point(lat_array, epoch_array, srate, timewin, timeunit=1.0, **kwargs
 
     flag = 0
     if newlat.size and epoch_array.size:
-        max_valid = np.max(epoch_array * pnts)
-        if np.max(newlat) > max_valid + 1e-12:  # tolerance for FP noise
+        # eeg_lat2point.m:107-123: fmax/fmin match MATLAB max/min (omit NaN), and
+        # points within round-off tolerance are clamped to max_valid without flag.
+        max_valid = float(np.fmax.reduce((epoch_array * pnts).ravel()))
+        with np.errstate(over='ignore', invalid='ignore'):
+            scale = float(np.fmax(max_valid, np.fmax.reduce(np.abs(timewin_sec) * float(srate))))
+            tol = float(np.fmin(16.0 * np.spacing(abs(scale)), 0.5))
+        if np.fmax.reduce(newlat.ravel()) > max_valid + tol:
             if outrange == 1:
                 idx = newlat > max_valid
                 newlat[idx] = max_valid
@@ -77,5 +82,7 @@ def eeg_lat2point(lat_array, epoch_array, srate, timewin, timeunit=1.0, **kwargs
                 logger.warning("Points out of range detected. Points replaced with maximum value")
             else:
                 raise ValueError('Error in eeg_lat2point(): Points out of range detected')
+        else:
+            newlat[newlat > max_valid] = max_valid
 
     return newlat, flag

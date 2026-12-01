@@ -77,8 +77,8 @@ def pop_dipfit_gridsearch_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         function_name="pop_dipfit_gridsearch",
         eeglab_source="plugins/dipfit/pop_dipfit_gridsearch.m",
         help_text="pophelp('pop_dipfit_gridsearch')",
-        size=(520, 260),
-        geometry=((1, 1), (1, 1), (1, 1), (1, 1), (1, 1)),
+        layout="supergui",
+        geometry=((1, 0.6),) * 5,
         controls=(
             ControlSpec("text", "Component(s) (not faster if few comp.)"),
             ControlSpec("edit", tag="select", value=f"1:{ncomp}"),

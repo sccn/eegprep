@@ -10,6 +10,50 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
+  data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
+  events (``pop_selectevent``) and Channel locations (``pop_chanedit``). Event
+  fields no longer lists the ``epoch`` field, and the field buttons of Event fields
+  and Select events show the field description. In Channel locations, the
+  ``urchan`` index is an edit box counted from 1, as in EEGLAB (it showed the
+  0-based index), and the "Channel in data array" checkbox can be changed. Look up
+  locs no longer stores ``urchan`` one too high, which ``pop_saveset`` then wrote
+  to the file. Button
+  labels in these dialogs start with a capital letter, as EEGLAB's ``supergui``
+  writes them. (#821)
+
+- ``eeg_lat2point`` scales its upper-bound round-off tolerance with the recording
+  length and time limits as EEGLAB does, so ``pop_select`` no longer keeps the
+  last sample above 8,192 samples at 250, 500, and 1000 Hz. (#867)
+
+- File > History scripts > Save session history script records
+  ``pop_saveh(ALLCOM, ...)`` instead of ``EEG.history``. ``pop_saveh`` writes
+  Python when the filename ends in ``.py``, and ``pop_loadset`` accepts
+  ``filename=``/``filepath=`` keywords so translated history replays. A session
+  ``.py`` script keeps the recorded commands in ``ALLCOM`` and ends with
+  ``eegprep.eeglab('redraw', workspace=globals())``, which shows the datasets
+  it built in the main window on screen, or in a new one when there is none.
+  MATLAB comments, transposes and backslashes in history lines are recognized
+  when the line is not valid Python, and double-quoted Python strings keep
+  their text. (#785)
+
+- ``pop_select`` removes a single sample when a point or time range asks for it:
+  ``point=[2, n - 1]`` drops the first and the last sample, and ``nopoint=[5, 5]``
+  drops sample 5, as in EEGLAB. (#853)
+
+- ``pop_importepoch`` accepts a one-row table on a dataset with a single trial,
+  as EEGLAB does, instead of raising "requires an epoched dataset". (#843)
+
+- Ten dialogs open with the rows, row heights, edit-box alignment and button row
+  EEGLAB gives them: Resample, Remove baseline, Re-reference, automatic epoch
+  rejection, rejection by threshold and by spectrum, the ERP topographic plot,
+  the windowed sinc FIR filter, the coarse dipole fit and the ICLabel version
+  choice. A dialog specification asks for this with ``layout="supergui"``, which
+  reads ``geometry``, ``geomvert``, ``borders``, ``spacing`` and ``minwidth`` the
+  way EEGLAB's ``supergui`` and ``inputgui`` do. The text of an edit box is
+  centered in every dialog, as in MATLAB, unless the specification asks for
+  ``horizontal_alignment="left"``. (#875)
+
 - With a font whose leading exceeds two pixels, every row of a dialog with no fixed height is
   as high as its edit-box rows, which the layout made one pixel taller than the row height.
   Windows with its usual fonts is unchanged. (#834)

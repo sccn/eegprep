@@ -10,6 +10,7 @@ import scipy.io
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
+from eegprep.functions.popfunc._file_io import eeg_from_data
 from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -145,6 +146,47 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
 
         EEG_out = pop_select(copy.deepcopy(self.EEG), time=[2.15, 4.1])
         self._check(EEG_out, 251, [(0.5, 275.0), (251.5, 29978.0)])
+
+    def test_point_keep_range_drops_single_edge_samples(self):
+        EEG_out = pop_select(copy.deepcopy(self.EEG), point=[2, 30503])
+        self._check(EEG_out, 30502, [(0.5, 1.0), (30502.5, 1.0)])
+        np.testing.assert_array_equal(EEG_out['data'], self.EEG['data'][:, 1:30503])
+
+    def test_point_keep_range_when_sample_period_is_inexact(self):
+        # 1/2048 s is not exact once eeg_point2lat rounds times. MATLAB R2025b
+        # returns samples 2:5000 and 1000:122882 of a 122882-sample recording.
+        EEG = eeg_from_data(np.arange(122882, dtype=float).reshape(1, -1), srate=2048, xmin=0)
+        EEG_out = pop_select(copy.deepcopy(EEG), point=[2, 5000])
+        np.testing.assert_array_equal(EEG_out['data'], EEG['data'][:, 1:5000])
+        EEG_out = pop_select(copy.deepcopy(EEG), point=[1000, 122882])
+        np.testing.assert_array_equal(EEG_out['data'], EEG['data'][:, 999:])
+
+    def test_one_sample_regions_match_eeglab(self):
+        # Kept values of pop_select on data 0:9 in MATLAB R2025b, at 100 and 2048 Hz.
+        cases = [
+            ({'nopoint': [5, 5]}, [0, 1, 2, 3, 5, 6, 7, 8, 9]),
+            ({'rmpoint': [1, 1]}, [1, 2, 3, 4, 5, 6, 7, 8, 9]),
+            ({'nopoint': [10, 10]}, [0, 1, 2, 3, 4, 5, 6, 7, 8]),
+            ({'nopoint': [[10, 10], [3, 4]]}, [0, 1, 4, 5, 6, 7, 8]),
+            ({'nopoint': [[2, 2], [7, 7]]}, [0, 2, 3, 4, 5, 7, 8, 9]),
+            ({'point': [[1, 3], [5, 8]]}, [0, 1, 2, 4, 5, 6, 7]),
+            ({'point': [[2, 3], [4, 9]]}, [1, 4, 5, 6, 7, 8]),
+        ]
+        for srate in (100, 2048):
+            EEG = eeg_from_data(np.arange(10, dtype=float).reshape(1, -1), srate=srate, xmin=0)
+            for kwargs, kept in cases:
+                with self.subTest(srate=srate, **kwargs):
+                    EEG_out = pop_select(copy.deepcopy(EEG), **kwargs)
+                    np.testing.assert_array_equal(np.ravel(EEG_out['data']), kept)
+
+    def test_adjacent_keep_ranges_match_eeglab(self):
+        # MATLAB R2025b keeps 0,1,4,5,6,7 of 0:9: the two samples where the keep
+        # ranges touch are removed. sccn/eegprep#864 fixes EEGLAB and EEGPrep together.
+        for srate in (100, 2048):
+            with self.subTest(srate=srate):
+                EEG = eeg_from_data(np.arange(10, dtype=float).reshape(1, -1), srate=srate, xmin=0)
+                EEG_out = pop_select(EEG, point=[[1, 3], [4, 8]])
+                np.testing.assert_array_equal(np.ravel(EEG_out['data']), [0, 1, 4, 5, 6, 7])
 
 
 class TestPopSelectFunctional(unittest.TestCase):
