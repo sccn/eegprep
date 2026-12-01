@@ -15,9 +15,15 @@ import sys
 import pytest
 
 from eegprep.functions.guifunc.supergui import SuperguiControl, button_text, inputgui_layout
+from eegprep.functions.popfunc.pop_adjustevents import pop_adjustevents
+from eegprep.functions.popfunc.pop_copyset import pop_copyset
+from eegprep.functions.popfunc.pop_rmdat import pop_rmdat
+from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
+from eegprep.functions.popfunc.pop_editset import pop_editset
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
+from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog_spec
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -92,8 +98,9 @@ POP_DIALOGS = {
     "pop_editeventfield": pop_editeventfield_dialog_spec,
     "pop_selectevent": pop_selectevent_dialog_spec,
     "pop_chanedit": pop_chanedit_dialog_spec,
+    "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
-POP_CALLS = {
+PUBLIC_CALLS = {
     "pop_subcomp": pop_subcomp,
     "pop_interp.continuous": pop_interp,
     "pop_interp": pop_interp,
@@ -108,6 +115,13 @@ POP_CALLS = {
     "pop_jointprob.ica": lambda eeg, renderer: pop_jointprob(eeg, 0, renderer=renderer),
     "pop_rejkurt": pop_rejkurt,
     "pop_rejkurt.ica": lambda eeg, renderer: pop_rejkurt(eeg, 0, renderer=renderer),
+    "pop_editset": pop_editset,
+    "pop_editset.continuous": pop_editset,
+    "pop_mergeset.continuous": lambda eeg, renderer: pop_mergeset([eeg, eeg], renderer=renderer),
+    "pop_rmdat": pop_rmdat,
+    "pop_rmdat.continuous": pop_rmdat,
+    "pop_copyset.continuous": lambda eeg, renderer: pop_copyset([eeg], 1, renderer=renderer),
+    "pop_adjustevents.continuous": pop_adjustevents,
     "pop_eegfilt": pop_eegfilt,
     "pop_eegfilt.continuous": pop_eegfilt,
     "pop_eegfiltnew": pop_eegfiltnew,
@@ -120,10 +134,11 @@ POP_CALLS = {
     "pop_firwsord": pop_firwsord,
     "pop_firpmord": lambda renderer: pop_firpmord([0.76, 0.84], [1, 0], renderer=renderer),
 }
-CASES = sorted(POP_DIALOGS.keys() | POP_CALLS.keys())
+CASES = sorted(POP_DIALOGS.keys() | PUBLIC_CALLS.keys())
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
-# pop_chanedit.m line 347 tests a channel field named 'urchans', which never exists, so urchan starts empty.
-SHOWN_VALUES = {"pop_chanedit": {46}}
+# pop_chanedit.m line 347 tests a channel field named 'urchans', which never exists, so urchan starts empty;
+# pop_editeventvals.m fills its four event fields after inputgui returns, with pop_editeventvals('goto', 0).
+SHOWN_VALUES = {"pop_chanedit": {46}, "pop_editeventvals": {4, 8, 12, 16}}
 # Styles whose text supergui.m never reads for the figure width.
 _NO_WIDTH_STYLES = {"edit", "pushbutton"}
 
@@ -192,6 +207,8 @@ def _described(control) -> tuple:
     text, value = control.string, control.value
     if style == "edit":
         text, value = "", "" if value is None else str(value)
+    elif style == "pushbutton":
+        text, value = button_text(text), None
     elif style == "checkbox":
         value = bool(value)
     elif style == "popupmenu":
@@ -223,11 +240,11 @@ def test_button_text_is_uniformized_as_supergui_does(label, shown):
 @pytest.mark.parametrize("name", CASES)
 def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg):
     recorded = dialog_spec(_record(name))
-    if name in POP_CALLS:
+    if name in PUBLIC_CALLS:
         capture = _CancelledDialog()
         eeg = pop_loadset(str(SAMPLE.with_name("eeglab_data.set"))) if name.endswith(".continuous") else sample_eeg
         args = () if name in {"pop_kaiserbeta", "pop_firpmord", "pop_firwsord"} else (eeg,)
-        POP_CALLS[name](*args, renderer=capture)
+        PUBLIC_CALLS[name](*args, renderer=capture)
         spec = capture.spec
     else:
         spec = POP_DIALOGS[name](sample_eeg)

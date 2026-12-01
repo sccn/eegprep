@@ -22,7 +22,7 @@ their share of the window when it is resized. Copy the geometry and the control
 list of the EEGLAB function without adjusting them, and leave ``size`` out.
 As in EEGLAB, a button label starts with a capital letter and continues in lower
 case, and runs of spaces in a label show as one space.
-``tools/gui_geometry`` draws fourteen such dialogs in MATLAB and in Python from the
+``tools/gui_geometry`` draws fifteen such dialogs in MATLAB and in Python from the
 same geometry and compares them. Dialogs without this setting keep the earlier layout,
 which sizes rows by their content.
 
