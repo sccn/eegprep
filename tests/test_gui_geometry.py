@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -46,6 +46,7 @@ from eegprep.functions.popfunc.pop_resample import pop_resample_dialog_spec
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase_dialog_spec
 from eegprep.functions.popfunc.pop_select import pop_select_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spec
+from eegprep.functions.popfunc.pop_signalstat import pop_signalstat
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch_dialog_spec
 from eegprep.plugins.dipfit.pop_dipplot import pop_dipplot_dialog_spec
 from eegprep.plugins.dipfit.pop_multifit import pop_multifit_dialog_spec
@@ -54,9 +55,9 @@ from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 from eegprep.plugins.firfilt.pop_firma import pop_firma
 from eegprep.plugins.firfilt.pop_firpm import pop_firpm
 from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
+from eegprep.plugins.firfilt.pop_firws import pop_firws_dialog_spec
 from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
 from eegprep.plugins.firfilt.pop_kaiserbeta import pop_kaiserbeta
-from eegprep.plugins.firfilt.pop_firws import pop_firws_dialog_spec
 from eegprep.plugins.ICLabel.pop_iclabel import pop_iclabel_dialog_spec
 from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from tools.gui_geometry.compare_positions import compare_case, matlab_rects
@@ -101,6 +102,8 @@ POP_DIALOGS = {
     "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_signalstat": lambda eeg, renderer: pop_signalstat(eeg, 1, renderer=renderer),
+    "pop_signalstat.continuous": lambda eeg, renderer: pop_signalstat(eeg, 1, renderer=renderer),
     "pop_subcomp": pop_subcomp,
     "pop_interp.continuous": pop_interp,
     "pop_interp": pop_interp,
