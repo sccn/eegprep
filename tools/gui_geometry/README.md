@@ -1,9 +1,10 @@
 # Dialog geometry test suite
 
-Fourteen EEGLAB dialogs drawn from the same geometry and the same list of controls by EEGLAB (MATLAB) and by
+EEGLAB dialogs drawn from the same geometry and the same list of controls by EEGLAB (MATLAB) and by
 EEGPrep (Python), with no data. It checks that EEGPrep's `supergui` and `inputgui` place controls where
 MATLAB's do: rows that mix a checkbox and an edit box, edit boxes sized by `supergui`, blank rows, the row
-of Help, Cancel and Ok.
+of Help, Cancel and Ok. The checks include the basic FIR, moving-average, Parks–McClellan and Kaiser beta
+functions. Their public calls are recorded on the epoched and continuous samples where they take a dataset.
 
 | File | Role |
 | --- | --- |

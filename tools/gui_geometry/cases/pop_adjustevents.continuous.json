@@ -1,0 +1,89 @@
+{
+  "title": "Adjust event latencies - pop_adjustevents()",
+  "geometry": [
+    [
+      1,
+      0.7,
+      0.5
+    ],
+    [
+      1,
+      0.7,
+      0.5
+    ],
+    [
+      1,
+      0.7,
+      0.5
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": false,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Event type(s) to adjust (all by default): "
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "events"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "..."
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Add in milliseconds (can be negative)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "edit_time"
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Or add in samples"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "edit_samples"
+    ],
+    [],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Force adjustment even when boundaries are present",
+      "tag",
+      "force"
+    ]
+  ],
+  "name": "pop_adjustevents.continuous",
+  "source": "functions/popfunc/pop_adjustevents.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

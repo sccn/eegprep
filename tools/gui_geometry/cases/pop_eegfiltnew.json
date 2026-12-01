@@ -1,0 +1,180 @@
+{
+  "title": "Filter the data -- pop_eegfiltnew()",
+  "geometry": [
+    [
+      3,
+      1
+    ],
+    [
+      3,
+      1
+    ],
+    [
+      3,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      2,
+      1.5,
+      0.5
+    ],
+    [
+      2,
+      1.5,
+      0.5
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [
+    1,
+    1,
+    1,
+    2,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Lower edge of the frequency pass band (Hz)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Higher edge of the frequency pass band (Hz)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "FIR Filter order (Mandatory even. Default is automatic*)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      [
+        "*See help text for a description of the default filter order heuristic.",
+        "Manual definition is recommended."
+      ]
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Notch filter the data instead of pass band",
+      "value",
+      0
+    ],
+    [
+      "Style",
+      "checkbox",
+      "String",
+      "Use minimum-phase converted causal filter (non-linear!; beta)",
+      "Value",
+      0
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Plot frequency response",
+      "value",
+      1
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Channel type(s)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "chantypes"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "..."
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "OR channel labels or indices"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "channels"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "..."
+    ],
+    [
+      "Style",
+      "checkbox",
+      "String",
+      "Use frequency domain filtering (faster for high filter orders > ~2000)",
+      "Tag",
+      "usefftfilt",
+      "Value",
+      0
+    ]
+  ],
+  "name": "pop_eegfiltnew",
+  "source": "plugins/firfilt/pop_eegfiltnew.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
