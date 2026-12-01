@@ -28,6 +28,9 @@ The Remove components dialog aligns the list of components to remove with the al
 Inspect components by map shows the component selection and instructions in a three-row
 prompt. Selecting components here opens the component browser.
 
+Flag components opens a threshold dialog with one row per ICLabel class. Each row
+accepts a lower and upper probability for marking components.
+
 .. autosummary::
    :toctree: generated/
 
