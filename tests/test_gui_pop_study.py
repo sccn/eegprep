@@ -15,7 +15,6 @@ from eegprep.functions.studyfunc.pop_addindepvar import (
     pop_addindepvar_dialog_spec,
 )
 from eegprep.functions.studyfunc.pop_study import pop_study, pop_study_dialog_spec
-from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.pop_studydesign import (
     apply_studydesign_add,
     apply_studydesign_delete,
@@ -29,6 +28,7 @@ from eegprep.functions.studyfunc.pop_studydesign import (
     pop_studydesign_dialog_spec,
     studydesign_factor_lines,
 )
+from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from tests.fixtures import create_test_eeg
@@ -50,7 +50,7 @@ def _study_inputs():
     return study, alleeg
 
 
-def test_pop_study_dialog_spec_exposes_all_dataset_rows():
+def test_pop_study_dialog_spec_exposes_ten_rows_per_page():
     datasets = []
     for index in range(12):
         eeg = create_test_eeg(n_channels=2, n_samples=10)
@@ -61,8 +61,10 @@ def test_pop_study_dialog_spec_exposes_all_dataset_rows():
     spec = pop_study_dialog_spec(study, alleeg)
     controls = controls_by_tag(spec)
 
-    assert controls["dataset_12_subject"].value == "S12"
-    assert spec.scrollable is True
+    assert "dataset_12_subject" not in controls
+    second = controls_by_tag(pop_study_dialog_spec(study, alleeg, page=2))
+    assert second["dataset_12_subject"].value == "S12"
+    assert second["dataset_13_components"].string == ""
 
 
 def test_pop_study_gui_updates_metadata_and_returns_python_history():
@@ -130,6 +132,52 @@ def test_pop_study_gui_records_selected_components():
     assert edited["datasetinfo"][0]["comps"] == [1, 2]
     assert "'comps', [1 2]" in command
     ast.parse(_console_python_command(command))
+
+
+def test_pop_study_clear_removes_selected_rows_after_other_edits():
+    _, base = _study_inputs()
+    datasets = [dict(base[0], filename=f"{i}.set", subject=f"S{i}") for i in range(4)]
+    result = {"dataset_1_filename": "", "dataset_3_filename": "", "dataset_4_subject": "Last"}
+    study, edited, com = pop_study(None, datasets, gui=True, renderer=_Renderer(result), return_com=True)
+    assert [row["subject"] for row in study["datasetinfo"]] == ["S1", "Last"]
+    assert [eeg["filename"] for eeg in edited] == ["1.set", "3.set"]
+    assert "'remove'" in com
+
+
+def test_loaded_study_pages_keep_unsubmitted_rows_and_cancel(qt_dialogs):
+    _, base = _study_inputs()
+    datasets = [dict(base[0], filename=f"{i}.set", subject=f"S{i}") for i in range(1, 13)]
+
+    class EditPages:
+        def __init__(self, cancel=False):
+            self.count = 0
+            self.cancel = cancel
+
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec, initial_values)
+            self.count += 1
+            assert len([k for k in widgets if k.endswith("_filename")]) == 10
+            if self.count == 1:
+                assert widgets["page"].text().strip() == "Page 1"
+                widgets["dataset_1_subject"].setText("First")
+                widgets["next_page"].click()
+            elif self.count == 2:
+                assert widgets["page"].text().strip() == "Page 2"
+                assert widgets["dataset_11_subject"].text() == "S11"
+                widgets["dataset_11_subject"].setText("Eleventh")
+                if self.cancel:
+                    return None
+                widgets["prev_page"].click()
+            else:
+                assert widgets["dataset_1_subject"].text() == "First"
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    edited, updated, command = pop_study(None, datasets, gui=True, renderer=EditPages(), return_com=True)
+    assert len(edited["datasetinfo"]) == len(updated) == 12
+    assert [edited["datasetinfo"][i]["subject"] for i in (0, 10)] == ["First", "Eleventh"]
+    assert "Eleventh" in command
+    _, unchanged, command = pop_study(None, datasets, gui=True, renderer=EditPages(True), return_com=True)
+    assert unchanged[0]["subject"] == "S1" and command == ""
 
 
 def test_pop_study_dialog_spec_handles_numpy_component_lists():

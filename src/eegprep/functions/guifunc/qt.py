@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import replace
 import math
 import re
 import sys
+from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -15,6 +15,7 @@ from eegprep.functions.guifunc.coregister import run_coregister_dialog
 from eegprep.functions.guifunc.file_dialogs import file_dialog_kwargs
 from eegprep.functions.guifunc.listdlg2 import listdlg2
 from eegprep.functions.guifunc.pophelp import pophelp
+from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from eegprep.functions.guifunc.theme import (
     EEGLAB_BACKGROUND,
     EEGLAB_BUTTON_BACKGROUND,
@@ -28,7 +29,6 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_TEXT,
     eeglab_floating_dialog_stylesheet,
 )
-from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
 from eegprep.functions.popfunc.pop_eegplot import pop_eegplot
 from eegprep.functions.sigprocfunc.eegplot import eegplot
@@ -54,13 +54,13 @@ from eegprep.functions.studyfunc.pop_studydesign import (
     studydesign_factor_lines,
     sync_studydesign_widgets,
 )
+from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_calc
 from eegprep.plugins.firfilt._filtering import FILTER_TYPES, WINDOW_TYPES, design_firma, design_firpm, design_firws
 from eegprep.plugins.firfilt._pop_common import numeric_or_none, vector_or_none
 from eegprep.plugins.firfilt.kaiserbeta import kaiserbeta
 from eegprep.plugins.firfilt.plotfresp import plotfresp
 from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
 from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
-from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_calc
 
 from .spec import CallbackSpec, ControlSpec, DialogSpec
 from .supergui import SuperguiControl, button_text, inputgui_layout
@@ -353,7 +353,12 @@ class QtDialogRenderer:
             widget = self._build_widget(qt_widgets, control, initial_values)
             if control.style.lower() == "text":
                 # MATLAB draws a text from the top of its box
-                widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignTop)
+                horizontal = (
+                    QtCore.Qt.AlignmentFlag.AlignHCenter
+                    if control.horizontal_alignment == "center"
+                    else QtCore.Qt.AlignmentFlag.AlignLeft
+                )
+                widget.setAlignment(horizontal | QtCore.Qt.AlignmentFlag.AlignTop)
             elif control.style.lower() == "pushbutton":
                 # MATLAB draws the label as HTML, which collapses runs of white space; && keeps Qt from
                 # reading & as a shortcut marker
@@ -408,7 +413,7 @@ class QtDialogRenderer:
                 widget.setWordWrap(True)
         elif style == "edit":
             widget = QtWidgets.QLineEdit("" if value is None else str(value))
-            if control.horizontal_alignment == "center":
+            if control.horizontal_alignment != "left":
                 widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         elif style == "textarea":
             widget = QtWidgets.QTextEdit()
@@ -646,6 +651,18 @@ class QtDialogRenderer:
             source = widgets.get(params["button"])
             if source is not None:
                 source.clicked.connect(lambda: self._open_rejection_browser(source, widgets, params))
+        elif callback.name == "submit_dialog":
+            source = widgets[params["button"]]
+
+            def submit():
+                if "confirm" in params:
+                    answer = QtWidgets.QMessageBox.question(source, source.window().windowTitle(), params["confirm"])
+                    if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+                        return
+                source.setProperty(_VALUE_PROPERTY, True)
+                source.window().accept()
+
+            source.clicked.connect(submit)
         elif callback.name == "run_dialog_action":
             source = widgets[params["button"]]
             source.clicked.connect(lambda: _run_dialog_action(source, widgets, params))

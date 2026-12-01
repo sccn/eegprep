@@ -311,3 +311,5 @@ MFF import lists the event metadata fields present in the recording. Selecting s
 In a simple ERP STUDY, enter each condition name above its dataset column. Use a separate row for each subject and select the corresponding dataset for each condition.
 
 File > Preferences groups settings by function. The window fits the visible groups and uses grey text for settings that currently have no effect.
+
+Loaded STUDY datasets appear ten at a time. Use the arrow buttons to change pages. Edits on every page are applied when you select Ok. Cancel discards edits from all pages.

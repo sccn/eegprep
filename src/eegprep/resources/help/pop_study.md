@@ -31,3 +31,5 @@ On the main window, creating or editing a STUDY sets `CURRENTSTUDY` to 1 and
 keeps `STUDY`, `ALLEEG`, and the `eegprep-console` workspace synchronized.
 
 See also: POP_STUDYWIZARD, POP_STUDYERP, POP_STUDYDESIGN, POP_SAVESTUDY
+
+Use the arrow buttons to browse ten datasets at a time. Clear removes the row when you select Ok. Cancel discards all edits.
