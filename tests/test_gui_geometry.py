@@ -107,6 +107,7 @@ POP_DIALOGS = {
 }
 PUBLIC_CALLS = {
     "pop_plotdata": lambda eeg, renderer: pop_plotdata(eeg, 1, renderer=renderer),
+    "pop_plotdata.component": lambda eeg, renderer: pop_plotdata(eeg, 0, renderer=renderer),
     "pop_plotdata.continuous": lambda eeg, renderer: pop_plotdata(eeg, 1, renderer=renderer),
     "pop_prop": lambda eeg, renderer: pop_prop(eeg, 1, renderer=renderer),
     "pop_prop.continuous": lambda eeg, renderer: pop_prop(eeg, 1, renderer=renderer),
