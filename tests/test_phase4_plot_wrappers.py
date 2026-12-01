@@ -849,6 +849,18 @@ def test_pop_envtopo_blank_gui_subcomps_removes_none(ica_epoch):
     plt.close(figure)
 
 
+@pytest.mark.parametrize("field", ["icasphere", "icaweights"])
+def test_pop_envtopo_gui_requires_ica_before_dialog(ica_epoch, field):
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            raise AssertionError("dialog must not open without ICA")
+
+    eeg = deepcopy(ica_epoch)
+    eeg[field] = np.array([])
+    with pytest.raises(ValueError, match=r"pop_envtopo: .*pop_runica\(EEG\)"):
+        pop_envtopo(eeg, gui=True, renderer=Renderer())
+
+
 def test_pop_comperp_rms_mode_and_grid_validation(sample_epoch):
     first = deepcopy(sample_epoch)
     second = deepcopy(sample_epoch)

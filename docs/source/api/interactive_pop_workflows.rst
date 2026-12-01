@@ -108,6 +108,8 @@ The ERP image dialog displays the full epoch time limits in milliseconds and pla
 
 The spectra and scalp maps dialog displays the dataset time limits in milliseconds and leaves electrode markers off by default.
 
+The component envelope dialog requires an ICA decomposition for a single dataset. Its initial time limits reflect the epoch boundaries in milliseconds.
+
 Event and Epoch Tables
 ----------------------
 
