@@ -4,6 +4,50 @@ EEGPrep is distributed under the BSD 2-Clause License (see `LICENSE`).
 This file lists code ported into EEGPrep from projects under other licenses,
 and reproduces the license text that each of those licenses requires.
 
+## Zapline-plus
+
+`src/eegprep/plugins/zapline_plus/clean_data_with_zapline_plus.py`, `find_next_noisefreq.py`,
+`pop_zapline_plus.py`, and the outlier rule and adaptive component count in `_zapline.py`
+(`outlier_count`, `fit_chunk`) are ports of `clean_data_with_zapline_plus.m`, `find_next_noisefreq.m`,
+`iterative_outlier_removal.m` and the additions to `nt_zapline_plus.m` by Marius Klug,
+and of `pop_zapline_plus.m` by Arnaud Delorme, from the repository
+[`MariusKlug/zapline-plus`](https://github.com/MariusKlug/zapline-plus)
+at [commit `42d4a9a`](https://github.com/MariusKlug/zapline-plus/tree/42d4a9a),
+which is licensed under the MIT License.
+The ZapLine steps in `_zapline.py` (smoothing, PCA, bias covariance, denoising source separation
+and regression) are written from the published method (de Cheveigné 2020; de Cheveigné and Simon 2008)
+and do not translate the NoiseTools functions that Zapline-plus bundles, which carry no stated license.
+EEGPrep's changes: the data are channel-major EEG arrays, no figures are drawn, the fitted per-chunk
+filters are returned, a recording too short for MATLAB's chunking stays one chunk, and the chunking
+band-pass filter is a Kaiser-window FIR in place of MATLAB's `bandpass`.
+The MIT License text follows, as that license requires.
+
+---
+
+MIT License
+
+Copyright (c) 2026 MariusKlug
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
 ## Mutual information reduction (MIR) estimator
 
 `src/eegprep/functions/popfunc/eeg_mir.py` is a modified port of `getMIR.m` and its nested `getent4`,
