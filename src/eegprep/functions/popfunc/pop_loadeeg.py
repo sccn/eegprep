@@ -114,21 +114,22 @@ def pop_loadeeg(
 def pop_loadeeg_dialog_spec() -> DialogSpec:
     """Return the precision and subset dialog from ``pop_loadeeg.m``."""
     return DialogSpec(
-        title="Import Neuroscan EEG -- pop_loadeeg()",
+        title="Load an EEG dataset",
         function_name="pop_loadeeg",
+        layout="supergui",
         help_text="pop_loadeeg",
         eeglab_source="plugins/neuroscanio/pop_loadeeg.m",
-        geometry=((1, 2), (1, 2), (1, 2), (1, 2), (1, 2)),
+        geometry=((1, 0.6),) * 5,
         controls=(
-            ControlSpec("text", "Data precision"),
-            ControlSpec("popupmenu", "Auto|16-bit|32-bit", tag="precision", value=1),
-            ControlSpec("text", "Trial subset (default all)"),
+            ControlSpec("text", "Data precision in bits (16 / 32 bit or Auto for NS v4.3):"),
+            ControlSpec("edit", "Auto", tag="precision"),
+            ControlSpec("text", "Trial range subset:"),
             ControlSpec("edit", tag="trials"),
-            ControlSpec("text", "Type subset (default all)"),
+            ControlSpec("text", "Type range subset:"),
             ControlSpec("edit", tag="types"),
-            ControlSpec("text", "Electrode subset (default all)"),
+            ControlSpec("text", "Electrodes subset:"),
             ControlSpec("edit", tag="channels"),
-            ControlSpec("text", "Response subset (default all)"),
+            ControlSpec("text", "Response range subset:"),
             ControlSpec("edit", tag="responses"),
         ),
     )
@@ -136,11 +137,13 @@ def pop_loadeeg_dialog_spec() -> DialogSpec:
 
 def _ranges(result: dict[str, Any]) -> dict[str, Any]:
     ranges: dict[str, Any] = {}
-    precision = int(result.get("precision") or 1)
-    if precision == 2:
+    precision = str(result.get("precision", "Auto")).strip().lower()
+    if precision == "16":
         ranges["format"] = "short"
-    elif precision == 3:
+    elif precision == "32":
         ranges["format"] = "int32"
+    elif precision not in {"auto", "0"}:
+        raise ValueError("pop_loadeeg: choose Auto, 16 or 32 for the data precision.")
     for tag, key in (
         ("trials", "triallist"),
         ("types", "typerange"),

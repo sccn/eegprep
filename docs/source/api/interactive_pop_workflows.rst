@@ -297,3 +297,5 @@ The ERPLAB event and bin import form fits its two file rows and bin selection ch
 The Presentation import dialog shows the LOG column names beside the event type, latency and duration labels.
 
 BrainVision import accepts inclusive sample ranges and one-based channel selections after choosing the header file.
+
+For Neuroscan EEG data, enter Auto, 16 or 32 for precision, followed by any trial, type, electrode or response subsets.
