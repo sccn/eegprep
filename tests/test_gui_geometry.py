@@ -26,6 +26,7 @@ from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dial
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog_spec
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
+from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_eventstat import pop_eventstat
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newcrossf import pop_newcrossf
@@ -108,6 +109,7 @@ POP_DIALOGS = {
     "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_erpimage": lambda eeg, renderer: pop_erpimage(eeg, 1, renderer=renderer),
     "pop_newcrossf": lambda eeg, renderer: pop_newcrossf(eeg, 1, renderer=renderer),
     "pop_newcrossf.continuous": lambda eeg, renderer: pop_newcrossf(eeg, 1, renderer=renderer),
     "pop_newtimef": lambda eeg, renderer: pop_newtimef(eeg, 1, renderer=renderer),
