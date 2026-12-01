@@ -1,0 +1,288 @@
+{
+  "name": "pop_rejchan",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 564.075505218743,
+    "height": 221
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Electrode (number(s); Ex: 2 4 5)",
+      "visible": "on",
+      "position": [
+        28.76309127248501,
+        178.95254237288142,
+        300.6666666666667,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        238.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "1:32",
+      "visible": "on",
+      "position": [
+        349.26053741949806,
+        178.15254237288144,
+        188.49256051521206,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        36,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Measure to use",
+      "visible": "on",
+      "position": [
+        28.76309127248501,
+        152.28587570621474,
+        300.6666666666667,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        118.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "tag": "",
+      "string": [
+        "Probability",
+        "Kurtosis   ",
+        "Spectrum   "
+      ],
+      "visible": "on",
+      "position": [
+        349.26053741949806,
+        151.48587570621476,
+        188.49256051521206,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        84,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Normalize measure (check=on)",
+      "visible": "on",
+      "position": [
+        28.76309127248501,
+        125.61920903954805,
+        300.6666666666667,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        236,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        349.26053741949806,
+        124.81920903954807,
+        44.268709749056256,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "normlab",
+      "string": "Z-score threshold [max] or [min max]",
+      "visible": "on",
+      "position": [
+        28.76309127248501,
+        98.9525423728814,
+        300.6666666666667,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        273.3333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "5",
+      "visible": "on",
+      "position": [
+        349.26053741949806,
+        98.1525423728814,
+        188.49256051521206,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "spec",
+      "string": "Spectrum freq. range",
+      "visible": "on",
+      "position": [
+        28.76309127248501,
+        72.28587570621472,
+        300.6666666666667,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        160,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "spec",
+      "string": "1  64",
+      "visible": "on",
+      "position": [
+        349.26053741949806,
+        71.48587570621471,
+        188.49256051521206,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        41.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "help",
+      "string": "Help",
+      "visible": "on",
+      "position": [
+        28.76309127248501,
+        18.152542372881364,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        369.75309793471024,
+        18.152542372881364,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        457.75309793471024,
+        18.152542372881364,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

@@ -1,0 +1,141 @@
+{
+  "title": "Trend rejection in component(s) -- pop_rejtrend()",
+  "geometry": [
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1
+    ],
+    [
+      1,
+      0.22,
+      0.85
+    ],
+    [
+      1,
+      0.22,
+      0.85
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Component (indices; Ex: 2 6:8 10):"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1:32",
+      "tag",
+      "cpnum"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Slope window width (in points)"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "384",
+      "tag",
+      "win"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Maximum slope to allow (uV/epoch)"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "0.5",
+      "tag",
+      "maxslope"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "R-square limit to allow ([0:1], Ex: 0.8)"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "0.3",
+      "tag",
+      "rlim"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Display previous rejection marks"
+    ],
+    [],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      " ",
+      "value",
+      0,
+      "tag",
+      "rejmarks"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Reject marked trial(s)"
+    ],
+    [],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      " ",
+      "value",
+      0,
+      "tag",
+      "rejtrials"
+    ]
+  ],
+  "name": "pop_rejtrend.ica",
+  "source": "functions/popfunc/pop_rejtrend.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
