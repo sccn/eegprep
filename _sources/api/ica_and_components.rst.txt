@@ -49,6 +49,9 @@ threshold above the bilateral fitting and plotting controls.
 The dipole plot prompt aligns the MRI selection with the summary, projection and dipole
 display settings.
 
+Select the anatomical T1 MRI in the file chooser. The head-model prompt displays the BIDS sidecar indicator, when available, in its
+read-only fiducial fields. MRI segmentation requires a separate FieldTrip workflow.
+
 .. autosummary::
    :toctree: generated/
 
