@@ -7,7 +7,8 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
-from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.guifunc.questdlg2 import questdlg2
+from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.sigprocfunc.kmeanscluster import kmeanscluster
 from eegprep.functions.studyfunc._cluster_kmeans import kmeans_labels
@@ -36,7 +37,8 @@ def pop_clust(
 
     ``algorithm="kmeanscluster"`` initializes centroids from the first
     ``clus_num`` rows. ``algorithm="kmeans"`` keeps the lowest-SSE result of
-    ten seeded starts. ``Cls k`` is centroid ``k`` of that result.
+    ten seeded starts. ``Cls k`` is centroid ``k`` of that result. The dialog
+    offers the two clustering methods supported by this wrapper.
     """
     study, datasets = checked_study_and_datasets(STUDY, ALLEEG)
     if args:
@@ -51,6 +53,18 @@ def pop_clust(
     if kwargs:
         raise ValueError(f"Unknown pop_clust option(s): {', '.join(sorted(kwargs))}")
     if gui:
+        clusters = study.get("cluster") or []
+        level = int(study.get("etc", {}).get("preclust", {}).get("clustlevel", 1))
+        if (
+            len(clusters) > 2
+            and 1 <= level <= len(clusters)
+            and (level == 1 or np.size(clusters[level - 1].get("child", [])))
+        ):
+            if (
+                questdlg2("Clustering again will delete the last clustering results", "Warning", "Cancel", "Ok", "Ok")
+                != "Ok"
+            ):
+                return (study, "") if return_com else study
         result = inputgui(pop_clust_dialog_spec(study), renderer=renderer)
         if result is None:
             return (study, "") if return_com else study
@@ -113,41 +127,37 @@ def pop_clust(
 def pop_clust_dialog_spec(STUDY: dict[str, Any]) -> DialogSpec:
     """Return the EEGLAB-like clustering algorithm dialog spec."""
     default_clusters = _default_cluster_count(STUDY)
+    level = int(STUDY.get("etc", {}).get("preclust", {}).get("clustlevel", 1))
+    clusters = STUDY.get("cluster") or []
+    level = level if 1 <= level <= len(clusters) else 1
+    name = clusters[level - 1].get("name", "ParentCluster") if clusters else "ParentCluster"
+    action = "clustering" if level == 1 else "sub-clustering"
     return DialogSpec(
         title="Set clustering algorithm -- pop_clust()",
         controls=(
-            ControlSpec("text", "Performing clustering on cluster 'ParentCluster'", font_weight="bold"),
+            ControlSpec("text", f"Performing {action} on cluster '{name}'", font_weight="bold"),
+            ControlSpec("spacer"),
             ControlSpec("text", "Clustering algorithm:"),
             ControlSpec("popupmenu", "Kmeans (stat. toolbox)|Kmeanscluster (no toolbox)", tag="algorithm", value=1),
             ControlSpec("text", "Number of clusters to compute:"),
             ControlSpec("edit", tag="clus_num", value=str(default_clusters)),
-            ControlSpec("checkbox", "Separate outliers (enter std.)", tag="outliers_on", value=0),
+            ControlSpec("spacer"),
+            ControlSpec(
+                "checkbox",
+                "Separate outliers (enter std.)",
+                tag="outliers_on",
+                value=0,
+                callback=CallbackSpec("toggle_enabled", {"source": "outliers_on", "targets": ("outliers",)}),
+            ),
             ControlSpec("edit", tag="outliers", value="3", enabled=False),
+            ControlSpec("spacer"),
         ),
-        geometry=((1,), (1, 1.2), (1, 0.7), (1, 0.7)),
+        layout="supergui",
+        geometry=((1,), (1,), (1, 1), (1, 0.5, 0.5), (1, 0.5, 0.5)),
         function_name="pop_clust",
         eeglab_source="functions/studyfunc/pop_clust.m",
         help_text="pop_clust",
-        size=(578, 282),
-        content_margins=(38, 36, 38, 16),
-        row_spacing=5,
         geomvert=(1, 0.5, 1, 1, 1),
-        button_size=(58, 20),
-        extra_stylesheet="""
-            QDialog#pop_clust QLabel,
-            QDialog#pop_clust QCheckBox,
-            QDialog#pop_clust QPushButton,
-            QDialog#pop_clust QLineEdit,
-            QDialog#pop_clust QComboBox {
-                font-size: 13px;
-            }
-            QDialog#pop_clust QLineEdit,
-            QDialog#pop_clust QComboBox,
-            QDialog#pop_clust QPushButton {
-                min-height: 20px;
-                max-height: 20px;
-            }
-        """,
     )
 
 
@@ -160,9 +170,9 @@ def _algorithm_from_gui(value: Any) -> str:
 
 
 def _default_cluster_count(study: dict[str, Any]) -> int:
-    preclust = study.get("etc", {}).get("preclust", {})
-    rows = len(preclust.get("preclustdata") or [])
-    return max(2, min(20, int(np.ceil(rows / 2)) if rows else 2))
+    counts = [np.size(info.get("comps", [])) for info in study.get("datasetinfo", [])]
+    count = int(np.ceil(np.mean(counts))) if counts else 0
+    return count if count > 2 else 10
 
 
 def _optional_int(value: Any, default: int) -> int:
