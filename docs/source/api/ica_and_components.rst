@@ -43,6 +43,9 @@ The distributed localization prompt uses a two-line component instruction follow
 the source-analysis and source-plot options. Source analysis still requires a separate
 FieldTrip workflow.
 
+The multiple-dipole fit prompt aligns the component range and residual variance
+threshold above the bilateral fitting and plotting controls.
+
 .. autosummary::
    :toctree: generated/
 
