@@ -104,6 +104,8 @@ The time-frequency dialog sizes its rows to the displayed options. The ERSP and 
 
 The cross-coherence dialog includes a Help button next to the optional arguments. Use it to check options before submitting the form.
 
+The ERP image dialog displays the full epoch time limits in milliseconds and places all controls on content-sized rows.
+
 Event and Epoch Tables
 ----------------------
 
