@@ -887,6 +887,33 @@ def test_import_dialog_uses_scanned_popup_and_listboxes(tmp_path):
     assert controls["bidsrecordingsstr"].string == "head"
 
 
+def test_study_export_asks_for_a_missing_task_after_the_options(tmp_path):
+    titles = []
+
+    class StudyRenderer:
+        def run(self, spec, initial_values=None):
+            titles.append(spec.title)
+            controls = controls_by_tag(spec)
+            if len(titles) == 1:
+                assert "taskname" not in controls
+                assert controls["changes"].style == "textarea"
+                return {"outputfolder": str(tmp_path), "license": "CC0"}
+            return None
+
+    eeg = _eeg()
+    result = pop_exportbids(
+        [eeg],
+        study={"datasetinfo": [{"subject": "01"}], "task": ""},
+        require_study=True,
+        gui=True,
+        renderer=StudyRenderer(),
+        return_com=True,
+    )
+    assert result == ("", "")
+    assert titles == ["Export EEGLAB STUDY to BIDS -- pop_exportbids()", "Missing required information"]
+    assert not list(tmp_path.iterdir())
+
+
 @pytest.mark.gui
 @pytest.mark.skipif(sys.platform != "linux", reason="reference geometry measured on Linux")
 def test_bids_import_fits_the_session_and_run_filters(tmp_path):
