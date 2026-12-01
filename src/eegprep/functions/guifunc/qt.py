@@ -1074,10 +1074,6 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
             min-width: 163px;
             max-width: 163px;
         }
-        QDialog#pop_runica QListWidget {
-            min-height: 102px;
-            max-height: 102px;
-        }
         """
     if spec.layout == "supergui":
         family = EEGLAB_FONT_FAMILY.get(sys.platform)
@@ -1239,10 +1235,10 @@ def _supergui_style(widget: Any) -> str:
 def _text_extent(widget: Any) -> tuple[float, float]:
     """Width and height in pixels of the text of a control, as MATLAB's ``Extent`` property gives them."""
     if _qt_isinstance(widget, "QComboBox"):
-        # MATLAB measures the first item of a popup menu, not the selected one
+        # MATLAB takes the extent of the first item in popup menus and list boxes.
         lines = [widget.itemText(0)]
     elif _qt_isinstance(widget, "QListWidget"):
-        lines = [widget.item(row).text() for row in range(widget.count())] or [""]
+        lines = [widget.item(0).text() if widget.count() else ""]
     elif _qt_isinstance(widget, "QTextEdit"):
         lines = widget.toPlainText().split("\n")
     else:

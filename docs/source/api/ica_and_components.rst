@@ -63,6 +63,8 @@ MRI and channel landmark files.
 The fine-fit dialog groups the symmetry constraint and the numerical fit actions
 separately. It shows positions to three decimal places and residual variance to two.
 
+The ICA decomposition dialog lists the algorithms EEGPrep supports (Extended Infomax, AMICA, Picard, SOBI and JADE) in a three-row list. Choosing an algorithm fills in its default command-line options. The **... types** and **... channels** buttons next to the channel field pick channels by type or by label.
+
 .. autosummary::
    :toctree: generated/
 

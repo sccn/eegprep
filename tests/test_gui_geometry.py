@@ -7,6 +7,7 @@ position MATLAB R2025b gives every control on Linux (written by ``matlab/draw_ge
 
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 import os
 import sys
@@ -53,6 +54,7 @@ from eegprep.functions.popfunc.pop_rejspec import pop_rejspec_dialog_spec
 from eegprep.functions.popfunc.pop_reref import pop_reref_dialog_spec
 from eegprep.functions.popfunc.pop_resample import pop_resample_dialog_spec
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase_dialog_spec
+from eegprep.functions.popfunc.pop_runica import pop_runica, pop_runica_dialog_spec
 from eegprep.functions.popfunc.pop_select import pop_select_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spec
 from eegprep.functions.popfunc.pop_signalstat import pop_signalstat
@@ -139,6 +141,8 @@ PUBLIC_CALLS = {
     "pop_eventstat.continuous": lambda eeg, renderer: pop_eventstat(eeg, renderer=renderer),
     "pop_signalstat": lambda eeg, renderer: pop_signalstat(eeg, 1, renderer=renderer),
     "pop_signalstat.continuous": lambda eeg, renderer: pop_signalstat(eeg, 1, renderer=renderer),
+    "pop_runica": lambda eeg, renderer: pop_runica(eeg, renderer=renderer, gui=True),
+    "pop_runica.continuous": lambda eeg, renderer: pop_runica(eeg, renderer=renderer, gui=True),
     "pop_subcomp": pop_subcomp,
     "pop_interp.continuous": pop_interp,
     "pop_interp": pop_interp,
@@ -302,6 +306,14 @@ def test_pop_dialog_has_the_geometry_eeglab_passes_to_inputgui(name, sample_eeg)
     shown = SHOWN_VALUES.get(name, set())
     described = [_described(control) for control in spec.controls]
     expected = [_described(control) for control in recorded.controls]
+    if name.split(".")[0] == "pop_runica":
+        # EEGPrep ships a different fixed ICA backend set (adds AMICA and Picard, has no
+        # acsobiro or "Executable runica" entries); compare only the shared entries.
+        available, reference = described[1][1].split("|"), expected[1][1].split("|")
+        common = set(available) & set(reference)
+        assert [item for item in available if item in common] == [item for item in reference if item in common]
+        assert available[0] == reference[0]
+        expected[1] = (expected[1][0], described[1][1], *expected[1][2:])
     assert [row for index, row in enumerate(described) if index not in shown] == [
         row for index, row in enumerate(expected) if index not in shown
     ]
@@ -355,3 +367,30 @@ def test_drawn_dialog_has_matlab_rows_and_aligned_edit_boxes(name):
         for second in range(first):
             if abs(matlab_edits[first] - matlab_edits[second]) < 0.5:
                 assert drawn_edits[first] == drawn_edits[second]
+
+
+@pytest.mark.gui
+def test_runica_width_follows_first_visible_algorithm_only(sample_eeg):
+    pytest.importorskip("PySide6")
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    spec = pop_runica_dialog_spec(sample_eeg)
+    control = next(item for item in spec.controls if item.style == "listbox")
+    first, longer = control.string.split("|")[:2]
+
+    def dialog_width(labels, selected=1):
+        controls = tuple(
+            replace(item, string="|".join(labels), value=selected) if item is control else item
+            for item in spec.controls
+        )
+        _, dialog, _ = QtDialogRenderer().build_dialog(replace(spec, controls=controls), {})
+        try:
+            return dialog.width()
+        finally:
+            dialog.close()
+
+    first_width = dialog_width([first])
+    longer_width = dialog_width([longer])
+    assert first_width < longer_width
+    assert dialog_width([first, longer], selected=2) == first_width
+    assert dialog_width([longer, first], selected=2) == longer_width
