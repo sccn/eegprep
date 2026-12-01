@@ -152,6 +152,8 @@ dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
    eegprep.pop_selectevent
    eegprep.pop_xfirws
 
+The kurtosis dialog shows separate limits for a single channel or component and for the group.
+
 ICA and Components
 ------------------
 
