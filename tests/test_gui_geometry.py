@@ -15,13 +15,31 @@ from pathlib import Path
 import pytest
 
 from eegprep.functions.guifunc.supergui import SuperguiControl, button_text, inputgui_layout
+from eegprep.functions.popfunc.pop_adjustevents import pop_adjustevents
+from eegprep.functions.popfunc.pop_copyset import pop_copyset
+from eegprep.functions.popfunc.pop_rmdat import pop_rmdat
+from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
+from eegprep.functions.popfunc.pop_editset import pop_editset
 from eegprep.functions.popfunc.pop_autorej import pop_autorej_dialog_spec
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dialog_spec
+from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog_spec
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_eventstat import pop_eventstat
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.plugins.ICLabel.pop_viewprops import pop_viewprops_dialog_spec
+from eegprep.plugins.ICLabel.pop_prop_extended import pop_prop_extended_dialog_spec
+from eegprep.plugins.ICLabel.pop_icflag import pop_icflag_dialog_spec
+from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps_dialog_spec
+from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
+from eegprep.functions.popfunc.pop_interp import pop_interp
+from eegprep.functions.popfunc.pop_rejcont import pop_rejcont
+from eegprep.functions.popfunc.pop_rejchan import pop_rejchan
+from eegprep.functions.popfunc.pop_epoch import pop_epoch
+from eegprep.functions.popfunc.pop_rejtrend import pop_rejtrend
+from eegprep.functions.popfunc.pop_jointprob import pop_jointprob
+from eegprep.functions.popfunc.pop_rejkurt import pop_rejkurt
 from eegprep.functions.popfunc.pop_plottopo import pop_plottopo_dialog_spec
 from eegprep.functions.popfunc.pop_rejspec import pop_rejspec_dialog_spec
 from eegprep.functions.popfunc.pop_reref import pop_reref_dialog_spec
@@ -32,6 +50,9 @@ from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spe
 from eegprep.functions.popfunc.pop_signalstat import pop_signalstat
 from eegprep.functions.popfunc.pop_topoplot import pop_topoplot
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch_dialog_spec
+from eegprep.plugins.dipfit.pop_dipplot import pop_dipplot_dialog_spec
+from eegprep.plugins.dipfit.pop_multifit import pop_multifit_dialog_spec
+from eegprep.plugins.dipfit.pop_dipfit_loreta import pop_dipfit_loreta_dialog_spec
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 from eegprep.plugins.firfilt.pop_firma import pop_firma
 from eegprep.plugins.firfilt.pop_firpm import pop_firpm
@@ -40,6 +61,7 @@ from eegprep.plugins.firfilt.pop_firws import pop_firws_dialog_spec
 from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
 from eegprep.plugins.firfilt.pop_kaiserbeta import pop_kaiserbeta
 from eegprep.plugins.ICLabel.pop_iclabel import pop_iclabel_dialog_spec
+from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from tools.gui_geometry.compare_positions import compare_case, matlab_rects
 from tools.gui_geometry.draw_geometry import control_positions, dialog_spec
 
@@ -49,6 +71,22 @@ GEOMETRY = ROOT / "tools" / "gui_geometry"
 SAMPLE = ROOT / "sample_data" / "eeglab_data_epochs_ica.set"
 # The dialog of each case as the EEGPrep pop function builds it for that dataset.
 POP_DIALOGS = {
+    "pop_dipplot": lambda EEG: pop_dipplot_dialog_spec(dict(EEG, dipfit={"mrifile": "standard_mri.mat"})),
+    "pop_multifit": lambda EEG: pop_multifit_dialog_spec(EEG),
+    "pop_dipfit_loreta": lambda EEG: pop_dipfit_loreta_dialog_spec(EEG),
+    "pop_viewprops.labeled": lambda EEG: pop_viewprops_dialog_spec(
+        dict(EEG, etc={"ic_classification": {"ICLabel": {}}}), 0
+    ),
+    "pop_viewprops.channel": lambda EEG: pop_viewprops_dialog_spec(EEG, 1),
+    "pop_viewprops.epoched": lambda EEG: pop_viewprops_dialog_spec(EEG, 0),
+    "pop_prop_extended.labeled": lambda EEG: pop_prop_extended_dialog_spec(
+        dict(EEG, etc={"ic_classification": {"ICLabel": {}}}), 0
+    ),
+    "pop_prop_extended.component": lambda EEG: pop_prop_extended_dialog_spec(EEG, 0),
+    "pop_prop_extended.epoched": lambda EEG: pop_prop_extended_dialog_spec(EEG, 1),
+    "pop_icflag": lambda EEG: pop_icflag_dialog_spec(),
+    "pop_selectcomps": lambda EEG: pop_selectcomps_dialog_spec(EEG),
+    "tf_cycle_calc": lambda EEG: tf_cycle_calc_dialog_spec(),
     "pop_resample": lambda EEG: pop_resample_dialog_spec(EEG["srate"]),
     "pop_rmbase": pop_rmbase_dialog_spec,
     "pop_reref": lambda EEG: pop_reref_dialog_spec("unknown"),
@@ -63,6 +101,7 @@ POP_DIALOGS = {
     "pop_editeventfield": pop_editeventfield_dialog_spec,
     "pop_selectevent": pop_selectevent_dialog_spec,
     "pop_chanedit": pop_chanedit_dialog_spec,
+    "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
 PUBLIC_CALLS = {
     "pop_topoplot": lambda eeg, renderer: pop_topoplot(eeg, 1, renderer=renderer),
@@ -71,6 +110,27 @@ PUBLIC_CALLS = {
     "pop_eventstat.continuous": lambda eeg, renderer: pop_eventstat(eeg, renderer=renderer),
     "pop_signalstat": lambda eeg, renderer: pop_signalstat(eeg, 1, renderer=renderer),
     "pop_signalstat.continuous": lambda eeg, renderer: pop_signalstat(eeg, 1, renderer=renderer),
+    "pop_subcomp": pop_subcomp,
+    "pop_interp.continuous": pop_interp,
+    "pop_interp": pop_interp,
+    "pop_rejcont.continuous": pop_rejcont,
+    "pop_rejchan.continuous": pop_rejchan,
+    "pop_rejchan": pop_rejchan,
+    "pop_epoch.continuous": pop_epoch,
+    "pop_epoch": pop_epoch,
+    "pop_rejtrend": pop_rejtrend,
+    "pop_rejtrend.ica": lambda eeg, renderer: pop_rejtrend(eeg, 0, renderer=renderer),
+    "pop_jointprob": pop_jointprob,
+    "pop_jointprob.ica": lambda eeg, renderer: pop_jointprob(eeg, 0, renderer=renderer),
+    "pop_rejkurt": pop_rejkurt,
+    "pop_rejkurt.ica": lambda eeg, renderer: pop_rejkurt(eeg, 0, renderer=renderer),
+    "pop_editset": pop_editset,
+    "pop_editset.continuous": pop_editset,
+    "pop_mergeset.continuous": lambda eeg, renderer: pop_mergeset([eeg, eeg], renderer=renderer),
+    "pop_rmdat": pop_rmdat,
+    "pop_rmdat.continuous": pop_rmdat,
+    "pop_copyset.continuous": lambda eeg, renderer: pop_copyset([eeg], 1, renderer=renderer),
+    "pop_adjustevents.continuous": pop_adjustevents,
     "pop_eegfilt": pop_eegfilt,
     "pop_eegfilt.continuous": pop_eegfilt,
     "pop_eegfiltnew": pop_eegfiltnew,
@@ -85,8 +145,9 @@ PUBLIC_CALLS = {
 }
 CASES = sorted(POP_DIALOGS.keys() | PUBLIC_CALLS.keys())
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
-# pop_chanedit.m line 347 tests a channel field named 'urchans', which never exists, so urchan starts empty.
-SHOWN_VALUES = {"pop_chanedit": {46}}
+# pop_chanedit.m line 347 tests a channel field named 'urchans', which never exists, so urchan starts empty;
+# pop_editeventvals.m fills its four event fields after inputgui returns, with pop_editeventvals('goto', 0).
+SHOWN_VALUES = {"pop_chanedit": {46}, "pop_editeventvals": {4, 8, 12, 16}}
 # Styles whose text supergui.m never reads for the figure width.
 _NO_WIDTH_STYLES = {"edit", "pushbutton"}
 
@@ -155,6 +216,8 @@ def _described(control) -> tuple:
     text, value = control.string, control.value
     if style == "edit":
         text, value = "", "" if value is None else str(value)
+    elif style == "pushbutton":
+        text, value = button_text(text), None
     elif style == "checkbox":
         value = bool(value)
     elif style == "popupmenu":
