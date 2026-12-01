@@ -295,3 +295,5 @@ For epoched data, first confirm that the epochs should be concatenated.
 The ERPLAB event and bin import form fits its two file rows and bin selection checkbox.
 
 The Presentation import dialog shows the LOG column names beside the event type, latency and duration labels.
+
+BrainVision import accepts inclusive sample ranges and one-based channel selections after choosing the header file.
