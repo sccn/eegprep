@@ -558,7 +558,8 @@ def test_wizard_dialogs_open_in_the_qt_renderer(qapp):
     qapp.processEvents()
     _assert_clear_buttons_are_visible(wide_dialog, wide_widgets)
     _assert_clear_column_is_visible(wide_dialog, wide_widgets["clear10"])
-    assert wide_dialog.findChild(QScrollArea).verticalScrollBar().maximum() == 0
+    scroll = wide_dialog.findChild(QScrollArea)
+    assert scroll is None or scroll.verticalScrollBar().maximum() == 0
     wide_dialog.close()
 
     many = [f"dataset_{index}.set" for index in range(1, 41)]
@@ -571,10 +572,14 @@ def test_wizard_dialogs_open_in_the_qt_renderer(qapp):
     assert tall_dialog.rect().contains(ok.mapTo(tall_dialog, ok.rect().topLeft()))
     assert tall_dialog.rect().contains(ok.mapTo(tall_dialog, ok.rect().bottomRight()))
     _assert_clear_column_is_visible(tall_dialog, tall_widgets["clear1"])
-    scroll = tall_dialog.findChild(QScrollArea)
-    scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
-    qapp.processEvents()
-    _assert_clear_column_is_visible(tall_dialog, tall_widgets["clear40"])
+    for _ in range(3):
+        tall_widgets["nextpage"].click()
+    assert tall_widgets["file10"].text() == "dataset_40.set"
+    tall_widgets["subject10"].setText("Edited subject")
+    tall_widgets["prevpage"].click()
+    tall_widgets["nextpage"].click()
+    assert tall_widgets["subject10"].text() == "Edited subject"
+    _assert_clear_column_is_visible(tall_dialog, tall_widgets["clear10"])
     assert tall_dialog.rect().contains(ok.mapTo(tall_dialog, ok.rect().bottomRight()))
     tall_dialog.close()
 
@@ -642,9 +647,8 @@ def _assert_clear_column_is_visible(dialog, button) -> None:
     from PySide6.QtWidgets import QScrollArea
 
     scroll = dialog.findChild(QScrollArea)
-    assert scroll is not None
-    assert scroll.horizontalScrollBar().maximum() == 0
-    viewport = scroll.viewport()
+    assert scroll is None or scroll.horizontalScrollBar().maximum() == 0
+    viewport = scroll.viewport() if scroll is not None else dialog
     top_left = button.mapTo(viewport, button.rect().topLeft())
     bottom_right = button.mapTo(viewport, button.rect().bottomRight())
     assert viewport.rect().contains(top_left)
