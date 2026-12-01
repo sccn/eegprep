@@ -88,7 +88,7 @@ def pop_interp_dialog_spec(EEG: dict, alleeg: list[dict] | None = None) -> Dialo
     alleeg_chanlocs = _alleeg_chanlocs(alleeg)
 
     controls: list[ControlSpec] = [
-        ControlSpec("text", "What channel(s) do you want to interpolate"),
+        ControlSpec("text", "What channel(s) do you want to interpolate", font_weight="bold"),
         ControlSpec("text", "none selected", tag="chanlist"),
         _channel_source_button(
             "Select from removed channels",
@@ -158,9 +158,8 @@ def pop_interp_dialog_spec(EEG: dict, alleeg: list[dict] | None = None) -> Dialo
                 ControlSpec("text", "Note: for group level analysis, interpolate in STUDY"),
             ]
         )
-        geometry = (1, 1, 1, 1, 1, 1, 1, (1.1, 1), 1, (1.1, 1), 1, 1)
+        geometry = ((1,), (1,), (1,), (1,), (1,), (1,), (1,), (1.1, 1), (1,), (1.1, 1), (1,), (1,))
         geomvert = (1, 1, 1, 1, 1, 1, 1, 1, 0.5, 1, 0.5, 1)
-        size = (483, 327)
     else:
         controls.extend(
             [
@@ -168,9 +167,8 @@ def pop_interp_dialog_spec(EEG: dict, alleeg: list[dict] | None = None) -> Dialo
                 ControlSpec("text", "Note: for group level analysis, interpolate in STUDY"),
             ]
         )
-        geometry = (1, 1, 1, 1, 1, 1, 1, (1.1, 1), 1, 1)
+        geometry = ((1,), (1,), (1,), (1,), (1,), (1,), (1,), (1.1, 1), (1,), (1,))
         geomvert = (1, 1, 1, 1, 1, 1, 1, 1, 0.5, 1)
-        size = (483, 292)
 
     return DialogSpec(
         title="Interpolate channel(s) -- pop_interp()",
@@ -179,8 +177,7 @@ def pop_interp_dialog_spec(EEG: dict, alleeg: list[dict] | None = None) -> Dialo
         function_name="pop_interp",
         eeglab_source="functions/popfunc/pop_interp.m",
         help_text="pophelp('pop_interp')",
-        size=size,
-        content_margins=(23, 14, 25, 13),
+        layout="supergui",
         geomvert=geomvert,
     )
 

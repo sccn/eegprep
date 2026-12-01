@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eegprep-sample-data"
+dynamic = ["version"]
+description = "The continuous and epoched EEGLAB sample recordings that eegprep-console cont and epoch open"
+readme = "README.md"
+license = "BSD-2-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "SCCN" }]
+keywords = ["eeg", "EEGLAB", "eegprep", "sample data"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/sccn/eegprep"
+Issues = "https://github.com/sccn/eegprep/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "eegprep_sample_data.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+eegprep_sample_data = ["data/*.set", "data/*.fdt"]

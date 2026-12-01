@@ -1,0 +1,223 @@
+{
+  "name": "pop_viewprops.labeled",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 561.9567328918322,
+    "height": 221.46892655367242
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Component indices to plot:",
+      "visible": "on",
+      "position": [
+        28.65880794701987,
+        178.95254237288142,
+        331.46666666666664,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        201.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "1:32",
+      "visible": "on",
+      "position": [
+        379.8817660044149,
+        178.15254237288144,
+        155.85518763796904,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        36,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Spectral options (see spectopo() help):",
+      "visible": "on",
+      "position": [
+        28.65880794701987,
+        152.28587570621474,
+        331.46666666666664,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        289.3333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "'freqrange', [2 64]",
+      "visible": "on",
+      "position": [
+        379.8817660044149,
+        151.48587570621476,
+        155.85518763796904,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        132,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Erpimage options (see erpimage() help):",
+      "visible": "on",
+      "position": [
+        28.65880794701987,
+        125.61920903954805,
+        331.46666666666664,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        301.3333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        379.8817660044149,
+        124.81920903954807,
+        155.85518763796904,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": " Draw events over scrolling component activity",
+      "visible": "on",
+      "position": [
+        28.658807947019866,
+        98.1525423728814,
+        507.0781456953642,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        348,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "popupmenu",
+      "tag": "",
+      "string": [
+        "ICLabel"
+      ],
+      "visible": "on",
+      "position": [
+        28.658807947019866,
+        71.48587570621471,
+        507.0781456953642,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        61.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        367.7369536423842,
+        18.152542372881364,
+        80.00000000000006,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        455.73695364238415,
+        18.152542372881364,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

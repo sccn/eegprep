@@ -1,0 +1,34 @@
+{
+  "title": "Copy dataset -- pop_copyset()",
+  "geometry": [
+    [
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [
+    1,
+    1
+  ],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Index of the new dataset:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "2"
+    ]
+  ],
+  "name": "pop_copyset.continuous",
+  "source": "functions/popfunc/pop_copyset.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
