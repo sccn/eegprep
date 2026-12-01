@@ -47,6 +47,7 @@ from eegprep.functions.popfunc.pop_rmbase import pop_rmbase_dialog_spec
 from eegprep.functions.popfunc.pop_select import pop_select_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent_dialog_spec
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch_dialog_spec
+from eegprep.plugins.dipfit.pop_multifit import pop_multifit_dialog_spec
 from eegprep.plugins.dipfit.pop_dipfit_loreta import pop_dipfit_loreta_dialog_spec
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 from eegprep.plugins.firfilt.pop_firma import pop_firma
@@ -66,6 +67,7 @@ GEOMETRY = ROOT / "tools" / "gui_geometry"
 SAMPLE = ROOT / "sample_data" / "eeglab_data_epochs_ica.set"
 # The dialog of each case as the EEGPrep pop function builds it for that dataset.
 POP_DIALOGS = {
+    "pop_multifit": lambda EEG: pop_multifit_dialog_spec(EEG),
     "pop_dipfit_loreta": lambda EEG: pop_dipfit_loreta_dialog_spec(EEG),
     "pop_viewprops.labeled": lambda EEG: pop_viewprops_dialog_spec(
         dict(EEG, etc={"ic_classification": {"ICLabel": {}}}), 0
