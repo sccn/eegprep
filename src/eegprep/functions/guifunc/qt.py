@@ -381,6 +381,9 @@ class QtDialogRenderer:
         def measured(widget: Any, fit_width: bool = True) -> SuperguiControl:
             if widget is None:
                 return SuperguiControl(None)
+            if _qt_isinstance(widget, "QGroupBox"):
+                # MATLAB positions uipanels without including their title in figure sizing.
+                return SuperguiControl("panel")
             return SuperguiControl(_supergui_style(widget), _text_extent(widget), fit_width)
 
         figure = inputgui_layout(
@@ -416,6 +419,8 @@ class QtDialogRenderer:
             widget = QtWidgets.QLineEdit("" if value is None else str(value))
             if control.horizontal_alignment == "center":
                 widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        elif style == "panel":
+            widget = QtWidgets.QGroupBox(control.string)
         elif style == "textarea":
             widget = QtWidgets.QTextEdit()
             widget.setPlainText("" if value is None else str(value))
@@ -913,10 +918,10 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
             color: {EEGLAB_TEXT};
             font-size: 16px;
         }}
-        QLabel, QCheckBox, QRadioButton, QPushButton, QLineEdit, QTextEdit, QComboBox, QListWidget {{
+        QGroupBox, QLabel, QCheckBox, QRadioButton, QPushButton, QLineEdit, QTextEdit, QComboBox, QListWidget {{
             font-size: 16px;
         }}
-        QLabel, QCheckBox, QRadioButton {{
+        QGroupBox, QLabel, QCheckBox, QRadioButton {{
             color: {EEGLAB_TEXT};
         }}
         QLabel {{
