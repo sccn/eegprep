@@ -104,7 +104,7 @@ def _edit_dataset_pages(study, datasets, renderer):
         spec = pop_study_dialog_spec(study, datasets, page=page)
         controls = tuple(
             replace(c, string=format_components_button(saved[c.tag]))
-            if c.tag in saved and c.tag.endswith("_components") and saved[c.tag]
+            if c.tag in saved and c.tag.endswith("_components") and c.string
             else c
             for c in spec.controls
         )
