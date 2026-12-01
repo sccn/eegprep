@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from copy import deepcopy
 
 import matplotlib
@@ -493,7 +494,9 @@ def test_dialog_columns_follow_eeglab_supergui_weights(qt_dialogs) -> None:
     # The sorting buttons sit directly above their fields, between equal outer margins.
     np.testing.assert_allclose(span("field_button"), span("field"), atol=1)
     np.testing.assert_allclose(span("type_button"), span("type"), atol=1)
-    assert abs(span("plotmap")[0] - span("smooth")[1] - 27) <= 1
+    if sys.platform == "linux":
+        # 27 px is MATLAB's gap on Linux, where the reference text widths were measured.
+        assert abs(span("plotmap")[0] - span("smooth")[1] - 27) <= 1
     assert abs(span("field")[0] - (dialog.width() - span("title")[1])) <= 1
     # MATLAB draws the selection button at 61.18 px in a 1160.68 px wide client.
     np.testing.assert_allclose(np.diff(span("chan_button")), dialog.width() * (61.18 / 1160.68), atol=1)
