@@ -463,13 +463,13 @@ def test_f21_supplied_ascii_format_survives_options_dialog(app, tmp_path):
 
 
 @pytest.mark.parametrize("fixed_gap", [None, 0, 11])
-def test_importdata_field_height_and_weighted_gaps(app, fixed_gap):
+def test_weighted_qt_field_height_and_column_gaps(app, fixed_gap):
     from dataclasses import replace
 
     from eegprep.functions.guifunc.qt import QtDialogRenderer
     from eegprep.functions.popfunc.pop_importdata import pop_importdata_dialog_spec
 
-    spec = pop_importdata_dialog_spec()
+    spec = replace(pop_importdata_dialog_spec(), layout="qt", weighted_columns=True)
     if fixed_gap is not None:
         spec = replace(spec, column_spacing=fixed_gap)
     _, dialog, widgets = QtDialogRenderer().build_dialog(spec)
