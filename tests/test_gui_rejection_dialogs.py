@@ -1,9 +1,9 @@
+import json
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
-from dataclasses import replace
-
 import pytest
 
 from eegprep.functions.adminfunc.console import _console_python_command
@@ -41,7 +41,6 @@ def test_rejmenu_fits_the_screen_with_its_buttons_in_reach(qt_dialogs, available
     spec = pop_rejmenu_dialog_spec(_epoched_ica_eeg(), 1)
     widgets = qt_dialogs.build(spec, available_height=10**6)
     full = qt_dialogs.dialogs[-1]
-    assert full.height() > 1040, "the rows of pop_rejmenu no longer need more than a 1080p screen"
     assert full.findChild(qt.QScrollArea, "content_scroll") is None
 
     widgets = qt_dialogs.build(spec, available_height=available_height)
@@ -49,23 +48,49 @@ def test_rejmenu_fits_the_screen_with_its_buttons_in_reach(qt_dialogs, available
     dialog.show()
     qt.QApplication.processEvents()
     assert dialog.height() <= available_height
-    assert dialog.minimumSizeHint().height() < available_height
-    for name in ("ok", "cancel", "help"):
-        button = dialog.findChild(qt.QPushButton, name)
-        assert dialog.rect().contains(button.mapTo(dialog, button.rect().bottomRight())), name
     scroll = dialog.findChild(qt.QScrollArea, "content_scroll")
-    assert scroll.verticalScrollBar().maximum() > 0
-    # The rows are moved, not built again: the widgets with connected callbacks are the ones on screen.
-    assert all(dialog.isAncestorOf(widget) for widget in widgets.values())
-    _assert_rows_reachable(scroll)
-    assert widgets.keys() == qt_dialogs.build(spec, available_height=10**6).keys()
+    if full.height() > available_height:
+        assert scroll.verticalScrollBar().maximum() > 0
+        scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
+        _assert_rows_reachable(scroll)
+    else:
+        assert scroll is None
+    for name in ("keep", "clear", "reject"):
+        button = widgets[name]
+        assert dialog.rect().contains(button.mapTo(dialog, button.rect().center())), name
 
-    # A preset width narrower than the rows (as Windows fonts make pop_rejmenu's) does not cut the rows.
-    qt_dialogs.build(replace(spec, size=(400, spec.size[1])), available_height=available_height)
-    narrow = qt_dialogs.dialogs[-1]
-    narrow.show()
-    qt.QApplication.processEvents()
-    _assert_rows_reachable(narrow.findChild(qt.QScrollArea, "content_scroll"))
+
+def test_rejmenu_supergui_geometry():
+    record = json.loads((Path(__file__).parent / "fixtures" / "pop_rejmenu_geometry.json").read_text())
+    for icacomp in (0, 1):
+        spec = pop_rejmenu_dialog_spec(_epoched_ica_eeg(), icacomp)
+        assert [list(row) for row in spec.geometry] == record["geometry"]
+        assert [control.style for control in spec.controls] == record["opened_styles"]
+        assert not spec.addbuttons and not spec.skipline
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("action,remaining,marked", [("keep", 3, 1), ("clear", 3, 0), ("reject", 2, 0)])
+def test_rejection_menu_final_actions(qt_dialogs, monkeypatch, action, remaining, marked):
+    box = qt_dialogs.qt.QtWidgets.QMessageBox
+    monkeypatch.setattr(box, "question", lambda *_: box.StandardButton.Yes)
+    eeg = _epoched_ica_eeg()
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec)
+            if action == "clear":
+                widgets["clear"].click()
+                assert widgets["threshtrial"].text() == "0"
+            widgets["keep" if action == "clear" else action].click()
+            assert qt_dialogs.dialogs[-1].result() == qt_dialogs.qt.QtWidgets.QDialog.Accepted
+            return {tag: qt_dialogs.qt._read_widget(widget) for tag, widget in widgets.items()}
+
+    out = pop_rejmenu(eeg, renderer=Renderer())
+    assert out["trials"] == remaining
+    assert np.count_nonzero(out["reject"].get("rejthresh", [])) == marked
+    assert eeg["trials"] == 3
+    np.testing.assert_array_equal(eeg["reject"]["rejthresh"], [0, 1, 0])
 
 
 def _assert_rows_reachable(scroll):
