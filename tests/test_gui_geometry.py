@@ -26,6 +26,7 @@ from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield_dial
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog_spec
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
+from eegprep.functions.popfunc.pop_eventstat import pop_eventstat
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins.ICLabel.pop_viewprops import pop_viewprops_dialog_spec
 from eegprep.plugins.ICLabel.pop_prop_extended import pop_prop_extended_dialog_spec
@@ -102,6 +103,8 @@ POP_DIALOGS = {
     "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_eventstat": lambda eeg, renderer: pop_eventstat(eeg, renderer=renderer),
+    "pop_eventstat.continuous": lambda eeg, renderer: pop_eventstat(eeg, renderer=renderer),
     "pop_signalstat": lambda eeg, renderer: pop_signalstat(eeg, 1, renderer=renderer),
     "pop_signalstat.continuous": lambda eeg, renderer: pop_signalstat(eeg, 1, renderer=renderer),
     "pop_subcomp": pop_subcomp,
