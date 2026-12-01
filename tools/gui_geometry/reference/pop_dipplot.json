@@ -1,0 +1,557 @@
+{
+  "name": "pop_dipplot",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 624.6661921708186,
+    "height": 379
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Components indices ([]=all avaliable)",
+      "visible": "on",
+      "position": [
+        31.77807829181496,
+        337.69915966386606,
+        368.84839857651264,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        280,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        422.61081850533816,
+        336.89915966386604,
+        173.43202846975095,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Plot dipoles within RV (%) range ([min max])",
+      "visible": "on",
+      "position": [
+        31.77807829181496,
+        311.0324929971993,
+        368.84839857651264,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        330.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        422.61081850533816,
+        310.2324929971993,
+        173.43202846975095,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Background image",
+      "visible": "on",
+      "position": [
+        31.77807829181496,
+        284.36582633053257,
+        158.40000000000003,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        144,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "",
+      "string": "...",
+      "visible": "on",
+      "position": [
+        212.1624199288257,
+        283.5658263305326,
+        45.65978647686839,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        16,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "tag": "mrifile",
+      "string": "standard_mri.mat",
+      "visible": "on",
+      "position": [
+        279.8065480427048,
+        283.5658263305326,
+        316.23629893238444,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        736,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Plot summary mode",
+      "visible": "on",
+      "position": [
+        31.77807829181496,
+        257.6991596638659,
+        370.7642453422653,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        152,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        424.5266652710909,
+        256.89915966386593,
+        27.827674272555953,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Plot edges",
+      "visible": "on",
+      "position": [
+        31.77807829181496,
+        231.03249299719923,
+        370.7642453422653,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        84,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        424.5266652710909,
+        230.23249299719922,
+        27.827674272555953,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Plot closest MRI slide",
+      "visible": "on",
+      "position": [
+        31.77807829181496,
+        204.36582633053249,
+        370.7642453422653,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        164,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        424.5266652710909,
+        203.5658263305325,
+        27.827674272555953,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Plot dipole's 2-D projections",
+      "visible": "on",
+      "position": [
+        31.77807829181496,
+        177.6991596638658,
+        370.7642453422653,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        212,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        424.5266652710909,
+        176.89915966386582,
+        27.827674272555953,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Plot projection lines",
+      "visible": "on",
+      "position": [
+        31.77807829181496,
+        151.0324929971991,
+        370.7642453422653,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        150.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        424.5266652710909,
+        150.23249299719907,
+        27.827674272555953,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Make all dipoles point out",
+      "visible": "on",
+      "position": [
+        31.77807829181496,
+        124.36582633053237,
+        370.7642453422653,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        194.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        424.5266652710909,
+        123.56582633053239,
+        27.827674272555953,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Normalized dipole length",
+      "visible": "on",
+      "position": [
+        31.77807829181496,
+        97.69915966386569,
+        370.7642453422653,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        189.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        424.5266652710909,
+        96.89915966386567,
+        27.827674272555953,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Additionnal dipplot() options",
+      "visible": "on",
+      "position": [
+        31.77807829181496,
+        71.03249299719899,
+        368.84839857651264,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        213.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        422.61081850533816,
+        70.23249299719897,
+        173.43202846975095,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "help",
+      "string": "Help",
+      "visible": "on",
+      "position": [
+        31.77807829181496,
+        16.899159663865568,
+        80,
+        24.00000000000002
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        428.04284697508933,
+        16.899159663865568,
+        80,
+        24.00000000000002
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        516.0428469750893,
+        16.899159663865568,
+        80,
+        24.00000000000002
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}
