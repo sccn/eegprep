@@ -77,7 +77,7 @@ def pop_copyset_dialog_spec(set_in: int) -> DialogSpec:
         title="Copy dataset -- pop_copyset()",
         function_name="pop_copyset",
         eeglab_source="functions/popfunc/pop_copyset.m",
-        size=(385, 160),
+        layout="supergui",
         help_text="pophelp('pop_copyset')",
         geometry=((1,), (1,)),
         controls=(

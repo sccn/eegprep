@@ -187,6 +187,7 @@ def _run_gui(datasets: list[dict[str, Any]], *, flag: int, renderer: Any | None 
             "mode": "rms" if bool(result.get("mode_rms", False)) else "ave",
             "lowpass": numeric_vector(result.get("lowpass", [])).tolist(),
             "alpha": float(alpha[0]) if alpha.size else [],
+            "tplotopt": str(result.get("tplotopt", "") or ""),
             "addavg": "on" if bool(result.get("addavg", True)) else "off",
             "addstd": "on" if bool(result.get("addstd", False)) else "off",
             "addall": "on" if bool(result.get("addall", False)) else "off",

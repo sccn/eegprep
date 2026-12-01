@@ -136,12 +136,16 @@ def pop_timtopo_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
     )
 
 
-def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> dict[str, Any] | None:
-    initial_values = {
+def pop_timtopo_initial_values(EEG: dict[str, Any]) -> dict[str, str]:
+    """Return the initial dialog field values for ``pop_timtopo``."""
+    return {
         "timerange": dialog_time_range(EEG),
         "title": "ERP data and scalp maps" + (f" of {EEG['setname']}" if EEG.get("setname") else ""),
     }
-    result = inputgui(pop_timtopo_dialog_spec(EEG), initial_values=initial_values, renderer=renderer)
+
+
+def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> dict[str, Any] | None:
+    result = inputgui(pop_timtopo_dialog_spec(EEG), initial_values=pop_timtopo_initial_values(EEG), renderer=renderer)
     if result is None:
         return None
     return {
@@ -162,4 +166,4 @@ def _first_float(value: Any, *, default: float) -> float:
     return float(vector[0])
 
 
-__all__ = ["pop_timtopo", "pop_timtopo_dialog_spec"]
+__all__ = ["pop_timtopo", "pop_timtopo_dialog_spec", "pop_timtopo_initial_values"]

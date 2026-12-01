@@ -11,7 +11,7 @@ from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
-from eegprep.functions.popfunc._pop_utils import parse_key_value_args
+from eegprep.functions.popfunc._pop_utils import is_empty_value, parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import (
     component_channel_indices,
     component_maps,
@@ -51,8 +51,13 @@ def pop_envtopo(
     subindices: tuple[int, int] | None = None
     if gui:
         compare_gui = len(datasets) > 1
-        if len(datasets) == 1 and np.asarray(datasets[0].get("icasphere", [])).size == 0:
-            raise ValueError("pop_envtopo: compute ICA weights before plotting component envelopes")
+        if len(datasets) == 1 and (
+            is_empty_value(datasets[0].get("icaweights")) or is_empty_value(datasets[0].get("icasphere"))
+        ):
+            raise ValueError(
+                "pop_envtopo: no ICA decomposition. Run ICA first "
+                "(Tools > Decompose data by ICA, or pop_runica(EEG)) before plotting component envelopes"
+            )
         result = _run_gui(datasets if compare_gui else datasets[0], renderer=renderer, compare=compare_gui)
         if result is None:
             return (None, "") if return_com else None

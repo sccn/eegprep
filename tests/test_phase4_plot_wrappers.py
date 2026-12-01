@@ -851,6 +851,18 @@ def test_pop_envtopo_blank_gui_subcomps_removes_none(ica_epoch):
     plt.close(figure)
 
 
+@pytest.mark.parametrize("field", ["icasphere", "icaweights"])
+def test_pop_envtopo_gui_requires_ica_before_dialog(ica_epoch, field):
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            raise AssertionError("dialog must not open without ICA")
+
+    eeg = deepcopy(ica_epoch)
+    eeg[field] = np.array([])
+    with pytest.raises(ValueError, match=r"pop_envtopo: .*pop_runica\(EEG\)"):
+        pop_envtopo(eeg, gui=True, renderer=Renderer())
+
+
 def test_pop_comperp_rms_mode_and_grid_validation(sample_epoch):
     first = deepcopy(sample_epoch)
     second = deepcopy(sample_epoch)
@@ -886,6 +898,35 @@ def test_pop_comperp_significance_shading_marks_known_effect(sample_epoch):
         patch for patch in result["figure"].axes[0].patches if patch.get_alpha() == pytest.approx(0.18)
     ]
     assert significant_patches
+    plt.close(result["figure"])
+
+
+def test_pop_comperp_gui_passes_tplotopt_to_plot(sample_epoch):
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            return {
+                "datadd": "1",
+                "datsub": "",
+                "chans": "1",
+                "alpha": "",
+                "mode_rms": False,
+                "lowpass": "",
+                "tplotopt": "'ydir', 1",
+                "addavg": True,
+                "addstd": False,
+                "addall": False,
+                "subavg": True,
+                "substd": False,
+                "suball": False,
+                "diffavg": True,
+                "diffstd": False,
+                "diffall": False,
+            }
+
+    result, command = pop_comperp([sample_epoch], flag=1, gui=True, renderer=Renderer(), plot="off", return_com=True)
+
+    assert not result["figure"].axes[0].yaxis_inverted()
+    _assert_python_command(command)
     plt.close(result["figure"])
 
 
