@@ -305,3 +305,5 @@ BIDS import sizes the options window for the tasks, sessions, runs and recording
 STUDY BIDS export uses the saved task name. If the STUDY lacks a task name, enter it after selecting the export options. The CHANGES box accepts multiple lines.
 
 EGI RAW import reads the header first. Continuous data opens directly. For segmented data, select frames and check the suggested electrode montage against the cap used for the recording.
+
+MFF import lists the event metadata fields present in the recording. Selecting several fields joins their values with underscores to form each event type.

@@ -1840,3 +1840,32 @@ def test_studyerp_instructions_are_two_complete_rows(qt_dialogs):
         "Store each subject's trials in a separate dataset for each condition.",
     ]
     assert all(row.width() >= row.fontMetrics().horizontalAdvance(row.text()) for row in rows)
+
+
+def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
+    from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
+    from eegprep.functions.guifunc.session import EEGPrepSession
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    path = Path(__file__).parent / "fixtures" / "testmff.mff"
+
+    class Select:
+        def run(self, spec, initial_values=None):
+            field = next(control for control in spec.controls if control.tag == "typefield")
+            names = field.string.split("|")
+            assert field.style == "listbox"
+            assert names[field.value[0] - 1] == "code"
+            assert "mffkey_FILE" in names
+            return {"typefield": [names.index("code") + 1, names.index("label") + 1]}
+
+    eeg, command = pop_mffimport(path, gui=True, renderer=Select(), return_com=True)
+    labels = [e["type"] for e in eeg["event"]]
+    assert labels == ["stm+_", "LRND_", "LRND_", "ULRN", "resp_", "fbk+_", "stm+_", "LRND_", "LRND_", "LRND"]
+    session = EEGPrepSession()
+    session.store_current(eeg, new=True, command=command)
+    bridge = EEGPrepConsoleWorkspace(session)
+    try:
+        bridge.execute_history_command(command)
+        assert [e["type"] for e in session.EEG["event"]] == labels
+    finally:
+        bridge.close()
