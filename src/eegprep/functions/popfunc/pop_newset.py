@@ -49,7 +49,9 @@ def pop_newset(
         return alleeg, current, current_set, command
 
     if is_on(options.get("gui", False)) and isinstance(EEG, dict):
-        previous_index = _first_currentset(CURRENTSET)
+        previous_index = (
+            _first_currentset(CURRENTSET) if not isinstance(CURRENTSET, (list, tuple)) or len(CURRENTSET) == 1 else None
+        )
         previous = alleeg[previous_index - 1] if previous_index and previous_index <= len(alleeg) else None
         gui_result = _run_gui(EEG, CURRENTSET, options, previous, renderer=renderer)
         if gui_result is None:
@@ -310,7 +312,7 @@ def _dataset_filename(EEG: dict[str, Any]) -> str | None:
 
 def _command_options(options: dict[str, Any]) -> dict[str, Any]:
     command_options = {}
-    for key in ("setname", "comments", "overwrite", "saveold", "savenew", "study"):
+    for key in ("setname", "comments", "overwrite", "saveold", "savenew"):
         if key in options and _has_value(options[key]):
             command_options[key] = options[key]
     if command_options.get("overwrite") == "off":

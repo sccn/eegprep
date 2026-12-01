@@ -83,6 +83,29 @@ def test_newset_prompts_to_save_only_a_modified_previous_dataset(
         assert "saveold" in command
 
 
+@pytest.mark.gui
+def test_newset_hides_saveold_row_when_currentset_selects_multiple_datasets(qt_dialogs, tmp_path):
+    first = _eeg(name="first")
+    first.update(saved="no", filename="first.set", filepath=str(tmp_path))
+    alleeg = [first, _eeg(name="second")]
+    assert alleeg[0]["saved"] == "no"
+
+    class Inspect:
+        def run(self, spec, initial_values=None):
+            fields = qt_dialogs.build(spec)
+            assert "overwrite" in fields
+            assert "saveold" not in fields
+            assert "oldfile" not in fields
+            return {"overwrite": False}
+
+    alleeg, _current, current_set, command = pop_newset(
+        alleeg, _eeg(name="merged"), [1, 2], gui=True, renderer=Inspect()
+    )
+    assert len(alleeg) == 3
+    assert current_set == 3
+    assert command == "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, [1 2], 'gui', 'off');"
+
+
 def test_newset_gui_saveold_with_empty_filename_raises():
     class EmptyOldFile:
         def run(self, _spec, initial_values=None):
