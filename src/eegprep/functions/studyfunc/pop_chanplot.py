@@ -174,9 +174,15 @@ def _run_gui(STUDY: dict[str, Any], ALLEEG: Any, *, renderer: Any | None = None)
         action = str(result.get("measure_action") or "erp")
         measure = _measure_name(action)
         selected = numeric_vector(result.get("chan_list", []), dtype=int).tolist()
-        groups = [group for group in STUDY.get("changrp") or [] if isinstance(group, dict) and group.get("name")]
+        groups = [
+            group
+            for group in STUDY.get("changrp") or []
+            if isinstance(group, dict) and _first_group_label(group.get("name"))
+        ]
         if groups and not _has_cached_channels(STUDY, measure):
-            channels = [_group_channel_index(groups[row - 1], row) for row in selected]
+            datasets = as_eeg_list(ALLEEG) if ALLEEG else []
+            labels = channel_labels(datasets[0]) if datasets else []
+            channels = [_group_channel_index(groups[row - 1], row, labels) for row in selected]
         else:
             channels = selected
         mode = (
@@ -210,7 +216,8 @@ def _plot_channel_measure(
             title=str(study.get("name") or "STUDY channel measures"),
             line_labels=labels,
         )
-        return fig, [_group_channel_index(group, index) for index, group in enumerate(groups, start=1)]
+        dataset_labels = channel_labels(datasets[0]) if datasets else []
+        return fig, [_group_channel_index(group, index, dataset_labels) for index, group in enumerate(groups, start=1)]
     if measure != "erp":
         raise ValueError(f"{measure.upper()} channel measures have not been precomputed")
     fig, selected = _plot_loaded_erp(study, datasets, channels)
@@ -332,9 +339,49 @@ def _all_cached_channels_requested(channels: Any) -> bool:
     return channels is None or (isinstance(channels, str) and channels in {"", "channels"})
 
 
-def _group_channel_index(group: dict[str, Any], fallback: int) -> int:
-    inds = group.get("inds") or [fallback]
-    return int(inds[0])
+def _first_group_index(value: Any) -> int | None:
+    if value is None or isinstance(value, (str, bytes, dict, bool)):
+        return None
+    if isinstance(value, np.ndarray):
+        if value.size == 0:
+            return None
+        value = value.ravel().tolist()
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            found = _first_group_index(item)
+            if found is not None:
+                return found
+        return None
+    if isinstance(value, (int, float, np.integer, np.floating)) and np.isfinite(value):
+        return int(value)
+    return None
+
+
+def _first_group_label(value: Any) -> str:
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, np.ndarray):
+        if value.size == 0:
+            return ""
+        value = value.ravel().tolist()
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            found = _first_group_label(item)
+            if found:
+                return found
+    return ""
+
+
+def _group_channel_index(group: dict[str, Any], fallback: int, labels: list[str] | tuple[str, ...] = ()) -> int:
+    index = _first_group_index(group.get("inds"))
+    if index is not None:
+        return index
+    if labels:
+        lookup = {label.lower(): pos for pos, label in enumerate(labels, start=1)}
+        for candidate in (_first_group_label(group.get("name")), _first_group_label(group.get("channels"))):
+            if candidate and candidate.lower() in lookup:
+                return lookup[candidate.lower()]
+    return fallback
 
 
 def _selected_channels(values: Any, count: int) -> np.ndarray:
