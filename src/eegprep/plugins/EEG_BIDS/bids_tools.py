@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from eegprep.functions.guifunc.inputgui import inputgui
+from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -946,6 +947,14 @@ def _participant_table(datasets: list[dict[str, Any]]) -> tuple[list[dict[str, s
     return [edited[index] for index in assignments], metadata
 
 
+def _style_metadata_dialog(dialog: Any) -> None:
+    dialog.setObjectName("bidsMetadata")
+    dialog.setStyleSheet(
+        f"QDialog#bidsMetadata {{ background-color: {EEGLAB_BACKGROUND}; }} "
+        f"QDialog#bidsMetadata QLabel {{ color: {EEGLAB_TEXT}; }}"
+    )
+
+
 def _event_table(stored: dict[str, Any]) -> list[dict[str, str]] | None:
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTableWidgetItem
@@ -953,6 +962,7 @@ def _event_table(stored: dict[str, Any]) -> list[dict[str, str]] | None:
     QDialog, QDialogButtonBox, _, _, QVBoxLayout = _qt_widgets("pop_eventinfo")
     dialog = QDialog()
     dialog.setWindowTitle("Edit BIDS event info - pop_eventinfo")
+    _style_metadata_dialog(dialog)
     rows = _event_rows(stored)
     table = _fill_table(dialog, "bids-table", _EVENT_COLUMNS, rows)
     table.setHorizontalHeaderLabels(
@@ -1020,14 +1030,26 @@ def _event_rows(stored: dict[str, Any]) -> list[dict[str, str]]:
     fields = list(_EVENT_FIELDS) + [
         (name, name) for name in stored if name not in known and isinstance(stored[name], dict)
     ]
-    for bids_field, eeglab_field in fields:
+    defaults = {
+        "onset": ("From sample", "Event onset", "Time from the start of the recording to the event onset.", "second"),
+        "duration": ("duration", "Event duration", "Duration of the event in seconds.", "second"),
+        "sample": ("latency", "Sample", "Sample at which the event starts.", ""),
+        "value": ("type", "Event marker", "Marker value associated with the event.", ""),
+    }
+    for bids_field, _ in fields:
+        default_field, long_name, description, units = defaults.get(bids_field, ("", "", "", ""))
         current = stored.get(bids_field)
         if not isinstance(current, dict):
-            current = {"Description": "" if current is None else str(current), "eeglab_field": eeglab_field}
+            current = {
+                "Description": description if current is None else str(current),
+                "eeglab_field": default_field,
+                "LongName": long_name,
+                "Units": units,
+            }
         rows.append(
             {
                 "bids_field": bids_field,
-                "eeglab_field": str(current.get("eeglab_field") or eeglab_field),
+                "eeglab_field": str(current.get("eeglab_field") or default_field),
                 "Levels": _levels_text(current.get("Levels")),
                 "LongName": str(current.get("LongName") or ""),
                 "Description": str(current.get("Description") or ""),
