@@ -27,6 +27,7 @@ from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_rejcont import pop_rejcont
 from eegprep.functions.popfunc.pop_rejchan import pop_rejchan
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_rejtrend import pop_rejtrend
@@ -76,6 +77,7 @@ POP_DIALOGS = {
     "pop_editeventvals": pop_editeventvals_dialog_spec,
 }
 PUBLIC_CALLS = {
+    "pop_rejcont.continuous": pop_rejcont,
     "pop_rejchan.continuous": pop_rejchan,
     "pop_rejchan": pop_rejchan,
     "pop_epoch.continuous": pop_epoch,

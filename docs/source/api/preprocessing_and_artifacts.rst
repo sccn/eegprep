@@ -8,6 +8,8 @@ Artifact detection and repair, referencing, resampling, interpolation, and rejec
 
 The channel rejection dialog keeps the spectrum range disabled until Spectrum is selected. Its five rows align the channel range, measure, normalization, threshold and spectrum controls.
 
+The continuous rejection dialog starts with the full channel range in brackets, for example ``[1:32]``. Its seven rows show the frequency, threshold, epoch and taper settings together.
+
 .. autosummary::
    :toctree: generated/
 
