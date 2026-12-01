@@ -1024,10 +1024,6 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
             min-width: 163px;
             max-width: 163px;
         }
-        QDialog#pop_runica QListWidget {
-            min-height: 102px;
-            max-height: 102px;
-        }
         """
     if spec.layout == "supergui":
         family = EEGLAB_FONT_FAMILY.get(sys.platform)

@@ -293,6 +293,20 @@ class PopRunicaGuiTests(unittest.TestCase):
         finally:
             dialog.close()
 
+    def test_qt_renderer_sizes_dataset_listbox_for_multiple_rows(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        pytest.importorskip("PySide6")
+        renderer = QtDialogRenderer()
+        spec = pop_runica_dialog_spec([dict(_eeg(), setname="first"), dict(_eeg(), setname="second")])
+        _app, dialog, widgets = renderer.build_dialog(spec)
+
+        try:
+            row_height = widgets["dataset"].sizeHintForRow(0)
+            self.assertGreater(row_height, 0)
+            self.assertGreaterEqual(widgets["dataset"].height(), 2 * row_height)
+        finally:
+            dialog.close()
+
     def test_type_button_warns_when_dataset_has_no_channel_types(self):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         pytest.importorskip("PySide6")

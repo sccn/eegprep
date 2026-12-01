@@ -188,7 +188,7 @@ def pop_runica_dialog_spec(EEG) -> DialogSpec:
             ]
         )
         geometry.extend([(2, 1.5), (2, 0.2), (2, 0.2)])
-        geomvert.extend([1, 1, 1])
+        geomvert.extend([2, 1, 1])
     return DialogSpec(
         title="Run ICA decomposition -- pop_runica()",
         function_name="pop_runica",
