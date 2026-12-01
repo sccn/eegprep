@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The Reject continuous data window (``pop_rejcont``) opens at EEGLAB's height,
+  273 px for its seven rows instead of 365 px, and the channel range starts as
+  ``[1:N]`` as in EEGLAB. (#934)
+
 - Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
   data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
   events (``pop_selectevent``) and Channel locations (``pop_chanedit``). Event
