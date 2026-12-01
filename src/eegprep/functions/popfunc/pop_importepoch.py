@@ -284,7 +284,7 @@ def pop_importepoch_dialog_spec(EEG) -> DialogSpec:
     controls = [
         ControlSpec('text', 'Epoch file or array', font_weight='bold'),
         ControlSpec('pushbutton', 'Browse', tag='browse', callback=browse),
-        ControlSpec('edit', tag='filename'),
+        ControlSpec('edit', tag='filename', horizontal_alignment='left'),
         ControlSpec('spacer'),
         ControlSpec('text', 'File input field (col.) names', font_weight='bold'),
         ControlSpec('edit', tag='fieldlist'),

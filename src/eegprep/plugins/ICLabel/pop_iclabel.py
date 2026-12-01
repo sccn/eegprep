@@ -171,7 +171,7 @@ def pop_iclabel_dialog_spec() -> DialogSpec:
         function_name="pop_iclabel",
         eeglab_source="plugins/ICLabel/pop_iclabel.m",
         geometry=((1,), (1,)),
-        size=(356, 199),
+        layout="supergui",
         show_help_button=False,
         controls=(
             ControlSpec("text", "Select which icversion of ICLabel to use:"),

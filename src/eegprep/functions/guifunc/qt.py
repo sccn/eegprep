@@ -22,6 +22,7 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_CONTROL_BORDER,
     EEGLAB_CONTROL_DISABLED_BACKGROUND,
     EEGLAB_DISABLED_TEXT,
+    EEGLAB_FONT_FAMILY,
     EEGLAB_ROW_HEIGHT,
     EEGLAB_ROW_SCALE,
     EEGLAB_TEXT,
@@ -58,16 +59,18 @@ from eegprep.plugins.firfilt._pop_common import numeric_or_none, vector_or_none
 from eegprep.plugins.firfilt.kaiserbeta import kaiserbeta
 from eegprep.plugins.firfilt.plotfresp import plotfresp
 from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
-from eegprep.plugins.firfilt.firwsord import firwsord
+from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
 from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_calc
 
 from .spec import CallbackSpec, ControlSpec, DialogSpec
+from .supergui import SuperguiControl, button_text, inputgui_layout
 
 try:  # pragma: no cover - depends on optional GUI dependency
-    from PySide6 import QtCore, QtWidgets
+    from PySide6 import QtCore, QtGui, QtWidgets
     from PySide6.QtWidgets import QDialog
 except ImportError:  # pragma: no cover - depends on optional GUI dependency
     QtCore = None
+    QtGui = None
     QtWidgets = None
     QDialog = None
 
@@ -208,12 +211,16 @@ class QtDialogRenderer:
         less its title bar). A window whose rows need more scrolls them, so its buttons stay in reach.
         """
         qt_core, qt_widgets = _require_qt()
+        if spec.layout not in ("qt", "supergui"):
+            raise ValueError(f"Unknown dialog layout: {spec.layout}")
 
         app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
         dialog = qt_widgets.QDialog()
         dialog.setObjectName(spec.function_name)
         dialog.setWindowTitle(spec.title)
         self._apply_eeglab_style(dialog, spec)
+        if spec.layout == "supergui":
+            return app, dialog, self._build_supergui(qt_widgets, dialog, spec, initial_values or {})
         layout = qt_widgets.QVBoxLayout(dialog)
         layout.setContentsMargins(*spec.content_margins)
         layout.setSpacing(spec.row_spacing)
@@ -331,6 +338,67 @@ class QtDialogRenderer:
             self._apply_spec_size(dialog, replace(spec, scrollable=True), available_height)
         return app, dialog, widgets
 
+    def _build_supergui(
+        self, qt_widgets: Any, dialog: Any, spec: DialogSpec, initial_values: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Place the controls where EEGLAB's inputgui.m and supergui.m place them; return the tagged widgets."""
+        geometry = [self._row_weights(row) for row in spec.geometry]
+        geomvert = spec.geomvert
+        placed: list[Any] = []
+        widgets: dict[str, Any] = {}
+        for control in spec.controls:
+            if control.style.lower() == "spacer":
+                placed.append(None)
+                continue
+            widget = self._build_widget(qt_widgets, control, initial_values)
+            if control.style.lower() == "text":
+                # MATLAB draws a text from the top of its box
+                widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignTop)
+            elif control.style.lower() == "pushbutton":
+                # MATLAB draws the label as HTML, which collapses runs of white space; && keeps Qt from
+                # reading & as a shortcut marker
+                widget.setText(" ".join(button_text(control.string).split()).replace("&", "&&"))
+            if control.tag:
+                widgets[control.tag] = widget
+            placed.append(widget)
+        buttons = _dialog_buttons(qt_widgets, spec, dialog, widgets) if spec.addbuttons else None
+        # the cells inputgui.m adds: an empty row, then Help, nothing, Cancel and Ok
+        placed.extend([None] * spec.skipline)
+        if buttons is not None:
+            placed.extend([buttons[0], None, buttons[1], buttons[2]])
+
+        layout = _FigureLayout(dialog)
+        for widget in placed:
+            if widget is not None:
+                layout.addWidget(widget)
+                widget.ensurePolished()
+
+        def measured(widget: Any, fit_width: bool = True) -> SuperguiControl:
+            if widget is None:
+                return SuperguiControl(None)
+            return SuperguiControl(_supergui_style(widget), _text_extent(widget), fit_width)
+
+        figure = inputgui_layout(
+            geometry,
+            [
+                measured(widget, control.fit_width)
+                for widget, control in zip(placed[: len(spec.controls)], spec.controls, strict=True)
+            ],
+            None if buttons is None else (measured(buttons[0]), measured(buttons[1]), measured(buttons[2])),
+            geomvert=geomvert,
+            skipline=spec.skipline,
+            borders=spec.borders,
+            spacing=spec.spacing,
+            minwidth=spec.minwidth,
+        )
+        layout.set_figure(figure)
+        for control in spec.controls:
+            self._connect_callback(control.callback, widgets)
+        dialog.resize(layout.sizeHint())
+        # place the controls now: a dialog that is measured or grabbed without being shown has them in place
+        layout.activate()
+        return widgets
+
     def _build_widget(self, QtWidgets: Any, control: ControlSpec, initial_values: Mapping[str, Any]) -> Any:
         style = control.style.lower()
         value = initial_values.get(control.tag, control.value)
@@ -400,6 +468,9 @@ class QtDialogRenderer:
         self._apply_font_hints(widget, control)
         self._apply_widget_size_policy(QtWidgets, widget, style)
         widget.setEnabled(control.enabled)
+        if not control.visible:
+            # setVisible(True) would open this widget, which has no parent yet, as a window of its own
+            widget.hide()
         return widget
 
     def _bind_index_navigation(self, widgets: dict[str, Any], params: Mapping[str, Any], index_tag: str) -> None:
@@ -530,6 +601,8 @@ class QtDialogRenderer:
                     browse.setEnabled(text == "")
 
             source.currentIndexChanged.connect(apply_choice)
+            if params.get("initialize"):
+                apply_choice(source.currentIndex())
         elif callback.name == "select_interp_channels":
             button = widgets[params["button"]]
             target = widgets[params["target"]]
@@ -862,8 +935,6 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
         QComboBox {{
             background: {EEGLAB_CONTROL_BACKGROUND};
             border: 1px solid {EEGLAB_CONTROL_BORDER};
-            min-height: 20px;
-            max-height: 20px;
             color: {EEGLAB_TEXT};
         }}
         QComboBox:disabled {{
@@ -873,8 +944,6 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
         QListWidget {{
             background: {EEGLAB_CONTROL_BACKGROUND};
             border: 1px solid {EEGLAB_CONTROL_BORDER};
-            min-height: 74px;
-            max-height: 74px;
             color: {EEGLAB_TEXT};
         }}
         QListWidget:disabled {{
@@ -884,55 +953,11 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
         QPushButton {{
             background: {EEGLAB_BUTTON_BACKGROUND};
             border: 1px solid {EEGLAB_CONTROL_BORDER};
-            min-height: 20px;
-            max-height: 20px;
-            padding: 0 10px;
+            padding: 0;
             color: {EEGLAB_TEXT};
         }}
         QPushButton:disabled {{
             color: #b0b0b0;
-        }}
-        QPushButton#double_dip_help {{
-            min-width: 150px;
-            max-width: 150px;
-        }}
-        QPushButton#events_button {{
-            min-width: 130px;
-            max-width: 130px;
-        }}
-        QPushButton#scroll {{
-            min-width: 159px;
-            max-width: 159px;
-        }}
-        QPushButton#refbr, QPushButton#exclude_button, QPushButton#refloc_button {{
-            min-width: 33px;
-            max-width: 33px;
-            padding: 0;
-        }}
-        QPushButton#interp_nondatchan,
-        QPushButton#interp_removedchans,
-        QPushButton#interp_datchan,
-        QPushButton#interp_selectchan,
-        QPushButton#interp_uselist {{
-            min-width: 434px;
-            max-width: 434px;
-            padding: 0;
-        }}
-        QDialog#pop_interp QPushButton {{
-            padding: 0;
-        }}
-        QDialog#pop_interp QLineEdit,
-        QDialog#pop_interp QComboBox {{
-            min-width: 198px;
-            max-width: 198px;
-        }}
-        QDialog#pop_reref QLineEdit {{
-            min-width: 163px;
-            max-width: 163px;
-        }}
-        QDialog#pop_runica QListWidget {{
-            min-height: 102px;
-            max-height: 102px;
         }}
         QCheckBox, QRadioButton {{
             spacing: 4px;
@@ -946,7 +971,70 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
             border: 1px solid {EEGLAB_CONTROL_BORDER};
         }}
         """
-    dialog.setStyleSheet(base_stylesheet + eeglab_floating_dialog_stylesheet() + (spec.extra_stylesheet or ""))
+    # The row layout sizes controls in the stylesheet; supergui gives every control its rectangle.
+    row_layout_sizes = """
+        QComboBox {
+            min-height: 20px;
+            max-height: 20px;
+        }
+        QListWidget {
+            min-height: 74px;
+            max-height: 74px;
+        }
+        QPushButton {
+            min-height: 20px;
+            max-height: 20px;
+            padding: 0 10px;
+        }
+        QPushButton#double_dip_help {
+            min-width: 150px;
+            max-width: 150px;
+        }
+        QPushButton#events_button {
+            min-width: 130px;
+            max-width: 130px;
+        }
+        QPushButton#scroll {
+            min-width: 159px;
+            max-width: 159px;
+        }
+        QPushButton#refbr, QPushButton#exclude_button, QPushButton#refloc_button {
+            min-width: 33px;
+            max-width: 33px;
+            padding: 0;
+        }
+        QPushButton#interp_nondatchan,
+        QPushButton#interp_removedchans,
+        QPushButton#interp_datchan,
+        QPushButton#interp_selectchan,
+        QPushButton#interp_uselist {
+            min-width: 434px;
+            max-width: 434px;
+            padding: 0;
+        }
+        QDialog#pop_interp QPushButton {
+            padding: 0;
+        }
+        QDialog#pop_interp QLineEdit,
+        QDialog#pop_interp QComboBox {
+            min-width: 198px;
+            max-width: 198px;
+        }
+        QDialog#pop_reref QLineEdit {
+            min-width: 163px;
+            max-width: 163px;
+        }
+        QDialog#pop_runica QListWidget {
+            min-height: 102px;
+            max-height: 102px;
+        }
+        """
+    if spec.layout == "supergui":
+        family = EEGLAB_FONT_FAMILY.get(sys.platform)
+        row_layout_sizes = f'QDialog, QDialog QWidget {{ font-family: "{family}"; }}' if family else ""
+    dialog.setStyleSheet(
+        base_stylesheet + row_layout_sizes + eeglab_floating_dialog_stylesheet() + (spec.extra_stylesheet or "")
+    )
 
 
 def _row_weights(row_geometry: Any) -> list[float]:
@@ -1035,15 +1123,33 @@ def _add_buttons(
     button_layout = QtWidgets.QHBoxLayout(button_container)
     button_layout.setContentsMargins(0, 18, 0, 0)
     button_layout.setSpacing(16)
+    help_button, cancel_button, ok_button = _dialog_buttons(QtWidgets, spec, dialog, widgets)
+    if help_button is not None:
+        _apply_button_size(help_button, spec.button_size)
+        button_layout.addWidget(help_button)
+    button_layout.addStretch(1)
+    _apply_button_size(cancel_button, spec.button_size)
+    _apply_button_size(ok_button, spec.button_size)
+    if spec.cancel_first:
+        button_layout.insertWidget(0, cancel_button)
+        button_layout.addWidget(ok_button)
+    else:
+        button_layout.addWidget(cancel_button)
+        button_layout.addWidget(ok_button)
+    layout.addWidget(button_container)
+
+
+def _dialog_buttons(
+    QtWidgets: Any, spec: DialogSpec, dialog: Any, widgets: dict[str, Any]
+) -> tuple[Any | None, Any, Any]:
+    """Create and connect the Help (when the dialog has help), Cancel and Ok buttons."""
+    help_button = None
     if spec.help_text and spec.show_help_button:
         help_button = QtWidgets.QPushButton(spec.help_label, dialog)
         help_button.setObjectName("help")
         help_button.setAutoDefault(False)
         help_button.setDefault(False)
-        _apply_button_size(help_button, spec.button_size)
         help_button.clicked.connect(lambda: _show_help(QtWidgets, dialog, spec))
-        button_layout.addWidget(help_button)
-    button_layout.addStretch(1)
     cancel_button = QtWidgets.QPushButton(spec.cancel_label, dialog)
     ok_button = QtWidgets.QPushButton(spec.ok_label, dialog)
     cancel_button.setObjectName("cancel")
@@ -1052,17 +1158,109 @@ def _add_buttons(
     cancel_button.setDefault(False)
     ok_button.setAutoDefault(True)
     ok_button.setDefault(True)
-    _apply_button_size(cancel_button, spec.button_size)
-    _apply_button_size(ok_button, spec.button_size)
     cancel_button.clicked.connect(dialog.reject)
     ok_button.clicked.connect(lambda: _accept_if_valid(dialog, spec, widgets))
-    if spec.cancel_first:
-        button_layout.insertWidget(0, cancel_button)
-        button_layout.addWidget(ok_button)
+    return help_button, cancel_button, ok_button
+
+
+# MATLAB reports the text of a 12 point control as 20 points high (Extent), whatever the style.
+_EXTENT_LINE_HEIGHT = 20 / 12
+# Width of MATLAB's Extent for a text of a given advance, fitted on the controls of the ten dialogs of
+# tools/gui_geometry (MATLAB R2025b on Linux): 25/24 of the advance plus 4 points.
+_EXTENT_WIDTH_SCALE = 25 / 24
+_EXTENT_WIDTH_PADDING = 4 / 12
+
+
+def _supergui_style(widget: Any) -> str:
+    """MATLAB uicontrol style of a widget, as supergui.m tests it."""
+    if _qt_isinstance(widget, "QLabel"):
+        return "text"
+    if _qt_isinstance(widget, "QLineEdit", "QTextEdit"):
+        return "edit"
+    if _qt_isinstance(widget, "QPushButton"):
+        return "pushbutton"
+    if _qt_isinstance(widget, "QComboBox"):
+        return "popupmenu"
+    if _qt_isinstance(widget, "QListWidget"):
+        return "listbox"
+    return "checkbox"
+
+
+def _text_extent(widget: Any) -> tuple[float, float]:
+    """Width and height in pixels of the text of a control, as MATLAB's ``Extent`` property gives them."""
+    if _qt_isinstance(widget, "QComboBox"):
+        # MATLAB measures the first item of a popup menu, not the selected one
+        lines = [widget.itemText(0)]
+    elif _qt_isinstance(widget, "QListWidget"):
+        lines = [widget.item(row).text() for row in range(widget.count())] or [""]
+    elif _qt_isinstance(widget, "QTextEdit"):
+        lines = widget.toPlainText().split("\n")
     else:
-        button_layout.addWidget(cancel_button)
-        button_layout.addWidget(ok_button)
-    layout.addWidget(button_container)
+        lines = widget.text().split("\n")
+    font = widget.font()
+    # the size the stylesheet asks for: the size Qt resolves is 0 on a machine without fonts
+    size = font.pixelSize() if font.pixelSize() > 0 else QtGui.QFontInfo(font).pixelSize()
+    metrics = QtGui.QFontMetricsF(font)
+    advance = max(metrics.horizontalAdvance(line) for line in lines)
+    extra_lines = len(lines) - 1
+    extra_height = extra_lines * metrics.lineSpacing()
+    if extra_lines and sys.platform == "linux" and _qt_isinstance(widget, "QLabel"):
+        # At 12 pt Helvetica, MATLAB's extra label lines measure 14, 29 and 43 pt on Linux.
+        points_per_pixel = 72 / 96
+        extra_height = round(extra_lines * size * points_per_pixel * 1.2) / points_per_pixel
+    return (
+        advance * _EXTENT_WIDTH_SCALE + size * _EXTENT_WIDTH_PADDING,
+        size * _EXTENT_LINE_HEIGHT + extra_height,
+    )
+
+
+if QtWidgets is not None:
+
+    class _FigureLayout(QtWidgets.QLayout):
+        """Keep every control at its share of the window, as MATLAB's normalized units do."""
+
+        def __init__(self, parent: Any) -> None:
+            super().__init__(parent)
+            self.setContentsMargins(0, 0, 0, 0)
+            self._items: list[Any] = []
+            self._size = (1.0, 1.0)
+            self._rects: list[tuple[float, float, float, float]] = []
+
+        def set_figure(self, figure: Any) -> None:
+            """Take the figure size and the rectangle of each widget added, in the order they were added."""
+            self._size = (figure.width, figure.height)
+            self._rects = [rect for rect in figure.rects if rect is not None]
+
+        def addItem(self, item: Any) -> None:  # noqa: N802 - Qt API name
+            self._items.append(item)
+
+        def count(self) -> int:
+            return len(self._items)
+
+        def itemAt(self, index: int) -> Any:  # noqa: N802 - Qt API name
+            return self._items[index] if 0 <= index < len(self._items) else None
+
+        def takeAt(self, index: int) -> Any:  # noqa: N802 - Qt API name
+            return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+        def sizeHint(self) -> Any:  # noqa: N802 - Qt API name
+            return QtCore.QSize(round(self._size[0]), round(self._size[1]))
+
+        def minimumSize(self) -> Any:  # noqa: N802 - Qt API name
+            return QtCore.QSize(0, 0)
+
+        def setGeometry(self, rect: Any) -> None:  # noqa: N802 - Qt API name
+            super().setGeometry(rect)
+            scale_x = rect.width() / self._size[0]
+            scale_y = rect.height() / self._size[1]
+            for item, (x, y, width, height) in zip(self._items, self._rects, strict=True):
+                left, top = round(x * scale_x), round(y * scale_y)
+                item.widget().setGeometry(
+                    rect.x() + left,
+                    rect.y() + top,
+                    round((x + width) * scale_x) - left,
+                    round((y + height) * scale_y) - top,
+                )
 
 
 def _apply_button_size(button: Any, requested: tuple[int, int] | None) -> None:
@@ -1401,42 +1599,12 @@ def _estimate_firws_order(button: Any, widgets: dict[str, Any], params: Mapping[
     dev = _widget_number(dev_widget)
     df_widget = widgets.get(params.get("df", ""))
     df = _widget_number(df_widget)
-    if df is None:
-        from eegprep.functions.guifunc.inputgui import inputgui
-        from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord_dialog_spec
-
-        result = inputgui(
-            pop_firwsord_dialog_spec(),
-            initial_values={
-                "fs": f"{float(srate):g}",
-                "wtype": list(WINDOW_TYPES).index(wtype) + 1 if wtype in WINDOW_TYPES else 3,
-            },
-        )
-        if result is None:
-            return
-        try:
-            chosen = WINDOW_TYPES[int(result.get("wtype", 3)) - 1]
-            order, out_dev = firwsord(
-                chosen,
-                float(result.get("fs")),
-                float(result.get("df")),
-                result.get("dev") if str(result.get("dev") or "").strip() else dev,
-            )
-        except (TypeError, ValueError) as exc:
-            qt_widgets.QMessageBox.warning(
-                button,
-                "pop_firwsord",
-                f"pop_firwsord: transition bandwidth and sampling rate must be positive numbers in Hz. {exc}",
-            )
-            return
-        target.setText(str(int(order)))
-        if dev_widget is not None and _is_text_widget(dev_widget) and out_dev is not None:
-            dev_widget.setText(f"{float(out_dev):g}")
-        return
     try:
-        order, out_dev = firwsord(wtype, srate, df, dev)
-    except ValueError as exc:
+        order, out_dev = pop_firwsord(wtype, srate, df, dev, return_dev=True)
+    except (TypeError, ValueError) as exc:
         qt_widgets.QMessageBox.warning(button, "Warning", str(exc))
+        return
+    if order is None:
         return
     target.setText(str(int(order)))
     if dev_widget is not None and _is_text_widget(dev_widget) and out_dev is not None:

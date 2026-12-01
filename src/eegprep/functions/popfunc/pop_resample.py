@@ -106,7 +106,7 @@ def pop_resample_dialog_spec(srate) -> DialogSpec:
         function_name="pop_resample",
         eeglab_source="functions/popfunc/pop_resample.m",
         geometry=((1,), (1,)),
-        size=(300, 199),
+        layout="supergui",
         help_text="pophelp('pop_resample')",
         controls=(
             ControlSpec("text", "New sampling rate"),
