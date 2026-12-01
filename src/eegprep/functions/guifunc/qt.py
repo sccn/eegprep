@@ -539,8 +539,8 @@ class QtDialogRenderer:
         elif callback.name == "select_all_rows":
             widgets[params["source"]].clicked.connect(widgets[params["target"]].selectAll)
         elif callback.name == "study_channel_subjects":
-            channel_list = widgets["chan_list"]
-            subject_list = widgets["chan_onechan"]
+            channel_list = widgets[params["source"]]
+            subject_list = widgets[params["target"]]
 
             def refresh_subjects():
                 selected = channel_list.selectedIndexes()

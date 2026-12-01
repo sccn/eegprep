@@ -227,3 +227,20 @@ def test_channel_dialog_second_row_plots_second_channel():
     assert study["etc"]["last_chanplot"]["channels"] == [2]
     assert "channels=[2]" in command
     plt.close(figure)
+
+
+@pytest.mark.gui
+def test_channel_dialog_subset_changrp_raw_erp_fallback_uses_group_channel(qt_dialogs):
+    study, datasets = _study_pair()
+    study, datasets = std_precomp(study, datasets, ["Ch3"], spec="on")
+
+    class Inspect:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec)
+            assert [widgets["chan_list"].item(i).text() for i in range(widgets["chan_list"].count())] == ["All Ch3"]
+            return {"chan_list": [1]}
+
+    study, command, figure = pop_chanplot(study, datasets, gui=True, renderer=Inspect(), plot="off", return_com=True)
+    assert study["etc"]["last_chanplot"]["channels"] == [3]
+    assert "channels=[3]" in command
+    plt.close(figure)

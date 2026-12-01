@@ -112,7 +112,13 @@ def pop_chanplot_dialog_spec(STUDY: dict[str, Any], ALLEEG: Any) -> DialogSpec:
                 tag="chan_list",
                 value=[1],
                 callback=CallbackSpec(
-                    "study_channel_subjects", {"subjects": subjects, "labels": group_names or labels}
+                    "study_channel_subjects",
+                    {
+                        "source": "chan_list",
+                        "target": "chan_onechan",
+                        "subjects": subjects,
+                        "labels": group_names or labels,
+                    },
                 ),
             ),
             ControlSpec(
@@ -168,7 +174,11 @@ def _run_gui(STUDY: dict[str, Any], ALLEEG: Any, *, renderer: Any | None = None)
         action = str(result.get("measure_action") or "erp")
         measure = _measure_name(action)
         selected = numeric_vector(result.get("chan_list", []), dtype=int).tolist()
-        channels = selected
+        groups = [group for group in STUDY.get("changrp") or [] if isinstance(group, dict) and group.get("name")]
+        if groups and not _has_cached_channels(STUDY, measure):
+            channels = [_group_channel_index(groups[row - 1], row) for row in selected]
+        else:
+            channels = selected
         mode = (
             "components"
             if not _has_cached_channels(STUDY, measure) and _has_cached_components(STUDY, measure)
