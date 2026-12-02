@@ -512,6 +512,8 @@ def test_runica_width_follows_first_visible_algorithm_only(samples):
 
     first_width = dialog_width([first])
     longer_width = dialog_width([longer])
-    assert first_width < longer_width
+    # The two labels only have to give different widths. Which one is wider depends on the font: with the
+    # wide fallback font of a machine without fonts, supergui.m leaves the longer label out of the width.
+    assert first_width != longer_width
     assert dialog_width([first, longer], selected=2) == first_width
     assert dialog_width([longer, first], selected=2) == longer_width
