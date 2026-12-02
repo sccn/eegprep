@@ -1,0 +1,203 @@
+{
+  "title": "",
+  "geometry": [
+    [
+      1
+    ],
+    [
+      2,
+      0.4,
+      0.4
+    ],
+    [
+      2,
+      0.4,
+      0.4
+    ],
+    [
+      2,
+      0.4,
+      0.4
+    ],
+    [
+      2,
+      0.4,
+      0.4
+    ],
+    [
+      2,
+      0.4,
+      0.4
+    ],
+    [
+      2,
+      0.4,
+      0.4
+    ],
+    [
+      2,
+      0.4,
+      0.4
+    ],
+    [
+      2,
+      0.4,
+      0.4
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": false,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Select range for flagging component for rejection",
+      "fontweight",
+      "bold"
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Min"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Max"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Probability range for \"Brain\""
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Probability range for \"Muscle\""
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "0.9"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "1"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Probability range for \"Eye\""
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "0.9"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "1"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Probability range for \"Heart\""
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Probability range for \"Line Noise\""
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Probability range for \"Channel Noise\""
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Probability range for \"Other\""
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ]
+  ],
+  "name": "pop_icflag",
+  "source": "plugins/ICLabel/pop_icflag.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
