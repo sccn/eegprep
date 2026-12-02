@@ -42,8 +42,15 @@ class ChunkFit:
 
     n_removed: int
     scores: np.ndarray
-    # (channels, channels), time-major: removed = residual @ projector. All zeros when n_removed == 0.
-    projector: np.ndarray
+    # Time-major factors of the removal: removed = (residual @ to_reference) @ weights.
+    # to_reference is (channels, k) and weights (k, channels), k <= n_removed; k = 0 when n_removed == 0.
+    to_reference: np.ndarray
+    weights: np.ndarray
+
+    @property
+    def projector(self) -> np.ndarray:
+        """``to_reference @ weights``: the (channels, channels) removal matrix."""
+        return self.to_reference @ self.weights
 
 
 def matlab_round(value: float) -> int:
@@ -146,10 +153,13 @@ def _unit_columns(x: np.ndarray) -> np.ndarray:
     return factor
 
 
-def _regression_projector(residual: np.ndarray, unmixing: np.ndarray) -> np.ndarray:
-    """Matrix ``P`` so that ``residual @ P`` is the least-squares fit of the residual by its noise components.
+def _regression_factors(residual: np.ndarray, unmixing: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Factors ``(to_ref, coefficients)`` of the least-squares fit of the residual by its noise components.
 
     ``residual`` is zero-mean per channel; the noise components are ``residual @ unmixing``.
+    ``residual @ to_ref`` is the normalized reference (``nt_tsr``'s ``ref`` after
+    ``nt_normcol``, ``nt_pca`` and ``nt_normcol``) and ``coefficients`` the
+    regression weights (``nt_regcov``), so the fit is ``(residual @ to_ref) @ coefficients``.
     """
     n_samples = residual.shape[0]
     to_ref = unmixing * _unit_columns(residual @ unmixing)
@@ -165,7 +175,7 @@ def _regression_projector(residual: np.ndarray, unmixing: np.ndarray) -> np.ndar
     keep = values / values.max() > REGRESSION_EIGENVALUE_FLOOR
     values, vectors = values[keep], vectors[:, keep]
     coefficients = vectors @ ((vectors.T @ cxref.T) / values[:, None])
-    return to_ref @ coefficients
+    return to_ref, coefficients
 
 
 def outlier_count(scores: np.ndarray, sigma: float) -> int:
@@ -239,19 +249,32 @@ def fit_chunk(
 
     n_channels = chunk.shape[1]
     if nremove <= 0:
-        return ChunkFit(0, scores, np.zeros((n_channels, n_channels)))
+        return ChunkFit(0, scores, np.zeros((n_channels, 0)), np.zeros((0, n_channels)))
     centered = residual - residual.mean(axis=0)
-    projector = _regression_projector(centered, rotation @ todss[:, :nremove])
-    return ChunkFit(int(nremove), scores, projector)
+    to_reference, weights = _regression_factors(centered, rotation @ todss[:, :nremove])
+    return ChunkFit(int(nremove), scores, to_reference, weights)
+
+
+def _smoothed_and_residual(chunk: np.ndarray, period: float) -> tuple[np.ndarray, np.ndarray]:
+    smoothed = smooth(chunk, period)
+    residual = chunk - smoothed
+    return smoothed, residual - residual.mean(axis=0)
 
 
 def apply_chunk(chunk: np.ndarray, period: float, projector: np.ndarray) -> np.ndarray:
-    """Apply a fitted chunk filter to time-major data.
+    """Apply a fitted chunk filter, given as one removal matrix, to time-major data.
 
     ``y = s + (r - mean(r)) - (r - mean(r)) @ projector`` with ``s = smooth(x, period)``
     and ``r = x - s``.
     """
-    smoothed = smooth(chunk, period)
-    residual = chunk - smoothed
-    residual = residual - residual.mean(axis=0)
+    smoothed, residual = _smoothed_and_residual(chunk, period)
     return smoothed + residual - residual @ projector
+
+
+def apply_chunk_factors(chunk: np.ndarray, period: float, to_reference: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """Apply a fitted chunk filter, given as its two factors, to time-major data.
+
+    ``y = s + (r - mean(r)) - ((r - mean(r)) @ to_reference) @ weights``; the fit uses this form.
+    """
+    smoothed, residual = _smoothed_and_residual(chunk, period)
+    return smoothed + residual - (residual @ to_reference) @ weights

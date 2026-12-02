@@ -90,20 +90,30 @@ def zapline_plus_apply(data: np.ndarray, report: dict[str, Any]) -> np.ndarray:
     ``report['filters']`` has one list per noise frequency, in the order they
     were cleaned, and each list holds one entry per chunk with ``start`` and
     ``stop`` (0-based samples, stop exclusive), ``smoothing_period`` (samples,
-    ``1 / (noise_peak / srate)``), ``n_removed`` and ``projector``
-    (``nbchan`` by ``nbchan``; an empty 0 by 0 array when ``n_removed`` is 0).
-    Each frequency is applied to the output of the previous one. For a chunk
-    ``x`` with ``n_removed > 0``::
+    ``1 / (noise_peak / srate)``), ``n_removed``, and the removal as two
+    factors, ``unmixing`` (``k`` by ``nbchan``) and ``mixing`` (``nbchan`` by
+    ``k``), with ``k <= n_removed``, plus their product ``projector``
+    (``nbchan`` by ``nbchan``; empty 0 by 0 when ``n_removed`` is 0).
+    ``unmixing @ r`` is ZapLine's normalized noise reference (the DSS
+    components after ``nt_tsr``'s normalization) and ``mixing`` the regression
+    weights that map it back to the channels. Each frequency is applied to the
+    output of the previous one. For a chunk ``x`` with ``n_removed > 0``::
 
         s = smooth(x, T)      # causal boxcar: taps [1, ..., 1, T - floor(T)] / T,
                               # applied to x minus the mean of its first
                               # floor(T) + 1 samples, which is then added back
         r = x - s
         r = r - mean(r, over time)
-        y = s + r - projector @ r
+        y = s + r - mixing @ (unmixing @ r)      # or: y = s + r - projector @ r
+
+    The fit applies the factors, so re-applying them reproduces its output
+    bit for bit; a chunk that has only ``projector`` (for example, a report
+    stored before the factors were added, or one trimmed to save space the
+    other way) is applied through the full matrix, which agrees to rounding
+    error. The factors take ``2 * nbchan * k`` values instead of ``nbchan**2``.
 
     A chunk with ``n_removed == 0`` is left unchanged. Flat channels have zero
-    rows and columns in ``projector`` and come out unchanged.
+    rows and columns and come out unchanged.
 
     The report may come from ``EEG['etc']['zapline']`` after ``pop_saveset``
     and ``pop_loadset``, which squeeze and convert its nested lists. Applied to
@@ -123,10 +133,15 @@ def zapline_plus_apply(data: np.ndarray, report: dict[str, Any]) -> np.ndarray:
                 f"but the data have {data.shape[1]} samples"
             )
         for chunk in stage:
-            if chunk["n_removed"] and chunk["projector"].shape != (data.shape[0], data.shape[0]):
+            if not chunk["n_removed"]:
+                continue
+            if chunk["unmixing"] is not None:
+                channels = (chunk["unmixing"].shape[1], chunk["mixing"].shape[0])
+            else:
+                channels = chunk["projector"].shape
+            if channels != (data.shape[0], data.shape[0]):
                 raise ValueError(
-                    f"The report's filters are for {chunk['projector'].shape[0]} channels, "
-                    f"but the data have {data.shape[0]}"
+                    f"The report's filters are for {channels[0]} channels, but the data have {data.shape[0]}"
                 )
     data_tm = np.ascontiguousarray(data.T)
     with threadpool_limits(limits=1, user_api="blas"):
@@ -157,16 +172,28 @@ def normalize_filters(filters: Any) -> list[list[dict[str, Any]]]:
     collect(filters)
     stages: list[list[dict[str, Any]]] = []
     for chunk in chunks:
-        typed = {
+        typed: dict[str, Any] = {
             "start": int(chunk["start"]),
             "stop": int(chunk["stop"]),
             "noise_peak": float(chunk["noise_peak"]),
             "smoothing_period": float(chunk["smoothing_period"]),
             "n_removed": int(chunk["n_removed"]),
         }
-        typed["projector"] = (
-            np.atleast_2d(np.asarray(chunk["projector"], dtype=np.float64)) if typed["n_removed"] else np.zeros((0, 0))
-        )
+        typed["unmixing"] = typed["mixing"] = None
+        typed["projector"] = np.zeros((0, 0))
+        if typed["n_removed"]:
+            if chunk.get("unmixing") is not None and chunk.get("mixing") is not None:
+                unmixing = np.asarray(chunk["unmixing"], dtype=np.float64)
+                mixing = np.asarray(chunk["mixing"], dtype=np.float64)
+                # A saved one-component filter comes back squeezed to one dimension.
+                typed["unmixing"] = unmixing.reshape(1, -1) if unmixing.ndim < 2 else unmixing
+                typed["mixing"] = mixing.reshape(-1, 1) if mixing.ndim < 2 else mixing
+                if typed["unmixing"].shape[0] != typed["mixing"].shape[1]:
+                    raise ValueError("A chunk's unmixing and mixing factors have different numbers of components")
+            elif chunk.get("projector") is not None:
+                typed["projector"] = np.atleast_2d(np.asarray(chunk["projector"], dtype=np.float64))
+            else:
+                raise ValueError("A chunk that removes components needs unmixing and mixing, or projector")
         if typed["start"] == 0 or not stages:
             stages.append([])
         stages[-1].append(typed)

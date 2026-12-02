@@ -18,7 +18,15 @@ from scipy.signal import fftconvolve, find_peaks, firwin, kaiserord
 from scipy.spatial.distance import pdist
 from threadpoolctl import threadpool_limits
 
-from ._zapline import apply_chunk, fit_chunk, matlab_quantile, matlab_round, pwelch, smoothing_period
+from ._zapline import (
+    apply_chunk,
+    apply_chunk_factors,
+    fit_chunk,
+    matlab_quantile,
+    matlab_round,
+    pwelch,
+    smoothing_period,
+)
 from .find_next_noisefreq import DEFAULT_LOWER_THRESHDIFF, find_next_noisefreq
 
 logger = logging.getLogger(__name__)
@@ -177,14 +185,23 @@ def _bounds(name: str, value: Any) -> tuple[float, float]:
 
 
 def apply_stage(data_tm: np.ndarray, stage: list[dict[str, Any]]) -> np.ndarray:
-    """Apply one noise frequency's fitted chunk filters to time-major data (copy)."""
+    """Apply one noise frequency's fitted chunk filters to time-major data (copy).
+
+    A chunk with ``mixing`` and ``unmixing`` is applied through the two factors, as
+    the fit does; a chunk with only ``projector`` through the full matrix.
+    """
     out = data_tm.copy()
     for chunk in stage:
         if chunk["n_removed"] == 0:
             continue
         start, stop = chunk["start"], chunk["stop"]
         segment = np.ascontiguousarray(data_tm[start:stop])
-        out[start:stop] = apply_chunk(segment, chunk["smoothing_period"], chunk["projector"].T)
+        if chunk.get("unmixing") is not None and chunk.get("mixing") is not None:
+            out[start:stop] = apply_chunk_factors(
+                segment, chunk["smoothing_period"], chunk["unmixing"].T, chunk["mixing"].T
+            )
+        else:
+            out[start:stop] = apply_chunk(segment, chunk["smoothing_period"], chunk["projector"].T)
     return out
 
 
@@ -485,8 +502,11 @@ def _run(data: np.ndarray, srate: float, noisefreqs: Any, **opts: Any) -> Zaplin
                     peak, found = noisefreq, False
                 fline = peak / srate
                 fit = fit_chunk(np.ascontiguousarray(chunk[:, keep]), fline, fixed_nremove, nkeep, adaptive, sigma)
-                projector = np.zeros((n_channels, n_channels))
-                projector[np.ix_(keep, keep)] = fit.projector.T
+                # Channel-major factors: removed = mixing @ (unmixing @ residual).
+                unmixing = np.zeros((fit.to_reference.shape[1], n_channels))
+                unmixing[:, keep] = fit.to_reference.T
+                mixing = np.zeros((n_channels, fit.weights.shape[0]))
+                mixing[keep, :] = fit.weights.T
                 stage.append(
                     {
                         "start": int(start),
@@ -494,7 +514,9 @@ def _run(data: np.ndarray, srate: float, noisefreqs: Any, **opts: Any) -> Zaplin
                         "noise_peak": peak,
                         "smoothing_period": smoothing_period(fline),
                         "n_removed": fit.n_removed,
-                        "projector": projector if fit.n_removed else np.zeros((0, 0)),
+                        "unmixing": unmixing,
+                        "mixing": mixing,
+                        "projector": mixing @ unmixing if fit.n_removed else np.zeros((0, 0)),
                     }
                 )
                 row = np.full(nkeep, np.nan)
