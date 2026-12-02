@@ -109,7 +109,7 @@ def pop_multifit_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         function_name="pop_multifit",
         eeglab_source="plugins/dipfit/pop_multifit.m",
         help_text="pophelp('pop_multifit')",
-        size=(560, 300),
+        layout="supergui",
         geometry=((1.91, 1), (1.91, 1), (1,), (1,), (1,), (0.5, 1.5, 1.5, 0.8)),
         controls=(
             ControlSpec("text", "Component indices (default:all)"),

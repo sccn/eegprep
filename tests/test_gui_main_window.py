@@ -952,7 +952,7 @@ class MenuActionDispatcherTests(unittest.TestCase):
 
         newset.assert_called_once()
         self.assertEqual(newset.call_args.args[:3], ([session.ALLEEG[0]], processed, 1))
-        self.assertEqual(newset.call_args.kwargs, {"gui": "on", "overwrite": "off"})
+        self.assertEqual(newset.call_args.kwargs, {"gui": "on", "overwrite": "off", "study": 0})
         self.assertEqual(len(session.ALLEEG), 2)
         self.assertEqual(session.CURRENTSET, [2])
         self.assertEqual(session.EEG["setname"], "resampled")
@@ -995,6 +995,54 @@ class MenuActionDispatcherTests(unittest.TestCase):
         self.assertEqual(session.ALLCOM[-2:], ["ALLEEG = pop_resample(ALLEEG, 64);", newset_command])
         self.assertIn("ALLEEG = pop_resample(ALLEEG, 64);", session.ALLEEG[0]["history"])
         self.assertIn("ALLEEG = pop_resample(ALLEEG, 64);", session.ALLEEG[1]["history"])
+
+    def test_gui_commit_processed_dataset_with_active_study_forces_overwrite_without_study_key(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+        app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+        parent = qt_widgets.QWidget()
+        session = EEGPrepSession()
+        eeg = _demo_eeg(ica=False)
+        eeg["saved"] = "justloaded"
+        session.store_current(eeg, new=True)
+        session.STUDY = {"name": "study", "datasetinfo": [{"index": 1, "setname": "demo"}], "design": []}
+        dispatcher = MenuActionDispatcher(session)
+        processed = dict(session.EEG, setname="filtered")
+        seen = []
+
+        def inspect_and_accept(dialog):
+            seen.append(dialog.windowTitle())
+            labels = [label.text() for label in dialog.findChildren(qt_widgets.QLabel)]
+            self.assertIn(
+                "The old dataset has not been modified since last saved. What do you want to do with it?",
+                labels,
+            )
+            overwrite = dialog.findChild(qt_widgets.QCheckBox, "overwrite")
+            self.assertIsNotNone(overwrite)
+            self.assertTrue(overwrite.isChecked())
+            self.assertFalse(overwrite.isEnabled())
+            return qt_widgets.QDialog.Accepted
+
+        try:
+            with mock.patch.object(qt_widgets.QDialog, "exec", inspect_and_accept):
+                dispatcher._commit_processed_dataset_from_gui(
+                    processed,
+                    command="EEG = pop_resample(EEG, 50);",
+                    parent=parent,
+                )
+
+            self.assertEqual(seen, ["Dataset info -- pop_newset()"])
+            self.assertEqual(len(session.ALLEEG), 1)
+            self.assertEqual(session.CURRENTSET, [1])
+            self.assertEqual(session.EEG["setname"], "filtered")
+            self.assertEqual(
+                session.ALLCOM[-1],
+                "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'overwrite', 'on', 'gui', 'off');",
+            )
+            self.assertNotIn("'study'", session.ALLCOM[-1])
+        finally:
+            parent.close()
+            app.processEvents()
 
     def test_topoplot_menu_actions_record_history_without_replacing_dataset(self):
         session = EEGPrepSession()
