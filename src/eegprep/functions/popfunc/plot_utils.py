@@ -7,6 +7,7 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.misc import finite_matmul, round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
@@ -212,6 +213,11 @@ def numeric_vector(value: Any, *, dtype: Any = float) -> np.ndarray:
     if isinstance(value, np.ndarray):
         return value.astype(dtype).ravel()
     return np.asarray(parse_numeric_sequence(value, dtype=dtype), dtype=dtype)
+
+
+def dialog_time_range(EEG: dict[str, Any]) -> str:
+    """Format the two epoch limits in milliseconds as EEGLAB displays them."""
+    return " ".join(_matlab_num2str(float(EEG.get(key, 0)) * 1000) for key in ("xmin", "xmax"))
 
 
 def dialog_msec(seconds: Any) -> str:

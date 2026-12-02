@@ -88,7 +88,8 @@ def pop_load_frombids(
     """Load an EEG data file of a supported format from a BIDS dataset.
 
     Supported formats are EDF, BDF, BrainVision, and EEGLAB SET. EDF and BDF
-    are read with ``pop_biosig``. BrainVision headers, including vectorized
+    are decoded without an optional library, with the calibration and events
+    of ``pop_biosig``. BrainVision headers, including vectorized
     data, are read with ``pop_loadbv``. The dataset reference stays
     ``common``; a BIDS ``EEGReference`` value is stored with the rest of the
     sidecar in ``EEG["etc"]["BIDS"]``.

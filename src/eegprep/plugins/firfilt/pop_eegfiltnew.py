@@ -152,10 +152,9 @@ def pop_eegfiltnew_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         eeglab_source="plugins/firfilt/pop_eegfiltnew.m",
         geometry=((3, 1), (3, 1), (3, 1), (1,), (1,), (1,), (1,), (2, 1.5, 0.5), (2, 1.5, 0.5), (1,)),
         geomvert=(1, 1, 1, 2, 1, 1, 1, 1, 1, 1),
-        size=(654, 511),
+        layout="supergui",
         help_text="pophelp('pop_eegfiltnew')",
         controls=controls,
-        row_spacing=4,
     )
 
 
