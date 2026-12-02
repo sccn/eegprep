@@ -193,7 +193,9 @@ def apply_stage(data_tm: np.ndarray, stage: list[dict[str, Any]]) -> np.ndarray:
             continue
         start, stop = chunk["start"], chunk["stop"]
         segment = np.ascontiguousarray(data_tm[start:stop])
-        out[start:stop] = apply_chunk_factors(segment, chunk["smoothing_period"], chunk["unmixing"].T, chunk["mixing"].T)
+        out[start:stop] = apply_chunk_factors(
+            segment, chunk["smoothing_period"], chunk["unmixing"].T, chunk["mixing"].T
+        )
     return out
 
 
