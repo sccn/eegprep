@@ -122,5 +122,9 @@ docs/source/api/generated/
 # base is deliberately empty.
 packages/*/uv.lock
 
+# The eegprep-sample-data package ships these two recordings, despite the *.set and *.fdt rules above.
+!packages/eegprep-sample-data/src/eegprep_sample_data/data/*.set
+!packages/eegprep-sample-data/src/eegprep_sample_data/data/*.fdt
+
 # Beads credentials must never be committed. Other local state is ignored in .beads/.
 .beads-credential-key

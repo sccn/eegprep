@@ -99,13 +99,11 @@ def pop_icflag_dialog_spec() -> DialogSpec:
         geometry.append((2.0, 0.4, 0.4))
 
     return DialogSpec(
-        title="Flag components using ICLabel -- pop_icflag()",
+        title="",
         function_name="pop_icflag",
         eeglab_source="plugins/ICLabel/pop_icflag.m",
         geometry=tuple(geometry),
-        size=(467, 440),
-        content_margins=(23, 37, 23, 13),
-        row_spacing=16,
+        layout="supergui",
         controls=tuple(controls),
     )
 

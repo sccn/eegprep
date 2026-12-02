@@ -6,7 +6,7 @@ import numpy as np
 import numpy.testing as npt
 import pytest
 
-from eegprep.functions.popfunc.pop_comments import pop_comments
+from eegprep.functions.popfunc.pop_comments import pop_comments, pop_comments_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from tests.eeglab_tests import eeglab_test
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -14,7 +14,7 @@ from tests.fixtures import SAMPLE_DATASET_PATH
 
 @pytest.mark.gui
 @pytest.mark.parametrize("filename", ["eeglab_data.set", "eeglab_data_epochs_ica.set"])
-def test_tutorial_comments_preserve_lines_in_widget_and_saved_text(qt_dialogs, filename):
+def test_tutorial_comments_wrap_for_display_and_preserve_saved_text(qt_dialogs, filename):
     eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name(filename)))
     comments = eeg["comments"]
     expected = comments if isinstance(comments, str) else "\n".join(str(row).rstrip() for row in comments)
@@ -22,13 +22,41 @@ def test_tutorial_comments_preserve_lines_in_widget_and_saved_text(qt_dialogs, f
     class Renderer:
         def run(self, spec, initial_values=None):
             widgets = qt_dialogs.build(spec)
-            assert widgets["comments"].toPlainText() == expected
+            displayed = widgets["comments"].toPlainText()
+            assert displayed.split() == expected.split()
+            assert max(map(len, displayed.splitlines())) <= 53
             return {"comments": widgets["comments"].toPlainText()}
 
     out, command = pop_comments(eeg, renderer=Renderer(), return_com=True)
     assert out["comments"] == expected
     assert "\n" in out["comments"]
     assert "{" in command
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    ("size", "editor", "cancel", "save"),
+    [
+        ((1394, 840), (181, 97, 1134, 582), (181, 713, 216, 68), (1046, 713, 216, 68)),
+        ((950, 620), (124, 72, 773, 430), (124, 527, 147, 51), (712, 527, 147, 51)),
+    ],
+)
+def test_comments_figure_resizes_like_matlab(qt_dialogs, size, editor, cancel, save):
+    qt = pytest.importorskip("PySide6.QtWidgets")
+    widget = qt_dialogs.build(pop_comments_dialog_spec("Dataset notes", "Initial text"))["comments"]
+    dialog = widget.window()
+    dialog.resize(*size)
+    dialog.show()
+    qt.QApplication.processEvents()
+    buttons = {button.text(): button for button in dialog.findChildren(qt.QPushButton)}
+    for control, ref in [(widget, editor), (buttons["CANCEL"], cancel), (buttons["SAVE"], save)]:
+        assert control.geometry().getRect() == pytest.approx(ref, abs=1)
+    assert widget.font().family() == "Courier"
+    assert widget.font().pointSizeF() == 10
+    title = dialog.findChild(qt.QLabel)
+    assert title.text() == "Dataset notes"
+    assert abs(title.geometry().center().x() - 0.5175 * size[0]) < 2
+    assert title.geometry().bottom() < editor[1]
 
 
 def _eeg():
@@ -132,6 +160,7 @@ def test_pop_comments_gui_uses_renderer_text_and_cancel_returns_original():
 
     out, com = pop_comments(eeg, "About this dataset", gui=True, renderer=renderer, return_com=True)
 
+    assert renderer.spec is not None
     assert renderer.spec.title == "Read/Enter text -- pop_comments()"
     assert renderer.spec.function_name == "pop_comments"
     assert out["comments"] == "from gui"

@@ -5,9 +5,12 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+import numpy as np
+
 from eegprep.functions.guifunc.inputdlg2 import inputdlg2
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.studyfunc._study_utils import (
     available_variables,
@@ -119,7 +122,13 @@ def pop_studydesign_dialog_spec(STUDY: dict[str, Any], ALLEEG: list[dict[str, An
             callback=CallbackSpec("studydesign_select_subjects", state),
         ),
         ControlSpec("text", "Design name", font_weight="bold"),
-        ControlSpec("spacer"),
+        ControlSpec(
+            "listbox",
+            "|".join(design_names or [f"STUDY.design {current}"]),
+            tag="designind",
+            value=current,
+            callback=CallbackSpec("studydesign_select_design", state),
+        ),
         ControlSpec("pushbutton", "New", tag="new_design", callback=CallbackSpec("studydesign_add_design", state)),
         ControlSpec(
             "pushbutton",
@@ -134,19 +143,12 @@ def pop_studydesign_dialog_spec(STUDY: dict[str, Any], ALLEEG: list[dict[str, An
             callback=CallbackSpec("studydesign_delete_design", state),
         ),
         ControlSpec(
-            "listbox",
-            "|".join(design_names or [f"STUDY.design {current}"]),
-            tag="designind",
-            value=current,
-            callback=CallbackSpec("studydesign_select_design", state),
-        ),
-        ControlSpec(
-            "text",
+            "panel",
             "Edit the independent variables for this design",
             tag="independent_header",
             font_weight="bold",
         ),
-        ControlSpec("spacer"),
+        ControlSpec("text", "", font_weight="bold"),
         ControlSpec(
             "pushbutton",
             "New",
@@ -171,76 +173,43 @@ def pop_studydesign_dialog_spec(STUDY: dict[str, Any], ALLEEG: list[dict[str, An
             tag="list_factors",
             callback=CallbackSpec("studydesign_list_factors", state),
         ),
+        # MATLAB fills this empty list from its selectdesign callback after supergui measures the window.
         ControlSpec(
-            "listbox", "|".join(variable_summary or ["No independent variables"]), tag="variable_summary", value=1
+            "listbox",
+            "|".join(variable_summary or ["No independent variables"]),
+            tag="variable_summary",
+            value=1,
+            fit_width=False,
         ),
         ControlSpec("checkbox", " Re-save STUDY file (if saved previously)", tag="resave", value=True),
     ]
     return DialogSpec(
         title="Edit STUDY design -- pop_studydesign()",
         controls=tuple(controls),
-        geometry=(
-            (2.5, 1.5, 0.45),
-            (1,),
-            (2.8, 0.45, 0.6, 0.6),
-            (1,),
-            (1,),
-            (1.6, 0.45, 0.45, 0.55, 0.8),
-            (1,),
-            (1,),
+        layout="supergui",
+        geometry=(),
+        geom=(
+            (3, 11.5, (0, 0), (2, 1)),
+            (3, 11.5, (1.55, 0), (1, 1)),
+            (3, 11.5, (2.6, 0), (0.4, 1)),
+            (3, 11.5, (0, 1.5), (1, 1)),
+            (3, 11.5, (0, 2.5), (3, 2.6)),
+            (3, 11.5, (1.85, 1.65), (0.4, 1)),
+            (3, 11.5, (2.15, 1.65), (0.5, 1)),
+            (3, 11.5, (2.55, 1.65), (0.45, 1)),
+            (3, 11.5, (0, 5.5), (3, 5.1)),
+            (3, 11.5, (0.07, 6.1), (1, 1)),
+            (3, 11.5, (1.2, 6.3), (0.4, 1)),
+            (3, 11.5, (1.5, 6.3), (0.4, 1)),
+            (3, 11.5, (1.8, 6.3), (0.45, 1)),
+            (3, 11.5, (2.15, 6.3), (0.75, 1)),
+            (3, 11.5, (0.07, 7.1), (2.85, 3)),
+            (3, 11.5, (0, 11.1), (3, 1)),
         ),
         function_name="pop_studydesign",
         eeglab_source="functions/studyfunc/pop_studydesign.m",
         help_text="pop_studydesign",
         help_label="Web help",
-        size=(484, 568),
-        content_margins=(24, 22, 24, 14),
-        row_spacing=5,
-        geomvert=(1, 0.65, 0.01, 3.1, 0.65, 0.01, 3.4, 1),
-        button_size=(86, 22),
-        extra_stylesheet="""
-            QDialog#pop_studydesign QLabel,
-            QDialog#pop_studydesign QCheckBox,
-            QDialog#pop_studydesign QPushButton,
-            QDialog#pop_studydesign QLineEdit,
-            QDialog#pop_studydesign QListWidget {
-                font-size: 12px;
-            }
-            QDialog#pop_studydesign QLineEdit,
-            QDialog#pop_studydesign QPushButton {
-                min-height: 20px;
-                max-height: 20px;
-            }
-            QDialog#pop_studydesign QListWidget#designind {
-                min-height: 90px;
-                max-height: 90px;
-            }
-            QDialog#pop_studydesign QLabel#independent_header {
-                border: 1px solid #7f7f7f;
-                border-bottom: 0;
-                padding-left: 4px;
-            }
-            QDialog#pop_studydesign QListWidget#variable_summary {
-                min-height: 105px;
-                max-height: 105px;
-            }
-            QDialog#pop_studydesign QPushButton#select_subjects,
-            QDialog#pop_studydesign QPushButton#new_design,
-            QDialog#pop_studydesign QPushButton#rename_design,
-            QDialog#pop_studydesign QPushButton#delete_design,
-            QDialog#pop_studydesign QPushButton#new_variable,
-            QDialog#pop_studydesign QPushButton#edit_variable,
-            QDialog#pop_studydesign QPushButton#delete_variable {
-                min-width: 54px;
-                max-width: 54px;
-                padding: 0 3px;
-            }
-            QDialog#pop_studydesign QPushButton#list_factors {
-                min-width: 82px;
-                max-width: 82px;
-                padding: 0 3px;
-            }
-        """,
         known_differences=(
             "Web help opens the packaged pop_studydesign help. EEGLAB opens the STUDY design wiki page.",
             "Paired-statistics checkboxes, Plot, data-trial selection, and the design folder field are commented out of the current EEGLAB dialog.",
@@ -285,14 +254,14 @@ def variable_summary_lines(variables: list[dict[str, Any]]) -> list[str]:
     """Return the independent-variable list text for the design dialog."""
     rows: list[str] = []
     for variable in variables:
-        if not isinstance(variable, dict):
+        if not isinstance(variable, dict) or is_matlab_empty(variable.get("label")):
             continue
-        label = str(variable.get("label") or "")
-        if not label:
-            continue
-        values = variable.get("value") or []
-        vartype = str(variable.get("vartype") or "categorical").lower()
-        if values and vartype == "categorical":
+        label = str(variable["label"])
+        raw_values = variable.get("value")
+        values = [] if is_matlab_empty(raw_values) else raw_values
+        raw_vartype = variable.get("vartype")
+        vartype = "categorical" if is_matlab_empty(raw_vartype) else str(raw_vartype).lower()
+        if not is_matlab_empty(values) and vartype == "categorical":
             encoded = [encode_design_value(value) for value in values]
             rows.append(f"Categorical variable: {label} - Values ({' - '.join(encoded)})")
         else:
@@ -316,7 +285,7 @@ def studydesign_varlist(study: dict[str, Any], datasets: list[dict[str, Any]]) -
 
 def studydesign_editor_state(study: dict[str, Any], datasets: list[dict[str, Any]]) -> dict[str, Any]:
     """Return the mutable design-editor state shared by the dialog callbacks."""
-    designs = [deepcopy(design) for design in study.get("design") or [] if isinstance(design, dict)]
+    designs = [_without_empty_variables(design) for design in study.get("design") or [] if isinstance(design, dict)]
     if not designs:
         designs = [_blank_design(1, list(study.get("subject") or []))]
     current = int(study.get("currentdesign") or 1)
@@ -556,7 +525,7 @@ def commit_studydesign_editor(
     resave: bool,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], str]:
     """Write the editor state with the same command sequence EEGLAB runs on OK."""
-    original = [deepcopy(design) for design in study.get("design") or []]
+    original = [_without_empty_variables(design) for design in study.get("design") or [] if isinstance(design, dict)]
     designs = state["designs"]
     commands: list[str] = []
     while len(study.get("design") or []) > len(designs):
@@ -658,6 +627,33 @@ def _ensure_variable_list(design: dict[str, Any]) -> list[dict[str, Any]]:
     return variables
 
 
+def _normalize_editor_variable(variable: dict[str, Any]) -> dict[str, Any]:
+    normalized = dict(variable)
+    if is_matlab_empty(normalized.get("value")):
+        normalized["value"] = []
+    if is_matlab_empty(normalized.get("vartype")):
+        normalized["vartype"] = "categorical"
+    return normalized
+
+
+def _without_empty_variables(design: dict[str, Any]) -> dict[str, Any]:
+    copy = deepcopy(design)
+    if "name" in copy and is_matlab_empty(copy["name"]):
+        copy["name"] = ""
+    if "filepath" in copy and is_matlab_empty(copy["filepath"]):
+        copy["filepath"] = ""
+    if "include" in copy and is_matlab_empty(copy["include"]):
+        copy["include"] = []
+    if isinstance(copy.get("cases"), dict) and is_matlab_empty(copy["cases"].get("value")):
+        copy["cases"]["value"] = []
+    copy["variable"] = [
+        _normalize_editor_variable(var)
+        for var in _ensure_variable_list(copy)
+        if isinstance(var, dict) and not is_matlab_empty(var.get("label"))
+    ]
+    return copy
+
+
 def _sync_variable_alias(state: dict[str, Any]) -> None:
     design = state["designs"][int(state["design_index"]) - 1]
     state["variables"] = _ensure_variable_list(design)
@@ -683,27 +679,33 @@ def _blank_design(index: int, subjects: list[str]) -> dict[str, Any]:
 
 
 def _options_from_editor_design(design: dict[str, Any]) -> dict[str, Any]:
+    raw_variables = design.get("variable")
+    variables = [] if is_matlab_empty(raw_variables) else raw_variables
     labeled = [
-        variable for variable in design.get("variable") or [] if isinstance(variable, dict) and variable.get("label")
+        variable for variable in variables if isinstance(variable, dict) and not is_matlab_empty(variable.get("label"))
     ]
     options: dict[str, Any] = {
-        "name": str(design.get("name") or ""),
+        "name": "" if is_matlab_empty(design.get("name")) else str(design["name"]),
         "defaultdesign": "off",
     }
     if not labeled:
         options["variable1"] = "none"
         options["variable2"] = "none"
     for index, variable in enumerate(labeled[:_STORED_DESIGN_VARIABLES], start=1):
-        vartype = str(variable.get("vartype") or "categorical")
+        raw_vartype = variable.get("vartype")
+        vartype = "categorical" if is_matlab_empty(raw_vartype) else str(raw_vartype)
+        raw_values = variable.get("value")
         options[f"variable{index}"] = str(variable["label"])
         options[f"vartype{index}"] = vartype
-        options[f"values{index}"] = [] if vartype == "continuous" else list(variable.get("value") or [])
-    cases = list((design.get("cases") or {}).get("value") or [])
+        options[f"values{index}"] = [] if vartype == "continuous" or is_matlab_empty(raw_values) else list(raw_values)
+    raw_cases = design.get("cases")
+    case_values = raw_cases.get("value") if isinstance(raw_cases, dict) else None
+    cases = [] if is_matlab_empty(case_values) else list(case_values)
     if cases:
         options["subjselect"] = cases
-    if design.get("filepath"):
+    if not is_matlab_empty(design.get("filepath")):
         options["filepath"] = str(design["filepath"])
-    if design.get("include"):
+    if not is_matlab_empty(design.get("include")):
         options["datselect"] = design["include"]
     return options
 
@@ -715,6 +717,8 @@ def _same_design(left: dict[str, Any], right: dict[str, Any]) -> bool:
 def _plain_value(value: Any) -> Any:
     if isinstance(value, dict):
         return {str(key): _plain_value(item) for key, item in value.items()}
+    if isinstance(value, np.ndarray):
+        return _plain_value(value.tolist())
     if isinstance(value, (list, tuple)):
         return [_plain_value(item) for item in value]
     if hasattr(value, "item") and not isinstance(value, (bytes, str)):
