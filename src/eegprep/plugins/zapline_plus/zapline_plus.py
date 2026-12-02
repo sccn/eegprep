@@ -12,7 +12,7 @@ from .clean_data_with_zapline_plus import apply_stage, run_zapline_plus
 
 def zapline_plus(
     EEG: dict[str, Any],
-    fline: str | float | Sequence[float] | None = None,
+    noisefreqs: str | float | Sequence[float] | None = None,
     **options: Any,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Remove line noise from continuous EEG with Zapline-plus.
@@ -28,9 +28,9 @@ def zapline_plus(
 
     Args:
         EEG: Continuous EEG dataset; ``data`` is ``(nbchan, pnts)``.
-        fline: Noise frequencies (MATLAB ``noisefreqs``): ``None`` detects them
-            between ``minfreq`` and ``maxfreq``; ``'line'`` finds the stronger
-            of 50 or 60 Hz; a number or list cleans those frequencies.
+        noisefreqs: Noise frequencies: ``None`` or empty detects them between
+            ``minfreq`` and ``maxfreq``; ``'line'`` finds the stronger of 50 or
+            60 Hz; a number or list cleans those frequencies.
         **options: Zapline-plus options, with MATLAB names and defaults:
             ``fixedNremove`` (1), ``minfreq`` (17), ``maxfreq`` (99),
             ``detectionWinsize`` (6 Hz), ``coarseFreqDetectPowerDiff`` (4 dB),
@@ -82,7 +82,7 @@ def zapline_plus(
     data = np.asarray(EEG["data"])
     if data.ndim != 2 or int(EEG.get("trials", 1) or 1) > 1:
         raise ValueError("Zapline-plus works on continuous data only")
-    result = run_zapline_plus(data, float(EEG["srate"]), fline, **options)
+    result = run_zapline_plus(data, float(EEG["srate"]), noisefreqs, **options)
     report = {
         "srate": float(EEG["srate"]),
         "config": result.config,

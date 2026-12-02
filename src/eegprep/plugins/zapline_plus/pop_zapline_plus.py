@@ -84,8 +84,7 @@ def pop_zapline_plus(
     run_options = {key: value for key, value in options.items() if key not in PLOT_OPTION_NAMES}
     if bool_value(options.get("plotResults")):
         logger.info("pop_zapline_plus(): result figures are not drawn in EEGPrep; see EEG['etc']['zapline'].")
-    fline = run_options.pop("noisefreqs", None)
-    EEG, _ = zapline_plus(EEG, fline, **run_options)
+    EEG, _ = zapline_plus(EEG, **run_options)
     command = history_command("pop_zapline_plus", options)
     return (EEG, command) if return_com else EEG
 

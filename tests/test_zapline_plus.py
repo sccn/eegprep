@@ -89,7 +89,7 @@ def test_removes_line_noise_and_harmonic_and_keeps_brain_band(fline):
 def test_line_mode_finds_60_hz():
     eeg = _synthetic_eeg(fline=60.0)
 
-    _, report = zapline_plus(eeg, fline="line")
+    _, report = zapline_plus(eeg, noisefreqs="line")
 
     assert len(report["config"]["noisefreqs"]) == 1
     assert abs(report["config"]["noisefreqs"][0] - 60) < 0.05
@@ -116,7 +116,7 @@ def test_reapplying_report_filters_reproduces_output():
     eeg["data"][3] = 4.0  # a flat channel
     raw = eeg["data"].copy()
 
-    cleaned, report = zapline_plus(eeg, fline=[50, 37], chunkLength=40)
+    cleaned, report = zapline_plus(eeg, noisefreqs=[50, 37], chunkLength=40)
 
     assert len(report["filters"]) == 2
     assert all(len(stage) >= 3 for stage in report["filters"])
@@ -130,7 +130,7 @@ def test_reapplication_formula_from_report_fields():
     eeg = _synthetic_eeg(seconds=90)
     raw = eeg["data"].copy()
 
-    cleaned, report = zapline_plus(eeg, fline=50)
+    cleaned, report = zapline_plus(eeg, noisefreqs=50)
 
     data = raw.copy()
     for stage in report["filters"]:
@@ -178,7 +178,7 @@ def test_short_recording_is_one_chunk():
     eeg = _synthetic_eeg(seconds=20)
     raw = eeg["data"].copy()
 
-    cleaned, report = zapline_plus(eeg, fline=50)
+    cleaned, report = zapline_plus(eeg, noisefreqs=50)
 
     assert report["analyticsResults"]["chunkIndices"][0].tolist() == [0, raw.shape[1]]
     before = _band_power(raw, 49.5, 50.5)
@@ -190,25 +190,34 @@ def test_recording_shorter_than_eight_seconds_is_rejected():
     eeg = _synthetic_eeg(seconds=6)
 
     with pytest.raises(ValueError, match="8 s"):
-        zapline_plus(eeg, fline=50)
+        zapline_plus(eeg, noisefreqs=50)
 
 
 def test_clean_data_entry_point_matches_eeg_wrapper():
     eeg = _synthetic_eeg(seconds=60)
 
     clean, config, analytics = clean_data_with_zapline_plus(eeg["data"], SRATE, noisefreqs=50)
-    cleaned, report = zapline_plus(copy.deepcopy(eeg), fline=50)
+    cleaned, report = zapline_plus(copy.deepcopy(eeg), noisefreqs=50)
 
     np.testing.assert_array_equal(clean, cleaned["data"])
     assert config["noisefreqs"] == [50.0]
     assert analytics["sigmaFinal"] == report["analyticsResults"]["sigmaFinal"]
 
 
+def test_report_config_repeats_the_run():
+    eeg = _synthetic_eeg(seconds=60)
+
+    first, report = zapline_plus(copy.deepcopy(eeg))
+    second, _ = zapline_plus(copy.deepcopy(eeg), **report["config"])
+
+    np.testing.assert_array_equal(second["data"], first["data"])
+
+
 def test_sample_data_reapplies_exactly():
     eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
     raw = np.asarray(eeg["data"], dtype=np.float64)
 
-    cleaned, report = zapline_plus(eeg, fline=50, chunkLength=60)
+    cleaned, report = zapline_plus(eeg, noisefreqs=50, chunkLength=60)
 
     assert cleaned["data"].dtype == np.float64
     assert np.isfinite(cleaned["data"]).all()
@@ -229,7 +238,7 @@ def test_epoched_data_is_rejected():
     eeg = create_test_eeg(n_channels=4, n_samples=500, srate=250.0, n_trials=3)
 
     with pytest.raises(ValueError, match="continuous"):
-        zapline_plus(eeg, fline=50)
+        zapline_plus(eeg, noisefreqs=50)
 
 
 class _DialogAnswer:
@@ -288,14 +297,14 @@ def test_non_finite_data_is_rejected():
     eeg["data"][2, 100] = np.nan
 
     with pytest.raises(ValueError, match="finite"):
-        zapline_plus(eeg, fline=50)
+        zapline_plus(eeg, noisefreqs=50)
 
 
 @pytest.mark.parametrize("empty", [[], (), np.array([]), ""])
 def test_empty_noisefreqs_means_automatic_detection(empty):
     eeg = _synthetic_eeg(seconds=60)
 
-    _, report = zapline_plus(eeg, fline=empty)
+    _, report = zapline_plus(eeg, noisefreqs=empty)
 
     assert len(report["config"]["noisefreqs"]) == 1
     assert abs(report["config"]["noisefreqs"][0] - 50) < 0.1
@@ -321,12 +330,12 @@ def test_invalid_options_are_rejected(options):
     eeg = _synthetic_eeg(seconds=30)
 
     with pytest.raises(ValueError):
-        zapline_plus(eeg, fline=50, **options)
+        zapline_plus(eeg, noisefreqs=50, **options)
 
 
 def test_given_frequency_above_nyquist_is_rejected():
     with pytest.raises(ValueError, match="Nyquist"):
-        zapline_plus(_synthetic_eeg(seconds=30), fline=130)
+        zapline_plus(_synthetic_eeg(seconds=30), noisefreqs=130)
 
 
 def test_search_range_above_nyquist_finds_nothing():
@@ -345,9 +354,9 @@ def test_search_range_above_nyquist_finds_nothing():
 @pytest.mark.parametrize(
     "options",
     [
-        {"fline": 50},  # one stage, one chunk
-        {"fline": 50, "chunkLength": 20},  # one stage, several chunks
-        {"fline": [50, 37], "chunkLength": 20},  # two stages
+        {"noisefreqs": 50},  # one stage, one chunk
+        {"noisefreqs": 50, "chunkLength": 20},  # one stage, several chunks
+        {"noisefreqs": [50, 37], "chunkLength": 20},  # two stages
     ],
 )
 def test_reapply_after_saveset_loadset(tmp_path, options):
@@ -369,7 +378,7 @@ def test_reapply_after_saveset_loadset(tmp_path, options):
 def test_apply_rejects_mismatched_data():
     eeg = _synthetic_eeg(seconds=40)
     raw = eeg["data"].copy()
-    _, report = zapline_plus(eeg, fline=50)
+    _, report = zapline_plus(eeg, noisefreqs=50)
 
     with pytest.raises(ValueError, match="samples"):
         zapline_plus_apply(raw[:, :-10], report)
@@ -513,7 +522,7 @@ def test_bias_covariance_is_exact_and_bounded_in_memory():
 def test_apply_rejects_report_with_missing_chunk():
     eeg = _synthetic_eeg(seconds=90)
     raw = eeg["data"].copy()
-    _, report = zapline_plus(eeg, fline=50, chunkLength=20)
+    _, report = zapline_plus(eeg, noisefreqs=50, chunkLength=20)
     stage = report["filters"][0]
     assert len(stage) >= 3
 
@@ -562,7 +571,7 @@ def test_factors_replay_bit_identical_and_projector_agrees():
     )
     eeg["data"][3] = 4.0
     raw = eeg["data"].copy()
-    cleaned, report = zapline_plus(eeg, fline=[50, 37], chunkLength=40)
+    cleaned, report = zapline_plus(eeg, noisefreqs=[50, 37], chunkLength=40)
 
     for stage in report["filters"]:
         for chunk in stage:
@@ -590,7 +599,7 @@ def test_factor_storage_is_small_at_many_channels():
         2 * np.pi * 50 * t + rng.uniform(0, 2 * np.pi, (n_channels, 1))
     )
 
-    _, report = zapline_plus(eeg, fline=50, chunkLength=30)
+    _, report = zapline_plus(eeg, noisefreqs=50, chunkLength=30)
 
     for chunk in report["filters"][0]:
         k = chunk["unmixing"].shape[0]
@@ -605,7 +614,7 @@ def test_factor_storage_is_small_at_many_channels():
 def test_apply_rejects_mismatched_factors():
     eeg = _synthetic_eeg(seconds=40)
     raw = eeg["data"].copy()
-    _, report = zapline_plus(eeg, fline=50)
+    _, report = zapline_plus(eeg, noisefreqs=50)
     chunk = report["filters"][0][0]
     broken = _strip(report, {"unmixing", "mixing"})
     broken["filters"][0][0]["mixing"] = np.zeros((raw.shape[0], chunk["unmixing"].shape[0] + 1))
@@ -663,7 +672,7 @@ def test_extra_pass_is_skipped_when_first_pass_suffices():
 
 def test_extra_pass_threshold_must_be_positive():
     with pytest.raises(ValueError, match="extra_pass_db"):
-        zapline_plus(_synthetic_eeg(seconds=30), fline=50, extra_pass_db=-1)
+        zapline_plus(_synthetic_eeg(seconds=30), noisefreqs=50, extra_pass_db=-1)
 
 
 def test_fortran_ordered_filters_replay_bit_identical():
