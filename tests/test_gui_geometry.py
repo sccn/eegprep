@@ -217,11 +217,10 @@ PUBLIC_CALLS = {
     "pop_kaiserbeta": pop_kaiserbeta,
     "pop_firwsord": pop_firwsord,
     "pop_firpmord": lambda renderer: pop_firpmord([0.76, 0.84], [1, 0], renderer=renderer),
+    "pop_export": pop_export,
 }
-# File menu forms whose rows EEGPrep lays out on purpose with other column shares than EEGLAB (pop_export
-# puts its checkboxes and edit boxes on one column since #717): their height is compared, not their controls.
+# File menu forms whose height is compared with the native MATLAB capture, not their controls.
 FILE_DIALOG_CALLS = {
-    "pop_export": lambda eeg, renderer: pop_export(eeg, renderer=renderer),
     "pop_importepoch.epoched": lambda eeg, renderer: pop_importepoch(eeg, renderer=renderer),
     "pop_importepoch.continuous": lambda eeg, renderer: pop_importepoch(eeg, renderer=renderer),
     "pop_importevent.continuous": lambda eeg, renderer: pop_importevent(eeg, renderer=renderer),
