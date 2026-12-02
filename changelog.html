@@ -493,6 +493,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <ul class="simple">
 <li><p>Remove components from data (<code class="docutils literal notranslate"><span class="pre">pop_subcomp</span></code>) opens with EEGLAB’s rows and
 column widths, 171 px high on Linux instead of 254 px. (#936)</p></li>
+<li><p>The Reject continuous data window (<code class="docutils literal notranslate"><span class="pre">pop_rejcont</span></code>) opens at EEGLAB’s height,
+273 px for its seven rows instead of 365 px, and the channel range starts as
+<code class="docutils literal notranslate"><span class="pre">[1:N]</span></code> as in EEGLAB. (#934)</p></li>
 <li><p>The kurtosis rejection dialog (<code class="docutils literal notranslate"><span class="pre">pop_rejkurt</span></code>) lays out its rows and the Help,
 Cancel and Ok buttons as EEGLAB does, instead of spreading them over a fixed
 600 by 320 pixel window. (#906)</p></li>

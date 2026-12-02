@@ -13,6 +13,10 @@ Unreleased
 - Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
   column widths, 171 px high on Linux instead of 254 px. (#936)
 
+- The Reject continuous data window (``pop_rejcont``) opens at EEGLAB's height,
+  273 px for its seven rows instead of 365 px, and the channel range starts as
+  ``[1:N]`` as in EEGLAB. (#934)
+
 - The kurtosis rejection dialog (``pop_rejkurt``) lays out its rows and the Help,
   Cancel and Ok buttons as EEGLAB does, instead of spreading them over a fixed
   600 by 320 pixel window. (#906)
