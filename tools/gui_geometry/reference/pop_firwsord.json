@@ -1,0 +1,248 @@
+{
+  "name": "pop_firwsord",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 594.66726726726733,
+    "height": 195.91836734693891
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Sampling frequency:",
+      "tag": "",
+      "position": [
+        30.301621621621628,
+        152.79319727891166,
+        258.13333333333338,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        157.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "2",
+      "tag": "",
+      "position": [
+        309.36468468468473,
+        151.99319727891168,
+        258.13333333333338,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Window type:",
+      "tag": "",
+      "position": [
+        30.301621621621628,
+        126.12653061224498,
+        258.13333333333338,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        104,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "string": [
+        "rectangular",
+        "hann",
+        "hamming",
+        "blackman",
+        "kaiser"
+      ],
+      "tag": "wtypepop",
+      "position": [
+        309.36468468468473,
+        125.326530612245,
+        258.13333333333338,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        89.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Transition bandwidth (Hz):",
+      "tag": "",
+      "position": [
+        30.301621621621628,
+        99.459863945578292,
+        258.13333333333338,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        200,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        309.36468468468473,
+        98.6598639455783,
+        258.13333333333338,
+        24.000000000000028
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Max passband deviation/ripple:",
+      "tag": "devtext",
+      "position": [
+        30.301621621621628,
+        72.79319727891162,
+        258.13333333333338,
+        26.666666666666671
+      ],
+      "extent": [
+        0,
+        0,
+        234.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "devedit",
+      "position": [
+        309.36468468468473,
+        71.993197278911623,
+        258.13333333333338,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        30.301621621621628,
+        18.659863945578245,
+        80,
+        24.000000000000021
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        399.49801801801812,
+        18.659863945578245,
+        80,
+        24.000000000000021
+      ],
+      "extent": [
+        0,
+        0,
+        57.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        487.49801801801812,
+        18.659863945578245,
+        80,
+        24.000000000000021
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

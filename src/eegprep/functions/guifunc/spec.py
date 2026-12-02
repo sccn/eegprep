@@ -11,6 +11,14 @@ from typing import Any
 
 import numpy as np
 
+# Defaults of supergui.m ('borders', 'spacing') and of inputgui.m ('minwidth').
+BORDERS = (0.05, 0.04, 0.07, 0.06)
+SPACING = (0.02, 0.01)
+INPUTGUI_MINWIDTH = 200
+
+# MATLAB geom cell: column count, row count, (column, row), (width, height).
+GeomCell = tuple[float, float, tuple[float, float], tuple[float, float]]
+
 
 def field_text(value: Any) -> str:
     """Render MATLAB field text as stripped, nonempty lines for a dialog."""
@@ -51,10 +59,17 @@ class ControlSpec:
     callback: CallbackSpec | None = None
     tooltip: str | None = None
     enabled: bool = True
+    # MATLAB uicontrol 'Visible' property: a hidden control keeps its geometry cell and its value.
+    visible: bool = True
     font_weight: str | None = None
     wrap: bool = False
-    # MATLAB uicontrol HorizontalAlignment for edit boxes ('left' or 'center').
-    horizontal_alignment: str = "left"
+    # MATLAB uicontrol HorizontalAlignment for edit boxes ('left' or 'center'). MATLAB centers by default.
+    horizontal_alignment: str = "center"
+    # False for a control whose MATLAB uilist entry does not have 'string' as its second property:
+    # supergui.m then leaves the control out of the figure width (layout="supergui").
+    fit_width: bool = True
+    vertshift: bool = False
+    vertexpand: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -66,6 +81,19 @@ class DialogSpec:
     geometry: tuple[Any, ...]
     function_name: str
     eeglab_source: str
+    # "supergui" places every control where EEGLAB's supergui.m and inputgui.m place it, from the same
+    # geometry, geomvert, borders, spacing and minwidth (guifunc/supergui.py). It does not read ``size``,
+    # ``button_size``, ``cancel_first``, ``content_margins``, ``row_spacing``, ``scrollable``,
+    # ``horizontal_scroll``, ``weighted_columns``, ``fit_weighted_labels`` nor ``column_spacing``.
+    # "qt" is the earlier layout, which sizes rows by their content, kept for the dialogs not moved yet.
+    layout: str = "qt"
+    geom: tuple[GeomCell, ...] = ()
+    borders: tuple[float, float, float, float] = BORDERS
+    spacing: tuple[float, float] = SPACING
+    minwidth: int = INPUTGUI_MINWIDTH
+    # inputgui.m 'skipline' and 'addbuttons': an empty row, then the row of Help, Cancel and Ok.
+    skipline: bool = True
+    addbuttons: bool = True
     # (width, height). The rows set the height: a preset height, scaled as the rows are, is only a floor
     # (never above the screen), and a height of None keeps the height the content needs. A window with a
     # text editor ignores the preset height and opens at the height of its text (qt._apply_spec_size).

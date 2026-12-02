@@ -1,0 +1,43 @@
+{
+  "title": "ICLabel",
+  "geometry": [
+    [
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": false,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Select which icversion of ICLabel to use:",
+      "value",
+      [],
+      "tag",
+      "",
+      "tooltip",
+      ""
+    ],
+    [
+      "style",
+      "popupmenu",
+      "string",
+      "Default (recommended)|Lite|Beta",
+      "value",
+      1,
+      "tag",
+      "\"Default\" and \"Lite\" are validated in the 'ICLabel publication. Beta is included 'only to maintain the repoducibility of any studies 'which may have used it",
+      "tooltip",
+      "\"Default\" and \"Lite\" are validated in the 'ICLabel publication. Beta is included 'only to maintain the repoducibility of any studies 'which may have used it"
+    ]
+  ],
+  "name": "pop_iclabel",
+  "source": "plugins/ICLabel/pop_iclabel.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

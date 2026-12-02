@@ -97,8 +97,11 @@ def test_base_install_keeps_plotting_and_edf_and_moves_heavy_libraries() -> None
         "eegprep[mne-io]",
         "eegprep[pybids]",
         "eegprep[picard]",
+        "eegprep-sample-data>=1.0.0",
     }
+    assert "eegprep-sample-data" not in base
     assert {"eegprep[eeglab]", "eegprep[mne]", "eegprep[pybids]", "eegprep[picard]"} <= set(extras["all"])
+    assert set(extras["full"]) <= set(extras["all"])
     assert "eegprep[torch]" in extras["all"]
     assert _requirement_names(extras["iclabel"]) == {"onnxruntime"}
     assert "eegprep[iclabel]" in extras["all"]

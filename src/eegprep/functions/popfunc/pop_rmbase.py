@@ -109,11 +109,9 @@ def pop_rmbase_dialog_spec(EEG: dict[str, Any], *, multiple: bool = False) -> Di
             ]
         )
         geometry.extend([(3, 1), (3, 1), (1,)])
-        size = (716, 299)
     else:
         controls.append(ControlSpec("text", "Removing the mean of each data channel (press cancel to skip)"))
         geometry.append((1,))
-        size = (626, 198)
 
     controls.extend(
         [
@@ -151,11 +149,9 @@ def pop_rmbase_dialog_spec(EEG: dict[str, Any], *, multiple: bool = False) -> Di
         function_name="pop_rmbase",
         eeglab_source="functions/popfunc/pop_rmbase.m",
         geometry=tuple(geometry),
-        size=size,
+        layout="supergui",
         help_text="pophelp('pop_rmbase')",
         controls=tuple(controls),
-        content_margins=(42, 35, 42, 35),
-        row_spacing=18,
     )
 
 

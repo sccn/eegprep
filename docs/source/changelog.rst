@@ -10,6 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
+  column widths, 171 px high on Linux instead of 254 px. (#936)
+
 - File > Import data has a new entry, From EDF/EDF+/BDF/BDF+ files (EEGPrep reader), that
   calls the new ``pop_readedf``. It needs nothing to install: EEGPrep's own NumPy reader
   decodes the file, with the samples of EEGLAB's ``pop_biosig``. The EEG-BIDS import reads
@@ -20,9 +23,57 @@ Unreleased
   up to their common rate, and a file shorter than its header announces is read up to its
   last complete record. ``pop_biosig`` and the BioSig menus are unchanged. (#865)
 
+- The Interpolate channel(s) dialog (``pop_interp``) sizes its rows from EEGLAB's
+  geometry, so the continuous window grows by its time range row and the epoched
+  window stays shorter. The first row is bold, as in EEGLAB. (#935)
+
+- The linear trend rejection dialog (``pop_rejtrend``) opens with EEGLAB's rows
+  and labels: the slope label gives its unit and the R-square label its example,
+  as in EEGLAB. EEGLAB swaps the slope units, so the data dialog reads
+  "std. dev./epoch" and the component dialog "uV/epoch". (#910)
+
+- ``pip install "eegprep[full]"`` installs ``eegprep-sample-data``, a new PyPI
+  package with the continuous and the epoched sample recordings (7.3 MB), so
+  ``eegprep-console cont`` and ``eegprep-console epoch`` open them from an
+  installed EEGPrep and not only from a source checkout. A plain
+  ``pip install eegprep`` still leaves them out. (#866)
+
+- The windowed-sinc filter order dialog (``pop_firwsord``, also opened by Estimate
+  in Filter the data) has EEGLAB's size and columns, and shows the passband
+  deviation of the chosen window (0.0022 for the default Hamming window). (#892)
+
+- The basic FIR filter, moving average, Parks–McClellan filter and Kaiser beta
+  dialogs now use the recorded EEGLAB row heights and column proportions.
+
+- Event values (``pop_editeventvals``) opens with EEGLAB's rows, row heights and
+  controls: the empty row above Event Num, field buttons such as ``Latency (ms)``
+  in one column whatever the field names and the platform fonts, and EEGLAB's
+  ``originally N`` line under the event number when an event's ``urevent`` is not
+  its number, in place of the label "Original value below". (#823, #859)
+
+- Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
+  data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
+  events (``pop_selectevent``) and Channel locations (``pop_chanedit``). Event
+  fields no longer lists the ``epoch`` field, and the field buttons of Event fields
+  and Select events show the field description. In Channel locations, the
+  ``urchan`` index is an edit box counted from 1, as in EEGLAB (it showed the
+  0-based index), and the "Channel in data array" checkbox can be changed. Look up
+  locs no longer stores ``urchan`` one too high, which ``pop_saveset`` then wrote
+  to the file. Button
+  labels in these dialogs start with a capital letter, as EEGLAB's ``supergui``
+  writes them. (#821)
+
 - ``eeg_lat2point`` scales its upper-bound round-off tolerance with the recording
   length and time limits as EEGLAB does, so ``pop_select`` no longer keeps the
   last sample above 8,192 samples at 250, 500, and 1000 Hz. (#867)
+
+- Four dialogs open as in EEGLAB on data the first comparison did not cover:
+  ``pop_eegthresh`` on ICA components shows EEGLAB's two threshold labels,
+  ``pop_plottopo`` leaves the plot title empty for a dataset with no name,
+  ``pop_dipfit_gridsearch`` proposes grids in centimeters for a CTF head model
+  or MEG channels, and the version choice of ``pop_iclabel`` has its tooltip.
+  A grid submitted in the ``pop_dipfit_gridsearch`` dialog is converted to the
+  head model's unit, and history records it in head-model coordinates. (#875)
 
 - File > History scripts > Save session history script records
   ``pop_saveh(ALLCOM, ...)`` instead of ``EEG.history``. ``pop_saveh`` writes
@@ -41,6 +92,16 @@ Unreleased
 
 - ``pop_importepoch`` accepts a one-row table on a dataset with a single trial,
   as EEGLAB does, instead of raising "requires an epoched dataset". (#843)
+
+- Ten dialogs open with the rows, row heights, edit-box alignment and button row
+  EEGLAB gives them: Resample, Remove baseline, Re-reference, automatic epoch
+  rejection, rejection by threshold and by spectrum, the ERP topographic plot,
+  the windowed sinc FIR filter, the coarse dipole fit and the ICLabel version
+  choice. A dialog specification asks for this with ``layout="supergui"``, which
+  reads ``geometry``, ``geomvert``, ``borders``, ``spacing`` and ``minwidth`` the
+  way EEGLAB's ``supergui`` and ``inputgui`` do. The text of an edit box is
+  centered in every dialog, as in MATLAB, unless the specification asks for
+  ``horizontal_alignment="left"``. (#875)
 
 - With a font whose leading exceeds two pixels, every row of a dialog with no fixed height is
   as high as its edit-box rows, which the layout made one pixel taller than the row height.

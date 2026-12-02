@@ -1,0 +1,184 @@
+{
+  "title": "Reject by data spectra -- pop_rejspec()",
+  "geometry": [
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.26,
+      0.9
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1
+    ],
+    [
+      1,
+      0.22,
+      0.85
+    ],
+    [
+      1,
+      0.22,
+      0.85
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Electrode indices (Ex: 2 4 6:8 10)"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1:32",
+      "tag",
+      "cpnum"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Spectrum computation method"
+    ],
+    [],
+    [
+      "Style",
+      "popupmenu",
+      "string",
+      [
+        "FFT",
+        "Multitaper"
+      ],
+      "tag",
+      "specmethod"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Minimum power rejection threshold(s) (dB)"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "-30",
+      "tag",
+      "lowlim"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Maximum power rejection threshold(s) (dB)"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "30",
+      "tag",
+      "higlim"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Low frequency limit(s) (Hz)"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "15",
+      "tag",
+      "lowfreq"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "High frequency limit(s) (Hz)"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "30",
+      "tag",
+      "higfreq"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Display previous rejection marks"
+    ],
+    [],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      " ",
+      "value",
+      0,
+      "tag",
+      "rejmarks"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Reject marked trial(s)"
+    ],
+    [],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      " ",
+      "value",
+      0,
+      "tag",
+      "rejtrials"
+    ]
+  ],
+  "name": "pop_rejspec",
+  "source": "functions/popfunc/pop_rejspec.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

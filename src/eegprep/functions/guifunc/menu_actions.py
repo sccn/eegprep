@@ -1920,10 +1920,11 @@ class MenuActionDispatcher:
         if isinstance(eeg, list):
             for offset, _dataset in enumerate(eeg, start=1):
                 logger.info("Processing group dataset %s of %s.", offset, len(eeg))
+        study = int(bool(self.session.STUDY))
         newset_options = (
-            {"study": int(bool(self.session.STUDY))}
+            {"study": study}
             if isinstance(eeg, list)
-            else {"gui": "on" if gui else "off", "overwrite": "off" if gui or new else "on"}
+            else {"gui": "on" if gui else "off", "overwrite": "off" if gui or new else "on", "study": study}
         )
         alleeg, current, current_set, newset_command = pop_newset(
             self.session.ALLEEG,

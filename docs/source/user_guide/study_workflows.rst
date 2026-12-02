@@ -132,6 +132,14 @@ cached arrays. Cached measure fields follow EEGLAB names such as ``erpdata``,
 in each measure group's metadata. EEGPrep stores dataset-level averages, and
 optionally single-trial values, in the current standalone cache rather than
 EEGLAB sidecar measure files.
+Channel and component precomputation open separate dialogs. Select a measure
+to edit its parameters. Component precomputation can include all components or
+restrict the calculation to those selected for the study.
+
+In the channel plot dialog each row names one channel across subjects. Select
+several rows or use **Sel. all** to include every channel. The measure buttons
+show which cached results are available.
+
 ``pop_chanplot`` reads cached channel and component measures through the same
 ``std_readdata``/``std_erpplot``/``std_erspplot`` cache contract used by scripts,
 so GUI and console plots slice axes and cached channel groups consistently.
@@ -418,3 +426,9 @@ the :ref:`gui_help_menus` guide for menu inventory behavior.
 
 In the simple ERP STUDY wizard, prepare one dataset per subject and condition
 before entering the subject and condition counts.
+
+
+The cluster editor supports creating and naming a cluster, renaming a selected
+child, and moving selected components to another cluster. Choose the action
+and click **Ok** to enter its options. With localized components, the dipole
+buttons plot the selected clusters or components.
