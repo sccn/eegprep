@@ -22,9 +22,10 @@ Unreleased
   the MATLAB plugin, ``extra_pass_db`` (off by default) runs one more pass at
   a frequency whose power still exceeds its surroundings by that many dB, as
   happens when the line period is a fractional number of samples: 60 Hz at
-  200 Hz goes from 23.4 dB to 2.3 dB with ``extra_pass_db=3``. The cleaned data
-  match the MATLAB plugin to within 4e-14 of the peak amplitude on five
-  reference cases. (#534)
+  200 Hz goes from 23.4 dB to 2.3 dB with ``extra_pass_db=3``. On five
+  reference cases, the removed signal differs from the MATLAB plugin's by about
+  2e-14 of the peak amplitude; the parity test requires 1e-12 on the three
+  fixed-chunk cases and looser bounds on the two adaptive-chunk cases. (#534)
 
 - Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
   column widths, 171 px high on Linux instead of 254 px. (#936)

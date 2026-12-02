@@ -11,8 +11,9 @@ its harmonics. ``tools/zapline_plus/zapline_plus_reference.m`` regenerates it.
 Tolerances:
 - Strict cases (fixed chunks, and a given frequency or 'line': whole-recording
   pwelch only, no bandpass): same frequencies, removed components and
-  individual peaks; sigma exact; scores to 1e-6 relative; removed signal to
-  1e-6 of the raw data's peak.
+  individual peaks; sigma exact; scores to 1e-6 relative; removed signal
+  (raw - clean) at the stored samples to 1e-12 of the raw data's peak, and its
+  per-channel RMS to 1e-12 relative.
 - Other cases (adaptive chunks, which depend on MATLAB's ``bandpass``):
   frequencies within one spectral bin, mean removed components per frequency
   within 1, per-channel removed-signal RMS within 10%, and power after cleaning
@@ -62,9 +63,9 @@ def test_matches_matlab_zapline_plus(name):
         assert ours["sigmaFinal"] == matlab["sigmaFinal"]
         for stage_ours, stage_matlab in zip(ours["scores"], matlab["scores"]):
             np.testing.assert_allclose(_nan(stage_ours), _nan(stage_matlab), rtol=1e-6, equal_nan=True)
-        atol = 1e-6 * np.abs(raw).max()
+        atol = 1e-12 * np.abs(raw).max()
         np.testing.assert_allclose(ours["removed_sampled"], matlab["removed_sampled"], rtol=0, atol=atol)
-        np.testing.assert_allclose(ours["removed_rms"], matlab["removed_rms"], rtol=1e-6)
+        np.testing.assert_allclose(ours["removed_rms"], matlab["removed_rms"], rtol=1e-12)
         return
     resolution = srate / max(256, 1 << (int(config["winSizeCompleteSpectrum"] * srate) - 1).bit_length())
     np.testing.assert_allclose(ours["noisefreqs"], matlab["noisefreqs"], rtol=0, atol=resolution + 1e-9)

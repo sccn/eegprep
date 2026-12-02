@@ -64,11 +64,19 @@ product ``projector``. ``zapline_plus_apply`` re-applies those filters to the sa
 without re-fitting, also after ``pop_saveset`` and ``pop_loadset``; its
 docstring gives the formula. The run is deterministic for fixed inputs
 (float64, no random numbers, and BLAS on one thread where ``threadpoolctl``
-controls it: OpenBLAS, MKL or BLIS, not Apple Accelerate). On five reference
-cases, including adaptive chunking and the EEGLAB sample data, the cleaned
-data match the MATLAB plugin (R2025b) to within 4e-14 of the data's peak
-amplitude, with the same frequencies, chunks and removed components;
-``tests/test_zapline_plus_parity.py`` checks this against stored MATLAB outputs.
+controls it: OpenBLAS, MKL or BLIS, not Apple Accelerate).
+
+``tests/test_zapline_plus_parity.py`` compares five reference cases with
+stored outputs of the MATLAB plugin (R2025b). On the three cases with fixed
+chunks, it requires the same frequencies, removed components, noise peaks and
+final sigma, DSS scores within 1e-6 relative, and the removed signal (raw minus
+cleaned) within 1e-12 of the data's peak amplitude, with its per-channel RMS
+within 1e-12 relative. The two cases with adaptive chunks, one of them the
+EEGLAB sample data, depend on MATLAB's ``bandpass``, so the test allows
+frequencies within one spectral bin, a mean component count within 1,
+removed-signal RMS within 10% and power after cleaning within 1 dB. The
+measured deviation of the removed signal is about 2e-14 of the peak amplitude
+in every case.
 
 ``extra_pass_db`` is an EEGPrep extension, not a MATLAB Zapline-plus option:
 when the line period is not a whole number of samples (60 Hz at 128, 200 or
