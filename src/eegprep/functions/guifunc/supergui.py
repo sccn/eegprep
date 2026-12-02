@@ -184,7 +184,10 @@ def supergui_layout(
             for index, control in enumerate(controls)
             if control.style not in (None, "link2lines", *_NO_HEIGHT_STYLES)
         )
-        raise ValueError(f"no control has a text of positive height to size the figure; text heights {heights}")
+        raise ValueError(
+            "supergui_layout: no control has a text of positive height to size the figure "
+            f"(text heights {heights}); check that the dialog font exists and that its style sheet sets font-size"
+        )
 
     # a text takes the height of its extent and moves 4 pixels down
     for position, control in zip(positions, controls, strict=True):

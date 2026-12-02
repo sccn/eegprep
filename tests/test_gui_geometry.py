@@ -481,7 +481,7 @@ def test_runica_width_follows_first_visible_algorithm_only(samples):
 def test_layout_refuses_controls_whose_texts_have_no_height():
     """A font that measures no text height gives the figure no height: the layout says so instead of dividing by it."""
     controls = [SuperguiControl("text", (60.0, 0.0)), SuperguiControl("edit", (5.0, 0.0))]
-    with pytest.raises(ValueError, match=r"text heights 1 \(text\): 0, 2 \(edit\): 0"):
+    with pytest.raises(ValueError, match=r"supergui_layout: .*text heights 1 \(text\): 0, 2 \(edit\): 0"):
         inputgui_layout([[1, 1]], controls, None, skipline=False)
 
 
