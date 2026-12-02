@@ -1,0 +1,413 @@
+{
+  "name": "pop_dipfit_headmodel",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 824.6750750750751,
+    "height": 247
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Parameters to calculate head model from MRI",
+      "visible": "on",
+      "position": [
+        41.58947635135135,
+        204.9756875,
+        550.8571790540541,
+        26.62968749999999
+      ],
+      "extent": [
+        0,
+        0,
+        362.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "plot",
+      "visible": "on",
+      "position": [
+        718.0807488738739,
+        204.9756875,
+        67.64912725225224,
+        26.62968749999999
+      ],
+      "extent": [
+        0,
+        0,
+        32,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "MRI file",
+      "visible": "on",
+      "position": [
+        41.58947635135135,
+        178.346,
+        357.5739583333334,
+        26.62968749999999
+      ],
+      "extent": [
+        0,
+        0,
+        61.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "mrifile",
+      "string": "single_subj_T1.nii",
+      "visible": "on",
+      "position": [
+        428.1559177927928,
+        177.547109375,
+        260.93234797297293,
+        23.966718750000013
+      ],
+      "extent": [
+        0,
+        0,
+        1220,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Nasion X, Y, Z (MRI voxels space)",
+      "visible": "on",
+      "position": [
+        41.58947635135135,
+        151.7163125,
+        357.5739583333334,
+        26.62968749999999
+      ],
+      "extent": [
+        0,
+        0,
+        258.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "nasion",
+      "string": "",
+      "visible": "on",
+      "position": [
+        428.1559177927928,
+        150.917421875,
+        260.93234797297293,
+        23.966718750000013
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "tag": "plotnasion",
+      "string": "",
+      "visible": "on",
+      "position": [
+        718.0807488738739,
+        150.917421875,
+        67.64912725225224,
+        23.966718750000013
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Left ear (LPA) X, Y, Z (MRI voxels space)",
+      "visible": "on",
+      "position": [
+        41.58947635135135,
+        125.08662499999997,
+        357.5739583333334,
+        26.62968749999999
+      ],
+      "extent": [
+        0,
+        0,
+        306.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "lpa",
+      "string": "",
+      "visible": "on",
+      "position": [
+        428.1559177927928,
+        124.287734375,
+        260.93234797297293,
+        23.96671875
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "tag": "plotlpa",
+      "string": "",
+      "visible": "on",
+      "position": [
+        718.0807488738739,
+        124.287734375,
+        67.64912725225224,
+        23.96671875
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Right ear (RPA) X, Y, Z (MRI voxels space)",
+      "visible": "on",
+      "position": [
+        41.58947635135135,
+        98.45693750000001,
+        357.5739583333334,
+        26.62968749999999
+      ],
+      "extent": [
+        0,
+        0,
+        322.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "rpa",
+      "string": "",
+      "visible": "on",
+      "position": [
+        428.1559177927928,
+        97.658046875,
+        260.93234797297293,
+        23.96671875
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "tag": "plotrpa",
+      "string": "",
+      "visible": "on",
+      "position": [
+        718.0807488738739,
+        97.658046875,
+        67.64912725225224,
+        23.96671875
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Select EEG (3 surfaces) or MEG (1 surface)",
+      "visible": "on",
+      "position": [
+        41.58947635135135,
+        71.82725,
+        357.5739583333334,
+        26.629687500000003
+      ],
+      "extent": [
+        0,
+        0,
+        325.3333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "tag": "meeg",
+      "string": [
+        "EEG",
+        "MEG"
+      ],
+      "visible": "on",
+      "position": [
+        428.1559177927928,
+        71.028359375,
+        260.93234797297293,
+        23.96671875
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "tag": "plotsurf",
+      "string": "",
+      "visible": "on",
+      "position": [
+        718.0807488738739,
+        71.028359375,
+        67.64912725225224,
+        23.96671875
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "help",
+      "string": "Help",
+      "visible": "on",
+      "position": [
+        41.58947635135135,
+        17.768984375,
+        79.93456594634871,
+        23.966718750000002
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        617.867287638794,
+        17.768984375,
+        79.9345659463487,
+        23.966718750000002
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        705.7953101797776,
+        17.768984375,
+        79.9345659463487,
+        23.966718750000002
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

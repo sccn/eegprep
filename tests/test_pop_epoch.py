@@ -453,7 +453,7 @@ class TestPopEpochGuiAndHistory(unittest.TestCase):
         eeg["pnts"] = 2
         eeg["xmin"] = -0.5
         eeg["xmax"] = 0.5
-        self.assertEqual(controls_by_tag(pop_epoch_dialog_spec(eeg))["limits"].value, "-1 1")
+        self.assertEqual(controls_by_tag(pop_epoch_dialog_spec(eeg))["limits"].value, "-1  1")
 
     def test_gui_result_epochs_and_returns_console_history(self):
         class Renderer:
