@@ -172,7 +172,8 @@ def write_summary(folder: Path = DEFAULT_FOLDER, output: Path = REFERENCE_JSON) 
         summary[name]["input_sha256"] = input_digest(raw)
         provenance = {
             "matlab_version": str(reference["matlabVersion"]),
-            "plugin_file": str(reference["pluginFile"]),
+            # File name only: the full path from `which` names the machine; the hash identifies the file.
+            "plugin_file": Path(str(reference["pluginFile"])).name,
             "plugin_sha256": str(reference["pluginSha256"]),
         }
     output.write_text(json.dumps({"provenance": provenance, "cases": summary}) + "\n")
