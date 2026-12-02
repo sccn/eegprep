@@ -664,3 +664,35 @@ def test_extra_pass_is_skipped_when_first_pass_suffices():
 def test_extra_pass_threshold_must_be_positive():
     with pytest.raises(ValueError, match="extra_pass_db"):
         zapline_plus(_synthetic_eeg(seconds=30), fline=50, extra_pass_db=-1)
+
+
+def test_fortran_ordered_filters_replay_bit_identical():
+    """loadmat returns Fortran-ordered arrays; replay must still match the fit exactly.
+
+    The layout check fails on every platform if normalization stops converting to C
+    order; the bit-identity check alone fails only where BLAS picks a layout-dependent path.
+    """
+    from eegprep.plugins.zapline_plus.zapline_plus import normalize_filters
+    from tools.zapline_plus.parity_cases import case_input
+
+    raw, srate, options = case_input("synthetic_rank2_50_37")  # 3 and 2 components per chunk
+    noisefreqs = options.pop("noisefreqs")
+    result = run_zapline_plus(raw, srate, noisefreqs, **options)
+    fortran = {
+        "filters": [
+            [
+                {
+                    key: np.asfortranarray(value) if isinstance(value, np.ndarray) else value
+                    for key, value in chunk.items()
+                }
+                for chunk in stage
+            ]
+            for stage in result.filters
+        ]
+    }
+
+    normalized = [chunk for stage in normalize_filters(fortran["filters"]) for chunk in stage]
+    assert any(min(chunk["unmixing"].shape) > 1 for chunk in normalized)
+    for chunk in normalized:
+        assert chunk["unmixing"].flags.c_contiguous and chunk["mixing"].flags.c_contiguous
+    np.testing.assert_array_equal(zapline_plus_apply(raw, fortran), result.data)
