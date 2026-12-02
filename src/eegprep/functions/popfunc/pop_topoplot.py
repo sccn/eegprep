@@ -15,10 +15,11 @@ from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
-from eegprep.functions.popfunc.plot_utils import component_map_data, component_maps as ica_component_maps, show_figures
-from eegprep.functions.popfunc.plot_utils import history_command as plot_history_command
 from eegprep.functions.popfunc._pop_utils import is_on as _is_on
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_numeric_sequence
+from eegprep.functions.popfunc.plot_utils import component_map_data, show_figures
+from eegprep.functions.popfunc.plot_utils import component_maps as ica_component_maps
+from eegprep.functions.popfunc.plot_utils import history_command as plot_history_command
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 
 
@@ -174,22 +175,17 @@ def pop_topoplot_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
     )
     geometry: tuple[Any, ...] = (
         (1.5, 1),
-        1,
-        1,
+        (1,),
+        (1,),
         (1.5, 1),
         (1.5, 1),
         (1.55, 0.2, 0.8),
-        1,
-        1,
-        1,
+        (1,),
+        (1,),
+        (1,),
     )
     if int(typeplot):
         geometry = geometry[:5] + geometry[6:]
-        geomvert = (1, 1, 0.8, 1, 1, 0.5, 1, 1)
-        size = (645, 404)
-    else:
-        geomvert = (1, 1, 0.5, 1, 1, 1, 0.2, 1, 1)
-        size = (697, 440)
     return DialogSpec(
         title=title,
         controls=tuple(controls),
@@ -197,8 +193,7 @@ def pop_topoplot_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
         function_name="pop_topoplot",
         eeglab_source="functions/popfunc/pop_topoplot.m",
         help_text="pophelp('pop_topoplot')",
-        size=size,
-        geomvert=geomvert,
+        layout="supergui",
     )
 
 
