@@ -86,18 +86,19 @@ def pop_selectcomps_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         title="Reject comp. by map -- pop_selectcomps",
         function_name="pop_selectcomps",
         eeglab_source="functions/popfunc/pop_selectcomps.m",
-        help_text="pophelp('pop_selectcomps')",
-        size=(530, 266),
-        geometry=((1, 1), 1, 1),
+        layout="supergui",
+        geometry=((1, 1), (1,), (1,)),
+        geomvert=(1, 0.3, 3),
         controls=(
             ControlSpec("text", "Components to plot:"),
             ControlSpec("edit", tag="compnum", value=f"1:{n_components}"),
             ControlSpec("spacer"),
             ControlSpec(
                 "text",
-                "Note: in the next interface, click on buttons to see component properties and label them "
-                'for rejection. To actually reject labelled components use "Tools > Remove components" '
-                "or use STUDY menus.",
+                "Note: in the next interface, click on buttons to see\n"
+                "component properties and label them for rejection.\n"
+                "To actually reject labelled components use menu item\n"
+                '"Tools > Remove components" or use STUDY menus.',
             ),
         ),
     )

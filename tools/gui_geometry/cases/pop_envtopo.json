@@ -1,0 +1,125 @@
+{
+  "title": "Plot component and ERP envelopes -- pop_envtopo()",
+  "geometry": [
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Enter time range (in ms) to plot:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "-1000 1992.1875"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Enter time range (in ms) to rank component contributions:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "-1000 1992.1875"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Number of largest contributing components to plot (7):"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "7"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Else plot these component numbers only (Ex: 2:4,7):"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Component numbers to remove from data before plotting:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Plot title:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "Largest ERP components of EEG Data epochs"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Optional topoplot() and envtopo() arguments:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "'electrodes','off'"
+    ]
+  ],
+  "name": "pop_envtopo",
+  "source": "functions/popfunc/pop_envtopo.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

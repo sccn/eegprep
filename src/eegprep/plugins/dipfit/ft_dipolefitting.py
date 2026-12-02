@@ -51,7 +51,7 @@ def load_bem_headmodel(hdmfile=None) -> dict:
             vol = {
                 "type": str(data["type"]),
                 "cond": data["cond"],
-                "unit": "mm",
+                "unit": str(data["unit"].item()) if "unit" in data else "mm",
                 "mat": sparse.csr_matrix(
                     (data["mat_data"], data["mat_indices"], data["mat_indptr"]), shape=tuple(data["mat_shape"])
                 ),
@@ -79,6 +79,16 @@ def load_bem_headmodel(hdmfile=None) -> dict:
     return vol
 
 
+def resolve_headmodel(cfg: dict) -> dict:
+    """Return the head model selected for fitting, with its original unit."""
+    supplied = cfg.get("vol", cfg.get("headmodel"))
+    if isinstance(supplied, dict):
+        return supplied
+    if Path(str(cfg.get("hdmfile", ""))).name.lower() == "standard_besa.mat":
+        return standard_besa_headmodel()
+    return load_bem_headmodel(cfg.get("hdmfile"))
+
+
 def prepare_headmodel_sens(dipfit_cfg_dict: dict, comp_elec_dict: dict, chanlocs_list) -> tuple[dict, dict]:
     """Select and project sensors onto a sphere or scalp, returning mm dictionaries.
 
@@ -96,13 +106,7 @@ def prepare_headmodel_sens(dipfit_cfg_dict: dict, comp_elec_dict: dict, chanlocs
         selected = list(range(len(sens["elecpos"])))
     sens["elecpos"] = np.asarray(sens["elecpos"], dtype=float)[selected].copy()
     sens["label"] = [labels[i] for i in selected] if labels else []
-    supplied = cfg.get("vol", cfg.get("headmodel"))
-    if isinstance(supplied, dict):
-        vol = dict(supplied)
-    elif Path(str(cfg.get("hdmfile", ""))).name.lower() == "standard_besa.mat":
-        vol = standard_besa_headmodel()
-    else:
-        vol = dict(load_bem_headmodel(cfg.get("hdmfile")))
+    vol = dict(resolve_headmodel(cfg))
     if "r" in vol:
         vol["r"] = np.atleast_1d(vol["r"]).astype(float)
         vol["cond"] = np.atleast_1d(vol.get("cond", vol.get("c"))).astype(float)
