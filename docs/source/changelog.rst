@@ -19,7 +19,7 @@ Unreleased
   EDF and BDF files with the same reader and no longer passes EDF+D files with gaps to MNE:
   their records are joined as in EEGLAB, and each gap gets a ``boundary`` event half a
   sample before the first sample after it, whose duration is the missing time in samples
-  (EEGLAB's ``pop_biosig`` places no boundary yet). Channels at different sampling rates are repeated
+  (as EEGLAB does since November 29, 2026). Channels at different sampling rates are repeated
   up to their common rate, and a file shorter than its header announces is read up to its
   last complete record. ``pop_biosig`` and the BioSig menus are unchanged. (#865)
 
