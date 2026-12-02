@@ -11,8 +11,8 @@ The steps follow the NoiseTools functions that Zapline-plus bundles
 (``nt_smooth``, ``nt_pca``, ``nt_bias_fft``, ``nt_dss0``, ``nt_tsr``, by Alain
 de Cheveigne) closely, including their numerical conventions (Hann window,
 frame layout, column normalization, eigenvalue floors), so that results match
-the MATLAB plugin. Those files carry no license statement; see
-``THIRD_PARTY_NOTICES.md``.
+the MATLAB plugin. They are distributed with Zapline-plus under its MIT
+License; see ``THIRD_PARTY_NOTICES.md``.
 
 Data here are time-major, ``(samples, channels)``, as in the MATLAB code.
 """

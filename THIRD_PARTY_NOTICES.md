@@ -19,8 +19,9 @@ and regression) implement the published method (de Cheveigné 2020; de Cheveign�
 and follow the NoiseTools functions that Zapline-plus bundles (`nt_smooth`, `nt_pca`, `nt_bias_fft`,
 `nt_dss0`, `nt_tsr`, `nt_regcov`, by Alain de Cheveigné) closely, including their numerical conventions
 (Hann window, frame layout, column normalization, eigenvalue floors), so that results match MATLAB.
-Those files carry no license statement; the Zapline-plus README says they are included with
-Alain de Cheveigné's permission. Written permission from him for this port has been requested.
+Those `nt_*` functions by Alain de Cheveigné are bundled in Zapline-plus with his permission
+(per its README) and are distributed under Zapline-plus's MIT License (relicensed 2026-11-30),
+which covers the whole package; the port follows them.
 EEGPrep's changes: the data are channel-major EEG arrays, no figures are drawn, the fitted per-chunk
 filters are returned, a recording too short for MATLAB's chunking stays one chunk, and the chunking
 band-pass filter is a Kaiser-window FIR in place of MATLAB's `bandpass`.
