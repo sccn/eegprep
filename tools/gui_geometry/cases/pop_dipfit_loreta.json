@@ -1,0 +1,74 @@
+{
+  "title": "Localization of ICA components using eLoreta -- pop_dipfit_loreta()",
+  "geometry": [
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [
+    2,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Enter indices of components \n(one figure generated per component)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "1"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "ft_sourceanalysis parameters"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "'method', 'eloreta'"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "ft_sourceplot parameters"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "'method', 'slice'"
+    ]
+  ],
+  "name": "pop_dipfit_loreta",
+  "source": "plugins/dipfit/pop_dipfit_loreta.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
