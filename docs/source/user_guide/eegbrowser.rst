@@ -105,8 +105,10 @@ Accepting Browser Results
 In ``eegprep-console``, browser accept callbacks keep GUI state, ``EEG``,
 ``ALLEEG``, and history synchronized. Rejecting marked data from the GUI menu
 records ``eeg_eegrej`` or ``pop_rejepoch`` and then opens the dataset dialog
-(``pop_newset``). The dialog's default is a new dataset. Cancel discards the
-rejection. A console ``pop_eegplot`` call stores the returned dataset directly.
+(``pop_newset``). The dialog defaults to a new dataset unless a ``STUDY`` is
+active or ``option_storedisk`` is enabled with unsaved changes, where
+overwriting in memory is checked. Cancel discards the rejection. A console
+``pop_eegplot`` call stores the returned dataset directly.
 
 In normal Python, call the lower-level rejection helpers explicitly after
 reviewing the browser model or marks.
