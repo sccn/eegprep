@@ -280,6 +280,20 @@ def test_pop_zapline_plus_dialog_runs_with_fixed_components():
     assert analytics["NremoveFinal"][0].tolist() == [2]
 
 
+def test_pop_zapline_plus_dialog_empty_frequency_detects_automatically():
+    eeg = _synthetic_eeg(seconds=60)
+    answer = {"freq": "", "detectorthreshold": "4", "chunks": True, "autodetect": True, "comp": "", "plot": False}
+
+    cleaned, com = pop_zapline_plus(eeg, gui=True, renderer=_DialogAnswer(answer), return_com=True)
+
+    # MATLAB pop_zapline_plus writes the empty field as 'noisefreqs', [].
+    assert com == (
+        "EEG = pop_zapline_plus(EEG, 'noisefreqs', [], 'coarseFreqDetectPowerDiff', 4, "
+        "'chunkLength', 0, 'adaptiveNremove', 1, 'fixedNremove', 1, 'plotResults', 0);"
+    )
+    assert abs(cleaned["etc"]["zapline"]["config"]["noisefreqs"][0] - 50) < 0.1
+
+
 def test_gui_pop_zapline_plus_dialog_builds(qt_dialogs):
     widgets = qt_dialogs.build(pop_zapline_plus_dialog_spec(), {})
 

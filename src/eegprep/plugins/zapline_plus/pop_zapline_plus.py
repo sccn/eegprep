@@ -165,7 +165,8 @@ def _run_gui(*, renderer: Any | None = None) -> dict[str, Any] | None:
 def dialog_options(result: dict[str, Any]) -> dict[str, Any]:
     """Translate dialog values into options, as the MATLAB ``pop_zapline_plus`` does."""
     freq = str(result.get("freq", "")).strip()
-    options: dict[str, Any] = {"noisefreqs": "line" if freq == "line" else vector_or_none(freq)}
+    # An empty field is kept as [] (automatic detection), so the history shows 'noisefreqs', [] as in MATLAB.
+    options: dict[str, Any] = {"noisefreqs": "line" if freq == "line" else vector_or_none(freq) or []}
     threshold = vector_or_none(result.get("detectorthreshold"))
     if threshold:
         options["coarseFreqDetectPowerDiff"] = threshold[0]
