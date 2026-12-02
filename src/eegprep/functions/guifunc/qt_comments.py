@@ -58,7 +58,9 @@ def build_comments_figure(core: Any, widgets: Any, spec: DialogSpec, values: dic
     cancel.clicked.connect(dialog.reject)
     save.clicked.connect(dialog.accept)
     if spec.size is not None:
-        available = dialog.screen().availableGeometry().size()
+        # The primary screen, which is the screen of a dialog not shown yet. Asking the dialog for its screen
+        # here crashed Python 3.13 on Linux when a later dialog was built (QGuiApplication::screenAt).
+        available = widgets.QApplication.primaryScreen().availableGeometry().size()
         size = core.QSize(*spec.size)
         if size.width() > available.width() or size.height() > available.height():
             size.scale(available, core.Qt.AspectRatioMode.KeepAspectRatio)
