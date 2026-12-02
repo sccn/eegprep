@@ -100,8 +100,8 @@ def zapline_plus(
 def zapline_plus_apply(data: np.ndarray, report: dict[str, Any]) -> np.ndarray:
     """Re-apply the filters of a Zapline-plus report to ``(channels, samples)`` data.
 
-    ``report['filters']`` has one list per noise frequency, in the order they
-    were cleaned, and each list holds one entry per chunk with ``start`` and
+    ``report['filters']`` has one list per stage, in the order applied (one
+    stage per noise frequency, plus any extra pass), and each list holds one entry per chunk with ``start`` and
     ``stop`` (0-based samples, stop exclusive), ``smoothing_period`` (samples,
     ``1 / (noise_peak / srate)``), ``n_removed``, and the removal as two
     factors, ``unmixing`` (``k`` by ``nbchan``) and ``mixing`` (``nbchan`` by
@@ -109,7 +109,7 @@ def zapline_plus_apply(data: np.ndarray, report: dict[str, Any]) -> np.ndarray:
     (``nbchan`` by ``nbchan``; empty 0 by 0 when ``n_removed`` is 0).
     ``unmixing @ r`` is ZapLine's normalized noise reference (the DSS
     components after ``nt_tsr``'s normalization) and ``mixing`` the regression
-    weights that map it back to the channels. Each frequency is applied to the
+    weights that map it back to the channels. Each stage is applied to the
     output of the previous one. For a chunk ``x`` with ``n_removed > 0``::
 
         s = smooth(x, T)      # causal boxcar: taps [1, ..., 1, T - floor(T)] / T,
@@ -142,7 +142,7 @@ def zapline_plus_apply(data: np.ndarray, report: dict[str, Any]) -> np.ndarray:
     for number, stage in enumerate(stages, start=1):
         if stage[-1]["stop"] != data.shape[1]:
             raise ValueError(
-                f"The report's chunks for frequency {number} end at sample {stage[-1]['stop']}, "
+                f"The report's chunks for stage {number} end at sample {stage[-1]['stop']}, "
                 f"but the data have {data.shape[1]} samples"
             )
         for chunk in stage:
@@ -216,11 +216,11 @@ def normalize_filters(filters: Any) -> list[list[dict[str, Any]]]:
         stages[-1].append(typed)
     for number, stage in enumerate(stages, start=1):
         if stage[0]["start"] != 0:
-            raise ValueError(f"The report's chunks for frequency {number} do not start at sample 0")
+            raise ValueError(f"The report's chunks for stage {number} do not start at sample 0")
         for previous, chunk in zip(stage, stage[1:]):
             if chunk["start"] != previous["stop"]:
                 raise ValueError(
-                    f"The report's chunks for frequency {number} are not contiguous: "
+                    f"The report's chunks for stage {number} are not contiguous: "
                     f"one ends at sample {previous['stop']} and the next starts at {chunk['start']}"
                 )
     return stages
