@@ -23,8 +23,10 @@ Those `nt_*` functions by Alain de Cheveigné are bundled in Zapline-plus with h
 (per its README) and are distributed under Zapline-plus's MIT License (relicensed 2026-11-30),
 which covers the whole package; the port follows them.
 EEGPrep's changes: the data are channel-major EEG arrays, no figures are drawn, the fitted per-chunk
-filters are returned, a recording too short for MATLAB's chunking stays one chunk, and the chunking
-band-pass filter is a Kaiser-window FIR in place of MATLAB's `bandpass`.
+filters are returned as low-rank factors (`unmixing`, `mixing`) that re-apply without re-fitting,
+an optional `extra_pass_db` extension runs one more pass at a frequency that still stands out after
+cleaning, a recording too short for MATLAB's chunking stays one chunk, and the chunking band-pass
+filter is a Kaiser-window FIR in place of MATLAB's `bandpass`.
 The MIT License text follows, as that license requires.
 
 ---
