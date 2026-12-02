@@ -101,7 +101,6 @@ def pop_rejtrend_dialog_spec(EEG: dict[str, Any], icacomp: int | bool = 1) -> Di
             ControlSpec("text", "Slope window width (in points)"),
             ControlSpec("spacer"),
             ControlSpec("edit", tag="winsize", value=str(int(EEG.get("pnts", 1) or 1))),
-            # pop_rejtrend.m showed these two units swapped until sccn/eeglab#1009
             ControlSpec(
                 "text", "Maximum slope to allow (uV/epoch)" if is_data else "Maximum slope to allow (std. dev./epoch)"
             ),

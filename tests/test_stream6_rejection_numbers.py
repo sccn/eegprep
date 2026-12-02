@@ -777,7 +777,6 @@ def test_pop_rejspec_dialog_defaults_to_fft():
 @pytest.mark.parametrize(
     ("icacomp", "row_label", "slope_label"),
     [
-        # pop_rejtrend.m showed the two units swapped until sccn/eeglab#1009
         (1, "Electrode (indices; Ex: 2 6:8 10):", "Maximum slope to allow (uV/epoch)"),
         (0, "Component (indices; Ex: 2 6:8 10):", "Maximum slope to allow (std. dev./epoch)"),
     ],
