@@ -109,12 +109,10 @@ def pop_export_dialog_spec() -> DialogSpec:
         function_name="pop_export",
         layout="supergui",
         eeglab_source="functions/popfunc/pop_export.m",
-        # uigeom of pop_export.m, unchanged
         geometry=(
             [1, 2, 0.5],
-            *[[1.7, 0.25, 0.7, 0.6]] * 6,
-            [3, 0.7, 0.8, 0.6],
-            [3, 2, 0.05, 0.05],
+            *[[3, 0.7, 0.8, 0.6]] * 6,
+            *[[3, 1.5, 0.3, 0.3]] * 2,
         ),
         controls=(
             ControlSpec("text", "Output file name"),

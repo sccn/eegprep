@@ -83,6 +83,7 @@ from tools.gui_geometry.draw_geometry import control_positions, dialog_spec
 ROOT = Path(__file__).resolve().parents[1]
 GEOMETRY = ROOT / "tools" / "gui_geometry"
 SAMPLE_DATA = ROOT / "sample_data"
+SAMPLE = SAMPLE_DATA / "eeglab_data_epochs_ica.set"
 CASES = sorted(path.stem for path in (GEOMETRY / "reference").glob("*.json"))
 # The head model matlab/record_geometry.m gives the dipole fit, which only reads its coordinate format.
 _DIPFIT = {"hdmfile": "standard_vol.mat", "coordformat": "MNI"}
@@ -208,7 +209,11 @@ PUBLIC_CALLS = {
     "pop_kaiserbeta": pop_kaiserbeta,
     "pop_firwsord": pop_firwsord,
     "pop_firpmord": lambda renderer: pop_firpmord([0.76, 0.84], [1, 0], renderer=renderer),
-    "pop_export": pop_export,
+}
+# File menu forms whose rows EEGPrep lays out on purpose with other column shares than EEGLAB (pop_export
+# puts its checkboxes and edit boxes on one column since #717): their height is compared, not their controls.
+FILE_DIALOG_CALLS = {
+    "pop_export": lambda eeg, renderer: pop_export(eeg, renderer=renderer),
 }
 ALL_CASES = sorted(POP_DIALOGS.keys() | PUBLIC_CALLS.keys())
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
@@ -243,6 +248,30 @@ def samples():
         pop_loadset(str(SAMPLE_DATA / "eeglab_data_epochs_ica.set")),
         pop_loadset(str(SAMPLE_DATA / "eeglab_data.set")),
     )
+
+
+@pytest.fixture(scope="module")
+def sample_eeg(samples):
+    return samples[0]
+
+
+@pytest.mark.gui
+@pytest.mark.skipif(sys.platform != "linux", reason="the reference is MATLAB on Linux")
+@pytest.mark.parametrize("name", FILE_DIALOG_CALLS)
+def test_public_file_dialog_matches_matlab_height(name, sample_eeg):
+    """Open the public File menu form and compare its content height to the native MATLAB capture."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    capture = _CancelledDialog()
+    eeg = pop_loadset(str(SAMPLE.with_name("eeglab_data.set"))) if name.endswith(".continuous") else sample_eeg
+    FILE_DIALOG_CALLS[name](eeg, capture)
+    _, dialog, _ = QtDialogRenderer().build_dialog(capture.spec)
+    try:
+        assert dialog.height() == pytest.approx(_reference(name)["figure"]["height"], abs=1)
+    finally:
+        dialog.close()
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -330,7 +359,7 @@ def test_button_text_is_uniformized_as_supergui_does(label, shown):
 
 def test_every_recorded_case_is_compared():
     assert POP_DIALOGS.keys().isdisjoint(PUBLIC_CALLS.keys())
-    assert ALL_CASES == sorted(path.stem for path in (GEOMETRY / "cases").glob("*.json"))
+    assert sorted([*ALL_CASES, *FILE_DIALOG_CALLS]) == sorted(path.stem for path in (GEOMETRY / "cases").glob("*.json"))
 
 
 @pytest.mark.parametrize("name", ALL_CASES)
