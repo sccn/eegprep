@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import tracemalloc
 
 import numpy as np
 import pytest
@@ -10,13 +11,25 @@ from scipy.signal import welch
 
 from eegprep import (
     clean_data_with_zapline_plus,
+    pop_saveset,
     pop_zapline_plus,
     zapline_plus,
     zapline_plus_apply,
 )
-from eegprep.plugins.zapline_plus.clean_data_with_zapline_plus import run_zapline_plus
-from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.plugins.zapline_plus._zapline import _bias_covariance, matlab_hanning, matlab_round, outlier_count
+from eegprep.plugins.zapline_plus.clean_data_with_zapline_plus import (
+    _chunk_bounds_from_peaks,
+    _chunk_starts_fixed,
+    _matlab_findpeaks,
+    _next_sigma,
+    run_zapline_plus,
+)
+from eegprep.plugins.zapline_plus.find_next_noisefreq import find_next_noisefreq
+from eegprep.plugins.zapline_plus.pop_zapline_plus import pop_zapline_plus_dialog_spec
+from eegprep.plugins.zapline_plus.zapline_plus import normalize_filters
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg
+from tools.zapline_plus.parity_cases import case_input
 
 SRATE = 250
 
@@ -268,8 +281,6 @@ def test_pop_zapline_plus_dialog_runs_with_fixed_components():
 
 
 def test_gui_pop_zapline_plus_dialog_builds(qt_dialogs):
-    from eegprep.plugins.zapline_plus.pop_zapline_plus import pop_zapline_plus_dialog_spec
-
     widgets = qt_dialogs.build(pop_zapline_plus_dialog_spec(), {})
 
     assert {"freq", "detectorthreshold", "chunks", "autodetect", "comp", "plot"} <= set(widgets)
@@ -363,8 +374,6 @@ def test_search_range_above_nyquist_finds_nothing():
     ],
 )
 def test_reapply_after_saveset_loadset(tmp_path, options):
-    from eegprep import pop_saveset
-
     eeg = _synthetic_eeg(seconds=60)
     t = np.arange(eeg["pnts"]) / SRATE
     eeg["data"] = eeg["data"] + 8 * np.sin(2 * np.pi * 37 * t)
@@ -393,8 +402,6 @@ def test_apply_rejects_mismatched_data():
 
 
 def test_outlier_count_follows_iterative_outlier_removal():
-    from eegprep.plugins.zapline_plus._zapline import outlier_count
-
     scores = np.array([10.0, 1, 1, 1, 1, 1, 1, 1, 1, 1])
     # mean 1.9, std (N-1) sqrt(72.9 / 9) = 2.846
     # sigma 3: threshold 10.44 is not below max(scores) = 10, so the loop never runs.
@@ -407,8 +414,6 @@ def test_outlier_count_follows_iterative_outlier_removal():
 
 
 def test_find_next_noisefreq_follows_matlab_indexing():
-    from eegprep.plugins.zapline_plus.find_next_noisefreq import find_next_noisefreq
-
     f = np.arange(101.0)
     pxx = np.zeros((101, 1))
     pxx[50] = 10.0
@@ -424,8 +429,6 @@ def test_find_next_noisefreq_follows_matlab_indexing():
 
 
 def test_findpeaks_applies_prominence_before_distance():
-    from eegprep.plugins.zapline_plus.clean_data_with_zapline_plus import _matlab_findpeaks
-
     # Peaks at 1 (10, prominence 10), 4 (9.5, prominence 0.5) and 6 (4, prominence 4).
     # Distance first would let peak 4 remove peak 6 and then drop peak 4 for its prominence.
     x = np.array([0, 10, 9, 9, 9.5, 0, 4, 0], dtype=float)
@@ -436,15 +439,11 @@ def test_findpeaks_applies_prominence_before_distance():
 
 
 def test_fixed_chunk_boundaries():
-    from eegprep.plugins.zapline_plus.clean_data_with_zapline_plus import _chunk_starts_fixed
-
     # MATLAB, 1-based: 1, 2001, 4001, 6001 (6001 is not < 10000 - 2*20*100), then 10001.
     assert _chunk_starts_fixed(10000, 100, 20) == [0, 2000, 4000, 6000, 10000]
 
 
 def test_adaptive_chunk_boundaries_from_peaks():
-    from eegprep.plugins.zapline_plus.clean_data_with_zapline_plus import _chunk_bounds_from_peaks
-
     # 1-based locs 10, 50, 96 at 100 samples per segment: chunkIndices [1 1000 5000 9600 10001];
     # the first chunk (999 samples) and the last (401) are shorter than 3000 and are merged.
     assert _chunk_bounds_from_peaks(np.array([9, 49, 95]), 100, 10000, 3000) == [0, 4999, 10000]
@@ -453,8 +452,6 @@ def test_adaptive_chunk_boundaries_from_peaks():
 
 
 def test_sigma_loop_steps():
-    from eegprep.plugins.zapline_plus.clean_data_with_zapline_plus import _next_sigma
-
     opts = {"minsigma": 2.5, "maxsigma": 5.0, "fixedNremove": 1}
     # Too strong: sigma up by 0.25, minimum count down by one but not below fixedNremove.
     assert _next_sigma(True, False, 3.0, 3, False, opts) == (False, 3.25, 2, True)
@@ -486,8 +483,6 @@ def test_60_hz_fixture_loop_path(caplog):
 
 def _bias_covariance_batched(z, fline, nfft):
     """The first implementation: all frames at once (about 12 times the chunk in memory)."""
-    from eegprep.plugins.zapline_plus._zapline import matlab_hanning, matlab_round
-
     half = np.zeros(nfft // 2 + 1)
     for harmonic in range(1, int(np.floor(0.5 / fline)) + 1):
         half[matlab_round(fline * harmonic * nfft + 0.5) - 1] = 1
@@ -503,9 +498,6 @@ def _bias_covariance_batched(z, fline, nfft):
 
 
 def test_bias_covariance_is_exact_and_bounded_in_memory():
-    import tracemalloc
-
-    from eegprep.plugins.zapline_plus._zapline import _bias_covariance
 
     rng = np.random.default_rng(5)
     peaks = []
@@ -538,8 +530,6 @@ def test_apply_rejects_report_with_missing_chunk():
 
 def test_rank2_parity_case_exercises_adaptive_paths(caplog):
     """The strict rank-2 parity case must keep covering several components and both sigma branches."""
-    from tools.zapline_plus.parity_cases import case_input
-
     raw, srate, options = case_input("synthetic_rank2_50_37")
     noisefreqs = options.pop("noisefreqs")
 
@@ -667,9 +657,6 @@ def test_fortran_ordered_filters_replay_bit_identical():
     The layout check fails on every platform if normalization stops converting to C
     order; the bit-identity check alone fails only where BLAS picks a layout-dependent path.
     """
-    from eegprep.plugins.zapline_plus.zapline_plus import normalize_filters
-    from tools.zapline_plus.parity_cases import case_input
-
     raw, srate, options = case_input("synthetic_rank2_50_37")  # 3 and 2 components per chunk
     noisefreqs = options.pop("noisefreqs")
     result = run_zapline_plus(raw, srate, noisefreqs, **options)
