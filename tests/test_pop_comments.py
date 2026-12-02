@@ -59,6 +59,17 @@ def test_comments_figure_resizes_like_matlab(qt_dialogs, size, editor, cancel, s
     assert title.geometry().bottom() < editor[1]
 
 
+@pytest.mark.gui
+def test_comments_figure_fits_the_screen(qt_dialogs):
+    qt = pytest.importorskip("PySide6.QtWidgets")
+    spec = pop_comments_dialog_spec("Dataset notes", "Initial text")
+    dialog = qt_dialogs.build(spec)["comments"].window()
+    available = qt.QApplication.primaryScreen().availableGeometry().size()
+    assert available.width() < spec.size[0] or available.height() < spec.size[1]
+    assert dialog.width() <= available.width()
+    assert dialog.height() <= available.height()
+
+
 def _eeg():
     return {
         "setname": "demo",
