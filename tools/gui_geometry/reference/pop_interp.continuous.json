@@ -1,0 +1,308 @@
+{
+  "name": "pop_interp.continuous",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 470.68253968253975,
+    "height": 378.7114845938381
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "What channel(s) do you want to interpolate",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        337.69915966386606,
+        425.3333333333335,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        344,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "tag": "chanlist",
+      "string": "none selected",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        311.0324929971993,
+        425.3333333333335,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        108,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "",
+      "string": "Select from removed channels",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        283.5658263305326,
+        425.3333333333335,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        229.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "",
+      "string": "Select from data channels",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        256.89915966386593,
+        425.3333333333335,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        197.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "",
+      "string": "Use specific channels of other dataset",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        230.23249299719922,
+        425.3333333333335,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        286.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "",
+      "string": "Use all channels from other dataset",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        203.5658263305325,
+        425.3333333333335,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        266.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Interpolation method",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        151.0324929971991,
+        214.90249433106584,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        154.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "tag": "method",
+      "string": [
+        "Spherical    ",
+        "Planar (slow)"
+      ],
+      "visible": "on",
+      "position": [
+        255.6739229024944,
+        150.23249299719907,
+        193.859410430839,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        74.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Time range [min max] (s)",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        111.03249299719906,
+        214.90249433106584,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        188,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        255.6739229024944,
+        110.23249299719906,
+        193.859410430839,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Note: for group level analysis, interpolate in STUDY",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        71.03249299719899,
+        425.3333333333335,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        386.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "help",
+      "string": "Help",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        16.899159663865568,
+        80,
+        24.00000000000002
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        281.53333333333353,
+        16.899159663865568,
+        80,
+        24.00000000000002
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        369.53333333333353,
+        16.899159663865568,
+        80,
+        24.00000000000002
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}
