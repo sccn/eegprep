@@ -146,7 +146,9 @@ def test_reapplication_formula_from_report_fields():
             smooth = np.stack([np.convolve(row, kernel)[: x.shape[1]] for row in x - offset]) + offset
             residual = x - smooth
             residual = residual - residual.mean(axis=1, keepdims=True)
-            data[:, chunk["start"] : chunk["stop"]] = smooth + residual - chunk["mixing"] @ (chunk["unmixing"] @ residual)
+            data[:, chunk["start"] : chunk["stop"]] = (
+                smooth + residual - chunk["mixing"] @ (chunk["unmixing"] @ residual)
+            )
     np.testing.assert_allclose(data, cleaned["data"], rtol=0, atol=1e-9 * np.abs(raw).max())
 
 
