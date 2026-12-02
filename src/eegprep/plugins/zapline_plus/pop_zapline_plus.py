@@ -58,13 +58,24 @@ def pop_zapline_plus(
     return_com: bool = False,
     **kwargs: Any,
 ):
-    """Remove line noise with Zapline-plus (``Tools > Zapline-plus noise removal``).
+    """Remove line noise with Zapline-plus.
 
-    Takes the Zapline-plus options as EEGLAB key/value pairs or Python keywords,
-    with the MATLAB names (case-insensitive), for example
-    ``pop_zapline_plus(EEG, 'noisefreqs', 'line')``. With no options, a dialog
-    asks for them. The report is stored in ``EEG['etc']['zapline']``; see
-    :func:`eegprep.zapline_plus`.
+    The report is stored in ``EEG['etc']['zapline']``; see :func:`eegprep.zapline_plus`.
+
+    Args:
+        EEG: Continuous EEG dataset, or a list of datasets to process with the same options.
+        *args: Zapline-plus options as EEGLAB key/value pairs with the MATLAB
+            names (case-insensitive), for example ``'noisefreqs', 'line'``.
+        gui: Show the dialog when true, skip it when false. ``None`` shows it
+            only when no options are given.
+        renderer: Dialog renderer passed to ``inputgui``; ``None`` uses the
+            default Qt renderer.
+        return_com: Return ``(EEG, command)`` with the EEGLAB history command when true.
+        **kwargs: The same options as Python keywords.
+
+    Returns:
+        The cleaned dataset (or list of datasets), or ``(EEG, command)`` when
+        ``return_com`` is true. A canceled dialog returns the input and an empty command.
     """
     if EEG is None:
         raise ValueError("Cannot process empty dataset")
