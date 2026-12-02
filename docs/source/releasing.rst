@@ -171,6 +171,28 @@ nothing; once a version is on PyPI it can never be replaced.
    git push origin :refs/tags/v0.5.0     # delete the remote tag
    git tag -f v0.5.0 && git push origin v0.5.0
 
+eegprep-sample-data
+===================
+
+``packages/eegprep-sample-data`` is the PyPI package that the ``full`` and
+``all`` extras install for ``eegprep-console cont`` and ``eegprep-console
+epoch``. It has its own version, ``__version__`` in
+``packages/eegprep-sample-data/src/eegprep_sample_data/__init__.py``, and is
+released by hand, only when the recordings change. Its four files are copies of
+``sample_data/eeglab_data.set``, ``eeglab_data.fdt``,
+``eeglab_data_epochs_ica.set``, and ``eeglab_data_epochs_ica.fdt``, and a slow
+test in ``tests/test_console_workspace.py`` fails when they differ. Copy the
+changed files, raise the version and, when EEGPrep needs the new recordings,
+the floor in the two extras. Then, from that folder:
+
+.. code-block:: bash
+
+   uv build --out-dir dist
+   uvx twine check --strict dist/*
+   TWINE_USERNAME=__token__ uvx twine upload dist/*
+
+The upload reads a PyPI token from ``TWINE_PASSWORD``.
+
 Docker image
 ============
 

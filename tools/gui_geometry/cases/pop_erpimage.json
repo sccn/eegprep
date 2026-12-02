@@ -1,0 +1,629 @@
+{
+  "title": "Channel ERP image -- pop_erpimage()",
+  "geometry": [
+    [
+      1,
+      1,
+      0.4,
+      0.5,
+      2.1
+    ],
+    [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      0.8,
+      0.8,
+      1.2
+    ],
+    [
+      1,
+      1,
+      1,
+      0.8,
+      0.8,
+      1.2
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1.6,
+      1.7,
+      1.2,
+      1,
+      0.5
+    ],
+    [
+      1.6,
+      1.7,
+      1.2,
+      1,
+      0.5
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1.5,
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1.5,
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1.5,
+      1,
+      1,
+      2.2
+    ],
+    [
+      1.5,
+      1,
+      1,
+      2.2
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Channel",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1",
+      "tag",
+      "chan"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "...",
+      "enable",
+      "on"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Fig. title",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "title"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Smoothing",
+      "fontweight",
+      "bold",
+      "tooltipstring",
+      "[positive scalar (may be non-integer)]. If avg_type is set to 'boxcar'\n(the default), this is the number of trials used to smooth\n(vertically) with a moving-average. If avg_type is set to\n'Gaussian,' this is the standard deviation (in units of\ntrials) of the Gaussian window used to smooth (vertically)\nwith a moving-average.  Gaussian window extends three\nstandard deviations below and three standard deviations above window\ncenter (trials beyond window are not incorporated into average). {default: no\nsmoothing}"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "10",
+      "tag",
+      "smooth"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "Plot scalp map",
+      "tooltipstring",
+      "plot a 2-d head map (vector) at upper left",
+      "value",
+      1,
+      "tag",
+      "plotmap"
+    ],
+    [],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Downsampling",
+      "fontweight",
+      "bold",
+      "tooltipstring",
+      "Factor to decimate|interpolate ntrials by (may be non-integer)\nElse, if this is large (> sqrt(ntrials)), output this many epochs.\n{default|0->1}"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1",
+      "tag",
+      "decimate"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "Plot ERP",
+      "tooltipstring",
+      "['on'|'off'|1|2|3|4] Plot ERP time average of the trials below the\nimage.  If 'on' or 1, a single ERP (the mean of all trials) is shown.  If 2,\ntwo ERPs (super and sub median trials) are shown.  If 3, the trials are split into\ntertiles and their three ERPs are shown.  If 4, the trials are split into quartiles\nand four ERPs are shown. Note, if you want negative voltage plotted up, change YDIR\nto -1 in icadefs.m.  If 'erpalpha' option is used, any values of 'erp' greater than\n1 will be reset to 1. {default no ERP plotted}",
+      "value",
+      1,
+      "tag",
+      "erp"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "ERP limits (uV)",
+      "tooltipstring",
+      "Plotting limits for ERP trace [min_uV max_uV]\n{Default: ERP data limits}"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "limerp"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Time limits (ms)",
+      "fontweight",
+      "bold",
+      "tooltipstring",
+      "Select time subset in ms"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "-1000      1992.1875",
+      "tag",
+      "limtime"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "Plot colorbar",
+      "tooltipstring",
+      "[lo hi] Set color axis limits. Else [fraction] Set caxis limits at\n(+/-)fraction*max(abs(data)) {default: symmetrical in dB, based on data limits}",
+      "value",
+      1,
+      "tag",
+      "cbar"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Color limits (see Help)",
+      "tooltipstring",
+      "[lo hi] Set color axis limits. Else [fraction] Set caxis limits at\n(+/-)fraction*max(abs(data)) {default: symmetrical in dB, based on data limits}"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "caxis"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Sort/align trials by epoch event values",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "Epoch-sorting field",
+      "tooltipstring",
+      "Epoch-sorting event field name (Ex: latency; default: no sorting):"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "Event type(s)",
+      "tooltipstring",
+      "Event type(s) subset (default: all):\n(See '/Edit/Edit event values' for event types)"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Event time range",
+      "tooltipstring",
+      "Sorting event window [start, end] in milliseconds (default: whole epoch):\nevents are only selected within this time window (can be useful if several\nevents of the same type are in the same epoch, or for selecting trials with given response time)"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Rescale",
+      "tooltipstring",
+      "Rescale sorting variable to plot window (yes|no|a*x+b)(Ex:3*x+2):"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Align",
+      "tooltipstring",
+      "[latency] Time-lock data to sortvar. Plot sortvar at given latency\n(in ms). Else Inf -> plot sortvar at median sortvar latency\n{default: do not align}"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "Don't sort by value",
+      "tooltipstring",
+      "['on'|'off'] Do not sort data epochs. {default: Sort data epochs by\nsortvar (see sortvar input above)}",
+      "value",
+      0,
+      "tag",
+      "nosort"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "field"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "type"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "eventrange"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "no",
+      "tag",
+      "renorm"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "align"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "Don't plot values",
+      "tooltipstring",
+      "['on'|'off'] Do not plot sortvar {default: Plot sortvar if in times range}",
+      "value",
+      0,
+      "tag",
+      "noplot"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Sort trials by phase",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Frequency (Hz | minHz maxHz)",
+      "tooltipstring",
+      "sort by phase at maximum-power frequency\nin the data within the range [minHz,maxHz]\n(overrides frequency specified in 'coher' flag)"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Percent low-amp. trials to ignore",
+      "tooltipstring",
+      "percent of trials to reject for lowamplitude. Else,\nif prct is in the range [-100,0] -> percent to reject for high amplitude"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Window center (ms)",
+      "tooltipstring",
+      "Center time of the n-cycle window"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Wavelet cycles",
+      "tooltipstring",
+      "cycles per wavelet window"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "phase"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "phase2"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "phase3"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "        3"
+    ],
+    [],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Inter-trial coherence options",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Frequency (Hz | minHz maxHz)",
+      "tooltipstring",
+      "[freq] -> plot erp plus amp & coher at freq (Hz)\n[minHz maxHz] -> find max in frequency range\n(or at phase freq above, if specified)"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Signif. level (<0.20)",
+      "tooltipstring",
+      "add coher. signif. level line at alpha (alpha range: (0,0.1])"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Amplitude limits (dB)"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Coher limits (<=1)"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "Image amps",
+      "tooltipstring",
+      "['on'|'off'] Image amplitudes at each trial and latency instead of\npotential values. Note: Currently requires 'coher' (below) with alpha signif.\nUse 'cycles' (see below) > (its default) 3 for better frequency specificity,\n{default: plot potential, not amplitudes, with no minimum}. The average power\n(in log space) before time 0 is automatically removed. Note that the\n'baseline' parameter has no effect on 'plotamps'. Instead use\nchange \"baselinedb\" or \"basedB\" in the 'limits' parameter. By default\nthe baseline is removed before time 0.",
+      "value",
+      0,
+      "tag",
+      "plotamps"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "coher"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "coher2"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "limamp"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "limcoher"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "   (Requires signif.)"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Other options",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Plot spectrum (minHz maxHz)",
+      "tooltipstring",
+      "[loHz,hiHz] Plot the mean data spectrum at upper right of image."
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Baseline ampl. (dB)",
+      "tooltipstring",
+      "Use it to fix baseline amplitude"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Mark times (ms)",
+      "tooltipstring",
+      "[times_vector] Plot vertical dashed lines at specified latencies"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "More options (see >> help erpimage)"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "spec"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "limbaseamp"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "vert"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "others"
+    ]
+  ],
+  "name": "pop_erpimage",
+  "source": "functions/popfunc/pop_erpimage.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

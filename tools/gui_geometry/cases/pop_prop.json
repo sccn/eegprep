@@ -1,0 +1,58 @@
+{
+  "title": "Channel properties - pop_prop()",
+  "geometry": [
+    [
+      2,
+      1,
+      0.5
+    ],
+    [
+      2,
+      1,
+      0.5
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Channel index(ices) to plot:"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "1",
+      "tag",
+      "chan"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "...",
+      "enable",
+      "on"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Spectral options (see spectopo() help):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "'freqrange', [2 50]"
+    ],
+    []
+  ],
+  "name": "pop_prop",
+  "source": "functions/popfunc/pop_prop.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
