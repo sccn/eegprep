@@ -14,6 +14,7 @@ from eegprep import (
     zapline_plus,
     zapline_plus_apply,
 )
+from eegprep.plugins.zapline_plus.clean_data_with_zapline_plus import run_zapline_plus
 from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 
@@ -611,3 +612,55 @@ def test_apply_rejects_mismatched_factors():
 
     with pytest.raises(ValueError, match="different numbers of components"):
         zapline_plus_apply(raw, broken)
+
+
+# --- Extra pass (EEGPrep extension) ------------------------------------------------
+
+
+def _equal_gain_line(srate: int, seconds: int = 120, n_channels: int = 16) -> np.ndarray:
+    """1/f noise plus 60 Hz of equal amplitude on every channel."""
+    rng = np.random.default_rng(0)
+    n_samples = seconds * srate
+    spectrum = np.fft.rfft(rng.standard_normal((n_channels, n_samples)), axis=1)
+    freqs = np.fft.rfftfreq(n_samples, 1 / srate)
+    spectrum[:, 1:] /= np.sqrt(freqs[1:])
+    spectrum[:, 0] = 0
+    brain = np.fft.irfft(spectrum, n=n_samples, axis=1)
+    t = np.arange(n_samples) / srate
+    return 5 * brain / brain.std() + 20 * np.sin(2 * np.pi * 60 * t)[None, :] * np.ones((n_channels, 1))
+
+
+def test_extra_pass_removes_residual_line_at_fractional_period():
+    # 60 Hz at 200 Hz: a period of 3.33 samples, which the boxcar does not cancel exactly.
+    raw = _equal_gain_line(200)
+    default, _, _ = clean_data_with_zapline_plus(raw, 200, 60)
+
+    clean, config, analytics = clean_data_with_zapline_plus(raw, 200, 60, extra_pass_db=3.0)
+    report = {"filters": run_zapline_plus(raw, 200, 60, extra_pass_db=3.0).filters}
+
+    assert config["extra_pass_db"] == 3.0
+    assert analytics["stageFrequencies"] == [60.0, 60.0]
+    assert analytics["stagePasses"] == [1, 2]
+    assert analytics["excessDbBeforeExtraPass"][0] > 3.0
+    assert analytics["excessDbFinal"][0] < 3.0
+    assert len(analytics["NremoveFinal"]) == 2
+    np.testing.assert_array_equal(zapline_plus_apply(raw, report), clean)
+    # The first pass is the default (MATLAB) cleaning.
+    np.testing.assert_array_equal(zapline_plus_apply(raw, {"filters": report["filters"][:1]}), default)
+
+
+def test_extra_pass_is_skipped_when_first_pass_suffices():
+    eeg = _synthetic_eeg(seconds=90)
+    raw = eeg["data"].copy()
+    default, _, _ = clean_data_with_zapline_plus(raw, SRATE, 50)
+
+    clean, _, analytics = clean_data_with_zapline_plus(raw, SRATE, 50, extra_pass_db=3.0)
+
+    assert analytics["stagePasses"] == [1]
+    assert analytics["excessDbBeforeExtraPass"][0] <= 3.0
+    np.testing.assert_array_equal(clean, default)
+
+
+def test_extra_pass_threshold_must_be_positive():
+    with pytest.raises(ValueError, match="extra_pass_db"):
+        zapline_plus(_synthetic_eeg(seconds=30), fline=50, extra_pass_db=-1)
