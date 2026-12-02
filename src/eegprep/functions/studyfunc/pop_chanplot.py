@@ -78,8 +78,18 @@ def pop_chanplot_dialog_spec(STUDY: dict[str, Any], ALLEEG: Any) -> DialogSpec:
     datasets = as_eeg_list(ALLEEG)
     labels = channel_labels(datasets[0]) if datasets else []
     design_names = _design_names(STUDY)
-    channel_options = ["All channels", *labels] if labels else ["All channels"]
-    subject_options = _subject_options(STUDY)
+    group_names = [str(group["name"]) for group in STUDY.get("changrp", []) if group.get("name")]
+    channel_options = [f"All {label}" for label in group_names or labels]
+    subjects = _subject_options(STUDY)
+    subject_options = (
+        [subjects[0], *(f"{subject} {(group_names or labels)[0]}" for subject in subjects[1:])]
+        if channel_options
+        else subjects
+    )
+    available = {
+        measure: _has_cached_channels(STUDY, measure) or _has_cached_components(STUDY, measure)
+        for measure in MEASURE_OPTIONS
+    }
     return DialogSpec(
         title="View and edit current channels -- pop_chanplot()",
         controls=(
@@ -87,11 +97,30 @@ def pop_chanplot_dialog_spec(STUDY: dict[str, Any], ALLEEG: Any) -> DialogSpec:
             ControlSpec("popupmenu", "|".join(design_names), tag="design", value=int(STUDY.get("currentdesign") or 1)),
             ControlSpec("spacer"),
             ControlSpec("text", "Select channel to plot", font_weight="bold"),
-            ControlSpec("pushbutton", "Sel. all", tag="select_all_channels", enabled=False),
+            ControlSpec(
+                "pushbutton",
+                "Sel. all",
+                tag="select_all_channels",
+                callback=CallbackSpec("select_all_rows", {"source": "select_all_channels", "target": "chan_list"}),
+            ),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
             ControlSpec("text", "Select subject(s) to plot", font_weight="bold"),
-            ControlSpec("listbox", "|".join(channel_options), tag="chan_list", value=[1]),
+            ControlSpec(
+                "listbox",
+                "|".join(channel_options),
+                tag="chan_list",
+                value=[1],
+                callback=CallbackSpec(
+                    "study_channel_subjects",
+                    {
+                        "source": "chan_list",
+                        "target": "chan_onechan",
+                        "subjects": subjects,
+                        "labels": group_names or labels,
+                    },
+                ),
+            ),
             ControlSpec(
                 "pushbutton",
                 "STATS\nparams",
@@ -99,21 +128,21 @@ def pop_chanplot_dialog_spec(STUDY: dict[str, Any], ALLEEG: Any) -> DialogSpec:
                 callback=CallbackSpec("set_value", {"source": "stats", "target": "measure_action", "value": "erp"}),
             ),
             ControlSpec("listbox", "|".join(subject_options), tag="chan_onechan", value=[1]),
-            _plot_button("Plot ERPs", "erp", "plot_chan_erp"),
-            _params_button("erp_params"),
-            _plot_button("Plot ERP(s)", "erp", "plot_onechan_erp"),
-            _plot_button("Plot spectra", "spec", "plot_chan_spectra"),
-            _params_button("spec_params"),
-            _plot_button("Plot spectra", "spec", "plot_onechan_spectra"),
+            _plot_button("Plot ERPs", "erp", "plot_chan_erp", enabled=available["erp"]),
+            _params_button("erp_params", enabled=available["erp"]),
+            _plot_button("Plot ERP(s)", "erp", "plot_onechan_erp", enabled=available["erp"]),
+            _plot_button("Plot spectra", "spec", "plot_chan_spectra", enabled=available["spec"]),
+            _params_button("spec_params", enabled=available["spec"]),
+            _plot_button("Plot spectra", "spec", "plot_onechan_spectra", enabled=available["spec"]),
             _plot_button("Plot ERPimage", "erpimage", "plot_chan_erpimage", enabled=False),
             _params_button("erpimage_params", enabled=False),
             _plot_button("Plot ERPimage(s)", "erpimage", "plot_onechan_erpimage", enabled=False),
-            _plot_button("Plot ERSPs", "ersp", "plot_chan_ersp"),
-            _params_button("ersp_params"),
-            _plot_button("Plot ERSP(s)", "ersp", "plot_onechan_ersp"),
-            _plot_button("Plot ITCs", "itc", "plot_chan_itc"),
-            ControlSpec("spacer", tag="measure_action"),
-            _plot_button("Plot ITC(s)", "itc", "plot_onechan_itc"),
+            _plot_button("Plot ERSPs", "ersp", "plot_chan_ersp", enabled=available["ersp"]),
+            _params_button("ersp_params", enabled=available["ersp"]),
+            _plot_button("Plot ERSP(s)", "ersp", "plot_onechan_ersp", enabled=available["ersp"]),
+            _plot_button("Plot ITCs", "itc", "plot_chan_itc", enabled=available["itc"]),
+            ControlSpec("text", tag="measure_action", visible=False),
+            _plot_button("Plot ITC(s)", "itc", "plot_onechan_itc", enabled=available["itc"]),
         ),
         geometry=(
             (0.8, 3),
@@ -129,43 +158,8 @@ def pop_chanplot_dialog_spec(STUDY: dict[str, Any], ALLEEG: Any) -> DialogSpec:
         function_name="pop_chanplot",
         eeglab_source="functions/studyfunc/pop_chanplot.m",
         help_text="pophelp('pop_chanplot')",
-        size=(770, 500),
-        content_margins=(48, 24, 48, 14),
-        row_spacing=6,
+        layout="supergui",
         geomvert=(1, 0.5, 1, 5, 1, 1, 1, 1, 1),
-        button_size=(58, 20),
-        extra_stylesheet="""
-            QDialog#pop_chanplot QLabel,
-            QDialog#pop_chanplot QPushButton,
-            QDialog#pop_chanplot QComboBox,
-            QDialog#pop_chanplot QListWidget {
-                font-size: 12px;
-            }
-            QDialog#pop_chanplot QListWidget {
-                min-height: 126px;
-                max-height: 168px;
-            }
-            QDialog#pop_chanplot QPushButton {
-                min-width: 170px;
-                max-width: 360px;
-                min-height: 20px;
-                max-height: 20px;
-                padding: 0 8px;
-            }
-            QDialog#pop_chanplot QPushButton#stats {
-                min-width: 82px;
-                max-width: 82px;
-                min-height: 94px;
-                max-height: 126px;
-            }
-            QDialog#pop_chanplot QPushButton#erp_params,
-            QDialog#pop_chanplot QPushButton#spec_params,
-            QDialog#pop_chanplot QPushButton#erpimage_params,
-            QDialog#pop_chanplot QPushButton#ersp_params {
-                min-width: 82px;
-                max-width: 82px;
-            }
-        """,
         known_differences=(
             "EEGPrep keeps the EEGLAB channel-measure action layout and routes OK to the selected/default measure.",
         ),
@@ -180,7 +174,17 @@ def _run_gui(STUDY: dict[str, Any], ALLEEG: Any, *, renderer: Any | None = None)
         action = str(result.get("measure_action") or "erp")
         measure = _measure_name(action)
         selected = numeric_vector(result.get("chan_list", []), dtype=int).tolist()
-        channels = [] if not selected or 1 in selected else [index - 1 for index in selected if index > 1]
+        groups = [
+            group
+            for group in STUDY.get("changrp") or []
+            if isinstance(group, dict) and _first_group_label(group.get("name"))
+        ]
+        if groups and not _has_cached_channels(STUDY, measure):
+            datasets = as_eeg_list(ALLEEG) if ALLEEG else []
+            labels = channel_labels(datasets[0]) if datasets else []
+            channels = [_group_channel_index(groups[row - 1], row, labels) for row in selected]
+        else:
+            channels = selected
         mode = (
             "components"
             if not _has_cached_channels(STUDY, measure) and _has_cached_components(STUDY, measure)
@@ -212,7 +216,8 @@ def _plot_channel_measure(
             title=str(study.get("name") or "STUDY channel measures"),
             line_labels=labels,
         )
-        return fig, [_group_channel_index(group, index) for index, group in enumerate(groups, start=1)]
+        dataset_labels = channel_labels(datasets[0]) if datasets else []
+        return fig, [_group_channel_index(group, index, dataset_labels) for index, group in enumerate(groups, start=1)]
     if measure != "erp":
         raise ValueError(f"{measure.upper()} channel measures have not been precomputed")
     fig, selected = _plot_loaded_erp(study, datasets, channels)
@@ -334,9 +339,49 @@ def _all_cached_channels_requested(channels: Any) -> bool:
     return channels is None or (isinstance(channels, str) and channels in {"", "channels"})
 
 
-def _group_channel_index(group: dict[str, Any], fallback: int) -> int:
-    inds = group.get("inds") or [fallback]
-    return int(inds[0])
+def _first_group_index(value: Any) -> int | None:
+    if value is None or isinstance(value, (str, bytes, dict, bool)):
+        return None
+    if isinstance(value, np.ndarray):
+        if value.size == 0:
+            return None
+        value = value.ravel().tolist()
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            found = _first_group_index(item)
+            if found is not None:
+                return found
+        return None
+    if isinstance(value, (int, float, np.integer, np.floating)) and np.isfinite(value):
+        return int(value)
+    return None
+
+
+def _first_group_label(value: Any) -> str:
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, np.ndarray):
+        if value.size == 0:
+            return ""
+        value = value.ravel().tolist()
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            found = _first_group_label(item)
+            if found:
+                return found
+    return ""
+
+
+def _group_channel_index(group: dict[str, Any], fallback: int, labels: list[str] | tuple[str, ...] = ()) -> int:
+    index = _first_group_index(group.get("inds"))
+    if index is not None:
+        return index
+    if labels:
+        lookup = {label.lower(): pos for pos, label in enumerate(labels, start=1)}
+        for candidate in (_first_group_label(group.get("name")), _first_group_label(group.get("channels"))):
+            if candidate and candidate.lower() in lookup:
+                return lookup[candidate.lower()]
+    return fallback
 
 
 def _selected_channels(values: Any, count: int) -> np.ndarray:

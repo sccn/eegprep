@@ -23,6 +23,48 @@ pass ``lrate`` 0.001 unless the caller supplies one (``pop_runica.m`` lines
 supplied it. ``varsort`` and ``zica`` return
 zero-based component and sample indices.
 
+The Remove components dialog aligns the list of components to remove with the alternative list of components to retain.
+
+Inspect components by map shows the component selection and instructions in a three-row
+prompt. Selecting components here opens the component browser.
+
+Flag components opens a threshold dialog with one row per ICLabel class. Each row
+accepts a lower and upper probability for marking components.
+
+The power spectrum in the extended dashboard averages within epochs and scales component power by its scalp map. The requested frequency limits set the displayed range.
+
+The extended properties prompt starts with a 2 to 80 Hz spectrum range. A labeled
+component dataset also shows the available classifiers.
+
+The property overview prompt lists channel or component indices and draws a separate
+classifier row when classifications are available.
+
+The distributed localization prompt uses a two-line component instruction followed by
+the source-analysis and source-plot options. Source analysis still requires a separate
+FieldTrip workflow.
+
+The multiple-dipole fit prompt aligns the component range and residual variance
+threshold above the bilateral fitting and plotting controls.
+
+The dipole plot prompt aligns the MRI selection with the summary, projection and dipole
+display settings.
+
+Select the anatomical T1 MRI in the file chooser. The head-model prompt displays the BIDS sidecar indicator, when available, in its
+read-only fiducial fields. MRI segmentation requires a separate FieldTrip workflow.
+
+In the leadfield dialog the selected source model sets the file, transformation and
+downsampling fields. Choose Custom to browse for source positions. The transformation
+button previews supported sources and the head model together.
+
+The head-model settings dialog keeps a previously configured custom file and transform,
+including an empty transform. The custom file controls let you browse for head model,
+MRI and channel landmark files.
+
+The fine-fit dialog groups the symmetry constraint and the numerical fit actions
+separately. It shows positions to three decimal places and residual variance to two.
+
+The ICA decomposition dialog lists the algorithms EEGPrep supports (Extended Infomax, AMICA, Picard, SOBI and JADE) in a three-row list. Choosing an algorithm fills in its default command-line options. The **... types** and **... channels** buttons next to the channel field pick channels by type or by label.
+
 .. autosummary::
    :toctree: generated/
 
