@@ -358,12 +358,7 @@ class QtDialogRenderer:
             widget = self._build_widget(qt_widgets, control, initial_values)
             if control.style.lower() == "text":
                 # MATLAB draws a text from the top of its box
-                horizontal = (
-                    QtCore.Qt.AlignmentFlag.AlignHCenter
-                    if control.horizontal_alignment == "center"
-                    else QtCore.Qt.AlignmentFlag.AlignLeft
-                )
-                widget.setAlignment(horizontal | QtCore.Qt.AlignmentFlag.AlignTop)
+                widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignTop)
             elif control.style.lower() == "pushbutton":
                 # MATLAB draws the label as HTML, which collapses runs of white space; && keeps Qt from
                 # reading & as a shortcut marker
@@ -430,7 +425,7 @@ class QtDialogRenderer:
                 widget.setWordWrap(True)
         elif style == "edit":
             widget = QtWidgets.QLineEdit("" if value is None else str(value))
-            if control.horizontal_alignment != "left":
+            if control.horizontal_alignment == "center":
                 widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         elif style == "link2lines":
             widget = _LinkedRows()

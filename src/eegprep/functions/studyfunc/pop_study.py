@@ -176,7 +176,6 @@ def pop_study_dialog_spec(
             if study.get("datasetinfo")
             else "Create a new STUDY set",
             font_weight="bold",
-            horizontal_alignment="center",
         ),
         ControlSpec("spacer"),
         ControlSpec("text", "STUDY set name:"),
@@ -323,7 +322,7 @@ def pop_study_dialog_spec(
                 tag="prev_page",
                 callback=CallbackSpec("submit_dialog", params={"button": "prev_page"}),
             ),
-            ControlSpec("text", f" Page {page}", tag="page", horizontal_alignment="center"),
+            ControlSpec("text", f" Page {page}", tag="page"),
             ControlSpec(
                 "pushbutton",
                 ">",
