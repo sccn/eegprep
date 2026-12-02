@@ -169,7 +169,10 @@ def test_f42_merge_opens_newset_and_cancel_preserves_datasets(qapp, dialogs, can
     pending, seen = dialogs
 
     def merge(dialog):
-        assert "pop_mergeset" in dialog.windowTitle()
+        # as in EEGLAB, the window has no title and proposes one dataset: the user types the two to append
+        assert dialog.objectName() == "pop_mergeset"
+        assert dialog.findChild(QLineEdit, "indices").text() == "1"
+        dialog.findChild(QLineEdit, "indices").setText("1 2")
         accept(dialog)
 
     pending.append(merge)
