@@ -198,13 +198,17 @@ def normalize_filters(filters: Any) -> list[list[dict[str, Any]]]:
             if chunk.get("unmixing") is not None and chunk.get("mixing") is not None:
                 unmixing = np.asarray(chunk["unmixing"], dtype=np.float64)
                 mixing = np.asarray(chunk["mixing"], dtype=np.float64)
-                # A saved one-component filter comes back squeezed to one dimension.
-                typed["unmixing"] = unmixing.reshape(1, -1) if unmixing.ndim < 2 else unmixing
-                typed["mixing"] = mixing.reshape(-1, 1) if mixing.ndim < 2 else mixing
+                # A saved one-component filter comes back squeezed to one dimension, and loadmat
+                # returns Fortran-ordered arrays: C order keeps BLAS on the fit's code path, so
+                # the replay stays bit-identical on OpenBLAS and MKL.
+                typed["unmixing"] = np.ascontiguousarray(unmixing.reshape(1, -1) if unmixing.ndim < 2 else unmixing)
+                typed["mixing"] = np.ascontiguousarray(mixing.reshape(-1, 1) if mixing.ndim < 2 else mixing)
                 if typed["unmixing"].shape[0] != typed["mixing"].shape[1]:
                     raise ValueError("A chunk's unmixing and mixing factors have different numbers of components")
             elif chunk.get("projector") is not None:
-                typed["projector"] = np.atleast_2d(np.asarray(chunk["projector"], dtype=np.float64))
+                typed["projector"] = np.ascontiguousarray(
+                    np.atleast_2d(np.asarray(chunk["projector"], dtype=np.float64))
+                )
             else:
                 raise ValueError("A chunk that removes components needs unmixing and mixing, or projector")
         if typed["start"] == 0 or not stages:
