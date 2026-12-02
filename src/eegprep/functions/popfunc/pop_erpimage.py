@@ -9,10 +9,11 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _num2str_significant_digits
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
-from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.value_parsing import is_empty_value, is_on, parse_text_tokens
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._event_utils import events_as_list
@@ -795,11 +796,7 @@ def pop_erpimage_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
         function_name="pop_erpimage",
         eeglab_source="functions/popfunc/pop_erpimage.m",
         help_text="pophelp('pop_erpimage')",
-        size=(1113, 834 if is_channel else 870),
-        row_spacing=4,
-        content_margins=(37, 17, 37, 13),
-        weighted_columns=True,
-        column_spacing=27,
+        layout="supergui",
         known_differences=(
             "The component dialog's projection-channel picker is enabled (EEGLAB disables it).",
             "The event-type reminder names the epoch-sorting field (EEGLAB's text says 'event type').",
@@ -848,7 +845,11 @@ def _mirror(source: str, target: str) -> CallbackSpec:
 
 
 def _epoch_limits_text(EEG: dict[str, Any]) -> str:
-    return " ".join(f"{value:.10g}" for value in 1000 * np.array([float(EEG["xmin"]), float(EEG["xmax"])]))
+    values = 1000 * np.array([float(EEG["xmin"]), float(EEG["xmax"])])
+    if np.all(values == np.trunc(values)):
+        return "  ".join(str(int(value)) for value in values)
+    precision = _num2str_significant_digits(float(np.max(np.abs(values))))
+    return "".join(f"{value:{precision + 7}.{precision}g}" for value in values).strip()
 
 
 def _run_gui(
@@ -1155,8 +1156,10 @@ def _dialog_limits(EEG: dict[str, Any], result: dict[str, Any]) -> list[float] |
     if erp.size:
         limits[2:4] = erp.tolist()
     time_text = _text(result, "limtime")
-    if time_text and time_text != _epoch_limits_text(EEG):
-        limits[0:2] = _dialog_numbers(result, "limtime", "Time limits (ms)", sizes=(2,)).tolist()
+    if time_text:
+        bounds = _dialog_numbers(result, "limtime", "Time limits (ms)", sizes=(2,)).tolist()
+        if bounds != [float(value) for value in _epoch_limits_text(EEG).split()]:
+            limits[0:2] = bounds
     amplitude = _dialog_numbers(result, "limamp", "Amplitude limits (dB)", sizes=(2,))
     if amplitude.size:
         limits[4:6] = amplitude.tolist()

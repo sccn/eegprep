@@ -366,3 +366,22 @@ def test_event_structure_edits_do_not_mutate_the_dialog_spec():
     ]
     assert current_ops == original_ops
     assert all(ops == [] for ops in current_ops)
+
+
+@pytest.mark.gui
+def test_field_buttons_and_values_share_columns_with_a_long_field_name():
+    eeg = _epoched_eeg()
+    for event in eeg["event"]:
+        event["stimulus_condition_with_a_long_name"] = "left"
+    _renderer, dialog, widgets, _ok = _qt_event_dialog(eeg)
+    try:
+        fields = ["type", "latency", "duration", "epoch", "stimulus_condition_with_a_long_name"]
+        buttons = [widgets[f"desc_{field}"].geometry() for field in fields]
+        values = [widgets[f"field_{field}"].geometry() for field in fields]
+    finally:
+        dialog.close()
+
+    # supergui places every field row in the same four columns, whatever the label or the font
+    assert len({(rect.x(), rect.width()) for rect in buttons}) == 1
+    assert len({(rect.x(), rect.width()) for rect in values}) == 1
+    assert widgets["desc_latency"].text() == "Latency (ms)"

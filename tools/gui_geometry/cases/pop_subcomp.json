@@ -1,0 +1,54 @@
+{
+  "title": "Remove components from data -- pop_subcomp()",
+  "geometry": [
+    [
+      1
+    ],
+    [
+      2,
+      0.7
+    ],
+    [
+      2,
+      0.7
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Note: for group level analysis, remove components in STUDY"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "List of component(s) to remove from data"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Or list of component(s) to retain"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ]
+  ],
+  "name": "pop_subcomp",
+  "source": "functions/popfunc/pop_subcomp.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
