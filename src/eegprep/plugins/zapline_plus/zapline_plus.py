@@ -43,7 +43,8 @@ def zapline_plus(
             (300 s), ``detailedFreqBoundsUpper`` ((-0.05, 0.05) Hz),
             ``detailedFreqBoundsLower`` ((-0.4, 0.1) Hz), ``nkeep`` (0: all
             channels), ``segmentLength`` (1 s), ``minChunkLength`` (30 s),
-            ``prominenceQuantile`` (0.95), ``saveSpectra`` (False). Options are checked as MATLAB's ``inputParser`` checks them, and some
+            ``prominenceQuantile`` (0.95), ``saveSpectra`` (False). Options
+            are checked as MATLAB's ``inputParser`` checks them, and some
             degenerate inputs MATLAB accepts are refused: a negative
             ``fixedNremove``, ``minChunkLength`` or ``segmentLength``,
             ``detailedFreqBounds*`` vectors longer than two, and a noise
@@ -101,11 +102,11 @@ def zapline_plus_apply(data: np.ndarray, report: dict[str, Any]) -> np.ndarray:
     """Re-apply the filters of a Zapline-plus report to ``(channels, samples)`` data.
 
     ``report['filters']`` has one list per stage, in the order applied (one
-    stage per noise frequency, plus any extra pass), and each list holds one entry per chunk with ``start`` and
-    ``stop`` (0-based samples, stop exclusive), ``smoothing_period`` (samples,
-    ``1 / (noise_peak / srate)``), ``n_removed``, and the removal as two
-    factors, ``unmixing`` (``k`` by ``nbchan``) and ``mixing`` (``nbchan`` by
-    ``k``), with ``k <= n_removed``.
+    stage per noise frequency, plus any extra pass), and each list holds one
+    entry per chunk with ``start`` and ``stop`` (0-based samples, stop
+    exclusive), ``smoothing_period`` (samples, ``1 / (noise_peak / srate)``),
+    ``n_removed``, and the removal as two factors, ``unmixing`` (``k`` by
+    ``nbchan``) and ``mixing`` (``nbchan`` by ``k``), with ``k <= n_removed``.
     ``unmixing @ r`` is ZapLine's normalized noise reference (the DSS
     components after ``nt_tsr``'s normalization) and ``mixing`` the regression
     weights that map it back to the channels. Each stage is applied to the
