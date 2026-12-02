@@ -1,0 +1,473 @@
+{
+  "name": "pop_newcrossf",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 940.7096774193549,
+    "height": 352.29357798165165
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "First channel number",
+      "tag": "",
+      "position": [
+        47.33548387096774,
+        311.1455657492357,
+        408.19354838709677,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        173.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "1",
+      "tag": "",
+      "position": [
+        488.6258064516129,
+        310.3455657492357,
+        187.54838709677426,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        13.333333333333332,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Second channel number",
+      "tag": "",
+      "position": [
+        47.33548387096774,
+        284.478899082569,
+        408.19354838709677,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        200,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "2",
+      "tag": "",
+      "position": [
+        488.6258064516129,
+        283.67889908256905,
+        187.54838709677426,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Epoch time range [min max] (msec)",
+      "tag": "",
+      "position": [
+        47.33548387096774,
+        257.8122324159023,
+        408.19354838709677,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        282.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "-1000 1992",
+      "tag": "",
+      "position": [
+        488.6258064516129,
+        257.0122324159023,
+        187.54838709677426,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        89.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Wavelet cycles (0->FFT, see >> help timef)",
+      "tag": "",
+      "position": [
+        47.33548387096774,
+        231.14556574923563,
+        408.19354838709677,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        334.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "3 0.5",
+      "tag": "",
+      "position": [
+        488.6258064516129,
+        230.34556574923565,
+        187.54838709677426,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        41.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "[set]->log. scale for frequencies (match STUDY)",
+      "tag": "",
+      "position": [
+        47.33548387096774,
+        204.47889908256894,
+        417.99999999999994,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        380,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "",
+      "tag": "",
+      "position": [
+        498.43225806451613,
+        203.67889908256893,
+        40.45161290322591,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "[set]->Linear coher / [unset]->Phase coher",
+      "tag": "",
+      "position": [
+        47.33548387096774,
+        177.8122324159023,
+        417.99999999999994,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        337.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "",
+      "tag": "",
+      "position": [
+        498.43225806451613,
+        177.01223241590228,
+        40.45161290322591,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Bootstrap significance level (Ex: 0.01 -> 1%)",
+      "tag": "",
+      "position": [
+        47.33548387096774,
+        151.1455657492356,
+        408.19354838709677,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        349.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        488.6258064516129,
+        150.3455657492356,
+        187.54838709677426,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Optional timef() arguments (see Help)",
+      "tag": "",
+      "position": [
+        47.33548387096774,
+        124.47889908256892,
+        408.19354838709677,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        298.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "'padratio', 1",
+      "tag": "",
+      "position": [
+        488.6258064516129,
+        123.67889908256892,
+        319.9354838709679,
+        23.999999999999986
+      ],
+      "extent": [
+        0,
+        0,
+        89.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "",
+      "position": [
+        841.6580645161291,
+        123.67889908256892,
+        55.16129032258061,
+        23.999999999999986
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Plot coherence amplitude",
+      "tag": "",
+      "position": [
+        47.33548387096774,
+        70.34556574923552,
+        408.19354838709677,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        193.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Plot coherence phase",
+      "tag": "",
+      "position": [
+        488.6258064516129,
+        70.34556574923552,
+        408.1935483870968,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        166.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        47.33548387096774,
+        17.012232415902158,
+        80,
+        24.000000000000032
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        728.8193548387098,
+        17.012232415902158,
+        80,
+        24.000000000000032
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        816.8193548387098,
+        17.012232415902158,
+        80,
+        24.000000000000032
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

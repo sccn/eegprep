@@ -81,6 +81,7 @@ def pop_dipfit_nonlinear(
 def pop_dipfit_nonlinear_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
     """Return a compact version of EEGLAB's manual fine-fit dialog."""
     component, model = _current_dialog_model(EEG)
+    moment_precision = 6 if str(dipfit_record(EEG).get("coordformat", "")).upper() == "CTF" else 3
     first_selected = 1 in _dialog_selected_dipoles(model)
     second_selected = 2 in _dialog_selected_dipoles(model)
 
@@ -92,13 +93,19 @@ def pop_dipfit_nonlinear_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         function_name="pop_dipfit_nonlinear",
         eeglab_source="plugins/dipfit/pop_dipfit_nonlinear.m",
         help_text="pophelp('pop_dipfit_nonlinear')",
-        size=(650, 330),
+        layout="supergui",
+        addbuttons=False,
+        skipline=False,
         geometry=(
             (0.8, 0.5, 0.8, 1, 1),
             (1,),
             (0.7, 0.7, 2, 2, 1),
             (0.7, 0.5, 0.2, 2, 2, 1),
             (0.7, 0.5, 0.2, 2, 2, 1),
+            (1,),
+            (1, 1, 1),
+            (1,),
+            (1, 1, 1),
             (1,),
             (1, 1, 1),
         ),
@@ -118,15 +125,19 @@ def pop_dipfit_nonlinear_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec("checkbox", tag="dip1sel", value=first_selected),
             ControlSpec("spacer"),
             ControlSpec("edit", tag="dip1pos", value=_format_dialog_triplet(model.get("posxyz"), 0)),
-            ControlSpec("edit", tag="dip1mom", value=_format_dialog_triplet(model.get("momxyz"), 0)),
+            ControlSpec("edit", tag="dip1mom", value=_format_dialog_triplet(model.get("momxyz"), 0, moment_precision)),
             ControlSpec("pushbutton", "Flip (in|out)", tag="flip1", callback=action("flip1")),
             ControlSpec("text", "#2", tag="dip2"),
             ControlSpec("checkbox", tag="dip2sel", value=second_selected),
             ControlSpec("spacer"),
             ControlSpec("edit", tag="dip2pos", value=_format_dialog_triplet(model.get("posxyz"), 1)),
-            ControlSpec("edit", tag="dip2mom", value=_format_dialog_triplet(model.get("momxyz"), 1)),
+            ControlSpec("edit", tag="dip2mom", value=_format_dialog_triplet(model.get("momxyz"), 1, moment_precision)),
             ControlSpec("pushbutton", "Flip (in|out)", tag="flip2", callback=action("flip2")),
+            ControlSpec("spacer"),
             ControlSpec("checkbox", "Symmetry constrain for dipole #2", tag="dip2sym", value=True),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
             ControlSpec(
                 "pushbutton",
                 "Fit dipole(s)' position & moment",
@@ -135,6 +146,25 @@ def pop_dipfit_nonlinear_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ),
             ControlSpec("pushbutton", "OR fit only dipole(s)' moment", tag="fitmoment", callback=action("fitmoment")),
             ControlSpec("pushbutton", "Plot dipole(s)", tag="plotdip", callback=action("plotdip")),
+            ControlSpec("spacer"),
+            ControlSpec(
+                "pushbutton",
+                "Cancel",
+                tag="cancel",
+                callback=CallbackSpec("close_dialog", params={"button": "cancel", "accept": False}),
+            ),
+            ControlSpec(
+                "pushbutton",
+                "Help",
+                tag="help",
+                callback=CallbackSpec("show_help", params={"button": "help", "function": "pop_dipfit_nonlinear"}),
+            ),
+            ControlSpec(
+                "pushbutton",
+                "OK",
+                tag="ok",
+                callback=CallbackSpec("close_dialog", params={"button": "ok", "accept": True}),
+            ),
         ),
     )
 
@@ -169,12 +199,11 @@ def _dipole_coordinate_rows(value: Any) -> np.ndarray:
     return rows
 
 
-def _format_dialog_triplet(value: Any, row_index: int) -> str:
+def _format_dialog_triplet(value: Any, row_index: int, precision: int = 3) -> str:
     rows = _dipole_coordinate_rows(value)
     if rows.size < 3 or row_index >= rows.shape[0]:
-        return "0 0 0"
-    row = rows[row_index]
-    return " ".join(f"{float(item):g}" for item in row)
+        return "0.000 0.000 0.000"
+    return " ".join(f"{item:.{precision}f}" for item in rows[row_index])
 
 
 def _format_dialog_rv(model: dict[str, Any]) -> str:
@@ -186,7 +215,7 @@ def _format_dialog_rv(model: dict[str, Any]) -> str:
         return "not fit"
     if not np.isfinite(rv):
         return "not fit"
-    return f"{rv * 100:g}%"
+    return f"{rv * 100:.2f}%"
 
 
 def _single_component(value: Any, EEG: dict[str, Any]) -> int:
@@ -268,7 +297,7 @@ def apply_nonlinear_dialog_action(widgets: dict[str, Any], params: dict[str, Any
     if action in {"flip1", "flip2"}:
         tag = "dip1mom" if action == "flip1" else "dip2mom"
         flipped = -numeric_vector(widgets[tag].text(), dtype=float)
-        widgets[tag].setText(" ".join(format(float(value), "g") for value in flipped))
+        widgets[tag].setText(" ".join(f"{float(value):.3f}" for value in flipped))
         return
     eeg = params.get("eeg")
     if not isinstance(eeg, dict):
@@ -305,8 +334,9 @@ def apply_nonlinear_dialog_action(widgets: dict[str, Any], params: dict[str, Any
         symmetry=symmetry,
     )
     model = normalize_model_list(fitted)[component - 1]
+    moment_precision = 6 if str(dipfit_record(eeg).get("coordformat", "")).upper() == "CTF" else 3
     widgets["dip1pos"].setText(_format_dialog_triplet(model.get("posxyz"), 0))
-    widgets["dip1mom"].setText(_format_dialog_triplet(model.get("momxyz"), 0))
+    widgets["dip1mom"].setText(_format_dialog_triplet(model.get("momxyz"), 0, moment_precision))
     widgets["dip2pos"].setText(_format_dialog_triplet(model.get("posxyz"), 1))
-    widgets["dip2mom"].setText(_format_dialog_triplet(model.get("momxyz"), 1))
+    widgets["dip2mom"].setText(_format_dialog_triplet(model.get("momxyz"), 1, moment_precision))
     widgets["relvar"].setText(_format_dialog_rv(model))

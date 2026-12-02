@@ -92,6 +92,10 @@ GUI:
 
 This mirrors what ``eegprep-console`` does for you automatically.
 
+When storing a processed recording, the dataset dialog offers to save the previous
+recording if it contains unsaved changes. Its separate filename field lets you
+keep a copy before replacing it in memory.
+
 Script Component Review
 =======================
 

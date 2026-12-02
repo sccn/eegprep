@@ -1,0 +1,61 @@
+{
+  "title": "Remove data portions around events - pop_rmdat()",
+  "geometry": [
+    [
+      2,
+      1,
+      1.2
+    ],
+    [
+      2,
+      1,
+      1.2
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Event type(s) ([]=all)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "events"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "..."
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Time limits [start, end] in sec."
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "-1 1"
+    ],
+    [
+      "style",
+      "popupmenu",
+      "string",
+      "Keep selected|Remove selected"
+    ]
+  ],
+  "name": "pop_rmdat",
+  "source": "functions/popfunc/pop_rmdat.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
