@@ -22,8 +22,9 @@ from eegprep.functions.popfunc.pop_adjustevents import pop_adjustevents
 from eegprep.functions.popfunc.pop_autorej import pop_autorej
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit
 from eegprep.functions.popfunc.pop_comperp import pop_comperp
+from eegprep.functions.popfunc.pop_comments import pop_comments_dialog_spec
 from eegprep.functions.popfunc.pop_copyset import pop_copyset
-from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield
+from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield, pop_editeventfield_dialog_spec
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog_spec
 from eegprep.functions.popfunc.pop_editset import pop_editset
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
@@ -475,3 +476,46 @@ def test_runica_width_follows_first_visible_algorithm_only(samples):
     assert first_width != longer_width
     assert dialog_width([first, longer], selected=2) == first_width
     assert dialog_width([longer, first], selected=2) == longer_width
+
+
+def test_layout_refuses_controls_whose_texts_have_no_height():
+    """A font that measures no text height gives the figure no height: the layout says so instead of dividing by it."""
+    controls = [SuperguiControl("text", (60.0, 0.0)), SuperguiControl("edit", (5.0, 0.0))]
+    with pytest.raises(ValueError, match=r"supergui_layout: .*text heights 1 \(text\): 0, 2 \(edit\): 0"):
+        inputgui_layout([[1, 1]], controls, None, skipline=False)
+
+
+def _comments_editor(qt_dialogs, spec):
+    return qt_dialogs.build(pop_comments_dialog_spec("Dataset notes", "Initial text"))["comments"]
+
+
+def _small_button_supergui(qt_dialogs, spec):
+    return qt_dialogs.build(replace(spec, extra_stylesheet="QDialog QPushButton { font-size: 10px; }"))[
+        "description_type"
+    ]
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("deleted_window", [_comments_editor, _small_button_supergui])
+def test_dialog_built_after_a_deleted_window_is_styled_by_its_own_style_sheet(qt_dialogs, samples, deleted_window):
+    """A new dialog can take the address of a window just deleted; its texts keep the size its style sheet gives."""
+    shiboken6 = pytest.importorskip("shiboken6")
+
+    spec = pop_editeventfield_dialog_spec(samples[1])
+    qt_dialogs.build(spec)
+    height = qt_dialogs.dialogs[-1].height()
+    reused = False
+    for _ in range(5):
+        child = deleted_window(qt_dialogs, spec)
+        # Styling a child is what puts the style sheet of its window into Qt's cache.
+        child.ensurePolished()
+        window = child.window()
+        address = shiboken6.getCppPointer(window)[0]
+        qt_dialogs.dialogs.remove(window)
+        shiboken6.delete(window)
+        widgets = qt_dialogs.build(spec)
+        reused |= shiboken6.getCppPointer(qt_dialogs.dialogs[-1])[0] == address
+        assert widgets["description_type"].font().pixelSize() == 16
+        assert qt_dialogs.dialogs[-1].height() == height
+    if not reused:
+        pytest.skip("no new dialog was allocated at the address of the deleted window")
