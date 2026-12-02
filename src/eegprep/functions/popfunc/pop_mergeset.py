@@ -72,12 +72,10 @@ def pop_mergeset_dialog_spec(
     """Return the EEGLAB-like ``pop_mergeset`` dialog spec."""
     default_indices_text = _default_indices_text(ALLEEG, default_indices)
     return DialogSpec(
-        title="Merge datasets -- pop_mergeset()",
+        title="",
         function_name="pop_mergeset",
         eeglab_source="functions/popfunc/pop_mergeset.m",
-        size=(445, 165),
-        content_margins=(42, 30, 42, 30),
-        row_spacing=8,
+        layout="supergui",
         help_text="pophelp('pop_mergeset')",
         geometry=((3, 1), (3, 1)),
         controls=(
@@ -115,8 +113,7 @@ def _run_gui(
 def _default_indices_text(ALLEEG: list[dict[str, Any]], default_indices: Any) -> str:
     if default_indices is None:
         # Deleted datasets leave empty slots; offer real dataset numbers only.
-        datasets = [index for index, dataset in enumerate(ALLEEG, start=1) if dataset]
-        return " ".join(str(index) for index in datasets[:2]) or "1"
+        return str(next((index for index, dataset in enumerate(ALLEEG, start=1) if dataset), 1))
     return " ".join(str(index) for index in normalize_dataset_indices(default_indices, allow_empty=False))
 
 

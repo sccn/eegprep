@@ -1,0 +1,273 @@
+{
+  "name": "pop_runica",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 855.2551724137932,
+    "height": 247.3429951690822
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": [
+        "ICA algorithm to use (click to select)",
+        "                                      "
+      ],
+      "tag": "",
+      "position": [
+        43.05793103448275,
+        162.59227053140103,
+        427.7320197044334,
+        45.333333333333314
+      ],
+      "extent": [
+        0,
+        0,
+        268,
+        45.33333333333333
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "listbox",
+      "string": [
+        "Extended Infomax (runica.m; default)",
+        "Robust Extended Infomax (runica.m; slow)",
+        "SOBI (sobi.m function)",
+        "SOBI (acsobiro.m function)",
+        "Jade (jader.m function)",
+        "Executable runica"
+      ],
+      "tag": "",
+      "position": [
+        500.8313300492609,
+        151.12560386473433,
+        313.2886699507389,
+        77.33333333333337
+      ],
+      "extent": [
+        0,
+        0,
+        274.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Commandline options (See help messages)",
+      "tag": "",
+      "position": [
+        43.05793103448275,
+        125.25893719806766,
+        427.7320197044334,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        330.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "'extended', 1",
+      "tag": "params",
+      "position": [
+        500.8313300492609,
+        124.45893719806767,
+        313.2886699507389,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        98.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Reorder components by variance (if that's not already the case)",
+      "tag": "",
+      "position": [
+        43.05793103448275,
+        97.79227053140099,
+        771.0620689655171,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        469.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Use only channel type(s) or indices",
+      "tag": "",
+      "position": [
+        43.05793103448275,
+        71.92560386473433,
+        290.4,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        264,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "chantype",
+      "position": [
+        363.49931034482756,
+        71.12560386473432,
+        130.17931034482763,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "... types",
+      "tag": "",
+      "position": [
+        523.7199999999999,
+        71.12560386473432,
+        130.1793103448275,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        61.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "... channels",
+      "tag": "",
+      "position": [
+        683.9406896551723,
+        71.12560386473432,
+        130.17931034482763,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        89.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        43.05793103448275,
+        17.79227053140097,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        646.12,
+        17.79227053140097,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        734.12,
+        17.79227053140097,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

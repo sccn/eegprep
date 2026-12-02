@@ -82,7 +82,7 @@ def pop_viewprops_dialog_spec(EEG: dict[str, Any], typecomp: int | bool = 1) -> 
     limit = int(EEG.get("nbchan", 0) or 0) if is_channel else component_count(EEG)
     label = "Channel indices to plot:" if is_channel else "Component indices to plot:"
     title = "View many chan or comp. properties -- pop_viewprops"
-    geometry = [(1.3, 1), (1.3, 1), (1.3, 1), (1,)]
+    geometry = [(2, 1), (2, 1), (2, 1), (1,)]
     controls = [
         ControlSpec("text", label),
         ControlSpec("edit", tag="chanorcomp", value=f"1:{limit}"),
@@ -92,7 +92,7 @@ def pop_viewprops_dialog_spec(EEG: dict[str, Any], typecomp: int | bool = 1) -> 
         ControlSpec("edit", tag="erp_opt", value=""),
         ControlSpec(
             "checkbox",
-            f"Draw events over scrolling {'channel' if is_channel else 'component'} activity",
+            f" Draw events over scrolling {'channel' if is_channel else 'component'} activity",
             tag="scroll_event",
             value=True,
         ),
@@ -112,7 +112,7 @@ def pop_viewprops_dialog_spec(EEG: dict[str, Any], typecomp: int | bool = 1) -> 
         title=title,
         function_name="pop_viewprops",
         eeglab_source="plugins/ICLabel/viewprops/pop_viewprops.m",
-        size=(600, 318 if classifiers else 288),
+        layout="supergui",
         geometry=tuple(geometry),
         controls=tuple(controls),
     )

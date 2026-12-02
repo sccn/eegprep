@@ -160,26 +160,20 @@ def pop_addindepvar_dialog_spec(
     return DialogSpec(
         title="Add variable",
         controls=controls,
-        geometry=((1,), (1,), (1,), (1,), (1,), (1,)),
-        geomvert=(1, 3, 1, 1, 3, 1),
+        layout="supergui",
+        geometry=(),
+        geom=(
+            (1, 10, (0, 0), (1, 1)),
+            (1, 10, (0, 1), (0.98, 3)),
+            (1, 10, (0, 4), (1, 1)),
+            (1, 10, (0, 5), (1, 1)),
+            (1, 10, (0, 6), (0.98, 3)),
+            (1, 10, (0, 9), (1, 1)),
+        ),
         function_name="pop_addindepvar",
         eeglab_source="functions/studyfunc/pop_addindepvar.m",
         help_text=None,
         show_help_button=False,
-        size=(420, 480),
-        content_margins=(24, 18, 24, 12),
-        extra_stylesheet="""
-            QDialog#pop_addindepvar QLabel,
-            QDialog#pop_addindepvar QPushButton,
-            QDialog#pop_addindepvar QComboBox,
-            QDialog#pop_addindepvar QListWidget {
-                font-size: 13px;
-            }
-            QDialog#pop_addindepvar QListWidget#lbfact0,
-            QDialog#pop_addindepvar QListWidget#lbval0 {
-                min-height: 96px;
-            }
-        """,
         known_differences=(
             "MATLAB callback strings such as pop_addindepvar('selectfact', gcbf) are not evaluated.",
             "The dialog has no Help button because the EEGLAB call does not set a help command.",

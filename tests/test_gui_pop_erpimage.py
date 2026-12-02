@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from copy import deepcopy
 
 import matplotlib
@@ -49,7 +50,7 @@ def test_dialog_defaults_give_eeglabs_settings(epochs) -> None:
     assert command == "pop_erpimage(EEG, 1, 1, smooth=10, decimate=1)"
     assert result.axhndls[1] is not None and result.axhndls[2] is not None and result.axhndls[5] is not None
     tags = controls_by_tag(renderer.spec)
-    assert tags["limtime"].value == "-1000 1992.1875"
+    assert tags["limtime"].value == "-1000      1992.1875"
     assert tags["smooth"].value == "10" and tags["decimate"].value == "1"
 
 
@@ -490,12 +491,15 @@ def test_dialog_columns_follow_eeglab_supergui_weights(qt_dialogs) -> None:
         left = widgets[tag].mapTo(dialog, qt_dialogs.qt.QtCore.QPoint(0, 0)).x()
         return np.array([left, left + widgets[tag].width()])
 
-    # The sorting buttons sit above their fields, and controls are 27 px apart within 37 px margins (1113 px wide).
+    # The sorting buttons sit directly above their fields, between equal outer margins.
     np.testing.assert_allclose(span("field_button"), span("field"), atol=1)
     np.testing.assert_allclose(span("type_button"), span("type"), atol=1)
-    assert abs(span("plotmap")[0] - span("smooth")[1] - 27) <= 1
-    assert abs(span("field")[0] - 37) <= 1 and abs(span("title")[1] - (1113 - 37)) <= 1
-    np.testing.assert_allclose(span("chan_button")[1] - span("chan_button")[0], 58, atol=2)
+    if sys.platform == "linux":
+        # 27 px is MATLAB's gap on Linux, where the reference text widths were measured.
+        assert abs(span("plotmap")[0] - span("smooth")[1] - 27) <= 1
+    assert abs(span("field")[0] - (dialog.width() - span("title")[1])) <= 1
+    # MATLAB draws the selection button at 61.18 px in a 1160.68 px wide client.
+    np.testing.assert_allclose(np.diff(span("chan_button")), dialog.width() * (61.18 / 1160.68), atol=1)
 
 
 def test_coherence_frequency_is_mirrored_into_the_phase_box(qt_dialogs) -> None:
