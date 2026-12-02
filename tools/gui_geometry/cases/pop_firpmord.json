@@ -1,0 +1,41 @@
+{
+  "title": "Estimate filter order and weights -- pop_firpmord()",
+  "geometry": [
+    [
+      1,
+      1
+    ],
+    [
+      1,
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Peak-to-peak passband ripple (dB):"
+    ],
+    [
+      "style",
+      "edit"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Stopband attenuation (dB):"
+    ],
+    [
+      "style",
+      "edit"
+    ]
+  ],
+  "name": "pop_firpmord",
+  "source": "plugins/firfilt/pop_firpmord.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
