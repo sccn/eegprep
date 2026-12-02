@@ -47,11 +47,6 @@ class ChunkFit:
     to_reference: np.ndarray
     weights: np.ndarray
 
-    @property
-    def projector(self) -> np.ndarray:
-        """``to_reference @ weights``: the (channels, channels) removal matrix."""
-        return self.to_reference @ self.weights
-
 
 def matlab_round(value: float) -> int:
     """Round half away from zero, as MATLAB ``round`` does."""
@@ -261,20 +256,11 @@ def _smoothed_and_residual(chunk: np.ndarray, period: float) -> tuple[np.ndarray
     return smoothed, residual - residual.mean(axis=0)
 
 
-def apply_chunk(chunk: np.ndarray, period: float, projector: np.ndarray) -> np.ndarray:
-    """Apply a fitted chunk filter, given as one removal matrix, to time-major data.
-
-    ``y = s + (r - mean(r)) - (r - mean(r)) @ projector`` with ``s = smooth(x, period)``
-    and ``r = x - s``.
-    """
-    smoothed, residual = _smoothed_and_residual(chunk, period)
-    return smoothed + residual - residual @ projector
-
-
 def apply_chunk_factors(chunk: np.ndarray, period: float, to_reference: np.ndarray, weights: np.ndarray) -> np.ndarray:
     """Apply a fitted chunk filter, given as its two factors, to time-major data.
 
-    ``y = s + (r - mean(r)) - ((r - mean(r)) @ to_reference) @ weights``; the fit uses this form.
+    ``y = s + (r - mean(r)) - ((r - mean(r)) @ to_reference) @ weights`` with
+    ``s = smooth(x, period)`` and ``r = x - s``.
     """
     smoothed, residual = _smoothed_and_residual(chunk, period)
     return smoothed + residual - (residual @ to_reference) @ weights

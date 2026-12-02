@@ -105,8 +105,7 @@ def zapline_plus_apply(data: np.ndarray, report: dict[str, Any]) -> np.ndarray:
     ``stop`` (0-based samples, stop exclusive), ``smoothing_period`` (samples,
     ``1 / (noise_peak / srate)``), ``n_removed``, and the removal as two
     factors, ``unmixing`` (``k`` by ``nbchan``) and ``mixing`` (``nbchan`` by
-    ``k``), with ``k <= n_removed``, plus their product ``projector``
-    (``nbchan`` by ``nbchan``; empty 0 by 0 when ``n_removed`` is 0).
+    ``k``), with ``k <= n_removed``.
     ``unmixing @ r`` is ZapLine's normalized noise reference (the DSS
     components after ``nt_tsr``'s normalization) and ``mixing`` the regression
     weights that map it back to the channels. Each stage is applied to the
@@ -117,13 +116,11 @@ def zapline_plus_apply(data: np.ndarray, report: dict[str, Any]) -> np.ndarray:
                               # floor(T) + 1 samples, which is then added back
         r = x - s
         r = r - mean(r, over time)
-        y = s + r - mixing @ (unmixing @ r)      # or: y = s + r - projector @ r
+        y = s + r - mixing @ (unmixing @ r)
 
-    The fit applies the factors, so re-applying them reproduces its output
-    bit for bit; a chunk that has only ``projector`` (for example, a report
-    stored before the factors were added, or one trimmed to save space the
-    other way) is applied through the full matrix, which agrees to rounding
-    error. The factors take ``2 * nbchan * k`` values instead of ``nbchan**2``.
+    The fit applies the same factors, so re-applying them reproduces its output
+    bit for bit. They take ``2 * nbchan * k`` values instead of the ``nbchan**2``
+    of their product.
 
     A chunk with ``n_removed == 0`` is left unchanged. Flat channels have zero
     rows and columns and come out unchanged.
@@ -148,10 +145,7 @@ def zapline_plus_apply(data: np.ndarray, report: dict[str, Any]) -> np.ndarray:
         for chunk in stage:
             if not chunk["n_removed"]:
                 continue
-            if chunk["unmixing"] is not None:
-                channels = (chunk["unmixing"].shape[1], chunk["mixing"].shape[0])
-            else:
-                channels = chunk["projector"].shape
+            channels = (chunk["unmixing"].shape[1], chunk["mixing"].shape[0])
             if channels != (data.shape[0], data.shape[0]):
                 raise ValueError(
                     f"The report's filters are for {channels[0]} channels, but the data have {data.shape[0]}"
@@ -193,24 +187,18 @@ def normalize_filters(filters: Any) -> list[list[dict[str, Any]]]:
             "n_removed": int(chunk["n_removed"]),
         }
         typed["unmixing"] = typed["mixing"] = None
-        typed["projector"] = np.zeros((0, 0))
         if typed["n_removed"]:
-            if chunk.get("unmixing") is not None and chunk.get("mixing") is not None:
-                unmixing = np.asarray(chunk["unmixing"], dtype=np.float64)
-                mixing = np.asarray(chunk["mixing"], dtype=np.float64)
-                # A saved one-component filter comes back squeezed to one dimension, and loadmat
-                # returns Fortran-ordered arrays: C order keeps BLAS on the fit's code path, so
-                # the replay stays bit-identical on OpenBLAS and MKL.
-                typed["unmixing"] = np.ascontiguousarray(unmixing.reshape(1, -1) if unmixing.ndim < 2 else unmixing)
-                typed["mixing"] = np.ascontiguousarray(mixing.reshape(-1, 1) if mixing.ndim < 2 else mixing)
-                if typed["unmixing"].shape[0] != typed["mixing"].shape[1]:
-                    raise ValueError("A chunk's unmixing and mixing factors have different numbers of components")
-            elif chunk.get("projector") is not None:
-                typed["projector"] = np.ascontiguousarray(
-                    np.atleast_2d(np.asarray(chunk["projector"], dtype=np.float64))
-                )
-            else:
-                raise ValueError("A chunk that removes components needs unmixing and mixing, or projector")
+            if chunk.get("unmixing") is None or chunk.get("mixing") is None:
+                raise ValueError("A chunk that removes components needs unmixing and mixing")
+            unmixing = np.asarray(chunk["unmixing"], dtype=np.float64)
+            mixing = np.asarray(chunk["mixing"], dtype=np.float64)
+            # A saved one-component filter comes back squeezed to one dimension, and loadmat
+            # returns Fortran-ordered arrays: C order keeps BLAS on the fit's code path, so
+            # the replay stays bit-identical on OpenBLAS and MKL.
+            typed["unmixing"] = np.ascontiguousarray(unmixing.reshape(1, -1) if unmixing.ndim < 2 else unmixing)
+            typed["mixing"] = np.ascontiguousarray(mixing.reshape(-1, 1) if mixing.ndim < 2 else mixing)
+            if typed["unmixing"].shape[0] != typed["mixing"].shape[1]:
+                raise ValueError("A chunk's unmixing and mixing factors have different numbers of components")
         if typed["start"] == 0 or not stages:
             stages.append([])
         stages[-1].append(typed)

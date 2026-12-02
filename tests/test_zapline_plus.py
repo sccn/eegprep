@@ -105,7 +105,8 @@ def test_two_runs_are_bitwise_identical():
     assert first_report["config"]["noisefreqs"] == second_report["config"]["noisefreqs"]
     for a, b in zip(first_report["filters"], second_report["filters"]):
         for chunk_a, chunk_b in zip(a, b):
-            np.testing.assert_array_equal(chunk_a["projector"], chunk_b["projector"])
+            np.testing.assert_array_equal(chunk_a["unmixing"], chunk_b["unmixing"])
+            np.testing.assert_array_equal(chunk_a["mixing"], chunk_b["mixing"])
 
 
 def test_reapplying_report_filters_reproduces_output():
@@ -145,7 +146,7 @@ def test_reapplication_formula_from_report_fields():
             smooth = np.stack([np.convolve(row, kernel)[: x.shape[1]] for row in x - offset]) + offset
             residual = x - smooth
             residual = residual - residual.mean(axis=1, keepdims=True)
-            data[:, chunk["start"] : chunk["stop"]] = smooth + residual - chunk["projector"] @ residual
+            data[:, chunk["start"] : chunk["stop"]] = smooth + residual - chunk["mixing"] @ (chunk["unmixing"] @ residual)
     np.testing.assert_allclose(data, cleaned["data"], rtol=0, atol=1e-9 * np.abs(raw).max())
 
 
@@ -553,17 +554,7 @@ def test_rank2_parity_case_exercises_adaptive_paths(caplog):
 # --- Low-rank filter factors -------------------------------------------------------
 
 
-def _strip(report, keep):
-    """A copy of the report whose chunks keep only the named filter fields."""
-    dropped = {"unmixing", "mixing", "projector"} - set(keep)
-    return {
-        "filters": [
-            [{k: v for k, v in chunk.items() if k not in dropped} for chunk in stage] for stage in report["filters"]
-        ]
-    }
-
-
-def test_factors_replay_bit_identical_and_projector_agrees():
+def test_factors_have_k_components_and_zero_flat_channel():
     eeg = _synthetic_eeg(seconds=150)
     t = np.arange(eeg["pnts"]) / SRATE
     eeg["data"] = eeg["data"] + 8 * np.random.default_rng(3).uniform(0.5, 1.5, (eeg["nbchan"], 1)) * np.sin(
@@ -571,7 +562,7 @@ def test_factors_replay_bit_identical_and_projector_agrees():
     )
     eeg["data"][3] = 4.0
     raw = eeg["data"].copy()
-    cleaned, report = zapline_plus(eeg, noisefreqs=[50, 37], chunkLength=40)
+    _, report = zapline_plus(eeg, noisefreqs=[50, 37], chunkLength=40)
 
     for stage in report["filters"]:
         for chunk in stage:
@@ -581,13 +572,6 @@ def test_factors_replay_bit_identical_and_projector_agrees():
             assert 1 <= k <= chunk["n_removed"]
             np.testing.assert_array_equal(chunk["unmixing"][:, 3], 0)
             np.testing.assert_array_equal(chunk["mixing"][3], 0)
-            np.testing.assert_allclose(chunk["mixing"] @ chunk["unmixing"], chunk["projector"], rtol=0, atol=1e-15)
-
-    factors_only = zapline_plus_apply(raw, _strip(report, {"unmixing", "mixing"}))
-    projector_only = zapline_plus_apply(raw, _strip(report, {"projector"}))
-
-    np.testing.assert_array_equal(factors_only, cleaned["data"])
-    np.testing.assert_allclose(projector_only, cleaned["data"], rtol=0, atol=1e-12 * np.abs(raw).max())
 
 
 def test_factor_storage_is_small_at_many_channels():
@@ -608,7 +592,7 @@ def test_factor_storage_is_small_at_many_channels():
         # The adaptive count is capped at 1/5 of the components, so the factors stay
         # below 2/5 of the full nbchan x nbchan matrix and far below it for line noise.
         assert k <= round(n_channels / 5)
-        assert factor_bytes <= chunk["projector"].nbytes / 8
+        assert factor_bytes <= n_channels**2
 
 
 def test_apply_rejects_mismatched_factors():
@@ -616,7 +600,7 @@ def test_apply_rejects_mismatched_factors():
     raw = eeg["data"].copy()
     _, report = zapline_plus(eeg, noisefreqs=50)
     chunk = report["filters"][0][0]
-    broken = _strip(report, {"unmixing", "mixing"})
+    broken = copy.deepcopy(report)
     broken["filters"][0][0]["mixing"] = np.zeros((raw.shape[0], chunk["unmixing"].shape[0] + 1))
 
     with pytest.raises(ValueError, match="different numbers of components"):

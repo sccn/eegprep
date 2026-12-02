@@ -19,7 +19,6 @@ from scipy.spatial.distance import pdist
 from threadpoolctl import threadpool_limits
 
 from ._zapline import (
-    apply_chunk,
     apply_chunk_factors,
     fit_chunk,
     matlab_quantile,
@@ -187,23 +186,14 @@ def _bounds(name: str, value: Any) -> tuple[float, float]:
 
 
 def apply_stage(data_tm: np.ndarray, stage: list[dict[str, Any]]) -> np.ndarray:
-    """Apply one noise frequency's fitted chunk filters to time-major data (copy).
-
-    A chunk with ``mixing`` and ``unmixing`` is applied through the two factors, as
-    the fit does; a chunk with only ``projector`` through the full matrix.
-    """
+    """Apply one stage's fitted chunk filters to time-major data (copy)."""
     out = data_tm.copy()
     for chunk in stage:
         if chunk["n_removed"] == 0:
             continue
         start, stop = chunk["start"], chunk["stop"]
         segment = np.ascontiguousarray(data_tm[start:stop])
-        if chunk.get("unmixing") is not None and chunk.get("mixing") is not None:
-            out[start:stop] = apply_chunk_factors(
-                segment, chunk["smoothing_period"], chunk["unmixing"].T, chunk["mixing"].T
-            )
-        else:
-            out[start:stop] = apply_chunk(segment, chunk["smoothing_period"], chunk["projector"].T)
+        out[start:stop] = apply_chunk_factors(segment, chunk["smoothing_period"], chunk["unmixing"].T, chunk["mixing"].T)
     return out
 
 
@@ -520,7 +510,6 @@ def _run(data: np.ndarray, srate: float, noisefreqs: Any, **opts: Any) -> Zaplin
                         "n_removed": fit.n_removed,
                         "unmixing": unmixing,
                         "mixing": mixing,
-                        "projector": mixing @ unmixing if fit.n_removed else np.zeros((0, 0)),
                     }
                 )
                 row = np.full(nkeep, np.nan)
