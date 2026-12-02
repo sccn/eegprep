@@ -1,0 +1,284 @@
+{
+  "name": "pop_multifit",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 446.7241341014785,
+    "height": 247.3429951690822
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Component indices (default:all)",
+      "visible": "on",
+      "position": [
+        23.02284445061428,
+        205.25893719806768,
+        259.59999999999997,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        236,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        298.3534476296244,
+        204.4589371980677,
+        128.42154508225167,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Rejection threshold RV (%)",
+      "visible": "on",
+      "position": [
+        23.02284445061428,
+        178.592270531401,
+        259.59999999999997,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        205.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "100",
+      "visible": "on",
+      "position": [
+        298.3534476296244,
+        177.79227053140102,
+        128.42154508225167,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        32,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": "Remove dipoles outside the head",
+      "visible": "on",
+      "position": [
+        23.02284445061428,
+        151.12560386473433,
+        403.7521482612618,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        252,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": "Fit bilateral dipoles (check)",
+      "visible": "on",
+      "position": [
+        23.02284445061428,
+        124.45893719806767,
+        403.7521482612618,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        204,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": "Plot resulting dipoles using dipplot (check)",
+      "visible": "on",
+      "position": [
+        23.02284445061428,
+        97.79227053140099,
+        403.7521482612618,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        317.3333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "plotting options",
+      "visible": "on",
+      "position": [
+        71.79990857157614,
+        71.92560386473433,
+        130.60058918387537,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        117.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "'normlen' 'on'",
+      "visible": "on",
+      "position": [
+        218.1311009344617,
+        71.12560386473432,
+        130.6005891838754,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        101.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "",
+      "string": "Help",
+      "visible": "on",
+      "position": [
+        364.46229329734723,
+        71.12560386473432,
+        62.312699414528765,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "help",
+      "string": "Help",
+      "visible": "on",
+      "position": [
+        23.02284445061428,
+        17.79227053140097,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        258.7749927118761,
+        17.79227053140097,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        346.7749927118761,
+        17.79227053140097,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

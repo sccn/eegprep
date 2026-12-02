@@ -1,0 +1,84 @@
+{
+  "title": "Baseline removal - pop_rmbase()",
+  "geometry": [
+    [
+      1
+    ],
+    [
+      2,
+      1.5,
+      0.5
+    ],
+    [
+      2,
+      1.5,
+      0.5
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Removing the mean of each data channel (press cancel to skip)"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Channel type(s)",
+      "enable",
+      "on"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "chantypes",
+      "enable",
+      "on"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "...",
+      "enable",
+      "on"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "OR channel(s) (default all)",
+      "enable",
+      "on"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "channels",
+      "enable",
+      "on"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "...",
+      "enable",
+      "on"
+    ]
+  ],
+  "name": "pop_rmbase.continuous",
+  "source": "functions/popfunc/pop_rmbase.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
