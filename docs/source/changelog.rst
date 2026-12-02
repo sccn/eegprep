@@ -14,8 +14,11 @@ Unreleased
   (Klug and Kloosterman 2022; ZapLine, de Cheveigné 2020): line-noise
   detection, adaptive chunking, per-chunk component removal with the adaptive
   outlier rule, harmonics, and the over- and under-cleaning loop. The report
-  in ``EEG['etc']['zapline']`` holds the fitted per-chunk filters, and
-  ``zapline_plus_apply`` re-applies them without re-fitting. The cleaned data
+  in ``EEG['etc']['zapline']`` holds the fitted per-chunk filters, both as
+  low-rank factors (``unmixing``, ``mixing``: ``2 * nbchan * k`` values for
+  ``k`` removed components) and as the full ``projector``, and
+  ``zapline_plus_apply`` re-applies either without re-fitting; replaying the
+  factors reproduces the output bit for bit. The cleaned data
   match the MATLAB plugin to within 4e-14 of the peak amplitude on five
   reference cases. (#534)
 

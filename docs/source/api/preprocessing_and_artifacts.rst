@@ -58,7 +58,8 @@ The interpolation dialog includes a time range for continuous recordings and use
 (Klug and Kloosterman 2022; ZapLine, de Cheveigné 2020) and returns a report
 with the frequencies found, the chunks, the components removed per chunk, the
 power at each noise frequency before and after, and the fitted per-chunk
-filters. ``zapline_plus_apply`` re-applies those filters to the same channels
+filters, as two low-rank factors (``unmixing``, ``mixing``) and as their
+product ``projector``. ``zapline_plus_apply`` re-applies those filters to the same channels
 without re-fitting, also after ``pop_saveset`` and ``pop_loadset``; its
 docstring gives the formula. The run is deterministic for fixed inputs
 (float64, no random numbers, and BLAS on one thread where ``threadpoolctl``
