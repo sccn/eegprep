@@ -41,6 +41,7 @@ OPTION_NAMES = (
     "minChunkLength",
     "prominenceQuantile",
     "saveSpectra",
+    "extra_pass_db",  # EEGPrep extension, not a MATLAB option
 )
 # Figure options of the MATLAB plugin; accepted for history compatibility, no figure is drawn.
 PLOT_OPTION_NAMES = ("plotResults", "figBase", "figPos", "overwritePlot")

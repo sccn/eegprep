@@ -49,15 +49,28 @@ def zapline_plus(
             ``detailedFreqBounds*`` vectors longer than two, and a noise
             frequency at or above Nyquist.
 
+            ``extra_pass_db`` (None) is an EEGPrep extension, not a MATLAB
+            Zapline-plus option. When set, after the normal cleaning the
+            remaining power at each noise frequency over its surroundings is
+            measured as ``ratioNoiseClean`` measures it, in dB; where it
+            exceeds ``extra_pass_db``, one more full fit-and-apply stage runs
+            at that frequency on the cleaned data (at most one per frequency).
+            This removes the line that a fractional line period (for example,
+            60 Hz at 200 Hz) leaves behind. The default ``None`` runs the
+            MATLAB algorithm unchanged.
+
     Returns:
         ``(EEG, report)``. ``EEG['data']`` holds the cleaned float64 data and
         ``EEG['etc']['zapline']`` the report. The report has ``config`` (the
         options used and the frequencies found), ``analyticsResults`` (one entry
-        per frequency: chunk boundaries, removed components, DSS scores,
-        individual noise peaks, and power at the noise frequency before and
-        after, in dB), ``flat_channels`` (0-based, left untouched), and
-        ``filters``, which :func:`zapline_plus_apply` re-applies without
-        re-fitting.
+        per stage: chunk boundaries, removed components, DSS scores, individual
+        noise peaks, and power at the noise frequency before and after, in dB;
+        ``stageFrequencies`` and ``stagePasses`` give each stage's frequency
+        and pass, 1 or 2, and with ``extra_pass_db`` set,
+        ``excessDbBeforeExtraPass`` and ``excessDbFinal`` give the excess per
+        frequency), ``flat_channels`` (0-based, left untouched), and
+        ``filters``, one list of chunk filters per stage in the order applied,
+        which :func:`zapline_plus_apply` re-applies without re-fitting.
 
     The run is deterministic for fixed inputs: no random numbers are drawn,
     all arithmetic is float64, and BLAS is limited to one thread where

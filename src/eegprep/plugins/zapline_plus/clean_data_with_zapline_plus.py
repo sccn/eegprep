@@ -106,6 +106,7 @@ def run_zapline_plus(
     minChunkLength: float = 30.0,
     prominenceQuantile: float = 0.95,
     saveSpectra: bool = False,
+    extra_pass_db: float | None = None,
 ) -> ZaplineResult:
     """Run Zapline-plus and return the cleaned data, analytics and fitted filters.
 
@@ -143,6 +144,7 @@ def run_zapline_plus(
         "minChunkLength": _scalar("minChunkLength", minChunkLength, nonnegative=True),
         "prominenceQuantile": _scalar("prominenceQuantile", prominenceQuantile, nonnegative=True),
         "saveSpectra": _flag("saveSpectra", saveSpectra),
+        "extra_pass_db": None if extra_pass_db is None else _scalar("extra_pass_db", extra_pass_db, positive=True),
     }
     if opts["prominenceQuantile"] > 1:
         raise ValueError("prominenceQuantile must be between 0 and 1")
@@ -460,10 +462,12 @@ def _run(data: np.ndarray, srate: float, noisefreqs: Any, **opts: Any) -> Zaplin
     filters: list[list[dict[str, Any]]] = []
     bounds_upper = opts["detailedFreqBoundsUpper"]
     mult_fine = opts["freqDetectMultFine"]
-    pxx_clean_log = pxx_raw_log
-    i_freq = 0
-    while i_freq < len(freq_list):
-        noisefreq = freq_list[i_freq]
+    analytics["stageFrequencies"] = []
+    analytics["stagePasses"] = []
+
+    def clean_frequency(noisefreq: float, pass_number: int) -> tuple[np.ndarray, np.ndarray]:
+        """Fit and apply one stage at ``noisefreq`` on the current data; return the clean spectrum."""
+        nonlocal data_tm
         logger.info("Removing noise at %gHz...", noisefreq)
         if opts["chunkLength"] != 0:
             bounds = _chunk_starts_fixed(n_samples, srate, opts["chunkLength"])
@@ -561,6 +565,15 @@ def _run(data: np.ndarray, srate: float, noisefreqs: Any, **opts: Any) -> Zaplin
         analytics["foundNoise"].append(np.asarray(found_noise, dtype=bool))
         analytics["chunkIndices"].append(np.asarray(bounds, dtype=int))
 
+        analytics["stageFrequencies"].append(noisefreq)
+        analytics["stagePasses"].append(pass_number)
+        return pxx_clean_log, f
+
+    pxx_clean_log = pxx_raw_log
+    i_freq = 0
+    while i_freq < len(freq_list):
+        noisefreq = freq_list[i_freq]
+        pxx_clean_log, f = clean_frequency(noisefreq, 1)
         if automatic:
             nextfreq, _ = find_next_noisefreq(
                 pxx_clean_log,
@@ -575,6 +588,22 @@ def _run(data: np.ndarray, srate: float, noisefreqs: Any, **opts: Any) -> Zaplin
                 freq_list.append(nextfreq)
         i_freq += 1
 
+    if opts["extra_pass_db"] is not None:
+        # EEGPrep extension, not in MATLAB Zapline-plus: a second fit-and-apply pass at each
+        # frequency whose remaining excess over its surroundings still exceeds the threshold.
+        analytics["excessDbBeforeExtraPass"] = []
+        analytics["excessDbFinal"] = []
+        for noisefreq in freq_list:
+            excess = _noise_excess_db(data_tm[:, active], srate, win_samples, noisefreq, detect_win, bounds_upper)
+            analytics["excessDbBeforeExtraPass"].append(excess)
+            if excess > opts["extra_pass_db"]:
+                logger.info("%.1f dB remain at %gHz; running an extra pass.", excess, noisefreq)
+                pxx_clean_log, f = clean_frequency(noisefreq, 2)
+        for noisefreq in freq_list:
+            analytics["excessDbFinal"].append(
+                _noise_excess_db(data_tm[:, active], srate, win_samples, noisefreq, detect_win, bounds_upper)
+            )
+
     if opts["saveSpectra"]:
         analytics["cleanSpectrumLog"] = pxx_clean_log
     config["noisefreqs"] = freq_list
@@ -585,6 +614,26 @@ def _run(data: np.ndarray, srate: float, noisefreqs: Any, **opts: Any) -> Zaplin
         filters=filters,
         flat_channels=flat.tolist(),
     )
+
+
+def _noise_excess_db(
+    data_tm: np.ndarray,
+    srate: float,
+    win_samples: int,
+    noisefreq: float,
+    detect_win: float,
+    bounds_upper: tuple[float, float],
+) -> float:
+    """Power at ``noisefreq`` over its surroundings, in dB, as ``ratioNoiseClean`` measures it."""
+    pxx, f = pwelch(data_tm, win_samples, srate)
+    log_power = 10 * np.log10(pxx)
+    noise = (f > noisefreq + bounds_upper[0]) & (f < noisefreq + bounds_upper[1])
+    surround = ((f > noisefreq - detect_win / 2) & (f < noisefreq - detect_win / 6)) | (
+        (f > noisefreq + detect_win / 6) & (f < noisefreq + detect_win / 2)
+    )
+    if not noise.any() or not surround.any():
+        return float("nan")
+    return float(log_power[noise].mean(axis=1).mean() - log_power[surround].mean())
 
 
 def _evaluate(
