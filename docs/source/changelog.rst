@@ -18,7 +18,11 @@ Unreleased
   low-rank factors (``unmixing``, ``mixing``: ``2 * nbchan * k`` values for
   ``k`` removed components) and as the full ``projector``, and
   ``zapline_plus_apply`` re-applies either without re-fitting; replaying the
-  factors reproduces the output bit for bit. The cleaned data
+  factors reproduces the output bit for bit. As an EEGPrep extension beyond
+  the MATLAB plugin, ``extra_pass_db`` (off by default) runs one more pass at
+  a frequency whose power still exceeds its surroundings by that many dB, as
+  happens when the line period is a fractional number of samples: 60 Hz at
+  200 Hz goes from 23.4 dB to 2.3 dB with ``extra_pass_db=3``. The cleaned data
   match the MATLAB plugin to within 4e-14 of the peak amplitude on five
   reference cases. (#534)
 

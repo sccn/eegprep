@@ -22,6 +22,12 @@ are refused: a negative `fixedNremove`, `minChunkLength` or `segmentLength`,
 `detailedFreqBounds*` vectors longer than two, and a noise frequency at or
 above Nyquist.
 
+EEGPrep extension (not in the MATLAB plugin): `extra_pass_db`, for example
+`pop_zapline_plus(EEG, 'noisefreqs', 'line', 'extra_pass_db', 3)`, runs one
+more cleaning pass at each noise frequency whose power still exceeds its
+surroundings by that many dB, which happens when the line period is not a
+whole number of samples (60 Hz at 200 Hz). It is off by default.
+
 The report is stored in `EEG['etc']['zapline']`: the frequencies found, the
 chunks, the components removed per chunk, the power at each noise frequency
 before and after, and the fitted filters, which `zapline_plus_apply` re-applies

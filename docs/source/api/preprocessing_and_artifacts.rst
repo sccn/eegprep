@@ -69,6 +69,14 @@ data match the MATLAB plugin (R2025b) to within 4e-14 of the data's peak
 amplitude, with the same frequencies, chunks and removed components;
 ``tests/test_zapline_plus_parity.py`` checks this against stored MATLAB outputs.
 
+``extra_pass_db`` is an EEGPrep extension, not a MATLAB Zapline-plus option:
+when the line period is not a whole number of samples (60 Hz at 128, 200 or
+256 Hz), the one-period boxcar leaves part of the line in the smoothed signal,
+and the noise frequency still stands out after cleaning. With
+``extra_pass_db=3``, any frequency still more than 3 dB above its surroundings
+gets one more fit-and-apply pass, recorded as another stage of the report.
+It is off by default, which keeps the MATLAB result.
+
 ``realproba`` follows EEGLAB's default discretization of one probability bin
 per five input values, rounded to the nearest integer. Pass ``bins`` explicitly
 when a fixed histogram resolution is required.
