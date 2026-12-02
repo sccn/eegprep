@@ -1,0 +1,288 @@
+{
+  "name": "pop_rejchan.continuous",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 564.075505218743,
+    "height": 221
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Electrode (number(s); Ex: 2 4 5)",
+      "visible": "on",
+      "position": [
+        28.76309127248501,
+        178.5757551020408,
+        300.6666666666667,
+        26.610204081632617
+      ],
+      "extent": [
+        0,
+        0,
+        238.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "1:32",
+      "visible": "on",
+      "position": [
+        349.26053741949806,
+        177.77744897959184,
+        188.49256051521206,
+        23.949183673469378
+      ],
+      "extent": [
+        0,
+        0,
+        36,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Measure to use",
+      "visible": "on",
+      "position": [
+        28.76309127248501,
+        151.96555102040813,
+        300.6666666666667,
+        26.610204081632617
+      ],
+      "extent": [
+        0,
+        0,
+        118.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "tag": "",
+      "string": [
+        "Probability",
+        "Kurtosis   ",
+        "Spectrum   "
+      ],
+      "visible": "on",
+      "position": [
+        349.26053741949806,
+        151.1672448979592,
+        188.49256051521206,
+        23.949183673469378
+      ],
+      "extent": [
+        0,
+        0,
+        84,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Normalize measure (check=on)",
+      "visible": "on",
+      "position": [
+        28.76309127248501,
+        125.35534693877548,
+        300.6666666666667,
+        26.610204081632617
+      ],
+      "extent": [
+        0,
+        0,
+        236,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        349.26053741949806,
+        124.55704081632653,
+        44.268709749056256,
+        23.949183673469392
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "normlab",
+      "string": "Z-score threshold [max] or [min max]",
+      "visible": "on",
+      "position": [
+        28.76309127248501,
+        98.74514285714284,
+        300.6666666666667,
+        26.610204081632645
+      ],
+      "extent": [
+        0,
+        0,
+        273.3333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "5",
+      "visible": "on",
+      "position": [
+        349.26053741949806,
+        97.94683673469387,
+        188.49256051521206,
+        23.949183673469378
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "spec",
+      "string": "Spectrum freq. range",
+      "visible": "on",
+      "position": [
+        28.76309127248501,
+        72.13493877551021,
+        300.6666666666667,
+        26.610204081632645
+      ],
+      "extent": [
+        0,
+        0,
+        160,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "spec",
+      "string": "1  64",
+      "visible": "on",
+      "position": [
+        349.26053741949806,
+        71.33663265306122,
+        188.49256051521206,
+        23.949183673469392
+      ],
+      "extent": [
+        0,
+        0,
+        41.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "help",
+      "string": "Help",
+      "visible": "on",
+      "position": [
+        28.76309127248501,
+        18.11622448979592,
+        80,
+        23.949183673469385
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        369.7530979347102,
+        18.11622448979592,
+        80.00000000000006,
+        23.949183673469385
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        457.7530979347102,
+        18.11622448979592,
+        80.00000000000006,
+        23.949183673469385
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

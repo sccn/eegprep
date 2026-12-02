@@ -56,7 +56,7 @@ def pop_rejchan_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         function_name="pop_rejchan",
         eeglab_source="functions/popfunc/pop_rejchan.m",
         help_text="pophelp('pop_rejchan')",
-        size=(520, 282),
+        layout="supergui",
         geometry=((2, 1.3), (2, 1.3), (2, 0.4, 0.9), (2, 1.3), (2, 1.3)),
         controls=(
             ControlSpec("text", "Electrode (number(s); Ex: 2 4 5)"),
@@ -94,7 +94,7 @@ def pop_rejchan_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec(
                 "edit",
                 tag="freqrange",
-                value=f"1 {float(EEG.get('srate', 1)) / 2:g}",
+                value=f"1  {float(EEG.get('srate', 1)) / 2:g}",
                 enabled=False,
             ),
         ),

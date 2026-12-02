@@ -74,11 +74,9 @@ def pop_subcomp_dialog_spec(EEG: dict | list[dict]) -> DialogSpec:
         title="Remove components from data -- pop_subcomp()",
         function_name="pop_subcomp",
         eeglab_source="functions/popfunc/pop_subcomp.m",
-        geometry=((1,), (3.2, 1.0), (3.2, 1.0)),
-        size=(538, 231),
+        geometry=((1,), (2, 0.7), (2, 0.7)),
+        layout="supergui",
         help_text="pophelp('pop_subcomp')",
-        content_margins=(27, 37, 27, 13),
-        row_spacing=18,
         controls=(
             ControlSpec("text", note),
             ControlSpec("text", remove_label),

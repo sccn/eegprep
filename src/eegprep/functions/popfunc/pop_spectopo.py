@@ -8,20 +8,21 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
-from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.linspace import linspace
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list, channel_has_coordinates
+from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import (
     component_activations,
     component_map_data,
     data_time_slice,
+    dialog_time_range,
     history_command,
     numeric_vector,
     parse_plot_options_text,
     selected_indices,
     show_figures,
 )
-from eegprep.functions.popfunc._chanutils import chanlocs_as_list, channel_has_coordinates
-from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.sigprocfunc.spectopo import plot_component_spectra, spectopo
 
 logger = logging.getLogger(__name__)
@@ -170,9 +171,7 @@ def pop_spectopo_dialog_spec(EEG: dict[str, Any], *, dataflag: int = 1) -> Dialo
     has_locations = any(channel_has_coordinates(loc) for loc in chanlocs_as_list(EEG.get("chanlocs", [])))
     controls = [
         ControlSpec("text", "Epoch time range to analyze [min_ms max_ms]:"),
-        ControlSpec(
-            "edit", tag="timerange", value=f"{float(EEG.get('xmin', 0)) * 1000:g} {float(EEG.get('xmax', 0)) * 1000:g}"
-        ),
+        ControlSpec("edit", tag="timerange", value=dialog_time_range(EEG)),
     ]
     if dataflag:
         controls.extend(
@@ -220,7 +219,7 @@ def pop_spectopo_dialog_spec(EEG: dict[str, Any], *, dataflag: int = 1) -> Dialo
             ControlSpec("text", "Plotting frequency range [lo_Hz hi_Hz]:"),
             ControlSpec("edit", tag="freqrange", value="2 25"),
             ControlSpec("text", "Spectral and scalp map options (see topoplot):"),
-            ControlSpec("edit", tag="options", value="electrodes='off'"),
+            ControlSpec("edit", tag="options", value="'electrodes','off'"),
         ]
     )
     return DialogSpec(
@@ -230,7 +229,7 @@ def pop_spectopo_dialog_spec(EEG: dict[str, Any], *, dataflag: int = 1) -> Dialo
         function_name="pop_spectopo",
         eeglab_source="functions/popfunc/pop_spectopo.m",
         help_text="pophelp('pop_spectopo')",
-        size=(646, 299) if dataflag else (937, 476),
+        layout="supergui",
     )
 
 

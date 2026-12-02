@@ -6,8 +6,10 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.guifunc.inputdlg2 import inputdlg2_geometry
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc.plot_utils import (
     component_activations,
     eeg_epoch_data,
@@ -17,7 +19,6 @@ from eegprep.functions.popfunc.plot_utils import (
     selected_indices,
     show_figures,
 )
-from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.plottopo import plottopo
 
 
@@ -110,21 +111,24 @@ def pop_plotdata_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
     is_channel = bool(int(typeplot))
     count = int(EEG.get("nbchan", 0) or 0) if is_channel else np.asarray(EEG.get("icaweights", [])).shape[0]
     label = "Channel" if is_channel else "Component"
+    controls = (
+        ControlSpec("text", f"{label} number(s):"),
+        ControlSpec("edit", tag="indices", value=f"1:{count}"),
+        ControlSpec("text", "Plot title:"),
+        ControlSpec("edit", tag="plottitle", value=f"{str(EEG.get('setname') or '').strip()} ERP".strip()),
+        ControlSpec("text", "Vertical limits ([0 0]-> data range):"),
+        ControlSpec("edit", tag="ylimits", value="0 0"),
+    )
+    geometry, geomvert = inputdlg2_geometry([control.string for control in controls if control.style == "text"])
     return DialogSpec(
         title=f"{label} ERPs in rect. array -- pop_plotdata()",
-        controls=(
-            ControlSpec("text", f"{label} number(s):"),
-            ControlSpec("edit", tag="indices", value=f"1:{count}" if count else ""),
-            ControlSpec("text", "Plot title:"),
-            ControlSpec("edit", tag="plottitle", value=f"{str(EEG.get('setname') or '').strip()} ERP".strip()),
-            ControlSpec("text", "Vertical limits ([0 0]-> data range):"),
-            ControlSpec("edit", tag="ylimits", value="0 0"),
-        ),
-        geometry=((1, 1), (1, 1), (1, 1)),
+        controls=controls,
+        geometry=geometry,
+        geomvert=geomvert,
         function_name="pop_plotdata",
         eeglab_source="functions/popfunc/pop_plotdata.m",
         help_text="pophelp('pop_plotdata')",
-        size=(490, 231),
+        layout="supergui",
     )
 
 

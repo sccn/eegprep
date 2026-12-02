@@ -22,3 +22,7 @@ Outputs:
 - Updated comment text when the first input is comment text.
 
 See also: POP_EDITSET
+
+Resize the window to enlarge the editor. SAVE applies your edits and CANCEL
+keeps the original comments. Existing paragraphs wrap for display. Saving
+without an edit preserves their stored line breaks.

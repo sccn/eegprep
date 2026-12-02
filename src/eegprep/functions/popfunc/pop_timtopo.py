@@ -11,6 +11,7 @@ from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import (
     data_time_slice,
+    dialog_time_range,
     history_command,
     numeric_vector,
     parse_plot_options_text,
@@ -110,22 +111,20 @@ def pop_timtopo(
 def pop_timtopo_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
     """Return the EEGLAB-like dialog spec for ``pop_timtopo``."""
     return DialogSpec(
-        title="Channel ERPs with scalp maps -- pop_timtopo()",
+        title="",
         controls=(
             ControlSpec("text", "Plotting time range (ms):"),
             ControlSpec(
                 "edit",
                 tag="timerange",
-                value=f"{float(EEG.get('xmin', 0)) * 1000:g} {float(EEG.get('xmax', 0)) * 1000:g}",
+                value="",
             ),
             ControlSpec("text", "Scalp map latencies (ms, NaN -> max-RMS)"),
             ControlSpec("edit", tag="plottimes", value="NaN"),
             ControlSpec("text", "Window size at latencies in ms"),
             ControlSpec("edit", tag="winsize", value="0"),
             ControlSpec("text", "Plot title:"),
-            ControlSpec(
-                "edit", tag="title", value=f"ERP data and scalp maps of {str(EEG.get('setname') or '').strip()}".strip()
-            ),
+            ControlSpec("edit", tag="title", value=""),
             ControlSpec("text", "Scalp map options (see >> help topoplot):"),
             ControlSpec("edit", tag="options", value=""),
         ),
@@ -133,12 +132,20 @@ def pop_timtopo_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         function_name="pop_timtopo",
         eeglab_source="functions/popfunc/pop_timtopo.m",
         help_text="pophelp('pop_timtopo')",
-        size=(597, 299),
+        layout="supergui",
     )
 
 
+def pop_timtopo_initial_values(EEG: dict[str, Any]) -> dict[str, str]:
+    """Return the initial dialog field values for ``pop_timtopo``."""
+    return {
+        "timerange": dialog_time_range(EEG),
+        "title": "ERP data and scalp maps" + (f" of {EEG['setname']}" if EEG.get("setname") else ""),
+    }
+
+
 def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> dict[str, Any] | None:
-    result = inputgui(pop_timtopo_dialog_spec(EEG), renderer=renderer)
+    result = inputgui(pop_timtopo_dialog_spec(EEG), initial_values=pop_timtopo_initial_values(EEG), renderer=renderer)
     if result is None:
         return None
     return {
@@ -159,4 +166,4 @@ def _first_float(value: Any, *, default: float) -> float:
     return float(vector[0])
 
 
-__all__ = ["pop_timtopo", "pop_timtopo_dialog_spec"]
+__all__ = ["pop_timtopo", "pop_timtopo_dialog_spec", "pop_timtopo_initial_values"]
