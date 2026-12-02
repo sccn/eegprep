@@ -21,6 +21,11 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 
+try:
+    import eegprep_sample_data
+except ImportError:  # The full extra installs it; a plain pip install eegprep does not.
+    eegprep_sample_data = None
+
 import eegprep
 from eegprep.functions.adminfunc.eegh import eegh, eegh_find
 from eegprep.functions.miscfunc.linspace import linspace
@@ -42,11 +47,13 @@ from eegprep.functions.miscfunc.value_parsing import parse_numeric_sequence
 
 logger = logging.getLogger(__name__)
 
-# The sample recordings stay in the source checkout; the wheel leaves them out to remain small.
+# The eegprep wheel leaves the sample recordings out to remain small. A source checkout has them in
+# sample_data, and an installed EEGPrep gets them from the eegprep-sample-data package.
 SAMPLE_DATA_DIR = Path(__file__).resolve().parents[4] / "sample_data"
 SAMPLE_DATA_MISSING_MESSAGE = (
-    "eegprep-console {mode}: the sample recording {filename} is not included in the installed EEGPrep package, "
-    "so the console starts without a dataset. To get the sample recordings, run "
+    "eegprep-console {mode}: the sample recording {filename} is not installed, so the console starts without "
+    'a dataset. Install the sample recordings with `pip install "eegprep[full]"`, or alone with '
+    "`pip install eegprep-sample-data`. Or run "
     "`git clone https://github.com/sccn/eegprep` and then, in the new eegprep folder, "
     "`uv run eegprep-console {mode}`. You can also download {filename} and its .fdt file from "
     "https://github.com/sccn/eegprep/tree/develop/sample_data and open the .set file with "
@@ -763,6 +770,21 @@ class EEGPrepConsoleWorkspace:
             buffer.release(sync=False)
 
 
+def _sample_recording(filename: str) -> Path | None:
+    """Return the sample recording from the source checkout, else from eegprep-sample-data, else None."""
+    folders = []
+    # src/eegprep beside sample_data marks a source checkout, not an unrelated folder near an installed package.
+    if (SAMPLE_DATA_DIR.parent / "src" / "eegprep").is_dir():
+        folders.append(SAMPLE_DATA_DIR)
+    if eegprep_sample_data is not None:
+        folders.append(eegprep_sample_data.path())
+    for folder in folders:
+        sample = folder / filename
+        if sample.is_file() and sample.with_suffix(".fdt").is_file():
+            return sample
+    return None
+
+
 def run_console(
     argv: list[str] | None = None,
     *,
@@ -792,15 +814,13 @@ def run_console(
     session = EEGPrepSession()
     if args.dataset:
         filename = "eeglab_data.set" if args.dataset == "cont" else "eeglab_data_epochs_ica.set"
-        sample = SAMPLE_DATA_DIR / filename
-        # src/eegprep beside sample_data marks a source checkout, not an unrelated folder near an installed package.
-        in_checkout = (SAMPLE_DATA_DIR.parent / "src" / "eegprep").is_dir()
-        if in_checkout and sample.is_file() and sample.with_suffix(".fdt").is_file():
+        sample = _sample_recording(filename)
+        if sample is None:
+            logger.warning(SAMPLE_DATA_MISSING_MESSAGE.format(mode=args.dataset, filename=filename))
+        else:
             session.store_current(
                 pop_loadset(sample), new=True, command=f"EEG = pop_loadset({str(sample)!r});", mark_saved=True
             )
-        else:
-            logger.warning(SAMPLE_DATA_MISSING_MESSAGE.format(mode=args.dataset, filename=filename))
     try:
         window = gui_launcher(
             "full" if args.full else None,

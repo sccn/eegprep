@@ -6,10 +6,10 @@ Interactive Pop Workflows
 Dialog height follows the number of rows, the platform font, and the controls
 in each row. Long forms scroll within the available screen height, keeping
 the confirmation buttons visible. Multiline editors expand to fit longer notes.
-Fourteen dialogs (``pop_resample``, ``pop_rmbase``, ``pop_reref``, ``pop_autorej``,
+Fifteen dialogs (``pop_resample``, ``pop_rmbase``, ``pop_reref``, ``pop_autorej``,
 ``pop_eegthresh``, ``pop_rejspec``, ``pop_plottopo``, ``pop_firws``,
 ``pop_dipfit_gridsearch``, the version choice of ``pop_iclabel``, ``pop_select``,
-``pop_editeventfield``, ``pop_selectevent`` and ``pop_chanedit``) place every
+``pop_editeventfield``, ``pop_selectevent``, ``pop_chanedit`` and ``pop_editeventvals``) place every
 control where EEGLAB places it. The text of an edit box is centered, as in EEGLAB.
 
 User-facing ``pop_*`` wrappers. Each accepts ``return_com=True`` and returns a replayable history command.
@@ -22,14 +22,16 @@ continuous recordings. Choose the file or recording folder. MNE detects its
 format. In scripts, pass options for the underlying MNE reader to
 ``pop_mneio``, for example ``pop_mneio("recording.edf", exclude=["ECG"])``.
 
-For EDF, BDF, and GDF, ``pop_biosig`` accepts keywords or positional
-name/value pairs.
-``blockrange=[start, stop]`` requests a half-open, seconds-based read of continuous EDF, BDF, and other MNE-backed
-formats. A window or a whole recording with fewer samples than channels stays
-channel-major. BioSemi BDF import decodes ``Status`` with ``bdfeventmode`` (default
+File > Import data > Using the BIOSIG interface opens ``pop_biosig`` for EDF,
+BDF, and GDF recordings with the optional BioSig Python binding. In scripts,
+``pop_biosig`` accepts its options as keywords or positional
+name/value pairs. ``blockrange=[start, stop]`` selects a time interval in seconds
+that excludes its endpoint. BioSig reads the recording before selecting this
+interval. Short recordings and windows keep their channels on the first axis. BioSemi BDF import decodes ``Status`` with ``bdfeventmode`` (default
 4, rising edges of the lower 16 bits), stores those triggers when
 ``importevent`` is ``on`` (also when ``channels`` leaves ``Status`` out),
-and removes ``Status`` when ``rmeventchan`` is ``on``. A requested time range reads only the overlapping BDF records.
+and removes ``Status`` when ``rmeventchan`` is ``on``. The trigger decoder only
+reads the BDF records needed for that window.
 
 Under File > Import data > Using EEGPrep functions and plugins, choose the
 recording format. Use ``pop_loadbv`` for BrainVision headers, ``pop_loadbva`` for
@@ -83,6 +85,40 @@ and ``latpoint0`` is expressed in milliseconds.
    eegprep.pop_saveh
    eegprep.pop_saveset
    eegprep.pop_writeeeg
+
+Text entry dialogs put a single answer below its prompt. Multiple short prompts
+share rows with their answers. If a prompt spans several lines, every answer
+moves below its prompt so the instructions remain visible.
+
+The channel and component statistics dialogs align the signal index and trimming percentage in one column.
+
+Event statistics shows each answer underneath its prompt so the multi-line field and event-type instructions stay visible.
+
+The 2-D scalp map dialog sizes itself to the requested channel or component controls. Component maps also show the dipole option.
+
+The channel and component property dialogs start with the spectral frequency range set to 2 through 50 Hz.
+
+The channel and component rectangular ERP array dialogs prompt for the indices, plot title, and vertical limits beside their fields, starting with ``1:N``, ``<setname> ERP`` (or ``ERP``), and ``0 0``.
+
+The time-frequency dialog sizes its rows to the displayed options. The ERSP and ITC plots can be turned on or off independently, and *Plot curve at each frequency* draws them as curves instead of images.
+
+The cross-coherence dialog includes a Help button next to the optional arguments. Use it to check options before submitting the form.
+
+The ERP image dialog displays the full epoch time limits in milliseconds and places all controls on content-sized rows.
+
+The spectra and scalp maps dialog displays the dataset time limits in milliseconds and leaves electrode markers off by default.
+
+The component envelope dialog requires an ICA decomposition for a single dataset. Its initial time limits reflect the epoch boundaries in milliseconds.
+
+The ERP and scalp map dialog fills the time limits from the dataset and includes the set name in the suggested plot title when available.
+
+When a montage has no spline file, the 3-D head plot dialog first explains
+how to create one. Acknowledge the notice to choose the mesh, check
+co-registration and set the latencies or components to plot.
+
+The ERP comparison dialog aligns the mean, standard deviation and individual
+ERP choices across the three dataset groups. The Help button beside plot
+options describes the channel trace display.
 
 Event and Epoch Tables
 ----------------------
@@ -167,6 +203,12 @@ dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
    eegprep.pop_selectevent
    eegprep.pop_xfirws
 
+The trend dialog shows the slope window in samples and gives an example of the R-squared limit.
+
+The joint probability dialog keeps the individual and group thresholds on separate rows.
+
+The kurtosis dialog shows separate limits for a single channel or component and for the group.
+
 ICA and Components
 ------------------
 
@@ -237,6 +279,10 @@ STUDY
 
 Other
 -----
+
+In the coarse dipole fit dialog, CTF coordinates and MEG channels use centimeters.
+EEGPrep converts the submitted grid to the head model's declared length unit.
+Explicit grid arguments and the command saved in history use head model coordinates.
 
 The Parks–McClellan filter’s **Estimate** button opens two aligned fields for
 peak-to-peak passband ripple and stopband attenuation, both in decibels.

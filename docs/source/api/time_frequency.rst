@@ -90,6 +90,12 @@ estimates a normal standard deviation. Units are the units of ``EEG["data"]``.
 A channel that contains a NaN has amplitude NaN. Neither helper modifies the
 dataset.
 
+In the channel or component time-frequency dialog, open **TF cycle calc** to
+convert wavelet widths into cycles. The calculator starts with the current
+frequency field, which can be empty, a number, a list, or a range such as
+``8:4:16``. On acceptance, the calculated frequencies and cycles appear in
+the time-frequency dialog.
+
 .. autosummary::
    :toctree: generated/
 
