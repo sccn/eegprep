@@ -56,19 +56,12 @@ def pop_biosig(
     if path.suffix.lower() not in _BIOSIG_SUFFIXES:
         raise ValueError("pop_biosig supports EDF, BDF, and GDF files. Choose a reader for the file format.")
     options = parse_key_value_args(args, kwargs, lowercase_keys=True, lowercase_kwargs=True)
-    unavailable = biosig_unavailable_message()
-    if unavailable:
-        raise RuntimeError(unavailable)
-    biosig = import_optional_dependency("biosig", feature="pop_biosig")
-    header_text = biosig.jsonheader(path.as_posix(), "utf-8")
-    # libbiosig writes the optional transducer description into JSON without escaping it.
-    header_text = re.sub(r'(?ms)^\t\t"Transducer"\t: ".*?",\n(?=\t\t")', '', header_text)
-    header = json.loads(header_text, strict=False)
-    kind = header["TYPE"]
-    rate = float(header["Samplingrate"])
-    points = int(header["NumberOfSamples"])
-    if gui:
-        result = inputgui(pop_biosig_dialog_spec(kind == "GDF", duration=points / rate), renderer=renderer)
+    # pop_biosig.m opens the file before its dialog, to show the time span of the recording
+    opened = _read_header(path) if gui else None
+    if opened is not None:
+        header = opened[1]
+        duration = int(header["NumberOfSamples"]) / float(header["Samplingrate"])
+        result = inputgui(pop_biosig_dialog_spec(header["TYPE"] == "GDF", duration=duration), renderer=renderer)
         if result is None:
             return ({}, '') if return_com else {}
         for key in ('channels', 'ref', 'blockrange'):
@@ -93,6 +86,10 @@ def pop_biosig(
     samples, trials = options.pop("samples", None), options.pop("trials", None)
     if options:
         raise ValueError(f"Unsupported pop_biosig options: {', '.join(options)}")
+    biosig, header = opened or _read_header(path)
+    kind = header["TYPE"]
+    rate = float(header["Samplingrate"])
+    points = int(header["NumberOfSamples"])
     if kind == "GDF" and (not overflow or uncalibrated):
         raise ValueError("The BioSig Python binding reads GDF with overflow detection and physical calibration.")
     first, last = 0, points
@@ -385,6 +382,18 @@ def _replace_events(eeg: dict[str, Any], events: list[dict[str, Any]]) -> None:
         linked.append(record)
     eeg["event"] = linked
     eeg["urevent"] = urevents
+
+
+def _read_header(path: Path) -> tuple[Any, dict[str, Any]]:
+    """Return the BioSig module and the header of a recording."""
+    unavailable = biosig_unavailable_message()
+    if unavailable:
+        raise RuntimeError(unavailable)
+    biosig = import_optional_dependency("biosig", feature="pop_biosig")
+    header_text = biosig.jsonheader(path.as_posix(), "utf-8")
+    # libbiosig writes the optional transducer description into JSON without escaping it.
+    header_text = re.sub(r'(?ms)^\t\t"Transducer"\t: ".*?",\n(?=\t\t")', '', header_text)
+    return biosig, json.loads(header_text, strict=False)
 
 
 def pop_biosig_dialog_spec(gdf: bool = False, *, duration: float | None = None) -> DialogSpec:
