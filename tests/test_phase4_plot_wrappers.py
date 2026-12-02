@@ -710,7 +710,7 @@ def test_headplot_mesh_choice_restores_each_template_transform(sample_eeg):
         params,
         1,
     )
-    assert transform.text() == "0 -15 -15 0.05 0 -1.57 100 88 110"
+    np.testing.assert_array_equal(np.fromstring(transform.text(), sep=" "), [0, -15, -15, 0.05, 0, -1.57, 100, 88, 110])
     assert reference.currentIndex() == 1
 
     QtDialogRenderer._set_headplot_mesh_choice(
@@ -718,7 +718,9 @@ def test_headplot_mesh_choice_restores_each_template_transform(sample_eeg):
         params,
         0,
     )
-    assert transform.text() == "0 -10 0 -0.1 0 -1.6 1100 1100 1100"
+    np.testing.assert_array_equal(
+        np.fromstring(transform.text(), sep=" "), [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100]
+    )
     assert reference.currentIndex() == 0
 
 
@@ -849,6 +851,18 @@ def test_pop_envtopo_blank_gui_subcomps_removes_none(ica_epoch):
     plt.close(figure)
 
 
+@pytest.mark.parametrize("field", ["icasphere", "icaweights"])
+def test_pop_envtopo_gui_requires_ica_before_dialog(ica_epoch, field):
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            raise AssertionError("dialog must not open without ICA")
+
+    eeg = deepcopy(ica_epoch)
+    eeg[field] = np.array([])
+    with pytest.raises(ValueError, match=r"pop_envtopo: .*pop_runica\(EEG\)"):
+        pop_envtopo(eeg, gui=True, renderer=Renderer())
+
+
 def test_pop_comperp_rms_mode_and_grid_validation(sample_epoch):
     first = deepcopy(sample_epoch)
     second = deepcopy(sample_epoch)
@@ -884,6 +898,35 @@ def test_pop_comperp_significance_shading_marks_known_effect(sample_epoch):
         patch for patch in result["figure"].axes[0].patches if patch.get_alpha() == pytest.approx(0.18)
     ]
     assert significant_patches
+    plt.close(result["figure"])
+
+
+def test_pop_comperp_gui_passes_tplotopt_to_plot(sample_epoch):
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            return {
+                "datadd": "1",
+                "datsub": "",
+                "chans": "1",
+                "alpha": "",
+                "mode_rms": False,
+                "lowpass": "",
+                "tplotopt": "'ydir', 1",
+                "addavg": True,
+                "addstd": False,
+                "addall": False,
+                "subavg": True,
+                "substd": False,
+                "suball": False,
+                "diffavg": True,
+                "diffstd": False,
+                "diffall": False,
+            }
+
+    result, command = pop_comperp([sample_epoch], flag=1, gui=True, renderer=Renderer(), plot="off", return_com=True)
+
+    assert not result["figure"].axes[0].yaxis_inverted()
+    _assert_python_command(command)
     plt.close(result["figure"])
 
 
@@ -972,6 +1015,28 @@ def test_timtopo_mixed_nan_plottimes_fills_slot_with_auto_latency(sample_epoch):
     fig, _ = pop_timtopo(sample_epoch, plottimes=[float("nan"), 100.0], return_com=True)
     latencies = sorted(float(ax.get_title().split()[0]) for ax in fig.axes if ax.get_title().strip())
     assert latencies == [pytest.approx(min(auto, 100.0), abs=1), pytest.approx(max(auto, 100.0), abs=1)]
+    plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("setname", "title"),
+    [("named set", "ERP data and scalp maps of named set"), ("", "ERP data and scalp maps")],
+)
+def test_pop_timtopo_gui_starts_from_the_dataset_limits_and_title(sample_epoch, setname, title):
+    seen = {}
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            seen.update(initial_values)
+            return {**initial_values, "plottimes": "0", "winsize": "", "options": ""}
+
+    eeg = {**deepcopy(sample_epoch), "setname": setname}
+    fig, command = pop_timtopo(eeg, renderer=Renderer(), plot="off", return_com=True)
+
+    limits = [float(np.asarray(eeg[field]).reshape(-1)[0]) * 1000 for field in ("xmin", "xmax")]
+    np.testing.assert_allclose(np.array(seen["timerange"].split(), dtype=float), limits, rtol=1e-4)
+    assert seen["title"] == title
+    assert f"'{title}'" in command
     plt.close(fig)
 
 
