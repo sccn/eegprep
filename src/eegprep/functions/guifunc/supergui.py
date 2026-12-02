@@ -178,6 +178,13 @@ def supergui_layout(
     factmultx = max(factmultx * 1.1, 0.1)
     figure_width = max(FIGURE_SIZE[0] * factmultx, minwidth)
     figure_height = FIGURE_SIZE[1] * factmulty * HEIGHT_FACTOR.get(platform, HEIGHT_FACTOR["linux"])
+    if figure_height <= 0:
+        heights = ", ".join(
+            f"{index + 1} ({control.style}): {control.extent[1]:g}"
+            for index, control in enumerate(controls)
+            if control.style not in (None, "link2lines", *_NO_HEIGHT_STYLES)
+        )
+        raise ValueError(f"no control has a text of positive height to size the figure; text heights {heights}")
 
     # a text takes the height of its extent and moves 4 pixels down
     for position, control in zip(positions, controls, strict=True):
