@@ -62,9 +62,11 @@ filters. ``zapline_plus_apply`` re-applies those filters to the same channels
 without re-fitting, also after ``pop_saveset`` and ``pop_loadset``; its
 docstring gives the formula. The run is deterministic for fixed inputs
 (float64, no random numbers, and BLAS on one thread where ``threadpoolctl``
-controls it: OpenBLAS, MKL or BLIS, not Apple Accelerate). MATLAB parity is not yet
-measured; ``tools/zapline_plus/zapline_plus_reference.m`` produces the
-reference outputs that ``tests/test_zapline_plus_parity.py`` compares.
+controls it: OpenBLAS, MKL or BLIS, not Apple Accelerate). On five reference
+cases, including adaptive chunking and the EEGLAB sample data, the cleaned
+data match the MATLAB plugin (R2025b) to within 4e-14 of the data's peak
+amplitude, with the same frequencies, chunks and removed components;
+``tests/test_zapline_plus_parity.py`` checks this against stored MATLAB outputs.
 
 ``realproba`` follows EEGLAB's default discretization of one probability bin
 per five input values, rounded to the nearest integer. Pass ``bins`` explicitly

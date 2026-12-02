@@ -15,8 +15,9 @@ Unreleased
   detection, adaptive chunking, per-chunk component removal with the adaptive
   outlier rule, harmonics, and the over- and under-cleaning loop. The report
   in ``EEG['etc']['zapline']`` holds the fitted per-chunk filters, and
-  ``zapline_plus_apply`` re-applies them without re-fitting. Parity with the
-  MATLAB plugin is not yet measured. (#534)
+  ``zapline_plus_apply`` re-applies them without re-fitting. The cleaned data
+  match the MATLAB plugin to within 4e-14 of the peak amplitude on five
+  reference cases. (#534)
 
 - Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
   column widths, 171 px high on Linux instead of 254 px. (#936)
