@@ -36,6 +36,8 @@ def control_spec(entry: list[Any]) -> ControlSpec:
     if not entry:
         return ControlSpec("spacer")
     style = properties["style"].lower()
+    # MATLAB accepts a style shortened to its first letters: pop_importpres.m writes 'list' for a list box
+    style = next((name for name in _WIDGET_STYLES.values() if name.startswith(style)), style)
     string = properties.get("string", "")
     if isinstance(string, list):
         string = ("|" if style in _LIST_STYLES else "\n").join(string)
