@@ -94,7 +94,13 @@ def pop_eegthresh_dialog_spec(EEG: dict[str, Any], icacomp: int | bool = 1) -> D
         else "Rejection abnormal comp. values -- pop_eegthresh()"
     )
     label = "Electrode (indices(s), Ex: 2 4 5):" if is_data else "Component (indices, Ex: 2 6:8 10):"
-    unit = "uV" if is_data else "std. dev"
+    # the two labels of pop_eegthresh.m, with its examples and its spacing
+    if is_data:
+        low_label = "Minimum rejection threshold(s) (uV, Ex:-20 -10 -15):"
+        high_label = "Maximum rejection threshold(s) (uV, Ex: 20 10 15):"
+    else:
+        low_label = "Minimum rejection threshold(s) (std. dev,  Ex: -3 -2.5 -2):"
+        high_label = "Maximum rejection threshold(s) (std. dev, Ex: 2 2 2.5):"
     return DialogSpec(
         title=title,
         function_name="pop_eegthresh",
@@ -106,10 +112,10 @@ def pop_eegthresh_dialog_spec(EEG: dict[str, Any], icacomp: int | bool = 1) -> D
             ControlSpec("text", label),
             ControlSpec("spacer"),
             ControlSpec("edit", tag="elecrange", value=f"1:{rows}" if is_data else "1:5"),
-            ControlSpec("text", f"Minimum rejection threshold(s) ({unit}, Ex:-20 -10 -15):"),
+            ControlSpec("text", low_label),
             ControlSpec("spacer"),
             ControlSpec("edit", tag="negthresh", value="-10" if is_data else "-20"),
-            ControlSpec("text", f"Maximum rejection threshold(s) ({unit}, Ex: 20 10 15):"),
+            ControlSpec("text", high_label),
             ControlSpec("spacer"),
             ControlSpec("edit", tag="posthresh", value="10" if is_data else "20"),
             ControlSpec("text", "Start time limit(s) (seconds, Ex -0.1 0.3):"),

@@ -65,6 +65,7 @@ class ExtendedPropertyData:
     image_title: str
     spectrum_freqs: np.ndarray
     spectrum_power: np.ndarray
+    spectrum_xlim: tuple[float, float]
     spectrum_title: str
     classifier: ClassifierData | None
     class_probabilities: np.ndarray | None
@@ -272,7 +273,7 @@ def _channel_dashboard_data(
         raise ValueError("channel index is outside available channels")
     label = labels[index - 1] if index - 1 < len(labels) else str(index)
     activity = np.array(data[index - 1 : index], dtype=float, copy=True)
-    spectrum_freqs, spectrum_power = _spectrum(activity, EEG, spec_opt)
+    spectrum_freqs, spectrum_power, spectrum_xlim = _spectrum(activity, EEG, spec_opt)
     image_data, image_extent, image_title = _activity_image(activity, times_ms, f"Epoched Channel {label} Activity")
     return ExtendedPropertyData(
         typecomp=1,
@@ -290,6 +291,7 @@ def _channel_dashboard_data(
         image_title=image_title,
         spectrum_freqs=spectrum_freqs,
         spectrum_power=spectrum_power,
+        spectrum_xlim=spectrum_xlim,
         spectrum_title="Channel Activity Power Spectrum",
         classifier=None,
         class_probabilities=None,
@@ -316,7 +318,7 @@ def _component_dashboard_data(
     probabilities = (
         None if classifier is None else np.array(classifier.probabilities[index - 1], dtype=float, copy=True)
     )
-    spectrum_freqs, spectrum_power = _spectrum(activity, EEG, spec_opt)
+    spectrum_freqs, spectrum_power, spectrum_xlim = _spectrum(activity, EEG, spec_opt, maps[:, index - 1])
     image_data, image_extent, image_title = _activity_image(activity, times_ms, f"Epoched IC{index} Activity")
     return ExtendedPropertyData(
         typecomp=0,
@@ -334,6 +336,7 @@ def _component_dashboard_data(
         image_title=image_title,
         spectrum_freqs=spectrum_freqs,
         spectrum_power=spectrum_power,
+        spectrum_xlim=spectrum_xlim,
         spectrum_title=f"IC{index} Activity Power Spectrum",
         classifier=classifier,
         class_probabilities=probabilities,
@@ -343,18 +346,23 @@ def _component_dashboard_data(
     )
 
 
-def _spectrum(activity: np.ndarray, EEG: dict[str, Any], spec_opt: Any) -> tuple[np.ndarray, np.ndarray]:
+def _spectrum(
+    activity: np.ndarray, EEG: dict[str, Any], spec_opt: Any, mapnorm: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray, tuple[float, float]]:
     options = parse_plot_options_text(spec_opt)
-    flat = np.asarray(activity, dtype=float).reshape(1, -1)
     spectra, freqs, _std = compute_spectra(
-        flat,
-        int(EEG.get("pnts", flat.shape[1]) or flat.shape[1]),
+        activity,
+        int(EEG.get("pnts", activity.shape[1]) or activity.shape[1]),
         float(EEG.get("srate", 1.0) or 1.0),
         winsize=_first_int(options.get("winsize")),
         overlap=_first_int(options.get("overlap")) or 0,
         nfft=_first_int(options.get("nfft")),
+        mapnorm=mapnorm,
     )
-    return freqs, spectra[0]
+    freqrange = numeric_vector(options.get("freqrange"))
+    bounds = freqrange if freqrange.size == 2 else (0, freqs[-1])
+    low, high = (int(np.argmin(np.abs(freqs - limit))) for limit in bounds)
+    return freqs[: high + 1], spectra[0, : high + 1], (float(freqs[low]), float(freqs[high]))
 
 
 def _activity_image(

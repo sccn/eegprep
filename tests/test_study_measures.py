@@ -15,7 +15,7 @@ import pytest
 import eegprep
 from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
-from eegprep.functions.studyfunc.pop_precomp import pop_precomp
+from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_interp import std_interp
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
@@ -217,3 +217,174 @@ def test_std_interp_adds_requested_missing_channels_without_dropping_existing():
     assert study["etc"]["eegprep"]["std_interp"]["changed_datasets"] == [2]
     assert command.startswith("STUDY, ALLEEG = std_interp(")
     assert eegprep.std_interp is std_interp
+
+
+def test_precompute_component_menu_keeps_its_target_on_submission():
+    eeg = create_test_eeg_with_ica(n_channels=4, n_samples=64, n_trials=3, n_components=2)
+    eeg.update({"subject": "S01", "condition": "target"})
+    study, datasets = pop_study(None, [eeg], name="Component study")
+    renderer = _Renderer({"erp_on": True, "component_rv_on": False})
+    study, _, command = pop_precomp(study, datasets, "components", gui=True, renderer=renderer, return_com=True)
+    assert "erpdata" in study["cluster"][0]
+    assert "'components'" in command
+
+
+def _dialog_defaults_renderer(overrides: dict):
+    class _DefaultsRenderer:
+        def run(self, spec, initial_values=None):
+            values = {control.tag: control.value for control in spec.controls if control.tag}
+            if initial_values:
+                values.update(initial_values)
+            values.update(overrides)
+            return values
+
+    return _DefaultsRenderer()
+
+
+def test_pop_precomp_gui_ersp_respects_ntimesout():
+    first = create_test_eeg(n_channels=2, n_samples=256, n_trials=3, srate=128)
+    first["xmin"] = -1.0
+    first["xmax"] = 255.0 / 128.0 - 1.0
+    first["times"] = (np.arange(256, dtype=float) / 128.0 - 1.0) * 1000.0
+    first.update({"setname": "one", "subject": "S01", "condition": "target"})
+    second = deepcopy(first)
+    second.update({"setname": "two", "subject": "S02", "condition": "standard"})
+    study, datasets = pop_study(None, [first, second], name="ERSP study")
+    renderer = _dialog_defaults_renderer(
+        {
+            "ersp_on": True,
+            "ersp_params": "'cycles', [3 0.8], 'nfreqs', 10, 'ntimesout', 12",
+        }
+    )
+
+    study, _datasets = pop_precomp(study, datasets, "channels", gui=True, renderer=renderer)
+
+    assert len(study["changrp"][0]["ersptimes"]) == 12
+
+
+def test_pop_precomp_gui_components_scalp_only_populates_topo():
+    eeg = create_test_eeg_with_ica(n_channels=4, n_samples=64, n_trials=3, n_components=2)
+    eeg.update({"subject": "S01", "condition": "target"})
+    study, datasets = pop_study(None, [eeg], name="Scalp only study")
+    renderer = _dialog_defaults_renderer({"scalp_on": True})
+
+    study, _datasets, command = pop_precomp(study, datasets, "components", gui=True, renderer=renderer, return_com=True)
+
+    topo = np.asarray(study["cluster"][0]["topo"], dtype=float)
+    assert topo.shape == (1, 2, 4)
+    assert np.all(np.isfinite(topo))
+    assert "scalp='on'" in command
+
+
+def test_pop_precomp_gui_erp_only_ignores_unchecked_parameter_boxes():
+    study, datasets = _study_pair()
+    default_renderer = _dialog_defaults_renderer({"erp_on": True})
+    _study, _datasets, command = pop_precomp(
+        study, datasets, "channels", gui=True, renderer=default_renderer, return_com=True
+    )
+    assert "specparams" not in command
+    assert "erspparams" not in command
+
+    broken_renderer = _dialog_defaults_renderer(
+        {
+            "erp_on": True,
+            "spec_params": "'orphan_key'",
+            "ersp_params": "'unclosed",
+        }
+    )
+    study, _datasets, command = pop_precomp(
+        study, datasets, "channels", gui=True, renderer=broken_renderer, return_com=True
+    )
+    assert "erpdata" in study["changrp"][0]
+    assert "specparams" not in command
+    assert "erspparams" not in command
+
+
+@pytest.mark.gui
+def test_precomp_itc_and_ersp_share_parameter_field_enable_state(qt_dialogs):
+    study, datasets = _study_pair()
+    widgets = qt_dialogs.build(pop_precomp_dialog_spec(study, datasets, "channels"))
+    assert not widgets["ersp_params"].isEnabled()
+    widgets["itc_on"].setChecked(True)
+    assert widgets["ersp_params"].isEnabled()
+    widgets["ersp_on"].setChecked(True)
+    widgets["ersp_on"].setChecked(False)
+    assert widgets["ersp_params"].isEnabled()
+    widgets["itc_on"].setChecked(False)
+    assert not widgets["ersp_params"].isEnabled()
+
+
+def test_channel_dialog_second_row_plots_second_channel():
+    study, datasets = _study_pair()
+    study, command, figure = pop_chanplot(
+        study, datasets, gui=True, renderer=_Renderer({"chan_list": [2]}), plot="off", return_com=True
+    )
+    assert study["etc"]["last_chanplot"]["channels"] == [2]
+    assert "channels=[2]" in command
+    plt.close(figure)
+
+
+@pytest.mark.gui
+def test_channel_dialog_subset_changrp_raw_erp_fallback_uses_group_channel(qt_dialogs):
+    study, datasets = _study_pair()
+    study, datasets = std_precomp(study, datasets, ["Ch3"], spec="on")
+
+    class Inspect:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec)
+            assert [widgets["chan_list"].item(i).text() for i in range(widgets["chan_list"].count())] == ["All Ch3"]
+            return {"chan_list": [1]}
+
+    study, command, figure = pop_chanplot(study, datasets, gui=True, renderer=Inspect(), plot="off", return_com=True)
+    assert study["etc"]["last_chanplot"]["channels"] == [3]
+    assert "channels=[3]" in command
+    plt.close(figure)
+
+
+def test_channel_dialog_subset_changrp_without_inds_resolves_channel_label():
+    study, datasets = _study_pair()
+    study["changrp"] = [{"name": "ch3", "channels": ["Ch3"]}]
+
+    study, command, figure = pop_chanplot(
+        study, datasets, gui=True, renderer=_Renderer({"chan_list": [1]}), plot="off", return_com=True
+    )
+
+    assert study["etc"]["last_chanplot"]["channels"] == [3]
+    assert figure.axes[0].get_legend().get_texts()[0].get_text() == "Ch3"
+    assert "channels=[3]" in command
+    plt.close(figure)
+
+
+@pytest.mark.gui
+def test_channel_dialog_select_all_and_spectra_action(qt_dialogs):
+    study, datasets = _study_pair()
+    study, datasets = std_precomp(study, datasets, "channels", spec="on")
+
+    class DriveDialog:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec, initial_values=initial_values)
+            assert not widgets["plot_chan_erp"].isEnabled()
+            assert widgets["plot_chan_spectra"].isEnabled()
+            assert [widgets["chan_onechan"].item(i).text() for i in range(widgets["chan_onechan"].count())] == [
+                "All subjects",
+                "S01 Ch1",
+                "S02 Ch1",
+            ]
+            widgets["select_all_channels"].click()
+            assert qt_dialogs.qt._read_widget(widgets["chan_list"]) == [1, 2, 3]
+            assert [widgets["chan_onechan"].item(i).text() for i in range(widgets["chan_onechan"].count())] == [
+                "All subjects",
+                "S01",
+                "S02",
+            ]
+            widgets["plot_chan_spectra"].click()
+            return {tag: qt_dialogs.qt._read_widget(widget) for tag, widget in widgets.items()}
+
+    study, command, figure = pop_chanplot(
+        study, datasets, gui=True, renderer=DriveDialog(), plot="off", return_com=True
+    )
+
+    assert study["etc"]["last_chanplot"] == {"measure": "spec", "mode": "channels", "channels": [1, 2, 3]}
+    assert "measure='spec'" in command
+    assert "channels=[1, 2, 3]" in command
+    plt.close(figure)
