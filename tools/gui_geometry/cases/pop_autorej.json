@@ -147,5 +147,5 @@
   ],
   "name": "pop_autorej",
   "source": "functions/popfunc/pop_autorej.m",
-  "eeglab_commit": "f6a410061ac3e3207a1539006870d4e3ad1d54b2"
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import textwrap
 from typing import Any
 
 import numpy as np
@@ -34,10 +35,13 @@ def pop_comments(
         gui = newcomments is None
 
     if gui:
-        result = inputgui(pop_comments_dialog_spec(plottitle, old_text), renderer=renderer)
+        spec = pop_comments_dialog_spec(plottitle, old_text)
+        result = inputgui(spec, renderer=renderer)
         if result is None:
             return (original, "") if return_com else original
         new_text = _comments_to_text(result.get("comments", ""))
+        if new_text == spec.controls[-1].value:
+            new_text = old_text
     else:
         if newcomments is None:
             new_text = old_text
@@ -60,28 +64,27 @@ def pop_comments(
 
 def pop_comments_dialog_spec(title: str = "", comments: str = "") -> DialogSpec:
     """Return the EEGLAB-like dialog spec for ``pop_comments``."""
-    display_title = title or "Read/Enter text -- pop_comments()"
-    controls = []
-    if title:
-        controls.append(ControlSpec("text", title, font_weight="bold"))
-    controls.append(ControlSpec("textarea", tag="comments", value=comments))
+    # strmultiline(comments, 53) reflows long paragraphs in the editor.
+    lines = comments.split("\n")
+    if max(map(len, lines)) >= 53:
+        lines = [
+            row
+            for line in lines
+            for row in (
+                textwrap.wrap(" ".join(line.split()), 53, break_long_words=False, break_on_hyphens=False) or [""]
+            )
+        ]
     return DialogSpec(
         title="Read/Enter text -- pop_comments()",
         function_name="pop_comments",
         eeglab_source="functions/popfunc/pop_comments.m",
+        layout="comments",
         size=(1394, 840),
-        geometry=tuple(1 for _ in controls),
-        content_margins=(170, 35, 170, 50),
-        row_spacing=18,
-        geomvert=(0.05, 1.0),
-        help_text="pop_comments",
+        geometry=(),
+        controls=(ControlSpec("text", title), ControlSpec("textarea", tag="comments", value="\n".join(lines))),
         show_help_button=False,
         ok_label="SAVE",
         cancel_label="CANCEL",
-        button_size=(150, 45),
-        cancel_first=True,
-        controls=tuple(controls),
-        known_differences=("EEGPrep renders the editable comment area with Qt QTextEdit.", display_title),
     )
 
 

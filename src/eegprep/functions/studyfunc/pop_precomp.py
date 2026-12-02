@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from eegprep.functions.guifunc.inputgui import inputgui
-from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import parse_plot_options_text, python_literal
 from eegprep.functions.studyfunc._study_utils import build_python_call, ensure_study
@@ -33,7 +33,6 @@ def pop_precomp(
         if result is None:
             return (study, datasets, "") if return_com else (study, datasets)
         options.update(_options_from_gui(result))
-        chanorcomp = _kind_from_gui(result)
     study, datasets, _std_command = std_precomp(study, datasets, chanorcomp, return_com=True, **options)
     command = _history_command(chanorcomp, options)
     return (study, datasets, command) if return_com else (study, datasets)
@@ -44,9 +43,9 @@ def pop_precomp_dialog_spec(
 ) -> DialogSpec:
     """Return the EEGLAB-like STUDY measure precompute dialog spec."""
     study = ensure_study(STUDY)
-    mode_value = 2 if isinstance(chanorcomp, str) and chanorcomp.lower() == "components" else 1
     title_name = str(study.get("name") or "")
-    is_components = mode_value == 2
+    is_components = isinstance(chanorcomp, str) and chanorcomp.lower() == "components"
+    measure_kind = "component" if is_components else "channel"
     extra_measure_controls = (
         (
             ControlSpec("checkbox", "", tag="component_rv_on", value=True),
@@ -65,108 +64,126 @@ def pop_precomp_dialog_spec(
             ControlSpec("checkbox", "", tag="rmica1_on", value=False),
             ControlSpec("text", "Remove ICA artifactual components pre-tagged in each dataset"),
             ControlSpec("checkbox", "", tag="rmica2_on", value=False),
-            ControlSpec("text", "Remove artifactual ICA cluster or clusters (hold shift key)"),
-            ControlSpec("listbox", "ParentCluster", tag="rmica2_val", value=1),
+            ControlSpec("text", "Remove artifactual ICA cluster or clusters (hold shift key)\n "),
+            ControlSpec(
+                "listbox",
+                "|".join(str(c.get("name", "")) for c in study.get("cluster", [])),
+                tag="rmica2_val",
+                value=[1],
+            ),
         )
     )
     controls = (
-        ControlSpec("text", f"Pre-compute measures for STUDY '{title_name}'", font_weight="bold"),
-        ControlSpec("text", "Measure target"),
-        ControlSpec("popupmenu", "Channels|Components", tag="mode", value=mode_value),
+        ControlSpec("text", f"Pre-compute {measure_kind} measures for STUDY '{title_name}'", font_weight="bold"),
+        ControlSpec("spacer"),
         *extra_measure_controls,
+        ControlSpec("spacer"),
         ControlSpec("text", "List of measures to precompute", font_weight="bold"),
+        ControlSpec("spacer"),
         ControlSpec("text", "Measure parameters", font_weight="bold"),
-        ControlSpec("checkbox", "", tag="erp_on", value=True),
+        *(ControlSpec("spacer") for _ in range(4)),
+        ControlSpec(
+            "checkbox",
+            "",
+            tag="erp_on",
+            value=False,
+            callback=CallbackSpec("toggle_enabled", {"source": "erp_on", "targets": ["erp_params"]}),
+        ),
         ControlSpec("text", "ERPs"),
-        ControlSpec("edit", tag="erp_params", value=""),
+        ControlSpec("spacer"),
+        ControlSpec("edit", tag="erp_params", enabled=False, value=""),
         ControlSpec("pushbutton", "...", tag="erp_button", enabled=False),
         ControlSpec("spacer"),
-        ControlSpec("checkbox", "", tag="spectra_on", value=True),
+        ControlSpec(
+            "checkbox",
+            "",
+            tag="spectra_on",
+            value=False,
+            callback=CallbackSpec("toggle_enabled", {"source": "spectra_on", "targets": ["spec_params"]}),
+        ),
         ControlSpec("text", "Power spectrum"),
-        ControlSpec("edit", tag="spec_params", value="'specmode', 'fft', 'logtrials', 'off'"),
+        ControlSpec("spacer"),
+        ControlSpec("edit", tag="spec_params", enabled=False, value="'specmode', 'fft', 'logtrials', 'off'"),
         ControlSpec("pushbutton", "...", tag="spec_button", enabled=False),
         ControlSpec("pushbutton", "Test", tag="spec_test", enabled=False),
         ControlSpec("checkbox", "", tag="erpimage_on", value=False, enabled=False),
         ControlSpec("text", "ERP-image", enabled=False),
-        ControlSpec("edit", tag="erpimage_params", value="'nlines', 10, 'smoothing', 10", enabled=False),
+        ControlSpec("spacer"),
+        ControlSpec("edit", tag="erpimage_params", value="'nlines', 10,'smoothing', 10", enabled=False),
         ControlSpec("pushbutton", "...", tag="erpimage_button", enabled=False),
         ControlSpec("spacer"),
-        ControlSpec("checkbox", "", tag="ersp_on", value=False),
+        ControlSpec(
+            "checkbox",
+            "",
+            tag="ersp_on",
+            value=False,
+            callback=CallbackSpec(
+                "toggle_enabled",
+                {"source": "ersp_on", "sources": ("ersp_on", "itc_on"), "targets": ["ersp_params"]},
+            ),
+        ),
         ControlSpec("text", "ERSPs"),
-        ControlSpec("edit", tag="ersp_params", value="'cycles', [3, 0.8], 'nfreqs', 100, 'timesout', 200"),
-        ControlSpec("pushbutton", "...", tag="ersp_button", enabled=False),
-        ControlSpec("pushbutton", "Test", tag="ersp_test", enabled=False),
-        ControlSpec("checkbox", "", tag="itc_on", value=False),
+        ControlSpec("spacer"),
+        ControlSpec(
+            "edit",
+            tag="ersp_params",
+            vertshift=True,
+            enabled=False,
+            value="'cycles', [3 0.8], 'nfreqs', 100, 'ntimesout', 200",
+        ),
+        ControlSpec("pushbutton", "...", tag="ersp_button", vertshift=True, enabled=False),
+        ControlSpec("pushbutton", "Test", tag="ersp_test", vertshift=True, enabled=False),
+        ControlSpec(
+            "checkbox",
+            "",
+            tag="itc_on",
+            value=False,
+            callback=CallbackSpec(
+                "toggle_enabled",
+                {"source": "itc_on", "sources": ("ersp_on", "itc_on"), "targets": ["ersp_params"]},
+            ),
+        ),
         ControlSpec("text", "ITCs"),
+        ControlSpec("link2lines"),
         ControlSpec("spacer"),
         ControlSpec("spacer"),
         ControlSpec("spacer"),
-        ControlSpec("checkbox", "", tag="scalp_on", value=False, enabled=is_components),
-        ControlSpec("text", "Scalp maps", enabled=is_components),
-        ControlSpec("checkbox", "All components", tag="allcomps_on", value=True),
+        *(
+            (ControlSpec("checkbox", "", tag="scalp_on", value=False), ControlSpec("text", "Scalp maps"))
+            if is_components
+            else ()
+        ),
+        ControlSpec("spacer"),
         ControlSpec("checkbox", "Overwrite cached measures", tag="recomp_on", value=True),
+        ControlSpec("spacer"),
     )
     intro_geometry = ((0.35, 6),) if is_components else ((0.35, 6), (0.35, 6), (0.35, 4, 2))
     intro_geomvert = (1,) if is_components else (1, 1, 2)
+    measure_row = (0.4, 1.3, 0.1, 2.4, 0.65, 0.65)
+    shared_row = (0.4, 0.9, 0.5, 2.4, 0.65, 0.65)
     return DialogSpec(
         title="Select and compute component measures for later clustering -- pop_precomp()",
         controls=controls,
         geometry=(
             (1,),
-            (1, 1),
+            (1,),
             *intro_geometry,
-            (1, 1),
-            (0.35, 1.25, 4.1, 0.42, 0.58),
-            (0.35, 1.25, 4.1, 0.42, 0.58),
-            (0.35, 1.25, 4.1, 0.42, 0.58),
-            (0.35, 1.25, 4.1, 0.42, 0.58),
-            (0.35, 1.25, 4.1, 0.42, 0.58),
-            (0.35, 6),
             (1,),
+            (2.8, 0.5, 2.4, 0.4, 0.4, 0.65, 0.65),
+            measure_row,
+            measure_row,
+            measure_row,
+            shared_row,
+            shared_row,
+            *(((0.35, 6),) if is_components else ()),
             (1,),
+            (1, 0.1),
         ),
         function_name="pop_precomp",
         eeglab_source="functions/studyfunc/pop_precomp.m",
         help_text="pophelp('pop_precomp')",
-        size=(780, 520 if is_components else 590),
-        content_margins=(28, 22, 28, 16),
-        row_spacing=5,
-        geomvert=(1, 0.5, *intro_geomvert, 0.5, 1, 1, 1, 1, 1, 1, 1, 1),
-        button_size=(62, 20),
-        extra_stylesheet="""
-            QDialog#pop_precomp QLabel,
-            QDialog#pop_precomp QCheckBox,
-            QDialog#pop_precomp QPushButton,
-            QDialog#pop_precomp QLineEdit,
-            QDialog#pop_precomp QComboBox,
-            QDialog#pop_precomp QListWidget {
-                font-size: 13px;
-            }
-            QDialog#pop_precomp QLineEdit,
-            QDialog#pop_precomp QPushButton,
-            QDialog#pop_precomp QComboBox {
-                min-height: 20px;
-                max-height: 20px;
-            }
-            QDialog#pop_precomp QPushButton#erp_button,
-            QDialog#pop_precomp QPushButton#spec_button,
-            QDialog#pop_precomp QPushButton#erpimage_button,
-            QDialog#pop_precomp QPushButton#ersp_button {
-                min-width: 36px;
-                max-width: 36px;
-                padding: 0;
-            }
-            QDialog#pop_precomp QPushButton#spec_test,
-            QDialog#pop_precomp QPushButton#ersp_test {
-                min-width: 52px;
-                max-width: 52px;
-                padding: 0 3px;
-            }
-            QDialog#pop_precomp QListWidget#rmica2_val {
-                min-height: 42px;
-                max-height: 58px;
-            }
-        """,
+        layout="supergui",
+        geomvert=(1, 0.5, *intro_geomvert, 0.5, 1, 1, 1, 1, 1, 1, 1, *((1,) if is_components else ()), 1),
         known_differences=(
             "EEGPrep stores STUDY measures in the STUDY dictionary instead of EEGLAB .dat/.ica sidecar files.",
             "The selected design is recorded in measure metadata; Phase 5b cached arrays are dataset-level averages and "
@@ -176,29 +193,26 @@ def pop_precomp_dialog_spec(
 
 
 def _options_from_gui(result: dict[str, Any]) -> dict[str, Any]:
+    erp_on = is_on(result.get("erp_on"))
+    spec_on = is_on(result.get("spectra_on"))
+    ersp_on = is_on(result.get("ersp_on"))
+    itc_on = is_on(result.get("itc_on"))
     options: dict[str, Any] = {
-        "erp": "on" if is_on(result.get("erp_on")) else "off",
-        "spec": "on" if is_on(result.get("spectra_on")) else "off",
-        "ersp": "on" if is_on(result.get("ersp_on")) else "off",
-        "itc": "on" if is_on(result.get("itc_on")) else "off",
+        "erp": "on" if erp_on else "off",
+        "spec": "on" if spec_on else "off",
+        "ersp": "on" if ersp_on else "off",
+        "itc": "on" if itc_on else "off",
         "scalp": "on" if is_on(result.get("scalp_on")) else "off",
-        "allcomps": "on" if is_on(result.get("allcomps_on")) else "off",
+        "allcomps": "off" if is_on(result.get("component_rv_on", True)) else "on",
         "recompute": "on" if is_on(result.get("recomp_on")) else "off",
     }
-    spec_params = _params_from_text(result.get("spec_params"))
-    ersp_params = _params_from_text(result.get("ersp_params"))
-    erp_params = _params_from_text(result.get("erp_params"))
-    if spec_params:
+    if spec_on and (spec_params := _params_from_text(result.get("spec_params"))):
         options["specparams"] = spec_params
-    if ersp_params:
+    if (ersp_on or itc_on) and (ersp_params := _params_from_text(result.get("ersp_params"))):
         options["erspparams"] = ersp_params
-    if erp_params:
+    if erp_on and (erp_params := _params_from_text(result.get("erp_params"))):
         options["erpparams"] = erp_params
     return options
-
-
-def _kind_from_gui(result: dict[str, Any]) -> str:
-    return "components" if int(result.get("mode") or 1) == 2 else "channels"
 
 
 def _params_from_text(text: Any) -> dict[str, Any]:

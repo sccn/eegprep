@@ -10,6 +10,7 @@ from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import (
     channel_labels,
     component_activations,
@@ -23,7 +24,6 @@ from eegprep.functions.popfunc.plot_utils import (
     requested_tlimits,
     show_figures,
 )
-from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.timefreqfunc.newtimef import newtimef
 
 
@@ -142,12 +142,13 @@ def pop_newtimef_dialog_spec(EEG: dict[str, Any], *, typeproc: int = 1) -> Dialo
         ControlSpec("text", "Optional newtimef() arguments (see Help)", font_weight="bold"),
         ControlSpec("edit", tag="options", value=""),
         ControlSpec("spacer"),
-        ControlSpec("checkbox", "Plot Event Related Spectral Power", tag="plotersp", value=True),
-        ControlSpec("checkbox", "Plot Inter Trial Coherence", tag="plotitc", value=True),
+        ControlSpec("checkbox", "Plot Event Related Spectral Power", tag="plotersp", value=True, fit_width=False),
+        ControlSpec("checkbox", "Plot Inter Trial Coherence", tag="plotitc", value=True, fit_width=False),
         ControlSpec(
             "checkbox",
             "Plot curve at each frequency",
             tag="plotcurve",
+            fit_width=False,
             value=False,
         ),
     ]
@@ -162,27 +163,7 @@ def pop_newtimef_dialog_spec(EEG: dict[str, Any], *, typeproc: int = 1) -> Dialo
         function_name="pop_newtimef",
         eeglab_source="functions/popfunc/pop_newtimef.m",
         help_text="pophelp('pop_newtimef')",
-        size=(1059, 511),
-        row_spacing=4,
-        extra_stylesheet="""
-            QDialog#pop_newtimef QLabel,
-            QDialog#pop_newtimef QCheckBox,
-            QDialog#pop_newtimef QLineEdit,
-            QDialog#pop_newtimef QPushButton,
-            QDialog#pop_newtimef QComboBox {
-                font-size: 11px;
-            }
-            QDialog#pop_newtimef QLineEdit,
-            QDialog#pop_newtimef QPushButton,
-            QDialog#pop_newtimef QComboBox {
-                min-height: 15px;
-                max-height: 15px;
-            }
-            QDialog#pop_newtimef QCheckBox::indicator {
-                width: 11px;
-                height: 11px;
-            }
-        """,
+        layout="supergui",
     )
 
 
