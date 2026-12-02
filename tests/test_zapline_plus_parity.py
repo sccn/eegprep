@@ -39,19 +39,13 @@ from tools.zapline_plus.parity_cases import (
 pytestmark = pytest.mark.parity
 
 
-def _reference(name: str) -> dict:
-    if not REFERENCE_JSON.exists():
-        pytest.skip("MATLAB reference not generated (tools/zapline_plus/zapline_plus_reference.m)")
-    return json.loads(REFERENCE_JSON.read_text())["cases"][name]
-
-
 def _nan(values):
     return np.array([[np.nan if v is None else v for v in row] for row in values], dtype=float)
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_matches_matlab_zapline_plus(name):
-    matlab = _reference(name)
+    matlab = json.loads(REFERENCE_JSON.read_text())["cases"][name]
     raw, srate, options = case_input(name)
     assert input_digest(raw) == matlab["input_sha256"], "parity inputs changed; regenerate"
     noisefreqs = options.pop("noisefreqs", None)
