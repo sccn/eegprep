@@ -36,6 +36,7 @@ The interpolation dialog includes a time range for continuous recordings and use
    eegprep.eegrej
    eegprep.eegthresh
    eegprep.entropy_rej
+   eegprep.find_next_noisefreq
    eegprep.interp
    eegprep.jointprob
    eegprep.kurt
