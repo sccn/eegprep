@@ -11,7 +11,7 @@ from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 from eegprep.functions.guifunc.pophelp import pophelp
-from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT
+from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT, set_window_stylesheet
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
 from eegprep.functions.sigprocfunc.coregister import (
     ElectrodeSet,
@@ -203,7 +203,8 @@ class CoregisterDialog(_BaseDialog):
         if QtWidgets is None:
             return
         self.resize(980, 720)
-        self.setStyleSheet(
+        set_window_stylesheet(
+            self,
             f"""
             QDialog {{
                 background: {_EEGLAB_BG};
@@ -226,7 +227,7 @@ class CoregisterDialog(_BaseDialog):
                 min-height: 21px;
                 padding: 0 3px;
             }}
-            """
+            """,
         )
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)

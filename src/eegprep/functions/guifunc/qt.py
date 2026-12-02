@@ -27,6 +27,7 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_ROW_SCALE,
     EEGLAB_TEXT,
     eeglab_floating_dialog_stylesheet,
+    set_window_stylesheet,
 )
 from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
@@ -1095,8 +1096,8 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
     if spec.layout == "supergui":
         family = EEGLAB_FONT_FAMILY.get(sys.platform)
         row_layout_sizes = f'QDialog, QDialog QWidget {{ font-family: "{family}"; }}' if family else ""
-    dialog.setStyleSheet(
-        base_stylesheet + row_layout_sizes + eeglab_floating_dialog_stylesheet() + (spec.extra_stylesheet or "")
+    set_window_stylesheet(
+        dialog, base_stylesheet + row_layout_sizes + eeglab_floating_dialog_stylesheet() + (spec.extra_stylesheet or "")
     )
 
 
