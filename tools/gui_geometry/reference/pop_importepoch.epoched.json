@@ -1,0 +1,494 @@
+{
+  "name": "pop_importepoch.epoched",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 1011.5129343515064,
+    "height": 352.29357798165165
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Epoch file or array",
+      "tag": "",
+      "position": [
+        50.785402237613205,
+        311.1455657492357,
+        311.3755993606819,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        149.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Browse",
+      "tag": "",
+      "position": [
+        397.72200319659026,
+        310.3455657492357,
+        195.73006570768956,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        61.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "globfile",
+      "position": [
+        629.0130705025749,
+        310.3455657492357,
+        334.50470609128047,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "string": "File input field (col.) names",
+      "tag": "",
+      "position": [
+        50.785402237613205,
+        257.8122324159023,
+        542.6666666666667,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        214.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        629.0130705025749,
+        257.0122324159023,
+        195.73006570768962,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "           Field name(s) containing event latencies",
+      "tag": "",
+      "position": [
+        50.785402237613205,
+        231.14556574923563,
+        542.6666666666667,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        369.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        629.0130705025749,
+        230.34556574923565,
+        195.73006570768962,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "(Ex: RT)",
+      "tag": "",
+      "position": [
+        860.3041378085597,
+        231.14556574923563,
+        103.21363878529564,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        65.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "string": "           Field name(s) containing event durations",
+      "tag": "",
+      "position": [
+        50.785402237613205,
+        204.47889908256894,
+        542.6666666666667,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        374.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        629.0130705025749,
+        203.67889908256893,
+        195.73006570768962,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "NOTE",
+      "tag": "",
+      "position": [
+        860.3041378085597,
+        204.47889908256894,
+        103.21363878529564,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        50.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "string": "           Field name containing time-locking event type(s)",
+      "tag": "",
+      "position": [
+        50.785402237613205,
+        177.8122324159023,
+        542.6666666666667,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        409.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        629.0130705025749,
+        177.01223241590228,
+        195.73006570768962,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "NOTE",
+      "tag": "",
+      "position": [
+        860.3041378085597,
+        177.8122324159023,
+        103.21363878529564,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        50.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "string": "Latency time unit rel. to seconds. Ex: ms -> 1E-3 (NaN -> samples)",
+      "tag": "",
+      "position": [
+        50.785402237613205,
+        124.47889908256892,
+        542.6666666666667,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        493.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "1",
+      "tag": "",
+      "position": [
+        629.0130705025749,
+        123.67889908256892,
+        195.73006570768962,
+        23.999999999999986
+      ],
+      "extent": [
+        0,
+        0,
+        13.333333333333332,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Number of file header lines to ignore",
+      "tag": "",
+      "position": [
+        50.785402237613205,
+        97.8122324159022,
+        542.6666666666667,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        273.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "0",
+      "tag": "",
+      "position": [
+        629.0130705025749,
+        97.0122324159022,
+        195.73006570768962,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Remove old epoch and event info (set = yes)",
+      "tag": "",
+      "position": [
+        50.785402237613205,
+        71.14556574923552,
+        542.6666666666667,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        333.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "",
+      "tag": "",
+      "position": [
+        629.0130705025749,
+        70.34556574923552,
+        195.73006570768962,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        50.785402237613205,
+        17.012232415902158,
+        80,
+        24.000000000000032
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        795.5177765938554,
+        17.012232415902158,
+        80,
+        24.000000000000032
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        883.5177765938554,
+        17.012232415902158,
+        80,
+        24.000000000000032
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}
