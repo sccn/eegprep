@@ -13,6 +13,10 @@ Unreleased
 - Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
   column widths, 171 px high on Linux instead of 254 px. (#936)
 
+- The Reject channel dialog (``pop_rejchan``) opens with EEGLAB's rows and row
+  heights instead of a fixed 282-pixel-high window, and the disabled spectrum
+  frequency range shows ``1  64`` as ``num2str`` writes it. (#932)
+
 - File > Import data has a new entry, From EDF/EDF+/BDF/BDF+ files (EEGPrep reader), that
   calls the new ``pop_readedf``. It needs nothing to install: EEGPrep's own NumPy reader
   decodes the file, with the samples of EEGLAB's ``pop_biosig``. The EEG-BIDS import reads
@@ -22,6 +26,14 @@ Unreleased
   (as EEGLAB does since November 29, 2026). Channels at different sampling rates are repeated
   up to their common rate, and a file shorter than its header announces is read up to its
   last complete record. ``pop_biosig`` and the BioSig menus are unchanged. (#865)
+
+- The Reject continuous data window (``pop_rejcont``) opens at EEGLAB's height,
+  273 px for its seven rows instead of 365 px, and the channel range starts as
+  ``[1:N]`` as in EEGLAB. (#934)
+
+- The kurtosis rejection dialog (``pop_rejkurt``) lays out its rows and the Help,
+  Cancel and Ok buttons as EEGLAB does, instead of spreading them over a fixed
+  600 by 320 pixel window. (#906)
 
 - The Interpolate channel(s) dialog (``pop_interp``) sizes its rows from EEGLAB's
   geometry, so the continuous window grows by its time range row and the epoched
