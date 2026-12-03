@@ -389,7 +389,10 @@ def _read_header(path: Path) -> tuple[Any, dict[str, Any]]:
     header_text = biosig.jsonheader(path.as_posix(), "utf-8")
     # libbiosig writes the optional transducer description into JSON without escaping it.
     header_text = re.sub(r'(?ms)^\t\t"Transducer"\t: ".*?",\n(?=\t\t")', '', header_text)
-    return biosig, json.loads(header_text, strict=False)
+    try:
+        return biosig, json.loads(header_text, strict=False)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"DIAGNOSTIC {error}: {header_text!r}") from error
 
 
 def pop_biosig_dialog_spec(gdf: bool = False, *, duration: float | None = None) -> DialogSpec:
