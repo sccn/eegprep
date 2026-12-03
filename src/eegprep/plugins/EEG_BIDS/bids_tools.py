@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,8 @@ from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.pop_exportbids import EVENT_SIDECAR_DEFAULTS, pop_exportbids
+
+_README_TEMPLATE = files("eegprep").joinpath("resources", "bids_template_README.md").read_text(encoding="utf-8")
 
 _TASK_FIELDS = (
     ("Name", "* Dataset name"),
@@ -270,7 +273,7 @@ def pop_taskinfo_dialog_spec() -> DialogSpec:
                         "target": "README",
                         "title": "Dataset README",
                         "label": "Edit the template, then press Ok to use it as the README.",
-                        "value": "# Dataset summary\n\n## Participants and task\n\n## Recording and acquisition\n\n## Data access and contact\n\n## Citation and references\n",
+                        "value": _README_TEMPLATE,
                     },
                 ),
             ),
