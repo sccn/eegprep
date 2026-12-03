@@ -59,7 +59,6 @@ from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
 from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
-from tests.fixtures import skip_biosig_on_windows
 
 
 SAMPLE_SET = Path("sample_data/eeglab_data.set")
@@ -783,7 +782,6 @@ def test_pop_runscript_can_modify_sample_workspace_namespace(sample_eeg, tmp_pat
     assert "pop_runscript" in command
 
 
-@skip_biosig_on_windows
 def test_pop_writeeeg_current_suite_edf_bdf_and_gdf_roundtrip(tmp_path, sample_eeg):
     eeg = copy.deepcopy(sample_eeg)
     eeg["data"] = eeg["data"][:2, :256]
