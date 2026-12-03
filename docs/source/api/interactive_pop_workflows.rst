@@ -34,7 +34,8 @@ and removes ``Status`` when ``rmeventchan`` is ``on``. The trigger decoder only
 reads the BDF records needed for that window.
 
 Under File > Import data > Using EEGPrep functions and plugins, choose the
-recording format. Use ``pop_loadbv`` for BrainVision headers, ``pop_loadbva`` for
+recording format. Use ``pop_readedf`` for EDF, EDF+, BDF and BDF+ files (EEGPrep's
+own reader, nothing to install), ``pop_loadbv`` for BrainVision headers, ``pop_loadbva`` for
 Analyzer MATLAB exports, ``pop_loadcnt`` or ``pop_loadeeg`` for Neuroscan,
 and ``pop_readegi`` or ``pop_mffimport`` for EGI. For an EEGLAB ``.set`` file
 use ``pop_loadset``, which supports metadata-only and 1-based channel loading
@@ -80,6 +81,7 @@ and ``latpoint0`` is expressed in milliseconds.
    eegprep.pop_loadset_h5
    eegprep.pop_read_erpss
    eegprep.pop_readlocs
+   eegprep.pop_readedf
    eegprep.pop_readegi
    eegprep.pop_readsegegi
    eegprep.pop_saveh
@@ -350,7 +352,8 @@ The text export dialog has the rows and the column widths of the EEGLAB form.
 
 The epoch information form fits the file, event-field and epoch options to the dialog contents.
 
-The event import form fits the file, column and timing options to the dialog contents.
+The event import form has EEGLAB's labels and hints. Hover the field names row to read which
+column names are recognized.
 
 The data import form fits the dataset, channel and ICA rows using the GUI font and screen metrics.
 
