@@ -33,7 +33,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
-from eegprep.plugins.EEG_BIDS.bids_tools import validate_bids
+from eegprep.plugins.EEG_BIDS.bids_tools import pop_taskinfo, validate_bids
 from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
 
 
@@ -1899,3 +1899,32 @@ def test_bids_task_acquisition_fields_share_the_first_row(qt_dialogs):
     assert cap_pos.x() > name_pos.x()
     assert cap_pos.y() == name_pos.y()
     assert all(isinstance(widgets[key], QTextEdit) for key in ("README", "TaskDescription", "Instructions"))
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_bids_starter_readme_can_be_edited_and_submitted(qapp, qt_dialogs, monkeypatch):
+    widgets = qt_dialogs.qt.QtWidgets
+    templates = []
+
+    def edit(_parent, _title, _label, template):
+        templates.append(template)
+        return "Edited dataset README", True
+
+    def submit():
+        dialog = qapp.activeModalWidget()
+        if dialog is not None:
+            dialog.findChild(widgets.QPushButton, "template").click()
+            dialog.findChild(widgets.QPushButton, "ok").click()
+
+    monkeypatch.setattr(widgets.QInputDialog, "getMultiLineText", edit)
+    timer = qt_dialogs.qt.QtCore.QTimer()
+    timer.timeout.connect(submit)
+    timer.start(20)
+    try:
+        eeg, _ = pop_taskinfo(_continuous(), gui=True)
+    finally:
+        timer.stop()
+    assert len(templates) == 1
+    assert templates[0].startswith("# README\n# WARNING")
+    assert eeg["etc"]["bids"]["task"]["README"] == "Edited dataset README"
