@@ -1,0 +1,161 @@
+{
+  "title": "Rejection abnormal comp. values -- pop_eegthresh()",
+  "geometry": [
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1
+    ],
+    [
+      1,
+      0.22,
+      0.85
+    ],
+    [
+      1,
+      0.22,
+      0.85
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Component (indices, Ex: 2 6:8 10):"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1:5",
+      "tag",
+      "cpnum"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Minimum rejection threshold(s) (std. dev,  Ex: -3 -2.5 -2):"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "-20",
+      "tag",
+      "lowlim"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Maximum rejection threshold(s) (std. dev, Ex: 2 2 2.5):"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "20",
+      "tag",
+      "highlim"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Start time limit(s) (seconds, Ex -0.1 0.3):"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "-1",
+      "tag",
+      "starttime"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "End time limit(s) (seconds, Ex 0.2):"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1.9922",
+      "tag",
+      "endtime"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Display previous rejection marks"
+    ],
+    [],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      " ",
+      "value",
+      0,
+      "tag",
+      "rejmarks"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Reject marked trial(s)"
+    ],
+    [],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      " ",
+      "value",
+      0,
+      "tag",
+      "rejtrials"
+    ]
+  ],
+  "name": "pop_eegthresh.ica",
+  "source": "functions/popfunc/pop_eegthresh.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

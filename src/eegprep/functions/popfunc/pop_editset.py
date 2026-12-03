@@ -175,24 +175,22 @@ def pop_editset_dialog_spec(EEG: dict[str, Any], alleeg: list[dict[str, Any]] | 
         title="Edit dataset information - pop_editset()",
         function_name="pop_editset",
         eeglab_source="functions/popfunc/pop_editset.m",
-        size=(701, 389),
+        layout="supergui",
         geometry=(
             (2, 3.38),
-            1,
+            (1,),
             (2.5, 1, 1.5, 1.5),
             (2.5, 1, 1.5, 1.5),
             (2.5, 1, 1.5, 1.5),
             (2.5, 1, 1.5, 1.5),
             (2.5, 1, 1.5, 1.5),
-            1,
+            (1,),
             (1.4, 0.7, 0.8, 0.5),
-            1,
+            (1,),
             (1.4, 0.7, 0.8, 0.5),
             (1.4, 0.7, 0.8, 0.5),
             (1.4, 0.7, 0.8, 0.5),
         ),
-        content_margins=(36, 20, 36, 8),
-        row_spacing=2,
         help_text="pop_editset",
         controls=(
             ControlSpec("text", "Dataset name", font_weight="bold"),
@@ -227,7 +225,7 @@ def pop_editset_dialog_spec(EEG: dict[str, Any], alleeg: list[dict[str, Any]] | 
             ),
             ControlSpec(
                 "text",
-                'Note: The file format may be auto-detected from its file extension. See menu "Edit > Channel locations" for other options.',
+                ' Note: The file format may be auto-detected from its file extension. See menu "Edit > Channel locations" for other options.',
             ),
             ControlSpec("text", "ICA weights array or text/binary file (if any):"),
             _dataset_button("weightfile", "icaweights", alleeg),
@@ -236,7 +234,7 @@ def pop_editset_dialog_spec(EEG: dict[str, Any], alleeg: list[dict[str, Any]] | 
             ControlSpec("text", "ICA sphere array:"),
             _dataset_button("sphfile", "icasphere", alleeg),
             ControlSpec("edit", tag="sphfile", horizontal_alignment="left"),
-            _browse_button("sphfile", "ICA sphere file", "Matrix files (*.txt *.mat *.npy);;All files (*)"),
+            ControlSpec("spacer"),
             ControlSpec("text", "ICA channel indices (by default all):"),
             _dataset_button("icainds", "icachansind", alleeg),
             ControlSpec("edit", tag="icainds", horizontal_alignment="left"),
@@ -246,18 +244,6 @@ def pop_editset_dialog_spec(EEG: dict[str, Any], alleeg: list[dict[str, Any]] | 
             "From other dataset writes ALLEEG(n).field. The console replays that as ALLEEG[n-1]['field'].",
         ),
         validate=_validate_editset,
-        extra_stylesheet="""
-            QDialog#pop_editset QLabel,
-            QDialog#pop_editset QLineEdit,
-            QDialog#pop_editset QPushButton {
-                font-size: 10px;
-            }
-            QDialog#pop_editset QLineEdit,
-            QDialog#pop_editset QPushButton {
-                min-height: 14px;
-                max-height: 14px;
-            }
-        """,
     )
 
 

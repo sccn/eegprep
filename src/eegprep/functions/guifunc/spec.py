@@ -16,6 +16,9 @@ BORDERS = (0.05, 0.04, 0.07, 0.06)
 SPACING = (0.02, 0.01)
 INPUTGUI_MINWIDTH = 200
 
+# MATLAB geom cell: column count, row count, (column, row), (width, height).
+GeomCell = tuple[float, float, tuple[float, float], tuple[float, float]]
+
 
 def field_text(value: Any) -> str:
     """Render MATLAB field text as stripped, nonempty lines for a dialog."""
@@ -60,11 +63,15 @@ class ControlSpec:
     visible: bool = True
     font_weight: str | None = None
     wrap: bool = False
+    # Some EEGLAB dialogs change an edit box to static text after supergui measures it.
+    display_as_text: bool = False
     # MATLAB uicontrol HorizontalAlignment for edit boxes ('left' or 'center'). MATLAB centers by default.
     horizontal_alignment: str = "center"
     # False for a control whose MATLAB uilist entry does not have 'string' as its second property:
     # supergui.m then leaves the control out of the figure width (layout="supergui").
     fit_width: bool = True
+    vertshift: bool = False
+    vertexpand: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -82,6 +89,7 @@ class DialogSpec:
     # ``horizontal_scroll``, ``weighted_columns``, ``fit_weighted_labels`` nor ``column_spacing``.
     # "qt" is the earlier layout, which sizes rows by their content, kept for the dialogs not moved yet.
     layout: str = "qt"
+    geom: tuple[GeomCell, ...] = ()
     borders: tuple[float, float, float, float] = BORDERS
     spacing: tuple[float, float] = SPACING
     minwidth: int = INPUTGUI_MINWIDTH

@@ -1,0 +1,93 @@
+{
+  "title": "Batch dipole fit -- pop_dipfit_gridsearch()",
+  "geometry": [
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Component(s) (not faster if few comp.)"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1:32"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Grid in X-direction"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "linspace(-8.5,8.5,24)"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Grid in Y-direction"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "linspace(-8.5,8.5,24)"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Grid in Z-direction"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "linspace(0,8.5,12)"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Rejection threshold RV(%)"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "40"
+    ]
+  ],
+  "name": "pop_dipfit_gridsearch.ctf",
+  "source": "plugins/dipfit/pop_dipfit_gridsearch.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

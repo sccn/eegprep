@@ -17,6 +17,7 @@ from eegprep.plugins.dipfit._mri import (
     load_standard_mri_volume,
 )
 from eegprep.plugins.dipfit._coordinates import (
+    apply_transform,
     electroderealign,
     headcoordinates,
     homogenous2traditional,
@@ -44,7 +45,11 @@ from eegprep.plugins.dipfit.pop_dipfit_nonlinear import (
 )
 from eegprep.plugins.dipfit.pop_dipfit_settings import pop_dipfit_settings, pop_dipfit_settings_dialog_spec
 from eegprep.plugins.dipfit.pop_dipplot import pop_dipplot, pop_dipplot_dialog_spec
-from eegprep.plugins.dipfit.pop_leadfield import pop_leadfield, pop_leadfield_dialog_spec
+from eegprep.plugins.dipfit.pop_leadfield import (
+    loreta_key_source_points,
+    pop_leadfield,
+    pop_leadfield_dialog_spec,
+)
 from eegprep.plugins.dipfit.pop_multifit import pop_multifit
 from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
 
@@ -229,6 +234,32 @@ def test_pop_dipfit_settings_gui_uses_first_dataset_and_applies_to_all():
     assert "'chanomit', [2]" in com
 
 
+@pytest.mark.parametrize(("unit", "units_per_mm"), [("mm", 1.0), ("cm", 0.1)])
+def test_ctf_grid_dialog_and_history_locate_the_same_source(unit, units_per_mm):
+    eeg, source_mm, _ = _known_dipole_eeg()
+    headmodel = standard_besa_headmodel()
+    headmodel["unit"] = unit
+    headmodel["r"] *= units_per_mm
+    eeg["dipfit"].update(coordformat="CTF", vol=headmodel)
+    for channel in eeg["chanlocs"]:
+        for axis in ("X", "Y", "Z"):
+            channel[axis] *= units_per_mm
+
+    class SubmitGrid:
+        def run(self, spec, initial_values=None):
+            defaults = {control.tag: control.value for control in spec.controls if control.tag}
+            assert defaults["xgrid"] == "linspace(-8.5,8.5,24)"
+            return {**defaults, "xgrid": "1", "ygrid": "-2", "zgrid": "linspace(4,4,1)", "reject": "100"}
+
+    fit, history = pop_dipfit_gridsearch(eeg, renderer=SubmitGrid(), return_com=True)
+    namespace = {"EEG": eeg, "pop_dipfit_gridsearch": pop_dipfit_gridsearch, "linspace": np.linspace}
+    exec(_console_python_command(history), namespace)
+    for result in (fit, namespace["EEG"]):
+        model = result["dipfit"]["model"][0]
+        np.testing.assert_allclose(model["posxyz"], [source_mm * units_per_mm], atol=1e-10)
+        assert model["rv"] < 1e-10
+
+
 def test_dipfit_native_gridsearch_and_nonlinear_fit_known_spherical_source():
     eeg, true_pos, _true_mom = _known_dipole_eeg()
 
@@ -266,9 +297,9 @@ def test_fine_fit_dialog_reads_nested_autofit_coordinates():
     values = {control.tag: control.value for control in spec.controls if control.tag}
     labels = {control.tag: control.string for control in spec.controls if control.tag}
 
-    assert values["dip1pos"] == "-6 -21 48"
-    assert values["dip1mom"] == "0.1 0.2 0.3"
-    assert labels["relvar"] == "2.6%"
+    assert values["dip1pos"] == "-6.000 -21.000 48.000"
+    assert values["dip1mom"] == "0.100 0.200 0.300"
+    assert labels["relvar"] == "2.60%"
 
 
 def test_mni_nonlinear_fit_uses_the_packaged_bem():
@@ -469,6 +500,20 @@ def test_empty_dipfit_array_is_missing_settings():
         pop_dipplot(eeg)
 
 
+def test_external_dipfit_model_with_standard_basename_keeps_custom_settings():
+    eeg = create_test_eeg(n_channels=2)
+    eeg["dipfit"] = {"hdmfile": "/study/standard_BEM/standard_vol.mat", "coord_transform": np.array([])}
+    supplied = pop_dipfit_settings_dialog_spec(eeg)
+    controls = {control.tag: control for control in supplied.controls}
+    assert controls["model"].value == 3
+    assert controls["hdmfile_browse"].enabled
+    assert controls["coord_transform"].value == ""
+    assert not controls["no_coreg"].value
+    eeg["dipfit"]["coord_transform"] = np.arange(9, dtype=float)
+    supplied = pop_dipfit_settings_dialog_spec(eeg)
+    np.testing.assert_equal(np.fromstring(_dialog_control(supplied, "coord_transform").value, sep=" "), np.arange(9))
+
+
 def test_gui_dipfit_template_choice_updates_files_and_browse(qapp):
     from PySide6.QtWidgets import QApplication
 
@@ -550,16 +595,35 @@ def test_loreta_key_leadfield_and_missing_source_analysis():
         pop_dipfit_loreta(leadfield, [1])
 
 
-def test_gui_leadfield_loreta_key_choice_fills_the_source_field(qapp):
+def test_gui_leadfield_loreta_key_choice_fills_the_source_field(qapp, monkeypatch):
     from PySide6.QtWidgets import QApplication
 
     from eegprep.functions.guifunc.qt import QtDialogRenderer
 
-    spec = pop_leadfield_dialog_spec(create_test_eeg_with_ica(n_channels=2, n_samples=16, n_components=1))
+    shown = []
+    monkeypatch.setattr(matplotlib.figure.Figure, "show", lambda self: shown.append(self))
+    monkeypatch.setattr("eegprep.functions.popfunc.plot_utils.backend_can_display", lambda: True)
+    eeg = pop_dipfit_settings(
+        create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
+        model="standardBESA",
+        coord_transform=[],
+    )
+    spec = pop_leadfield_dialog_spec(eeg)
     assert _dialog_control(spec, "sourcemodel").value == "loreta-key"
     _app, dialog, widgets = QtDialogRenderer().build_dialog(spec, {})
     try:
         assert widgets["sourcemodel"].text() == "loreta-key"
+        assert not widgets["source_browse"].isEnabled()
+        assert not widgets["sourcemodel"].isEnabled()
+        assert widgets["downsample"].text() == "1"
+        assert not widgets["downsample"].isEnabled()
+        assert widgets["transform_browse"].isEnabled()
+        widgets["transform_browse"].click()
+        assert len(shown) == 1
+        assert shown[0].axes[0].collections
+        widgets["source_choice"].setCurrentIndex(3)
+        assert widgets["downsample"].text() == "4"
+        assert widgets["downsample"].isEnabled()
         assert not widgets["source_browse"].isEnabled()
         widgets["source_choice"].setCurrentIndex(4)
         QApplication.processEvents()
@@ -567,19 +631,93 @@ def test_gui_leadfield_loreta_key_choice_fills_the_source_field(qapp):
         assert widgets["source_browse"].isEnabled()
         widgets["source_choice"].setCurrentIndex(0)
         QApplication.processEvents()
-        with pytest.raises(ValueError, match="pop_leadfield"):
+        assert widgets["sourcemodel"].text() == "head_modelColin27_5003_Standard-10-5-Cap339.mat"
+        assert "0  -24  -45" in widgets["sourcemodel2mni"].text()
+        with pytest.raises(ValueError, match=r"pop_leadfield:.*not bundled"):
             pop_leadfield(
-                create_test_eeg_with_ica(n_channels=2, n_samples=16, n_components=1),
+                eeg,
                 gui=True,
                 renderer=_LeadfieldChoiceRenderer(),
             )
     finally:
+        plt.close("all")
         dialog.close()
 
 
 class _LeadfieldChoiceRenderer:
     def run(self, spec, initial_values=None):
-        return {"source_choice": 1, "sourcemodel": "", "sourcemodel2mni": "", "downsample": ""}
+        from PySide6.QtWidgets import QPushButton
+
+        from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+        qt_renderer = QtDialogRenderer()
+        app, dialog, widgets = qt_renderer.build_dialog(spec, initial_values=initial_values)
+        try:
+            widgets["source_choice"].setCurrentIndex(0)
+            app.processEvents()
+            dialog.findChild(QPushButton, "ok").click()
+            assert dialog.result() == dialog.DialogCode.Accepted
+            return {tag: qt_renderer._read_widget(widget) for tag, widget in widgets.items()}
+        finally:
+            dialog.close()
+
+
+def test_leadfield_preview_applies_traditionaldipfit_radian_rotation(qt_dialogs, monkeypatch, close_figures):
+    shown = []
+    monkeypatch.setattr(matplotlib.figure.Figure, "show", lambda self: shown.append(self))
+    monkeypatch.setattr("eegprep.functions.popfunc.plot_utils.backend_can_display", lambda: True)
+    eeg = pop_dipfit_settings(
+        create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
+        model="standardBESA",
+        coord_transform=[],
+    )
+    transform = np.array([0.0, -24.0, -45.0, 0.2, -0.35, -1.5707963, 1.0, 1.0, 1.0])
+    widgets = qt_dialogs.build(pop_leadfield_dialog_spec(eeg))
+    widgets["sourcemodel2mni"].setText(" ".join(str(value) for value in transform))
+    widgets["transform_browse"].click()
+
+    assert len(shown) == 1
+    scattered = np.column_stack(shown[0].axes[0].collections[-1]._offsets3d)
+    expected = apply_transform(traditionaldipfit(transform), loreta_key_source_points())
+    np.testing.assert_allclose(scattered, expected)
+
+
+def test_leadfield_preview_draws_the_bem_brain_surface(qt_dialogs, monkeypatch, close_figures):
+    shown = []
+    monkeypatch.setattr(matplotlib.figure.Figure, "show", lambda self: shown.append(self))
+    monkeypatch.setattr("eegprep.functions.popfunc.plot_utils.backend_can_display", lambda: True)
+    eeg = pop_dipfit_settings(
+        create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
+        model="standardBEM",
+        coord_transform=[],
+    )
+    comp = eeglab2fieldtrip(eeg)
+    vol, _sens = prepare_headmodel_sens(fitting_config(eeg), comp["elec"], eeg["chanlocs"])
+    brain = vol["bnd"][vol["source"]]
+    assert vol["source"] != 0
+    widgets = qt_dialogs.build(pop_leadfield_dialog_spec(eeg))
+    widgets["transform_browse"].click()
+
+    assert len(shown) == 1
+    plotted = shown[0].axes[0].collections[0]._vec[:3].T.reshape(-1, 3, 3)
+    np.testing.assert_allclose(plotted, brain["pos"][brain["tri"]])
+
+
+def test_leadfield_preview_reports_unbundled_colin27_choice(qt_dialogs, close_figures):
+    eeg = pop_dipfit_settings(
+        create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=1),
+        model="standardBESA",
+        coord_transform=[],
+    )
+    widgets = qt_dialogs.build(pop_leadfield_dialog_spec(eeg))
+    widgets["source_choice"].setCurrentIndex(0)
+    widgets["transform_browse"].click()
+
+    assert len(qt_dialogs.messages) == 1
+    title, message = qt_dialogs.messages[0]
+    assert title == "pop_leadfield"
+    assert message.startswith("pop_leadfield:")
+    assert "not bundled" in message
 
 
 def test_autofit_plot_accepts_quoted_normlen_and_shows_dipoles(monkeypatch):
@@ -778,7 +916,7 @@ def test_nonlinear_ok_keeps_the_flipped_moment(qapp, monkeypatch):
             _app, dialog, widgets = renderer.build_dialog(spec)
             try:
                 widgets["flip1"].click()
-                assert widgets["dip1mom"].text().split() == ["-1", "-2", "-3"]
+                assert widgets["dip1mom"].text().split() == ["-1.000", "-2.000", "-3.000"]
                 widgets["dip1pos"].setText("4 5 6")
                 dialog.findChild(qt_module.QtWidgets.QPushButton, "ok").click()
                 return {tag: renderer._read_widget(widget) for tag, widget in widgets.items()}
@@ -824,8 +962,8 @@ def test_nonlinear_ok_keeps_a_moment_only_fit(qapp, monkeypatch):
             _app, dialog, widgets = renderer.build_dialog(spec)
             try:
                 widgets["fitmoment"].click()
-                assert widgets["dip1pos"].text().split()[:3] == ["1", "2", "3"]
-                assert widgets["dip1mom"].text().split()[:3] == ["9", "8", "7"]
+                assert widgets["dip1pos"].text().split()[:3] == ["1.000", "2.000", "3.000"]
+                assert widgets["dip1mom"].text().split()[:3] == ["9.000", "8.000", "7.000"]
                 dialog.findChild(qt_module.QtWidgets.QPushButton, "ok").click()
                 return {tag: renderer._read_widget(widget) for tag, widget in widgets.items()}
             finally:
@@ -950,10 +1088,10 @@ def test_nonlinear_fit_button_updates_the_displayed_model(qapp, monkeypatch):
         assert widgets["fitposition"].isEnabled()
         widgets["dip1mom"].setText("1340.8900000000001 0 0")
         widgets["flip1"].click()
-        assert widgets["dip1mom"].text().split()[0] == "-1340.89"
+        assert widgets["dip1mom"].text().split()[0] == "-1340.890"
         widgets["fitposition"].click()
-        assert widgets["dip1pos"].text().split()[:3] == ["9", "8", "7"]
-        assert widgets["relvar"].text() == "1%"
+        assert widgets["dip1pos"].text().split()[:3] == ["9.000", "8.000", "7.000"]
+        assert widgets["relvar"].text() == "1.00%"
     finally:
         dialog.close()
 

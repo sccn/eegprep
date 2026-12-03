@@ -10,12 +10,88 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_biosig`` and the BioSig import menus work on Windows again. EEGPrep now asks for
+  BioSig 4.0.3.post2 or newer, the first release whose Windows wheels are built for NumPy 2,
+  and no longer answers with a warning there. (#812)
+
+- ``zapline_plus`` and ``pop_zapline_plus`` port the Zapline-plus plugin
+  (Klug and Kloosterman 2022; ZapLine, de Cheveigné 2020): line-noise
+  detection, adaptive chunking, per-chunk component removal with the adaptive
+  outlier rule, harmonics, and the over- and under-cleaning loop. The report
+  in ``EEG['etc']['zapline']`` holds the fitted per-chunk filters as
+  low-rank factors (``unmixing``, ``mixing``: ``2 * nbchan * k`` values for
+  ``k`` removed components), and ``zapline_plus_apply`` re-applies them
+  without re-fitting, reproducing the output bit for bit. As an EEGPrep extension beyond
+  the MATLAB plugin, ``extra_pass_db`` (off by default) runs one more pass at
+  a frequency whose power still exceeds its surroundings by that many dB, as
+  happens when the line period is a fractional number of samples: 60 Hz at
+  200 Hz goes from 23.4 dB to 2.3 dB with ``extra_pass_db=3``. On five
+  reference cases, the removed signal differs from the MATLAB plugin's by about
+  2e-14 of the peak amplitude; the parity test requires 1e-12 on the three
+  fixed-chunk cases and looser bounds on the two adaptive-chunk cases. (#534)
+
+- Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
+  column widths, 171 px high on Linux instead of 254 px. (#936)
+
+- ``pop_select`` keeps ``point``, ``nopoint`` and ``rmpoint`` ranges in samples on
+  continuous data, as EEGLAB now does. At sampling rates such as 300, 1024, 2048 or
+  30000 Hz, ``point=[a, n - 1]`` no longer keeps the last sample, and at 1024 Hz
+  ``nopoint=[n, n]`` on 10 samples no longer raises "does not overlap". (#880)
+
+- The Reject channel dialog (``pop_rejchan``) opens with EEGLAB's rows and row
+  heights instead of a fixed 282-pixel-high window, and the disabled spectrum
+  frequency range shows ``1  64`` as ``num2str`` writes it. (#932)
+
+- The linear trend rejection dialog (``pop_rejtrend``) labels the maximum slope
+  in ``uV/epoch`` for channel data and in ``std. dev./epoch`` for components.
+  The two units were swapped, as in EEGLAB before its own fix of December 2026. (#910)
+
+- File > Import data has a new entry, From EDF/EDF+/BDF/BDF+ files (EEGPrep reader), that
+  calls the new ``pop_readedf``. It needs nothing to install: EEGPrep's own NumPy reader
+  decodes the file, with the samples of EEGLAB's ``pop_biosig``. The EEG-BIDS import reads
+  EDF and BDF files with the same reader and no longer passes EDF+D files with gaps to MNE:
+  their records are joined as in EEGLAB, and each gap gets a ``boundary`` event half a
+  sample before the first sample after it, whose duration is the missing time in samples
+  (as EEGLAB does since November 29, 2026). Channels at different sampling rates are repeated
+  up to their common rate, a file shorter than its header announces is read up to its
+  last complete record, and the data are read from the header length the file gives, as
+  in EEGLAB. ``pop_biosig`` and the BioSig menus are unchanged. (#865)
+
+- The Reject continuous data window (``pop_rejcont``) opens at EEGLAB's height,
+  273 px for its seven rows instead of 365 px, and the channel range starts as
+  ``[1:N]`` as in EEGLAB. (#934)
+
+- The kurtosis rejection dialog (``pop_rejkurt``) lays out its rows and the Help,
+  Cancel and Ok buttons as EEGLAB does, instead of spreading them over a fixed
+  600 by 320 pixel window. (#906)
+
+- The Interpolate channel(s) dialog (``pop_interp``) sizes its rows from EEGLAB's
+  geometry, so the continuous window grows by its time range row and the epoched
+  window stays shorter. The first row is bold, as in EEGLAB. (#935)
+
+- The linear trend rejection dialog (``pop_rejtrend``) opens with EEGLAB's rows
+  and labels: the slope label gives its unit and the R-square label its example,
+  as in EEGLAB. EEGLAB swaps the slope units, so the data dialog reads
+  "std. dev./epoch" and the component dialog "uV/epoch". (#910)
+
+- ``pip install "eegprep[full]"`` installs ``eegprep-sample-data``, a new PyPI
+  package with the continuous and the epoched sample recordings (7.3 MB), so
+  ``eegprep-console cont`` and ``eegprep-console epoch`` open them from an
+  installed EEGPrep and not only from a source checkout. A plain
+  ``pip install eegprep`` still leaves them out. (#866)
+
 - The windowed-sinc filter order dialog (``pop_firwsord``, also opened by Estimate
   in Filter the data) has EEGLAB's size and columns, and shows the passband
   deviation of the chosen window (0.0022 for the default Hamming window). (#892)
 
 - The basic FIR filter, moving average, Parks–McClellan filter and Kaiser beta
   dialogs now use the recorded EEGLAB row heights and column proportions.
+
+- Event values (``pop_editeventvals``) opens with EEGLAB's rows, row heights and
+  controls: the empty row above Event Num, field buttons such as ``Latency (ms)``
+  in one column whatever the field names and the platform fonts, and EEGLAB's
+  ``originally N`` line under the event number when an event's ``urevent`` is not
+  its number, in place of the label "Original value below". (#823, #859)
 
 - Four Edit menu dialogs open with EEGLAB's rows, row heights and controls: Select
   data (``pop_select``), Event fields (``pop_editeventfield``), Select epochs or
@@ -32,6 +108,14 @@ Unreleased
 - ``eeg_lat2point`` scales its upper-bound round-off tolerance with the recording
   length and time limits as EEGLAB does, so ``pop_select`` no longer keeps the
   last sample above 8,192 samples at 250, 500, and 1000 Hz. (#867)
+
+- Four dialogs open as in EEGLAB on data the first comparison did not cover:
+  ``pop_eegthresh`` on ICA components shows EEGLAB's two threshold labels,
+  ``pop_plottopo`` leaves the plot title empty for a dataset with no name,
+  ``pop_dipfit_gridsearch`` proposes grids in centimeters for a CTF head model
+  or MEG channels, and the version choice of ``pop_iclabel`` has its tooltip.
+  A grid submitted in the ``pop_dipfit_gridsearch`` dialog is converted to the
+  head model's unit, and history records it in head-model coordinates. (#875)
 
 - File > History scripts > Save session history script records
   ``pop_saveh(ALLCOM, ...)`` instead of ``EEG.history``. ``pop_saveh`` writes
