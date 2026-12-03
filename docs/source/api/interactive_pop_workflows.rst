@@ -348,6 +348,8 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.
    eegprep.pop_timef
    eegprep.pop_writelocs
 
+BioSig import settings show the time span from the recording header. Leave the range empty to read every sample.
+
 The text export dialog has the rows and the column widths of the EEGLAB form.
 
 The epoch information form fits the file, event-field and epoch options to the dialog contents.

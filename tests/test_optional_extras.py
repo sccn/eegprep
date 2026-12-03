@@ -23,10 +23,8 @@ import numpy as np
 import pytest
 
 from eegprep.extras import (
-    BIOSIG_WINDOWS_MESSAGE,
     OPTIONAL_LIBRARIES,
     PUBLIC_EXTRAS,
-    biosig_unavailable_message,
     import_optional_dependency,
 )
 from eegprep.functions.miscfunc.misc import num_jobs_from_reservation
@@ -282,8 +280,7 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
                 ),
             ),
         }}
-        if sys.platform != "win32":  # pop_biosig raises its Windows message there (PR 857).
-            calls["pop_biosig"] = call("pop_biosig", lambda: pop_biosig("recording.edf"))
+        calls["pop_biosig"] = call("pop_biosig", lambda: pop_biosig("recording.edf"))
         print(json.dumps({{
             "import_failures": failures,
             "calls": calls,
@@ -311,9 +308,8 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
         "iclabel": ("oct2py", "eegprep[eeglab]", "iclabel"),
         "clean_channels": ("oct2py", "eegprep[eeglab]", "clean_channels"),
         "pop_importbids": ("bids", "eegprep[pybids]", "pop_importbids"),
+        "pop_biosig": ("BioSig", "eegprep[biosig]", "pop_biosig"),
     }
-    if sys.platform != "win32":
-        expected["pop_biosig"] = ("BioSig", "eegprep[biosig]", "pop_biosig")
     for name, (library, extra, feature) in expected.items():
         call = result["calls"][name]
         assert call["wrapped"] is True, call
@@ -795,13 +791,13 @@ def test_mne_io_install_targets_match_the_published_extra():
     assert sorted(OPTIONAL_READERS["mne"][1]) == sorted(extras["mne-io"])
 
 
-def test_pop_biosig_on_windows_names_the_numpy_1_wheel_and_the_other_readers(monkeypatch) -> None:
-    # Arno, November 29, 2026 (PR 857): BioSig is turned off on Windows with a warning.
-    monkeypatch.setattr(sys, "platform", "win32")
-    assert biosig_unavailable_message() == BIOSIG_WINDOWS_MESSAGE
-    assert "NumPy 1" in BIOSIG_WINDOWS_MESSAGE and "pop_mneio" in BIOSIG_WINDOWS_MESSAGE
-    with pytest.raises(RuntimeError) as raised:
-        pop_biosig("recording.edf")
-    assert str(raised.value) == BIOSIG_WINDOWS_MESSAGE
-    monkeypatch.setattr(sys, "platform", "linux")
-    assert biosig_unavailable_message() is None
+def test_pop_biosig_names_its_extra_before_asking_for_import_settings(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "biosig", None)
+
+    class NoDialog:
+        def run(self, spec, initial_values=None):
+            raise AssertionError("the import settings opened before the message")
+
+    # pop_biosig reads the header before its dialog, as pop_biosig.m does, so a missing BioSig is named first
+    with pytest.raises(ImportError, match=r"eegprep\[biosig\]"):
+        pop_biosig("recording.edf", gui=True, renderer=NoDialog())
