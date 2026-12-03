@@ -646,3 +646,17 @@ def test_upstream_pop_importpres_original_recording_and_log(eeglab_backend, eegl
     options = ("timeunit", 1.0, "append", "no", "indices", np.empty((0, 0)), "align", 0.0, "optimalign", "on")
     eeglab_backend("pop_importpres", eeg, log, "Event Type", "Time", "None", 0.0, *options)
     eeglab_backend("pop_importpres", eeg, log, "Event Type", "Time", "None", 0.0, "skipline", 5.0, *options)
+
+
+@pytest.mark.parametrize("seconds", [3, 7])
+def test_pop_biosig_settings_show_selected_recording_duration(tmp_path, seconds):
+    pytest.importorskip("biosig")
+    path = tmp_path / "recording.edf"
+    _write_edf_family(path, np.zeros((2, seconds * 8)), 8)
+
+    class Cancel:
+        def run(self, spec, initial_values=None):
+            assert any(f"(default all [0 {seconds}])" in control.string for control in spec.controls)
+            return None
+
+    assert pop_biosig(path, gui=True, renderer=Cancel(), return_com=True) == ({}, "")
