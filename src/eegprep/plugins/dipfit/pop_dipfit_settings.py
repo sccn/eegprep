@@ -76,8 +76,10 @@ def pop_dipfit_settings_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         _dialog_template_state(EEG, item, warp=index == selected_model)
         for index, item in enumerate(STANDARD_TEMPLATES, start=1)
     ]
-    if stored_transform:
-        coreg_text = _format_coord_transform(numeric_vector(stored_transform, dtype=float))
+    if dipfit.get("hdmfile") or (stored_transform is not None and numeric_vector(stored_transform).size):
+        coreg_text = _format_coord_transform(
+            numeric_vector(stored_transform if stored_transform is not None else [], dtype=float)
+        )
         no_coreg = False
     else:
         coreg_text = template_states[selected_model - 1]["coord_transform"]
@@ -89,16 +91,16 @@ def pop_dipfit_settings_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         function_name="pop_dipfit_settings",
         eeglab_source="plugins/dipfit/pop_dipfit_settings.m",
         help_text="pophelp('pop_dipfit_settings')",
-        size=(1170, 404),
+        layout="supergui",
         geometry=(
             (1, 2),
-            (0.25, 1, 1.3, 0.8, 0.6),
-            (0.25, 1, 1.3, 0.8, 0.6),
-            (0.25, 1, 1.3, 0.8, 0.6),
-            (0.25, 1, 1.3, 0.8, 0.6),
+            (0.2, 1, 1.3, 0.5, 0.5),
+            (0.2, 1, 1.3, 0.9, 0.1),
+            (0.2, 1, 1.3, 0.5, 0.5),
+            (0.2, 1, 1.3, 0.5, 0.5),
             (1,),
-            (1, 1, 0.8, 0.7),
-            (1, 1, 0.5, 0.8),
+            (1, 1, 0.5, 0.5),
+            (1, 1, 0.5, 0.5),
         ),
         controls=(
             ControlSpec("text", "Select a head model", font_weight="bold"),
@@ -125,18 +127,57 @@ def pop_dipfit_settings_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec("spacer"),
             ControlSpec("text", "Head model file"),
             ControlSpec("edit", tag="hdmfile", value=hdmfile),
-            ControlSpec("pushbutton", "Browse", tag="hdmfile_browse", enabled=browse_enabled),
-            ControlSpec("pushbutton", "Help", tag="hdmfile_help"),
+            ControlSpec(
+                "pushbutton",
+                "Browse",
+                tag="hdmfile_browse",
+                enabled=browse_enabled,
+                callback=CallbackSpec("select_file", params={"button": "hdmfile_browse", "target": "hdmfile"}),
+            ),
+            ControlSpec(
+                "pushbutton",
+                "Help",
+                tag="hdmfile_help",
+                callback=CallbackSpec(
+                    "show_help", params={"button": "hdmfile_help", "function": "pop_dipfit_settings"}
+                ),
+            ),
             ControlSpec("spacer"),
             ControlSpec("text", "Associated MRI file for plotting"),
             ControlSpec("edit", tag="mrifile", value=mrifile),
-            ControlSpec("pushbutton", "Browse", tag="mrifile_browse", enabled=browse_enabled),
-            ControlSpec("pushbutton", "Help", tag="mrifile_help"),
+            ControlSpec(
+                "pushbutton",
+                "Browse",
+                tag="mrifile_browse",
+                enabled=browse_enabled,
+                callback=CallbackSpec("select_file", params={"button": "mrifile_browse", "target": "mrifile"}),
+            ),
+            ControlSpec(
+                "pushbutton",
+                "Help",
+                tag="mrifile_help",
+                callback=CallbackSpec(
+                    "show_help", params={"button": "mrifile_help", "function": "pop_dipfit_settings"}
+                ),
+            ),
             ControlSpec("spacer"),
             ControlSpec("text", "Associated coord. landmarks if any"),
             ControlSpec("edit", tag="chanfile", value=chanfile),
-            ControlSpec("pushbutton", "Browse", tag="chanfile_browse", enabled=browse_enabled),
-            ControlSpec("pushbutton", "Help", tag="chanfile_help"),
+            ControlSpec(
+                "pushbutton",
+                "Browse",
+                tag="chanfile_browse",
+                enabled=browse_enabled,
+                callback=CallbackSpec("select_file", params={"button": "chanfile_browse", "target": "chanfile"}),
+            ),
+            ControlSpec(
+                "pushbutton",
+                "Help",
+                tag="chanfile_help",
+                callback=CallbackSpec(
+                    "show_help", params={"button": "chanfile_help", "function": "pop_dipfit_settings"}
+                ),
+            ),
             ControlSpec("spacer"),
             ControlSpec("text", "Matrix to align chan. locs. with head model"),
             ControlSpec("edit", tag="coord_transform", value=coreg_text),
@@ -180,7 +221,6 @@ def pop_dipfit_settings_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             "EEGPrep keeps the MNI boundary-element model selected when a channel file name contains standard-10-5-cap385, and fills that file's cap385-to-MNI transform. standardBESA fits use the four-shell BESA leadfield.",
             "Changing the head-model menu fills the file fields for the selected template. Browse is enabled for a custom head model. When no channel-file keyword matches, EEGPrep fills the montage warp instead of leaving the matrix blank. Head-model creation from an MRI is not implemented.",
         ),
-        row_spacing=10,
         validate=_reject_missing_coregistration,
     )
 
@@ -288,7 +328,7 @@ def _template_index(dipfit: dict[str, Any]) -> int:
         if template["shortname"] and model == template["shortname"].lower():
             return index
         template_file = template["hdmfile"].replace("\\", "/").lower()
-        if template_file and hdmfile.endswith(template_file):
+        if template_file and hdmfile == template_file:
             return index
     if hdmfile:
         return len(STANDARD_TEMPLATES)
