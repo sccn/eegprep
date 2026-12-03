@@ -24,8 +24,9 @@ Unreleased
   their records are joined as in EEGLAB, and each gap gets a ``boundary`` event half a
   sample before the first sample after it, whose duration is the missing time in samples
   (as EEGLAB does since November 29, 2026). Channels at different sampling rates are repeated
-  up to their common rate, and a file shorter than its header announces is read up to its
-  last complete record. ``pop_biosig`` and the BioSig menus are unchanged. (#865)
+  up to their common rate, a file shorter than its header announces is read up to its
+  last complete record, and the data are read from the header length the file gives, as
+  in EEGLAB. ``pop_biosig`` and the BioSig menus are unchanged. (#865)
 
 - The Reject continuous data window (``pop_rejcont``) opens at EEGLAB's height,
   273 px for its seven rows instead of 365 px, and the channel range starts as

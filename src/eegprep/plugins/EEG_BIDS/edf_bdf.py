@@ -99,8 +99,10 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
     As BIOSIG does in MATLAB, the records of an EDF+D or BDF+D file are joined
     (a warning gives the number of gaps, and each annotation keeps its place
     inside its own record), channels at different sampling rates are repeated
-    up to their least common rate, and a file that holds fewer records than
-    announced is read up to the last complete one.
+    up to their least common rate, a file that holds fewer records than
+    announced is read up to the last complete one, and the data are read from
+    the header length the file gives, with a warning when it is not 256 bytes
+    per signal plus 256.
 
     Each gap of an EDF+D or BDF+D file gets one boundary event, written as
     ``eeg_eegrej`` writes it in EEGLAB: type ``boundary``, latency half a
@@ -123,6 +125,20 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
             raise ValueError(f"{path} is not an EDF or BDF file")
         count = int(fixed[252:256])
         raw = stream.read(256 * count)
+        # BIOSIG sopen.m: the data start at the header length the file gives (bytes 185 to 192), and at
+        # 256 * (signals + 1) only when that field is empty.
+        header_field = fixed[184:192].strip(b"\x00 ")
+        header_bytes = int(header_field) if header_field else 256 * (count + 1)
+        if header_bytes != 256 * (count + 1):
+            logger.warning(
+                "%s gives a header of %d bytes and its %d signals need %d. The data are read from byte %d, as in EEGLAB.",
+                path,
+                header_bytes,
+                count,
+                256 * (count + 1),
+                header_bytes,
+            )
+        stream.seek(header_bytes)
         records = np.frombuffer(stream.read(), dtype=np.uint8)
     columns, offset = [], 0
     for width in _SIGNAL_FIELD_WIDTHS:

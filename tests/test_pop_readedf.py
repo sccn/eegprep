@@ -99,6 +99,23 @@ def test_last_channel_with_a_sine_wave_stays_a_data_channel() -> None:
     assert float(np.abs(eeg["data"].astype(np.float64)).sum()) == 1144146.0597626306
 
 
+def test_data_start_at_the_header_length_the_file_gives_as_in_eeglab() -> None:
+    # ds003343 wrote a 5376-byte header over data that start at byte 4608, the length its header gives.
+    # pop_biosig of EEGLAB develop 6d63b069a (BIOSIG 3.8.4, MATLAB R2025b): 19 channels, 1000 samples, no event.
+    eeg = pop_readedf(_FIXTURES / "ds003343_sub-23_run-03_first2records.bdf")
+
+    assert eeg["data"].shape == (19, 1000)
+    assert [channel["labels"] for channel in eeg["chanlocs"]][-1] == "TRIG3"
+    assert eeg["data"][1, :4].tolist() == [
+        -18.709962844848633,
+        -15.172852516174316,
+        -10.749024391174316,
+        -8.477540016174316,
+    ]
+    assert float(np.abs(eeg["data"].astype(np.float64)).sum()) == 1325353.9753633528
+    assert len(eeg["event"]) == 0
+
+
 def test_label_decides_for_a_last_channel_with_few_values() -> None:
     # test.edf: the last channel, EEG O2, holds 48 different values and one in its first 100 samples.
     eeg = pop_readedf(_recording("test.edf"))
