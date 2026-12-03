@@ -1,0 +1,641 @@
+{
+  "name": "pop_clean_rawdata.continuous",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 706.5238095238096,
+    "height": 543.1160220994489
+  },
+  "controls": [
+    {
+      "style": "checkbox",
+      "string": "Remove channel drift (data not already high-pass filtered)",
+      "tag": "filter",
+      "position": [
+        35.80000000000001,
+        501.8103130755077,
+        638.0000000000002,
+        24.000000000000114
+      ],
+      "extent": [
+        0,
+        0,
+        457.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Linear filter (FIR) transition band [lo hi] in Hz            ",
+      "tag": "",
+      "position": [
+        83.14693877551024,
+        475.94364640884095,
+        448.61224489795933,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        374.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "0.25 0.75",
+      "tag": "filterfreqs",
+      "position": [
+        556.6163265306124,
+        475.143646408841,
+        117.18367346938783,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        74.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Process/remove channels",
+      "tag": "chanrm",
+      "position": [
+        35.80000000000001,
+        440.4769797421742,
+        638.0000000000002,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        210.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Only consider these channels",
+      "tag": "chanuseflag",
+      "position": [
+        83.14693877551022,
+        413.81031307550745,
+        353.9183673469388,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        224,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "...",
+      "tag": "",
+      "position": [
+        461.9224489795919,
+        413.81031307550745,
+        69.83673469387759,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        16,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "chanuse",
+      "position": [
+        556.6163265306122,
+        413.81031307550745,
+        117.18367346938771,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Ignore these channels (ECG, EMG, ...)",
+      "tag": "chanignoreflag",
+      "position": [
+        83.14693877551022,
+        387.1436464088407,
+        353.9183673469388,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        286.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "...",
+      "tag": "",
+      "position": [
+        461.9224489795919,
+        387.1436464088407,
+        69.83673469387759,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        16,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "chanignore",
+      "position": [
+        556.6163265306122,
+        387.1436464088407,
+        117.18367346938771,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Remove channel if it is flat for more than (seconds)",
+      "tag": "rmflat",
+      "position": [
+        83.14693877551024,
+        360.47697974217397,
+        448.61224489795933,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        377.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "5",
+      "tag": "rmflatsec",
+      "position": [
+        556.6163265306124,
+        360.47697974217397,
+        117.18367346938783,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Max acceptable high-frequency noise std dev",
+      "tag": "rmnoise",
+      "position": [
+        83.14693877551024,
+        333.8103130755073,
+        448.61224489795933,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        338.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "4",
+      "tag": "rmnoiseval",
+      "position": [
+        556.6163265306124,
+        333.8103130755073,
+        117.18367346938783,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Min acceptable correlation with nearby chans [0-1]",
+      "tag": "rmcorr",
+      "position": [
+        83.14693877551024,
+        307.14364640884054,
+        448.61224489795933,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        374.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "0.8",
+      "tag": "rmcorrval",
+      "position": [
+        556.6163265306124,
+        307.14364640884054,
+        117.18367346938783,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        28,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Perform Artifact Subspace Reconstruction bad burst correction/rejection",
+      "tag": "asr",
+      "position": [
+        35.80000000000001,
+        272.4769797421738,
+        638.0000000000002,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        580,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Max acceptable 0.5 second window std dev",
+      "tag": "",
+      "position": [
+        83.14693877551024,
+        246.61031307550707,
+        448.61224489795933,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        325.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "20",
+      "tag": "asrstdval",
+      "position": [
+        556.6163265306124,
+        245.81031307550705,
+        117.18367346938783,
+        24.000000000000114
+      ],
+      "extent": [
+        0,
+        0,
+        24,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Use Riemanian distance metric (not Euclidean) - beta",
+      "tag": "distance",
+      "position": [
+        83.14693877551024,
+        219.14364640884037,
+        543.3061224489797,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        398.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Remove bad data periods (when uncheck, correct using ASR)",
+      "tag": "asrrej",
+      "position": [
+        83.14693877551024,
+        192.4769797421736,
+        543.3061224489797,
+        24.000000000000085
+      ],
+      "extent": [
+        0,
+        0,
+        460,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Additional removal of bad data periods",
+      "tag": "rejwin",
+      "position": [
+        35.80000000000001,
+        157.81031307550683,
+        638.0000000000002,
+        24.000000000000085
+      ],
+      "extent": [
+        0,
+        0,
+        312,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Acceptable [min max] channel RMS range (+/- std dev)",
+      "tag": "asrwintext",
+      "position": [
+        83.14693877551024,
+        131.94364640884012,
+        448.61224489795933,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        408,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "-Inf 7",
+      "tag": "rejwinval1",
+      "position": [
+        556.6163265306124,
+        131.1436464088401,
+        117.18367346938783,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        41.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Maximum out-of-bound channels (%)",
+      "tag": "asrwintext",
+      "position": [
+        83.14693877551024,
+        105.27697974217337,
+        448.61224489795933,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        276,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "25",
+      "tag": "rejwinval2",
+      "position": [
+        556.6163265306124,
+        104.47697974217336,
+        117.18367346938783,
+        24.00000000000007
+      ],
+      "extent": [
+        0,
+        0,
+        24,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Pop up scrolling data window with rejected data highlighted",
+      "tag": "vis",
+      "position": [
+        35.80000000000001,
+        69.8103130755066,
+        638.0000000000002,
+        24.000000000000085
+      ],
+      "extent": [
+        0,
+        0,
+        442.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        35.80000000000001,
+        16.47697974217315,
+        80,
+        24.000000000000085
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        505.8000000000003,
+        16.47697974217315,
+        80,
+        24.000000000000085
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        593.8000000000003,
+        16.47697974217315,
+        80,
+        24.000000000000085
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

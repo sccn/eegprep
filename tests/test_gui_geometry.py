@@ -66,6 +66,7 @@ from eegprep.functions.popfunc.pop_spectopo import pop_spectopo
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.functions.popfunc.pop_timtopo import pop_timtopo
 from eegprep.functions.popfunc.pop_topoplot import pop_topoplot
+from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch
 from eegprep.plugins.dipfit.pop_dipfit_headmodel import pop_dipfit_headmodel_dialog_spec
 from eegprep.plugins.dipfit.pop_dipfit_loreta import pop_dipfit_loreta_dialog_spec
@@ -129,6 +130,7 @@ POP_DIALOGS = {
 # Each recorded case as the EEGPrep pop function opens it: the same call on the same data as the EEGLAB
 # call of matlab/record_geometry.m.
 PUBLIC_CALLS = {
+    "pop_clean_rawdata.continuous": lambda eeg, renderer: pop_clean_rawdata(eeg, renderer=renderer),
     "pop_chanedit": pop_chanedit,
     "pop_editeventfield": pop_editeventfield,
     "pop_select": pop_select,

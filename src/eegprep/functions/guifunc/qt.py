@@ -604,11 +604,17 @@ class QtDialogRenderer:
             targets = [widgets[tag] for tag in params["targets"] if tag in widgets]
             # "invert": targets are enabled while the sources are unchecked.
             invert = bool(params.get("invert", False))
-            source.toggled.connect(
-                lambda _checked, sources=sources, targets=targets: self._set_enabled(
-                    targets, any(box.isChecked() for box in sources) != invert
-                )
-            )
+            uncheck = bool(params.get("uncheck_on_disable", False))
+
+            def apply_enabled(_checked: bool = False, sources=sources, targets=targets, uncheck=uncheck) -> None:
+                enabled = any(box.isChecked() for box in sources) != invert
+                self._set_enabled(targets, enabled)
+                if not enabled and uncheck:
+                    for widget in targets:
+                        if _qt_isinstance(widget, "QCheckBox"):
+                            widget.setChecked(False)
+
+            source.toggled.connect(apply_enabled)
             self._set_enabled(targets, any(box.isChecked() for box in sources) != invert)
         elif callback.name == "toggle_checked_text":
             source = widgets[params["source"]]
