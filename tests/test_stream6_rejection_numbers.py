@@ -24,7 +24,7 @@ from eegprep.functions.popfunc.pop_rejcont import pop_rejcont, pop_rejcont_dialo
 from eegprep.functions.popfunc.pop_rejepoch import pop_rejepoch
 from eegprep.functions.popfunc.pop_rejkurt import pop_rejkurt
 from eegprep.functions.popfunc.pop_rejspec import pop_rejspec, pop_rejspec_dialog_spec
-from eegprep.functions.popfunc.pop_rejtrend import pop_rejtrend
+from eegprep.functions.popfunc.pop_rejtrend import pop_rejtrend, pop_rejtrend_dialog_spec
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.recordings import _records
@@ -541,6 +541,9 @@ def test_pop_rejchan_dialog_and_history_follow_vararg2str():
 
     callback = tags["measure"].callback
     assert tags["measure"].string == "Probability|Kurtosis|Spectrum"
+    assert spec.layout == "supergui"
+    # num2str([1 EEG.srate/2]) pads each integer to the widest one plus two spaces
+    assert tags["freqrange"].value == "1  64"
     assert tags["freqrange"].enabled is False
     assert tags["freq_label"].enabled is False
     norm = tags["norm"].callback
@@ -772,6 +775,38 @@ def test_pop_rejspec_dialog_defaults_to_fft():
     assert controls_by_tag(spec)["highlim"].value == "30"
     assert controls_by_tag(spec)["lowfreq"].value == "15"
     assert controls_by_tag(spec)["highfreq"].value == "30"
+
+
+@pytest.mark.parametrize(
+    ("icacomp", "row_label", "slope_label"),
+    [
+        (1, "Electrode (indices; Ex: 2 6:8 10):", "Maximum slope to allow (uV/epoch)"),
+        (0, "Component (indices; Ex: 2 6:8 10):", "Maximum slope to allow (std. dev./epoch)"),
+    ],
+)
+def test_pop_rejtrend_dialog_matches_eeglab_uilist(icacomp, row_label, slope_label):
+    spec = pop_rejtrend_dialog_spec(_epochs(), icacomp)
+    shown = [(control.style, control.string) for control in spec.controls if control.style != "edit"]
+
+    assert spec.layout == "supergui"
+    assert spec.geometry == ((1, 0.1, 0.75),) * 4 + ((1,),) + ((1, 0.22, 0.85),) * 2
+    assert shown == [
+        ("text", row_label),
+        ("spacer", ""),
+        ("text", "Slope window width (in points)"),
+        ("spacer", ""),
+        ("text", slope_label),
+        ("spacer", ""),
+        ("text", "R-square limit to allow ([0:1], Ex: 0.8)"),
+        ("spacer", ""),
+        ("spacer", ""),
+        ("text", "Display previous rejection marks"),
+        ("spacer", ""),
+        ("checkbox", " "),
+        ("text", "Reject marked trial(s)"),
+        ("spacer", ""),
+        ("checkbox", " "),
+    ]
 
 
 def test_threshold_75_marks_71_epochs_and_export_copies_them():

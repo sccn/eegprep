@@ -36,7 +36,10 @@ raises an error that names `pop_importbids` and the valid range. The event
 type defaults to the `value` column. `trial_type` is used when `value` is
 absent.
 
-EDF and BDF files are read with `pop_biosig`. TSV and JSON sidecars are decoded
+EDF and BDF files are decoded by EEGPrep itself, with the calibration and
+events of `pop_biosig`, and need no optional library. The records of an EDF+D or BDF+D
+file with gaps are joined as in EEGLAB, without marking the gaps, and channels
+at different sampling rates are repeated up to their common rate. TSV and JSON sidecars are decoded
 as UTF-8, and a leading UTF-8 BOM is ignored. A TSV that is not valid UTF-8 is
 decoded as Latin-1, so a `0xB5` units byte stays µ. A dataset imported this way
 can be saved with `pop_saveset`.

@@ -10,7 +10,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import pytest
 
 pytest.importorskip('PySide6')
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
@@ -88,10 +88,19 @@ def test_f18_mff_picker_selects_directory(app, tmp_path, monkeypatch):
                 'icasphere',
             },
         ),
-        (
+        pytest.param(
             'pop_biosig',
-            {'filename': 'unused.edf'},
-            {'channels', 'blockrange', 'ref', 'bdfeventmode', 'importevent', 'rmeventchan'},
+            {'filename': 'recording.edf'},
+            {
+                'channels',
+                'blockrange',
+                'ref',
+                'bdfeventmode',
+                'importevent',
+                'importannot',
+                'uncalibrated',
+                'blockepoch',
+            },
         ),
         ('pop_mneio', {}, {'filename', 'file', 'folder'}),
         ('pop_loadbv', {'path': 'unused.vhdr'}, {'chans', 'srange'}),
@@ -124,9 +133,13 @@ def test_f18_mff_picker_selects_directory(app, tmp_path, monkeypatch):
         ),
     ],
 )
-def test_f10_import_dialogs_cancel_without_reading_or_mutating(app, name, kwargs, required):
+def test_f10_import_dialogs_cancel_without_reading_or_mutating(app, tmp_path, name, kwargs, required):
 
     arguments = dict(kwargs)
+    if name == 'pop_biosig':
+        # as pop_biosig.m, the function reads the header of the file to show its time span in the dialog
+        pytest.importorskip('biosig')
+        arguments['filename'] = str(_write_edf_bids_dataset(tmp_path))
     if 'EEG' in arguments:
         shape = (2, 10, 2) if arguments['EEG'] == 'epoched' else (2, 10)
         arguments['EEG'] = _singleton_eeg(np.zeros(shape))
@@ -368,13 +381,26 @@ def test_f8_import_menu_keeps_pinned_labels_and_order():
     labels = [item.label for item in native.children if item.action]
     assert labels[:3] == [
         'From ASCII/float file or MATLAB array',
-        'From Biosemi BDF file (MNE-IO)',
-        'From EDF/EDF+/GDF files (MNE-IO)',
+        'From Biosemi BDF file (BIOSIG toolbox)',
+        'From EDF/EDF+/GDF files (BIOSIG toolbox)',
     ]
     actions = [item.action for item in native.children]
     assert actions.index('pop_importbids') < actions.index('pop_loadbv') < actions.index('pop_mffimport')
     assert actions.index('pop_mffimport') < actions.index('pop_loadcnt')
     assert [item.label for item in imported.children if item.action == 'pop_mneio'] == ['Using the MNE-IO interface']
+    assert [item.label for item in imported.children if item.action == 'pop_biosig'] == ['Using the BIOSIG interface']
+
+
+def test_biosig_menu_checks_installation_before_opening_a_file_dialog(app, monkeypatch):
+    prompt = []
+    monkeypatch.setattr(
+        'eegprep.functions.adminfunc.plugin_menu.ensure_reader_installed', lambda module, parent: prompt.append(module)
+    )
+    monkeypatch.setattr(QtWidgets.QFileDialog, 'getOpenFileName', lambda *args, **kwargs: pytest.fail('opened a file'))
+    session = EEGPrepSession()
+    MenuActionDispatcher(session, native_file_dialogs=False).dispatch('pop_biosig')
+    assert prompt == ['biosig']
+    assert session.CURRENTSET == []
 
 
 def test_native_readers_are_available_without_plugins():
@@ -551,6 +577,7 @@ def test_f10_reader_options_apply_selection_and_replay(app, tmp_path, name):
         fields = {'datachunks': '2:5'}
         expected_shape = (2, 4)
     else:
+        pytest.importorskip('biosig')
         path = _write_edf_bids_dataset(tmp_path)
         fields = {'channels': '2', 'blockrange': '0 1', 'importannot': False}
         expected_shape = (1, EDF_SRATE)
@@ -635,8 +662,12 @@ def test_importepoch_edit_boxes_share_one_left_edge(app):
         tags = ('filename', 'fieldlist', 'latencyfields', 'durationfields', 'typefield', 'timeunit', 'headerlines')
         lefts = {widgets[tag].mapTo(dialog, widgets[tag].rect().topLeft()).x() for tag in (*tags, 'clearevents')}
         assert max(lefts) - min(lefts) <= 2
-        for label in dialog.findChildren(QtWidgets.QLabel):
-            assert label.width() >= label.sizeHint().width(), label.text()
+        # supergui.m leaves a text more than three times wider than its cell in the default figure out of the
+        # figure width. Qt's fallback glyphs do that to the longest label on a machine without fonts, where
+        # Qt resolves a font size of 0. With fonts, every label is as wide as its text.
+        if QtGui.QFontInfo(dialog.font()).pixelSize() > 0:
+            for label in dialog.findChildren(QtWidgets.QLabel):
+                assert label.width() >= label.sizeHint().width(), label.text()
     finally:
         dialog.close()
 

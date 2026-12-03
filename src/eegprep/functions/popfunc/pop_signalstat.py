@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.guifunc.inputdlg2 import inputdlg2_geometry
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.popfunc.plot_utils import (
@@ -82,14 +83,16 @@ def pop_signalstat_dialog_spec(EEG: dict[str, Any], *, typeproc: int = 1) -> Dia
         ControlSpec("text", "Trim percentage (each end):"),
         ControlSpec("edit", tag="percent", value="5"),
     )
+    geometry, geomvert = inputdlg2_geometry([control.string for control in controls if control.style == "text"])
     return DialogSpec(
         title="Plot signal statistics -- pop_signalstat()",
         controls=controls,
-        geometry=((1, 1), (1, 1)),
+        geometry=geometry,
+        geomvert=geomvert,
         function_name="pop_signalstat",
         eeglab_source="functions/popfunc/pop_signalstat.m",
         help_text="pophelp('pop_signalstat')",
-        size=(420, 150),
+        layout="supergui",
     )
 
 

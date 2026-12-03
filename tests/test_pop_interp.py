@@ -1,3 +1,4 @@
+import os
 import unittest
 from unittest.mock import patch
 
@@ -168,6 +169,30 @@ class PopInterpGuiSpecTests(unittest.TestCase):
 
         self.assertEqual(controls["method"].string, "Spherical|spherical(Kang et al.)|Planar (slow)")
         self.assertNotIn("timerange", controls)
+
+    @pytest.mark.gui
+    def test_dialog_rows_follow_eeglab_geometry_for_continuous_and_epoched_data(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
+        heights = {}
+        for trials in (1, 2):
+            spec = pop_interp_dialog_spec(_eeg(trials=trials))
+            _app, dialog, widgets = QtDialogRenderer().build_dialog(spec)
+            try:
+                heights[trials] = dialog.height()
+                labels = dialog.findChildren(QtWidgets.QLabel)
+                title = next(label for label in labels if label.text() == "What channel(s) do you want to interpolate")
+                # pop_interp.m line 84 draws the first row in bold
+                self.assertTrue(title.font().bold())
+                if trials == 1:
+                    # the method popup and the time range edit share the [1.1 1] column split
+                    self.assertEqual(widgets["method"].geometry().left(), widgets["timerange"].geometry().left())
+                    self.assertEqual(widgets["method"].geometry().height(), widgets["timerange"].geometry().height())
+            finally:
+                dialog.close()
+                dialog.deleteLater()
+
+        self.assertGreater(heights[1], heights[2])
 
     def test_interp_datchan_callback_keeps_zero_based_data_and_one_based_history(self):
         target = _Target()

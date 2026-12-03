@@ -53,7 +53,11 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
     current = events[0] if events else {}
     field_tags = {field: f"field_{field}" for field in fields}
     field_displays = [
-        {field_tags[field]: _display_event_value(EEG, event, field) for field in fields} for event in events
+        {
+            **{field_tags[field]: _display_event_value(EEG, event, field) for field in fields},
+            "original": _original_text(event, number),
+        }
+        for number, event in enumerate(events, start=1)
     ]
     structure_ops: list[tuple[str, int]] = []
     nav_enabled = len(events) > 1
@@ -97,7 +101,7 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 ControlSpec("spacer"),
                 ControlSpec(
                     "pushbutton",
-                    field,
+                    _field_button_text(EEG, field),
                     tag=f"desc_{field}",
                     callback=CallbackSpec(
                         "show_message",
@@ -118,6 +122,7 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec("spacer"),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
+            ControlSpec("spacer"),
             ControlSpec("text", "Event Num", font_weight="bold"),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
@@ -126,6 +131,7 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 "pushbutton",
                 "Insert event",
                 tag="insert_button",
+                tooltip="Insert event before the current event",
                 enabled=bool(events),
                 callback=_structure("insert") if events else None,
             ),
@@ -138,16 +144,23 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 "pushbutton",
                 "Append event",
                 tag="append_button",
+                tooltip="Append event after the current event",
                 enabled=bool(events),
                 callback=_structure("append") if events else None,
             ),
             ControlSpec("spacer"),
-            ControlSpec("text", "Original value below", tag="original"),
+            ControlSpec(
+                "text",
+                field_displays[0]["original"] if events else " ",
+                tag="original",
+                tooltip="Original index of the event (in EEG.urevent table)",
+            ),
             ControlSpec("spacer"),
         ]
     )
     geometry.extend(
         [
+            (1,),
             (1.2, 0.6, 0.6, 1, 0.6, 0.6, 1.2),
             (1.2, 0.6, 0.6, 1, 0.6, 0.6, 1.2),
             (2, 1, 2),
@@ -157,14 +170,14 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         title="Edit event values -- pop_editeventvals()",
         function_name="pop_editeventvals",
         eeglab_source="functions/popfunc/pop_editeventvals.m",
-        size=(680, max(360, 170 + 34 * len(fields))),
-        content_margins=(42, 26, 42, 30),
-        row_spacing=7,
+        layout="supergui",
         help_text="pophelp('pop_editeventvals')",
         geometry=tuple(geometry),
         controls=tuple(controls),
         known_differences=(
             "Event numbers outside the dataset, including 999, jump to the last event. Field buttons show the field description. Sort is command-line only and keeps other edits.",
+            "After Delete, Insert or Append, the 'originally N' line keeps the text each event had when the dialog "
+            "opened; EEGLAB works it out again from the event's new position.",
         ),
     )
 
@@ -340,6 +353,22 @@ def _display_event_value(EEG: dict[str, Any], event: dict[str, Any], field: str)
         scale = float(EEG.get("srate", 1)) / (1000 if int(EEG.get("trials", 1) or 1) > 1 else 1)
         return _short_number(float(value) / scale)
     return value
+
+
+def _field_button_text(EEG: dict[str, Any], field: str) -> str:
+    # pop_editeventvals.m lines 524-531; supergui then writes it with a capital first letter
+    if field in {"latency", "duration"}:
+        return f"{field} (ms)" if int(EEG.get("trials", 1) or 1) > 1 else f"{field} (sec)"
+    return field
+
+
+def _original_text(event: Mapping[str, Any], number: int) -> str:
+    # pop_editeventvals.m lines 199-204: the urevent index when it is not the event number;
+    # memory keeps urevent 0-based (pop_loadset.py)
+    urevent = event.get("urevent")
+    if isinstance(urevent, (int, float, np.integer, np.floating)) and np.isfinite(urevent) and urevent + 1 != number:
+        return f"originally {int(urevent) + 1}"
+    return " "
 
 
 def _display_field_label(EEG: dict[str, Any], field: str) -> str:

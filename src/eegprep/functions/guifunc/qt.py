@@ -27,6 +27,7 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_ROW_SCALE,
     EEGLAB_TEXT,
     eeglab_floating_dialog_stylesheet,
+    set_window_stylesheet,
 )
 from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
@@ -62,6 +63,7 @@ from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
 from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
 from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_calc
 
+from .qt_comments import build_comments_figure
 from .spec import CallbackSpec, ControlSpec, DialogSpec
 from .supergui import SuperguiControl, button_text, inputgui_layout
 
@@ -211,6 +213,10 @@ class QtDialogRenderer:
         less its title bar). A window whose rows need more scrolls them, so its buttons stay in reach.
         """
         qt_core, qt_widgets = _require_qt()
+        if spec.layout == "comments":
+            app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+            dialog, editor = build_comments_figure(qt_core, qt_widgets, spec, initial_values or {})
+            return app, dialog, {"comments": editor}
         if spec.layout not in ("qt", "supergui"):
             raise ValueError(f"Unknown dialog layout: {spec.layout}")
 
@@ -373,19 +379,31 @@ class QtDialogRenderer:
                 layout.addWidget(widget)
                 widget.ensurePolished()
 
-        def measured(widget: Any, fit_width: bool = True) -> SuperguiControl:
+        def measured(widget: Any, control: ControlSpec | None = None) -> SuperguiControl:
             if widget is None:
                 return SuperguiControl(None)
-            return SuperguiControl(_supergui_style(widget), _text_extent(widget), fit_width)
+            if _qt_isinstance(widget, "QGroupBox"):
+                # MATLAB positions uipanels without including their title in figure sizing.
+                return SuperguiControl("panel")
+            if control is not None and control.style == "link2lines":
+                return SuperguiControl("link2lines")
+            return SuperguiControl(
+                control.style if control and control.display_as_text else _supergui_style(widget),
+                _text_extent(widget),
+                control.fit_width if control else True,
+                control.vertshift if control else False,
+                control.vertexpand if control else 1.0,
+            )
 
         figure = inputgui_layout(
             geometry,
             [
-                measured(widget, control.fit_width)
+                measured(widget, control)
                 for widget, control in zip(placed[: len(spec.controls)], spec.controls, strict=True)
             ],
             None if buttons is None else (measured(buttons[0]), measured(buttons[1]), measured(buttons[2])),
             geomvert=geomvert,
+            geom=spec.geom,
             skipline=spec.skipline,
             borders=spec.borders,
             spacing=spec.spacing,
@@ -407,9 +425,14 @@ class QtDialogRenderer:
             if control.wrap:
                 widget.setWordWrap(True)
         elif style == "edit":
-            widget = QtWidgets.QLineEdit("" if value is None else str(value))
+            text = "" if value is None else str(value)
+            widget = QtWidgets.QLabel(text) if control.display_as_text else QtWidgets.QLineEdit(text)
             if control.horizontal_alignment == "center":
                 widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        elif style == "link2lines":
+            widget = _LinkedRows()
+        elif style == "panel":
+            widget = QtWidgets.QGroupBox(control.string)
         elif style == "textarea":
             widget = QtWidgets.QTextEdit()
             widget.setPlainText("" if value is None else str(value))
@@ -525,6 +548,21 @@ class QtDialogRenderer:
 
             if source is not None and _qt_isinstance(source, "QListWidget"):
                 source.currentRowChanged.connect(apply_options)
+        elif callback.name == "select_all_rows":
+            widgets[params["source"]].clicked.connect(widgets[params["target"]].selectAll)
+        elif callback.name == "study_channel_subjects":
+            channel_list = widgets[params["source"]]
+            subject_list = widgets[params["target"]]
+
+            def refresh_subjects():
+                selected = channel_list.selectedIndexes()
+                subjects = params["subjects"]
+                label = params["labels"][selected[0].row()] if len(selected) == 1 else ""
+                subject_list.clear()
+                subject_list.addItems([subjects[0], *[f"{name} {label}".strip() for name in subjects[1:]]])
+                subject_list.setCurrentRow(0)
+
+            channel_list.itemSelectionChanged.connect(refresh_subjects)
         elif callback.name == "select_channels":
             button = widgets[params["button"]]
             target = widgets[params["target"]]
@@ -534,9 +572,16 @@ class QtDialogRenderer:
             source.toggled.connect(lambda checked: self._set_reref_mode(widgets, params["mode"], checked))
         elif callback.name == "toggle_enabled":
             source = widgets[params["source"]]
+            sources = [widgets[tag] for tag in params.get("sources", (params["source"],)) if tag in widgets]
             targets = [widgets[tag] for tag in params["targets"] if tag in widgets]
-            source.toggled.connect(lambda checked: self._set_enabled(targets, checked))
-            self._set_enabled(targets, source.isChecked())
+            # "invert": targets are enabled while the sources are unchecked.
+            invert = bool(params.get("invert", False))
+            source.toggled.connect(
+                lambda _checked, sources=sources, targets=targets: self._set_enabled(
+                    targets, any(box.isChecked() for box in sources) != invert
+                )
+            )
+            self._set_enabled(targets, any(box.isChecked() for box in sources) != invert)
         elif callback.name == "toggle_checked_text":
             source = widgets[params["source"]]
             target = widgets[params["target"]]
@@ -588,6 +633,19 @@ class QtDialogRenderer:
                         button.setEnabled(browse)
 
             source.currentIndexChanged.connect(apply_template)
+        elif callback.name == "dipfit_source_model":
+            source = widgets[params.get("source", "source_choice")]
+
+            def update_model(index: int, params=params) -> None:
+                custom = index == params["custom_index"]
+                widgets["sourcemodel"].setText(params["files"][index])
+                widgets["sourcemodel"].setEnabled(custom)
+                widgets["source_browse"].setEnabled(custom)
+                widgets["sourcemodel2mni"].setText(params["transforms"][index])
+                widgets["downsample"].setText(params["downsample"][index])
+                widgets["downsample"].setEnabled(bool(params["downsample_enabled"][index]))
+
+            source.currentIndexChanged.connect(update_model)
         elif callback.name == "choice_text":
             source = widgets[params["source"]]
             target = widgets[params["target"]]
@@ -644,9 +702,20 @@ class QtDialogRenderer:
             source = widgets.get(params["button"])
             if source is not None:
                 source.clicked.connect(lambda: self._open_rejection_browser(source, widgets, params))
+        elif callback.name == "accept_dialog":
+            source = widgets[params["button"]]
+            source.clicked.connect(source.window().accept)
         elif callback.name == "run_dialog_action":
             source = widgets[params["button"]]
             source.clicked.connect(lambda: _run_dialog_action(source, widgets, params))
+        elif callback.name == "close_dialog":
+            source = widgets[params["button"]]
+            dialog = source.window()
+            if params["accept"]:
+                source.setDefault(True)
+                source.clicked.connect(dialog.accept)
+            else:
+                source.clicked.connect(dialog.reject)
         elif callback.name == "show_help":
             source = widgets[params["button"]]
             source.clicked.connect(lambda: pophelp(params["function"], parent=source))
@@ -904,10 +973,10 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
             color: {EEGLAB_TEXT};
             font-size: 16px;
         }}
-        QLabel, QCheckBox, QRadioButton, QPushButton, QLineEdit, QTextEdit, QComboBox, QListWidget {{
+        QGroupBox, QLabel, QCheckBox, QRadioButton, QPushButton, QLineEdit, QTextEdit, QComboBox, QListWidget {{
             font-size: 16px;
         }}
-        QLabel, QCheckBox, QRadioButton {{
+        QGroupBox, QLabel, QCheckBox, QRadioButton {{
             color: {EEGLAB_TEXT};
         }}
         QLabel {{
@@ -1024,16 +1093,12 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
             min-width: 163px;
             max-width: 163px;
         }
-        QDialog#pop_runica QListWidget {
-            min-height: 102px;
-            max-height: 102px;
-        }
         """
     if spec.layout == "supergui":
         family = EEGLAB_FONT_FAMILY.get(sys.platform)
         row_layout_sizes = f'QDialog, QDialog QWidget {{ font-family: "{family}"; }}' if family else ""
-    dialog.setStyleSheet(
-        base_stylesheet + row_layout_sizes + eeglab_floating_dialog_stylesheet() + (spec.extra_stylesheet or "")
+    set_window_stylesheet(
+        dialog, base_stylesheet + row_layout_sizes + eeglab_floating_dialog_stylesheet() + (spec.extra_stylesheet or "")
     )
 
 
@@ -1215,6 +1280,17 @@ def _text_extent(widget: Any) -> tuple[float, float]:
 
 
 if QtWidgets is not None:
+
+    class _LinkedRows(QtWidgets.QWidget):
+        def paintEvent(self, event: Any) -> None:  # noqa: N802 - Qt API name
+            painter = QtGui.QPainter(self)
+            painter.setPen(QtGui.QPen(self.palette().mid().color(), 2))
+            x, y = self.width() // 2, self.height() - 1
+            painter.drawLine(0, 1, x, 1)
+            painter.drawLine(0, y, x, y)
+            painter.drawLine(x, 1, x, y)
+            painter.drawLine(x, y // 2, self.width(), y // 2)
+            painter.end()
 
     class _FigureLayout(QtWidgets.QLayout):
         """Keep every control at its share of the window, as MATLAB's normalized units do."""
@@ -1563,19 +1639,18 @@ def _estimate_fir_kaiser_beta(button: Any, widgets: dict[str, Any], params: Mapp
     if target is None or not _is_text_widget(target):
         return
     dev_widget = widgets.get(params.get("dev", ""))
-    dev = _widget_number(dev_widget)
-    if dev is None:
-        dev, accepted = qt_widgets.QInputDialog.getDouble(
-            button,
-            "Estimate Kaiser window beta",
-            "Max passband deviation/ripple:",
-            0.001,
-            1e-12,
-            1.0,
-            6,
-        )
-        if not accepted:
-            return
+    default_dev = _widget_number(dev_widget)
+    dev, accepted = qt_widgets.QInputDialog.getDouble(
+        button,
+        "Estimate Kaiser window beta",
+        "Max passband deviation/ripple:",
+        0.001 if default_dev is None else default_dev,
+        1e-12,
+        1.0,
+        6,
+    )
+    if not accepted:
+        return
     try:
         beta = kaiserbeta(dev)
     except ValueError as exc:
@@ -1829,7 +1904,8 @@ def _store_displayed_fields(widgets: Mapping[str, Any], display: Mapping[str, An
         return
     for tag, previous in list(display.items()):
         widget = widgets.get(tag)
-        if widget is None:
+        # a display field (a label) holds no edit: reading it back would replace the stored value of the row
+        if widget is None or _qt_isinstance(widget, "QLabel"):
             continue
         value = _read_widget(widget)
         if _same_displayed_value(previous, value):

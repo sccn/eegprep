@@ -127,7 +127,19 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
             ),
             ControlSpec("spacer"),
             ControlSpec("text", "Linear filter (FIR) transition band [lo hi] in Hz            ", enabled=False),
-            ControlSpec("edit", tag="filterfreqs", value="0.25 0.75", enabled=False),
+            ControlSpec(
+                "edit",
+                tag="filterfreqs",
+                value="0.25 0.75",
+                enabled=False,
+                tooltip=(
+                    "The first number is the frequency below which everything is removed, and the second\n"
+                    "number is the frequency above which everything is retained. There is a linear transition\n"
+                    "in between. For best performance of subsequent processing steps the upper frequency\n"
+                    "should be close to 1 or 2 Hz, but you can go lower if certain activities need to\n"
+                    "be retained."
+                ),
+            ),
             ControlSpec("spacer"),
             ControlSpec("checkbox", "Process/remove channels", tag="chanrm", value=True, font_weight="bold"),
             ControlSpec("spacer"),
@@ -160,13 +172,38 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
             ControlSpec("edit", tag="chanignore", value=""),
             ControlSpec("spacer"),
             ControlSpec("checkbox", "Remove channel if it is flat for more than (seconds)", tag="rmflat", value=True),
-            ControlSpec("edit", tag="rmflatsec", value="5"),
+            ControlSpec(
+                "edit",
+                tag="rmflatsec",
+                value="5",
+                tooltip="If a channel has a longer flatline than this, it will be removed. In seconds.",
+            ),
             ControlSpec("spacer"),
             ControlSpec("checkbox", "Max acceptable high-frequency noise std dev", tag="rmnoise", value=True),
-            ControlSpec("edit", tag="rmnoiseval", value="4"),
+            ControlSpec(
+                "edit",
+                tag="rmnoiseval",
+                value="4",
+                tooltip=(
+                    "If a channel has more line noise relative to its signal than this value, in standard\n"
+                    "deviations relative to the overall channel population, it will be removed."
+                ),
+            ),
             ControlSpec("spacer"),
             ControlSpec("checkbox", "Min acceptable correlation with nearby chans [0-1]", tag="rmcorr", value=True),
-            ControlSpec("edit", tag="rmcorrval", value="0.8"),
+            ControlSpec(
+                "edit",
+                tag="rmcorrval",
+                value="0.8",
+                tooltip=(
+                    "If a channel has lower correlation than this to an estimate of its activity based\n"
+                    "on other channels, and this applies to more than half of the recording, the channel\n"
+                    "will be removed. This method requires that channel locations are available and roughly\n"
+                    "correct; otherwise a fallback criterion will tried used using a default setting;\n"
+                    "you can customize the fallback method by directly calling clean_channels_nolocs\n"
+                    "in the command line."
+                ),
+            ),
             ControlSpec("spacer"),
             ControlSpec(
                 "checkbox",
@@ -177,7 +214,20 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
             ),
             ControlSpec("spacer"),
             ControlSpec("text", f"Max acceptable {winsize:1.1f} second window std dev"),
-            ControlSpec("edit", tag="asrstdval", value="20"),
+            ControlSpec(
+                "edit",
+                tag="asrstdval",
+                value="20",
+                tooltip=(
+                    "Standard deviation cutoff for removal of bursts. Data portions whose variance is\n"
+                    "larger than this threshold relative to the calibration data are considered missing\n"
+                    "data and will be removed. The most aggressive value that can be used without losing\n"
+                    "much EEG is 3. A reasonably conservative value is 5, but some extreme EEG bursts\n"
+                    "(e.g., sleep spindles) can cross even 5. For new users it is recommended to at first\n"
+                    "visually inspect the difference between the original and cleaned data to get a sense\n"
+                    "of the removed content at various levels."
+                ),
+            ),
             ControlSpec("spacer"),
             ControlSpec(
                 "checkbox", "Use Riemanian distance metric (not Euclidean) - beta", tag="distance", value=False
@@ -202,10 +252,28 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
             ),
             ControlSpec("spacer"),
             ControlSpec("text", "Acceptable [min max] channel RMS range (+/- std dev)", fit_width=False),
-            ControlSpec("edit", tag="rejwinval1", value="-Inf 7"),
+            ControlSpec(
+                "edit",
+                tag="rejwinval1",
+                value="-Inf 7",
+                tooltip=(
+                    "If a time window has a larger fraction of simultaneously corrupted channels than\n"
+                    "this (after the other cleaning attempts), it will be cut out of the data. This can\n"
+                    "happen if a time window was corrupted beyond the point where it could be recovered.\n"
+                ),
+            ),
             ControlSpec("spacer"),
             ControlSpec("text", "Maximum out-of-bound channels (%)", fit_width=False),
-            ControlSpec("edit", tag="rejwinval2", value="25"),
+            ControlSpec(
+                "edit",
+                tag="rejwinval2",
+                value="25",
+                tooltip=(
+                    "If a time window has a larger fraction of simultaneously corrupted channels than\n"
+                    "this (after the other cleaning attempts), it will be cut out of the data. This can\n"
+                    "happen if a time window was corrupted beyond the point where it could be recovered.\n"
+                ),
+            ),
             ControlSpec("spacer"),
             ControlSpec(
                 "checkbox", "Pop up scrolling data window with rejected data highlighted", tag="vis", value=True

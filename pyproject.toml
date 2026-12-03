@@ -55,6 +55,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# BioSig reads EDF, BDF, and GDF. Unix installations need system libbiosig. On Windows the wheels are
+# built for NumPy 2 from 4.0.3.post2 on.
+biosig = ["biosig>=4.0.3.post2"]
 # Octave runtime for pop_resample, iclabel, the clean_channels RANSAC path, and eeglab_clean_artifacts.
 eeglab = [
   "oct2py>=5.5.0",
@@ -84,11 +87,15 @@ pybids = [
 picard = [
   "python-picard>=0.8,<0.9",
 ]
+# eegprep-sample-data carries the two recordings that eegprep-console cont and epoch open, which the
+# eegprep wheel leaves out. Its source is packages/eegprep-sample-data.
 full = [
   "eegprep[eeglab]",
   "eegprep[mne]",
+  "eegprep[mne-io]",
   "eegprep[pybids]",
   "eegprep[picard]",
+  "eegprep-sample-data>=1.0.0",
 ]
 # Developer-only, and very large: regenerates the shipped iclabel.onnx from netICL.mat, and
 # onnxruntime comes from the iclabel extra or the dev group. tools/iclabel/export_iclabel_onnx.py
@@ -132,6 +139,7 @@ docs = [
   "sphinxcontrib-spelling>=7.1.0"
 ]
 all = [
+  "eegprep[biosig]",
   "eegprep[mne-io]",
   "eegprep[iclabel]",
   "eegprep[torch]",
@@ -143,6 +151,7 @@ all = [
   "eegprep[mne]",
   "eegprep[pybids]",
   "eegprep[picard]",
+  "eegprep-sample-data>=1.0.0",
 ]
 
 [project.scripts]

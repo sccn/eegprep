@@ -2,6 +2,7 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_newset import pop_newset
@@ -55,6 +56,63 @@ def test_pop_newset_overwrites_current_dataset_when_requested():
     assert current["setname"] == "updated"
     assert alleeg[0]["setname"] == "updated"
     assert command == "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'overwrite', 'on', 'gui', 'off');"
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("old_saved, has_previous_file_row", [("no", True), ("yes", False)])
+def test_newset_prompts_to_save_only_a_modified_previous_dataset(
+    qt_dialogs, tmp_path, old_saved, has_previous_file_row
+):
+    old = _eeg(name="original")
+    old.update(saved=old_saved, filename="original.set", filepath=str(tmp_path))
+
+    class Inspect:
+        def run(self, spec, initial_values=None):
+            fields = qt_dialogs.build(spec)
+            assert ("saveold" in fields) == has_previous_file_row
+            if has_previous_file_row:
+                assert fields["oldfile"].text() == str(tmp_path / "original.set")
+                fields["saveold"].setChecked(True)
+                assert fields["oldfile"].isEnabled()
+                return {"overwrite": True, "saveold": True, "oldfile": str(tmp_path / "copy.set")}
+            return None
+
+    _, _, _, command = pop_newset([old], _eeg(name="processed"), 1, gui=True, renderer=Inspect())
+    if has_previous_file_row:
+        assert (tmp_path / "copy.set").is_file()
+        assert "saveold" in command
+
+
+@pytest.mark.gui
+def test_newset_hides_saveold_row_when_currentset_selects_multiple_datasets(qt_dialogs, tmp_path):
+    first = _eeg(name="first")
+    first.update(saved="no", filename="first.set", filepath=str(tmp_path))
+    alleeg = [first, _eeg(name="second")]
+    assert alleeg[0]["saved"] == "no"
+
+    class Inspect:
+        def run(self, spec, initial_values=None):
+            fields = qt_dialogs.build(spec)
+            assert "overwrite" in fields
+            assert "saveold" not in fields
+            assert "oldfile" not in fields
+            return {"overwrite": False}
+
+    alleeg, _current, current_set, command = pop_newset(
+        alleeg, _eeg(name="merged"), [1, 2], gui=True, renderer=Inspect()
+    )
+    assert len(alleeg) == 3
+    assert current_set == 3
+    assert command == "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, [1 2], 'gui', 'off');"
+
+
+def test_newset_gui_saveold_with_empty_filename_raises():
+    class EmptyOldFile:
+        def run(self, _spec, initial_values=None):
+            return {"overwrite": True, "saveold": True, "oldfile": ""}
+
+    with pytest.raises(ValueError, match="saveold requires the existing dataset to have filename and filepath"):
+        pop_newset([_eeg(name="original")], _eeg(name="processed"), 1, gui=True, renderer=EmptyOldFile())
 
 
 def test_pop_newset_gui_choice_can_create_new_dataset():
