@@ -6,6 +6,7 @@ import csv
 import json
 import shutil
 import subprocess
+from importlib.resources import files
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -16,8 +17,10 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
-from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
+from eegprep.plugins.EEG_BIDS.pop_exportbids import EVENT_SIDECAR_DEFAULTS, pop_exportbids
 from eegprep.plugins.EEG_BIDS.sidecar import read_bids_text
+
+_README_TEMPLATE = files("eegprep").joinpath("resources", "bids_template_README.md").read_text(encoding="utf-8")
 
 _TASK_FIELDS = (
     ("Name", "* Dataset name"),
@@ -169,8 +172,8 @@ def pop_eventinfo(
     """Attach BIDS event metadata to an EEG or STUDY dict.
 
     ``event_fields`` is the event table: each row has ``bids_field`` plus
-    EEGLAB Field, Levels, LongName, Description, and Units. Export writes
-    those columns into ``*_events.json``.
+    EEGLAB Field, Levels, LongName, Description, Units, UnitPrefix, and TermURL. Export combines
+    the unit and prefix in ``*_events.json``.
     """
     if event_fields is not None or (gui and renderer is None):
         edited = event_fields if event_fields is not None else _event_table(_section(target, "event"))
@@ -179,6 +182,8 @@ def pop_eventinfo(
         metadata = {**metadata, **_event_field_map(edited)}
         if event_fields is None:
             for dataset in (target, *(datasets or [])):
+                if not isinstance(dataset, dict):
+                    continue
                 section = dataset.get("etc", {}).get("bids", {}).get("event")
                 if isinstance(section, dict):
                     for name in set(section) - set(metadata):
@@ -271,7 +276,7 @@ def pop_taskinfo_dialog_spec() -> DialogSpec:
                         "target": "README",
                         "title": "Dataset README",
                         "label": "Edit the template, then press Ok to use it as the README.",
-                        "value": "# Dataset summary\n\n## Participants and task\n\n## Recording and acquisition\n\n## Data access and contact\n\n## Citation and references\n",
+                        "value": _README_TEMPLATE,
                     },
                 ),
             ),
@@ -1018,11 +1023,12 @@ def _event_table(stored: dict[str, Any]) -> list[dict[str, str]] | None:
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return None
     result = _read_table(table, _EVENT_COLUMNS)
-    for row in result:
-        prefix = row.pop("UnitPrefix", "")
-        if prefix and row.get("Units"):
-            row["Units"] = prefix + row["Units"]
-    return result
+    initial = {
+        row["bids_field"]: {key: text for key, text in row.items() if text}
+        for row in rows
+        if row["bids_field"] in EVENT_SIDECAR_DEFAULTS
+    }
+    return [row for row in result if row.get("bids_field") in stored or row != initial.get(row.get("bids_field"))]
 
 
 def _event_rows(stored: dict[str, Any]) -> list[dict[str, str]]:
@@ -1031,30 +1037,26 @@ def _event_rows(stored: dict[str, Any]) -> list[dict[str, str]]:
     fields = list(_EVENT_FIELDS) + [
         (name, name) for name in stored if name not in known and isinstance(stored[name], dict)
     ]
-    defaults = {
-        "onset": ("From sample", "Event onset", "Time from the start of the recording to the event onset.", "second"),
-        "duration": ("duration", "Event duration", "Duration of the event in seconds.", "second"),
-        "sample": ("latency", "Sample", "Sample at which the event starts.", ""),
-        "value": ("type", "Event marker", "Marker value associated with the event.", ""),
-    }
+    mappings = {"onset": "", "duration": "duration", "sample": "latency", "value": "type"}
     for bids_field, _ in fields:
-        default_field, long_name, description, units = defaults.get(bids_field, ("", "", "", ""))
+        defaults = EVENT_SIDECAR_DEFAULTS.get(bids_field, {})
+        default_field = mappings.get(bids_field, bids_field if bids_field in known else "")
         current = stored.get(bids_field)
         if not isinstance(current, dict):
             current = {
-                "Description": description if current is None else str(current),
+                "Description": defaults.get("Description", "") if current is None else str(current),
                 "eeglab_field": default_field,
-                "LongName": long_name,
-                "Units": units,
+                "Units": defaults.get("Units", ""),
             }
         rows.append(
             {
                 "bids_field": bids_field,
-                "eeglab_field": str(current.get("eeglab_field") or default_field),
+                "eeglab_field": str(current.get("eeglab_field") or ""),
                 "Levels": _levels_text(current.get("Levels")),
                 "LongName": str(current.get("LongName") or ""),
                 "Description": str(current.get("Description") or ""),
                 "Units": str(current.get("Units") or ""),
+                "UnitPrefix": str(current.get("UnitPrefix") or ""),
                 "TermURL": str(current.get("TermURL") or ""),
             }
         )
@@ -1176,9 +1178,11 @@ def _event_field_map(rows: list[dict[str, Any]]) -> dict[str, Any]:
         name = str(row.get("bids_field") or "").strip()
         if not name:
             continue
+        if row.get("UnitPrefix") and not row.get("Units"):
+            raise ValueError(f"pop_eventinfo: enter a unit name for the unit prefix of event field {name!r}")
         mapped[name] = {
             key: _levels_value(str(row[key])) if key == "Levels" else row[key]
-            for key in ("eeglab_field", "Levels", "LongName", "Description", "Units", "TermURL")
+            for key in ("eeglab_field", "Levels", "LongName", "Description", "Units", "UnitPrefix", "TermURL")
             if row.get(key)
         }
     return mapped

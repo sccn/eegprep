@@ -326,10 +326,8 @@ def pop_readegi_dialog_spec(segments: int, montages: tuple[str, ...]) -> DialogS
             ControlSpec("spacer"),
             ControlSpec(
                 "text",
-                "Note: Choosing the correct electrode location file for your data is critical.\n"
-                "Note that in some cases none of the channel location files listed will correspond\n"
-                "to your montage as EGI has different versions of caps and is creating new ones\n"
-                "constantly. Remember to check your montage in the channel editor after importing.\n"
+                "Note: EGI cap models can differ even when their channel counts match.\n"
+                "Check the selected montage in the channel editor after import.\n"
                 "The listed channel location files are included with EEGPrep.",
             ),
         ),
