@@ -560,12 +560,11 @@ delegate to the maintained <code class="docutils literal notranslate"><span clas
 drift between historical copies of the infomax engine. <code class="docutils literal notranslate"><span class="pre">runica</span></code> and
 <code class="docutils literal notranslate"><span class="pre">runicalowmem</span></code> accept EEGLAB positional name/value pairs, such as
 <code class="docutils literal notranslate"><span class="pre">runica(data,</span> <span class="pre">&quot;extended&quot;,</span> <span class="pre">1)</span></code>, in addition to keywords. <code class="docutils literal notranslate"><span class="pre">runica.m</span></code> line 205
-sets <code class="docutils literal notranslate"><span class="pre">DEFAULT_RESETRANDOMSEED</span> <span class="pre">=</span> <span class="pre">true</span></code> (clock reseed at lines 816-817), while
-the help at lines 48-50 says the default has been <code class="docutils literal notranslate"><span class="pre">'off'</span></code> since 2015.
-EEGPrep follows the help text: an omitted <code class="docutils literal notranslate"><span class="pre">rndreset</span></code> is off and uses
+sets <code class="docutils literal notranslate"><span class="pre">DEFAULT_RESETRANDOMSEED</span> <span class="pre">=</span> <span class="pre">false</span></code>, as its help at lines 48-50 says. An
+omitted <code class="docutils literal notranslate"><span class="pre">rndreset</span></code> is off in EEGPrep too, and uses
 <code class="docutils literal notranslate"><span class="pre">RandomState(5489)</span></code>, the same MT19937 stream as <code class="docutils literal notranslate"><span class="pre">rng(5489,</span> <span class="pre">'twister')</span></code>
-(<code class="docutils literal notranslate"><span class="pre">pythoncompat</span></code>, line 814), rather than the legacy <code class="docutils literal notranslate"><span class="pre">rand('state',</span> <span class="pre">0)</span></code>
-stream at line 819. A seeded <code class="docutils literal notranslate"><span class="pre">pop_runica</span></code> therefore matches EEGLAB
+(<code class="docutils literal notranslate"><span class="pre">pythoncompat</span></code>, line 815), rather than the legacy <code class="docutils literal notranslate"><span class="pre">rand('state',</span> <span class="pre">0)</span></code>
+stream at line 820. A seeded <code class="docutils literal notranslate"><span class="pre">pop_runica</span></code> therefore matches EEGLAB
 <code class="docutils literal notranslate"><span class="pre">pop_runica</span></code> with <code class="docutils literal notranslate"><span class="pre">pythoncompat</span></code> on. <code class="docutils literal notranslate"><span class="pre">pop_runica</span></code> and <code class="docutils literal notranslate"><span class="pre">eeg_runica</span></code>
 pass <code class="docutils literal notranslate"><span class="pre">lrate</span></code> 0.001 unless the caller supplies one (<code class="docutils literal notranslate"><span class="pre">pop_runica.m</span></code> lines
 503 and 523). The history command records that value only when the caller

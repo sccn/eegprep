@@ -979,15 +979,18 @@ and <code class="docutils literal notranslate"><span class="pre">test_pop_reref_
 lock the EEGPrep result. The nightly comparison already treats this
 matrix spread as a match when the finite samples agree.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Float32 average reference</p></td>
+<tr class="row-odd"><td><p>Float32 reference</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pop_reref</span></code> and <code class="docutils literal notranslate"><span class="pre">reref</span></code> sum the reference in float64 and cast once
-back to float32. EEGLAB multiplies a single-precision reference matrix.
-On ds003061 sub-001 (64 channels, 194048 samples, peak 259369.28125 µV)
-that EEGLAB product differs from the correctly rounded float32 result
-by at most 0.15625 µV (RMS 0.004684294629 µV). An OpenBLAS Haswell
-single-precision product of the same recording differs from the EEGLAB
-result by 0.109375 µV (RMS 0.00235126327796 µV) and changes with the
-thread count. The correctly rounded float32 values are at most
+back to float32. The EEGLAB develop branch does the same for an average
+reference since November 2026 (<code class="docutils literal notranslate"><span class="pre">reref.m</span></code>, sccn/eeglab#998), and still
+multiplies a single-precision reference matrix for an explicit reference,
+as it did for both before. For an average reference before that change,
+on ds003061 sub-001 (64 channels, 194048 samples, peak
+259369.28125 µV), that single-precision product differed from the
+correctly rounded float32 result by at most 0.15625 µV (RMS
+0.004684294629 µV). An OpenBLAS Haswell single-precision product of the
+same recording differed from it by 0.109375 µV (RMS 0.00235126327796 µV)
+and changed with the thread count. The correctly rounded float32 values are at most
 0.0078125 µV from the exact real average (RMS 0.000584188801266 µV).
 <code class="docutils literal notranslate"><span class="pre">test_average_reference_matches_matlab_on_64_channel_float32</span></code> compares
 EEGPrep with the exactly rounded float32 result at 1e-5 µV and checks

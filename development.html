@@ -565,10 +565,11 @@ release has none for Python 3.14.</p>
 <a class="reference external" href="https://github.com/sccn/eeglab_tests">sccn/eeglab_tests</a> repository. The
 older <code class="docutils literal notranslate"><span class="pre">sccn/eeglab-testcases</span></code> repository is stale and must not be used.
 EEGPrep currently pins <code class="docutils literal notranslate"><span class="pre">eeglab_tests</span></code> commit
-<code class="docutils literal notranslate"><span class="pre">fec88f9ffe7c225eb1de8924db8b6a3e0d53a4d9</span></code> and the EEGLAB submodule commit
-<code class="docutils literal notranslate"><span class="pre">d0963be9d81acc5b66e84f8d3d7c89e3ce127cc4</span></code>.
-That suite commit is the squash merge of <code class="docutils literal notranslate"><span class="pre">sccn/eeglab_tests</span></code> pull request
-16 on <code class="docutils literal notranslate"><span class="pre">master</span></code>.
+<code class="docutils literal notranslate"><span class="pre">b2c485b3e8da7621523d37d557d03e3343eecd61</span></code> and the EEGLAB submodule commit
+<code class="docutils literal notranslate"><span class="pre">3dd650cc7c3a929577d4daad731200be017e7869</span></code>.
+That suite commit is the head of <code class="docutils literal notranslate"><span class="pre">master</span></code> on December 2, 2026, and its own <code class="docutils literal notranslate"><span class="pre">eeglab</span></code>
+submodule points to that EEGLAB commit. The pins follow the latest EEGLAB <code class="docutils literal notranslate"><span class="pre">develop</span></code>
+that the suite points to: when the suite moves, the pins move with it.
 The vendored <code class="docutils literal notranslate"><span class="pre">src/eegprep/eeglab</span></code> submodule is pinned to the same EEGLAB commit.
 The reference workflow runs MATLAB on that submodule, and <code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> refuses a MATLAB-backed run on any other commit.
 A repin therefore moves the submodule together with the pins in <code class="docutils literal notranslate"><span class="pre">tests/eeglab_tests/__init__.py</span></code> and <code class="docutils literal notranslate"><span class="pre">tools/eeglab_test_port_audit.py</span></code>.</p>
@@ -603,7 +604,7 @@ numerical tolerance simply to make the port pass.</p>
 <p>Before declaring the port complete, clone the current suite at its pinned
 commit and run the source-driven audit:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/sccn/eeglab_tests.git<span class="w"> </span>/tmp/eeglab_tests
-git<span class="w"> </span>-C<span class="w"> </span>/tmp/eeglab_tests<span class="w"> </span>checkout<span class="w"> </span>fec88f9ffe7c225eb1de8924db8b6a3e0d53a4d9
+git<span class="w"> </span>-C<span class="w"> </span>/tmp/eeglab_tests<span class="w"> </span>checkout<span class="w"> </span>b2c485b3e8da7621523d37d557d03e3343eecd61
 git<span class="w"> </span>-C<span class="w"> </span>/tmp/eeglab_tests<span class="w"> </span>submodule<span class="w"> </span>update<span class="w"> </span>--init<span class="w"> </span>eeglab
 uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>tools.eeglab_test_port_audit<span class="w"> </span>/tmp/eeglab_tests
 </pre></div>

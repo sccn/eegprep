@@ -494,6 +494,14 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> and the BioSig import menus work on Windows again. EEGPrep now asks for
 BioSig 4.0.3.post2 or newer, the first release whose Windows wheels are built for NumPy 2,
 and no longer answers with a warning there. (#812)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> sets the channel, point and epoch counts from the size of the data,
+as EEGLAB does, with a warning for each count it corrects. A dataset built by putting
+<code class="docutils literal notranslate"><span class="pre">data</span></code> into an empty set is consistent after one call. The reference tests now
+compare EEGPrep with EEGLAB <code class="docutils literal notranslate"><span class="pre">develop</span></code> of December 2026 (<code class="docutils literal notranslate"><span class="pre">3dd650cc</span></code>). EEGLAB
+corrected four behaviours that EEGPrep already had, so the two programs now agree
+on them: the time range of <code class="docutils literal notranslate"><span class="pre">pop_interp</span></code> and <code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code>, the frequency bins of
+<code class="docutils literal notranslate"><span class="pre">pop_rejcont</span></code>, the decibels of multitaper spectra in <code class="docutils literal notranslate"><span class="pre">pop_rejspec</span></code>, and the
+double-precision average reference of <code class="docutils literal notranslate"><span class="pre">reref</span></code>. (#875)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> reads the channel labels from the EDF, BDF or GDF file instead of
 BioSig’s channel list. On Windows, BioSig can append stray memory to a channel’s
 transducer text, and some imports then failed with a JSON error. (#1068)</p></li>
