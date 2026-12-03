@@ -63,6 +63,8 @@ class ControlSpec:
     visible: bool = True
     font_weight: str | None = None
     wrap: bool = False
+    # Some EEGLAB dialogs change an edit box to static text after supergui measures it.
+    display_as_text: bool = False
     # MATLAB uicontrol HorizontalAlignment for edit boxes ('left' or 'center'). MATLAB centers by default.
     horizontal_alignment: str = "center"
     # False for a control whose MATLAB uilist entry does not have 'string' as its second property:

@@ -52,7 +52,7 @@ def control_spec(entry: list[Any]) -> ControlSpec:
         enabled=properties.get("enable", "on") == "on",
         visible=properties.get("visible", "on") == "on",
         font_weight=properties.get("fontweight"),
-        tooltip=properties.get("tooltip") or None,
+        tooltip=properties.get("tooltipstring") or properties.get("tooltip") or None,
         horizontal_alignment=properties.get("horizontalalignment", "center"),
         fit_width=len(entry) > 2 and str(entry[2]).lower() == "string",
     )
