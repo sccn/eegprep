@@ -150,6 +150,21 @@ wheels = [
 ]
 
 [[package]]
+name = "biosig"
+version = "4.0.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/16/4b/630d636051e00c7b11881c7c2ecfaaa85bf06265f0d5e08628d807aa446f/biosig-4.0.4.tar.gz", hash = "sha256:ee1d1614e8cb5ce8ff768d4779be84c8e674a0026bd10574bbb5a1868f077d23", size = 22901, upload-time = "2026-12-02T21:50:52.301Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e0/fb/c3733164ca1ba33ede73b1786a6c62a2cd3e69a7d47839309d46de352356/biosig-4.0.4-cp312-cp312-win_amd64.whl", hash = "sha256:d83174e3022d6c87fa11bc2a4fe513496d6124bd97ddb65226663b77b35df1f5", size = 2264647, upload-time = "2026-12-02T21:50:40.89Z" },
+    { url = "https://files.pythonhosted.org/packages/a7/d2/ca4171d38f3482e5b1ad52d188bd982dfe2afda95ae57ed49c0101362da1/biosig-4.0.4-cp313-cp313-win_amd64.whl", hash = "sha256:ddf58f40680a7692876d1dea108874149501bc2c997579d260ffe6b7ecaf4f4e", size = 2264681, upload-time = "2026-12-02T21:50:43.547Z" },
+    { url = "https://files.pythonhosted.org/packages/93/24/aa235469d31cf9392f0550f524cf93d37b430ee4151b6836c6ad360f9d3f/biosig-4.0.4-cp314-cp314-win_amd64.whl", hash = "sha256:5b24556287b20d3268d05b307f5e7778c261db051ef5c68cfb35e57e030cd922", size = 2309316, upload-time = "2026-12-02T21:50:46.023Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/f6/86f760fa1ffb06f73e459002416366660d6c4f49d19973471b36fedd7453/biosig-4.0.4-cp315-cp315-win_amd64.whl", hash = "sha256:ea079d9ae6ddc6665549560c084f0c2bba407aa80c4bf6c83c5592c1483976ce", size = 2309297, upload-time = "2026-12-02T21:50:48.475Z" },
+]
+
+[[package]]
 name = "build"
 version = "1.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -621,8 +636,10 @@ dependencies = [
 [package.optional-dependencies]
 all = [
     { name = "antio" },
+    { name = "biosig" },
     { name = "curryreader" },
     { name = "defusedxml" },
+    { name = "eegprep-sample-data" },
     { name = "ipython" },
     { name = "mffpy" },
     { name = "mne" },
@@ -650,6 +667,9 @@ all = [
     { name = "sphinxcontrib-spelling" },
     { name = "torch" },
 ]
+biosig = [
+    { name = "biosig" },
+]
 console = [
     { name = "ipython" },
     { name = "pyqtgraph" },
@@ -670,10 +690,18 @@ eeglab = [
     { name = "oct2py" },
 ]
 full = [
+    { name = "antio" },
+    { name = "curryreader" },
     { name = "defusedxml" },
+    { name = "eegprep-sample-data" },
+    { name = "mffpy" },
     { name = "mne" },
+    { name = "neo" },
     { name = "oct2py" },
+    { name = "pandas" },
     { name = "pybids" },
+    { name = "pymatreader" },
+    { name = "pymef" },
     { name = "python-picard" },
 ]
 gui = [
@@ -739,11 +767,13 @@ release = [
 [package.metadata]
 requires-dist = [
     { name = "antio", marker = "extra == 'mne-io'", specifier = ">=0.5.0" },
+    { name = "biosig", marker = "extra == 'biosig'", specifier = ">=4.0.3.post2" },
     { name = "colorama", specifier = ">=0.4.6" },
     { name = "curryreader", marker = "extra == 'mne-io'", specifier = ">=0.1.2" },
     { name = "defusedxml", marker = "extra == 'mne'", specifier = ">=0.7.1" },
     { name = "defusedxml", marker = "extra == 'mne-io'", specifier = ">=0.7.1" },
     { name = "eeglabio", specifier = ">=0.1.2" },
+    { name = "eegprep", extras = ["biosig"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["console"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["docs"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["eeglab"], marker = "extra == 'all'" },
@@ -754,12 +784,15 @@ requires-dist = [
     { name = "eegprep", extras = ["mne"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["mne"], marker = "extra == 'full'" },
     { name = "eegprep", extras = ["mne-io"], marker = "extra == 'all'" },
+    { name = "eegprep", extras = ["mne-io"], marker = "extra == 'full'" },
     { name = "eegprep", extras = ["pamica"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["picard"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["picard"], marker = "extra == 'full'" },
     { name = "eegprep", extras = ["pybids"], marker = "extra == 'all'" },
     { name = "eegprep", extras = ["pybids"], marker = "extra == 'full'" },
     { name = "eegprep", extras = ["torch"], marker = "extra == 'all'" },
+    { name = "eegprep-sample-data", marker = "extra == 'all'", specifier = ">=1.0.0" },
+    { name = "eegprep-sample-data", marker = "extra == 'full'", specifier = ">=1.0.0" },
     { name = "h5py", specifier = ">=3.12.1" },
     { name = "ipython", marker = "extra == 'console'", specifier = ">=8.0" },
     { name = "matplotlib", specifier = ">=3.8.0" },
@@ -797,7 +830,7 @@ requires-dist = [
     { name = "threadpoolctl", specifier = ">=3.5.0" },
     { name = "torch", marker = "extra == 'torch'", specifier = ">=2.4" },
 ]
-provides-extras = ["eeglab", "mne", "mne-io", "pybids", "picard", "full", "torch", "iclabel", "pamica", "gui", "console", "docs", "all"]
+provides-extras = ["biosig", "eeglab", "mne", "mne-io", "pybids", "picard", "full", "torch", "iclabel", "pamica", "gui", "console", "docs", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -820,6 +853,15 @@ dev = [
 release = [
     { name = "build", specifier = ">=1.2" },
     { name = "twine", specifier = ">=5.0" },
+]
+
+[[package]]
+name = "eegprep-sample-data"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/33/ee/37e5272b5634559b8fa579dfed51104c571d3aaae7fc1a6cf36affac9967/eegprep_sample_data-1.0.0.tar.gz", hash = "sha256:e55101e322ed0e82ed6c0de4f7ca2df0532b613eeace4e7f4d722dc7418cc36b", size = 7256364, upload-time = "2026-11-29T18:59:36.403Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/11/0a/b5cdb938fdf0c273ab1c8c3f4f8534fc5c5fd41033d00ea3c82ff6299c7f/eegprep_sample_data-1.0.0-py3-none-any.whl", hash = "sha256:8e461810fdb3053726c73cd51f9dc9e127801917a412192fb7dd585903287dbe", size = 7254091, upload-time = "2026-11-29T18:59:31.796Z" },
 ]
 
 [[package]]

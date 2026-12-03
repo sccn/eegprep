@@ -13,6 +13,7 @@ from types import ModuleType
 
 #: Import name to the extra that installs it.
 OPTIONAL_LIBRARIES: dict[str, str] = {
+    "biosig": "biosig",
     "bids": "pybids",
     "mne": "mne",
     "defusedxml": "mne",
@@ -34,7 +35,7 @@ PUBLIC_EXTRAS: dict[str, tuple[str, str]] = {
     "iclabel_async": ("eeglab", "the Octave runtime"),
     "mne2eeg": ("mne", "converting from an MNE object"),
     "picard": ("picard", "Picard ICA"),
-    "pop_biosig": ("mne", "EDF, BDF, and GDF import"),
+    "pop_biosig": ("biosig", "EDF, BDF, and GDF import"),
     "pop_iclabel": ("eeglab", "engine='octave'"),
     "pop_iclabel_async": ("eeglab", "engine='octave'"),
     "pop_importbids": ("pybids", "reading a BIDS dataset"),
@@ -48,14 +49,12 @@ PUBLIC_EXTRAS: dict[str, tuple[str, str]] = {
 
 #: What each extra is for. ``full`` restores the packages this release moved out of the base.
 EXTRA_SUMMARY: dict[str, str] = {
+    "biosig": "EDF, BDF, and GDF import with pop_biosig. BIDS EDF and BDF recordings do not need it.",
     "eeglab": (
         "Octave runtime for pop_resample(engine='octave'), iclabel(engine='octave'), "
         "the clean_channels RANSAC octave subroutine, and eeglab_clean_artifacts. Installs oct2py."
     ),
-    "mne": (
-        "MNE conversion, EDF, BDF, and GDF import with pop_biosig, and EGI .mff import with pop_mffimport. "
-        "Installs mne and defusedxml for MFF XML parsing."
-    ),
+    "mne": ("MNE conversion and EGI .mff import with pop_mffimport. Installs mne and defusedxml for MFF XML parsing."),
     "mne-io": "MNE recording import, including the optional libraries used by its file readers.",
     "pybids": "BIDS import and bids_preproc. Installs pybids.",
     "picard": (
@@ -66,7 +65,10 @@ EXTRA_SUMMARY: dict[str, str] = {
         "ICLabel classification with the packaged network in iclabel, pop_iclabel, and their async versions. "
         "Not part of full. Installs onnxruntime."
     ),
-    "full": "The eeglab, mne, pybids, and picard extras together. This restores the previous complete install.",
+    "full": (
+        "The eeglab, mne, mne-io, pybids, and picard extras together, and the two sample recordings that "
+        "eegprep-console cont and epoch open. This restores the previous complete install."
+    ),
 }
 
 
@@ -76,6 +78,7 @@ def install_command(extra: str) -> str:
 
 
 _LIBRARY_LABEL = {
+    "biosig": "BioSig",
     "bids": "PyBIDS",
     "mne": "MNE",
     "defusedxml": "defusedxml",
@@ -91,6 +94,10 @@ _INSTEAD = {
     "iclabel": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "iclabel_async": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "picard": "pop_runica() uses runica unless icatype is 'picard'.",
+    "pop_biosig": (
+        "You can also install BioSig from File > Manage EEGPrep extensions. "
+        "On Ubuntu or Debian, install libbiosig-dev first. On macOS, run brew install biosig first."
+    ),
     "pop_iclabel": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "pop_iclabel_async": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "pop_resample": "Leave engine unset to resample in Python.",
@@ -115,7 +122,7 @@ def missing_extra_message(feature: str, library: str) -> str:
     return (
         f"{feature} needs {_LIBRARY_LABEL[library]}, and it is not installed. "
         f"Install it with {install_command(extra)}. "
-        f"{install_command('full')} installs MNE, PyBIDS, Octave, and Picard."
+        f"{install_command('full')} installs MNE with its readers, PyBIDS, Octave, and Picard."
         f"{_instead(feature)}"
     )
 

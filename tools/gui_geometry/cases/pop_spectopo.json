@@ -1,0 +1,109 @@
+{
+  "title": "Channel spectra and maps -- pop_spectopo()",
+  "geometry": [
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Epoch time range to analyze [min_ms max_ms]:"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "-1000 1992.1875"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Percent data to sample (1 to 100):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "100"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Frequencies to plot as scalp maps (Hz):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "6 10 22"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Apply to EEG|ERP|BOTH:"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "EEG"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Plotting frequency range [lo_Hz hi_Hz]:"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "2 25"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Spectral and scalp map options (see topoplot):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "'electrodes','off'"
+    ]
+  ],
+  "name": "pop_spectopo",
+  "source": "functions/popfunc/pop_spectopo.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

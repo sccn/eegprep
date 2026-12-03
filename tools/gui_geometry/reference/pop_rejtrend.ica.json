@@ -3,20 +3,19 @@
   "matlab": "25.2.0.3360999 (R2025b) Update 7",
   "computer": "GLNXA64",
   "figure": {
-    "width": 646.012305190405,
+    "width": 721.51463323632561,
     "height": 273
   },
   "controls": [
     {
       "style": "text",
-      "tag": "",
       "string": "Component (indices; Ex: 2 6:8 10):",
-      "visible": "on",
+      "tag": "",
       "position": [
-        32.795918146090244,
-        231.30414814814813,
-        304.65973049889556,
-        26.625925925925884
+        36.5120483546004,
+        231.6565400843885,
+        340.26666666666659,
+        26.666666666666686
       ],
       "extent": [
         0,
@@ -24,20 +23,20 @@
         258.66666666666663,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "left"
     },
     {
       "style": "edit",
-      "tag": "cpnum",
       "string": "1:32",
-      "visible": "on",
+      "tag": "cpnum",
       "position": [
-        392.90412880966056,
-        230.50537037037037,
-        222.81695534808415,
-        23.96333333333331
+        438.70770539511972,
+        230.85654008438848,
+        248.85856279382136,
+        24.000000000000028
       ],
       "extent": [
         0,
@@ -45,20 +44,20 @@
         36,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "center"
     },
     {
       "style": "text",
-      "tag": "",
       "string": "Slope window width (in points)",
-      "visible": "on",
+      "tag": "",
       "position": [
-        32.795918146090244,
-        204.6782222222222,
-        304.65973049889556,
-        26.625925925925856
+        36.5120483546004,
+        204.98987341772178,
+        340.26666666666659,
+        26.666666666666657
       ],
       "extent": [
         0,
@@ -66,62 +65,62 @@
         232,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "left"
     },
     {
       "style": "edit",
-      "tag": "win",
       "string": "384",
-      "visible": "on",
+      "tag": "win",
       "position": [
-        392.90412880966056,
-        203.87944444444443,
-        222.81695534808415,
-        23.96333333333331
+        438.70770539511972,
+        204.1898734177218,
+        248.85856279382136,
+        24.000000000000028
       ],
       "extent": [
         0,
         0,
-        33.33333333333333,
+        33.333333333333329,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "center"
     },
     {
       "style": "text",
+      "string": "Maximum slope to allow (std. dev./epoch)",
       "tag": "",
-      "string": "Maximum slope to allow (uV/epoch)",
-      "visible": "on",
       "position": [
-        32.795918146090244,
-        178.0522962962963,
-        304.65973049889556,
-        26.625925925925884
+        36.5120483546004,
+        178.32320675105512,
+        340.26666666666659,
+        26.666666666666657
       ],
       "extent": [
         0,
         0,
-        268,
+        309.33333333333331,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "left"
     },
     {
       "style": "edit",
-      "tag": "maxslope",
       "string": "0.5",
-      "visible": "on",
+      "tag": "maxslope",
       "position": [
-        392.90412880966056,
-        177.25351851851855,
-        222.81695534808415,
-        23.96333333333331
+        438.70770539511972,
+        177.52320675105511,
+        248.85856279382136,
+        24.000000000000028
       ],
       "extent": [
         0,
@@ -129,20 +128,20 @@
         28,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "center"
     },
     {
       "style": "text",
-      "tag": "",
       "string": "R-square limit to allow ([0:1], Ex: 0.8)",
-      "visible": "on",
+      "tag": "",
       "position": [
-        32.795918146090244,
-        151.42637037037034,
-        304.65973049889556,
-        26.625925925925884
+        36.5120483546004,
+        151.65654008438838,
+        340.26666666666659,
+        26.666666666666657
       ],
       "extent": [
         0,
@@ -150,20 +149,20 @@
         274.66666666666663,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "left"
     },
     {
       "style": "edit",
-      "tag": "rlim",
       "string": "0.3",
-      "visible": "on",
+      "tag": "rlim",
       "position": [
-        392.90412880966056,
-        150.62759259259258,
-        222.81695534808415,
-        23.96333333333331
+        438.70770539511972,
+        150.85654008438837,
+        248.85856279382136,
+        24.000000000000028
       ],
       "extent": [
         0,
@@ -171,20 +170,20 @@
         28,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "center"
     },
     {
       "style": "text",
-      "tag": "",
       "string": "Display previous rejection marks",
-      "visible": "on",
+      "tag": "",
       "position": [
-        32.795918146090244,
-        98.17451851851852,
-        269.8666666666666,
-        26.625925925925884
+        36.5120483546004,
+        98.323206751055,
+        301.40718289463587,
+        26.666666666666671
       ],
       "extent": [
         0,
@@ -192,20 +191,20 @@
         245.33333333333331,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "left"
     },
     {
       "style": "checkbox",
-      "tag": "rejmarks",
       "string": " ",
-      "visible": "on",
+      "tag": "rejmarks",
       "position": [
-        389.7411230067307,
-        97.37574074074075,
-        225.97996115101415,
-        23.963333333333324
+        435.17502505220784,
+        97.523206751055,
+        252.39124313673335,
+        24.000000000000028
       ],
       "extent": [
         0,
@@ -213,20 +212,20 @@
         5.333333333333333,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "center"
     },
     {
       "style": "text",
-      "tag": "",
       "string": "Reject marked trial(s)",
-      "visible": "on",
+      "tag": "",
       "position": [
-        32.795918146090244,
-        71.5485925925926,
-        269.8666666666666,
-        26.625925925925884
+        36.5120483546004,
+        71.6565400843883,
+        301.40718289463587,
+        26.666666666666657
       ],
       "extent": [
         0,
@@ -234,20 +233,20 @@
         161.33333333333331,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "left"
     },
     {
       "style": "checkbox",
-      "tag": "rejtrials",
       "string": " ",
-      "visible": "on",
+      "tag": "rejtrials",
       "position": [
-        389.7411230067307,
-        70.74981481481483,
-        225.97996115101415,
-        23.963333333333352
+        435.17502505220784,
+        70.856540084388286,
+        252.39124313673335,
+        24.000000000000057
       ],
       "extent": [
         0,
@@ -255,20 +254,20 @@
         5.333333333333333,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "center"
     },
     {
       "style": "pushbutton",
-      "tag": "help",
       "string": "Help",
-      "visible": "on",
+      "tag": "help",
       "position": [
-        32.795918146090244,
-        17.497962962962962,
+        36.5120483546004,
+        17.523206751054875,
         80,
-        23.963333333333335
+        24.000000000000039
       ],
       "extent": [
         0,
@@ -276,41 +275,41 @@
         40,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "center"
     },
     {
       "style": "pushbutton",
-      "tag": "cancel",
       "string": "Cancel",
-      "visible": "on",
+      "tag": "cancel",
       "position": [
-        447.7210841577448,
-        17.497962962962962,
+        519.56626818894119,
+        17.523206751054875,
         80,
-        23.963333333333335
+        24.000000000000039
       ],
       "extent": [
         0,
         0,
-        57.33333333333333,
+        57.333333333333329,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "center"
     },
     {
       "style": "pushbutton",
-      "tag": "ok",
       "string": "Ok",
-      "visible": "on",
+      "tag": "ok",
       "position": [
-        535.7210841577448,
-        17.497962962962962,
+        607.56626818894119,
+        17.523206751054875,
         80,
-        23.963333333333335
+        24.000000000000039
       ],
       "extent": [
         0,
@@ -318,6 +317,7 @@
         26.666666666666664,
         26.666666666666664
       ],
+      "visible": "on",
       "fontname": "Helvetica",
       "fontsize": 12,
       "horizontalalignment": "center"

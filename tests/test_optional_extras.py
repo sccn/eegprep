@@ -22,16 +22,21 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from eegprep.extras import OPTIONAL_LIBRARIES, PUBLIC_EXTRAS, import_optional_dependency
+from eegprep.extras import (
+    OPTIONAL_LIBRARIES,
+    PUBLIC_EXTRAS,
+    import_optional_dependency,
+)
 from eegprep.functions.miscfunc.misc import num_jobs_from_reservation
 from eegprep.functions.adminfunc.plugin_menu import OPTIONAL_READERS
+from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = REPO_ROOT / "src" / "eegprep"
 SAMPLE_SET = REPO_ROOT / "sample_data" / "eeglab_data.set"
 SAMPLE_ICA_SET = REPO_ROOT / "sample_data" / "eeglab_data_with_ica_tmp.set"
-MOVED = ("oct2py", "mne", "bids", "picard")
+MOVED = ("oct2py", "mne", "bids", "picard", "biosig")
 STILL_REQUIRED = ("numpy", "scipy", "matplotlib", "psutil", "pyedflib", "h5py")
 # Packages a browser install does not have: the extras, and the two base packages that carry
 # the emscripten marker.
@@ -81,10 +86,20 @@ def test_base_install_keeps_plotting_and_edf_and_moves_heavy_libraries() -> None
     assert {"oct2py", "mne", "pybids", "python-picard", "neo"}.isdisjoint(base)
     assert _requirement_names(extras["eeglab"]) == {"oct2py"}
     assert _requirement_names(extras["mne"]) == {"mne", "defusedxml"}
+    assert "biosig" not in base and _requirement_names(extras["biosig"]) == {"biosig"}
     assert _requirement_names(extras["pybids"]) == {"pybids"}
     assert _requirement_names(extras["picard"]) == {"python-picard"}
-    assert set(extras["full"]) == {"eegprep[eeglab]", "eegprep[mne]", "eegprep[pybids]", "eegprep[picard]"}
+    assert set(extras["full"]) == {
+        "eegprep[eeglab]",
+        "eegprep[mne]",
+        "eegprep[mne-io]",
+        "eegprep[pybids]",
+        "eegprep[picard]",
+        "eegprep-sample-data>=1.0.0",
+    }
+    assert "eegprep-sample-data" not in base
     assert {"eegprep[eeglab]", "eegprep[mne]", "eegprep[pybids]", "eegprep[picard]"} <= set(extras["all"])
+    assert set(extras["full"]) <= set(extras["all"])
     assert "eegprep[torch]" in extras["all"]
     assert _requirement_names(extras["iclabel"]) == {"onnxruntime"}
     assert "eegprep[iclabel]" in extras["all"]
@@ -188,6 +203,7 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
         import importlib
         import json
         import pkgutil
+        import sys
         from pathlib import Path
 
         import numpy as np
@@ -246,7 +262,6 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
             "get_eeglab": call("get_eeglab", lambda: get_eeglab("oct")),
             "eeg_eeg2mne": call("eeg_eeg2mne", lambda: eeg_eeg2mne(eeg)),
             "eeg_picard": call("eeg_picard", lambda: eeg_picard(eeg)),
-            "pop_biosig": call("pop_biosig", lambda: pop_biosig("recording.edf")),
             "bids_list_eeg_files": call("bids_list_eeg_files", lambda: bids_list_eeg_files(".")),
             "pop_resample": call("pop_resample", lambda: pop_resample(eeg, 100, engine="octave")),
             "iclabel": call("iclabel", lambda: iclabel(eeg, engine="octave")),
@@ -265,6 +280,7 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
                 ),
             ),
         }}
+        calls["pop_biosig"] = call("pop_biosig", lambda: pop_biosig("recording.edf"))
         print(json.dumps({{
             "import_failures": failures,
             "calls": calls,
@@ -287,12 +303,12 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
         "get_eeglab": ("oct2py", "eegprep[eeglab]", "get_eeglab"),
         "eeg_eeg2mne": ("mne", "eegprep[mne]", "eeg_eeg2mne"),
         "eeg_picard": ("picard", "eegprep[picard]", "eeg_picard"),
-        "pop_biosig": ("mne", "eegprep[mne]", "pop_biosig"),
         "bids_list_eeg_files": ("bids", "eegprep[pybids]", "bids_list_eeg_files"),
         "pop_resample": ("oct2py", "eegprep[eeglab]", "pop_resample"),
         "iclabel": ("oct2py", "eegprep[eeglab]", "iclabel"),
         "clean_channels": ("oct2py", "eegprep[eeglab]", "clean_channels"),
         "pop_importbids": ("bids", "eegprep[pybids]", "pop_importbids"),
+        "pop_biosig": ("BioSig", "eegprep[biosig]", "pop_biosig"),
     }
     for name, (library, extra, feature) in expected.items():
         call = result["calls"][name]
@@ -302,6 +318,8 @@ def test_moved_functions_name_their_extra_when_the_library_is_absent(tmp_path: P
         assert feature in call["message"]
         assert f'pip install "{extra}"' in call["message"]
         assert 'pip install "eegprep[full]"' in call["message"]
+        if name == "pop_biosig":
+            assert "libbiosig-dev" in call["message"] and "brew install biosig" in call["message"]
     assert result["calls"]["pop_importbids_file"]["message"] == "no ImportError"
 
 
@@ -336,7 +354,8 @@ def test_each_missing_extra_names_the_function_the_extra_and_the_install_command
         assert message.startswith(f"{feature} needs "), message
         assert extra in message
         assert f'pip install "eegprep[{extra}]"' in message
-        assert 'pip install "eegprep[full]"' in message
+        if extra != "biosig":
+            assert 'pip install "eegprep[full]"' in message
         note = _INSTEAD.get(feature)
         if note:
             assert note in message, message
@@ -770,3 +789,15 @@ def test_dockerfile_installs_bids_and_mne_for_the_entrypoint() -> None:
 def test_mne_io_install_targets_match_the_published_extra():
     extras = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"]["optional-dependencies"]
     assert sorted(OPTIONAL_READERS["mne"][1]) == sorted(extras["mne-io"])
+
+
+def test_pop_biosig_names_its_extra_before_asking_for_import_settings(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "biosig", None)
+
+    class NoDialog:
+        def run(self, spec, initial_values=None):
+            raise AssertionError("the import settings opened before the message")
+
+    # pop_biosig reads the header before its dialog, as pop_biosig.m does, so a missing BioSig is named first
+    with pytest.raises(ImportError, match=r"eegprep\[biosig\]"):
+        pop_biosig("recording.edf", gui=True, renderer=NoDialog())

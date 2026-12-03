@@ -1,4 +1,5 @@
 import json
+import sys
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -10,6 +11,7 @@ from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc.pop_jointprob import pop_jointprob
+from eegprep.functions.popfunc.pop_rejcont import pop_rejcont_dialog_spec
 from eegprep.functions.popfunc.pop_rejkurt import pop_rejkurt
 from eegprep.functions.popfunc.pop_rejmenu import pop_rejmenu, pop_rejmenu_dialog_spec
 from eegprep.functions.sigprocfunc.eegplot import eegplot2trial, winrej_to_array
@@ -32,6 +34,14 @@ def _epoched_ica_eeg():
         "rejthreshE": np.zeros((3, 3), dtype=bool),
     }
     return eeg
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="EEGLAB's 273 px height was measured on Linux")
+def test_rejcont_dialog_has_eeglab_height_and_bracketed_channel_range(qt_dialogs):
+    widgets = qt_dialogs.build(pop_rejcont_dialog_spec(create_test_eeg(n_channels=32)))
+
+    assert widgets["elecrange"].text() == "[1:32]"
+    assert abs(qt_dialogs.dialogs[-1].height() - 273) <= 1
 
 
 @pytest.mark.parametrize("available_height", [1040, 900])  # a 1080p screen and a MacBook, less bars and dock
