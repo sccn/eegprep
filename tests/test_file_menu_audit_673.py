@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import csv
+import json
 import os
 import shutil
 from pathlib import Path
@@ -33,7 +34,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
-from eegprep.plugins.EEG_BIDS.bids_tools import validate_bids
+from eegprep.plugins.EEG_BIDS.bids_tools import pop_eventinfo, validate_bids
 from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
 
 
@@ -1939,3 +1940,50 @@ def test_bids_event_table_can_remove_custom_fields(qapp):
     assert command
     assert seen == ["latency"]
     assert "stimulus_rating" not in eeg["etc"]["bids"]["event"]
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QTableWidget
+
+    eeg = _continuous()
+    eeg["event"] = [{"latency": 1, "type": "stimulus"}]
+    term = "https://example.org/reaction-time"
+    pop_eventinfo(
+        eeg,
+        event_fields=[
+            {"bids_field": "rt", "Units": "s", "UnitPrefix": "m", "TermURL": term},
+            {"bids_field": "duration", "Units": "second"},
+            {"bids_field": "delay", "Units": "second", "UnitPrefix": "milli"},
+        ],
+    )
+    cells = []
+
+    def submit():
+        dialog = qapp.activeModalWidget()
+        table = dialog.findChild(QTableWidget, "bids-table")
+        row = next(i for i in range(table.rowCount()) if table.item(i, 0).text() == "rt")
+        cells.extend(table.item(row, i).text() for i in (5, 6, 7))
+        dialog.accept()
+
+    QTimer.singleShot(0, submit)
+    pop_eventinfo(eeg, gui=True)
+    root = pop_exportbids(eeg, tmp_path / "bids", task="comparison")
+    sidecar = json.loads(next(Path(root).rglob("*_events.json")).read_text())
+    assert cells == ["s", "m", term]
+    assert sidecar["onset"] == {"Description": "Event onset", "Units": "s"}
+    assert sidecar["sample"]["Description"] == "1-based sample index of the event onset"
+    assert sidecar["duration"] == {"Units": "s"}
+    assert sidecar["delay"] == {"Units": "ms"}
+    assert sidecar["rt"] == {"Units": "ms", "TermURL": term}
+    for field in ("trial_type", "stim_file", "response_time"):
+        assert sidecar[field]["EEGLABField"] == field
+
+
+def test_event_prefix_requires_a_unit_before_storing_metadata():
+    eeg = _continuous()
+    with pytest.raises(ValueError, match="unit name"):
+        pop_eventinfo(eeg, event_fields=[{"bids_field": "rt", "UnitPrefix": "m"}])
+    assert "rt" not in eeg.get("etc", {}).get("bids", {}).get("event", {})
