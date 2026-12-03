@@ -1,7 +1,8 @@
 """Importer routing regressions for F18/F23/F119."""
 
+import json
 import struct
-from eegprep.functions.popfunc.pop_biosig import pop_biosig
+from eegprep.functions.popfunc.pop_biosig import _parse_header, pop_biosig
 from tests.test_bids_load_frombids_helpers import _signal_headers, _write_edf_bids_dataset
 import eegprep
 from eegprep import pop_loadbv
@@ -12,6 +13,7 @@ import pyedflib
 import pytest
 
 from eegprep.functions.popfunc.pop_fileio import _read_recording
+from eegprep.functions.sigprocfunc.writegdf import writegdf
 from tests.test_legacy_signal_io_eeglab_tests import _write_neuroscan_eeg
 
 
@@ -77,6 +79,36 @@ def test_biosig_reads_edf_with_a_quoted_transducer_description(tmp_path):
         stream.seek(256 + 16 * n_channels)
         stream.write(b'Ag/AgCl "clip"'.ljust(80))
     assert pop_biosig(path)["nbchan"] == 2
+
+
+def test_biosig_header_ignores_memory_read_past_a_transducer(tmp_path):
+    """The Windows build of libbiosig ends a Transducer at the next NUL in memory, which can hold an earlier header."""
+    biosig = pytest.importorskip("biosig")
+    path = _write_edf_bids_dataset(tmp_path)
+    with path.open("r+b") as stream:
+        stream.seek(252)
+        n_channels = int(stream.read(4))
+        stream.seek(256 + 16 * n_channels)
+        stream.write(b"AgCl electrode".ljust(80))
+    text = biosig.jsonheader(path.as_posix(), "utf-8")
+    expected = json.loads(text)
+    leftover = text.replace('"Transducer"\t: "', '"Transducer"\t: "' + text, 1)
+
+    header = _parse_header(leftover, path)
+
+    assert [channel["Label"] for channel in header["CHANNEL"]] == [channel["Label"] for channel in expected["CHANNEL"]]
+    assert header["EVENT"] == expected["EVENT"]
+    assert header["NumberOfSamples"] == expected["NumberOfSamples"]
+
+
+def test_biosig_reads_gdf_labels_padded_with_nul(tmp_path):
+    """libbiosig and BioSig for MATLAB pad GDF labels with NUL bytes, not spaces."""
+    path = tmp_path / "padded.gdf"
+    writegdf(path, np.zeros((2, 100)), 100.0, labels=["Fz", "Cz"])
+    with path.open("r+b") as stream:
+        stream.seek(256)
+        stream.write(b"Fz".ljust(16, b"\0"))
+    assert [channel["labels"] for channel in pop_biosig(path)["chanlocs"]] == ["Fz", "Cz"]
 
 
 def test_biosig_reads_bdf_annotations_alongside_status_triggers(tmp_path):
