@@ -871,7 +871,7 @@ def test_chanevent_expression_matches_matlab_round_bitand_and_chaining():
     spec = pop_chanevent_dialog_spec()
     hint = next(control for control in spec.controls if control.string == "Optional. Ex: X>3")
     assert _dialog_row(spec, hint) == (1.5, 1, 1)
-    delete = next(control for control in spec.controls if control.string == "Delete event channel(s)?")
+    delete = next(control for control in spec.controls if control.string == "Delete event channel(s)? ")
     assert _dialog_row(spec, delete) == (1.5, 1, 1)
     assert spec.controls[spec.controls.index(delete) + 2].string == "(set = yes)"
     assert sum(len(row) == 1 for row in spec.geometry) == 2

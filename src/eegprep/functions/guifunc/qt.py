@@ -27,6 +27,7 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_ROW_SCALE,
     EEGLAB_TEXT,
     eeglab_floating_dialog_stylesheet,
+    set_window_stylesheet,
 )
 from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
@@ -387,7 +388,7 @@ class QtDialogRenderer:
             if control is not None and control.style == "link2lines":
                 return SuperguiControl("link2lines")
             return SuperguiControl(
-                _supergui_style(widget),
+                control.style if control and control.display_as_text else _supergui_style(widget),
                 _text_extent(widget),
                 control.fit_width if control else True,
                 control.vertshift if control else False,
@@ -424,7 +425,8 @@ class QtDialogRenderer:
             if control.wrap:
                 widget.setWordWrap(True)
         elif style == "edit":
-            widget = QtWidgets.QLineEdit("" if value is None else str(value))
+            text = "" if value is None else str(value)
+            widget = QtWidgets.QLabel(text) if control.display_as_text else QtWidgets.QLineEdit(text)
             if control.horizontal_alignment == "center":
                 widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         elif style == "link2lines":
@@ -572,12 +574,14 @@ class QtDialogRenderer:
             source = widgets[params["source"]]
             sources = [widgets[tag] for tag in params.get("sources", (params["source"],)) if tag in widgets]
             targets = [widgets[tag] for tag in params["targets"] if tag in widgets]
+            # "invert": targets are enabled while the sources are unchecked.
+            invert = bool(params.get("invert", False))
             source.toggled.connect(
                 lambda _checked, sources=sources, targets=targets: self._set_enabled(
-                    targets, any(box.isChecked() for box in sources)
+                    targets, any(box.isChecked() for box in sources) != invert
                 )
             )
-            self._set_enabled(targets, any(box.isChecked() for box in sources))
+            self._set_enabled(targets, any(box.isChecked() for box in sources) != invert)
         elif callback.name == "toggle_checked_text":
             source = widgets[params["source"]]
             target = widgets[params["target"]]
@@ -1097,8 +1101,8 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
     if spec.layout == "supergui":
         family = EEGLAB_FONT_FAMILY.get(sys.platform)
         row_layout_sizes = f'QDialog, QDialog QWidget {{ font-family: "{family}"; }}' if family else ""
-    dialog.setStyleSheet(
-        base_stylesheet + row_layout_sizes + eeglab_floating_dialog_stylesheet() + (spec.extra_stylesheet or "")
+    set_window_stylesheet(
+        dialog, base_stylesheet + row_layout_sizes + eeglab_floating_dialog_stylesheet() + (spec.extra_stylesheet or "")
     )
 
 
@@ -1262,6 +1266,10 @@ def _text_extent(widget: Any) -> tuple[float, float]:
         lines = widget.toPlainText().split("\n")
     else:
         lines = widget.text().split("\n")
+    if _qt_isinstance(widget, "QLabel"):
+        # MATLAB's Extent leaves out the last space of a text: measured on the labels of pop_chanevent.m and
+        # pop_importerplab.m that end with a space (R2025b on Linux).
+        lines = [line[:-1] if line.endswith(" ") else line for line in lines]
     font = widget.font()
     # the size the stylesheet asks for: the size Qt resolves is 0 on a machine without fonts
     size = font.pixelSize() if font.pixelSize() > 0 else QtGui.QFontInfo(font).pixelSize()
@@ -1904,7 +1912,8 @@ def _store_displayed_fields(widgets: Mapping[str, Any], display: Mapping[str, An
         return
     for tag, previous in list(display.items()):
         widget = widgets.get(tag)
-        if widget is None:
+        # a display field (a label) holds no edit: reading it back would replace the stored value of the row
+        if widget is None or _qt_isinstance(widget, "QLabel"):
             continue
         value = _read_widget(widget)
         if _same_displayed_value(previous, value):
