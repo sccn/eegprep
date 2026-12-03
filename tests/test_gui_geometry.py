@@ -376,9 +376,6 @@ def test_pop_function_opens_the_dialog_eeglab_passes_to_inputgui(name, samples):
         assert [item for item in available if item in common] == [item for item in reference if item in common]
         assert available[0] == reference[0]
         expected[1]["label"] = actual[1]["label"]
-    if name == "pop_chanedit":
-        # MATLAB checks the nonexistent 'urchans' field. EEGPrep shows the original channel index.
-        expected[46]["text"] = "1"
     if name in {"pop_timtopo", "pop_timtopo.continuous"}:
         # pop_timtopo.m leaves time range and title empty until Ok. EEGPrep shows them on open.
         expected[1]["text"] = "-1000 1992.1875" if name == "pop_timtopo" else "0 238304.6875"
