@@ -131,6 +131,7 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 "pushbutton",
                 "Insert event",
                 tag="insert_button",
+                tooltip="Insert event before the current event",
                 enabled=bool(events),
                 callback=_structure("insert") if events else None,
             ),
@@ -143,11 +144,17 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 "pushbutton",
                 "Append event",
                 tag="append_button",
+                tooltip="Append event after the current event",
                 enabled=bool(events),
                 callback=_structure("append") if events else None,
             ),
             ControlSpec("spacer"),
-            ControlSpec("text", field_displays[0]["original"] if events else " ", tag="original"),
+            ControlSpec(
+                "text",
+                field_displays[0]["original"] if events else " ",
+                tag="original",
+                tooltip="Original index of the event (in EEG.urevent table)",
+            ),
             ControlSpec("spacer"),
         ]
     )

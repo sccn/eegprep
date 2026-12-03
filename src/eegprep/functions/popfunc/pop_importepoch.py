@@ -278,11 +278,30 @@ def _history_command(filename: Any, fields: list[str] | None, options: dict[str,
     return f"EEG = pop_importepoch(EEG, {', '.join(pieces)});"
 
 
+# Tooltips of pop_importepoch.m (helpstrlat, helpstrdur, helpstrtype).
+_LATENCY_HELP = (
+    "It is not necessary to define a latency field for epoch information.\n"
+    "All fields that contain latencies will be imported as different event types.\n"
+    "For instance, if field 'RT' contains latencies, events of type 'RT'\n"
+    "will be created with latencies given in the RT field"
+)
+_DURATION_HELP = (
+    "It is not necessary to define a duration for each event (default is 0).\n"
+    "However if a duration is defined, a corresponding latency must be defined too\n"
+    "(in the edit box above). For each latency field, you have define a duration field.\n"
+    "if no duration field is defined for a specific event latency, enter '0' in place of the duration field"
+)
+_TYPE_HELP = (
+    "It is not necessary to define a type field for the time-locking event.\n"
+    "By default it is defined as type 'TLE' at time 0 for all epochs"
+)
+
+
 def pop_importepoch_dialog_spec(EEG) -> DialogSpec:
-    """Return the epoch-file fields and event conversion options."""
+    """Return the epoch-file fields and event conversion options, with the text and widths of pop_importepoch.m."""
     browse = CallbackSpec('select_file', {'button': 'browse', 'target': 'filename', 'caption': 'Select a text file'})
     controls = [
-        ControlSpec('text', 'Epoch file or array', font_weight='bold'),
+        ControlSpec('text', 'Epoch file or array', horizontal_alignment='right', font_weight='bold'),
         ControlSpec('pushbutton', 'Browse', tag='browse', callback=browse),
         ControlSpec('edit', tag='filename', horizontal_alignment='left'),
         ControlSpec('spacer'),
@@ -290,34 +309,40 @@ def pop_importepoch_dialog_spec(EEG) -> DialogSpec:
         ControlSpec('edit', tag='fieldlist'),
         ControlSpec('spacer'),
     ]
-    for label, tag, hint in [
-        ('Field name(s) containing event latencies', 'latencyfields', '(Ex: RT)'),
-        ('Field name(s) containing event durations', 'durationfields', '0 = no duration'),
-        ('Field name containing time-locking event type(s)', 'typefield', 'Default: TLE'),
+    # pop_importepoch.m pads these three labels with 11 spaces and leaves the third one in normal weight.
+    for label, tag, hint, weight, tooltip in [
+        ('Field name(s) containing event latencies', 'latencyfields', '(Ex: RT)', 'bold', _LATENCY_HELP),
+        ('Field name(s) containing event durations', 'durationfields', 'NOTE', 'bold', _DURATION_HELP),
+        ('Field name containing time-locking event type(s)', 'typefield', 'NOTE', None, _TYPE_HELP),
     ]:
-        controls.extend([ControlSpec('text', label), ControlSpec('edit', tag=tag), ControlSpec('text', hint)])
-    controls.extend(
-        [
-            ControlSpec('spacer'),
-            ControlSpec('text', 'Latency time unit rel. to seconds. Ex: ms -> 1E-3 (NaN -> samples)'),
+        controls.extend(
+            [
+                ControlSpec(
+                    'text', ' ' * 11 + label, horizontal_alignment='right', font_weight=weight, tooltip=tooltip
+                ),
+                ControlSpec('edit', tag=tag),
+                ControlSpec('text', hint, tooltip=tooltip),
+            ]
+        )
+    controls.append(ControlSpec('spacer'))
+    for label, control in [
+        (
+            'Latency time unit rel. to seconds. Ex: ms -> 1E-3 (NaN -> samples)',
             ControlSpec('edit', tag='timeunit', value='1'),
-            ControlSpec('spacer'),
-            ControlSpec('text', 'Number of file header lines to ignore'),
-            ControlSpec('edit', tag='headerlines', value='0'),
-            ControlSpec('spacer'),
-            ControlSpec('text', 'Remove old epoch and event info (set = yes)'),
-            ControlSpec('checkbox', tag='clearevents', value=not len(EEG.get('event', []))),
-            ControlSpec('spacer'),
-        ]
-    )
+        ),
+        ('Number of file header lines to ignore', ControlSpec('edit', tag='headerlines', value='0')),
+        (
+            'Remove old epoch and event info (set = yes)',
+            ControlSpec('checkbox', tag='clearevents', value=not len(EEG.get('event', [])), fit_width=False),
+        ),
+    ]:
+        controls.extend([ControlSpec('text', label, horizontal_alignment='left'), control, ControlSpec('spacer')])
     return DialogSpec(
         title='Import epoch info (data epochs only) -- pop_importepoch()',
         function_name='pop_importepoch',
         layout="supergui",
         help_text='pop_importepoch',
         eeglab_source='functions/popfunc/pop_importepoch.m',
-        # One edit column: every box starts at 2.5 of 4.5 of the row, the file row after its Browse button.
-        # The third column keeps weight 1 (0.6 in EEGLAB) because EEGPrep's hints are longer than NOTE.
-        geometry=([1.5, 1, 2], 1, *[[2.5, 1, 1]] * 4, 1, *[[2.5, 1, 1]] * 3),
+        geometry=([1.5, 1, 1.6], [1], *[[2.5, 1, 0.6]] * 4, [1], *[[2.5, 1, 0.6]] * 3),
         controls=tuple(controls),
     )

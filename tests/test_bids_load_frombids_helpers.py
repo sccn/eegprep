@@ -462,8 +462,7 @@ def test_bids_edf_reader_matches_pop_biosig(tmp_path: Path) -> None:
         ]
 
 
-def test_bids_edf_reader_reads_gapless_edf_d_and_sends_gaps_to_pop_mneio(tmp_path: Path) -> None:
-    pytest.importorskip("mne")
+def test_bids_edf_reader_joins_edf_d_records_across_gaps_as_eeglab(tmp_path: Path) -> None:
     from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 
     edf_path = _write_edf_bids_dataset(tmp_path)
@@ -480,17 +479,111 @@ def test_bids_edf_reader_reads_gapless_edf_d_and_sends_gaps_to_pop_mneio(tmp_pat
     np.testing.assert_array_equal(gapless["data"], continuous["data"])
     assert [(event["type"], event["latency"]) for event in gapless["event"]] == [("A", 1), ("B", 101), ("C", 1000)]
 
-    # The record that starts at 5 s now starts at 7 s, a gap of 2 s.
+    # The record that starts at 5 s now starts at 7 s, a gap of 2 s. The records are joined as in EEGLAB
+    # (edfPlusD.edf of the comparison in issue 865), so the samples do not change.
     assert payload.count(b"+5\x14\x14") == 1
     edf_path.write_bytes(payload.replace(b"+5\x14\x14", b"+7\x14\x14"))
 
     with_gap, _srate, _times_sec, report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
 
-    assert report["ImporterUsed"] == "pop_mneio"
-    assert with_gap["data"].shape == (2, EDF_SRATE * EDF_SECONDS)
+    assert report["ImporterUsed"] == "read_edf_bdf"
+    np.testing.assert_array_equal(with_gap["data"], continuous["data"])
+    # The time stamps are no longer in order (..., 4, 7, 6, ...): each event stays in the record that holds its time.
+    # A boundary half a sample before sample 501 holds the 2 s missing (200 samples). The next record starts
+    # before the end of that one: a boundary too, of unknown length (NaN, as pop_mergeset), never negative.
+    assert [event["type"] for event in with_gap["event"]] == ["A", "B", "boundary", "boundary", "C"]
+    assert [event["latency"] for event in with_gap["event"]] == pytest.approx([1, 101, 500.5, 600.5, 1000])
+    assert [event["duration"] for event in with_gap["event"]] == pytest.approx([50, 50, 200, np.nan, 1], nan_ok=True)
 
 
-def test_bids_edf_reader_refuses_a_partial_record_of_unknown_count(tmp_path: Path) -> None:
+def test_pop_load_frombids_keeps_gap_boundaries_unless_events_tsv_replaces_the_events(tmp_path: Path) -> None:
+    from eegprep import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    payload = bytearray(edf_path.read_bytes())
+    payload[192:197] = b"EDF+D"
+    # Records 5 to 9 start 2 s later: one gap of 200 samples before sample 501.
+    for second in (9, 8, 7, 6, 5):
+        old, new = b"+%d\x14\x14\x00" % second, (b"+%d\x14\x14\x00" % (second + 2))[:5]
+        assert payload.count(old) == 1
+        payload = payload.replace(old, new)
+    edf_path.write_bytes(payload)
+
+    def boundaries(**options: object) -> list[tuple[float, float]]:
+        eeg = pop_load_frombids(str(edf_path), verbose=False, **options)
+        return [(event["latency"], event["duration"]) for event in eeg["event"] if event["type"] == "boundary"]
+
+    assert boundaries(bidsevent=False) == [(500.5, 200.0)]
+    assert boundaries(bidsevent="merge") == [(500.5, 200.0)]
+    assert boundaries(bidsevent="append") == [(500.5, 200.0)]
+    # The default replaces the events of the file by those of events.tsv, as pop_importbids does in EEGLAB.
+    assert boundaries() == []
+
+
+@pytest.mark.parametrize(
+    ("last_onset", "types", "latencies", "durations"),
+    [
+        # The boundary of the 2 s gap (200 samples) moves no annotation and changes no duration.
+        (b"+9.9900", ["B", "A", "boundary", "C"], [101, 301, 500.5, 800], [400, 50, 200, 50]),
+        # In the gap: the first sample of the next record, after the boundary, and no recorded sample to last.
+        (b"+5.5000", ["B", "A", "boundary", "C"], [101, 301, 500.5, 501], [400, 50, 200, 0]),
+        # After the last record: dropped.
+        (b"+99.900", ["B", "A", "boundary"], [101, 301, 500.5], [400, 50, 200]),
+    ],
+)
+def test_bids_edf_reader_sorts_events_and_counts_durations_across_gaps(
+    tmp_path: Path, last_onset: bytes, types: list[str], latencies: list[float], durations: list[int]
+) -> None:
+    from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    payload = bytearray(edf_path.read_bytes())
+    payload[192:197] = b"EDF+D"
+    # Records 5 to 9 start 2 s later (a gap after 5 s). A two-digit second takes one byte of the padding.
+    edits = [(b"+%d\x14\x14\x00" % s, (b"+%d\x14\x14\x00" % (s + 2))[:5]) for s in (9, 8, 7, 6, 5)]
+    # A comes after B in time, B lasts 4.5 s so that it ends in the gap, and C moves.
+    edits += [(b"+0\x150.5000\x14A", b"+3\x150.5000\x14A"), (b"+1\x150.5", b"+1\x154.5"), (b"+9.9900", last_onset)]
+    for old, new in edits:
+        assert payload.count(old) == 1
+        payload = payload.replace(old, new)
+    edf_path.write_bytes(payload)
+
+    events = read_edf_bdf(edf_path)[0]["event"]
+
+    assert [event["type"] for event in events] == types
+    assert [event["latency"] for event in events] == pytest.approx(latencies)
+    assert [event["duration"] for event in events] == pytest.approx(durations, abs=1e-9)
+
+
+def test_bids_bdf_reader_counts_the_status_channel_in_the_common_rate(tmp_path: Path) -> None:
+    from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
+
+    path = tmp_path / "mixed.bdf"
+    writer = pyedflib.EdfWriter(str(path), 2, file_type=pyedflib.FILETYPE_BDF)
+    headers = _signal_headers(["Cz", "Status"], srate=EDF_SRATE, digital_min=-8_388_608, digital_max=8_388_607)
+    headers[1].update(sample_frequency=EDF_SRATE * 2, physical_min=-8_388_608, physical_max=8_388_607)
+    writer.setSignalHeaders(headers)
+    status = np.zeros(EDF_SRATE * 4)
+    status[1:4], status[101:104], status[300:303] = 1, 2, 3
+    writer.writeSamples([np.linspace(-20, 20, EDF_SRATE * 2), status])
+    writer.close()
+
+    # BIOSIG's sopen takes the least common multiple over every channel but the annotations, Status included.
+    eeg, _reader = read_edf_bdf(path)
+
+    assert eeg["srate"] == EDF_SRATE * 2
+    assert eeg["data"].shape == (1, EDF_SRATE * 4)
+    assert [(event["type"], event["latency"]) for event in eeg["event"]] == [(1, 2), (2, 102), (3, 301)]
+
+    # A shortened file gives the triggers of its complete records.
+    path.write_bytes(path.read_bytes()[:-10])
+    eeg, _reader = read_edf_bdf(path)
+
+    assert eeg["data"].shape == (1, EDF_SRATE * 2)
+    assert [(event["type"], event["latency"]) for event in eeg["event"]] == [(1, 2), (2, 102)]
+
+
+def test_bids_edf_reader_reads_the_complete_records_of_a_shortened_file(tmp_path: Path) -> None:
     from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
 
     path = tmp_path / "recording.edf"
@@ -507,9 +600,22 @@ def test_bids_edf_reader_refuses_a_partial_record_of_unknown_count(tmp_path: Pat
     payload[236:244] = b"-1      "
     path.write_bytes(payload)
     assert read_edf_bdf(path)[0]["pnts"] == EDF_SRATE * 2
+    # EEGLAB reads every record as well when the header announces 0 (test.edf with that header, MATLAB R2025b).
+    payload[236:244] = b"0       "
+    path.write_bytes(payload)
+    assert read_edf_bdf(path)[0]["pnts"] == EDF_SRATE * 2
 
+    # BIOSIG reads the records that are complete; so does this reader, whatever the header announces.
     path.write_bytes(payload[:-10])
-    with pytest.raises(ValueError, match="ends inside a data record"):
+    assert read_edf_bdf(path)[0]["pnts"] == EDF_SRATE
+    payload[236:244] = b"2       "
+    path.write_bytes(payload[:-10])
+    assert read_edf_bdf(path)[0]["pnts"] == EDF_SRATE
+
+    # EDF+ allows a record duration of 0 for files that hold annotations only: there is no sampling rate to give.
+    payload[244:252] = b"0       "
+    path.write_bytes(payload)
+    with pytest.raises(ValueError, match="Both must be positive"):
         read_edf_bdf(path)
 
 
@@ -535,7 +641,7 @@ def test_bids_edf_reader_runs_without_the_biosig_package(tmp_path: Path) -> None
     assert result.stdout.strip().endswith(f"read_edf_bdf (1, {EDF_SRATE})")
 
 
-def test_bids_edf_reader_refuses_mixed_sampling_rates(tmp_path: Path) -> None:
+def test_bids_edf_reader_repeats_slower_channels_up_to_the_common_rate(tmp_path: Path) -> None:
     from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
 
     path = tmp_path / "mixed.edf"
@@ -543,11 +649,18 @@ def test_bids_edf_reader_refuses_mixed_sampling_rates(tmp_path: Path) -> None:
     headers = _signal_headers(["C0", "C1"], srate=EDF_SRATE, digital_min=-32768, digital_max=32767)
     headers[1]["sample_frequency"] = EDF_SRATE // 2
     writer.setSignalHeaders(headers)
-    writer.writeSamples([np.zeros(EDF_SRATE), np.zeros(EDF_SRATE // 2)])
+    slow = np.linspace(-10, 10, EDF_SRATE // 2)
+    writer.writeSamples([np.linspace(-20, 20, EDF_SRATE), slow])
     writer.close()
 
-    with pytest.raises(ValueError, match="different sampling rates"):
-        read_edf_bdf(path)
+    # BIOSIG in MATLAB repeats each sample of the slower channel (edfAnnonC.edf, test_uneven_samp.edf
+    # and test_reduced.edf of the comparison in issue 865 match it to the last bit).
+    eeg, _reader = read_edf_bdf(path)
+
+    assert eeg["srate"] == EDF_SRATE
+    assert eeg["data"].shape == (2, EDF_SRATE)
+    np.testing.assert_array_equal(eeg["data"][1, 0::2], eeg["data"][1, 1::2])
+    np.testing.assert_allclose(eeg["data"][1, 0::2], slow, atol=0.005)
 
 
 def test_pop_load_frombids_decodes_latin1_and_bom_sidecars(tmp_path: Path) -> None:

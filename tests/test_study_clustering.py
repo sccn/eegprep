@@ -575,6 +575,16 @@ def _labels_from_clusters(study: dict, component_numbers: np.ndarray) -> np.ndar
     return labels
 
 
+def test_preclustering_dipoles_scale_by_sample_radius_deviation_once():
+    study, datasets = _study_with_ica()
+    positions = np.array([[1, 0, 0], [0, 4, 0], [0, 0, 6], [3, 4, 0], [2, 0, 0], [0, 0, 3]])
+    for dataset, coordinates in zip(datasets, positions.reshape(2, 3, 3), strict=True):
+        dataset["dipfit"] = {"model": [{"posxyz": p.tolist()} for p in coordinates]}
+    result, _ = pop_preclust(study, datasets, preproc=[{"measure": "dipoles", "weight": 2, "norm": 1}])
+    expected = 2 * positions / np.std(np.linalg.norm(positions, axis=1), ddof=1)
+    np.testing.assert_allclose(result["etc"]["preclust"]["preclustdata"], expected)
+
+
 def test_cluster_editor_creates_an_empty_child_without_reassigning_components():
     study, datasets = _preclustered_study()
     parent = study["cluster"][0]

@@ -390,13 +390,20 @@ def _append_history(history: str, command: str) -> str:
     return command if not history else f"{history.rstrip()}\n{command}"
 
 
+# Tooltip of pop_importevent.m (helpfields).
+_FIELDS_HELP = (
+    "latency field (lowercase) must be present; field 'type' and\n"
+    "'duration' are also recognized keywords and it is recommended to define them"
+)
+
+
 def pop_importevent_dialog_spec(EEG) -> DialogSpec:
-    """Return the event-file options from pop_importevent.m."""
+    """Return the event-file options, with the text and widths of pop_importevent.m."""
     browse = CallbackSpec('select_file', {'button': 'browse', 'target': 'event', 'caption': 'Select a text file'})
     controls = [
         ControlSpec('text', 'Event indices', font_weight='bold'),
         ControlSpec('text', 'Append events?', font_weight='bold'),
-        ControlSpec('text', 'Event file or array', font_weight='bold'),
+        ControlSpec('text', 'Event file or array', horizontal_alignment='right', font_weight='bold'),
         ControlSpec('pushbutton', 'Browse', tag='browse', callback=browse),
         ControlSpec('edit', tag='indices', horizontal_alignment='center'),
         ControlSpec('checkbox', tag='append', value=False),
@@ -404,27 +411,25 @@ def pop_importevent_dialog_spec(EEG) -> DialogSpec:
         ControlSpec('spacer'),
         ControlSpec('text', 'Unchecked = overwrite'),
         ControlSpec('spacer'),
+        # pop_importevent.m pads this label with 7 spaces
+        ControlSpec('text', 'Input field (column) names' + ' ' * 7, font_weight='bold', tooltip=_FIELDS_HELP),
+        ControlSpec('edit', tag='fields', value='', horizontal_alignment='center'),
+        ControlSpec('text', 'Ex: type latency duration', tooltip=_FIELDS_HELP),
+        ControlSpec('text', 'Number of file header lines', horizontal_alignment='left'),
+        ControlSpec('edit', tag='skipline', value='0', horizontal_alignment='center'),
+        ControlSpec('text', '(latency field required above)', tooltip=_FIELDS_HELP),
+        ControlSpec('text', 'Time unit (sec)', horizontal_alignment='left'),
+        ControlSpec('edit', tag='timeunit', value='1', horizontal_alignment='center'),
+        ControlSpec('text', 'Ex: If ms, 1E-3; if points, NaN'),
+        ControlSpec('text', 'Align event latencies to data events', horizontal_alignment='left'),
+        ControlSpec(
+            'edit', tag='align', value='0' if len(EEG.get('event', [])) else 'NaN', horizontal_alignment='center'
+        ),
+        ControlSpec('text', 'See Help'),
+        ControlSpec('text', 'Auto adjust new events sampling rate', horizontal_alignment='left'),
+        ControlSpec('checkbox', tag='optimalign', value=True, fit_width=False),
+        ControlSpec('spacer'),
     ]
-    for label, tag, value, hint in [
-        ('Input field (column) names', 'fields', '', 'Ex: type latency duration'),
-        ('Number of file header lines', 'skipline', '0', '(lowercase latency field required)'),
-        ('Time unit (sec)', 'timeunit', '1', 'If ms, 1E-3; if points, NaN'),
-        ('Align event latencies to data events', 'align', '0' if len(EEG.get('event', [])) else 'NaN', 'See Help'),
-    ]:
-        controls.extend(
-            [
-                ControlSpec('text', label, font_weight='bold' if tag == 'fields' else None),
-                ControlSpec('edit', tag=tag, value=value, horizontal_alignment='left' if tag == 'fields' else 'center'),
-                ControlSpec('text', hint),
-            ]
-        )
-    controls.extend(
-        [
-            ControlSpec('text', 'Auto adjust new events sampling rate'),
-            ControlSpec('checkbox', tag='optimalign', value=True),
-            ControlSpec('spacer'),
-        ]
-    )
     return DialogSpec(
         title='Import event info -- pop_importevent()',
         function_name='pop_importevent',

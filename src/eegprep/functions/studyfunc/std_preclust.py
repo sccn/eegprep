@@ -63,7 +63,7 @@ def std_preclust(
         raw = _measure_matrix(study, datasets, sets, comps, measure, spec)
         npca = _bounded_npca(spec.get("npca"), raw)
         reduced = _reduce_measure(raw, measure, npca)
-        if int(spec.get("norm", 1)):
+        if measure != "dipoles" and int(spec.get("norm", 1)):
             reduced = _normalize_first_pc(reduced)
         weight = float(spec.get("weight", 1) or 1)
         clustdata = np.concatenate([clustdata, reduced * weight], axis=1)
@@ -294,7 +294,7 @@ def _bounded_npca(value: Any, data: np.ndarray) -> int:
 def _reduce_measure(data: np.ndarray, measure: str, npca: int) -> np.ndarray:
     if measure == "dipoles":
         radius = np.sqrt(np.sum(data[:, :3] ** 2, axis=1))
-        scale = float(np.std(radius)) or 1.0
+        scale = (float(np.std(radius, ddof=1)) if radius.size > 1 else 0.0) or 1.0
         return data[:, :3] / scale
     scores = _pca_scores(data, npca)
     return np.abs(scores) if measure == "erp" else scores

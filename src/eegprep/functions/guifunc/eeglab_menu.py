@@ -43,6 +43,8 @@ def eeglab_core_menus() -> tuple[MenuItemSpec, ...]:
                             menu_item("From ASCII/float file or MATLAB array", action="pop_importdata", separator=True),
                             menu_item("From Biosemi BDF file (BIOSIG toolbox)", action="pop_biosig", separator=True),
                             menu_item("From EDF/EDF+/GDF files (BIOSIG toolbox)", action="pop_biosig"),
+                            # EEGPrep's own reader, after EEGLAB's two BIOSIG entries so their order is kept.
+                            menu_item("From EDF/EDF+/BDF/BDF+ files (EEGPrep reader)", action="pop_readedf"),
                             menu_item("From Brain Vis. Rec. .vhdr or .ahdr file", action="pop_loadbv", separator=True),
                             menu_item("From Brain Vis. Anal. Matlab file", action="pop_loadbva"),
                             menu_item("Import Magstim/EGI .mff file", action="pop_mffimport", separator=True),
