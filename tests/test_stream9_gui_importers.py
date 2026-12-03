@@ -577,6 +577,7 @@ def test_f10_reader_options_apply_selection_and_replay(app, tmp_path, name):
         fields = {'datachunks': '2:5'}
         expected_shape = (2, 4)
     else:
+        pytest.importorskip('biosig')
         path = _write_edf_bids_dataset(tmp_path)
         fields = {'channels': '2', 'blockrange': '0 1', 'importannot': False}
         expected_shape = (1, EDF_SRATE)
