@@ -38,7 +38,7 @@ def field_text(value: Any) -> str:
 class CallbackSpec:
     """Declarative callback metadata for a GUI control.
 
-    ``submit_dialog`` accepts the dialog and records the button pressed, optionally after confirmation.
+    ``submit_dialog`` accepts the dialog and records the button pressed, optionally after validation and confirmation.
     ``run_dialog_action`` calls ``params['action'](values, update)`` with the
     tagged form values and an ``update({tag: value})`` callback. Actions can
     refresh the form immediately or after a child window accepts changes.

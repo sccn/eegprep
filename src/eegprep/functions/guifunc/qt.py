@@ -732,13 +732,18 @@ class QtDialogRenderer:
         elif callback.name == "submit_dialog":
             source = widgets[params["button"]]
 
-            def submit():
+            def submit(_checked: bool = False, button: Any = source) -> None:
+                if "validate" in params:
+                    message = params["validate"]()
+                    if message:
+                        QtWidgets.QMessageBox.warning(button, button.window().windowTitle(), message)
+                        return
                 if "confirm" in params:
-                    answer = QtWidgets.QMessageBox.question(source, source.window().windowTitle(), params["confirm"])
+                    answer = QtWidgets.QMessageBox.question(button, button.window().windowTitle(), params["confirm"])
                     if answer != QtWidgets.QMessageBox.StandardButton.Yes:
                         return
-                source.setProperty(_VALUE_PROPERTY, True)
-                source.window().accept()
+                button.setProperty(_VALUE_PROPERTY, True)
+                button.window().accept()
 
             source.clicked.connect(submit)
         elif callback.name == "accept_dialog":

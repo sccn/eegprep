@@ -322,6 +322,21 @@ def pop_rejmenu_dialog_spec(
         commands.append("EEG['reject'] = {'rejmanual': []};")
         update({tag: "0" for tag in ("mantrial", *(method[2] for method in _METHODS.values()))})
 
+    def check_reject() -> str | None:
+        superposed = eeg_rejsuperpose(EEG, is_data, 1, 1, 1, 1, 1, 1, 1)
+        EEG.clear()
+        EEG.update(superposed)
+        marked = _count((EEG.get("reject") or {}).get("rejglobal"))
+        trials = int(EEG.get("trials", 1) or 1)
+        if marked == 0:
+            return "No epoch selected..."
+        if marked >= trials:
+            return (
+                "pop_rejepoch: rejecting every epoch would leave the dataset empty. "
+                "Clear at least one epoch mark, then choose Reject marked epochs again."
+            )
+        return None
+
     spacer_row()
     add_row(
         (1, 1, 1),
@@ -343,7 +358,10 @@ def pop_rejmenu_dialog_spec(
             "pushbutton",
             "REJECT MARKED TRIALS",
             tag="reject",
-            callback=CallbackSpec("submit_dialog", params={"button": "reject", "confirm": "Reject the marked trials?"}),
+            callback=CallbackSpec(
+                "submit_dialog",
+                params={"button": "reject", "validate": check_reject, "confirm": "Reject the marked trials?"},
+            ),
         ),
     )
     return DialogSpec(

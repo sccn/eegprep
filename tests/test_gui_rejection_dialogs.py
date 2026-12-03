@@ -103,6 +103,99 @@ def test_rejection_menu_final_actions(qt_dialogs, monkeypatch, action, remaining
     np.testing.assert_array_equal(eeg["reject"]["rejthresh"], [0, 1, 0])
 
 
+@pytest.mark.gui
+def test_rejection_menu_reject_validates_marks_before_confirming(qt_dialogs, monkeypatch):
+    box = qt_dialogs.qt.QtWidgets.QMessageBox
+    qdialog = qt_dialogs.qt.QtWidgets.QDialog
+    questions: list[str] = []
+
+    monkeypatch.setattr(box, "question", lambda _parent, _title, text: questions.append(text) or box.StandardButton.Yes)
+
+    zero_eeg = _epoched_ica_eeg()
+    zero_eeg["reject"] = {}
+    zero_widgets = qt_dialogs.build(pop_rejmenu_dialog_spec(zero_eeg, 1))
+    zero_widgets["reject"].click()
+    assert questions == []
+    assert len(qt_dialogs.messages) == 1
+    assert "No epoch selected" in qt_dialogs.messages[0][1]
+    assert qt_dialogs.dialogs[-1].result() != qdialog.Accepted
+    assert not qt_dialogs.qt._read_widget(zero_widgets["reject"])
+
+    qt_dialogs.messages.clear()
+    all_eeg = _epoched_ica_eeg()
+    all_eeg["reject"] = {"rejjp": np.array([1, 1, 1])}
+    all_widgets = qt_dialogs.build(pop_rejmenu_dialog_spec(all_eeg, 1))
+    all_widgets["reject"].click()
+    assert questions == []
+    assert len(qt_dialogs.messages) == 1
+    assert "every epoch" in qt_dialogs.messages[0][1]
+    assert qt_dialogs.dialogs[-1].result() != qdialog.Accepted
+    assert not qt_dialogs.qt._read_widget(all_widgets["reject"])
+
+    monkeypatch.setattr(box, "question", lambda _parent, _title, text: questions.append(text) or box.StandardButton.No)
+    eeg = _epoched_ica_eeg()
+
+    class DeclineThenKeep:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec)
+            widgets["reject"].click()
+            assert questions == ["Reject the marked trials?"]
+            assert qt_dialogs.dialogs[-1].result() != qdialog.Accepted
+            assert not qt_dialogs.qt._read_widget(widgets["reject"])
+            widgets["keep"].click()
+            assert qt_dialogs.dialogs[-1].result() == qdialog.Accepted
+            return {tag: qt_dialogs.qt._read_widget(widget) for tag, widget in widgets.items()}
+
+    out = pop_rejmenu(eeg, renderer=DeclineThenKeep())
+    assert out["trials"] == 3
+    np.testing.assert_array_equal(out["reject"]["rejglobal"], [0, 1, 0])
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    "button,uses_newset,expected_sets,expected_trials", [("keep", False, 1, 3), ("reject", True, 2, 2)]
+)
+def test_rejection_menu_dispatch_commits_reject_through_pop_newset(
+    qt_dialogs, monkeypatch, button, uses_newset, expected_sets, expected_trials
+):
+    qt_widgets = qt_dialogs.qt.QtWidgets
+    monkeypatch.setattr(qt_widgets.QMessageBox, "question", lambda *_: qt_widgets.QMessageBox.StandardButton.Yes)
+    seen_dialogs: list[str] = []
+
+    def scripted_run(self, spec, initial_values=None):
+        seen_dialogs.append(spec.function_name)
+        widgets = qt_dialogs.build(spec, initial_values=initial_values)
+        dialog = qt_dialogs.dialogs[-1]
+        if spec.function_name == "pop_rejmenu":
+            widgets[button].click()
+        else:
+            dialog.findChild(qt_widgets.QPushButton, "ok").click()
+        assert dialog.result() == qt_widgets.QDialog.Accepted
+        return {tag: qt_dialogs.qt._read_widget(widget) for tag, widget in widgets.items()}
+
+    monkeypatch.setattr(qt_dialogs.qt.QtDialogRenderer, "run", scripted_run)
+
+    headless_session = EEGPrepSession()
+    headless_session.store_current(_epoched_ica_eeg(), new=True)
+    headless_session.ALLCOM.clear()
+    MenuActionDispatcher(headless_session).dispatch("pop_rejmenu:data")
+    assert headless_session.EEG["trials"] == expected_trials
+    assert ("pop_newset(" in headless_session.ALLCOM[-1]) is uses_newset
+
+    seen_dialogs.clear()
+    parent = qt_widgets.QWidget()
+    qt_dialogs.dialogs.append(parent)
+    gui_session = EEGPrepSession()
+    gui_session.store_current(_epoched_ica_eeg(), new=True)
+    gui_session.ALLCOM.clear()
+    MenuActionDispatcher(gui_session).dispatch("pop_rejmenu:data", parent)
+    assert seen_dialogs == (["pop_rejmenu", "pop_newset"] if uses_newset else ["pop_rejmenu"])
+    assert len(gui_session.ALLEEG) == expected_sets
+    assert gui_session.CURRENTSET == [expected_sets]
+    assert gui_session.EEG["trials"] == expected_trials
+    assert ("pop_newset(" in gui_session.ALLCOM[-1]) is uses_newset
+
+
 def _assert_rows_reachable(scroll):
     """The rows are never cut: the visible part of the scroll area is as wide as they are."""
     sizes = (
