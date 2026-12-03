@@ -160,7 +160,8 @@ For example, a one-column TSV headed ``condition`` uses
 It preserves the row metadata in
 ``EEG["epoch"]`` and creates time-locking and latency-field events in
 ``EEG["event"]``. Event latencies are stored as 1-based absolute samples, and
-durations are stored as sample counts.
+durations are stored as sample counts. The form has EEGLAB's labels and hints: hover the field labels or the two ``NOTE`` hints to read
+what a latency, a duration and a time-locking type field are.
 
 Preprocessing
 -------------
