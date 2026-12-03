@@ -215,11 +215,10 @@ PUBLIC_CALLS = {
     "pop_export": pop_export,
     "pop_importepoch.epoched": pop_importepoch,
     "pop_importepoch.continuous": pop_importepoch,
+    "pop_importevent.continuous": pop_importevent,
 }
 # File menu forms whose height is compared with the native MATLAB capture, not their controls.
-FILE_DIALOG_CALLS = {
-    "pop_importevent.continuous": lambda eeg, renderer: pop_importevent(eeg, renderer=renderer),
-}
+FILE_DIALOG_CALLS = {}
 ALL_CASES = sorted(POP_DIALOGS.keys() | PUBLIC_CALLS.keys())
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
 # pop_editeventvals.m fills its four event fields after inputgui returns, with pop_editeventvals('goto', 0).
