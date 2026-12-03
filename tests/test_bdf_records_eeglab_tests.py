@@ -12,7 +12,6 @@ from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from eegprep.functions.popfunc.pop_fileio import _read_recording
 from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
 from tests.eeglab_tests import eeglab_test
-from tests.fixtures import skip_biosig_on_windows
 
 
 OPENBDF_SUITE = "unittesting_sigprocfunc/openbdf/sigprocfunc_openbdf_wrapperTest.m"
@@ -107,7 +106,6 @@ def _write_bdf(
     path.write_bytes(fixed + signal_header + data)
 
 
-@skip_biosig_on_windows
 def test_pop_biosig_drops_bdf_status_and_reads_trigger_edges(tmp_path: Path) -> None:
     path = tmp_path / "status.bdf"
     labels = ["A1", "A2", "Status"]
@@ -190,7 +188,6 @@ def test_bids_reader_drops_bdf_status_and_reads_trigger_edges(tmp_path: Path) ->
     assert [(event["type"], event["latency"]) for event in eeg["event"]] == [(5, 3), (7, 7)]
 
 
-@skip_biosig_on_windows
 def test_pop_biosig_honors_status_import_and_removal(tmp_path: Path) -> None:
     path = tmp_path / "options.bdf"
     _write_status_bdf(path, [np.array([0, 0, 5, 5, 0, 0, 7, 0])])
@@ -211,7 +208,6 @@ def test_pop_biosig_honors_status_import_and_removal(tmp_path: Path) -> None:
     assert _event_pairs(kept_without_events) == []
 
 
-@skip_biosig_on_windows
 def test_pop_biosig_reads_status_events_when_channel_list_omits_status(tmp_path: Path) -> None:
     path = tmp_path / "options.bdf"
     _write_status_bdf(path, [np.array([0, 0, 5, 5, 0, 0, 7, 0])])
@@ -238,7 +234,6 @@ def test_pop_biosig_rejects_unsupported_bdf_event_options(tmp_path: Path) -> Non
         pop_biosig(path, importevent="yes")
 
 
-@skip_biosig_on_windows
 def test_pop_biosig_decodes_each_supported_bdfeventmode(tmp_path: Path) -> None:
     path = tmp_path / "modes.bdf"
     _write_status_bdf(path, [np.array([5, 0, 0x105, 0x10005, 4])])
@@ -268,7 +263,6 @@ def test_pop_biosig_decodes_each_supported_bdfeventmode(tmp_path: Path) -> None:
     assert _event_pairs(pop_biosig(high_bit, bdfeventmode=99)) == [(0x8001, 2), (0x8001 | 0x8000, 3)]
 
 
-@skip_biosig_on_windows
 @pytest.mark.filterwarnings("ignore:Number of records from the header does not match the file size:RuntimeWarning")
 def test_pop_biosig_reads_only_blockrange_status_records(tmp_path: Path) -> None:
     early = tmp_path / "early.bdf"
@@ -299,7 +293,6 @@ def test_pop_biosig_reads_only_blockrange_status_records(tmp_path: Path) -> None
     assert _event_pairs(anchored_eeg) == [(32769, 2), (1, 4)]
 
 
-@skip_biosig_on_windows
 def test_pop_biosig_short_status_window_stays_channel_major(tmp_path: Path) -> None:
     path = tmp_path / "short-status.bdf"
     samples = 4
