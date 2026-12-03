@@ -27,6 +27,7 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_ROW_SCALE,
     EEGLAB_TEXT,
     eeglab_floating_dialog_stylesheet,
+    set_window_stylesheet,
 )
 from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
@@ -572,12 +573,14 @@ class QtDialogRenderer:
             source = widgets[params["source"]]
             sources = [widgets[tag] for tag in params.get("sources", (params["source"],)) if tag in widgets]
             targets = [widgets[tag] for tag in params["targets"] if tag in widgets]
+            # "invert": targets are enabled while the sources are unchecked.
+            invert = bool(params.get("invert", False))
             source.toggled.connect(
                 lambda _checked, sources=sources, targets=targets: self._set_enabled(
-                    targets, any(box.isChecked() for box in sources)
+                    targets, any(box.isChecked() for box in sources) != invert
                 )
             )
-            self._set_enabled(targets, any(box.isChecked() for box in sources))
+            self._set_enabled(targets, any(box.isChecked() for box in sources) != invert)
         elif callback.name == "toggle_checked_text":
             source = widgets[params["source"]]
             target = widgets[params["target"]]
@@ -1093,8 +1096,8 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
     if spec.layout == "supergui":
         family = EEGLAB_FONT_FAMILY.get(sys.platform)
         row_layout_sizes = f'QDialog, QDialog QWidget {{ font-family: "{family}"; }}' if family else ""
-    dialog.setStyleSheet(
-        base_stylesheet + row_layout_sizes + eeglab_floating_dialog_stylesheet() + (spec.extra_stylesheet or "")
+    set_window_stylesheet(
+        dialog, base_stylesheet + row_layout_sizes + eeglab_floating_dialog_stylesheet() + (spec.extra_stylesheet or "")
     )
 
 
