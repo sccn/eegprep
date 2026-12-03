@@ -105,9 +105,12 @@ def _windows_checkbox_class() -> Any:
             # sets ButtonText to the navy of the label. The mark gets its colour here, in the option of the
             # box, which the label does not read. A greyed box keeps the colours of the style.
             role = QtGui.QPalette.ColorRole
-            option.palette.setColor(role.Accent, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_FILL))
             state = widgets.QStyle.StateFlag
-            if option.state & state.State_Enabled and option.state & state.State_On:
+            # Qt 6.7 to 6.10.0 also fill a greyed checked box with Accent.
+            if not option.state & state.State_Enabled:
+                return
+            option.palette.setColor(role.Accent, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_FILL))
+            if option.state & state.State_On:
                 for mark_role in (role.HighlightedText, role.Window, role.ButtonText):
                     option.palette.setColor(mark_role, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_MARK))
 
