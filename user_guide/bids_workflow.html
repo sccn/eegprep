@@ -569,10 +569,11 @@ in <code class="docutils literal notranslate"><span class="pre">EEG[&quot;etc&qu
 these files.</p>
 <p>EDF and BDF recordings are decoded by EEGPrep itself, with the calibration and
 events of <code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code>, and need no optional library.
-<code class="docutils literal notranslate"><span class="pre">report[&quot;ImporterUsed&quot;]</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;read_edf_bdf&quot;</span></code> for these files. An
-EDF+D or BDF+D recording with gaps between its data records is read with
-<code class="docutils literal notranslate"><span class="pre">pop_mneio</span></code>, which needs <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;eegprep[mne]&quot;</span></code> and joins the
-records without marking the gaps. The dataset reference stays <code class="docutils literal notranslate"><span class="pre">common</span></code>,
+<code class="docutils literal notranslate"><span class="pre">report[&quot;ImporterUsed&quot;]</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;read_edf_bdf&quot;</span></code> for these files. The
+records of an EDF+D or BDF+D recording with gaps are joined as in EEGLAB,
+with a <code class="docutils literal notranslate"><span class="pre">boundary</span></code> event at each gap (kept unless <code class="docutils literal notranslate"><span class="pre">events.tsv</span></code> replaces
+the events of the file, the default), and channels at different sampling
+rates are repeated up to their common rate. The dataset reference stays <code class="docutils literal notranslate"><span class="pre">common</span></code>,
 and a sidecar <code class="docutils literal notranslate"><span class="pre">EEGReference</span></code> value is kept in <code class="docutils literal notranslate"><span class="pre">EEG[&quot;etc&quot;][&quot;BIDS&quot;]</span></code>.</p>
 <p>BIDS sidecars are decoded as UTF-8, and a leading UTF-8 BOM is removed. A TSV
 that is not valid UTF-8 is decoded as Latin-1, so each byte keeps its Unicode
