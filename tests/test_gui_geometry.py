@@ -21,6 +21,7 @@ from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_
 from eegprep.functions.popfunc.pop_adjustevents import pop_adjustevents
 from eegprep.functions.popfunc.pop_autorej import pop_autorej
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit
+from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
 from eegprep.functions.popfunc.pop_comperp import pop_comperp
 from eegprep.functions.popfunc.pop_comments import pop_comments_dialog_spec
 from eegprep.functions.popfunc.pop_copyset import pop_copyset
@@ -217,6 +218,7 @@ PUBLIC_CALLS = {
     "pop_importepoch.epoched": pop_importepoch,
     "pop_importepoch.continuous": pop_importepoch,
     "pop_importevent.continuous": pop_importevent,
+    "pop_chanevent": pop_chanevent,
 }
 # File menu forms whose height is compared with the native MATLAB capture, not their controls.
 FILE_DIALOG_CALLS = {
@@ -515,6 +517,36 @@ def test_runica_width_follows_first_visible_algorithm_only(samples):
     assert first_width != longer_width
     assert dialog_width([first, longer], selected=2) == first_width
     assert dialog_width([longer, first], selected=2) == longer_width
+
+
+@pytest.mark.gui
+@pytest.mark.skipif(sys.platform != "linux", reason="the MATLAB text extents were measured on Linux")
+def test_text_extent_leaves_out_the_last_space_as_matlab_does():
+    """MATLAB's Extent of a label that ends with a space is the Extent of the label without that space."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6 import QtWidgets
+
+    from eegprep.functions.guifunc.qt import QtDialogRenderer, _text_extent
+
+    matlab = {
+        control["string"]: control["extent"][2]
+        for control in _reference("pop_chanevent")["controls"]
+        if control["style"] == "text"
+    }
+    _app, dialog, _widgets = QtDialogRenderer().build_dialog(dialog_spec(_record("pop_chanevent")))
+    try:
+        labels = [label for label in dialog.findChildren(QtWidgets.QLabel) if label.text().endswith(" ")]
+        assert [label.text() for label in labels] == [
+            "Delete event channel(s)? ",
+            "Delete old events if any? ",
+            "All events of same type? ",
+        ]
+        for label in labels:
+            assert _text_extent(label)[0] == pytest.approx(matlab[label.text()], abs=1.5), label.text()
+    finally:
+        dialog.close()
+        dialog.deleteLater()
 
 
 def test_layout_refuses_controls_whose_texts_have_no_height():

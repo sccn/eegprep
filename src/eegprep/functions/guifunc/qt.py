@@ -596,10 +596,21 @@ class QtDialogRenderer:
         elif callback.name == "toggle_index_enabled":
             source = widgets[params["source"]]
             targets = [widgets[tag] for tag in params["targets"] if tag in widgets]
-            source.currentIndexChanged.connect(
-                lambda index: self._set_enabled(targets, index + 1 == int(params["enabled_index"]))
+            changed = (
+                source.currentRowChanged if isinstance(source, QtWidgets.QListWidget) else source.currentIndexChanged
             )
-            self._set_enabled(targets, source.currentIndex() + 1 == int(params["enabled_index"]))
+            selected = source.currentRow() if isinstance(source, QtWidgets.QListWidget) else source.currentIndex()
+
+            def apply_index(index: int, targets: list[Any] = targets, params: Mapping[str, Any] = params) -> None:
+                enabled = index + 1 == int(params["enabled_index"])
+                self._set_enabled(targets, enabled)
+                if params.get("uncheck") and not enabled:
+                    for target in targets:
+                        if isinstance(target, QtWidgets.QCheckBox):
+                            target.setChecked(False)
+
+            changed.connect(apply_index)
+            apply_index(selected)
         elif callback.name == "dipfit_coregister":
             button = widgets[params.get("button", "coregister")]
             button.clicked.connect(lambda: self._dipfit_coregister(button, widgets, params))
@@ -1262,6 +1273,10 @@ def _text_extent(widget: Any) -> tuple[float, float]:
         lines = widget.toPlainText().split("\n")
     else:
         lines = widget.text().split("\n")
+    if _qt_isinstance(widget, "QLabel"):
+        # MATLAB's Extent leaves out the last space of a text: measured on the labels of pop_chanevent.m and
+        # pop_importerplab.m that end with a space (R2025b on Linux).
+        lines = [line[:-1] if line.endswith(" ") else line for line in lines]
     font = widget.font()
     # the size the stylesheet asks for: the size Qt resolves is 0 on a machine without fonts
     size = font.pixelSize() if font.pixelSize() > 0 else QtGui.QFontInfo(font).pixelSize()
