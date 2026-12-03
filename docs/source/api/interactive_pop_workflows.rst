@@ -166,7 +166,8 @@ For example, a one-column TSV headed ``condition`` uses
 It preserves the row metadata in
 ``EEG["epoch"]`` and creates time-locking and latency-field events in
 ``EEG["event"]``. Event latencies are stored as 1-based absolute samples, and
-durations are stored as sample counts.
+durations are stored as sample counts. The form has EEGLAB's labels and hints: hover the field labels or the two ``NOTE`` hints to read
+what a latency, a duration and a time-locking type field are.
 
 Preprocessing
 -------------
@@ -347,9 +348,11 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.
    eegprep.pop_timef
    eegprep.pop_writelocs
 
+BioSig import settings show the time span from the recording header. Leave the range empty to read every sample.
+
 The text export dialog has the rows and the column widths of the EEGLAB form.
 
-BioSig import settings show the time span from the recording header. Leave the range empty to read every sample.
+The epoch information form fits the file, event-field and epoch options to the dialog contents.
 
 The **Edit > About this dataset** window shows dataset comments in a
 monospaced editor. Resize the window to enlarge the editor. **SAVE** applies

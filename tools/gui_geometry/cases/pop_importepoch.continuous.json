@@ -1,0 +1,223 @@
+{
+  "title": "Import epoch info (data epochs only) -- pop_importepoch()",
+  "geometry": [
+    [
+      1.5,
+      1,
+      1.6
+    ],
+    [
+      1
+    ],
+    [
+      2.5,
+      1,
+      0.6
+    ],
+    [
+      2.5,
+      1,
+      0.6
+    ],
+    [
+      2.5,
+      1,
+      0.6
+    ],
+    [
+      2.5,
+      1,
+      0.6
+    ],
+    [
+      1
+    ],
+    [
+      2.5,
+      1,
+      0.6
+    ],
+    [
+      2.5,
+      1,
+      0.6
+    ],
+    [
+      2.5,
+      1,
+      0.6
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Epoch file or array",
+      "horizontalalignment",
+      "right",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "Browse"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "horizontalalignment",
+      "left",
+      "tag",
+      "globfile"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "File input field (col.) names",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "           Field name(s) containing event latencies",
+      "horizontalalignment",
+      "right",
+      "fontweight",
+      "bold",
+      "tooltipstring",
+      "It is not necessary to define a latency field for epoch information.\nAll fields that contain latencies will be imported as different event types.\nFor instance, if field 'RT' contains latencies, events of type 'RT'\nwill be created with latencies given in the RT field"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "(Ex: RT)",
+      "tooltipstring",
+      "It is not necessary to define a latency field for epoch information.\nAll fields that contain latencies will be imported as different event types.\nFor instance, if field 'RT' contains latencies, events of type 'RT'\nwill be created with latencies given in the RT field"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "           Field name(s) containing event durations",
+      "horizontalalignment",
+      "right",
+      "fontweight",
+      "bold",
+      "tooltipstring",
+      "It is not necessary to define a duration for each event (default is 0).\nHowever if a duration is defined, a corresponding latency must be defined too\n(in the edit box above). For each latency field, you have define a duration field.\nif no duration field is defined for a specific event latency, enter '0' in place of the duration field"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "NOTE",
+      "tooltipstring",
+      "It is not necessary to define a duration for each event (default is 0).\nHowever if a duration is defined, a corresponding latency must be defined too\n(in the edit box above). For each latency field, you have define a duration field.\nif no duration field is defined for a specific event latency, enter '0' in place of the duration field"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "           Field name containing time-locking event type(s)",
+      "horizontalalignment",
+      "right",
+      "tooltipstring",
+      "It is not necessary to define a type field for the time-locking event.\nBy default it is defined as type 'TLE' at time 0 for all epochs"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "NOTE",
+      "tooltipstring",
+      "It is not necessary to define a type field for the time-locking event.\nBy default it is defined as type 'TLE' at time 0 for all epochs"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Latency time unit rel. to seconds. Ex: ms -> 1E-3 (NaN -> samples)",
+      "horizontalalignment",
+      "left"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Number of file header lines to ignore",
+      "horizontalalignment",
+      "left"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "0"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Remove old epoch and event info (set = yes)",
+      "horizontalalignment",
+      "left"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "value",
+      false
+    ],
+    []
+  ],
+  "name": "pop_importepoch.continuous",
+  "source": "functions/popfunc/pop_importepoch.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
