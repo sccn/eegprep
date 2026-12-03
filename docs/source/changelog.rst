@@ -10,6 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_writeeeg`` writes the epochs of an epoched dataset one after the other, as EEGLAB
+  does. It used to interleave their samples. (#951)
+
 - ``pop_biosig`` and the BioSig import menus work on Windows again. EEGPrep now asks for
   BioSig 4.0.3.post2 or newer, the first release whose Windows wheels are built for NumPy 2,
   and no longer answers with a warning there. (#812)
