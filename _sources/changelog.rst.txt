@@ -13,6 +13,10 @@ Unreleased
 - Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
   column widths, 171 px high on Linux instead of 254 px. (#936)
 
+- The Reject channel dialog (``pop_rejchan``) opens with EEGLAB's rows and row
+  heights instead of a fixed 282-pixel-high window, and the disabled spectrum
+  frequency range shows ``1  64`` as ``num2str`` writes it. (#932)
+
 - The Reject continuous data window (``pop_rejcont``) opens at EEGLAB's height,
   273 px for its seven rows instead of 365 px, and the channel range starts as
   ``[1:N]`` as in EEGLAB. (#934)

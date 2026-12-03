@@ -493,6 +493,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <ul class="simple">
 <li><p>Remove components from data (<code class="docutils literal notranslate"><span class="pre">pop_subcomp</span></code>) opens with EEGLAB’s rows and
 column widths, 171 px high on Linux instead of 254 px. (#936)</p></li>
+<li><p>The Reject channel dialog (<code class="docutils literal notranslate"><span class="pre">pop_rejchan</span></code>) opens with EEGLAB’s rows and row
+heights instead of a fixed 282-pixel-high window, and the disabled spectrum
+frequency range shows <code class="docutils literal notranslate"><span class="pre">1</span>&#160; <span class="pre">64</span></code> as <code class="docutils literal notranslate"><span class="pre">num2str</span></code> writes it. (#932)</p></li>
 <li><p>The Reject continuous data window (<code class="docutils literal notranslate"><span class="pre">pop_rejcont</span></code>) opens at EEGLAB’s height,
 273 px for its seven rows instead of 365 px, and the channel range starts as
 <code class="docutils literal notranslate"><span class="pre">[1:N]</span></code> as in EEGLAB. (#934)</p></li>
