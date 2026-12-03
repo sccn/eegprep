@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from eegprep import pop_readegi, pop_readsegegi, readegi
+from eegprep.functions.sigprocfunc.readegilocs import readegilocs
 from tests.eeglab_tests import eeglab_test
 
 
@@ -441,3 +442,12 @@ def test_pop_readegi_keeps_a_trailing_channel_that_becomes_nonzero_late(tmp_path
 
     np.testing.assert_array_equal(eeg["data"], signals)
     assert eeg["nbchan"] == 2
+
+
+@pytest.mark.parametrize("channels", [256, 257])
+def test_hydrocel_fiducials_are_not_data_channels(channels):
+    eeg = readegilocs({"nbchan": channels}, "GSN-HydroCel-257.sfp")
+    data = [loc["labels"] for loc in eeg["chanlocs"]]
+    nondata = [loc["labels"] for loc in eeg["chaninfo"]["nodatchans"]]
+    assert data == [f"E{i}" for i in range(1, 257)] + (["Cz"] if channels == 257 else [])
+    assert nondata == ["FidNz", "FidT9", "FidT10"] + (["Cz"] if channels == 256 else [])
