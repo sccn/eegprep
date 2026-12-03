@@ -9,7 +9,6 @@ mexSLOAD backend. Memory mapping is available after import from a script.
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +37,9 @@ _EPOCH_BIT = 0x10000
 _FALL_BIT = 0x8000
 _EPOCH_START = 0x7FFE
 _EPOCH_END = 0xFFFE
+_CHANNEL_ARRAY = '\t"CHANNEL"\t: ['
+_EVENT_ARRAY = '\t"EVENT"\t: ['
+_LABEL_BYTES = 16
 
 
 def pop_biosig(
@@ -55,8 +57,12 @@ def pop_biosig(
     if path.suffix.lower() not in _BIOSIG_SUFFIXES:
         raise ValueError("pop_biosig supports EDF, BDF, and GDF files. Choose a reader for the file format.")
     options = parse_key_value_args(args, kwargs, lowercase_keys=True, lowercase_kwargs=True)
-    if gui:
-        result = inputgui(pop_biosig_dialog_spec(path.suffix.lower() == ".gdf"), renderer=renderer)
+    # pop_biosig.m opens the file before its dialog, to show the time span of the recording
+    opened = _read_header(path) if gui else None
+    if opened is not None:
+        header = opened[1]
+        duration = int(header["NumberOfSamples"]) / float(header["Samplingrate"])
+        result = inputgui(pop_biosig_dialog_spec(header["TYPE"] == "GDF", duration=duration), renderer=renderer)
         if result is None:
             return ({}, '') if return_com else {}
         for key in ('channels', 'ref', 'blockrange'):
@@ -81,16 +87,12 @@ def pop_biosig(
     samples, trials = options.pop("samples", None), options.pop("trials", None)
     if options:
         raise ValueError(f"Unsupported pop_biosig options: {', '.join(options)}")
-    biosig = import_optional_dependency("biosig", feature="pop_biosig")
-    header_text = biosig.jsonheader(path.as_posix(), "utf-8")
-    # libbiosig writes the optional transducer description into JSON without escaping it.
-    header_text = re.sub(r'(?ms)^\t\t"Transducer"\t: ".*?",\n(?=\t\t")', '', header_text)
-    header = json.loads(header_text, strict=False)
+    biosig, header = opened or _read_header(path)
     kind = header["TYPE"]
-    if kind == "GDF" and (not overflow or uncalibrated):
-        raise ValueError("The BioSig Python binding reads GDF with overflow detection and physical calibration.")
     rate = float(header["Samplingrate"])
     points = int(header["NumberOfSamples"])
+    if kind == "GDF" and (not overflow or uncalibrated):
+        raise ValueError("The BioSig Python binding reads GDF with overflow detection and physical calibration.")
     first, last = 0, points
     if blockrange is not None:
         start, stop = _blockrange_values(blockrange)
@@ -383,12 +385,44 @@ def _replace_events(eeg: dict[str, Any], events: list[dict[str, Any]]) -> None:
     eeg["urevent"] = urevents
 
 
-def pop_biosig_dialog_spec(gdf: bool = False) -> DialogSpec:
+def _read_header(path: Path) -> tuple[Any, dict[str, Any]]:
+    """Return the BioSig module and the header of a recording."""
+    biosig = import_optional_dependency("biosig", feature="pop_biosig")
+    return biosig, _parse_header(biosig.jsonheader(path.as_posix(), "utf-8"), path)
+
+
+def _parse_header(text: str, path: Path) -> dict[str, Any]:
+    """Parse libbiosig's JSON header without its CHANNEL array, and read the channel labels from the file.
+
+    libbiosig writes the channel fields into this JSON without escaping them, and its Windows build ends each
+    Transducer at the next NUL in memory, which can hold an earlier header. The text before the CHANNEL array
+    and the EVENT array after it are written from the recording itself.
+    """
+    channels = text.index(_CHANNEL_ARRAY)
+    events = text.rfind(_EVENT_ARRAY)
+    # Each channel ends with its PhysicalUnit, so an EVENT array that comes before the last one was read from memory.
+    tail = text[events:] if events > text.rfind('"PhysicalUnit"') else '"CHANNEL"\t: []\n}'
+    header = json.loads(text[:channels] + tail, strict=False)
+    count = int(header["NumberOfChannels"])
+    with path.open("rb") as stream:
+        # EDF, BDF and GDF store one 16-byte label per channel after their 256-byte fixed header.
+        # GDF writers pad it with NUL bytes, where libbiosig ends the string.
+        stream.seek(256)
+        fields = [stream.read(_LABEL_BYTES).split(b"\0", 1)[0] for _ in range(count)]
+    header["CHANNEL"] = [
+        {"ChannelNumber": index + 1, "Label": field.decode("utf-8", "replace").strip()}
+        for index, field in enumerate(fields)
+    ]
+    return header
+
+
+def pop_biosig_dialog_spec(gdf: bool = False, *, duration: float | None = None) -> DialogSpec:
     """Return BIOSIG import selections supported by the Python readers."""
+    domain = f" [0 {duration:g}]" if duration is not None else ""
     controls = []
     for label, tag, default in [
         ('Channel list (default all):', 'channels', ''),
-        ('Data range (in seconds) to read (default all)', 'blockrange', ''),
+        (f'Data range (in seconds) to read (default all{domain})', 'blockrange', ''),
         ('Reference chan(s) indices - recommended for BIOSEMI', 'ref', ''),
         ('Event mode import (see bdf2biosig_events function help)', 'bdfeventmode', '4'),
     ]:
@@ -405,6 +439,7 @@ def pop_biosig_dialog_spec(gdf: bool = False) -> DialogSpec:
     return DialogSpec(
         title='Load data using BIOSIG -- pop_biosig()',
         function_name='pop_biosig',
+        layout='supergui',
         help_text='pop_biosig',
         eeglab_source='functions/popfunc/pop_biosig.m',
         geometry=(*[[3, 1]] * 4, 1, 1, 1, 1),

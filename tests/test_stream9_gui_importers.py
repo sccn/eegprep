@@ -88,9 +88,9 @@ def test_f18_mff_picker_selects_directory(app, tmp_path, monkeypatch):
                 'icasphere',
             },
         ),
-        (
+        pytest.param(
             'pop_biosig',
-            {'filename': 'unused.edf'},
+            {'filename': 'recording.edf'},
             {
                 'channels',
                 'blockrange',
@@ -133,9 +133,13 @@ def test_f18_mff_picker_selects_directory(app, tmp_path, monkeypatch):
         ),
     ],
 )
-def test_f10_import_dialogs_cancel_without_reading_or_mutating(app, name, kwargs, required):
+def test_f10_import_dialogs_cancel_without_reading_or_mutating(app, tmp_path, name, kwargs, required):
 
     arguments = dict(kwargs)
+    if name == 'pop_biosig':
+        # as pop_biosig.m, the function reads the header of the file to show its time span in the dialog
+        pytest.importorskip('biosig')
+        arguments['filename'] = str(_write_edf_bids_dataset(tmp_path))
     if 'EEG' in arguments:
         shape = (2, 10, 2) if arguments['EEG'] == 'epoched' else (2, 10)
         arguments['EEG'] = _singleton_eeg(np.zeros(shape))
@@ -573,6 +577,7 @@ def test_f10_reader_options_apply_selection_and_replay(app, tmp_path, name):
         fields = {'datachunks': '2:5'}
         expected_shape = (2, 4)
     else:
+        pytest.importorskip('biosig')
         path = _write_edf_bids_dataset(tmp_path)
         fields = {'channels': '2', 'blockrange': '0 1', 'importannot': False}
         expected_shape = (1, EDF_SRATE)

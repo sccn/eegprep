@@ -29,6 +29,7 @@ from eegprep.extras import (
 )
 from eegprep.functions.miscfunc.misc import num_jobs_from_reservation
 from eegprep.functions.adminfunc.plugin_menu import OPTIONAL_READERS
+from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -788,3 +789,15 @@ def test_dockerfile_installs_bids_and_mne_for_the_entrypoint() -> None:
 def test_mne_io_install_targets_match_the_published_extra():
     extras = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"]["optional-dependencies"]
     assert sorted(OPTIONAL_READERS["mne"][1]) == sorted(extras["mne-io"])
+
+
+def test_pop_biosig_names_its_extra_before_asking_for_import_settings(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "biosig", None)
+
+    class NoDialog:
+        def run(self, spec, initial_values=None):
+            raise AssertionError("the import settings opened before the message")
+
+    # pop_biosig reads the header before its dialog, as pop_biosig.m does, so a missing BioSig is named first
+    with pytest.raises(ImportError, match=r"eegprep\[biosig\]"):
+        pop_biosig("recording.edf", gui=True, renderer=NoDialog())
