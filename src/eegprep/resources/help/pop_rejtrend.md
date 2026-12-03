@@ -11,5 +11,5 @@ the slope and fit thresholds.
 
 For channel data, `maxslope` is in data units (µV) per window of `winsize`
 points, and for ICA components it is in component activation units per window.
-The dialog label follows EEGLAB's wording, which swaps the two
-(`std. dev./epoch` for channel data and `uV/epoch` for components).
+The dialog label shows `uV/epoch` for channel data and `std. dev./epoch` for
+components. EEGLAB showed the two labels swapped before its fix of December 2026.

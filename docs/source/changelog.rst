@@ -29,9 +29,18 @@ Unreleased
 - Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
   column widths, 171 px high on Linux instead of 254 px. (#936)
 
+- ``pop_select`` keeps ``point``, ``nopoint`` and ``rmpoint`` ranges in samples on
+  continuous data, as EEGLAB now does. At sampling rates such as 300, 1024, 2048 or
+  30000 Hz, ``point=[a, n - 1]`` no longer keeps the last sample, and at 1024 Hz
+  ``nopoint=[n, n]`` on 10 samples no longer raises "does not overlap". (#880)
+
 - The Reject channel dialog (``pop_rejchan``) opens with EEGLAB's rows and row
   heights instead of a fixed 282-pixel-high window, and the disabled spectrum
   frequency range shows ``1  64`` as ``num2str`` writes it. (#932)
+
+- The linear trend rejection dialog (``pop_rejtrend``) labels the maximum slope
+  in ``uV/epoch`` for channel data and in ``std. dev./epoch`` for components.
+  The two units were swapped, as in EEGLAB before its own fix of December 2026. (#910)
 
 - The Reject continuous data window (``pop_rejcont``) opens at EEGLAB's height,
   273 px for its seven rows instead of 365 px, and the channel range starts as
