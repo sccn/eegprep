@@ -13,9 +13,21 @@ Unreleased
 - Remove components from data (``pop_subcomp``) opens with EEGLAB's rows and
   column widths, 171 px high on Linux instead of 254 px. (#936)
 
+- The Reject channel dialog (``pop_rejchan``) opens with EEGLAB's rows and row
+  heights instead of a fixed 282-pixel-high window, and the disabled spectrum
+  frequency range shows ``1  64`` as ``num2str`` writes it. (#932)
+
 - The linear trend rejection dialog (``pop_rejtrend``) labels the maximum slope
   in ``uV/epoch`` for channel data and in ``std. dev./epoch`` for components.
   The two units were swapped, as in EEGLAB before its own fix of December 2026. (#910)
+
+- The Reject continuous data window (``pop_rejcont``) opens at EEGLAB's height,
+  273 px for its seven rows instead of 365 px, and the channel range starts as
+  ``[1:N]`` as in EEGLAB. (#934)
+
+- The kurtosis rejection dialog (``pop_rejkurt``) lays out its rows and the Help,
+  Cancel and Ok buttons as EEGLAB does, instead of spreading them over a fixed
+  600 by 320 pixel window. (#906)
 
 - The Interpolate channel(s) dialog (``pop_interp``) sizes its rows from EEGLAB's
   geometry, so the continuous window grows by its time range row and the epoched
