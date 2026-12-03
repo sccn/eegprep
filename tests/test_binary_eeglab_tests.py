@@ -638,6 +638,32 @@ def test_upstream_pop_biosig_original_edf_overlap(request, eeglab_backend, eegla
             plt.close(figure)
 
 
+@eeglab_test(f"{BINARY_SUITE}/pop_biosig/binary_pop_biosig_wrapperTest.m", "test_test_pop_biosig_lastchannel")
+def test_upstream_pop_biosig_last_channel_rule(eeglab_backend, request, eeglab_suite_root):
+    if request.config.getoption("--eeglab-backend") == "matlab":
+        skip_without_matlab_plugin(request.getfixturevalue("eeglab_matlab_engine"), "sopen", "Biosig")
+    recordings = eeglab_suite_root / "unittesting_binary/testfiles/BDF"
+
+    # a file with fewer than 100 samples is read and keeps its 7 channels
+    short = eeglab_backend("pop_biosig", str(eeglab_suite_root / "unittesting_sigprocfunc/openbdf/test_chan_types.bdf"))
+    assert np.ravel(short["nbchan"]).item() == 7
+    assert np.size(short["event"]) == 0
+
+    # 'EEG O2' holds 48 different values, one in its first 100 samples: the label says it is a signal
+    labeled = eeglab_backend("pop_biosig", str(eeglab_suite_root / "eeglab/sample_data/test_data/test.edf"))
+    assert np.ravel(labeled["nbchan"]).item() == 16
+    assert np.size(labeled["event"]) == 0
+
+    # an EEG signal that starts flat (sleep recording) stays data
+    flat = eeglab_backend("pop_biosig", str(recordings / "5038.edf"), "blockrange", np.array([[0.0, 10.0]]))
+    assert np.ravel(flat["nbchan"]).item() == 8
+
+    # the BioSemi Status channel is not concerned
+    status = eeglab_backend("pop_biosig", str(recordings / "jo1_3.bdf"))
+    assert np.ravel(status["nbchan"]).item() == 256
+    assert np.size(status["event"]) == 120
+
+
 @eeglab_test(f"{BINARY_SUITE}/pop_importpres/binary_pop_importpres_wrapperTest.m", "test_test_pop_importpres")
 def test_upstream_pop_importpres_original_recording_and_log(eeglab_backend, eeglab_suite_root):
     directory = eeglab_suite_root / "unittesting_binary/testfiles/SMA"

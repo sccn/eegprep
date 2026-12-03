@@ -170,6 +170,22 @@ def test_reference_select_original_time_trials_and_channel(eeglab_backend, eegla
     )
 
 
+@eeglab_test("unittesting_popfunc/pop_select/popfunc_pop_select_wrapperTest.m", "test_pass_lastsample")
+def test_reference_select_point_range_ending_one_sample_before_the_end(eeglab_backend):
+    n = 10
+    for srate in (100.0, 250.0, 256.0, 500.0, 1000.0):
+        eeg = eeglab_backend("eeg_emptyset")
+        eeg["data"] = np.arange(n, dtype=float).reshape(1, n)
+        eeg["srate"] = srate
+        eeg = eeglab_backend("eeg_checkset", eeg)
+        for first in (1, 2, 3):
+            selected = eeglab_backend("pop_select", eeg, "point", np.array([[first, n - 1]], dtype=float))
+            np.testing.assert_array_equal(np.ravel(selected["data"]), np.arange(first - 1, n - 1))
+        # a range that ends at the last sample keeps it
+        selected = eeglab_backend("pop_select", eeg, "point", np.array([[2.0, n]]))
+        np.testing.assert_array_equal(np.ravel(selected["data"]), np.arange(1, n))
+
+
 def test_pop_select_current_suite_combines_time_trial_and_channel_selection():
     eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
 
