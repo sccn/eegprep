@@ -86,6 +86,10 @@ and ``latpoint0`` is expressed in milliseconds.
    eegprep.pop_saveset
    eegprep.pop_writeeeg
 
+In the channel editor, **Set reference** changes the reference. The reference
+and original channel index are display fields. Moving between channels shows
+the original channel index using one-based numbering.
+
 Text entry dialogs put a single answer below its prompt. Multiple short prompts
 share rows with their answers. If a prompt spans several lines, every answer
 moves below its prompt so the instructions remain visible.
@@ -160,7 +164,8 @@ For example, a one-column TSV headed ``condition`` uses
 It preserves the row metadata in
 ``EEG["epoch"]`` and creates time-locking and latency-field events in
 ``EEG["event"]``. Event latencies are stored as 1-based absolute samples, and
-durations are stored as sample counts.
+durations are stored as sample counts. The form has EEGLAB's labels and hints: hover the field labels or the two ``NOTE`` hints to read
+what a latency, a duration and a time-locking type field are.
 
 Preprocessing
 -------------
@@ -202,6 +207,7 @@ dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
    eegprep.pop_selectcomps
    eegprep.pop_selectevent
    eegprep.pop_xfirws
+   eegprep.pop_zapline_plus
 
 The trend dialog shows the slope window in samples and gives an example of the R-squared limit.
 
