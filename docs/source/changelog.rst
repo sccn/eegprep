@@ -14,6 +14,15 @@ Unreleased
   BioSig 4.0.3.post2 or newer, the first release whose Windows wheels are built for NumPy 2,
   and no longer answers with a warning there. (#812)
 
+- ``eeg_checkset`` sets the channel, point and epoch counts from the size of the data,
+  as EEGLAB does, with a warning for each count it corrects. A dataset built by putting
+  ``data`` into an empty set is consistent after one call. The reference tests now
+  compare EEGPrep with EEGLAB ``develop`` of December 2026 (``3dd650cc``). EEGLAB
+  corrected four behaviours that EEGPrep already had, so the two programs now agree
+  on them: the time range of ``pop_interp`` and ``eeg_interp``, the frequency bins of
+  ``pop_rejcont``, the decibels of multitaper spectra in ``pop_rejspec``, and the
+  double-precision average reference of ``reref``. (#875)
+
 - ``pop_biosig`` reads the channel labels from the EDF, BDF or GDF file instead of
   BioSig's channel list. On Windows, BioSig can append stray memory to a channel's
   transducer text, and some imports then failed with a JSON error. (#1068)
