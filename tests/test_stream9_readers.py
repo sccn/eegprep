@@ -13,6 +13,7 @@ import pyedflib
 import pytest
 
 from eegprep.functions.popfunc.pop_fileio import _read_recording
+from eegprep.functions.sigprocfunc.writegdf import writegdf
 from tests.test_legacy_signal_io_eeglab_tests import _write_neuroscan_eeg
 
 
@@ -98,6 +99,16 @@ def test_biosig_header_ignores_memory_read_past_a_transducer(tmp_path):
     assert [channel["Label"] for channel in header["CHANNEL"]] == [channel["Label"] for channel in expected["CHANNEL"]]
     assert header["EVENT"] == expected["EVENT"]
     assert header["NumberOfSamples"] == expected["NumberOfSamples"]
+
+
+def test_biosig_reads_gdf_labels_padded_with_nul(tmp_path):
+    """libbiosig and BioSig for MATLAB pad GDF labels with NUL bytes, not spaces."""
+    path = tmp_path / "padded.gdf"
+    writegdf(path, np.zeros((2, 100)), 100.0, labels=["Fz", "Cz"])
+    with path.open("r+b") as stream:
+        stream.seek(256)
+        stream.write(b"Fz".ljust(16, b"\0"))
+    assert [channel["labels"] for channel in pop_biosig(path)["chanlocs"]] == ["Fz", "Cz"]
 
 
 def test_biosig_reads_bdf_annotations_alongside_status_triggers(tmp_path):

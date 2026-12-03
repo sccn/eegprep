@@ -406,11 +406,12 @@ def _parse_header(text: str, path: Path) -> dict[str, Any]:
     count = int(header["NumberOfChannels"])
     with path.open("rb") as stream:
         # EDF, BDF and GDF store one 16-byte label per channel after their 256-byte fixed header.
+        # GDF writers pad it with NUL bytes, where libbiosig ends the string.
         stream.seek(256)
-        labels = stream.read(_LABEL_BYTES * count)
+        fields = [stream.read(_LABEL_BYTES).split(b"\0", 1)[0] for _ in range(count)]
     header["CHANNEL"] = [
-        {"ChannelNumber": index + 1, "Label": labels[start : start + _LABEL_BYTES].decode("utf-8", "replace").strip()}
-        for index, start in enumerate(range(0, _LABEL_BYTES * count, _LABEL_BYTES))
+        {"ChannelNumber": index + 1, "Label": field.decode("utf-8", "replace").strip()}
+        for index, field in enumerate(fields)
     ]
     return header
 
