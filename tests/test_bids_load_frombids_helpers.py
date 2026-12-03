@@ -13,7 +13,6 @@ import scipy.io
 
 from tests.eeg_options_snapshot import eeg_options_snapshot, restore_eeg_options
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
-from tests.fixtures import skip_biosig_on_windows
 
 EDF_SRATE = 100
 EDF_SECONDS = 10
@@ -427,7 +426,6 @@ def test_pop_load_frombids_reads_bdf_without_biosig(tmp_path: Path) -> None:
     assert [channel["labels"] for channel in imported["chanlocs"]] == ["Cz"]
 
 
-@skip_biosig_on_windows
 def test_bids_edf_reader_matches_pop_biosig(tmp_path: Path) -> None:
     pytest.importorskip("biosig")
     from eegprep.functions.popfunc.pop_biosig import pop_biosig
