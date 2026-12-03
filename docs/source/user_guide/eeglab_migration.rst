@@ -420,13 +420,15 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        matrix spread as a match when the finite samples agree.
    * - Float32 average reference
      - ``pop_reref`` and ``reref`` sum the reference in float64 and cast once
-       back to float32. EEGLAB multiplies a single-precision reference matrix.
-       On ds003061 sub-001 (64 channels, 194048 samples, peak 259369.28125 µV)
-       that EEGLAB product differs from the correctly rounded float32 result
-       by at most 0.15625 µV (RMS 0.004684294629 µV). An OpenBLAS Haswell
-       single-precision product of the same recording differs from the EEGLAB
-       result by 0.109375 µV (RMS 0.00235126327796 µV) and changes with the
-       thread count. The correctly rounded float32 values are at most
+       back to float32. EEGLAB does the same for an average reference since
+       December 2026 (``reref.m``, sccn/eeglab#998). Before, it multiplied a
+       single-precision reference matrix, as it still does for an explicit
+       reference. On ds003061 sub-001 (64 channels, 194048 samples, peak
+       259369.28125 µV) that single-precision product differed from the
+       correctly rounded float32 result by at most 0.15625 µV (RMS
+       0.004684294629 µV). An OpenBLAS Haswell single-precision product of the
+       same recording differed from it by 0.109375 µV (RMS 0.00235126327796 µV)
+       and changed with the thread count. The correctly rounded float32 values are at most
        0.0078125 µV from the exact real average (RMS 0.000584188801266 µV).
        ``test_average_reference_matches_matlab_on_64_channel_float32`` compares
        EEGPrep with the exactly rounded float32 result at 1e-5 µV and checks

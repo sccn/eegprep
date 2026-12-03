@@ -134,7 +134,12 @@ def test_reference_reref(eeglab_backend, eeglab_suite_root):
         data = eeg["data"]
         average = eeglab_backend("reref", data, np.empty((0, 0)), "keepref", "on")
         explicit = eeglab_backend("reref", data, np.arange(1.0, 33.0)[None, :], "keepref", "on")
-        assert_matlab_near(average, explicit)
+        # EEGLAB sums an average reference in double precision since sccn/eeglab#998 and multiplies an
+        # explicit reference in the precision of the data: on single data the two are 2 units of single
+        # precision apart (1.2e-4 for values up to 530), where they were equal bit for bit before.
+        np.testing.assert_allclose(
+            average, explicit, rtol=0, atol=4 * float(np.spacing(np.float32(np.abs(data).max())))
+        )
         output = eeglab_backend("reref", data, references, "keepref", "off")
         assert_matlab_near([output.shape], [[29, *data.shape[1:]]])
         output = eeglab_backend("reref", data, 5.0, "keepref", "on")

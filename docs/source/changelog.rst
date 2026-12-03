@@ -13,7 +13,11 @@ Unreleased
 - ``eeg_checkset`` sets the channel, point and epoch counts from the size of the data,
   as EEGLAB does, with a warning for each count it corrects. A dataset built by putting
   ``data`` into an empty set is consistent after one call. The reference tests now
-  compare EEGPrep with EEGLAB ``develop`` of December 2026 (``3dd650cc``). (#875)
+  compare EEGPrep with EEGLAB ``develop`` of December 2026 (``3dd650cc``). EEGLAB
+  corrected four behaviours that EEGPrep already had, so the two programs now agree
+  on them: the time range of ``pop_interp`` and ``eeg_interp``, the frequency bins of
+  ``pop_rejcont``, the decibels of multitaper spectra in ``pop_rejspec``, and the
+  double-precision average reference of ``reref``. (#875)
 
 - ``zapline_plus`` and ``pop_zapline_plus`` port the Zapline-plus plugin
   (Klug and Kloosterman 2022; ZapLine, de Cheveigné 2020): line-noise
