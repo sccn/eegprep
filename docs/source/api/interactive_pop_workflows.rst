@@ -86,6 +86,10 @@ and ``latpoint0`` is expressed in milliseconds.
    eegprep.pop_saveset
    eegprep.pop_writeeeg
 
+In the channel editor, **Set reference** changes the reference. The reference
+and original channel index are display fields. Moving between channels shows
+the original channel index using one-based numbering.
+
 Text entry dialogs put a single answer below its prompt. Multiple short prompts
 share rows with their answers. If a prompt spans several lines, every answer
 moves below its prompt so the instructions remain visible.
@@ -340,6 +344,8 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.
    eegprep.pop_snapread
    eegprep.pop_timef
    eegprep.pop_writelocs
+
+The text export dialog has the rows and the column widths of the EEGLAB form.
 
 BioSig import settings show the time span from the recording header. Leave the range empty to read every sample.
 

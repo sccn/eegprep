@@ -33,6 +33,7 @@ from eegprep.functions.popfunc.pop_envtopo import pop_envtopo
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_eventstat import pop_eventstat
+from eegprep.functions.popfunc.pop_export import pop_export
 from eegprep.functions.popfunc.pop_headplot import pop_headplot
 from eegprep.functions.popfunc.pop_interp import pop_interp
 from eegprep.functions.popfunc.pop_jointprob import pop_jointprob
@@ -208,6 +209,7 @@ PUBLIC_CALLS = {
     "pop_kaiserbeta": pop_kaiserbeta,
     "pop_firwsord": pop_firwsord,
     "pop_firpmord": lambda renderer: pop_firpmord([0.76, 0.84], [1, 0], renderer=renderer),
+    "pop_export": pop_export,
 }
 ALL_CASES = sorted(POP_DIALOGS.keys() | PUBLIC_CALLS.keys())
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
@@ -376,9 +378,6 @@ def test_pop_function_opens_the_dialog_eeglab_passes_to_inputgui(name, samples):
         assert [item for item in available if item in common] == [item for item in reference if item in common]
         assert available[0] == reference[0]
         expected[1]["label"] = actual[1]["label"]
-    if name == "pop_chanedit":
-        # MATLAB checks the nonexistent 'urchans' field. EEGPrep shows the original channel index.
-        expected[46]["text"] = "1"
     if name in {"pop_timtopo", "pop_timtopo.continuous"}:
         # pop_timtopo.m leaves time range and title empty until Ok. EEGPrep shows them on open.
         expected[1]["text"] = "-1000 1992.1875" if name == "pop_timtopo" else "0 238304.6875"

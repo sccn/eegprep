@@ -388,7 +388,7 @@ class QtDialogRenderer:
             if control is not None and control.style == "link2lines":
                 return SuperguiControl("link2lines")
             return SuperguiControl(
-                _supergui_style(widget),
+                control.style if control and control.display_as_text else _supergui_style(widget),
                 _text_extent(widget),
                 control.fit_width if control else True,
                 control.vertshift if control else False,
@@ -425,7 +425,8 @@ class QtDialogRenderer:
             if control.wrap:
                 widget.setWordWrap(True)
         elif style == "edit":
-            widget = QtWidgets.QLineEdit("" if value is None else str(value))
+            text = "" if value is None else str(value)
+            widget = QtWidgets.QLabel(text) if control.display_as_text else QtWidgets.QLineEdit(text)
             if control.horizontal_alignment == "center":
                 widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         elif style == "link2lines":
@@ -1903,7 +1904,8 @@ def _store_displayed_fields(widgets: Mapping[str, Any], display: Mapping[str, An
         return
     for tag, previous in list(display.items()):
         widget = widgets.get(tag)
-        if widget is None:
+        # a display field (a label) holds no edit: reading it back would replace the stored value of the row
+        if widget is None or _qt_isinstance(widget, "QLabel"):
             continue
         value = _read_widget(widget)
         if _same_displayed_value(previous, value):
