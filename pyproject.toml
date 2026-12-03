@@ -55,8 +55,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# BioSig reads EDF, BDF, and GDF. Unix installations need system libbiosig.
-biosig = ["biosig>=4.0.2"]
+# BioSig reads EDF, BDF, and GDF. Unix installations need system libbiosig. On Windows the wheels are
+# built for NumPy 2 from 4.0.3.post2 on.
+biosig = ["biosig>=4.0.3.post2"]
 # Octave runtime for pop_resample, iclabel, the clean_channels RANSAC path, and eeglab_clean_artifacts.
 eeglab = [
   "oct2py>=5.5.0",
