@@ -73,7 +73,7 @@
       "Style",
       "text",
       "string",
-      "Maximum slope to allow (std. dev./epoch)"
+      "Maximum slope to allow (uV/epoch)"
     ],
     [],
     [
@@ -137,5 +137,5 @@
   ],
   "name": "pop_rejtrend",
   "source": "functions/popfunc/pop_rejtrend.m",
-  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+  "eeglab_commit": "3dd650cc7c3a929577d4daad731200be017e7869"
 }
