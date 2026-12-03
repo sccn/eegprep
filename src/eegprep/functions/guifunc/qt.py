@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import replace
 import functools
 import math
 import re
 import sys
+from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -16,6 +16,7 @@ from eegprep.functions.guifunc.coregister import run_coregister_dialog
 from eegprep.functions.guifunc.file_dialogs import file_dialog_kwargs
 from eegprep.functions.guifunc.listdlg2 import listdlg2
 from eegprep.functions.guifunc.pophelp import pophelp
+from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from eegprep.functions.guifunc.theme import (
     EEGLAB_BACKGROUND,
     EEGLAB_BUTTON_BACKGROUND,
@@ -32,7 +33,6 @@ from eegprep.functions.guifunc.theme import (
     eeglab_floating_dialog_stylesheet,
     set_window_stylesheet,
 )
-from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
 from eegprep.functions.popfunc.pop_eegplot import pop_eegplot
 from eegprep.functions.sigprocfunc.eegplot import eegplot
@@ -58,13 +58,13 @@ from eegprep.functions.studyfunc.pop_studydesign import (
     studydesign_factor_lines,
     sync_studydesign_widgets,
 )
+from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_calc
 from eegprep.plugins.firfilt._filtering import FILTER_TYPES, WINDOW_TYPES, design_firma, design_firpm, design_firws
 from eegprep.plugins.firfilt._pop_common import numeric_or_none, vector_or_none
 from eegprep.plugins.firfilt.kaiserbeta import kaiserbeta
 from eegprep.plugins.firfilt.plotfresp import plotfresp
 from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
 from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
-from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_calc
 
 from .qt_comments import build_comments_figure
 from .spec import CallbackSpec, ControlSpec, DialogSpec
@@ -254,7 +254,7 @@ class QtDialogRenderer:
         dialog.setWindowTitle(spec.title)
         self._apply_eeglab_style(dialog, spec)
         if spec.layout == "supergui":
-            return app, dialog, self._build_supergui(qt_widgets, dialog, spec, initial_values or {})
+            return app, dialog, self._build_supergui(qt_widgets, dialog, spec, initial_values or {}, available_height)
         layout = qt_widgets.QVBoxLayout(dialog)
         layout.setContentsMargins(*spec.content_margins)
         layout.setSpacing(spec.row_spacing)
@@ -373,7 +373,12 @@ class QtDialogRenderer:
         return app, dialog, widgets
 
     def _build_supergui(
-        self, qt_widgets: Any, dialog: Any, spec: DialogSpec, initial_values: Mapping[str, Any]
+        self,
+        qt_widgets: Any,
+        dialog: Any,
+        spec: DialogSpec,
+        initial_values: Mapping[str, Any],
+        available_height: int | None,
     ) -> dict[str, Any]:
         """Place the controls where EEGLAB's inputgui.m and supergui.m place them; return the tagged widgets."""
         geometry = [self._row_weights(row) for row in spec.geometry]
@@ -401,10 +406,9 @@ class QtDialogRenderer:
         if buttons is not None:
             placed.extend([buttons[0], None, buttons[1], buttons[2]])
 
-        layout = _FigureLayout(dialog)
         for widget in placed:
             if widget is not None:
-                layout.addWidget(widget)
+                widget.setParent(dialog)
                 widget.ensurePolished()
 
         def measured(widget: Any, control: ControlSpec | None = None) -> SuperguiControl:
@@ -437,11 +441,28 @@ class QtDialogRenderer:
             spacing=spec.spacing,
             minwidth=spec.minwidth,
         )
+        if available_height is None:
+            title_height = dialog.style().pixelMetric(qt_widgets.QStyle.PixelMetric.PM_TitleBarHeight)
+            available_height = qt_widgets.QApplication.primaryScreen().availableGeometry().height() - title_height
+        overflow = round(figure.height) > available_height
+        content = qt_widgets.QWidget(dialog) if overflow else dialog
+        layout = _FigureLayout(content)
+        for widget in placed:
+            if widget is not None:
+                layout.addWidget(widget)
         layout.set_figure(figure)
         for control in spec.controls:
             self._connect_callback(control.callback, widgets)
-        dialog.resize(layout.sizeHint())
-        # place the controls now: a dialog that is measured or grabbed without being shown has them in place
+        size = layout.sizeHint()
+        if overflow:
+            content.setMinimumHeight(size.height())
+            scroll = _scroll_area(spec, content)
+            outer = qt_widgets.QVBoxLayout(dialog)
+            outer.setContentsMargins(0, 0, 0, 0)
+            outer.addWidget(scroll)
+            dialog.resize(size.width() + scroll.verticalScrollBar().sizeHint().width(), available_height)
+        else:
+            dialog.resize(size)
         layout.activate()
         return widgets
 
@@ -747,6 +768,23 @@ class QtDialogRenderer:
             source = widgets.get(params["button"])
             if source is not None:
                 source.clicked.connect(lambda: self._open_rejection_browser(source, widgets, params))
+        elif callback.name == "submit_dialog":
+            source = widgets[params["button"]]
+
+            def submit(_checked: bool = False, button: Any = source) -> None:
+                if "validate" in params:
+                    message = params["validate"]()
+                    if message:
+                        QtWidgets.QMessageBox.warning(button, button.window().windowTitle(), message)
+                        return
+                if "confirm" in params:
+                    answer = QtWidgets.QMessageBox.question(button, button.window().windowTitle(), params["confirm"])
+                    if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+                        return
+                button.setProperty(_VALUE_PROPERTY, True)
+                button.window().accept()
+
+            source.clicked.connect(submit)
         elif callback.name == "accept_dialog":
             source = widgets[params["button"]]
             source.clicked.connect(source.window().accept)
