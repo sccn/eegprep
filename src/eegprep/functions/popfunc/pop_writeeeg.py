@@ -10,8 +10,10 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.guifunc.file_dialogs import file_dialog_kwargs
 from eegprep.functions.guifunc.inputgui import inputgui
-from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.guifunc.questdlg2 import questdlg2
+from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.popfunc._file_io import channel_labels, events_to_records
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args
 from eegprep.functions.sigprocfunc.writegdf import writegdf
@@ -92,60 +94,51 @@ def pop_writeeeg(
     return _history_command(path, output_type, include_type)
 
 
-def pop_writeeeg_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
-    """Return the BIOSIG format dialog from ``pop_writeeeg.m`` lines 67-73."""
-    trials = int(EEG.get("trials") or 1)
-    controls: list[ControlSpec] = [
-        ControlSpec("text", "File name"),
-        ControlSpec("edit", tag="filename"),
-        ControlSpec(
-            "pushbutton",
-            "Browse",
-            tag="browse",
-            callback=CallbackSpec(
-                "select_file",
-                {
-                    "button": "browse",
-                    "target": "filename",
-                    "mode": "save",
-                    "caption": "Enter a file name -- pop_writeeeg()",
-                    "filter": "EEG files (*.edf *.gdf *.bdf);;All files (*)",
-                },
-            ),
-        ),
-        ControlSpec("text", "File format"),
-        ControlSpec("listbox", "EDF|GDF|BDF", tag="format", value=1),
-    ]
-    geometry: list[Any] = [[1, 2, 0.5], [1], [1]]
-    if trials > 1:
-        controls.append(
-            ControlSpec(
-                "checkbox",
-                "Export concatenated data epochs",
-                tag="concatenate",
-                value=True,
-            )
-        )
-        geometry.append([1])
+def pop_writeeeg_dialog_spec() -> DialogSpec:
+    """Return the format selector shown after choosing the output filename."""
     return DialogSpec(
         title="Write data using BIOSIG -- pop_writeeeg()",
         function_name="pop_writeeeg",
+        help_text="pop_writeeeg",
         eeglab_source="functions/popfunc/pop_writeeeg.m",
-        geometry=tuple(geometry),
-        geomvert=(1, 1, 2.5, *(() if trials <= 1 else (1,))),
-        controls=tuple(controls),
+        layout="supergui",
+        geometry=(1, 1),
+        geomvert=(1, 2.5),
+        controls=(
+            ControlSpec("text", "File format"),
+            ControlSpec("listbox", "EDF|GDF|BDF", tag="format", value=1),
+        ),
     )
 
 
 def _writeeeg_dialog(EEG: dict[str, Any], renderer: Any) -> tuple[str, str] | None:
-    result = inputgui(pop_writeeeg_dialog_spec(EEG), renderer=renderer)
+    try:
+        from PySide6 import QtWidgets
+    except ImportError as exc:
+        raise RuntimeError("The file chooser requires PySide6. Install eegprep[gui].") from exc
+    if int(EEG.get("trials") or 1) > 1:
+        answer = questdlg2(
+            "This dataset contains data epochs.\nDo you want to export the concatenated\ndata epochs?",
+            "",
+            "No",
+            "Yes",
+            "Yes",
+        )
+        if answer != "Yes":
+            return None
+    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    filename, _ = QtWidgets.QFileDialog.getSaveFileName(
+        QtWidgets.QApplication.activeWindow(),
+        "Enter a file name -- pop_writeeeg()",
+        "",
+        "All files (*)",
+        **file_dialog_kwargs(QtWidgets),
+    )
+    if not filename:
+        return None
+    result = inputgui(pop_writeeeg_dialog_spec(), renderer=renderer)
     if not result:
         return None
-    if int(EEG.get("trials") or 1) > 1 and not result.get("concatenate", True):
-        return None
-    filename = str(result.get("filename") or "").strip()
-    if not filename:
-        raise ValueError("pop_writeeeg: File name required. Enter an output file name, then press Ok.")
     choice = int(result.get("format") or 1)
     if choice < 1 or choice > len(_FORMATS):
         raise ValueError(
@@ -165,7 +158,8 @@ def _history_command(path: Path, output_type: str, include_type: bool) -> str:
 def _continuous_data(EEG: dict[str, Any]) -> np.ndarray:
     data = np.ascontiguousarray(EEG["data"], dtype=float)
     if data.ndim == 3:
-        data = np.ascontiguousarray(data.reshape((data.shape[0], data.shape[1] * data.shape[2])))
+        # EEG.data(:,:) in EEGLAB: the epochs one after the other
+        data = np.ascontiguousarray(data.reshape((data.shape[0], data.shape[1] * data.shape[2]), order="F"))
     if data.ndim != 2:
         raise ValueError(
             "pop_writeeeg: EEG.data must be channel-by-sample, or channel-by-sample-by-trial. "
