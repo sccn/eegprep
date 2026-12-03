@@ -22,7 +22,12 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.menu_placeholders import is_placeholder_action
 from eegprep.functions.guifunc.menu_spec import MenuItemSpec, menu_enabled
 from eegprep.functions.guifunc.session import EEGPrepSession
-from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT, eeglab_floating_dialog_stylesheet
+from eegprep.functions.guifunc.theme import (
+    EEGLAB_BACKGROUND,
+    EEGLAB_TEXT,
+    eeglab_floating_dialog_stylesheet,
+    set_window_stylesheet,
+)
 
 try:  # pragma: no cover - optional GUI dependency
     from PySide6 import QtCore, QtGui, QtWidgets
@@ -87,7 +92,7 @@ class EEGPrepMainWindow:
         self.window.setWindowTitle(APP_NAME)
         self.window.resize(520, 380)
         self.window.setMinimumSize(460, 340)
-        self.window.setStyleSheet(_main_window_stylesheet())
+        set_window_stylesheet(self.window, _main_window_stylesheet())
         use_native_menu_bar = sys.platform == "darwin" if native_menu_bar is None else bool(native_menu_bar)
         self.window.menuBar().setNativeMenuBar(use_native_menu_bar)
         self.dispatcher = MenuActionDispatcher(
