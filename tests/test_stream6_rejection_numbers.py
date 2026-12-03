@@ -541,6 +541,9 @@ def test_pop_rejchan_dialog_and_history_follow_vararg2str():
 
     callback = tags["measure"].callback
     assert tags["measure"].string == "Probability|Kurtosis|Spectrum"
+    assert spec.layout == "supergui"
+    # num2str([1 EEG.srate/2]) pads each integer to the widest one plus two spaces
+    assert tags["freqrange"].value == "1  64"
     assert tags["freqrange"].enabled is False
     assert tags["freq_label"].enabled is False
     norm = tags["norm"].callback
@@ -777,8 +780,8 @@ def test_pop_rejspec_dialog_defaults_to_fft():
 @pytest.mark.parametrize(
     ("icacomp", "row_label", "slope_label"),
     [
-        (1, "Electrode (indices; Ex: 2 6:8 10):", "Maximum slope to allow (std. dev./epoch)"),
-        (0, "Component (indices; Ex: 2 6:8 10):", "Maximum slope to allow (uV/epoch)"),
+        (1, "Electrode (indices; Ex: 2 6:8 10):", "Maximum slope to allow (uV/epoch)"),
+        (0, "Component (indices; Ex: 2 6:8 10):", "Maximum slope to allow (std. dev./epoch)"),
     ],
 )
 def test_pop_rejtrend_dialog_matches_eeglab_uilist(icacomp, row_label, slope_label):

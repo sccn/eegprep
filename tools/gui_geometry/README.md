@@ -21,6 +21,12 @@ MATLAB's text extents, each EEGPrep pop function opens the dialog recorded for t
 shares, labels, default values, hidden controls), and on Linux the drawn dialogs have MATLAB's rows and
 aligned edit boxes.
 
+From a clean EEGPrep checkout, run
+`PYTHONPATH="$PWD/src" tools/gui_geometry/run_linux.sh /path/to/eeglab /path/to/output`.
+Use an output directory outside both checkouts. The runner fetches both develop branches,
+checks their history and working trees, and checks the imported package before starting MATLAB.
+Use the two commits in `revisions.txt` on the first page of the comparison report.
+
 To add a dialog, add its call to the list in `matlab/record_geometry.m`, run it against the EEGLAB
 develop branch (`record_geometry(eeglabroot, 'tools/gui_geometry/cases')`, no window opens), run
 `run_linux.sh`, copy `<output>/matlab/<function>.json` to `reference/`, and add the same call to

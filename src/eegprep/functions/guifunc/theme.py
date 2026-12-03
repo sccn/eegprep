@@ -92,7 +92,17 @@ def eeglab_floating_dialog_stylesheet() -> str:
         """
 
 
+def set_window_stylesheet(window: Any, stylesheet: str) -> None:
+    """Give a window a Qt style sheet, and polish the window.
+
+    Once a child is styled, Qt keeps the parsed style sheet of the window under the window's address, and only
+    drops it on deletion for a window it has polished. A window that was never polished (built but not shown)
+    leaves that copy behind, and a window created later at the same address is styled with the old rules.
+    """
+    window.setStyleSheet(stylesheet)
+    window.ensurePolished()
+
+
 def append_eeglab_floating_dialog_style(widget: Any) -> None:
     """Append floating-dialog styles to a Qt widget without replacing local rules."""
-    stylesheet = widget.styleSheet()
-    widget.setStyleSheet(stylesheet + "\n" + eeglab_floating_dialog_stylesheet())
+    set_window_stylesheet(widget, widget.styleSheet() + "\n" + eeglab_floating_dialog_stylesheet())
