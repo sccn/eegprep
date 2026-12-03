@@ -83,6 +83,21 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
     """Return the EEGLAB-like dialog spec for ``pop_clean_rawdata``."""
     chanlocs = _chanloc_records(EEG.get("chanlocs", []))
     labels = tuple(str(chan.get("labels", "")) for chan in chanlocs if isinstance(chan, dict))
+    has_labels = any(labels)
+    chan_targets = (
+        "chanuseflag",
+        *(("chanuse_button",) if has_labels else ()),
+        "chanuse",
+        "chanignoreflag",
+        *(("chanignore_button",) if has_labels else ()),
+        "chanignore",
+        "rmflat",
+        "rmflatsec",
+        "rmnoise",
+        "rmnoiseval",
+        "rmcorr",
+        "rmcorrval",
+    )
     winsize = max(0.5, 1.5 * float(EEG.get("nbchan", 1)) / float(EEG.get("srate", 1)))
     row4 = (0.1, 0.8, 0.2, 0.3)
     row = (0.1, 1, 0.3)
@@ -123,10 +138,18 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
                 tag="filter",
                 value=False,
                 font_weight="bold",
-                callback=CallbackSpec("toggle_enabled", params={"source": "filter", "targets": ("filterfreqs",)}),
+                callback=CallbackSpec(
+                    "toggle_enabled",
+                    params={"source": "filter", "targets": ("filtertext", "filterfreqs"), "uncheck_on_disable": True},
+                ),
             ),
             ControlSpec("spacer"),
-            ControlSpec("text", "Linear filter (FIR) transition band [lo hi] in Hz            ", enabled=False),
+            ControlSpec(
+                "text",
+                "Linear filter (FIR) transition band [lo hi] in Hz            ",
+                tag="filtertext",
+                enabled=False,
+            ),
             ControlSpec(
                 "edit",
                 tag="filterfreqs",
@@ -141,14 +164,24 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
                 ),
             ),
             ControlSpec("spacer"),
-            ControlSpec("checkbox", "Process/remove channels", tag="chanrm", value=True, font_weight="bold"),
+            ControlSpec(
+                "checkbox",
+                "Process/remove channels",
+                tag="chanrm",
+                value=True,
+                font_weight="bold",
+                callback=CallbackSpec(
+                    "toggle_enabled",
+                    params={"source": "chanrm", "targets": chan_targets, "uncheck_on_disable": True},
+                ),
+            ),
             ControlSpec("spacer"),
             ControlSpec("checkbox", "Only consider these channels", tag="chanuseflag", value=False),
             ControlSpec(
                 "pushbutton",
                 "...",
                 tag="chanuse_button",
-                enabled=bool(labels),
+                enabled=has_labels,
                 callback=CallbackSpec(
                     "select_channels",
                     params={"button": "chanuse_button", "target": "chanuse", "channels": labels},
@@ -162,7 +195,7 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
                 "pushbutton",
                 "...",
                 tag="chanignore_button",
-                enabled=bool(labels),
+                enabled=has_labels,
                 callback=CallbackSpec(
                     "select_channels",
                     params={"button": "chanignore_button", "target": "chanignore", "channels": labels},
@@ -211,9 +244,13 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
                 tag="asr",
                 value=True,
                 font_weight="bold",
+                callback=CallbackSpec(
+                    "toggle_enabled",
+                    params={"source": "asr", "targets": ("asrtext", "asrstdval", "distance", "asrrej")},
+                ),
             ),
             ControlSpec("spacer"),
-            ControlSpec("text", f"Max acceptable {winsize:1.1f} second window std dev"),
+            ControlSpec("text", f"Max acceptable {winsize:1.1f} second window std dev", tag="asrtext"),
             ControlSpec(
                 "edit",
                 tag="asrstdval",
@@ -249,9 +286,18 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
                 tag="rejwin",
                 value=True,
                 font_weight="bold",
+                callback=CallbackSpec(
+                    "toggle_enabled",
+                    params={"source": "rejwin", "targets": ("asrwintext1", "rejwinval1", "asrwintext2", "rejwinval2")},
+                ),
             ),
             ControlSpec("spacer"),
-            ControlSpec("text", "Acceptable [min max] channel RMS range (+/- std dev)", fit_width=False),
+            ControlSpec(
+                "text",
+                "Acceptable [min max] channel RMS range (+/- std dev)",
+                tag="asrwintext1",
+                fit_width=False,
+            ),
             ControlSpec(
                 "edit",
                 tag="rejwinval1",
@@ -263,7 +309,7 @@ def pop_clean_rawdata_dialog_spec(EEG) -> DialogSpec:
                 ),
             ),
             ControlSpec("spacer"),
-            ControlSpec("text", "Maximum out-of-bound channels (%)", fit_width=False),
+            ControlSpec("text", "Maximum out-of-bound channels (%)", tag="asrwintext2", fit_width=False),
             ControlSpec(
                 "edit",
                 tag="rejwinval2",
