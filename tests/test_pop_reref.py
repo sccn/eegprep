@@ -138,7 +138,7 @@ def test_reference_reref(eeglab_backend, eeglab_suite_root):
         # explicit reference in the precision of the data: on single data the two are 2 units of single
         # precision apart (1.2e-4 for values up to 530), where they were equal bit for bit before.
         np.testing.assert_allclose(
-            average, explicit, rtol=0, atol=4 * float(np.spacing(np.float32(np.abs(data).max())))
+            average, explicit, rtol=0, atol=2 * float(np.spacing(np.float32(np.abs(data).max())))
         )
         output = eeglab_backend("reref", data, references, "keepref", "off")
         assert_matlab_near([output.shape], [[29, *data.shape[1:]]])

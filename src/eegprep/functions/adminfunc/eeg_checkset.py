@@ -697,7 +697,7 @@ def eeg_checkset(EEG, *checks, load_data=True):
     if all(key in EEG for key in ('srate', 'xmin', 'xmax', 'pnts')):
         if EEG['srate'] == 0:
             EEG['srate'] = 1.0
-        # eeg_checkset.m:849. Half away from zero, so an even n+0.5 rounds up.
+        # eeg_checkset.m:862. Half away from zero, so an even n+0.5 rounds up.
         expected_pnts = int(round_mat(EEG['srate'] * (EEG['xmax'] - EEG['xmin']) + 1))
         if expected_pnts != EEG['pnts']:
             EEG['xmax'] = (EEG['pnts'] - 1) / EEG['srate'] + EEG['xmin']
