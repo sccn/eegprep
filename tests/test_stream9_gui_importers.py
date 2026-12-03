@@ -10,7 +10,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import pytest
 
 pytest.importorskip('PySide6')
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
@@ -22,7 +22,6 @@ from tests.test_egi_raw_eeglab_tests import _write_egi_raw
 from tests.test_legacy_signal_io_eeglab_tests import _write_neuroscan_eeg
 from tests.test_pop_loadbv import _write_binary_brainvision
 from tests.test_bids_load_frombids_helpers import EDF_SRATE, _write_edf_bids_dataset
-from tests.fixtures import skip_biosig_on_windows
 
 pytestmark = [pytest.mark.gui, pytest.mark.modal_dialogs]
 
@@ -89,9 +88,9 @@ def test_f18_mff_picker_selects_directory(app, tmp_path, monkeypatch):
                 'icasphere',
             },
         ),
-        (
+        pytest.param(
             'pop_biosig',
-            {'filename': 'unused.edf'},
+            {'filename': 'recording.edf'},
             {
                 'channels',
                 'blockrange',
@@ -134,9 +133,13 @@ def test_f18_mff_picker_selects_directory(app, tmp_path, monkeypatch):
         ),
     ],
 )
-def test_f10_import_dialogs_cancel_without_reading_or_mutating(app, name, kwargs, required):
+def test_f10_import_dialogs_cancel_without_reading_or_mutating(app, tmp_path, name, kwargs, required):
 
     arguments = dict(kwargs)
+    if name == 'pop_biosig':
+        # as pop_biosig.m, the function reads the header of the file to show its time span in the dialog
+        pytest.importorskip('biosig')
+        arguments['filename'] = str(_write_edf_bids_dataset(tmp_path))
     if 'EEG' in arguments:
         shape = (2, 10, 2) if arguments['EEG'] == 'epoched' else (2, 10)
         arguments['EEG'] = _singleton_eeg(np.zeros(shape))
@@ -556,9 +559,7 @@ def test_pop_importdata_enter_comments_button_opens_pop_comments(app, tmp_path):
     assert replayed['comments'] == 'line one\nline two'
 
 
-@pytest.mark.parametrize(
-    'name', ['pop_loadbv', 'pop_loadeeg', 'pop_readegi', pytest.param('pop_biosig', marks=skip_biosig_on_windows)]
-)
+@pytest.mark.parametrize('name', ['pop_loadbv', 'pop_loadeeg', 'pop_readegi', 'pop_biosig'])
 def test_f10_reader_options_apply_selection_and_replay(app, tmp_path, name):
     data = np.arange(40).reshape(2, 20) + 1
     if name == 'pop_loadbv':
@@ -576,6 +577,7 @@ def test_f10_reader_options_apply_selection_and_replay(app, tmp_path, name):
         fields = {'datachunks': '2:5'}
         expected_shape = (2, 4)
     else:
+        pytest.importorskip('biosig')
         path = _write_edf_bids_dataset(tmp_path)
         fields = {'channels': '2', 'blockrange': '0 1', 'importannot': False}
         expected_shape = (1, EDF_SRATE)
@@ -660,8 +662,12 @@ def test_importepoch_edit_boxes_share_one_left_edge(app):
         tags = ('filename', 'fieldlist', 'latencyfields', 'durationfields', 'typefield', 'timeunit', 'headerlines')
         lefts = {widgets[tag].mapTo(dialog, widgets[tag].rect().topLeft()).x() for tag in (*tags, 'clearevents')}
         assert max(lefts) - min(lefts) <= 2
-        for label in dialog.findChildren(QtWidgets.QLabel):
-            assert label.width() >= label.sizeHint().width(), label.text()
+        # supergui.m leaves a text more than three times wider than its cell in the default figure out of the
+        # figure width. Qt's fallback glyphs do that to the longest label on a machine without fonts, where
+        # Qt resolves a font size of 0. With fonts, every label is as wide as its text.
+        if QtGui.QFontInfo(dialog.font()).pixelSize() > 0:
+            for label in dialog.findChildren(QtWidgets.QLabel):
+                assert label.width() >= label.sizeHint().width(), label.text()
     finally:
         dialog.close()
 

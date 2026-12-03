@@ -1,0 +1,219 @@
+{
+  "title": "Import event info -- pop_importevent()",
+  "geometry": [
+    [
+      1,
+      1.1,
+      1.1,
+      1
+    ],
+    [
+      1,
+      1,
+      2
+    ],
+    [
+      1,
+      1,
+      2
+    ],
+    [
+      1.2,
+      1,
+      1
+    ],
+    [
+      1.2,
+      1,
+      1
+    ],
+    [
+      1.2,
+      1,
+      1
+    ],
+    [
+      1.2,
+      1,
+      1
+    ],
+    [
+      1.2,
+      0.2,
+      1.8
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Event indices",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Append events?",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Event file or array",
+      "horizontalalignment",
+      "right",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "Browse"
+    ],
+    [
+      "Style",
+      "edit"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "",
+      "value",
+      0
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "horizontalalignment",
+      "left",
+      "tag",
+      "globfile"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Unchecked = overwrite",
+      "value",
+      0
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Input field (column) names       ",
+      "fontweight",
+      "bold",
+      "tooltipstring",
+      "latency field (lowercase) must be present; field 'type' and\n'duration' are also recognized keywords and it is recommended to define them"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Ex: type latency duration",
+      "tooltipstring",
+      "latency field (lowercase) must be present; field 'type' and\n'duration' are also recognized keywords and it is recommended to define them"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Number of file header lines",
+      "horizontalalignment",
+      "left"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "0"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "(latency field required above)",
+      "tooltipstring",
+      "latency field (lowercase) must be present; field 'type' and\n'duration' are also recognized keywords and it is recommended to define them"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Time unit (sec)",
+      "horizontalalignment",
+      "left"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Ex: If ms, 1E-3; if points, NaN"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Align event latencies to data events",
+      "horizontalalignment",
+      "left"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "0"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "See Help"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Auto adjust new events sampling rate",
+      "horizontalalignment",
+      "left"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "value",
+      1
+    ],
+    []
+  ],
+  "name": "pop_importevent.continuous",
+  "source": "functions/popfunc/pop_importevent.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
