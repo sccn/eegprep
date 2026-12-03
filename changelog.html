@@ -629,6 +629,8 @@ folder structure and the two export entries under File &gt; BIDS tools are
 removed. <code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code> still works from scripts and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>,
 and so does <code class="docutils literal notranslate"><span class="pre">bids_exporter</span></code> after
 <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">eegprep.plugins.EEG_BIDS.bids_tools</span> <span class="pre">import</span> <span class="pre">bids_exporter</span></code>. (#815)</p></li>
+<li><p>On Windows 11, with Qt 6.7 or later, a checked box in a dialog is drawn as
+in MATLAB: a white mark on a dark blue box (#005fb8). (#811)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">compute_spectra</span></code> takes <code class="docutils literal notranslate"><span class="pre">detrend</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;constant&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;linear&quot;</span></code>),
 passed to SciPy’s <code class="docutils literal notranslate"><span class="pre">welch</span></code> for each window. The default <code class="docutils literal notranslate"><span class="pre">False</span></code> still
 matches EEGLAB <code class="docutils literal notranslate"><span class="pre">spectopo</span></code>, which does not detrend. (#689)</p></li>
