@@ -9,7 +9,6 @@ a different module is re-raised.
 from __future__ import annotations
 
 import importlib
-import sys
 from types import ModuleType
 
 #: Import name to the extra that installs it.
@@ -71,20 +70,6 @@ EXTRA_SUMMARY: dict[str, str] = {
         "eegprep-console cont and epoch open. This restores the previous complete install."
     ),
 }
-
-
-#: BioSig 4.0.2, the latest on PyPI, ships a Windows wheel built against NumPy 1.
-BIOSIG_WINDOWS_MESSAGE = (
-    "BioSig cannot be used on Windows yet because the BioSig package on PyPI was built for NumPy 1, "
-    "and EEGPrep needs NumPy 2. To read EDF, BDF, and GDF files, use File > Import data > "
-    "Using the MNE-IO interface, or pop_mneio in a script. EDF and BDF recordings in a BIDS dataset "
-    "load with File > Import data > From BIDS folder structure (pop_importbids), which does not need BioSig."
-)
-
-
-def biosig_unavailable_message() -> str | None:
-    """Why BioSig cannot run on this platform, or ``None`` where it can."""
-    return BIOSIG_WINDOWS_MESSAGE if sys.platform == "win32" else None
 
 
 def install_command(extra: str) -> str:
