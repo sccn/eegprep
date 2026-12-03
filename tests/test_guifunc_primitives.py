@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
+import subprocess
 import sys
 
 import numpy as np
@@ -8,6 +11,7 @@ import pytest
 
 from eegprep.functions.guifunc.inputdlg2 import inputdlg2
 from eegprep.functions.guifunc.listdlg2 import build_listdlg2_dialog
+from eegprep.functions.guifunc.qt import QtDialogRenderer
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.guifunc.theme import (
     EEGLAB_CONTROL_BACKGROUND,
@@ -272,6 +276,95 @@ def test_listdlg2_selects_one_based_initial_values(qt_widgets):
 
     assert [index + 1 for index in range(list_widget.count()) if list_widget.item(index).isSelected()] == [1, 3]
     dialog.close()
+
+
+def _sample_checked_box(style: str = "windows11") -> None:
+    from PySide6 import QtCore, QtGui, QtTest, QtWidgets
+
+    if QtWidgets.QApplication.instance() is None:
+        _created = QtWidgets.QApplication([])
+    QtWidgets.QApplication.setStyle(style)
+    spec = DialogSpec(
+        title="check",
+        controls=(ControlSpec("checkbox", tag="box", value=True),),
+        geometry=(1,),
+        function_name="check",
+        eeglab_source="",
+    )
+    app, dialog, widgets = QtDialogRenderer().build_dialog(spec)
+    box = widgets["box"]
+    dialog.show()
+    QtTest.QTest.qWaitForWindowExposed(dialog)
+    QtTest.QTest.qWait(300)  # the style animates a mark that appears
+    app.processEvents()
+    option = QtWidgets.QStyleOptionButton()
+    option.initFrom(box)
+    indicator = box.style().subElementRect(QtWidgets.QStyle.SubElement.SE_CheckBoxIndicator, option, box)
+    image = box.grab().toImage()
+    ratio = image.devicePixelRatio()
+    # Three pixels inside the box, clear of its rounded corners: only the fill and the mark are left.
+    inside = indicator.adjusted(3, 3, -3, -3)
+    colours = sorted(
+        {
+            image.pixelColor(round(x * ratio), round(y * ratio)).name()
+            for x in range(inside.left(), inside.right() + 1)
+            for y in range(inside.top(), inside.bottom() + 1)
+        }
+    )
+    dialog.close()
+    families = set(QtGui.QFontDatabase.families())
+    print(
+        json.dumps(
+            {
+                "qt": QtCore.qVersion(),
+                "platform": QtGui.QGuiApplication.platformName(),
+                "style": QtWidgets.QApplication.style().name(),
+                "fonts": {name: name in families for name in ("Segoe Fluent Icons", "Segoe MDL2 Assets")},
+                "colours": colours,
+            }
+        )
+    )
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Native Windows checkbox")
+def test_windows_checked_box_is_the_matlab_blue_with_a_white_mark():
+    qt_gui = pytest.importorskip("PySide6.QtGui")
+    # QWindows11Style paints the mark from Segoe Fluent Icons or Segoe MDL2 Assets, which the offscreen QPA lacks.
+    result = subprocess.run(
+        [sys.executable, "-c", "from tests.test_guifunc_primitives import _sample_checked_box; _sample_checked_box()"],
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "QT_QPA_PLATFORM": "windows"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    if result.returncode != 0:
+        if "Traceback (most recent call last):" not in result.stderr and result.stderr.strip():
+            pytest.skip(result.stderr.strip())
+        pytest.fail(result.stderr or f"child exited with code {result.returncode}")
+    report = json.loads(result.stdout)
+    if report["style"].lower() != "windows11":
+        pytest.skip(f"The Windows 11 style is not available on this system: {report}")
+    colours = [qt_gui.QColor(name) for name in report["colours"]]
+    fill = qt_gui.QColor("#005fb8")  # measured on the MATLAB check box, not read from the code under test
+    assert fill.name() in report["colours"], f"expected fill {fill.name()} in checkbox sample: {report}"
+    # A white mark only lightens the fill; the navy mark of the label would darken it.
+    min_green = min(colour.green() for colour in colours)
+    assert min_green >= fill.green() - 4, (
+        f"pixel darker than fill (min green {min_green} < {fill.green() - 4}): {report}"
+    )
+    if not any(report["fonts"].values()):
+        missing = ", ".join(report["fonts"])
+        pytest.skip(f"Windows checkbox icon fonts unavailable ({missing}): {report}")
+
+    def luminance(colour):
+        channels = (colour.redF(), colour.greenF(), colour.blueF())
+        linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    # WCAG 2.1 asks 3 to 1 for a graphic such as a mark; white on this blue gives 6.3 to 1.
+    contrast = (max(map(luminance, colours)) + 0.05) / (luminance(fill) + 0.05)
+    assert contrast >= 3, f"checkbox mark contrast {contrast:.2f} < 3: {report}"
 
 
 def test_disabled_list_box_is_greyed(qt_dialogs):

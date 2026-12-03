@@ -10,8 +10,8 @@ com = pop_writeeeg(EEG, "recording.bdf", "TYPE", "BDF")
 com = pop_writeeeg(EEG, "recording.gdf", "TYPE", "GDF")
 ```
 
-File > Export asks for a file name and the EDF, GDF, or BDF format. Epoched
-data is concatenated when you accept that prompt. The history command is
+For epoched data, File > Export first asks whether to concatenate the epochs.
+Select a file name, then choose EDF, GDF, or BDF in the format list. The history command is
 `pop_writeeeg(EEG, 'file', 'TYPE', 'EDF');` with no `LASTCOM` prefix. EDF and
 BDF keep the original sample count and every event annotation. EEGLAB pads the
 same recording up to the next whole data record (one second when the recording

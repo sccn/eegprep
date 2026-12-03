@@ -490,13 +490,13 @@ def test_f21_supplied_ascii_format_survives_options_dialog(app, tmp_path):
 
 
 @pytest.mark.parametrize("fixed_gap", [None, 0, 11])
-def test_importdata_field_height_and_weighted_gaps(app, fixed_gap):
+def test_weighted_qt_field_height_and_column_gaps(app, fixed_gap):
     from dataclasses import replace
 
     from eegprep.functions.guifunc.qt import QtDialogRenderer
     from eegprep.functions.popfunc.pop_importdata import pop_importdata_dialog_spec
 
-    spec = pop_importdata_dialog_spec()
+    spec = replace(pop_importdata_dialog_spec(), layout="qt", weighted_columns=True)
     if fixed_gap is not None:
         spec = replace(spec, column_spacing=fixed_gap)
     _, dialog, widgets = QtDialogRenderer().build_dialog(spec)
@@ -668,6 +668,25 @@ def test_importepoch_edit_boxes_share_one_left_edge(app):
         if QtGui.QFontInfo(dialog.font()).pixelSize() > 0:
             for label in dialog.findChildren(QtWidgets.QLabel):
                 assert label.width() >= label.sizeHint().width(), label.text()
+    finally:
+        dialog.close()
+
+
+def test_chanevent_transition_other_than_leading_clears_the_duration(app):
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+    from eegprep.functions.popfunc.pop_chanevent import pop_chanevent_dialog_spec
+
+    _, dialog, widgets = QtDialogRenderer().build_dialog(pop_chanevent_dialog_spec())
+    try:
+        widgets['duration'].setChecked(True)
+        widgets['edge'].setCurrentRow(1)
+        # pop_chanevent.m cb_list: both controls tagged 'dur' are disabled and set to 0
+        assert not widgets['duration'].isChecked()
+        assert not widgets['duration'].isEnabled()
+        assert not widgets['duration_label'].isEnabled()
+        widgets['edge'].setCurrentRow(0)
+        assert widgets['duration'].isEnabled()
+        assert widgets['duration_label'].isEnabled()
     finally:
         dialog.close()
 

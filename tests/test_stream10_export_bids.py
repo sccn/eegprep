@@ -291,19 +291,42 @@ def test_pop_writeeeg_keeps_every_sample_and_annotation(tmp_path):
     assert command == f"pop_writeeeg(EEG, '{path.as_posix()}', 'TYPE', 'EDF');"
     assert not command.startswith("LASTCOM")
 
-    spec = pop_writeeeg_dialog_spec(eeg)
-    assert controls_by_tag(spec)["format"].string == "EDF|GDF|BDF"
-    epoched = _eeg(trials=2, pnts=10)
-    assert (
-        pop_writeeeg(epoched, renderer=_Renderer({"filename": "epochs.edf", "format": 1, "concatenate": False})) == ""
-    )
+
+def test_pop_writeeeg_dialog_selects_filename_then_format(tmp_path, monkeypatch):
+    qt = pytest.importorskip("PySide6.QtWidgets")
+    qt.QApplication.instance() or qt.QApplication([])
+    from importlib import import_module
+
+    module = import_module("eegprep.functions.popfunc.pop_writeeeg")
     written = tmp_path / "epochs.edf"
-    pop_writeeeg(epoched, renderer=_Renderer({"filename": str(written), "format": 1, "concatenate": True}))
+    answers = iter(("No", "Yes", "Yes", "Yes"))
+    filenames = iter(("", str(written), str(written)))
+    monkeypatch.setattr(module, "questdlg2", lambda *_: next(answers))
+    monkeypatch.setattr(qt.QFileDialog, "getSaveFileName", lambda *args, **kwargs: (next(filenames), ""))
+
+    epoched = _eeg(trials=2, pnts=10)
+    assert pop_writeeeg(epoched, renderer=_Renderer(None)) == ""
+    assert pop_writeeeg(epoched, renderer=_Renderer(None)) == ""
+    assert pop_writeeeg(epoched, renderer=_Renderer(None)) == ""
+    assert not written.exists()
+    spec = pop_writeeeg_dialog_spec()
+    assert spec.help_text == "pop_writeeeg"
+    assert [control.style for control in spec.controls] == ["text", "listbox"]
+    assert controls_by_tag(spec)["format"].string == "EDF|GDF|BDF"
+    assert pop_writeeeg(epoched, renderer=_Renderer({"format": 1})) == (
+        f"pop_writeeeg(EEG, '{written.as_posix()}', 'TYPE', 'EDF');"
+    )
     reader = pyedflib.EdfReader(str(written))
     try:
         assert reader.getNSamples()[0] == 20
+        quantum = (reader.getPhysicalMaximum(0) - reader.getPhysicalMinimum(0)) / (
+            reader.getDigitalMaximum(0) - reader.getDigitalMinimum(0)
+        )
+        restored = reader.readSignal(0)
     finally:
         reader.close()
+    # EEGLAB writes EEG.data(:,:), one epoch after the other
+    assert np.max(np.abs(restored - epoched["data"][0].ravel(order="F"))) <= quantum
 
 
 def test_pop_writeeeg_edf_record_duration_at_256_hz(tmp_path):
@@ -328,12 +351,15 @@ def test_pop_writeeeg_edf_record_duration_at_256_hz(tmp_path):
     assert pnts % int(srate) != 0
 
 
-def test_pop_writeeeg_warns_for_bdf_and_rejects_an_impossible_length(tmp_path):
+def test_pop_writeeeg_warns_for_bdf_and_rejects_an_impossible_length(tmp_path, monkeypatch):
+    qt = pytest.importorskip("PySide6.QtWidgets")
+    qt.QApplication.instance() or qt.QApplication([])
+    monkeypatch.setattr(qt.QFileDialog, "getSaveFileName", lambda *a, **kw: (str(tmp_path / "short.bdf"), ""))
     eeg = _eeg(pnts=4, srate=2000.0, data=np.ones((1, 4)))
     eeg["nbchan"] = 1
     eeg["chanlocs"] = [{"labels": "Fz"}]
     with pytest.warns(UserWarning, match="pop_writeeeg: BDF"):
-        pop_writeeeg(eeg, renderer=_Renderer({"filename": str(tmp_path / "short.bdf"), "format": 3}))
+        pop_writeeeg(eeg, renderer=_Renderer({"format": 3}))
     one = _eeg(pnts=1, srate=2000.0, data=np.ones((1, 1)))
     one["nbchan"] = 1
     with pytest.raises(ValueError, match="pop_writeeeg: 1 samples at 2000"):
@@ -953,10 +979,9 @@ def test_qt_export_dialogs_build(tmp_path):
     QtDialogRenderer = qt_module.QtDialogRenderer
 
     renderer = QtDialogRenderer()
-    eeg = _eeg()
     for spec in (
         pop_export_dialog_spec(),
-        pop_writeeeg_dialog_spec(eeg),
+        pop_writeeeg_dialog_spec(),
         pop_exportbids_dialog_spec(),
         pop_importbids_dialog_spec(tmp_path),
         pop_taskinfo_dialog_spec(),

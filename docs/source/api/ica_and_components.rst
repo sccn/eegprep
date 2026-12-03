@@ -11,12 +11,11 @@ delegate to the maintained ``runica`` implementation, preventing numerical
 drift between historical copies of the infomax engine. ``runica`` and
 ``runicalowmem`` accept EEGLAB positional name/value pairs, such as
 ``runica(data, "extended", 1)``, in addition to keywords. ``runica.m`` line 205
-sets ``DEFAULT_RESETRANDOMSEED = true`` (clock reseed at lines 816-817), while
-the help at lines 48-50 says the default has been ``'off'`` since 2015.
-EEGPrep follows the help text: an omitted ``rndreset`` is off and uses
+sets ``DEFAULT_RESETRANDOMSEED = false``, as its help at lines 48-50 says. An
+omitted ``rndreset`` is off in EEGPrep too, and uses
 ``RandomState(5489)``, the same MT19937 stream as ``rng(5489, 'twister')``
-(``pythoncompat``, line 814), rather than the legacy ``rand('state', 0)``
-stream at line 819. A seeded ``pop_runica`` therefore matches EEGLAB
+(``pythoncompat``, line 815), rather than the legacy ``rand('state', 0)``
+stream at line 820. A seeded ``pop_runica`` therefore matches EEGLAB
 ``pop_runica`` with ``pythoncompat`` on. ``pop_runica`` and ``eeg_runica``
 pass ``lrate`` 0.001 unless the caller supplies one (``pop_runica.m`` lines
 503 and 523). The history command records that value only when the caller

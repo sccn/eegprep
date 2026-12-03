@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 import sys
@@ -27,6 +28,8 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_ROW_HEIGHT,
     EEGLAB_ROW_SCALE,
     EEGLAB_TEXT,
+    EEGLAB_WINDOWS_CHECKED_FILL,
+    EEGLAB_WINDOWS_CHECKED_MARK,
     eeglab_floating_dialog_stylesheet,
     set_window_stylesheet,
 )
@@ -87,6 +90,31 @@ def _require_qt() -> tuple[Any, Any]:
             "`pip install -e .[gui]` or `pip install eegprep[gui]`."
         )
     return QtCore, QtWidgets
+
+
+@functools.cache
+def _windows_checkbox_class() -> Any:
+    """Return the check box of Windows dialogs: MATLAB's blue when checked, with a white mark."""
+    _core, widgets = _require_qt()
+
+    class WindowsCheckBox(widgets.QCheckBox):
+        def initStyleOption(self, option: Any) -> None:
+            super().initStyleOption(option)
+            # The Windows 11 style fills a checked box with Accent. It takes the colour of the mark from
+            # HighlightedText (Qt 6.7 to 6.9), Window (6.10) or ButtonText (from 6.11), and the style sheet
+            # sets ButtonText to the navy of the label. The mark gets its colour here, in the option of the
+            # box, which the label does not read. A greyed box keeps the colours of the style.
+            role = QtGui.QPalette.ColorRole
+            state = widgets.QStyle.StateFlag
+            # Qt 6.7 to 6.10.0 also fill a greyed checked box with Accent.
+            if not option.state & state.State_Enabled:
+                return
+            option.palette.setColor(role.Accent, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_FILL))
+            if option.state & state.State_On:
+                for mark_role in (role.HighlightedText, role.Window, role.ButtonText):
+                    option.palette.setColor(mark_role, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_MARK))
+
+    return WindowsCheckBox
 
 
 def _qt_isinstance(widget: Any, *names: str) -> bool:
@@ -464,7 +492,7 @@ class QtDialogRenderer:
             if value is not None:
                 widget.setProperty(_VALUE_PROPERTY, value)
         elif style == "checkbox":
-            widget = QtWidgets.QCheckBox(control.string)
+            widget = (_windows_checkbox_class() if sys.platform == "win32" else QtWidgets.QCheckBox)(control.string)
             widget.setChecked(bool(value))
             # The macOS style lays checkboxes out by a larger rect: taller rows, box starts 2 px left.
             widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_LayoutUsesWidgetRect)
@@ -623,10 +651,21 @@ class QtDialogRenderer:
         elif callback.name == "toggle_index_enabled":
             source = widgets[params["source"]]
             targets = [widgets[tag] for tag in params["targets"] if tag in widgets]
-            source.currentIndexChanged.connect(
-                lambda index: self._set_enabled(targets, index + 1 == int(params["enabled_index"]))
+            changed = (
+                source.currentRowChanged if isinstance(source, QtWidgets.QListWidget) else source.currentIndexChanged
             )
-            self._set_enabled(targets, source.currentIndex() + 1 == int(params["enabled_index"]))
+            selected = source.currentRow() if isinstance(source, QtWidgets.QListWidget) else source.currentIndex()
+
+            def apply_index(index: int, targets: list[Any] = targets, params: Mapping[str, Any] = params) -> None:
+                enabled = index + 1 == int(params["enabled_index"])
+                self._set_enabled(targets, enabled)
+                if params.get("uncheck") and not enabled:
+                    for target in targets:
+                        if isinstance(target, QtWidgets.QCheckBox):
+                            target.setChecked(False)
+
+            changed.connect(apply_index)
+            apply_index(selected)
         elif callback.name == "dipfit_coregister":
             button = widgets[params.get("button", "coregister")]
             button.clicked.connect(lambda: self._dipfit_coregister(button, widgets, params))
@@ -1306,6 +1345,10 @@ def _text_extent(widget: Any) -> tuple[float, float]:
         lines = widget.toPlainText().split("\n")
     else:
         lines = widget.text().split("\n")
+    if _qt_isinstance(widget, "QLabel"):
+        # MATLAB's Extent leaves out the last space of a text: measured on the labels of pop_chanevent.m and
+        # pop_importerplab.m that end with a space (R2025b on Linux).
+        lines = [line[:-1] if line.endswith(" ") else line for line in lines]
     font = widget.font()
     # the size the stylesheet asks for: the size Qt resolves is 0 on a machine without fonts
     size = font.pixelSize() if font.pixelSize() > 0 else QtGui.QFontInfo(font).pixelSize()

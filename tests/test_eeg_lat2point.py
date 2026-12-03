@@ -67,6 +67,37 @@ def test_eeg_lat2point_current_suite_default_time_unit(eeglab_backend):
     )
 
 
+@eeglab_test("unittesting_popfunc/eeg_lat2point/popfunc_eeg_lat2point_wrapperTest.m", "test_pass_roundoff")
+def test_eeg_lat2point_current_suite_last_sample_is_in_range(eeglab_backend):
+    n, xmin, epoch = 10, 0.0, np.array([[1.0]])
+    for srate in (250.0, 500.0, 1000.0):
+        xmax = xmin + (n - 1) / srate
+        limits = np.array([[xmin, xmax]])
+        last_sample = ((n - 2) / srate + xmin) + 1 / srate  # one eps above xmax, as in pop_select
+
+        points, flag = eeglab_backend("eeg_lat2point", np.array([[0.0, last_sample]]), epoch, srate, limits, nargout=2)
+        assert np.ravel(flag).item() == 0
+        np.testing.assert_array_equal(np.ravel(points), [1, n])
+
+        # one thousandth of a sample after the last sample: replaced and flagged, with the last sample in the same call
+        beyond = xmax + 0.001 / srate
+        points, flag = eeglab_backend(
+            "eeg_lat2point", np.array([[0.0, last_sample, beyond]]), epoch, srate, limits, nargout=2
+        )
+        assert np.ravel(flag).item() == 1
+        np.testing.assert_array_equal(np.ravel(points), [1, n, n])
+
+        with pytest.raises(Exception, match="out of range"):
+            eeglab_backend("eeg_lat2point", np.array([[0.0, beyond]]), epoch, srate, limits, 1.0, outrange=0.0)
+
+    # time limits so large that one eps is more than a sample: a point one sample after the end is still flagged
+    points, flag = eeglab_backend(
+        "eeg_lat2point", np.array([[1e12 + 1 + 0.001]]), epoch, 1000.0, np.array([[1e12, 1e12 + 1]]), nargout=2
+    )
+    assert np.ravel(flag).item() == 1
+    np.testing.assert_array_equal(np.ravel(points), [1001])
+
+
 @pytest.mark.parametrize("n", [10, 100_000])
 @pytest.mark.parametrize("srate", [250.0, 500.0, 1000.0])
 def test_eeg_lat2point_roundoff_tolerance_matches_eeglab(n, srate, caplog):
