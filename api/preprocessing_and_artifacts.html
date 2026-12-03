@@ -441,6 +441,7 @@
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.clean_asr.html">clean_asr</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.clean_channels.html">clean_channels</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.clean_channels_nolocs.html">clean_channels_nolocs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="generated/eegprep.clean_data_with_zapline_plus.html">clean_data_with_zapline_plus</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.clean_drifts.html">clean_drifts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.clean_flatlines.html">clean_flatlines</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.clean_rawdata_vis_artifacts.html">clean_rawdata_vis_artifacts</a></li>
@@ -457,6 +458,7 @@
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.eegrej.html">eegrej</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.eegthresh.html">eegthresh</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.entropy_rej.html">entropy_rej</a></li>
+<li class="toctree-l2"><a class="reference internal" href="generated/eegprep.find_next_noisefreq.html">find_next_noisefreq</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.interp.html">interp</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.jointprob.html">jointprob</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.kurt.html">kurt</a></li>
@@ -472,6 +474,8 @@
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.rspdfsolv.html">rspdfsolv</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.rspfunc.html">rspfunc</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.signalstat.html">signalstat</a></li>
+<li class="toctree-l2"><a class="reference internal" href="generated/eegprep.zapline_plus.html">zapline_plus</a></li>
+<li class="toctree-l2"><a class="reference internal" href="generated/eegprep.zapline_plus_apply.html">zapline_plus_apply</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1"><a class="reference internal" href="epoching_and_selection.html">Epoching and Selection</a></li>
@@ -565,53 +569,59 @@
 <tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.clean_channels_nolocs.html#eegprep.clean_channels_nolocs" title="eegprep.clean_channels_nolocs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.clean_channels_nolocs</span></code></a>(EEG[, ...])</p></td>
 <td><p>Remove channels with abnormal data from a continuous data set.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.clean_drifts.html#eegprep.clean_drifts" title="eegprep.clean_drifts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.clean_drifts</span></code></a>(EEG[, transition, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.clean_data_with_zapline_plus.html#eegprep.clean_data_with_zapline_plus" title="eegprep.clean_data_with_zapline_plus"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.clean_data_with_zapline_plus</span></code></a>(data, srate)</p></td>
+<td><p>Remove line noise and other narrow-band noise with Zapline-plus.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.clean_drifts.html#eegprep.clean_drifts" title="eegprep.clean_drifts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.clean_drifts</span></code></a>(EEG[, transition, ...])</p></td>
 <td><p>Remove drifts from the data using a forward-backward high-pass filter.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.clean_flatlines.html#eegprep.clean_flatlines" title="eegprep.clean_flatlines"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.clean_flatlines</span></code></a>(EEG[, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.clean_flatlines.html#eegprep.clean_flatlines" title="eegprep.clean_flatlines"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.clean_flatlines</span></code></a>(EEG[, ...])</p></td>
 <td><p>Remove (near-) flat-lined channels.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.clean_rawdata_vis_artifacts.html#eegprep.clean_rawdata_vis_artifacts" title="eegprep.clean_rawdata_vis_artifacts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.clean_rawdata_vis_artifacts</span></code></a>(clean_eeg)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.clean_rawdata_vis_artifacts.html#eegprep.clean_rawdata_vis_artifacts" title="eegprep.clean_rawdata_vis_artifacts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.clean_rawdata_vis_artifacts</span></code></a>(clean_eeg)</p></td>
 <td><p>Compare a cleaned dataset against its original clean_rawdata source.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.clean_rawdata_vis_artifacts_diagnostics.html#eegprep.clean_rawdata_vis_artifacts_diagnostics" title="eegprep.clean_rawdata_vis_artifacts_diagnostics"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.clean_rawdata_vis_artifacts_diagnostics</span></code></a>(...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.clean_rawdata_vis_artifacts_diagnostics.html#eegprep.clean_rawdata_vis_artifacts_diagnostics" title="eegprep.clean_rawdata_vis_artifacts_diagnostics"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.clean_rawdata_vis_artifacts_diagnostics</span></code></a>(...)</p></td>
 <td><p>Return clean_rawdata sample/channel rejection diagnostics.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.clean_windows.html#eegprep.clean_windows" title="eegprep.clean_windows"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.clean_windows</span></code></a>(EEG[, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.clean_windows.html#eegprep.clean_windows" title="eegprep.clean_windows"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.clean_windows</span></code></a>(EEG[, ...])</p></td>
 <td><p>Remove periods with abnormally high-power content from continuous data.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.correct_mc.html#eegprep.correct_mc" title="eegprep.correct_mc"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.correct_mc</span></code></a>(EEG[, cycles, freqrange, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.correct_mc.html#eegprep.correct_mc" title="eegprep.correct_mc"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.correct_mc</span></code></a>(EEG[, cycles, freqrange, ...])</p></td>
 <td><p>Estimate an EEGLAB-style multiple-comparison correction count.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.correctfit.html#eegprep.correctfit" title="eegprep.correctfit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.correctfit</span></code></a>(pvalue, *[, allpval, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.correctfit.html#eegprep.correctfit" title="eegprep.correctfit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.correctfit</span></code></a>(pvalue, *[, allpval, ...])</p></td>
 <td><p>Return a gamma-fit corrected p-value and fitted parameters.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eeg_amplitudearea.html#eegprep.eeg_amplitudearea" title="eegprep.eeg_amplitudearea"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_amplitudearea</span></code></a>(EEG, channels, ...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eeg_amplitudearea.html#eegprep.eeg_amplitudearea" title="eegprep.eeg_amplitudearea"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_amplitudearea</span></code></a>(EEG, channels, ...)</p></td>
 <td><p>Return signed mean ERP amplitude within a millisecond window.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eeg_eegrej.html#eegprep.eeg_eegrej" title="eegprep.eeg_eegrej"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_eegrej</span></code></a>(EEG, regions, *[, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eeg_eegrej.html#eegprep.eeg_eegrej" title="eegprep.eeg_eegrej"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_eegrej</span></code></a>(EEG, regions, *[, ...])</p></td>
 <td><p>Reject EEG data segments specified by regions.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eeg_interp.html#eegprep.eeg_interp" title="eegprep.eeg_interp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_interp</span></code></a>(EEG, bad_chans[, method, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eeg_interp.html#eegprep.eeg_interp" title="eegprep.eeg_interp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_interp</span></code></a>(EEG, bad_chans[, method, ...])</p></td>
 <td><p>Interpolate missing or bad EEG channels using spherical spline.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eeg_rejsuperpose.html#eegprep.eeg_rejsuperpose" title="eegprep.eeg_rejsuperpose"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_rejsuperpose</span></code></a>(EEG, typerej, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eeg_rejsuperpose.html#eegprep.eeg_rejsuperpose" title="eegprep.eeg_rejsuperpose"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_rejsuperpose</span></code></a>(EEG, typerej, ...)</p></td>
 <td><p>Combine stored rejection marks into <code class="docutils literal notranslate"><span class="pre">EEG.reject.rejglobal</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eeg_timeinterp.html#eegprep.eeg_timeinterp" title="eegprep.eeg_timeinterp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_timeinterp</span></code></a>(EEG, samples, *[, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eeg_timeinterp.html#eegprep.eeg_timeinterp" title="eegprep.eeg_timeinterp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_timeinterp</span></code></a>(EEG, samples, *[, ...])</p></td>
 <td><p>Spline-interpolate bad samples using neighboring activity.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eeglab_clean_artifacts.html#eegprep.eeglab_clean_artifacts" title="eegprep.eeglab_clean_artifacts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeglab_clean_artifacts</span></code></a>(EEG[, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eeglab_clean_artifacts.html#eegprep.eeglab_clean_artifacts" title="eegprep.eeglab_clean_artifacts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeglab_clean_artifacts</span></code></a>(EEG[, ...])</p></td>
 <td><p>Clean artifacts from EEG data using EEGLAB's clean_artifacts.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eegrej.html#eegprep.eegrej" title="eegprep.eegrej"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eegrej</span></code></a>(indata, regions, timelength)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eegrej.html#eegprep.eegrej" title="eegprep.eegrej"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eegrej</span></code></a>(indata, regions, timelength)</p></td>
 <td><p>Remove [beg end] sample ranges (1-based, inclusive) from continuous data and update events.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eegthresh.html#eegprep.eegthresh" title="eegprep.eegthresh"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eegthresh</span></code></a>(signal, pnts, electrodes, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eegthresh.html#eegprep.eegthresh" title="eegprep.eegthresh"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eegthresh</span></code></a>(signal, pnts, electrodes, ...)</p></td>
 <td><p>Reject epochs with out-of-bounds values in a time window.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.entropy_rej.html#eegprep.entropy_rej" title="eegprep.entropy_rej"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.entropy_rej</span></code></a>(signal[, threshold, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.entropy_rej.html#eegprep.entropy_rej" title="eegprep.entropy_rej"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.entropy_rej</span></code></a>(signal[, threshold, ...])</p></td>
 <td><p>Return entropy scores and rejection flags along the trial dimension.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.find_next_noisefreq.html#eegprep.find_next_noisefreq" title="eegprep.find_next_noisefreq"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.find_next_noisefreq</span></code></a>(pxx, f[, ...])</p></td>
+<td><p>Find the next noise frequency above <code class="docutils literal notranslate"><span class="pre">minfreq</span></code> in a log power spectrum.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.interp.html#eegprep.interp" title="eegprep.interp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.interp</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Wrap eeg_interp.</p></td>
@@ -658,9 +668,43 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.signalstat.html#eegprep.signalstat" title="eegprep.signalstat"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.signalstat</span></code></a>(data[, plotlab, dlabel, ...])</p></td>
 <td><p>Compute EEGLAB-style summary statistics for a real-valued signal.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.zapline_plus.html#eegprep.zapline_plus" title="eegprep.zapline_plus"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.zapline_plus</span></code></a>(EEG[, noisefreqs])</p></td>
+<td><p>Remove line noise from continuous EEG with Zapline-plus.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.zapline_plus_apply.html#eegprep.zapline_plus_apply" title="eegprep.zapline_plus_apply"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.zapline_plus_apply</span></code></a>(data, report)</p></td>
+<td><p>Re-apply the filters of a Zapline-plus report to <code class="docutils literal notranslate"><span class="pre">(channels,</span> <span class="pre">samples)</span></code> data.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">zapline_plus</span></code> removes line noise and its harmonics with Zapline-plus
+(Klug and Kloosterman 2022; ZapLine, de Cheveigné 2020) and returns a report
+with the frequencies found, the chunks, the components removed per chunk, the
+power at each noise frequency before and after, and the fitted per-chunk
+filters, as two low-rank factors (<code class="docutils literal notranslate"><span class="pre">unmixing</span></code>, <code class="docutils literal notranslate"><span class="pre">mixing</span></code>).
+<code class="docutils literal notranslate"><span class="pre">zapline_plus_apply</span></code> re-applies those filters to the same channels
+without re-fitting, also after <code class="docutils literal notranslate"><span class="pre">pop_saveset</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code>; its
+docstring gives the formula. The run is deterministic for fixed inputs
+(float64, no random numbers, and BLAS on one thread where <code class="docutils literal notranslate"><span class="pre">threadpoolctl</span></code>
+controls it: OpenBLAS, MKL or BLIS, not Apple Accelerate).</p>
+<p><code class="docutils literal notranslate"><span class="pre">tests/test_zapline_plus_parity.py</span></code> compares five reference cases with
+stored outputs of the MATLAB plugin (R2025b). On the three cases with fixed
+chunks, it requires the same frequencies, removed components, noise peaks and
+final sigma, DSS scores within 1e-6 relative, and the removed signal (raw minus
+cleaned) within 1e-12 of the data’s peak amplitude, with its per-channel RMS
+within 1e-12 relative. The two cases with adaptive chunks, one of them the
+EEGLAB sample data, depend on MATLAB’s <code class="docutils literal notranslate"><span class="pre">bandpass</span></code>, so the test allows
+frequencies within one spectral bin, a mean component count within 1,
+removed-signal RMS within 10% and power after cleaning within 1 dB. The
+measured deviation of the removed signal is about 2e-14 of the peak amplitude
+in every case.</p>
+<p><code class="docutils literal notranslate"><span class="pre">extra_pass_db</span></code> is an EEGPrep extension, not a MATLAB Zapline-plus option:
+when the line period is not a whole number of samples (60 Hz at 128, 200 or
+256 Hz), the one-period boxcar leaves part of the line in the smoothed signal,
+and the noise frequency still stands out after cleaning. With
+<code class="docutils literal notranslate"><span class="pre">extra_pass_db=3</span></code>, any frequency still more than 3 dB above its surroundings
+gets one more fit-and-apply pass, recorded as another stage of the report.
+It is off by default, which keeps the MATLAB result.</p>
 <p><code class="docutils literal notranslate"><span class="pre">realproba</span></code> follows EEGLAB’s default discretization of one probability bin
 per five input values, rounded to the nearest integer. Pass <code class="docutils literal notranslate"><span class="pre">bins</span></code> explicitly
 when a fixed histogram resolution is required.</p>

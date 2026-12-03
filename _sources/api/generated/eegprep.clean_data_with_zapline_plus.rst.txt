@@ -1,0 +1,6 @@
+﻿clean\_data\_with\_zapline\_plus
+================================
+
+.. currentmodule:: eegprep
+
+.. autofunction:: clean_data_with_zapline_plus

@@ -1,0 +1,6 @@
+﻿find\_next\_noisefreq
+=====================
+
+.. currentmodule:: eegprep
+
+.. autofunction:: find_next_noisefreq

@@ -491,6 +491,21 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">zapline_plus</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_zapline_plus</span></code> port the Zapline-plus plugin
+(Klug and Kloosterman 2022; ZapLine, de Cheveigné 2020): line-noise
+detection, adaptive chunking, per-chunk component removal with the adaptive
+outlier rule, harmonics, and the over- and under-cleaning loop. The report
+in <code class="docutils literal notranslate"><span class="pre">EEG['etc']['zapline']</span></code> holds the fitted per-chunk filters as
+low-rank factors (<code class="docutils literal notranslate"><span class="pre">unmixing</span></code>, <code class="docutils literal notranslate"><span class="pre">mixing</span></code>: <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">nbchan</span> <span class="pre">*</span> <span class="pre">k</span></code> values for
+<code class="docutils literal notranslate"><span class="pre">k</span></code> removed components), and <code class="docutils literal notranslate"><span class="pre">zapline_plus_apply</span></code> re-applies them
+without re-fitting, reproducing the output bit for bit. As an EEGPrep extension beyond
+the MATLAB plugin, <code class="docutils literal notranslate"><span class="pre">extra_pass_db</span></code> (off by default) runs one more pass at
+a frequency whose power still exceeds its surroundings by that many dB, as
+happens when the line period is a fractional number of samples: 60 Hz at
+200 Hz goes from 23.4 dB to 2.3 dB with <code class="docutils literal notranslate"><span class="pre">extra_pass_db=3</span></code>. On five
+reference cases, the removed signal differs from the MATLAB plugin’s by about
+2e-14 of the peak amplitude; the parity test requires 1e-12 on the three
+fixed-chunk cases and looser bounds on the two adaptive-chunk cases. (#534)</p></li>
 <li><p>Remove components from data (<code class="docutils literal notranslate"><span class="pre">pop_subcomp</span></code>) opens with EEGLAB’s rows and
 column widths, 171 px high on Linux instead of 254 px. (#936)</p></li>
 <li><p>The Reject channel dialog (<code class="docutils literal notranslate"><span class="pre">pop_rejchan</span></code>) opens with EEGLAB’s rows and row

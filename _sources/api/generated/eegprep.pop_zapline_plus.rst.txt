@@ -1,0 +1,6 @@
+﻿pop\_zapline\_plus
+==================
+
+.. currentmodule:: eegprep
+
+.. autofunction:: pop_zapline_plus
