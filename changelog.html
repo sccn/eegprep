@@ -491,6 +491,8 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_writeeeg</span></code> writes the epochs of an epoched dataset one after the other, as EEGLAB
+does. It used to interleave their samples. (#951)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> and the BioSig import menus work on Windows again. EEGPrep now asks for
 BioSig 4.0.3.post2 or newer, the first release whose Windows wheels are built for NumPy 2,
 and no longer answers with a warning there. (#812)</p></li>
