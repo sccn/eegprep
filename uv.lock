@@ -151,17 +151,17 @@ wheels = [
 
 [[package]]
 name = "biosig"
-version = "4.0.2"
+version = "4.0.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b2/29/cedcd652d01043548c79c698541534e9635caa4bc7aea71abcd460705a2b/biosig-4.0.2.tar.gz", hash = "sha256:abb002fb91d2dfdb33a819b01bec451ca854bf971c17fffd614d1e06c7cfaf3b", size = 22918, upload-time = "2026-11-22T19:24:59.957Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/16/4b/630d636051e00c7b11881c7c2ecfaaa85bf06265f0d5e08628d807aa446f/biosig-4.0.4.tar.gz", hash = "sha256:ee1d1614e8cb5ce8ff768d4779be84c8e674a0026bd10574bbb5a1868f077d23", size = 22901, upload-time = "2026-12-02T21:50:52.301Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2b/e6/62465b000970e68b7439b308765f0b697392a03811ba941b6b6e4f613eda/biosig-4.0.2-cp312-cp312-win_amd64.whl", hash = "sha256:8b520bb100f4c29a994da0784dbb0835b62f147e77235a8949d074fca6370aed", size = 2263913, upload-time = "2026-11-22T19:24:45.599Z" },
-    { url = "https://files.pythonhosted.org/packages/ff/8a/f8a6f945febdb781990074a6c991247f197a313c4b1ac6274e03d0811b44/biosig-4.0.2-cp313-cp313-win_amd64.whl", hash = "sha256:3a844dcb7a431cc95a47ba74a1078516e014857ba60de21f39e9ea370ae75828", size = 2264117, upload-time = "2026-11-22T19:24:48.09Z" },
-    { url = "https://files.pythonhosted.org/packages/56/dd/3d6e08d19e07c7e2c305ed9366e9d22383c26d47d9454eb90c519836e0c6/biosig-4.0.2-cp314-cp314-win_amd64.whl", hash = "sha256:0b6296c3a272be5b955b7b5e8a0559e00cc737d3056e84d036d15da480a7a7d4", size = 2309213, upload-time = "2026-11-22T19:24:51.776Z" },
-    { url = "https://files.pythonhosted.org/packages/f3/48/ac5c3e7bf356c494f1c19fd89a0928d0ceb817cbbe3381ebacf5f316dfbe/biosig-4.0.2-cp315-cp315-win_amd64.whl", hash = "sha256:6a2c2c3b443fc79da2413e0c759bf2e4ab30c928744d144700d73a8810dd1a26", size = 2309210, upload-time = "2026-11-22T19:24:55.918Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/fb/c3733164ca1ba33ede73b1786a6c62a2cd3e69a7d47839309d46de352356/biosig-4.0.4-cp312-cp312-win_amd64.whl", hash = "sha256:d83174e3022d6c87fa11bc2a4fe513496d6124bd97ddb65226663b77b35df1f5", size = 2264647, upload-time = "2026-12-02T21:50:40.89Z" },
+    { url = "https://files.pythonhosted.org/packages/a7/d2/ca4171d38f3482e5b1ad52d188bd982dfe2afda95ae57ed49c0101362da1/biosig-4.0.4-cp313-cp313-win_amd64.whl", hash = "sha256:ddf58f40680a7692876d1dea108874149501bc2c997579d260ffe6b7ecaf4f4e", size = 2264681, upload-time = "2026-12-02T21:50:43.547Z" },
+    { url = "https://files.pythonhosted.org/packages/93/24/aa235469d31cf9392f0550f524cf93d37b430ee4151b6836c6ad360f9d3f/biosig-4.0.4-cp314-cp314-win_amd64.whl", hash = "sha256:5b24556287b20d3268d05b307f5e7778c261db051ef5c68cfb35e57e030cd922", size = 2309316, upload-time = "2026-12-02T21:50:46.023Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/f6/86f760fa1ffb06f73e459002416366660d6c4f49d19973471b36fedd7453/biosig-4.0.4-cp315-cp315-win_amd64.whl", hash = "sha256:ea079d9ae6ddc6665549560c084f0c2bba407aa80c4bf6c83c5592c1483976ce", size = 2309297, upload-time = "2026-12-02T21:50:48.475Z" },
 ]
 
 [[package]]
@@ -767,7 +767,7 @@ release = [
 [package.metadata]
 requires-dist = [
     { name = "antio", marker = "extra == 'mne-io'", specifier = ">=0.5.0" },
-    { name = "biosig", marker = "extra == 'biosig'", specifier = ">=4.0.2" },
+    { name = "biosig", marker = "extra == 'biosig'", specifier = ">=4.0.3.post2" },
     { name = "colorama", specifier = ">=0.4.6" },
     { name = "curryreader", marker = "extra == 'mne-io'", specifier = ">=0.1.2" },
     { name = "defusedxml", marker = "extra == 'mne'", specifier = ">=0.7.1" },
