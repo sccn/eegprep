@@ -10,7 +10,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import pytest
 
 pytest.importorskip('PySide6')
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
@@ -661,8 +661,12 @@ def test_importepoch_edit_boxes_share_one_left_edge(app):
         tags = ('filename', 'fieldlist', 'latencyfields', 'durationfields', 'typefield', 'timeunit', 'headerlines')
         lefts = {widgets[tag].mapTo(dialog, widgets[tag].rect().topLeft()).x() for tag in (*tags, 'clearevents')}
         assert max(lefts) - min(lefts) <= 2
-        for label in dialog.findChildren(QtWidgets.QLabel):
-            assert label.width() >= label.sizeHint().width(), label.text()
+        # supergui.m leaves a text more than three times wider than its cell in the default figure out of the
+        # figure width. Qt's fallback glyphs do that to the longest label on a machine without fonts, where
+        # Qt resolves a font size of 0. With fonts, every label is as wide as its text.
+        if QtGui.QFontInfo(dialog.font()).pixelSize() > 0:
+            for label in dialog.findChildren(QtWidgets.QLabel):
+                assert label.width() >= label.sizeHint().width(), label.text()
     finally:
         dialog.close()
 

@@ -34,7 +34,7 @@ from eegprep.extension_catalog import (
     build_safe_update_commands,
     load_extension_catalog,
 )
-from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT
+from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT, set_window_stylesheet
 
 EXTERNAL_PLUGIN_NOTICE = (
     "EEGPrep discovers installed Python extension packages through entry points and shows curated catalog metadata. "
@@ -715,7 +715,8 @@ def _build_plugin_dialog(
     dialog = QtWidgets.QDialog(parent)
     dialog.setObjectName("extension_manager")
     dialog.setWindowTitle("EEGPrep Extension Manager")
-    dialog.setStyleSheet(
+    set_window_stylesheet(
+        dialog,
         f"""
         QDialog#extension_manager {{
             background: {EEGLAB_BACKGROUND};
@@ -725,7 +726,7 @@ def _build_plugin_dialog(
             background: transparent;
             color: {EEGLAB_TEXT};
         }}
-        """
+        """,
     )
     dialog.resize(1120, 620)
 
