@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
@@ -94,11 +95,22 @@ def pop_rejchan_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec(
                 "edit",
                 tag="freqrange",
-                value=f"1  {float(EEG.get('srate', 1)) / 2:g}",
+                value=_num2str_row([1.0, float(EEG.get("srate", 1)) / 2]),
                 enabled=False,
             ),
         ),
     )
+
+
+def _num2str_row(values: list[float]) -> str:
+    # MATLAB num2str of a positive row vector: %{d+2}d for integers, %{d+7}.{d}g otherwise
+    largest = max(values)
+    if all(value == int(value) for value in values):
+        text = "".join(f"{int(value):{len(str(int(largest))) + 2}d}" for value in values)
+    else:
+        digits = max(math.floor(math.log10(largest)) + 5, 5)
+        text = "".join(f"{value:{digits + 7}.{digits}g}" for value in values)
+    return text.strip()
 
 
 def _run_gui(EEG: dict[str, Any], renderer: Any | None) -> dict[str, Any] | None:

@@ -49,6 +49,19 @@ def _reject_disjoint_time(mat: np.ndarray, xmin: float, xmax: float) -> None:
             )
 
 
+def _reject_disjoint_point(mat: np.ndarray, pnts: int) -> None:
+    """Refuse a point window that does not overlap the data."""
+    if mat.size == 0:
+        return
+    for p0, p1 in mat:
+        lo, hi = (float(p0), float(p1)) if p0 <= p1 else (float(p1), float(p0))
+        if pnts < 1 or hi < 1 or lo > pnts:
+            raise ValueError(
+                f"pop_select: point range [{lo:g} {hi:g}] does not overlap the data "
+                f"[1 {pnts}]. Enter a range inside that interval. The dataset was not changed."
+            )
+
+
 def _clip_time_matrix(mat: np.ndarray, xmin: float, xmax: float) -> np.ndarray:
     if mat.size == 0:
         return mat
@@ -327,6 +340,21 @@ def _pop_select_apply(EEG, **kwargs):
     time_mat = _normalize_range_matrix(g['time'])
     notime_mat = _normalize_range_matrix(g['notime'])
 
+    if not epoched and (point_mat.size or nopoint_mat.size):
+        # A range given in points stays in points on continuous data: the times
+        # computed above with eeg_point2lat are rounded to 1e-9 s, so that at
+        # some sampling rates (300, 1024, 2048, 30000 Hz...) a limit converted
+        # back with eeg_lat2point fell 1e-7 sample after the end of the data,
+        # and the last sample was kept (pop_select.m, same branch).
+        if nopoint_mat.size:
+            point_mat = np.empty((0, 2))
+        _reject_disjoint_point(point_mat, pnts)
+        _reject_disjoint_point(nopoint_mat, pnts)
+        point_mat = _clip_time_matrix(point_mat, 1.0, float(pnts))
+        nopoint_mat = _clip_time_matrix(nopoint_mat, 1.0, float(pnts))
+        time_mat = np.empty((0, 2))
+        notime_mat = np.empty((0, 2))
+
     _reject_disjoint_time(time_mat, xmin, xmax)
     _reject_disjoint_time(notime_mat, xmin, xmax)
     time_mat = _clip_time_matrix(time_mat, xmin, xmax)
@@ -395,7 +423,7 @@ def _pop_select_apply(EEG, **kwargs):
                 logger.info("Removing %s unreferenced events", diffevent.size)
                 EEG['event'] = [EEG['event'][i] for i in range(len(EEG['event'])) if i in keepevent]
 
-    if time_mat.size or notime_mat.size:
+    if time_mat.size or notime_mat.size or point_mat.size or nopoint_mat.size:
         if epoched:
             # epoched: crop epoch time window uniformly across epochs
             if time_mat.size == 0:
@@ -472,6 +500,35 @@ def _pop_select_apply(EEG, **kwargs):
                     new_ep = {k: v for k, v in ep.items() if not k.startswith('event')}
                     new_epoch.append(new_ep)
                 EEG['epoch'] = new_epoch
+
+        elif point_mat.size or nopoint_mat.size:
+            # continuous, range given in points: the regions to reject are built
+            # as for the times below, with sample 1, sample pnts and a step of
+            # one sample
+            pts = nopoint_mat
+            if point_mat.size:
+                bounds = []
+                p_sorted = point_mat[np.argsort(point_mat[:, 0])]
+                cur = 1.0
+                for row in p_sorted:
+                    p0, p1 = float(row[0]), float(row[1])
+                    if p0 > cur:
+                        bounds.append([cur, p0])
+                    cur = max(cur, p1)
+                if cur < pnts:
+                    bounds.append([cur, float(pnts)])
+                pts = np.array(bounds, dtype=float) if bounds else np.empty((0, 2))
+                for i in range(pts.shape[0]):
+                    if pts[i, 0] != 1.0:
+                        pts[i, 0] += 1.0
+                    if pts[i, 1] != pnts:
+                        pts[i, 1] -= 1.0
+            if pts.size:
+                EEG = eeg_eegrej(EEG, pts)
+                data = EEG['data']
+                pnts = EEG['pnts']
+                xmin = EEG['xmin']
+                xmax = EEG['xmax']
 
         else:
             # continuous: build notime segments to reject if only keep time was provided

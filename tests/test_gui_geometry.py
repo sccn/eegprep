@@ -23,8 +23,9 @@ from eegprep.functions.popfunc.pop_autorej import pop_autorej
 from eegprep.functions.popfunc.pop_chanedit import pop_chanedit
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
 from eegprep.functions.popfunc.pop_comperp import pop_comperp
+from eegprep.functions.popfunc.pop_comments import pop_comments_dialog_spec
 from eegprep.functions.popfunc.pop_copyset import pop_copyset
-from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield
+from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield, pop_editeventfield_dialog_spec
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog_spec
 from eegprep.functions.popfunc.pop_editset import pop_editset
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
@@ -216,15 +217,15 @@ PUBLIC_CALLS = {
     "pop_firwsord": pop_firwsord,
     "pop_firpmord": lambda renderer: pop_firpmord([0.76, 0.84], [1, 0], renderer=renderer),
     "pop_export": pop_export,
+    "pop_importepoch.epoched": pop_importepoch,
+    "pop_importepoch.continuous": pop_importepoch,
+    "pop_importevent.continuous": pop_importevent,
+    "pop_chanevent": pop_chanevent,
+    "pop_importerplab": pop_importerplab,
 }
 # File menu forms whose height is compared with the native MATLAB capture, not their controls.
 FILE_DIALOG_CALLS = {
-    "pop_importepoch.epoched": lambda eeg, renderer: pop_importepoch(eeg, renderer=renderer),
-    "pop_importepoch.continuous": lambda eeg, renderer: pop_importepoch(eeg, renderer=renderer),
-    "pop_importevent.continuous": lambda eeg, renderer: pop_importevent(eeg, renderer=renderer),
     "pop_importdata": lambda eeg, renderer: pop_importdata(renderer=renderer),
-    "pop_chanevent": lambda eeg, renderer: pop_chanevent(eeg, renderer=renderer),
-    "pop_importerplab": lambda eeg, renderer: pop_importerplab(eeg, renderer=renderer),
 }
 # Forms a reader opens after its file is chosen: they need a file on disk to be opened.
 LOADER_SETTINGS_CASES = ["pop_importpres"]
@@ -445,9 +446,6 @@ def test_pop_function_opens_the_dialog_eeglab_passes_to_inputgui(name, samples):
         assert [item for item in available if item in common] == [item for item in reference if item in common]
         assert available[0] == reference[0]
         expected[1]["label"] = actual[1]["label"]
-    if name == "pop_chanedit":
-        # MATLAB checks the nonexistent 'urchans' field. EEGPrep shows the original channel index.
-        expected[46]["text"] = "1"
     if name in {"pop_timtopo", "pop_timtopo.continuous"}:
         # pop_timtopo.m leaves time range and title empty until Ok. EEGPrep shows them on open.
         expected[1]["text"] = "-1000 1992.1875" if name == "pop_timtopo" else "0 238304.6875"
@@ -545,3 +543,76 @@ def test_runica_width_follows_first_visible_algorithm_only(samples):
     assert first_width != longer_width
     assert dialog_width([first, longer], selected=2) == first_width
     assert dialog_width([longer, first], selected=2) == longer_width
+
+
+@pytest.mark.gui
+@pytest.mark.skipif(sys.platform != "linux", reason="the MATLAB text extents were measured on Linux")
+def test_text_extent_leaves_out_the_last_space_as_matlab_does():
+    """MATLAB's Extent of a label that ends with a space is the Extent of the label without that space."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6 import QtWidgets
+
+    from eegprep.functions.guifunc.qt import QtDialogRenderer, _text_extent
+
+    matlab = {
+        control["string"]: control["extent"][2]
+        for control in _reference("pop_chanevent")["controls"]
+        if control["style"] == "text"
+    }
+    _app, dialog, _widgets = QtDialogRenderer().build_dialog(dialog_spec(_record("pop_chanevent")))
+    try:
+        labels = [label for label in dialog.findChildren(QtWidgets.QLabel) if label.text().endswith(" ")]
+        assert [label.text() for label in labels] == [
+            "Delete event channel(s)? ",
+            "Delete old events if any? ",
+            "All events of same type? ",
+        ]
+        for label in labels:
+            assert _text_extent(label)[0] == pytest.approx(matlab[label.text()], abs=1.5), label.text()
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+
+
+def test_layout_refuses_controls_whose_texts_have_no_height():
+    """A font that measures no text height gives the figure no height: the layout says so instead of dividing by it."""
+    controls = [SuperguiControl("text", (60.0, 0.0)), SuperguiControl("edit", (5.0, 0.0))]
+    with pytest.raises(ValueError, match=r"supergui_layout: .*text heights 1 \(text\): 0, 2 \(edit\): 0"):
+        inputgui_layout([[1, 1]], controls, None, skipline=False)
+
+
+def _comments_editor(qt_dialogs, spec):
+    return qt_dialogs.build(pop_comments_dialog_spec("Dataset notes", "Initial text"))["comments"]
+
+
+def _small_button_supergui(qt_dialogs, spec):
+    return qt_dialogs.build(replace(spec, extra_stylesheet="QDialog QPushButton { font-size: 10px; }"))[
+        "description_type"
+    ]
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("deleted_window", [_comments_editor, _small_button_supergui])
+def test_dialog_built_after_a_deleted_window_is_styled_by_its_own_style_sheet(qt_dialogs, samples, deleted_window):
+    """A new dialog can take the address of a window just deleted; its texts keep the size its style sheet gives."""
+    shiboken6 = pytest.importorskip("shiboken6")
+
+    spec = pop_editeventfield_dialog_spec(samples[1])
+    qt_dialogs.build(spec)
+    height = qt_dialogs.dialogs[-1].height()
+    reused = False
+    for _ in range(5):
+        child = deleted_window(qt_dialogs, spec)
+        # Styling a child is what puts the style sheet of its window into Qt's cache.
+        child.ensurePolished()
+        window = child.window()
+        address = shiboken6.getCppPointer(window)[0]
+        qt_dialogs.dialogs.remove(window)
+        shiboken6.delete(window)
+        widgets = qt_dialogs.build(spec)
+        reused |= shiboken6.getCppPointer(qt_dialogs.dialogs[-1])[0] == address
+        assert widgets["description_type"].font().pixelSize() == 16
+        assert qt_dialogs.dialogs[-1].height() == height
+    if not reused:
+        pytest.skip("no new dialog was allocated at the address of the deleted window")
