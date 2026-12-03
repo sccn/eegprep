@@ -159,11 +159,9 @@ needs the BioSig system library, ``libbiosig``, with its header files:
 Install the system library first, then the reader. When it is missing, the
 installation stops and EEGPrep shows the command for your system.
 
-BioSig cannot be used on Windows yet. Its wheel on PyPI was built for NumPy 1,
-and EEGPrep needs NumPy 2, so the BioSig import menu shows a warning and
-``pop_biosig`` raises an error there. On Windows, read EDF, BDF, and GDF files
-with **File > Import data > Using the MNE-IO interface** or ``pop_mneio``. EDF
-and BDF recordings in BIDS datasets load without BioSig.
+On Windows no system library is needed: BioSig installs from a wheel that holds it.
+EEGPrep asks for BioSig 4.0.3.post2 or newer, the first release whose Windows wheels
+are built for NumPy 2.
 
 ICLabel (component classification)
 ----------------------------------
