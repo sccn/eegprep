@@ -33,6 +33,7 @@ from eegprep.functions.popfunc.pop_envtopo import pop_envtopo
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_eventstat import pop_eventstat
+from eegprep.functions.popfunc.pop_export import pop_export
 from eegprep.functions.popfunc.pop_headplot import pop_headplot
 from eegprep.functions.popfunc.pop_interp import pop_interp
 from eegprep.functions.popfunc.pop_jointprob import pop_jointprob
@@ -208,6 +209,7 @@ PUBLIC_CALLS = {
     "pop_kaiserbeta": pop_kaiserbeta,
     "pop_firwsord": pop_firwsord,
     "pop_firpmord": lambda renderer: pop_firpmord([0.76, 0.84], [1, 0], renderer=renderer),
+    "pop_export": pop_export,
 }
 ALL_CASES = sorted(POP_DIALOGS.keys() | PUBLIC_CALLS.keys())
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
