@@ -2,6 +2,7 @@
 
 import copy
 import json
+import re
 import tempfile
 from pathlib import Path
 
@@ -23,14 +24,15 @@ folder = Path(tempfile.mkdtemp())
 for suffix in ("edf", "bdf", "gdf"):
     path = folder / f"sample.{suffix}"
     pop_writeeeg(eeg, path, "TYPE", suffix.upper())
-    texts = [biosig.jsonheader(path.as_posix(), "utf-8") for _ in range(40)]
+    texts = [biosig.jsonheader(path.as_posix(), "utf-8") for _ in range(150)]
     distinct = sorted(set(texts), key=texts.index)
-    print(f"== {suffix}: {len(distinct)} distinct headers in 40 reads")
-    for text in distinct:
+    print(f"== {suffix}: {len(distinct)} distinct headers in 150 reads", flush=True)
+    for text in distinct[:12]:
+        cleaned = re.sub(r'(?ms)^\t\t"Transducer"\t: ".*?",\n(?=\t\t")', '', text)
         try:
-            json.loads(text, strict=False)
-            status = "parses"
+            json.loads(cleaned, strict=False)
+            status = "parses after the Transducer regex"
         except json.JSONDecodeError as err:
-            status = f"fails: {err}"
+            status = f"FAILS after the Transducer regex: {err}"
         print(f"-- {texts.count(text)} reads, {status}")
-        print(repr(text))
+        print(ascii(text), flush=True)
