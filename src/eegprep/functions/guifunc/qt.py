@@ -1264,6 +1264,10 @@ def _text_extent(widget: Any) -> tuple[float, float]:
         lines = widget.toPlainText().split("\n")
     else:
         lines = widget.text().split("\n")
+    if _qt_isinstance(widget, "QLabel"):
+        # MATLAB's Extent leaves out the last space of a text: measured on the labels of pop_chanevent.m and
+        # pop_importerplab.m that end with a space (R2025b on Linux).
+        lines = [line[:-1] if line.endswith(" ") else line for line in lines]
     font = widget.font()
     # the size the stylesheet asks for: the size Qt resolves is 0 on a machine without fonts
     size = font.pixelSize() if font.pixelSize() > 0 else QtGui.QFontInfo(font).pixelSize()
