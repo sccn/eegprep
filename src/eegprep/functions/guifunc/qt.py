@@ -600,8 +600,17 @@ class QtDialogRenderer:
                 source.currentRowChanged if isinstance(source, QtWidgets.QListWidget) else source.currentIndexChanged
             )
             selected = source.currentRow() if isinstance(source, QtWidgets.QListWidget) else source.currentIndex()
-            changed.connect(lambda index: self._set_enabled(targets, index + 1 == int(params["enabled_index"])))
-            self._set_enabled(targets, selected + 1 == int(params["enabled_index"]))
+
+            def apply_index(index: int, targets: list[Any] = targets, params: Mapping[str, Any] = params) -> None:
+                enabled = index + 1 == int(params["enabled_index"])
+                self._set_enabled(targets, enabled)
+                if params.get("uncheck") and not enabled:
+                    for target in targets:
+                        if isinstance(target, QtWidgets.QCheckBox):
+                            target.setChecked(False)
+
+            changed.connect(apply_index)
+            apply_index(selected)
         elif callback.name == "dipfit_coregister":
             button = widgets[params.get("button", "coregister")]
             button.clicked.connect(lambda: self._dipfit_coregister(button, widgets, params))
@@ -1361,8 +1370,6 @@ def _apply_spec_size(dialog: Any, spec: DialogSpec, available_height: int | None
     floor, so that no window opens shorter than it did; no window opens taller than the screen shows.
     """
     width = spec.size[0] if spec.size else dialog.width()
-    if spec.fit_weighted_labels:
-        width = max(width, _width_fitting_weighted_labels(dialog, spec))
     natural_height = dialog.layout().sizeHint().height()
     if spec.scrollable:
         scroll = dialog.findChild(QtWidgets.QScrollArea, "content_scroll")
@@ -1385,29 +1392,6 @@ def _apply_spec_size(dialog: Any, spec: DialogSpec, available_height: int | None
         natural_height = max(natural_height, round(EEGLAB_ROW_SCALE * spec.size[1]))
     dialog.resize(width, min(natural_height, available_height))
     return True
-
-
-def _width_fitting_weighted_labels(dialog: Any, spec: DialogSpec) -> int:
-    """Return the window width at which no label of a weighted row is cut.
-
-    Weighted columns ignore the size of their content, so a font wider than
-    the one the dialog was sized for would cut its labels.
-    """
-    left, _top, right, _bottom = spec.content_margins
-    needed = 0
-    layout = dialog.layout()
-    for index in range(layout.count()):
-        container = layout.itemAt(index).widget()
-        row = container.layout() if container is not None else None
-        if row is None:
-            continue
-        total = sum(row.stretch(column) for column in range(row.count()))
-        gaps = (row.spacing() + 1) * (row.count() - 1)  # one pixel per column for the rounding of the shares
-        for column in range(row.count()):
-            widget = row.itemAt(column).widget()
-            if row.stretch(column) and _qt_isinstance(widget, "QLabel", "QCheckBox"):
-                needed = max(needed, math.ceil(widget.sizeHint().width() * total / row.stretch(column)) + gaps)
-    return needed + left + right
 
 
 def _apply_font_hints(widget: Any, control: ControlSpec) -> None:

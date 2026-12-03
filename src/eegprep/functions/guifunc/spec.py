@@ -86,7 +86,7 @@ class DialogSpec:
     # "supergui" places every control where EEGLAB's supergui.m and inputgui.m place it, from the same
     # geometry, geomvert, borders, spacing and minwidth (guifunc/supergui.py). It does not read ``size``,
     # ``button_size``, ``cancel_first``, ``content_margins``, ``row_spacing``, ``scrollable``,
-    # ``horizontal_scroll``, ``weighted_columns``, ``fit_weighted_labels`` nor ``column_spacing``.
+    # ``horizontal_scroll``, ``weighted_columns`` nor ``column_spacing``.
     # "qt" is the earlier layout, which sizes rows by their content, kept for the dialogs not moved yet.
     layout: str = "qt"
     geom: tuple[GeomCell, ...] = ()
@@ -117,8 +117,6 @@ class DialogSpec:
     # Size every control by its geometry weight alone, as EEGLAB's supergui does,
     # instead of by its content.
     weighted_columns: bool = False
-    # Widen a weighted_columns window beyond ``size`` when a wider font would cut a label.
-    fit_weighted_labels: bool = False
     validate: Any = None
     # Explicit pixel gap, or the supergui proportion in weighted rows and 4 px otherwise.
     column_spacing: int | None = None
