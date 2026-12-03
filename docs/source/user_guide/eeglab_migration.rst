@@ -418,12 +418,12 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        and ``test_pop_reref_keepref_on_keeps_a_four_sample_nan_on_its_channel``
        lock the EEGPrep result. The nightly comparison already treats this
        matrix spread as a match when the finite samples agree.
-   * - Float32 average reference
+   * - Float32 explicit reference
      - ``pop_reref`` and ``reref`` sum the reference in float64 and cast once
-       back to float32. EEGLAB does the same for an average reference since
-       December 2026 (``reref.m``, sccn/eeglab#998). Before, it multiplied a
-       single-precision reference matrix, as it still does for an explicit
-       reference. On ds003061 sub-001 (64 channels, 194048 samples, peak
+       back to float32. The EEGLAB develop branch does the same for an average
+       reference since November 2026 (``reref.m``, sccn/eeglab#998), and still
+       multiplies a single-precision reference matrix for an explicit reference,
+       as it did for both before. On ds003061 sub-001 (64 channels, 194048 samples, peak
        259369.28125 µV) that single-precision product differed from the
        correctly rounded float32 result by at most 0.15625 µV (RMS
        0.004684294629 µV). An OpenBLAS Haswell single-precision product of the

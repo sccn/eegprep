@@ -196,12 +196,10 @@ def runica(data, *args, **kwargs):
     This is a direct translation of EEGLAB's MATLAB runica.m function.
     Uses float64 precision throughout for numerical consistency.
 
-    ``runica.m`` line 205 sets ``DEFAULT_RESETRANDOMSEED = true``, so an omitted
-    ``rndreset`` takes the clock reseed at lines 816-817
-    (``rand('state', sum(100*clock))``). The help at lines 48-50 says the
-    default has been ``'off'`` since 2015, so repeated calls return the same
-    decomposition, and the off branch at line 819 is ``rand('state', 0)``.
-    EEGPrep follows that help text. An omitted ``rndreset`` is off and uses
+    ``runica.m`` line 205 sets ``DEFAULT_RESETRANDOMSEED = false``, as its help
+    at lines 48-50 says, so an omitted ``rndreset`` takes the off branch at
+    line 819 (``rand('state', 0)``) and repeated calls return the same
+    decomposition. An omitted ``rndreset`` is off in EEGPrep too, and uses
     ``RandomState(5489)``, the MT19937 stream ``pythoncompat`` selects at line
     814 (``rng(5489, 'twister')``), rather than the legacy ``rand('state', 0)``
     stream. ``rndreset='on'`` seeds from the clock.
