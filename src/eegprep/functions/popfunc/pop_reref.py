@@ -183,7 +183,7 @@ def pop_reref_dialog_spec(
         function_name="pop_reref",
         eeglab_source="functions/popfunc/pop_reref.m",
         geometry=geometry,
-        size=(616, 281),
+        layout="supergui",
         help_text="pophelp('pop_reref')",
         controls=(
             ControlSpec("text", f"Current data reference state is: {current_ref}"),
@@ -191,6 +191,7 @@ def pop_reref_dialog_spec(
                 "checkbox",
                 "Compute average reference",
                 tag="ave",
+                fit_width=False,
                 value=True,
                 callback=CallbackSpec(
                     "set_reref_mode",
@@ -202,6 +203,7 @@ def pop_reref_dialog_spec(
                 "checkbox",
                 "Huber average ref. with threshold",
                 tag="huberef",
+                fit_width=False,
                 value=False,
                 callback=CallbackSpec(
                     "set_reref_mode",
@@ -215,6 +217,7 @@ def pop_reref_dialog_spec(
                 "checkbox",
                 "Re-reference data to channel(s):",
                 tag="rerefstr",
+                fit_width=False,
                 value=False,
                 callback=CallbackSpec(
                     "set_reref_mode",
@@ -238,12 +241,13 @@ def pop_reref_dialog_spec(
                     matlab_callback="pop_chansel({tmpchanlocs.labels}, 'withindex', 'on')",
                 ),
             ),
-            ControlSpec("checkbox", "Interpolate removed channel(s)", tag="interp", value=False),
+            ControlSpec("checkbox", "Interpolate removed channel(s)", tag="interp", value=False, fit_width=False),
             ControlSpec("spacer"),
             ControlSpec(
                 "checkbox",
                 "Retain ref. channel(s) in data (will be flat for single-channel ref.)",
                 tag="keepref",
+                fit_width=False,
                 value=False,
                 enabled=False,
             ),
@@ -263,7 +267,7 @@ def pop_reref_dialog_spec(
                     matlab_callback="pop_chansel({tmpchanlocs.labels}, 'withindex', 'on')",
                 ),
             ),
-            ControlSpec("text", "Add old ref. channel back to the data", tag="reflocstr"),
+            ControlSpec("text", "Add old ref. channel back to the data", tag="reflocstr", fit_width=False),
             ControlSpec("edit", tag="refloc", value=""),
             ControlSpec(
                 "pushbutton",

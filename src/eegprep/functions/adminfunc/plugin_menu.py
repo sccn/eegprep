@@ -8,12 +8,15 @@ import html
 import importlib
 import importlib.util
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+import platform
 import shutil
 import sys
 from typing import Any
 
 from packaging.requirements import Requirement
 
+from eegprep.extras import biosig_unavailable_message
 from eegprep.extensions import (
     ExtensionRecord,
     ExtensionRegistry,
@@ -31,11 +34,11 @@ from eegprep.extension_catalog import (
     build_safe_update_commands,
     load_extension_catalog,
 )
-from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT
+from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT, set_window_stylesheet
 
 EXTERNAL_PLUGIN_NOTICE = (
     "EEGPrep discovers installed Python extension packages through entry points and shows curated catalog metadata. "
-    "This manager never downloads, unzips, installs, updates, or removes extension code."
+    "Install reader adds an optional file reader to this Python environment. Catalog extensions have copyable install commands."
 )
 
 OPTIONAL_READERS = {
@@ -57,7 +60,23 @@ OPTIONAL_READERS = {
 }
 
 
+_BIOSIG_SYSTEM_LIBRARY = {"linux": "sudo apt install libbiosig-dev", "darwin": "brew install biosig"}
+
+
+def _system_library_note(module: str) -> str:
+    """Name the system library BioSig compiles against, with the command that installs it."""
+    command = _BIOSIG_SYSTEM_LIBRARY.get(sys.platform) if module == "biosig" else None
+    if command is None:
+        return ""
+    return (
+        "BioSig is compiled during installation and needs the system library libbiosig. "
+        f"If it is missing, run this command in a terminal first:\n{command}"
+    )
+
+
 def _reader_available(module: str, *, complete: bool = False) -> bool:
+    if module == "biosig" and biosig_unavailable_message():
+        return False  # Importing the NumPy 1 Windows wheel prints an ImportError under NumPy 2.
     try:
         importlib.import_module(module)
     except (ImportError, OSError):
@@ -71,16 +90,30 @@ def _reader_available(module: str, *, complete: bool = False) -> bool:
 
 
 def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False) -> bool:
-    """Offer to install a built-in reader in the interpreter running EEGPrep."""
+    """Offer to install a built-in reader in the interpreter running EEGPrep.
+
+    The import menus pass ``complete=False``: MNE-IO opens once MNE imports and, when MNE is
+    missing, offers to install MNE only. The Extension Manager passes ``complete=True`` and
+    installs every package of the reader (for MNE-IO, the nine packages of the ``mne-io`` extra).
+    """
     name, requirements = OPTIONAL_READERS[module]
+    requirements = requirements if complete else requirements[:1]
     target = " ".join(requirements)
     if _reader_available(module, complete=complete):
         return True
     widgets = importlib.import_module("PySide6.QtWidgets")
     core = importlib.import_module("PySide6.QtCore")
     box = widgets.QMessageBox
+    unavailable = biosig_unavailable_message() if module == "biosig" else None
+    if unavailable:
+        box.warning(parent, "BioSig unavailable on Windows", unavailable)
+        return False
     if (
-        box.question(parent, f"Install {name}", f"Install {target} in this Python environment?")
+        box.question(
+            parent,
+            f"Install {name}",
+            "\n\n".join(filter(None, (f"Install {target} in this Python environment?", _system_library_note(module)))),
+        )
         != box.StandardButton.Yes
     ):
         return False
@@ -95,6 +128,18 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     progress = widgets.QProgressDialog(f"Installing {name}…", "Cancel", 0, 0, parent)
     progress.setWindowTitle(f"Install {name}")
     process = core.QProcess(progress)
+    if module == "biosig" and sys.platform == "darwin":
+        brew = shutil.which("brew")
+        prefix = (
+            Path(brew).parent.parent
+            if brew
+            else Path("/opt/homebrew" if platform.machine() == "arm64" else "/usr/local")
+        )
+        env = core.QProcessEnvironment.systemEnvironment()
+        for variable, directory in (("C_INCLUDE_PATH", "include"), ("LIBRARY_PATH", "lib")):
+            value = str(prefix / "opt" / "biosig" / directory)
+            env.insert(variable, ":".join(filter(None, (value, env.value(variable)))))
+        process.setProcessEnvironment(env)
     process.setProcessChannelMode(core.QProcess.ProcessChannelMode.MergedChannels)
     process.finished.connect(progress.accept)
     progress.canceled.connect(process.kill)
@@ -107,10 +152,13 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     if progress.wasCanceled():
         return False
     importlib.invalidate_caches()
-    if process.exitCode() == 0 and _reader_available(module, complete=True):
+    if process.exitCode() == 0 and _reader_available(module, complete=complete):
         return True
     output = bytes(process.readAllStandardOutput()).decode(errors="replace")
-    box.warning(parent, f"{name} installation failed", output[-2500:] or process.errorString())
+    details = output[-2500:] or process.errorString()
+    box.warning(
+        parent, f"{name} installation failed", "\n\n".join(filter(None, (_system_library_note(module), details)))
+    )
     return False
 
 
@@ -667,7 +715,8 @@ def _build_plugin_dialog(
     dialog = QtWidgets.QDialog(parent)
     dialog.setObjectName("extension_manager")
     dialog.setWindowTitle("EEGPrep Extension Manager")
-    dialog.setStyleSheet(
+    set_window_stylesheet(
+        dialog,
         f"""
         QDialog#extension_manager {{
             background: {EEGLAB_BACKGROUND};
@@ -677,7 +726,7 @@ def _build_plugin_dialog(
             background: transparent;
             color: {EEGLAB_TEXT};
         }}
-        """
+        """,
     )
     dialog.resize(1120, 620)
 

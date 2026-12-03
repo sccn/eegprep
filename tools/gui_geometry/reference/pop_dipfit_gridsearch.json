@@ -1,0 +1,284 @@
+{
+  "name": "pop_dipfit_gridsearch",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 569.85721040189128,
+    "height": 221
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Component(s) (not faster if few comp.)",
+      "tag": "",
+      "position": [
+        29.047659574468085,
+        178.5757551020408,
+        313.86666666666667,
+        26.610204081632617
+      ],
+      "extent": [
+        0,
+        0,
+        285.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "1:32",
+      "tag": "",
+      "position": [
+        362.94836879432626,
+        177.77744897959184,
+        180.30638297872338,
+        23.949183673469378
+      ],
+      "extent": [
+        0,
+        0,
+        36,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Grid in X-direction",
+      "tag": "",
+      "position": [
+        29.047659574468085,
+        151.96555102040813,
+        313.86666666666667,
+        26.610204081632617
+      ],
+      "extent": [
+        0,
+        0,
+        137.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "linspace(-85,85,24)",
+      "tag": "",
+      "position": [
+        362.94836879432626,
+        151.16724489795919,
+        180.30638297872338,
+        23.949183673469378
+      ],
+      "extent": [
+        0,
+        0,
+        148,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Grid in Y-direction",
+      "tag": "",
+      "position": [
+        29.047659574468085,
+        125.35534693877548,
+        313.86666666666667,
+        26.610204081632617
+      ],
+      "extent": [
+        0,
+        0,
+        137.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "linspace(-85,85,24)",
+      "tag": "",
+      "position": [
+        362.94836879432626,
+        124.55704081632653,
+        180.30638297872338,
+        23.949183673469392
+      ],
+      "extent": [
+        0,
+        0,
+        148,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Grid in Z-direction",
+      "tag": "",
+      "position": [
+        29.047659574468085,
+        98.745142857142838,
+        313.86666666666667,
+        26.610204081632645
+      ],
+      "extent": [
+        0,
+        0,
+        137.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "linspace(0,85,12)",
+      "tag": "",
+      "position": [
+        362.94836879432626,
+        97.946836734693875,
+        180.30638297872338,
+        23.949183673469378
+      ],
+      "extent": [
+        0,
+        0,
+        133.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Rejection threshold RV(%)",
+      "tag": "",
+      "position": [
+        29.047659574468085,
+        72.134938775510207,
+        313.86666666666667,
+        26.610204081632645
+      ],
+      "extent": [
+        0,
+        0,
+        201.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "40",
+      "tag": "",
+      "position": [
+        362.94836879432626,
+        71.336632653061216,
+        180.30638297872338,
+        23.949183673469392
+      ],
+      "extent": [
+        0,
+        0,
+        24,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        29.047659574468085,
+        18.116224489795918,
+        80,
+        23.949183673469385
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        375.25475177304969,
+        18.116224489795918,
+        80,
+        23.949183673469385
+      ],
+      "extent": [
+        0,
+        0,
+        57.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        463.25475177304969,
+        18.116224489795918,
+        80.000000000000057,
+        23.949183673469385
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

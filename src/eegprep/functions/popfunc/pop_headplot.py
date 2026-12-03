@@ -10,11 +10,12 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 
-from eegprep.functions.miscfunc.misc import round_mat
-
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc._pop_utils import is_empty_value as _is_empty
+from eegprep.functions.popfunc._pop_utils import is_on as _is_on
 from eegprep.functions.popfunc.plot_utils import (
     component_maps,
     data_time_slice,
@@ -24,8 +25,6 @@ from eegprep.functions.popfunc.plot_utils import (
     parse_plot_options_text,
     show_figures,
 )
-from eegprep.functions.popfunc._pop_utils import is_empty_value as _is_empty
-from eegprep.functions.popfunc._pop_utils import is_on as _is_on
 from eegprep.functions.sigprocfunc.headplot import (
     DEFAULT_MESH,
     MAPLIMIT_PADDING,
@@ -354,14 +353,14 @@ def pop_headplot_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
         ControlSpec("spacer"),
     )
     geometry: tuple[Any, ...] = (
-        1,
+        (1,),
         (1.3, 1.6, 0.5, 0.5),
         (1.3, 1.6, 0.5, 0.5),
         (1.3, 1.6, 0.6, 0.4),
         (1.3, 1.6, 0.6, 0.4),
         (1.3, 1.6, 0.6, 0.4),
-        1,
-        1,
+        (1,),
+        (1,),
         (1.5, 1, 0.5),
         (1.5, 1, 0.5),
         (1.5, 1, 0.5),
@@ -373,15 +372,43 @@ def pop_headplot_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
         geometry=geometry,
         function_name="pop_headplot",
         eeglab_source="functions/popfunc/pop_headplot.m",
-        size=(1290, 547),
-        content_margins=(42, 35, 42, 13),
-        row_spacing=7,
-        help_text="pophelp('pop_headplot')",
+        layout="supergui",
         show_help_button=False,
     )
 
 
 def _run_gui(EEG: dict[str, Any], *, typeplot: int, renderer: Any | None = None) -> dict[str, Any] | None:
+    if not _spline_file_is_ready(EEG, typeplot):
+        lines = (
+            "headplot() must generate a spline file the first",
+            "time it is called or after changes in the channel location file.",
+            "You must also co-register your channel locations with the",
+            "head template. Using a standard 10-20 system montage, default",
+            "parameters should allow creating the correct spline file.",
+        )
+        notice = DialogSpec(
+            title="Headplot() warning",
+            function_name="headplot_spline_notice",
+            eeglab_source="functions/popfunc/pop_headplot.m",
+            controls=(
+                *(ControlSpec("text", line) for line in lines),
+                ControlSpec("spacer"),
+                ControlSpec(
+                    "pushbutton",
+                    "Ok",
+                    tag="ok",
+                    font_weight="bold",
+                    callback=CallbackSpec("accept_dialog", params={"button": "ok"}),
+                ),
+            ),
+            geometry=((1,),) * (len(lines) + 2),
+            borders=(0.023, 0.02, 0.08, 0.06),
+            spacing=(0, 0),
+            layout="supergui",
+            addbuttons=False,
+            skipline=False,
+        )
+        inputgui(notice, renderer=renderer)
     result = inputgui(pop_headplot_dialog_spec(EEG, typeplot=typeplot), renderer=renderer)
     if result is None:
         return None
@@ -666,14 +693,14 @@ def _default_spline_path(EEG: dict[str, Any]) -> str:
 
 
 def _default_title(EEG: dict[str, Any], typeplot: int) -> str:
-    prefix = "ERP scalp maps of dataset:" if int(typeplot) else "Components of dataset:"
+    prefix = "ERP scalp maps of dataset:" if int(typeplot) else "Components of dataset: "
     setname = str(EEG.get("setname") or "").strip()
-    return f"{prefix} {setname}".rstrip()
+    return f"{prefix}{setname}".rstrip()
 
 
 def _default_transform_text(EEG: dict[str, Any], meshfile: str | Path) -> str:
     transform = default_headplot_mesh_transform(meshfile, dict(EEG.get("chaninfo") or {}))
-    return " ".join(f"{value:g}" for value in transform)
+    return "".join(f"{value:13.6g}" for value in transform).strip()
 
 
 def _component_items_value(EEG: dict[str, Any]) -> str:

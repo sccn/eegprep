@@ -7,8 +7,10 @@ import csv
 import os
 import shutil
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
+import pyedflib
 import pytest
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
@@ -23,9 +25,11 @@ from eegprep.functions.popfunc.pop_export import pop_export
 from eegprep.functions.popfunc.pop_fileio import pop_fileio
 from eegprep.functions.popfunc.pop_loadcnt import _eeg_event
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_runscript import pop_runscript
 from eegprep.functions.popfunc.pop_saveh import pop_saveh
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
@@ -214,6 +218,150 @@ def test_pop_saveh_dataset_history_names_eeg_history(tmp_path):
     assert command.startswith("pop_saveh(EEG.history,")
     session = pop_saveh(["EEG = pop_reref(EEG, []);"], "session.m", tmp_path)
     assert session.startswith("pop_saveh(ALLCOM,")
+
+
+def _save_history_from_menu(session: EEGPrepSession, action: str, path: Path) -> None:
+    class QFileDialog:
+        @staticmethod
+        def getSaveFileName(*_args, **_kwargs):
+            return str(path), ""
+
+    widgets = type("FakeQt", (), {"QFileDialog": QFileDialog})
+    with patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=widgets):
+        MenuActionDispatcher(session).dispatch(action)
+
+
+@pytest.mark.parametrize("suffix", [".m", ".py"])
+def test_saved_session_and_dataset_history_name_their_source_and_replay(tmp_path, suffix, qapp):
+    session = EEGPrepSession()
+    loaded = pop_loadset(str(SAMPLE))
+    loaded["history"] = ""
+    session.store_current(loaded, new=True)
+    session.add_history(f"EEG = pop_loadset('filename', {SAMPLE.name!r}, 'filepath', {str(SAMPLE.parent) + '/'!r});")
+    session.add_history("[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 0, 'gui', 'off');")
+    session.add_history("EEG = pop_reref( EEG, []);")
+    session.add_history("EEG = pop_select( EEG, 'channel', [1 2 3]);")
+    current = session.EEG
+    current["history"] = "EEG = pop_reref( EEG, []);\nEEG = pop_select( EEG, 'channel', [1 2 3]);"
+
+    session_path = tmp_path / f"session{suffix}"
+    _save_history_from_menu(session, "pop_saveh:session", session_path)
+    assert session.ALLCOM[-1].startswith("pop_saveh(ALLCOM,")
+    dataset_path = tmp_path / f"dataset{suffix}"
+    _save_history_from_menu(session, "pop_saveh:dataset", dataset_path)
+    assert session.ALLCOM[-1].startswith("pop_saveh(EEG.history,")
+
+    session_text = session_path.read_text(encoding="utf-8")
+    dataset_text = dataset_path.read_text(encoding="utf-8")
+    assert session_text.index("pop_reref") < session_text.index("pop_select")
+    assert "eegprep.eeglab()" not in dataset_text
+    assert "eeglab redraw;" not in dataset_text
+    if suffix == ".m":
+        assert session_text.splitlines()[2] == "[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;"
+        assert session_text.splitlines()[-1] == "eeglab redraw;"
+        assert "eegprep.eeglab" not in session_text
+        return
+    from PySide6.QtWidgets import QLabel
+
+    assert session_text.splitlines()[-2:] == ["LASTCOM = ALLCOM[-1]", "eegprep.eeglab('redraw', workspace=globals())"]
+    ast.parse(dataset_text)
+    expected = pop_select(pop_reref(pop_loadset(str(SAMPLE)), []), channel=[0, 1, 2])
+    recorded = session.ALLCOM[:4]
+    replayed: dict = {}
+    exec(session_text, replayed)
+    assert replayed["EEG"]["nbchan"] == 3
+    np.testing.assert_allclose(replayed["EEG"]["data"], expected["data"])
+    assert replayed["ALLCOM"] == recorded
+    (window,) = [widget for widget in qapp.topLevelWidgets() if widget.objectName() == "EEGPrep" and widget.isVisible()]
+    assert window.findChild(QLabel, "val2").text() == "3"
+    window.close()
+    from_start: dict = {"EEG": pop_loadset(str(SAMPLE))}
+    exec(dataset_text, from_start)
+    np.testing.assert_allclose(from_start["EEG"]["data"], expected["data"])
+
+
+def test_session_script_run_again_redraws_the_open_window_and_keeps_allcom(tmp_path, qapp):
+    from eegprep.functions.guifunc.main_window import open_main_window
+
+    commands = [
+        f"EEG = pop_loadset('filename', {SAMPLE.name!r}, 'filepath', {str(SAMPLE.parent) + '/'!r});",
+        "EEG = pop_select( EEG, 'channel', [1 2 3]);",
+        # EEGLAB records this line with a blank at its end (eeglab.m, the pop_newset callbacks).
+        "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 0, 'gui', 'off'); ",
+    ]
+    script = tmp_path / "session.py"
+    pop_saveh(commands, script.name, tmp_path)
+    text = script.read_text(encoding="utf-8")
+    exec(text, {})
+    window = open_main_window()
+    try:
+        assert window.session.LASTCOM == commands[-1].strip()
+        # Run alone a second time, then from File > History scripts > Run script: the same window.
+        exec(text, {})
+
+        class QFileDialog:
+            @staticmethod
+            def getOpenFileName(*_args, **_kwargs):
+                return str(script), ""
+
+        widgets = type("FakeQt", (), {"QFileDialog": QFileDialog})
+
+        def run_script_from_menu():
+            with patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=widgets):
+                window.dispatcher.dispatch("pop_runscript")
+
+        window.session.STUDY, window.session.CURRENTSTUDY = {"name": "left from an earlier session"}, 1
+        run_script_from_menu()
+        shown = [widget for widget in qapp.topLevelWidgets() if widget.objectName() == "EEGPrep" and widget.isVisible()]
+        assert shown == [window.window]
+        assert window.session.ALLCOM[:-1] == commands
+        assert "pop_runscript(" in window.session.ALLCOM[-1]
+        assert window.session.EEG["nbchan"] == 3
+        assert window.session.STUDY is None and window.session.CURRENTSTUDY == 0
+        # A session with no dataset shows the empty dataset of eeg_emptyset, not the {} of the script.
+        pop_saveh([], script.name, tmp_path)
+        run_script_from_menu()
+        assert open_main_window() is window
+        assert window.session.EEG["nbchan"] == 0 and window.session.ALLEEG == []
+        assert len(window.session.ALLCOM) == 1 and "pop_runscript(" in window.session.ALLCOM[0]
+    finally:
+        window.window.close()
+
+
+@pytest.mark.parametrize("suffix", [".m", ".py"])
+def test_pop_saveh_empty_loaded_history_is_dataset_history(tmp_path, suffix):
+    eeg = pop_loadset(str(SAMPLE))
+    eeg["history"] = ""
+    pop_saveset(eeg, str(tmp_path / "empty.set"))
+    history = pop_loadset(str(tmp_path / "empty.set"))["history"]
+    assert isinstance(history, np.ndarray) and history.size == 0
+    command = pop_saveh(history, f"hist{suffix}", tmp_path)
+    assert command.startswith("pop_saveh(EEG.history,")
+    lines = (tmp_path / f"hist{suffix}").read_text(encoding="utf-8").splitlines()[2:]
+    assert lines == ([] if suffix == ".m" else ["import eegprep", "from eegprep import *"])
+
+
+def test_pop_saveh_python_dataset_history_turns_matlab_comments_into_python(tmp_path):
+    # eeg_checkset.m:1299 writes "EEG.etc.eeglabvers = '...'; % this tracks ..." into most datasets.
+    history = pop_loadset(str(SAMPLE))["history"]
+    assert "; % this tracks" in history
+    pop_saveh(history, "hist.py", tmp_path)
+    text = (tmp_path / "hist.py").read_text(encoding="utf-8")
+    compile(text, "hist.py", "exec")
+    (line,) = [line for line in text.splitlines() if "eeglabvers" in line]
+    assert line.startswith("EEG['etc']['eeglabvers'] = 'development head'  # this tracks which version")
+    namespace = {"EEG": {"etc": {}}}
+    exec(line, namespace)
+    assert namespace["EEG"]["etc"]["eeglabvers"] == "development head"
+    pop_saveh(history, "hist.m", tmp_path)
+    assert "; % this tracks" in (tmp_path / "hist.m").read_text(encoding="utf-8")
+
+
+def test_pop_saveh_python_history_keeps_percent_inside_strings(tmp_path):
+    pop_saveh("EEG = pop_editset(EEG, 'setname', '50%; % done'); % renamed", "hist.py", tmp_path)
+    lines = (tmp_path / "hist.py").read_text(encoding="utf-8").splitlines()
+    assert lines[-1] == "EEG = pop_editset(EEG, setname='50%; % done')  # renamed"
+    ast.parse(lines[-1])
 
 
 def test_pop_runscript_runs_a_matlab_assignment_and_names_an_unsupported_line(tmp_path):
@@ -534,8 +682,6 @@ def test_dataset_history_dialog_starts_in_the_dataset_folder(tmp_path):
     session.store_current(eeg, new=True)
     widgets = type("FakeQt", (), {"QFileDialog": QFileDialog})
     dispatcher = MenuActionDispatcher(session)
-    from unittest.mock import patch
-
     with patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=widgets):
         dispatcher.dispatch("pop_saveh:dataset")
     assert captured["directory"] == str(tmp_path / "eegprephist.m")
@@ -657,26 +803,32 @@ def test_event_info_reopen_keeps_levels_longname_and_units():
     assert stored["Units"] == "code"
 
 
-def test_bids_wizard_sends_edf_to_pop_biosig(tmp_path, monkeypatch):
-    from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter
+def test_bids_wizard_reads_edf_without_biosig(tmp_path):
+    from eegprep.plugins.EEG_BIDS.bids_tools import _load_recording
 
     path = tmp_path / "recording.edf"
-    path.write_bytes(b"not a real edf")
-    seen = {}
-
-    def fake(filename, **_kwargs):
-        seen["filename"] = filename
-        eeg = _continuous()
-        eeg["subject"] = "01"
-        return eeg
-
-    monkeypatch.setattr("eegprep.functions.popfunc.pop_biosig.pop_biosig", fake)
-    output, _command = bids_exporter(
-        entries=[{"file": str(path), "subject": "01", "task": "oddball"}],
-        output_dir=tmp_path / "out",
+    writer = pyedflib.EdfWriter(str(path), 1, file_type=pyedflib.FILETYPE_EDF)
+    writer.setSignalHeaders(
+        [
+            {
+                "label": "Cz",
+                "dimension": "uV",
+                "sample_frequency": 100,
+                "physical_min": -100,
+                "physical_max": 100,
+                "digital_min": -32768,
+                "digital_max": 32767,
+            }
+        ]
     )
-    assert seen["filename"] == str(path)
-    assert Path(output, "dataset_description.json").is_file()
+    writer.writeSamples([np.linspace(-50, 50, 200)])
+    writer.close()
+
+    eeg = _load_recording(str(path))
+
+    assert (eeg["nbchan"], eeg["pnts"], eeg["srate"]) == (1, 200, 100)
+    assert [channel["labels"] for channel in eeg["chanlocs"]] == ["Cz"]
+    np.testing.assert_allclose(eeg["data"][0], np.linspace(-50, 50, 200), atol=200 / 65535)
 
 
 def test_matlab_study_history_is_console_replayable():

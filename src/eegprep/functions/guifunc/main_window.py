@@ -22,7 +22,12 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.menu_placeholders import is_placeholder_action
 from eegprep.functions.guifunc.menu_spec import MenuItemSpec, menu_enabled
 from eegprep.functions.guifunc.session import EEGPrepSession
-from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT, eeglab_floating_dialog_stylesheet
+from eegprep.functions.guifunc.theme import (
+    EEGLAB_BACKGROUND,
+    EEGLAB_TEXT,
+    eeglab_floating_dialog_stylesheet,
+    set_window_stylesheet,
+)
 
 try:  # pragma: no cover - optional GUI dependency
     from PySide6 import QtCore, QtGui, QtWidgets
@@ -83,10 +88,11 @@ class EEGPrepMainWindow:
         )
         self.window = qt_widgets.QMainWindow()
         self.window.setObjectName(APP_NAME)
+        self.window.eegprep_main_window = self  # read back by open_main_window()
         self.window.setWindowTitle(APP_NAME)
         self.window.resize(520, 380)
         self.window.setMinimumSize(460, 340)
-        self.window.setStyleSheet(_main_window_stylesheet())
+        set_window_stylesheet(self.window, _main_window_stylesheet())
         use_native_menu_bar = sys.platform == "darwin" if native_menu_bar is None else bool(native_menu_bar)
         self.window.menuBar().setNativeMenuBar(use_native_menu_bar)
         self.dispatcher = MenuActionDispatcher(
@@ -427,6 +433,18 @@ def build_main_window(
         native_menu_bar=native_menu_bar,
         native_file_dialogs=native_file_dialogs,
     )
+
+
+def open_main_window() -> EEGPrepMainWindow | None:
+    """The EEGPrep main window on screen, if any: the ``findobj('tag', 'EEGLAB')`` of eeglab.m."""
+    _qt_core, _qt_gui, qt_widgets = _require_qt()
+    app = qt_widgets.QApplication.instance()
+    if app is None:
+        return None
+    for widget in app.topLevelWidgets():
+        if widget.objectName() == APP_NAME and widget.isVisible():
+            return getattr(widget, "eegprep_main_window", None)
+    return None
 
 
 def _summary_for_session(session: EEGPrepSession) -> tuple[str, str, list[tuple[str, str]]]:

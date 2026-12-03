@@ -1,0 +1,34 @@
+{
+  "title": "Resample current dataset -- pop_resample()",
+  "geometry": [
+    [
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [
+    1,
+    1
+  ],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "New sampling rate"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "128"
+    ]
+  ],
+  "name": "pop_resample.continuous",
+  "source": "functions/popfunc/pop_resample.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

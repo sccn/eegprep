@@ -6,14 +6,17 @@ import argparse
 from typing import Any
 
 from eegprep.functions.adminfunc.pop_editoptions import load_eegprep_options
-from eegprep.functions.guifunc.main_window import build_main_window
+from eegprep.functions.guifunc.main_window import build_main_window, open_main_window
 from eegprep.functions.guifunc.session import EEGPrepSession
+
+_WORKSPACE_NAMES = ("ALLEEG", "EEG", "CURRENTSET", "ALLCOM", "STUDY", "CURRENTSTUDY")
 
 
 def eeglab(
     onearg: str | None = None,
     *,
     session: EEGPrepSession | None = None,
+    workspace: dict[str, Any] | None = None,
     show: bool = True,
     block: bool = False,
     all_menus: bool | None = None,
@@ -25,9 +28,15 @@ def eeglab(
 
     Args:
         onearg: EEGLAB-like command. ``"nogui"`` returns a session only,
-            ``"full"`` enables legacy/advanced menu items, and ``"versions"``
-            returns the package version string.
+            ``"full"`` enables legacy/advanced menu items, ``"versions"``
+            returns the package version string, and ``"redraw"`` shows the
+            datasets of ``workspace``.
         session: Optional existing GUI session.
+        workspace: Namespace read by ``"redraw"`` for ``ALLEEG``, ``EEG``,
+            ``CURRENTSET``, ``ALLCOM``, ``STUDY`` and ``CURRENTSTUDY``, as
+            ``eeglab redraw`` reads the MATLAB workspace. A script passes
+            ``globals()``. A main window already on screen is updated and
+            returned; a new one opens only when there is none.
         show: Show the Qt window before returning.
         block: Enter the Qt event loop.
         all_menus: Override ``EEG_OPTIONS["option_allmenus"]``.
@@ -50,6 +59,15 @@ def eeglab(
     gui_session = session or EEGPrepSession()
     if onearg == "nogui":
         return gui_session
+    if onearg == "redraw" and workspace is not None:
+        state = {key.lower(): workspace[key] for key in _WORKSPACE_NAMES if key in workspace}
+        window = open_main_window()
+        if window is not None and (session is None or session is window.session):
+            # eeglab.m "redraw" updates the window that is open and never opens a second one.
+            window.session.apply_workspace_state(**state)
+            window.refresh()
+            return window
+        gui_session.apply_workspace_state(**state)
     if session is None:
         load_eegprep_options()
     if onearg == "full":

@@ -685,6 +685,11 @@ class MenuActionDispatcher:
 
     def _import_dataset(self, action: str, parent: Any | None) -> None:
         qt_widgets = _require_qt_widgets()
+        if action in {"pop_biosig", "pop_mneio"}:
+            from eegprep.functions.adminfunc.plugin_menu import ensure_reader_installed
+
+            if not ensure_reader_installed("biosig" if action == "pop_biosig" else "mne", parent):
+                return
         if action == "pop_importbids":
             source = qt_widgets.QFileDialog.getExistingDirectory(
                 parent,
@@ -705,11 +710,8 @@ class MenuActionDispatcher:
             self._refresh()
             return
         elif action == "pop_mneio":
-            from eegprep.functions.adminfunc.plugin_menu import ensure_reader_installed
             from eegprep.functions.popfunc.pop_mneio import pop_mneio
 
-            if not ensure_reader_installed("mne", parent):
-                return
             eeg_out, command = pop_mneio(gui=True, return_com=True)
             filename = str(Path(eeg_out["filepath"]) / eeg_out["filename"]) if command else ""
         else:
@@ -768,7 +770,7 @@ class MenuActionDispatcher:
             )
         filters = {
             "pop_importdata": "Data arrays (*.txt *.csv *.tsv *.mat *.npy *.npz *.fdt);;All files (*)",
-            "pop_biosig": "MNE-IO files (*.bdf *.edf *.gdf);;All files (*)",
+            "pop_biosig": "BioSig files (*.bdf *.edf *.gdf);;All files (*)",
             "pop_readegi": "EGI Simple Binary (*.raw *.RAW);;All files (*)",
             "pop_loadcnt": "Neuroscan CNT (*.cnt);;All files (*)",
             "pop_loadeeg": "Neuroscan EEG (*.eeg *.EEG);;All files (*)",
@@ -1066,8 +1068,6 @@ class MenuActionDispatcher:
             if variant == "dataset" and isinstance(self.session.EEG, dict)
             else self.session.ALLCOM
         )
-        if isinstance(history, list):
-            history = "\n".join(["[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;", *history, "eeglab redraw;"])
         command = pop_saveh(history, path.name, path.parent)
         self._add_history_from_gui(command)
         self._refresh()
@@ -1913,10 +1913,11 @@ class MenuActionDispatcher:
         if isinstance(eeg, list):
             for offset, _dataset in enumerate(eeg, start=1):
                 logger.info("Processing group dataset %s of %s.", offset, len(eeg))
+        study = int(bool(self.session.STUDY))
         newset_options = (
-            {"study": int(bool(self.session.STUDY))}
+            {"study": study}
             if isinstance(eeg, list)
-            else {"gui": "on" if gui else "off", "overwrite": "off" if gui or new else "on"}
+            else {"gui": "on" if gui else "off", "overwrite": "off" if gui or new else "on", "study": study}
         )
         alleeg, current, current_set, newset_command = pop_newset(
             self.session.ALLEEG,

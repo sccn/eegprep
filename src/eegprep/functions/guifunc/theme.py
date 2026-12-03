@@ -14,6 +14,8 @@ EEGLAB_CONTROL_BORDER = "#7f7f7f"
 EEGLAB_BUTTON_BACKGROUND = "#eeeeee"
 EEGLAB_SELECTION_BACKGROUND = "#c6d9ff"
 EEGLAB_PROGRESS_CHUNK = "#0078d7"
+# Font of MATLAB's uicontrols where it is not the font Qt takes by default (dialogs with layout="supergui").
+EEGLAB_FONT_FAMILY = {"linux": "Helvetica"}
 # Smallest height of one dialog row in pixels, gap included, by platform. EEGLAB's supergui.m gets the
 # height of a figure from its number of rows and one row height: the height of a line of text times a
 # platform factor (lines 417 to 429). 28 is EEGLAB's own row on Linux (pop_importdata: 450 pixels, 15 rows).
@@ -90,7 +92,17 @@ def eeglab_floating_dialog_stylesheet() -> str:
         """
 
 
+def set_window_stylesheet(window: Any, stylesheet: str) -> None:
+    """Give a window a Qt style sheet, and polish the window.
+
+    Once a child is styled, Qt keeps the parsed style sheet of the window under the window's address, and only
+    drops it on deletion for a window it has polished. A window that was never polished (built but not shown)
+    leaves that copy behind, and a window created later at the same address is styled with the old rules.
+    """
+    window.setStyleSheet(stylesheet)
+    window.ensurePolished()
+
+
 def append_eeglab_floating_dialog_style(widget: Any) -> None:
     """Append floating-dialog styles to a Qt widget without replacing local rules."""
-    stylesheet = widget.styleSheet()
-    widget.setStyleSheet(stylesheet + "\n" + eeglab_floating_dialog_stylesheet())
+    set_window_stylesheet(widget, widget.styleSheet() + "\n" + eeglab_floating_dialog_stylesheet())

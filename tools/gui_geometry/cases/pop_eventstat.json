@@ -1,0 +1,100 @@
+{
+  "title": "Plot event statistics -- pop_eventstat()",
+  "geometry": [
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [
+    1,
+    1,
+    2,
+    1,
+    2,
+    1,
+    1,
+    1
+  ],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Event field to process:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "latency"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      [
+        "Event type(s) ([]=all):",
+        "Select \"Edit > Event values\" to see type values"
+      ]
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      [
+        "Event latency range (ms)",
+        "Default is whole epoch or data"
+      ]
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Percent for trimmed statistics:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "5"
+    ]
+  ],
+  "name": "pop_eventstat",
+  "source": "functions/popfunc/pop_eventstat.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

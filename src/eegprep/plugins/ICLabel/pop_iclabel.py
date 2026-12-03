@@ -171,11 +171,20 @@ def pop_iclabel_dialog_spec() -> DialogSpec:
         function_name="pop_iclabel",
         eeglab_source="plugins/ICLabel/pop_iclabel.m",
         geometry=((1,), (1,)),
-        size=(356, 199),
+        layout="supergui",
         show_help_button=False,
         controls=(
             ControlSpec("text", "Select which icversion of ICLabel to use:"),
-            ControlSpec("popupmenu", "Default (recommended)|Lite|Beta", tag="icversion", value=1),
+            ControlSpec(
+                "popupmenu",
+                "Default (recommended)|Lite|Beta",
+                tag="icversion",
+                value=1,
+                tooltip=(
+                    '"Default" and "Lite" are validated in the ICLabel publication. Beta is included only '
+                    "to maintain the reproducibility of any studies which may have used it."
+                ),
+            ),
         ),
     )
 

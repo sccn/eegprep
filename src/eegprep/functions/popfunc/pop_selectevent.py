@@ -13,6 +13,7 @@ from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec, field_text
 from eegprep.functions.popfunc._event_utils import (
+    event_description_rows,
     event_field_names,
     events_as_list,
     is_boundary_event,
@@ -27,6 +28,9 @@ from eegprep.functions.popfunc._pop_utils import (
 )
 from eegprep.functions.popfunc.eeg_point2lat import eeg_point2lat
 from eegprep.functions.popfunc.pop_select import pop_select
+
+# The label of the "Set=NOT THESE" checkboxes in pop_selectevent.m.
+_NOT_LABEL = "    "
 
 
 def pop_selectevent(
@@ -98,27 +102,29 @@ def pop_selectevent_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         ControlSpec("text", "Selection", font_weight="bold"),
         ControlSpec("text", "Set=NOT THESE", font_weight="bold"),
     ]
-    geometry: list[tuple[float, ...]] = [(0.6, 0.8, 2.1, 0.8)]
+    geometry: list[tuple[float, ...]] = [(0.6, 2.1, 1.2, 0.8)]
     for field in fields:
         description = _field_description(EEG, field)
         if field in {"latency", "duration"}:
             controls.extend(
                 [
                     ControlSpec("text", _display_field_label(EEG, field)),
-                    _field_help_button(field, description),
+                    _field_help_button(field, description, _description_label(EEG, field)),
                     ControlSpec("text", "min"),
                     ControlSpec("edit", tag=f"min_{field}", value=""),
                     ControlSpec("text", "max"),
                     ControlSpec("edit", tag=f"max_{field}", value=""),
-                    ControlSpec("checkbox", tag=f"not_{field}", value=False),
+                    ControlSpec("spacer"),
+                    ControlSpec("checkbox", _NOT_LABEL, tag=f"not_{field}", value=False),
+                    ControlSpec("spacer"),
                 ]
             )
-            geometry.append((0.55, 0.65, 0.3, 0.35, 0.3, 0.35, 0.22))
+            geometry.append((0.55, 0.65, 0.3, 0.35, 0.3, 0.35, 0.1, 0.22, 0.1))
         elif field == "type":
             controls.extend(
                 [
                     ControlSpec("text", "type"),
-                    _field_help_button("type", description),
+                    _field_help_button("type", description, _description_label(EEG, field)),
                     ControlSpec("edit", tag="type", value=""),
                     ControlSpec(
                         "pushbutton",
@@ -130,31 +136,32 @@ def pop_selectevent_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                         ),
                     ),
                     ControlSpec("spacer"),
+                    ControlSpec("checkbox", _NOT_LABEL, tag="not_type", value=False),
                     ControlSpec("spacer"),
-                    ControlSpec("checkbox", tag="not_type", value=False),
                 ]
             )
-            geometry.append((0.55, 0.65, 0.95, 0.35, 0.1, 0.1, 0.22))
+            geometry.append((0.55, 0.65, 0.95, 0.35, 0.1, 0.22, 0.1))
         else:
             controls.extend(
                 [
                     ControlSpec("text", field),
-                    _field_help_button(field, description),
+                    _field_help_button(field, description, _description_label(EEG, field)),
                     ControlSpec("edit", tag=field, value=""),
                     ControlSpec("spacer"),
+                    ControlSpec("checkbox", _NOT_LABEL, tag=f"not_{field}", value=False),
                     ControlSpec("spacer"),
-                    ControlSpec("spacer"),
-                    ControlSpec("checkbox", tag=f"not_{field}", value=False),
                 ]
             )
-            geometry.append((0.55, 0.65, 1.3, 0.1, 0.1, 0.1, 0.22))
+            geometry.append((0.55, 0.65, 1.3, 0.1, 0.22, 0.1))
     controls.extend(
         [
             ControlSpec("text", "Event indices"),
             ControlSpec("spacer"),
             ControlSpec("edit", tag="indices", value=""),
             ControlSpec("spacer"),
-            ControlSpec("checkbox", tag="not_indices", value=False),
+            ControlSpec("checkbox", _NOT_LABEL, tag="not_indices", value=False),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
             ControlSpec("text", "Event selection", font_weight="bold"),
             ControlSpec("spacer"),
             ControlSpec(
@@ -164,26 +171,35 @@ def pop_selectevent_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 value=False,
             ),
             ControlSpec("spacer"),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
             ControlSpec(
                 "checkbox",
                 "Keep only selected events and remove all other events",
                 tag="deleteevents",
                 value=int(EEG.get("trials", 1) or 1) == 1,
             ),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
             ControlSpec("text", "Rename selected event type(s) as type:"),
             ControlSpec("edit", tag="renametype", value=""),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
             ControlSpec("text", "Retain old event type name(s) in (new) field named:"),
             ControlSpec("edit", tag="oldtypefield", value=""),
+            ControlSpec("spacer"),
         ]
     )
     geometry.extend(
         [
-            (0.55, 0.65, 1.3, 0.1, 0.22),
+            (0.55, 0.65, 1.3, 0.1, 0.22, 0.1),
             (1,),
-            (0.1, 3.2, 0.5),
             (1,),
-            (1.6, 1),
-            (1.6, 1),
+            (0.1, 2, 0.3, 0.2),
+            (0.1, 1.5, 0.5, 0.5),
+            (0.1, 1, 0.5, 1),
+            (0.1, 1, 0.5, 1),
         ]
     )
     if int(EEG.get("trials", 1) or 1) > 1:
@@ -196,28 +212,36 @@ def pop_selectevent_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 ),
                 ControlSpec("spacer"),
                 ControlSpec("spacer"),
+                ControlSpec("spacer"),
                 ControlSpec("checkbox", "Invert epoch selection", tag="invertepochs", value=False),
+                ControlSpec("spacer"),
                 ControlSpec("spacer"),
             ]
         )
-        geometry.extend([(1,), (0.1, 2, 0.5), (0.1, 2, 0.5)])
+        geometry.extend([(1,), (0.1, 2, 0.5, 0.5), (0.1, 2, 0.5, 0.5)])
     return DialogSpec(
         title="Select events -- pop_selectevent()",
         function_name="pop_selectevent",
         eeglab_source="functions/popfunc/pop_selectevent.m",
-        size=(960, max(500, 210 + 34 * len(fields))),
-        content_margins=(42, 26, 42, 30),
-        row_spacing=6,
+        layout="supergui",
         help_text="pophelp('pop_selectevent')",
         geometry=tuple(geometry),
         controls=tuple(controls),
     )
 
 
-def _field_help_button(field: str, description: str) -> ControlSpec:
+def _description_label(EEG: dict[str, Any], field: str) -> str:
+    # pop_selectevent.m lines 139-147: the first stored row, cut after 15 characters past 15 rows
+    rows = event_description_rows(EEG, field)
+    if not rows:
+        return "no description"
+    return rows[0][:15] + "..." if len(rows) > 15 else rows[0]
+
+
+def _field_help_button(field: str, description: str, label: str) -> ControlSpec:
     return ControlSpec(
         "pushbutton",
-        field,
+        label,
         tag=f"help_{field}",
         callback=CallbackSpec(
             "show_message",

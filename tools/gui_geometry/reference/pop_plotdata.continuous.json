@@ -1,0 +1,200 @@
+{
+  "name": "pop_plotdata.continuous",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 502.64255319148947,
+    "height": 170.94017094017101
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Channel number(s):",
+      "tag": "",
+      "position": [
+        25.771063829787234,
+        126.89401709401716,
+        277.2,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        152,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "1:32",
+      "tag": "",
+      "position": [
+        320.6646808510638,
+        126.09401709401715,
+        159.24255319148932,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        36,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Plot title:",
+      "tag": "",
+      "position": [
+        25.771063829787234,
+        100.22735042735047,
+        277.2,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        66.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "Continuous EEG Data ERP",
+      "tag": "",
+      "position": [
+        320.6646808510638,
+        99.42735042735046,
+        159.24255319148932,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        209.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Vertical limits ([0 0]-> data range):",
+      "tag": "",
+      "position": [
+        25.771063829787234,
+        73.5606837606838,
+        277.2,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        252,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "0 0",
+      "tag": "",
+      "position": [
+        320.6646808510638,
+        72.76068376068379,
+        159.24255319148932,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        28,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        25.771063829787234,
+        19.427350427350436,
+        80,
+        24.00000000000001
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        311.9072340425532,
+        19.427350427350436,
+        80,
+        24.00000000000001
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        399.9072340425532,
+        19.427350427350436,
+        80,
+        24.00000000000001
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

@@ -48,7 +48,8 @@ def pop_importbids(
 ) -> Any:
     """Load one or more EEG files from a BIDS dataset.
 
-    EDF and BDF files are read with ``pop_biosig``. TSV sidecars are decoded
+    EDF and BDF files are decoded without an optional library, with the
+    calibration and events of ``pop_biosig``. TSV sidecars are decoded
     as UTF-8, then as Latin-1 when the bytes are not UTF-8. JSON sidecars
     stay UTF-8, and a leading UTF-8 BOM is removed.
 
@@ -201,7 +202,12 @@ def pop_importbids_dialog_spec(path: str | Path, type_fields: tuple[str, ...] | 
             ControlSpec("text", ""),
             ControlSpec("text", ""),
             ControlSpec("text", "Study output folder"),
-            ControlSpec("edit", tag="folder", value=(folder / "derivatives" / "eeglab").as_posix()),
+            ControlSpec(
+                "edit",
+                tag="folder",
+                value=(folder / "derivatives" / "eeglab").as_posix(),
+                horizontal_alignment="left",
+            ),
             ControlSpec("pushbutton", "...", tag="browse", callback=browse),
         ]
     )
