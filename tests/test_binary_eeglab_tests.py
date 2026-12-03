@@ -20,7 +20,6 @@ from eegprep.functions.popfunc.pop_importpres import pop_importpres
 from eegprep.functions.popfunc.pop_snapread import pop_snapread
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
-from tests.fixtures import skip_biosig_on_windows
 
 
 BINARY_SUITE = "unittesting_binary"
@@ -41,7 +40,6 @@ def _write_edf_family(path: Path, data: np.ndarray, srate: int, *, bdf: bool = F
     assert highlevel.write_edf(str(path), data, headers, file_type=file_type)
 
 
-@skip_biosig_on_windows
 def test_pop_biosig_reads_bdf_blockrange_with_exact_metadata(tmp_path: Path) -> None:
     srate = 8
     data = np.vstack(
@@ -71,7 +69,6 @@ def test_pop_biosig_reads_bdf_blockrange_with_exact_metadata(tmp_path: Path) -> 
     assert cropped["history"] == command
 
 
-@skip_biosig_on_windows
 def test_short_windows_stay_channel_major_for_edf_bdf_and_gdf(tmp_path: Path) -> None:
     """Keep EDF, BDF, and GDF windows channel-major when they are shorter than the channel count.
 
@@ -653,10 +650,6 @@ def test_upstream_pop_importpres_original_recording_and_log(eeglab_backend, eegl
 
 @pytest.mark.parametrize("seconds", [3, 7])
 def test_pop_biosig_settings_show_selected_recording_duration(tmp_path, seconds):
-    from eegprep.extras import biosig_unavailable_message
-
-    if message := biosig_unavailable_message():
-        pytest.skip(message)
     pytest.importorskip("biosig")
     path = tmp_path / "recording.edf"
     _write_edf_family(path, np.zeros((2, seconds * 8)), 8)

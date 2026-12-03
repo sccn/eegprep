@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_biosig`` and the BioSig import menus work on Windows again. EEGPrep now asks for
+  BioSig 4.0.3.post2 or newer, the first release whose Windows wheels are built for NumPy 2,
+  and no longer answers with a warning there. (#812)
+
 - ``zapline_plus`` and ``pop_zapline_plus`` port the Zapline-plus plugin
   (Klug and Kloosterman 2022; ZapLine, de Cheveigné 2020): line-noise
   detection, adaptive chunking, per-chunk component removal with the adaptive
@@ -41,6 +45,17 @@ Unreleased
 - The linear trend rejection dialog (``pop_rejtrend``) labels the maximum slope
   in ``uV/epoch`` for channel data and in ``std. dev./epoch`` for components.
   The two units were swapped, as in EEGLAB before its own fix of December 2026. (#910)
+
+- File > Import data has a new entry, From EDF/EDF+/BDF/BDF+ files (EEGPrep reader), that
+  calls the new ``pop_readedf``. It needs nothing to install: EEGPrep's own NumPy reader
+  decodes the file, with the samples of EEGLAB's ``pop_biosig``. The EEG-BIDS import reads
+  EDF and BDF files with the same reader and no longer passes EDF+D files with gaps to MNE:
+  their records are joined as in EEGLAB, and each gap gets a ``boundary`` event half a
+  sample before the first sample after it, whose duration is the missing time in samples
+  (as EEGLAB does since November 29, 2026). Channels at different sampling rates are repeated
+  up to their common rate, a file shorter than its header announces is read up to its
+  last complete record, and the data are read from the header length the file gives, as
+  in EEGLAB. ``pop_biosig`` and the BioSig menus are unchanged. (#865)
 
 - The Reject continuous data window (``pop_rejcont``) opens at EEGLAB's height,
   273 px for its seven rows instead of 365 px, and the channel range starts as
