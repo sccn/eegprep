@@ -14,6 +14,10 @@ Unreleased
   BioSig 4.0.3.post2 or newer, the first release whose Windows wheels are built for NumPy 2,
   and no longer answers with a warning there. (#812)
 
+- ``pop_biosig`` reads the channel labels from the EDF, BDF or GDF file instead of
+  BioSig's channel list. On Windows, BioSig can append stray memory to a channel's
+  transducer text, and some imports then failed with a JSON error. (#1068)
+
 - ``zapline_plus`` and ``pop_zapline_plus`` port the Zapline-plus plugin
   (Klug and Kloosterman 2022; ZapLine, de Cheveigné 2020): line-noise
   detection, adaptive chunking, per-chunk component removal with the adaptive
