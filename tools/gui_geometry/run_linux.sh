@@ -9,14 +9,14 @@
 set -euo pipefail
 
 eeglab=$(cd "$1" && pwd)
-out=$(mkdir -p "$2" && cd "$2" && pwd)
+out=$2
 here=$(cd "$(dirname "$0")" && pwd)
 eegprep=$(cd "$here/../.." && pwd)
 
-for repo in "$eeglab" "$eegprep"; do
-    git -C "$repo" fetch --quiet origin
-    echo "$repo: $(git -C "$repo" rev-parse HEAD), $(git -C "$repo" rev-list --count HEAD..origin/develop) commits behind origin/develop"
-done | tee "$out/revisions.txt"
+revisions=$(python "$here/check_capture.py" "$eeglab" "$eegprep")
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+printf '%s\n' "$revisions" | tee "$out/revisions.txt"
 
 if [ -z "${DISPLAY:-}" ]; then
     private=$(mktemp -d)
@@ -34,7 +34,7 @@ fi
 mkdir -p "$out/matlab" "$out/python"
 matlab -nosplash -nodesktop -r "try, addpath('$eeglab/functions/guifunc', '$eeglab/functions/adminfunc', '$eeglab/functions/sigprocfunc', '$eeglab/functions/miscfunc', '$here/matlab'); cases = dir('$here/cases/*.json'); for iCase = 1:length(cases), draw_geometry(fullfile(cases(iCase).folder, cases(iCase).name), fullfile('$out/matlab', cases(iCase).name(1:end-5))); end, catch err, disp(getReport(err)); exit(1); end, exit(0);"
 for casefile in "$here"/cases/*.json; do
-    QT_QPA_PLATFORM=xcb PYTHONPATH="$eegprep/src" python "$here/draw_geometry.py" "$casefile" "$out/python/$(basename "$casefile" .json)"
+    QT_QPA_PLATFORM=xcb python "$here/draw_geometry.py" "$casefile" "$out/python/$(basename "$casefile" .json)"
 done
 python "$here/compare_positions.py" "$out/matlab" "$out/python" | tee "$out/positions.txt"
 python "$here/pair_images.py" "$out/matlab" "$out/python" "$out/pairs"

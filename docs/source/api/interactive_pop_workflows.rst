@@ -86,6 +86,10 @@ and ``latpoint0`` is expressed in milliseconds.
    eegprep.pop_saveset
    eegprep.pop_writeeeg
 
+In the channel editor, **Set reference** changes the reference. The reference
+and original channel index are display fields. Moving between channels shows
+the original channel index using one-based numbering.
+
 Text entry dialogs put a single answer below its prompt. Multiple short prompts
 share rows with their answers. If a prompt spans several lines, every answer
 moves below its prompt so the instructions remain visible.
@@ -203,6 +207,7 @@ dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
    eegprep.pop_selectcomps
    eegprep.pop_selectevent
    eegprep.pop_xfirws
+   eegprep.pop_zapline_plus
 
 The trend dialog shows the slope window in samples and gives an example of the R-squared limit.
 
