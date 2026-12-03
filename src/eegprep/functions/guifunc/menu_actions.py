@@ -88,6 +88,7 @@ IMPLEMENTED_ACTIONS = {
     "pop_expevents",
     "pop_expica",
     "pop_export",
+    "pop_readedf",
     "pop_readegi",
     "pop_loadbv",
     "pop_loadbva",
@@ -436,6 +437,7 @@ class MenuActionDispatcher:
             return
         if base in {
             "pop_biosig",
+            "pop_readedf",
             "pop_readegi",
             "pop_loadbv",
             "pop_loadbva",
@@ -726,6 +728,10 @@ class MenuActionDispatcher:
                 from eegprep.functions.popfunc.pop_biosig import pop_biosig
 
                 eeg_out, command = pop_biosig(filename, gui=True, return_com=True)
+            elif action == "pop_readedf":
+                from eegprep.functions.popfunc.pop_readedf import pop_readedf
+
+                eeg_out, command = pop_readedf(filename, return_com=True)
             elif action == "pop_loadbva":
                 from eegprep.functions.popfunc.pop_fileio_brainvision_mat import pop_loadbva
 
@@ -771,6 +777,7 @@ class MenuActionDispatcher:
         filters = {
             "pop_importdata": "Data arrays (*.txt *.csv *.tsv *.mat *.npy *.npz *.fdt);;All files (*)",
             "pop_biosig": "BioSig files (*.bdf *.edf *.gdf);;All files (*)",
+            "pop_readedf": "EDF and BDF files (*.edf *.bdf *.EDF *.BDF);;All files (*)",
             "pop_readegi": "EGI Simple Binary (*.raw *.RAW);;All files (*)",
             "pop_loadcnt": "Neuroscan CNT (*.cnt);;All files (*)",
             "pop_loadeeg": "Neuroscan EEG (*.eeg *.EEG);;All files (*)",
