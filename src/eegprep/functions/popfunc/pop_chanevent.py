@@ -378,17 +378,44 @@ def _history_command(channels: list[int], options: dict[str, Any]) -> str:
     return f"EEG = pop_chanevent(EEG, {', '.join(pieces)});"
 
 
+# Tooltips of pop_chanevent.m.
+_CHANNEL_HELP = "indexes of event channels"
+_TRANSFORM_HELP = (
+    "For example, 'X>3' will test the value of X\n"
+    "at each time point (returning 1 if the data channel value\n"
+    "is larger than 3, and 0 otherwise)."
+)
+_EDGE_HELP = (
+    "Extract events whenever values in the (transformed) event channel(s) shift up\n"
+    "('leading'), down ('trailing') or either ('both').\n"
+    "AFTER SCROLLING CLICK TO SELECT"
+)
+_EDGE_LENGTH_HELP = (
+    "Increase this number to avoid having events very close to each other due.\nto a not perfectly straight edge"
+)
+_DURATION_HELP = (
+    "You may assign an event duration to each event if you select to detect\n"
+    "event on the leading edge above. Event will last as long as the signal is non-0."
+)
+_TYPE_HELP = (
+    "If set, all transitions are considered the same event type,\n"
+    "If unset, each (transformed) event channel value following a transition\n"
+    "determines an event type (Ex: Detecting leading-edge transitions of\n"
+    "0 0 1 0 2 0 ...  produces event types 1 and 2)."
+)
+
+
 def pop_chanevent_dialog_spec() -> DialogSpec:
     """Return the channel-transition options from pop_chanevent.m."""
     controls = [
-        ControlSpec('text', 'Event channel(s)'),
+        ControlSpec('text', 'Event channel(s)', tooltip=_CHANNEL_HELP),
         ControlSpec('edit', tag='chan', value=''),
         ControlSpec('spacer'),
         ControlSpec('spacer'),
-        ControlSpec('text', "Preprocessing transform (data='X')"),
+        ControlSpec('text', "Preprocessing transform (data='X')", tooltip=_TRANSFORM_HELP),
         ControlSpec('edit', tag='oper'),
         ControlSpec('text', 'Optional. Ex: X>3'),
-        ControlSpec('text', 'Transitions to extract? (up|down)'),
+        ControlSpec('text', 'Transitions to extract? (up|down)', tooltip=_EDGE_HELP),
         ControlSpec(
             'listbox',
             'up (leading)|both|down (trailing)',
@@ -399,21 +426,22 @@ def pop_chanevent_dialog_spec() -> DialogSpec:
             ),
         ),
         ControlSpec('text', '(click to select)'),
-        ControlSpec('text', 'Transition length (1=perfect edges)'),
+        ControlSpec('text', 'Transition length (1=perfect edges)', tooltip=_EDGE_LENGTH_HELP),
         ControlSpec('edit', tag='edgelen', value='0'),
         ControlSpec('spacer'),
-        ControlSpec('text', 'Assign duration to each events?'),
+        ControlSpec('text', 'Assign duration to each events?', tooltip=_DURATION_HELP),
         ControlSpec('checkbox', tag='duration', value=False),
         ControlSpec('text', '(set=yes)'),
         ControlSpec('spacer'),
-        ControlSpec('text', 'Delete event channel(s)?'),
-        ControlSpec('checkbox', tag='delchan', value=True),
+        # pop_chanevent.m ends these three labels with a space
+        ControlSpec('text', 'Delete event channel(s)? '),
+        ControlSpec('checkbox', tag='delchan', value=True, fit_width=False),
         ControlSpec('text', '(set = yes)'),
-        ControlSpec('text', 'Delete old events if any?'),
-        ControlSpec('checkbox', tag='delevent', value=True),
+        ControlSpec('text', 'Delete old events if any? '),
+        ControlSpec('checkbox', tag='delevent', value=True, fit_width=False),
         ControlSpec('spacer'),
-        ControlSpec('text', 'All events of same type?'),
-        ControlSpec('checkbox', tag='nbtype', value=False),
+        ControlSpec('text', 'All events of same type? ', tooltip=_TYPE_HELP),
+        ControlSpec('checkbox', tag='nbtype', value=False, fit_width=False),
         ControlSpec('spacer'),
     ]
     return DialogSpec(

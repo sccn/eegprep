@@ -102,7 +102,7 @@ def pop_rejtrend_dialog_spec(EEG: dict[str, Any], icacomp: int | bool = 1) -> Di
             ControlSpec("spacer"),
             ControlSpec("edit", tag="winsize", value=str(int(EEG.get("pnts", 1) or 1))),
             ControlSpec(
-                "text", "Maximum slope to allow (std. dev./epoch)" if is_data else "Maximum slope to allow (uV/epoch)"
+                "text", "Maximum slope to allow (uV/epoch)" if is_data else "Maximum slope to allow (std. dev./epoch)"
             ),
             ControlSpec("spacer"),
             ControlSpec("edit", tag="minslope", value="0.5"),
