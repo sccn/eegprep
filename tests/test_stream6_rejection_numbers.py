@@ -780,8 +780,8 @@ def test_pop_rejspec_dialog_defaults_to_fft():
 @pytest.mark.parametrize(
     ("icacomp", "row_label", "slope_label"),
     [
-        (1, "Electrode (indices; Ex: 2 6:8 10):", "Maximum slope to allow (std. dev./epoch)"),
-        (0, "Component (indices; Ex: 2 6:8 10):", "Maximum slope to allow (uV/epoch)"),
+        (1, "Electrode (indices; Ex: 2 6:8 10):", "Maximum slope to allow (uV/epoch)"),
+        (0, "Component (indices; Ex: 2 6:8 10):", "Maximum slope to allow (std. dev./epoch)"),
     ],
 )
 def test_pop_rejtrend_dialog_matches_eeglab_uilist(icacomp, row_label, slope_label):
