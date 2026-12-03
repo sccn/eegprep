@@ -348,6 +348,8 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.
    eegprep.pop_timef
    eegprep.pop_writelocs
 
+BioSig import settings show the time span from the recording header. Leave the range empty to read every sample.
+
 The text export dialog has the rows and the column widths of the EEGLAB form.
 
 The epoch information form fits the file, event-field and epoch options to the dialog contents.
@@ -384,7 +386,7 @@ File > Preferences groups settings by function. The window fits the visible grou
 
 BIDS task information groups experiment metadata beside the EEG acquisition fields. The README, task description and participant instructions each accept multiple lines.
 
-Use the BIDS event table to map EEG event fields and edit their descriptions, units, levels and term URLs. Add a custom row with **Add BIDS field**, or select a custom row to remove it.
+Use the BIDS event table to map EEG event fields and edit their descriptions, units, levels and term URLs. Enter a unit and its prefix separately. For example, unit ``s`` with prefix ``m`` exports as ``ms`` in ``events.json``. Add a custom row with **Add BIDS field**, or select a custom row to remove it.
 
 BIDS participant information shows one row per participant. All recordings for the same participant receive the submitted metadata. Add a field in the column editor or import a TSV or CSV with a matching participant_id column.
 

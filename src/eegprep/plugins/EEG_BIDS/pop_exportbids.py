@@ -16,6 +16,14 @@ from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
 
+EVENT_SIDECAR_DEFAULTS = {
+    "onset": {"Description": "Event onset", "Units": "s"},
+    "duration": {"Description": "Event duration", "Units": "s"},
+    "sample": {"Description": "1-based sample index of the event onset"},
+    "value": {"Description": "Event value"},
+}
+
+
 def pop_exportbids(
     EEG: dict[str, Any] | list[dict[str, Any]],
     output_dir: str | Path | None = None,
@@ -686,12 +694,7 @@ def _write_events_json(path: Path, eeg: dict[str, Any]) -> None:
     event_info = {}
     if isinstance(etc, dict) and isinstance(etc.get("bids"), dict) and isinstance(etc["bids"].get("event"), dict):
         event_info = dict(etc["bids"]["event"])
-    payload = {
-        "onset": {"Description": "Event onset", "Units": "s"},
-        "duration": {"Description": "Event duration", "Units": "s"},
-        "sample": {"Description": "1-based sample index of the event onset"},
-        "value": {"Description": "Event value"},
-    }
+    payload = dict(EVENT_SIDECAR_DEFAULTS)
     for key, value in event_info.items():
         if isinstance(value, dict):
             entry = {
@@ -699,6 +702,13 @@ def _write_events_json(path: Path, eeg: dict[str, Any]) -> None:
                 for name in ("Description", "LongName", "Levels", "Units", "TermURL", "eeglab_field")
                 if value.get(name) not in (None, "")
             }
+            prefix = value.get("UnitPrefix")
+            if prefix and "Units" not in entry:
+                raise ValueError(f"pop_exportbids: enter a unit name for the unit prefix of event field {key!r}")
+            if "Units" in entry:
+                unit = entry["Units"]
+                prefix = {"milli": "m", "micro": "u", "nano": "n"}.get(prefix, prefix or "")
+                entry["Units"] = prefix + {"second": "s", "seconds": "s"}.get(unit, unit)
             if "eeglab_field" in entry:
                 entry["EEGLABField"] = entry.pop("eeglab_field")
             payload[key] = entry or {"Description": key}
