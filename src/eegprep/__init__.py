@@ -50,6 +50,10 @@ _LAZY_EXPORTS = {
     "clean_asr": ("eegprep.plugins.clean_rawdata.clean_asr", "clean_asr"),
     "clean_channels": ("eegprep.plugins.clean_rawdata.clean_channels", "clean_channels"),
     "clean_channels_nolocs": ("eegprep.plugins.clean_rawdata.clean_channels_nolocs", "clean_channels_nolocs"),
+    "clean_data_with_zapline_plus": (
+        "eegprep.plugins.zapline_plus.clean_data_with_zapline_plus",
+        "clean_data_with_zapline_plus",
+    ),
     "clean_drifts": ("eegprep.plugins.clean_rawdata.clean_drifts", "clean_drifts"),
     "clean_flatlines": ("eegprep.plugins.clean_rawdata.clean_flatlines", "clean_flatlines"),
     "clean_rawdata_vis_artifacts": ("eegprep.plugins.clean_rawdata.vis_artifacts", "vis_artifacts"),
@@ -185,6 +189,7 @@ _LAZY_EXPORTS = {
     "eyelike": ("eegprep.functions.sigprocfunc.eyelike", "eyelike"),
     "fastif": ("eegprep.functions.sigprocfunc.fastif", "fastif"),
     "fdr": ("eegprep.functions.statistics.fdr", "fdr"),
+    "find_next_noisefreq": ("eegprep.plugins.zapline_plus.find_next_noisefreq", "find_next_noisefreq"),
     "findboundaries": ("eegprep.functions.redefine_functions", "findboundaries"),
     "finputcheck": ("eegprep.functions.guifunc.finputcheck", "finputcheck"),
     "fir_filterdcpadded": ("eegprep.plugins.firfilt.fir_filterdcpadded", "fir_filterdcpadded"),
@@ -432,6 +437,7 @@ _LAZY_EXPORTS = {
     "pop_writeeeg": ("eegprep.functions.popfunc.pop_writeeeg", "pop_writeeeg"),
     "pop_writelocs": ("eegprep.functions.popfunc.pop_writelocs", "pop_writelocs"),
     "pop_xfirws": ("eegprep.plugins.firfilt.pop_xfirws", "pop_xfirws"),
+    "pop_zapline_plus": ("eegprep.plugins.zapline_plus.pop_zapline_plus", "pop_zapline_plus"),
     "pophelp": ("eegprep.functions.guifunc.pophelp", "pophelp"),
     "posact": ("eegprep.functions.sigprocfunc.posact", "posact"),
     "promax": ("eegprep.functions.miscfunc.promax", "promax"),
@@ -582,6 +588,8 @@ _LAZY_EXPORTS = {
     "windows": ("eegprep.plugins.firfilt.windows", "windows"),
     "writegdf": ("eegprep.functions.sigprocfunc.writegdf", "writegdf"),
     "writelocs": ("eegprep.functions.sigprocfunc.writelocs", "writelocs"),
+    "zapline_plus": ("eegprep.plugins.zapline_plus.zapline_plus", "zapline_plus"),
+    "zapline_plus_apply": ("eegprep.plugins.zapline_plus.zapline_plus", "zapline_plus_apply"),
     "zica": ("eegprep.functions.miscfunc.zica", "zica"),
 }
 
