@@ -35,6 +35,7 @@ from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_eventstat import pop_eventstat
 from eegprep.functions.popfunc.pop_export import pop_export
 from eegprep.functions.popfunc.pop_headplot import pop_headplot
+from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_importepoch import pop_importepoch
 from eegprep.functions.popfunc.pop_importevent import pop_importevent
 from eegprep.functions.popfunc.pop_interp import pop_interp
@@ -218,7 +219,9 @@ PUBLIC_CALLS = {
     "pop_importevent.continuous": pop_importevent,
 }
 # File menu forms whose height is compared with the native MATLAB capture, not their controls.
-FILE_DIALOG_CALLS = {}
+FILE_DIALOG_CALLS = {
+    "pop_importdata": lambda eeg, renderer: pop_importdata(renderer=renderer),
+}
 ALL_CASES = sorted(POP_DIALOGS.keys() | PUBLIC_CALLS.keys())
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
 # pop_editeventvals.m fills its four event fields after inputgui returns, with pop_editeventvals('goto', 0).
@@ -271,9 +274,14 @@ def test_public_file_dialog_matches_matlab_height(name, sample_eeg):
     capture = _CancelledDialog()
     eeg = pop_loadset(str(SAMPLE.with_name("eeglab_data.set"))) if name.endswith(".continuous") else sample_eeg
     FILE_DIALOG_CALLS[name](eeg, capture)
-    _, dialog, _ = QtDialogRenderer().build_dialog(capture.spec)
+    _, dialog, widgets = QtDialogRenderer().build_dialog(capture.spec)
     try:
         assert dialog.height() == pytest.approx(_reference(name)["figure"]["height"], abs=1)
+        if name == "pop_importdata":
+            field = widgets["srate"]
+            native_edits = [item for item in _reference(name)["controls"] if item["style"] == "edit"]
+            assert field.height() == pytest.approx(native_edits[0]["position"][3], abs=1)
+            assert field.contentsRect().height() >= field.fontMetrics().boundingRect(field.text()).height()
     finally:
         dialog.close()
 

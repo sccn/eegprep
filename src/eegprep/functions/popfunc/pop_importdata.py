@@ -242,6 +242,7 @@ def pop_importdata_dialog_spec(datasets=()) -> DialogSpec:
     return DialogSpec(
         title='Import dataset info -- pop_importdata()',
         function_name='pop_importdata',
+        layout="supergui",
         help_text='pop_importdata',
         eeglab_source='functions/popfunc/pop_importdata.m',
         geometry=(
@@ -255,8 +256,6 @@ def pop_importdata_dialog_spec(datasets=()) -> DialogSpec:
             *[[1.4, 0.7, 0.8, 0.5]] * 2,
         ),
         controls=tuple(controls),
-        size=(1150, None),
-        weighted_columns=True,
         known_differences=('Array input uses a Python literal; dataset selectors use the shared session datasets.',),
     )
 
