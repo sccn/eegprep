@@ -600,8 +600,17 @@ class QtDialogRenderer:
                 source.currentRowChanged if isinstance(source, QtWidgets.QListWidget) else source.currentIndexChanged
             )
             selected = source.currentRow() if isinstance(source, QtWidgets.QListWidget) else source.currentIndex()
-            changed.connect(lambda index: self._set_enabled(targets, index + 1 == int(params["enabled_index"])))
-            self._set_enabled(targets, selected + 1 == int(params["enabled_index"]))
+
+            def apply_index(index: int, targets: list[Any] = targets, params: Mapping[str, Any] = params) -> None:
+                enabled = index + 1 == int(params["enabled_index"])
+                self._set_enabled(targets, enabled)
+                if params.get("uncheck") and not enabled:
+                    for target in targets:
+                        if isinstance(target, QtWidgets.QCheckBox):
+                            target.setChecked(False)
+
+            changed.connect(apply_index)
+            apply_index(selected)
         elif callback.name == "dipfit_coregister":
             button = widgets[params.get("button", "coregister")]
             button.clicked.connect(lambda: self._dipfit_coregister(button, widgets, params))
