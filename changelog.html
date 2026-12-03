@@ -494,6 +494,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> and the BioSig import menus work on Windows again. EEGPrep now asks for
 BioSig 4.0.3.post2 or newer, the first release whose Windows wheels are built for NumPy 2,
 and no longer answers with a warning there. (#812)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> reads the channel labels from the EDF, BDF or GDF file instead of
+BioSig’s channel list. On Windows, BioSig can append stray memory to a channel’s
+transducer text, and some imports then failed with a JSON error. (#1068)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">zapline_plus</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_zapline_plus</span></code> port the Zapline-plus plugin
 (Klug and Kloosterman 2022; ZapLine, de Cheveigné 2020): line-noise
 detection, adaptive chunking, per-chunk component removal with the adaptive
