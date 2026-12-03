@@ -9,7 +9,6 @@ mexSLOAD backend. Memory mapping is available after import from a script.
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +37,9 @@ _EPOCH_BIT = 0x10000
 _FALL_BIT = 0x8000
 _EPOCH_START = 0x7FFE
 _EPOCH_END = 0xFFFE
+_CHANNEL_ARRAY = '\t"CHANNEL"\t: ['
+_EVENT_ARRAY = '\t"EVENT"\t: ['
+_LABEL_BYTES = 16
 
 
 def pop_biosig(
@@ -386,10 +388,32 @@ def _replace_events(eeg: dict[str, Any], events: list[dict[str, Any]]) -> None:
 def _read_header(path: Path) -> tuple[Any, dict[str, Any]]:
     """Return the BioSig module and the header of a recording."""
     biosig = import_optional_dependency("biosig", feature="pop_biosig")
-    header_text = biosig.jsonheader(path.as_posix(), "utf-8")
-    # libbiosig writes the optional transducer description into JSON without escaping it.
-    header_text = re.sub(r'(?ms)^\t\t"Transducer"\t: ".*?",\n(?=\t\t")', '', header_text)
-    return biosig, json.loads(header_text, strict=False)
+    return biosig, _parse_header(biosig.jsonheader(path.as_posix(), "utf-8"), path)
+
+
+def _parse_header(text: str, path: Path) -> dict[str, Any]:
+    """Parse libbiosig's JSON header without its CHANNEL array, and read the channel labels from the file.
+
+    libbiosig writes the channel fields into this JSON without escaping them, and its Windows build ends each
+    Transducer at the next NUL in memory, which can hold an earlier header. The text before the CHANNEL array
+    and the EVENT array after it are written from the recording itself.
+    """
+    channels = text.index(_CHANNEL_ARRAY)
+    events = text.rfind(_EVENT_ARRAY)
+    # Each channel ends with its PhysicalUnit, so an EVENT array that comes before the last one was read from memory.
+    tail = text[events:] if events > text.rfind('"PhysicalUnit"') else '"CHANNEL"\t: []\n}'
+    header = json.loads(text[:channels] + tail, strict=False)
+    count = int(header["NumberOfChannels"])
+    with path.open("rb") as stream:
+        # EDF, BDF and GDF store one 16-byte label per channel after their 256-byte fixed header.
+        # GDF writers pad it with NUL bytes, where libbiosig ends the string.
+        stream.seek(256)
+        fields = [stream.read(_LABEL_BYTES).split(b"\0", 1)[0] for _ in range(count)]
+    header["CHANNEL"] = [
+        {"ChannelNumber": index + 1, "Label": field.decode("utf-8", "replace").strip()}
+        for index, field in enumerate(fields)
+    ]
+    return header
 
 
 def pop_biosig_dialog_spec(gdf: bool = False, *, duration: float | None = None) -> DialogSpec:
