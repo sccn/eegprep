@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``eeg_checkset`` sets the channel, point and epoch counts from the size of the data,
+  as EEGLAB does, with a warning for each count it corrects. A dataset built by putting
+  ``data`` into an empty set is consistent after one call. The reference tests now
+  compare EEGPrep with EEGLAB ``develop`` of December 2026 (``3dd650cc``). (#875)
+
 - ``zapline_plus`` and ``pop_zapline_plus`` port the Zapline-plus plugin
   (Klug and Kloosterman 2022; ZapLine, de Cheveigné 2020): line-noise
   detection, adaptive chunking, per-chunk component removal with the adaptive
