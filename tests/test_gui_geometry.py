@@ -29,6 +29,7 @@ from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield, pop
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals_dialog_spec
 from eegprep.functions.popfunc.pop_editset import pop_editset
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
+from eegprep.functions.popfunc.pop_eegplot import pop_eegplot_epoch_options
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh
 from eegprep.functions.popfunc.pop_envtopo import pop_envtopo
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
@@ -130,6 +131,7 @@ POP_DIALOGS = {
 # Each recorded case as the EEGPrep pop function opens it: the same call on the same data as the EEGLAB
 # call of matlab/record_geometry.m.
 PUBLIC_CALLS = {
+    "pop_eegplot": lambda eeg, renderer: pop_eegplot_epoch_options(1, renderer=renderer),
     "pop_clean_rawdata.continuous": lambda eeg, renderer: pop_clean_rawdata(eeg, renderer=renderer),
     "pop_chanedit": pop_chanedit,
     "pop_editeventfield": pop_editeventfield,

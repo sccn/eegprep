@@ -14,6 +14,8 @@ The interpolation dialog includes a time range for continuous recordings and use
 
 The artifact cleaning window arranges drift, channel, ASR and window rejection options by section. Check a section to enable its thresholds.
 
+Opening an epoched recording for visual inspection shows two questions about previous marks and immediate rejection. The two choices apply to both channel and component inspection.
+
 .. autosummary::
    :toctree: generated/
 
