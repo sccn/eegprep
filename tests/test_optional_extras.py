@@ -803,5 +803,14 @@ def test_pop_biosig_on_windows_names_the_numpy_1_wheel_and_the_other_readers(mon
     with pytest.raises(RuntimeError) as raised:
         pop_biosig("recording.edf")
     assert str(raised.value) == BIOSIG_WINDOWS_MESSAGE
+
+    class NoDialog:
+        def run(self, spec, initial_values=None):
+            raise AssertionError("the import settings opened before the message")
+
+    # pop_biosig reads the header before its dialog, so the message comes first and no settings are asked for
+    with pytest.raises(RuntimeError) as raised:
+        pop_biosig("recording.edf", gui=True, renderer=NoDialog())
+    assert str(raised.value) == BIOSIG_WINDOWS_MESSAGE
     monkeypatch.setattr(sys, "platform", "linux")
     assert biosig_unavailable_message() is None
