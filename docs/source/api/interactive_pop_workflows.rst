@@ -352,7 +352,8 @@ The text export dialog has the rows and the column widths of the EEGLAB form.
 
 The epoch information form fits the file, event-field and epoch options to the dialog contents.
 
-The event import form fits the file, column and timing options to the dialog contents.
+The event import form has EEGLAB's labels and hints. Hover the field names row to read which
+column names are recognized.
 
 The **Edit > About this dataset** window shows dataset comments in a
 monospaced editor. Resize the window to enlarge the editor. **SAVE** applies
