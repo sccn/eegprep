@@ -508,9 +508,16 @@ reference cases, the removed signal differs from the MATLAB plugin’s by about
 fixed-chunk cases and looser bounds on the two adaptive-chunk cases. (#534)</p></li>
 <li><p>Remove components from data (<code class="docutils literal notranslate"><span class="pre">pop_subcomp</span></code>) opens with EEGLAB’s rows and
 column widths, 171 px high on Linux instead of 254 px. (#936)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_select</span></code> keeps <code class="docutils literal notranslate"><span class="pre">point</span></code>, <code class="docutils literal notranslate"><span class="pre">nopoint</span></code> and <code class="docutils literal notranslate"><span class="pre">rmpoint</span></code> ranges in samples on
+continuous data, as EEGLAB now does. At sampling rates such as 300, 1024, 2048 or
+30000 Hz, <code class="docutils literal notranslate"><span class="pre">point=[a,</span> <span class="pre">n</span> <span class="pre">-</span> <span class="pre">1]</span></code> no longer keeps the last sample, and at 1024 Hz
+<code class="docutils literal notranslate"><span class="pre">nopoint=[n,</span> <span class="pre">n]</span></code> on 10 samples no longer raises “does not overlap”. (#880)</p></li>
 <li><p>The Reject channel dialog (<code class="docutils literal notranslate"><span class="pre">pop_rejchan</span></code>) opens with EEGLAB’s rows and row
 heights instead of a fixed 282-pixel-high window, and the disabled spectrum
 frequency range shows <code class="docutils literal notranslate"><span class="pre">1</span>&#160; <span class="pre">64</span></code> as <code class="docutils literal notranslate"><span class="pre">num2str</span></code> writes it. (#932)</p></li>
+<li><p>The linear trend rejection dialog (<code class="docutils literal notranslate"><span class="pre">pop_rejtrend</span></code>) labels the maximum slope
+in <code class="docutils literal notranslate"><span class="pre">uV/epoch</span></code> for channel data and in <code class="docutils literal notranslate"><span class="pre">std.</span> <span class="pre">dev./epoch</span></code> for components.
+The two units were swapped, as in EEGLAB before its own fix of December 2026. (#910)</p></li>
 <li><p>The Reject continuous data window (<code class="docutils literal notranslate"><span class="pre">pop_rejcont</span></code>) opens at EEGLAB’s height,
 273 px for its seven rows instead of 365 px, and the channel range starts as
 <code class="docutils literal notranslate"><span class="pre">[1:N]</span></code> as in EEGLAB. (#934)</p></li>
