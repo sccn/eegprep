@@ -100,7 +100,7 @@ def pop_mffimport(
     eeg = _drop_synthetic_channels(eeg)
     eeg["event"] = events
     eeg = eeg_checkset(eeg, "eventconsistency")
-    for index, event in enumerate(eeg["event"], start=1):
+    for index, event in enumerate(eeg["event"]):
         event["urevent"] = index
     if int(eeg.get("trials", 1)) > 1 and len(eeg["event"]):
         eeg = eeg_checkset(eeg)
@@ -548,7 +548,7 @@ def _record_time(folder: Path) -> str:
 def _sort_events(events: list[dict[str, Any]]) -> None:
     """Keep file order when two events share a latency, then number urevents."""
     events.sort(key=lambda event: float(event["latency"]))
-    for index, event in enumerate(events, start=1):
+    for index, event in enumerate(events):
         event["urevent"] = index
 
 
