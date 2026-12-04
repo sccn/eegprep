@@ -376,6 +376,8 @@ BIDS import sizes the options window for the tasks, sessions, runs and recording
 
 STUDY BIDS export uses the saved task name. If the STUDY lacks a task name, enter it after selecting the export options. The CHANGES box accepts multiple lines.
 
+EGI RAW import reads the header first. Continuous data opens directly. For segmented data, select frames and check the suggested electrode montage against the cap used for the recording.
+
 The **Edit > About this dataset** window shows dataset comments in a
 monospaced editor. Resize the window to enlarge the editor. **SAVE** applies
 the edited text. **CANCEL** preserves the original comments. Long paragraphs

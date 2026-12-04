@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from eegprep import pop_readegi, pop_readsegegi, readegi
+from eegprep.functions.sigprocfunc.readegilocs import readegilocs
 from tests.eeglab_tests import eeglab_test
 
 
@@ -105,6 +106,33 @@ def _write_egi_raw(
         block = np.vstack((data, event_data))
         output.extend(block.T.astype(dtype).tobytes())
     path.write_bytes(output)
+
+
+def test_segmented_egi_dialog_uses_header_for_frames_and_montage(tmp_path):
+    signal = np.ones((129, 4, 2), dtype=float)
+    path = tmp_path / "epochs.raw"
+    _write_egi_raw(path, 5, signal)
+
+    class Select:
+        def run(self, spec, initial_values=None):
+            by_tag = {item.tag: item for item in spec.controls if item.tag}
+            assert any("1:2" in item.string for item in spec.controls)
+            assert by_tag["fileloc"].string.split("|")[0] == "GSN129.sfp"
+            return {"datachunks": "2", "fileloc": 1}
+
+    selected, command = pop_readegi(path, gui=True, renderer=Select(), return_com=True)
+    direct = pop_readegi(path, [2], fileloc="GSN129.sfp")
+    np.testing.assert_array_equal(selected["data"], direct["data"])
+    assert selected["chanlocs"][0]["labels"] == "E1"
+    assert "GSN129.sfp" in command
+
+
+def test_continuous_egi_skips_the_segment_dialog(tmp_path):
+    path = tmp_path / "continuous.raw"
+    _write_egi_raw(path, 4, np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]))
+    gui = pop_readegi(path, gui=True)
+    direct = pop_readegi(path)
+    np.testing.assert_array_equal(gui["data"], direct["data"])
 
 
 def test_readegi_decodes_selected_segments_samples_events_and_categories(tmp_path: Path) -> None:
@@ -414,3 +442,14 @@ def test_pop_readegi_keeps_a_trailing_channel_that_becomes_nonzero_late(tmp_path
 
     np.testing.assert_array_equal(eeg["data"], signals)
     assert eeg["nbchan"] == 2
+
+
+@pytest.mark.parametrize("channels", [256, 257])
+def test_hydrocel_fiducials_are_not_data_channels(channels):
+    eeg = readegilocs({"nbchan": channels}, "GSN-HydroCel-257.sfp")
+    reloaded = readegilocs({"nbchan": channels}, eeg["chaninfo"]["filename"])
+    for current in (eeg, reloaded):
+        data = [loc["labels"] for loc in current["chanlocs"]]
+        nondata = [loc["labels"] for loc in current["chaninfo"]["nodatchans"]]
+        assert data == [f"E{i}" for i in range(1, 257)] + (["Cz"] if channels == 257 else [])
+        assert nondata == ["FidNz", "FidT9", "FidT10"] + (["Cz"] if channels == 256 else [])
