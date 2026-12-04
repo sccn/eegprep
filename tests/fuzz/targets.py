@@ -228,9 +228,11 @@ def materialize_rich(case) -> dict:
     _apply_prior_mask(eeg, spec.prior_mask)
     _clear_ica(eeg, spec, rec)
     eeg["saved"] = "no"
+    eeg = eeg_checkset(eeg)
     if thaw_params(case.params).get("stale_trials") is True:
+        # after eeg_checkset, which sets trials from the size of the data as eeg_checkset.m does
         eeg["trials"] = 0
-    return eeg_checkset(eeg)
+    return eeg
 
 
 def python_eegrej(case, eeg):

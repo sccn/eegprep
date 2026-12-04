@@ -1436,6 +1436,10 @@ class QtMainWindowTests(unittest.TestCase):
 
                     def cancel(app=window.app):
                         dialog = app.activeModalWidget()
+                        if dialog is not None and dialog.objectName() == "pop_rejmenu":
+                            gc.collect()
+                            dialog.reject()
+                            return
                         button = dialog.findChild(QPushButton, "cancel") if dialog is not None else None
                         if button is None:
                             QTimer.singleShot(0, cancel)

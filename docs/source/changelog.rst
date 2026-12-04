@@ -10,9 +10,21 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_writeeeg`` writes the epochs of an epoched dataset one after the other, as EEGLAB
+  does. It used to interleave their samples. (#951)
+
 - ``pop_biosig`` and the BioSig import menus work on Windows again. EEGPrep now asks for
   BioSig 4.0.3.post2 or newer, the first release whose Windows wheels are built for NumPy 2,
   and no longer answers with a warning there. (#812)
+
+- ``eeg_checkset`` sets the channel, point and epoch counts from the size of the data,
+  as EEGLAB does, with a warning for each count it corrects. A dataset built by putting
+  ``data`` into an empty set is consistent after one call. The reference tests now
+  compare EEGPrep with EEGLAB ``develop`` of December 2026 (``3dd650cc``). EEGLAB
+  corrected four behaviours that EEGPrep already had, so the two programs now agree
+  on them: the time range of ``pop_interp`` and ``eeg_interp``, the frequency bins of
+  ``pop_rejcont``, the decibels of multitaper spectra in ``pop_rejspec``, and the
+  double-precision average reference of ``reref``. (#875)
 
 - ``pop_biosig`` reads the channel labels from the EDF, BDF or GDF file instead of
   BioSig's channel list. On Windows, BioSig can append stray memory to a channel's
@@ -176,6 +188,9 @@ Unreleased
   removed. ``pop_exportbids`` still works from scripts and ``eegprep-console``,
   and so does ``bids_exporter`` after
   ``from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter``. (#815)
+
+- On Windows 11, with Qt 6.7 or later, a checked box in a dialog is drawn as
+  in MATLAB: a white mark on a dark blue box (#005fb8). (#811)
 
 - ``compute_spectra`` takes ``detrend`` (``"constant"`` or ``"linear"``),
   passed to SciPy's ``welch`` for each window. The default ``False`` still
