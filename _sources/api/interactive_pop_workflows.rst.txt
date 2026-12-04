@@ -380,6 +380,8 @@ EGI RAW import reads the header first. Continuous data opens directly. For segme
 
 MFF import lists the event metadata fields present in the recording. Selecting several fields joins their values with underscores to form each event type.
 
+In a simple ERP STUDY, enter each condition name above its dataset column. Use a separate row for each subject and select the corresponding dataset for each condition.
+
 The **Edit > About this dataset** window shows dataset comments in a
 monospaced editor. Resize the window to enlarge the editor. **SAVE** applies
 the edited text. **CANCEL** preserves the original comments. Long paragraphs
