@@ -1357,6 +1357,12 @@ selector did. Use <code class="docutils literal notranslate"><span class="pre">p
 Both ranges include sample 5. For Neuroscan EEG, <code class="docutils literal notranslate"><span class="pre">pop_loadeeg</span></code> creates
 time-locking and reaction-time events. The former reader stored each sweep
 field as a separate event.</p>
+<p>A continuous MFF recording that was paused is imported as EEGLAB imports it.
+The gap between two <code class="docutils literal notranslate"><span class="pre">epochs.xml</span></code> epochs is removed, and a <code class="docutils literal notranslate"><span class="pre">boundary</span></code> event
+with the gap length as duration marks the cut. Its latency is the last sample
+before the cut (300 for a first epoch of 300 samples), not half a sample later
+as <code class="docutils literal notranslate"><span class="pre">eeg_eegrej</span></code> writes it. A continuous recording whose first epoch does
+not start at time 0 is refused, paused or not, as in EEGLAB.</p>
 <p>These choices differ from the EEGLAB pin <code class="docutils literal notranslate"><span class="pre">8ac485f6</span></code> on purpose.</p>
 <ul class="simple">
 <li><p>Datasets stay <code class="docutils literal notranslate"><span class="pre">float64</span></code>. <code class="docutils literal notranslate"><span class="pre">option_single</span></code> is not shown in Preferences and
