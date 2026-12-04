@@ -842,6 +842,8 @@ class QtDialogRenderer:
             self._bind_index_navigation(widgets, params, "eventnum_tag")
         elif callback.name == "navigate_channel":
             self._bind_index_navigation(widgets, params, "channel_tag")
+        elif callback.name == "studywizard_pages":
+            _bind_studywizard_pages(widgets, params)
         elif callback.name == "clear_widgets":
             source = widgets.get(params["button"])
             if source is not None:
@@ -2573,6 +2575,45 @@ def _bind_addindepvar_accept(widgets: Mapping[str, Any], state: Mapping[str, Any
         )
 
     dialog.accepted.connect(capture)
+
+
+def _bind_studywizard_pages(widgets: Mapping[str, Any], params: Mapping[str, Any]) -> None:
+    label = widgets["pages"]
+    fields = ("file", "subject", "session", "run", "condition", "group", "task")
+    rows = {int(number): dict(row) for number, row in params["rows"].items() if row.get("file")}
+    page = 0
+
+    def store():
+        for slot in range(1, 11):
+            number = 10 * page + slot
+            row = {field: widgets[f"{field}{slot}"].text() for field in fields}
+            if any(row.values()):
+                rows[number] = row
+            else:
+                rows.pop(number, None)
+
+    def move(step: int):
+        nonlocal page
+        store()
+        page = max(0, page + step)
+        for slot in range(1, 11):
+            number = 10 * page + slot
+            widgets[f"row{slot}"].setText(str(number))
+            for field in fields:
+                widgets[f"{field}{slot}"].setText(rows.get(number, {}).get(field, ""))
+        label.setText(f"Page {page + 1}")
+        widgets["prevpage"].setEnabled(page > 0)
+
+    def submit():
+        store()
+        label.setProperty(
+            _VALUE_PROPERTY, {f"{key}{number}": val for number, row in rows.items() for key, val in row.items()}
+        )
+
+    widgets["prevpage"].setEnabled(False)
+    widgets["prevpage"].clicked.connect(lambda: move(-1))
+    widgets["nextpage"].clicked.connect(lambda: move(1))
+    label.window().accepted.connect(submit)
 
 
 def _read_widget(widget: Any) -> Any:
