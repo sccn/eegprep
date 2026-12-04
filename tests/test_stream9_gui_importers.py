@@ -672,6 +672,25 @@ def test_importepoch_edit_boxes_share_one_left_edge(app):
         dialog.close()
 
 
+def test_chanevent_transition_other_than_leading_clears_the_duration(app):
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+    from eegprep.functions.popfunc.pop_chanevent import pop_chanevent_dialog_spec
+
+    _, dialog, widgets = QtDialogRenderer().build_dialog(pop_chanevent_dialog_spec())
+    try:
+        widgets['duration'].setChecked(True)
+        widgets['edge'].setCurrentRow(1)
+        # pop_chanevent.m cb_list: both controls tagged 'dur' are disabled and set to 0
+        assert not widgets['duration'].isChecked()
+        assert not widgets['duration'].isEnabled()
+        assert not widgets['duration_label'].isEnabled()
+        widgets['edge'].setCurrentRow(0)
+        assert widgets['duration'].isEnabled()
+        assert widgets['duration_label'].isEnabled()
+    finally:
+        dialog.close()
+
+
 def test_importevent_numeric_edits_are_centered(app):
     from eegprep.functions.guifunc.qt import QtDialogRenderer
     from eegprep.functions.popfunc.pop_importevent import pop_importevent_dialog_spec

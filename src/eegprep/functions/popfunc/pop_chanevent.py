@@ -421,15 +421,17 @@ def pop_chanevent_dialog_spec() -> DialogSpec:
             'up (leading)|both|down (trailing)',
             tag='edge',
             value=1,
+            # pop_chanevent.m cb_list disables both controls tagged 'dur' and sets them to 0
             callback=CallbackSpec(
-                'toggle_index_enabled', {'source': 'edge', 'targets': ['duration'], 'enabled_index': 1}
+                'toggle_index_enabled',
+                {'source': 'edge', 'targets': ['duration_label', 'duration'], 'enabled_index': 1, 'uncheck': True},
             ),
         ),
         ControlSpec('text', '(click to select)'),
         ControlSpec('text', 'Transition length (1=perfect edges)', tooltip=_EDGE_LENGTH_HELP),
         ControlSpec('edit', tag='edgelen', value='0'),
         ControlSpec('spacer'),
-        ControlSpec('text', 'Assign duration to each events?', tooltip=_DURATION_HELP),
+        ControlSpec('text', 'Assign duration to each events?', tag='duration_label', tooltip=_DURATION_HELP),
         ControlSpec('checkbox', tag='duration', value=False),
         ControlSpec('text', '(set=yes)'),
         ControlSpec('spacer'),
