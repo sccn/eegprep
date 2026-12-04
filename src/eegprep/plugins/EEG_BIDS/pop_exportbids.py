@@ -51,7 +51,7 @@ _SI_UNIT_SYMBOLS = {
     "becquerel": "Bq",
     "candela": "cd",
     "coulomb": "C",
-    "degree Celsius": "degC",
+    "degree Celsius": "oC",
     "farad": "F",
     "gram": "g",
     "gray": "Gy",

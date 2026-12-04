@@ -2057,6 +2057,7 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
             {"bids_field": "amplitude", "Units": "volt", "UnitPrefix": "micro"},
             {"bids_field": "rate", "Units": "hertz", "UnitPrefix": "milli"},
             {"bids_field": "jitter", "Units": "second", "UnitPrefix": "pico"},
+            {"bids_field": "warmth", "Units": "degree Celsius"},
         ],
     )
     cells = []
@@ -2080,6 +2081,7 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
     assert sidecar["amplitude"] == {"Units": "uV"}
     assert sidecar["rate"] == {"Units": "mHz"}
     assert sidecar["jitter"] == {"Units": "ps"}
+    assert sidecar["warmth"] == {"Units": "oC"}
     assert sidecar["rt"] == {"Units": "ms", "TermURL": term}
     for field in ("trial_type", "stim_file", "response_time"):
         assert sidecar[field]["EEGLABField"] == field
