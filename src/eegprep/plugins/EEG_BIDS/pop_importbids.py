@@ -11,7 +11,6 @@ import numpy as np
 from eegprep.extras import import_optional_dependency
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
-from eegprep.functions.guifunc.theme import EEGLAB_CONTROL_DISABLED_BACKGROUND, EEGLAB_DISABLED_TEXT
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -119,24 +118,6 @@ def pop_importbids(
     return (result, command) if return_com else result
 
 
-# pop_importbids.m line 127 gives listbox rows 1.5 times the ordinary row height.
-_DIALOG_BASE_HEIGHT = 70
-_DIALOG_ROW_HEIGHT = 30
-# Width in pixels of EEGLAB's pop_importbids window (1077.6 px, measured on the Mac
-# screen capture of EEGLAB; inputgui sizes it from its longest checkbox label).
-_DIALOG_WIDTH = 1078
-_LISTBOX_STYLESHEET = f"""
-    QListWidget {{
-        min-height: 38px;
-        max-height: 38px;
-    }}
-    QListWidget:disabled {{
-        background: {EEGLAB_CONTROL_DISABLED_BACKGROUND};
-        color: {EEGLAB_DISABLED_TEXT};
-    }}
-"""
-
-
 def pop_importbids_dialog_spec(path: str | Path, type_fields: tuple[str, ...] | None = None) -> DialogSpec:
     """Return the import options dialog from ``pop_importbids.m`` lines 104-143."""
     folder = Path(path)
@@ -154,7 +135,7 @@ def pop_importbids_dialog_spec(path: str | Path, type_fields: tuple[str, ...] | 
     controls: list[ControlSpec] = [
         ControlSpec("text", "Enter study name (default is BIDS folder name)"),
         ControlSpec("edit", tag="studyName"),
-        ControlSpec("text", ""),
+        ControlSpec("spacer"),
         ControlSpec(
             "checkbox",
             "Use BIDS electrode.tsv files (when present) for channel locations; off: look up locations using channel labels",
@@ -199,8 +180,8 @@ def pop_importbids_dialog_spec(path: str | Path, type_fields: tuple[str, ...] | 
                 callback=CallbackSpec("toggle_enabled", {"source": "bidssubjects", "targets": ("bidssubjectsstr",)}),
             ),
             ControlSpec("edit", tag="bidssubjectsstr", enabled=False),
-            ControlSpec("text", ""),
-            ControlSpec("text", ""),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
             ControlSpec("text", "Study output folder"),
             ControlSpec(
                 "edit",
@@ -221,9 +202,7 @@ def pop_importbids_dialog_spec(path: str | Path, type_fields: tuple[str, ...] | 
         geomvert=tuple(geomvert),
         controls=tuple(controls),
         help_text="pop_importbids",
-        weighted_columns=True,
-        size=(_DIALOG_WIDTH, _DIALOG_BASE_HEIGHT + round(_DIALOG_ROW_HEIGHT * sum(geomvert))),
-        extra_stylesheet=_LISTBOX_STYLESHEET,
+        layout="supergui",
         known_differences=(
             "Imported datasets are saved under derivatives/eeglab (or the chosen output folder). "
             "The raw BIDS folder is left unchanged.",
@@ -294,7 +273,7 @@ def _choice_row(
             value=[] if style == "listbox" else 1,
             enabled=False,
         ),
-        ControlSpec("text", ""),
+        ControlSpec("spacer"),
     ]
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import sys
 import shutil
 import subprocess
 from pathlib import Path
@@ -890,6 +891,23 @@ def test_import_dialog_uses_scanned_popup_and_listboxes(tmp_path):
     assert controls["bidsrunsstr"].string == "2"
     assert controls["bidsrecordingsstr"].style == "listbox"
     assert controls["bidsrecordingsstr"].string == "head"
+
+
+@pytest.mark.gui
+@pytest.mark.skipif(sys.platform != "linux", reason="reference geometry measured on Linux")
+def test_bids_import_fits_the_session_and_run_filters(tmp_path):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6.QtWidgets")
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    eeg_dir = tmp_path / "sub-01" / "ses-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (eeg_dir / "sub-01_ses-01_task-rest_run-1_eeg.set").touch()
+    _, dialog, _ = QtDialogRenderer().build_dialog(pop_importbids_dialog_spec(tmp_path))
+    try:
+        assert dialog.height() == pytest.approx(352.29, abs=1)  # EEGLAB on Linux, session and run rows present.
+    finally:
+        dialog.close()
 
 
 def test_validate_bids_uses_the_official_validator_when_it_is_installed(tmp_path, monkeypatch):
