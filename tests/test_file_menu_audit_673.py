@@ -34,7 +34,12 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
-from eegprep.plugins.EEG_BIDS.bids_tools import pop_taskinfo, validate_bids
+from eegprep.plugins.EEG_BIDS.bids_tools import (
+    _README_TEMPLATE,
+    pop_taskinfo,
+    pop_taskinfo_dialog_spec,
+    validate_bids,
+)
 from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
 
 
@@ -1978,3 +1983,15 @@ def test_bids_starter_readme_can_be_edited_and_submitted(qapp, qt_dialogs, monke
     assert len(templates) == 1
     assert templates[0].startswith("# README\n# WARNING")
     assert eeg["etc"]["bids"]["task"]["README"] == "Edited dataset README"
+
+
+def test_bids_taskinfo_multiline_readme_keeps_supergui_height(qt_dialogs):
+    spec = pop_taskinfo_dialog_spec()
+    empty_widgets = qt_dialogs.build(spec, available_height=10**6)
+    empty_dialog = qt_dialogs.dialogs[-1]
+    empty_dialog.show()
+    filled_widgets = qt_dialogs.build(spec, initial_values={"README": _README_TEMPLATE}, available_height=10**6)
+    filled_dialog = qt_dialogs.dialogs[-1]
+    filled_dialog.show()
+    assert filled_dialog.height() == empty_dialog.height()
+    assert filled_widgets["Name"].height() == empty_widgets["Name"].height()
