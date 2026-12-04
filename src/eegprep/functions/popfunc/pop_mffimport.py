@@ -66,18 +66,19 @@ def pop_mffimport(
         eeg = mne_raw_to_eeg(raw, setname=path.stem, filename=str(path))
         pnts, srate = int(eeg["pnts"]), float(eeg["srate"])
         tracks = _track_events(path, srate, [{"begin": 0, "end": pnts / srate}], pnts, "code")
-        if tracks:
-            discontinuities = [
-                dict(event)
-                for event in eeg["event"]
-                if str(event.get("type", "")).lower() == "boundary"
-                or str(event.get("type", "")).upper().startswith("BAD_")
-            ]
-            combined = discontinuities + tracks
-            _sort_events(combined)
-            for event in combined:
+        bounds = _continuous_epoch_bounds(path)
+        if bounds and bounds[0][0] != 0:
+            raise ValueError(
+                f"pop_mffimport: the first epoch in epochs.xml of {path} does not start at time 0. "
+                "EEGLAB does not import such a continuous recording either."
+            )
+        boundaries = _gap_boundaries(bounds, srate)
+        if boundaries:
+            eeg = _remove_gap_samples(eeg, bounds)
+        if tracks or boundaries:
+            for event in tracks:
                 event.pop("epoch", None)
-            eeg["event"] = combined
+            eeg["event"] = _shift_past_boundaries(tracks + boundaries)
     events = list(eeg["event"])
     excluded = {"type", "latency", "duration", "urevent", "epoch", "begintime"}
     available = sorted({key for event in events for key in event} - excluded)
@@ -260,6 +261,46 @@ def _epoch_bounds(root: ET.Element) -> list[tuple[float, float]]:
             continue
         bounds.append((begin, end))
     return bounds
+
+
+def _continuous_epoch_bounds(path: Path) -> list[tuple[float, float]]:
+    folder = path if path.is_dir() else path.parent
+    epochs = _first_xml(folder, ("epochs.xml", "Epochs.xml"))
+    return _epoch_bounds(epochs) if epochs is not None else []
+
+
+def _gap_boundaries(bounds: list[tuple[float, float]], srate: float) -> list[dict[str, Any]]:
+    """One boundary per pause between epochs, at the absolute gap end as in ``mff_import.m``."""
+    return [
+        {"type": "boundary", "latency": begin * srate, "duration": begin * srate - previous_end * srate}
+        for (_, previous_end), (begin, _) in zip(bounds, bounds[1:])
+        if begin != previous_end
+    ]
+
+
+def _remove_gap_samples(eeg: dict[str, Any], bounds: list[tuple[float, float]]) -> dict[str, Any]:
+    """Drop the zeros MNE inserts between epochs; ``mff_import.m`` concatenates the blocks."""
+    srate = float(eeg["srate"])
+    keep = np.concatenate([np.arange(round(begin * srate), round(end * srate)) for begin, end in bounds])
+    eeg["data"] = np.asarray(eeg["data"])[:, keep]
+    eeg["pnts"] = int(keep.size)
+    eeg["xmax"] = (keep.size - 1) / srate
+    eeg["times"] = np.arange(keep.size) / srate * 1000.0
+    return eeg
+
+
+def _shift_past_boundaries(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sort by absolute latency, then subtract every boundary duration so far, as ``mff_import.m`` does.
+
+    The boundary itself is shifted too, so it lands on the cut (``begin - gap``).
+    """
+    _sort_events(events)
+    removed = 0.0
+    for event in events:
+        if event["type"] == "boundary":
+            removed += float(event["duration"])
+        event["latency"] = float(event["latency"]) - removed
+    return events
 
 
 def _first_xml(folder: Path, names: tuple[str, ...]) -> ET.Element | None:
