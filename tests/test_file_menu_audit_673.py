@@ -2309,6 +2309,31 @@ def test_participant_table_reads_subjects_from_study_datasetinfo(qapp):
     assert [eeg["etc"]["bids"]["participant"]["participant_id"] for eeg in alleeg] == ["sub-S01", "sub-S02"]
 
 
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_column_described_before_it_has_values_survives_reopen(qapp):
+    from PySide6.QtCore import QTimer
+
+    eeg = _continuous()
+    eeg["subject"] = "S01"
+    pop_participantinfo(
+        eeg, rows=[{"participant_id": "sub-S01"}], column_info={"Handedness": {"Description": "Writing hand"}}
+    )
+    shown = []
+
+    def accept():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        shown.extend(_participant_cells(dialog))
+        dialog.accept()
+
+    QTimer.singleShot(0, accept)
+    pop_participantinfo(eeg, gui=True)
+    assert "Handedness" in shown[0]
+    assert eeg["etc"]["bids"]["participant_columns"]["Handedness"]["Description"] == "Writing hand"
+
+
 def test_exportbids_writes_custom_participant_columns(tmp_path):
     eeg = _continuous()
     eeg["subject"] = "S01"
