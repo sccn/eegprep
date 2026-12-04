@@ -1,0 +1,158 @@
+{
+  "name": "pop_eegplot",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 527.7093437635812,
+    "height": 147.1264367816092
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Add to previously marked rejections? (checked=yes)",
+      "tag": "",
+      "position": [
+        26.97319426336376,
+        101.52413793103447,
+        431.2000000000001,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        392,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "",
+      "tag": "",
+      "position": [
+        476.7254758800522,
+        100.72413793103446,
+        26.422946544980505,
+        23.999999999999986
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Reject marked trials? (checked=yes)",
+      "tag": "",
+      "position": [
+        26.97319426336376,
+        74.8574712643678,
+        431.2000000000001,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        273.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "",
+      "tag": "",
+      "position": [
+        476.7254758800522,
+        74.0574712643678,
+        26.422946544980505,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        26.97319426336376,
+        20.72413793103448,
+        80,
+        23.999999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        335.1484224250328,
+        20.72413793103448,
+        80,
+        23.999999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        423.1484224250328,
+        20.72413793103448,
+        80,
+        23.999999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

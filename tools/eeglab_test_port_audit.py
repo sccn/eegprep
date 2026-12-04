@@ -15,8 +15,8 @@ from typing import Any, Sequence
 
 
 EEGLAB_TESTS_REPOSITORY = "https://github.com/sccn/eeglab_tests.git"
-EEGLAB_TESTS_COMMIT = "fec88f9ffe7c225eb1de8924db8b6a3e0d53a4d9"
-EEGLAB_TESTS_EEGLAB_COMMIT = "d0963be9d81acc5b66e84f8d3d7c89e3ce127cc4"
+EEGLAB_TESTS_COMMIT = "b2c485b3e8da7621523d37d557d03e3343eecd61"
+EEGLAB_TESTS_EEGLAB_COMMIT = "3dd650cc7c3a929577d4daad731200be017e7869"
 STALE_EEGLAB_TESTS_REPOSITORY = "https://github.com/sccn/eeglab-testcases.git"
 REFERENCE_ATTRIBUTE = "__eeglab_test_references__"
 PROVENANCE_OPTION = "--eeglab-provenance-output"

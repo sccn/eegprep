@@ -12,6 +12,12 @@ The continuous rejection dialog starts with the full channel range in brackets, 
 
 The interpolation dialog includes a time range for continuous recordings and uses a shorter layout for epoched recordings.
 
+The artifact cleaning window arranges drift, channel, ASR and window rejection options by section. Check a section to enable its thresholds.
+
+Opening an epoched recording for visual inspection shows two questions about previous marks and immediate rejection. The two choices apply to both channel and component inspection.
+
+The epoch rejection menu lets you keep marks, clear all marks, or confirm removal of marked trials. On a short screen, scroll to reach these actions.
+
 .. autosummary::
    :toctree: generated/
 

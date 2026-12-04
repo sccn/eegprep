@@ -1,0 +1,49 @@
+{
+  "title": "Reject epochs by visual inspection -- pop_eegplot()",
+  "geometry": [
+    [
+      2,
+      0.2
+    ],
+    [
+      2,
+      0.2
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Add to previously marked rejections? (checked=yes)"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "value",
+      1
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Reject marked trials? (checked=yes)"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "value",
+      0
+    ]
+  ],
+  "name": "pop_eegplot",
+  "source": "functions/popfunc/pop_eegplot.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
