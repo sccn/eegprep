@@ -7,6 +7,7 @@ import csv
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -38,6 +39,7 @@ from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.plugins.EEG_BIDS.bids_tools import (
     _README_TEMPLATE,
     pop_eventinfo,
+    pop_participantinfo,
     pop_taskinfo,
     pop_taskinfo_dialog_spec,
     validate_bids,
@@ -2178,3 +2180,54 @@ def test_participant_gui_reopens_custom_values_once_per_subject(qapp):
     assert "Handedness" in seen[0][1]
     assert all(x["etc"]["bids"]["participant"]["Handedness"] == "left" for x in recordings)
     assert recordings[0]["etc"]["bids"]["participant_columns"]["Handedness"]["Description"] == "Writing hand"
+
+
+def test_participantinfo_gui_without_pyside6_names_gui_extra(monkeypatch):
+    monkeypatch.setitem(sys.modules, "PySide6", None)
+    monkeypatch.setitem(sys.modules, "PySide6.QtWidgets", None)
+    with pytest.raises(ImportError, match=r"eegprep\[gui\]"):
+        pop_participantinfo(_continuous(), gui=True)
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_import_columns_strips_csv_headers(qapp, tmp_path, monkeypatch):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
+
+    csv_path = tmp_path / "participants.csv"
+    csv_path.write_text("participant_id , Handedness \nsub-S01 , left \n", encoding="utf-8")
+    eeg = _continuous()
+    eeg["subject"] = "S01"
+    warnings: list[str] = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args, **_kwargs: (str(csv_path), ""))
+    monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, text: warnings.append(text))
+
+    def drive():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        button = next(b for b in dialog.findChildren(QPushButton) if b.text() == "Import column(s)")
+        button.click()
+        dialog.accept()
+
+    QTimer.singleShot(0, drive)
+    pop_participantinfo(eeg, gui=True)
+    assert warnings == []
+    assert eeg["etc"]["bids"]["participant"]["Handedness"] == "left"
+
+
+def test_exportbids_writes_custom_participant_columns(tmp_path):
+    eeg = _continuous()
+    eeg["subject"] = "S01"
+    pop_participantinfo(
+        eeg,
+        rows=[{"participant_id": "sub-S01", "Handedness": "left"}],
+        column_info={"Handedness": {"Description": "Writing hand", "Levels": {"left": "Left handed"}}},
+    )
+    root = Path(pop_exportbids(eeg, tmp_path / "bids", subject="S01", task="rest"))
+    with (root / "participants.tsv").open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    sidecar = json.loads((root / "participants.json").read_text(encoding="utf-8"))
+    assert rows == [{"participant_id": "sub-S01", "Handedness": "left"}]
+    assert sidecar["Handedness"] == {"Description": "Writing hand", "Levels": {"left": "Left handed"}}

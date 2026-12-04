@@ -529,7 +529,7 @@ def _write_recordings(
 
 
 def _write_participants(path: Path, datasets: list[dict[str, Any]], subjects: list[str]) -> None:
-    extra_fields = ("Gender", "Age", "Group", "HeadCircumference", "SubjectArtefactDescription")
+    extra_fields = list(("Gender", "Age", "Group", "HeadCircumference", "SubjectArtefactDescription"))
     rows = []
     seen: set[str] = set()
     for dataset, subject_label in zip(datasets, subjects):
@@ -538,9 +538,12 @@ def _write_participants(path: Path, datasets: list[dict[str, Any]], subjects: li
         seen.add(subject_label)
         participant = _section(dataset, "participant")
         row = {"participant_id": f"sub-{subject_label}"}
-        for field in extra_fields:
-            if field in participant and participant[field] not in ("", None):
-                row[field] = participant[field]
+        for field, value in participant.items():
+            if field == "participant_id" or value in ("", None):
+                continue
+            if field not in extra_fields:
+                extra_fields.append(field)
+            row[field] = value
         rows.append(row)
     fields = ["participant_id"]
     for field in extra_fields:

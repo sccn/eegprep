@@ -805,9 +805,9 @@ def _participant_history() -> str:
 
 
 def _participant_table(datasets: list[dict[str, Any]]) -> tuple[list[dict[str, str]] | None, dict[str, dict[str, str]]]:
+    QDialog, QDialogButtonBox, _, Item, QVBoxLayout = _qt_widgets("pop_participantinfo")
     from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton
 
-    QDialog, QDialogButtonBox, _, Item, QVBoxLayout = _qt_widgets("pop_participantinfo")
     names = list(_PARTICIPANT_COLUMNS)
     descriptions = {}
     rows = []
@@ -896,20 +896,33 @@ def _participant_table(datasets: list[dict[str, Any]]) -> tuple[list[dict[str, s
         if not path:
             return
         try:
-            reader = csv.DictReader(StringIO(read_bids_text(path)), delimiter="," if path.endswith(".csv") else "\t")
-            if not reader.fieldnames or "participant_id" not in reader.fieldnames:
+            reader = csv.DictReader(
+                StringIO(read_bids_text(path)),
+                delimiter="," if path.endswith(".csv") else "\t",
+                skipinitialspace=True,
+            )
+            headers = [field.strip() for field in (reader.fieldnames or []) if field and field.strip()]
+            if "participant_id" not in headers:
                 raise ValueError("The table needs a participant_id column.")
-            records = list(reader)
+            records = [
+                {
+                    key.strip(): (value.strip() if isinstance(value, str) else "")
+                    for key, value in row.items()
+                    if key and key.strip()
+                }
+                for row in reader
+            ]
             matched = {participants.item(i, 0).text(): i for i in range(participants.rowCount())}
-            if not any(row["participant_id"] in matched for row in records):
+            if not any(row.get("participant_id") in matched for row in records):
                 raise ValueError("No participant_id matches a displayed subject.")
-            for key in reader.fieldnames:
+            for key in headers:
                 add_column(key)
             for row in records:
-                if row["participant_id"] in matched:
+                subject_id = row.get("participant_id", "")
+                if subject_id in matched:
                     for key, value in row.items():
-                        if key and value:
-                            participants.setItem(matched[row["participant_id"]], names.index(key), Item(value))
+                        if key in names and value:
+                            participants.setItem(matched[subject_id], names.index(key), Item(value))
         except (OSError, UnicodeError, ValueError) as exc:
             QMessageBox.warning(dialog, "Import participant columns", str(exc))
 
