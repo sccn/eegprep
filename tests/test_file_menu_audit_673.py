@@ -7,6 +7,7 @@ import csv
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,6 +20,7 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
+from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent, pop_chanevent_dialog_spec
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
@@ -34,7 +36,14 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
-from eegprep.plugins.EEG_BIDS.bids_tools import pop_eventinfo, pop_taskinfo, validate_bids
+from eegprep.plugins.EEG_BIDS.bids_tools import (
+    _README_TEMPLATE,
+    pop_eventinfo,
+    pop_participantinfo,
+    pop_taskinfo,
+    pop_taskinfo_dialog_spec,
+    validate_bids,
+)
 from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
 
 
@@ -1862,8 +1871,9 @@ def test_studyerp_instructions_are_two_complete_rows(qt_dialogs):
 
 
 def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
     from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
-    from eegprep.functions.guifunc.session import EEGPrepSession
     from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 
     path = Path(__file__).parent / "fixtures" / "testmff.mff"
@@ -1880,6 +1890,11 @@ def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
     eeg, command = pop_mffimport(path, gui=True, renderer=Select(), return_com=True)
     labels = [e["type"] for e in eeg["event"]]
     assert labels == ["stm+_", "LRND_", "LRND_", "ULRN", "resp_", "fbk+_", "stm+_", "LRND_", "LRND_", "LRND"]
+    assert command == f"EEG = pop_mffimport({format_history_value(path)}, {{'code' 'label'}});"
+    assert list(eeg["epoch"][0]["eventtype"]) == labels[:6]
+    assert list(eeg["epoch"][1]["eventtype"]) == labels[6:]
+    assert isinstance(eeg["urevent"], np.ndarray)
+    assert all("epoch" not in item and "urevent" not in item for item in eeg["urevent"])
     session = EEGPrepSession()
     session.store_current(eeg, new=True, command=command)
     bridge = EEGPrepConsoleWorkspace(session)
@@ -1888,6 +1903,49 @@ def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
         assert [e["type"] for e in session.EEG["event"]] == labels
     finally:
         bridge.close()
+
+
+def test_continuous_mff_preserves_discontinuity_events_with_track_events(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    folder = tmp_path / "continuous_gap.mff"
+    shutil.copytree(source, folder)
+    (folder / "categories.xml").unlink()
+    for extra in folder.glob("Events_*.xml"):
+        extra.unlink()
+    (folder / "epochs.xml").write_text(
+        "<epochs>"
+        "<epoch><beginTime>0</beginTime><endTime>1200000</endTime><firstBlock>1</firstBlock><lastBlock>1</lastBlock></epoch>"
+        "<epoch><beginTime>1600000</beginTime><endTime>2800000</endTime><firstBlock>2</firstBlock><lastBlock>2</lastBlock></epoch>"
+        "</epochs>",
+        encoding="utf-8",
+    )
+    (folder / "Events_stm+.xml").write_text(
+        "<eventTrack><name>stm+</name><trackType>STIM</trackType>"
+        "<event><beginTime>2015-07-01T16:24:33.841960-07:00</beginTime>"
+        "<relativeBeginTime>200000</relativeBeginTime><duration>1000</duration>"
+        "<code>stm+</code><label>go</label></event>"
+        "<event><beginTime>2015-07-01T16:24:35.441960-07:00</beginTime>"
+        "<relativeBeginTime>1800000</relativeBeginTime><duration>1000</duration>"
+        "<code>resp</code><label>hit</label></event>"
+        "</eventTrack>",
+        encoding="utf-8",
+    )
+
+    eeg = pop_mffimport(folder, ["code", "label"])
+    assert eeg["trials"] == 1
+    assert eeg["pnts"] == 700
+    assert isinstance(eeg["event"], np.ndarray)
+    assert isinstance(eeg["urevent"], np.ndarray)
+    assert [e["type"] for e in eeg["event"]] == ["stm+_go", "BAD_ACQ_SKIP", "resp_hit"]
+    assert [float(e["latency"]) for e in eeg["event"]] == pytest.approx([50.0, 300.5, 450.0])
+    assert float(eeg["event"][1]["duration"]) == pytest.approx(100.0)
+    assert [int(e["urevent"]) for e in eeg["event"]] == [1, 2, 3]
+    assert all("epoch" not in e for e in eeg["event"])
+    assert all("epoch" not in u and "urevent" not in u for u in eeg["urevent"])
 
 
 def test_bids_task_acquisition_fields_share_the_first_row(qt_dialogs):
@@ -1933,6 +1991,18 @@ def test_bids_starter_readme_can_be_edited_and_submitted(qapp, qt_dialogs, monke
     assert len(templates) == 1
     assert templates[0].startswith("# README\n# WARNING")
     assert eeg["etc"]["bids"]["task"]["README"] == "Edited dataset README"
+
+
+def test_bids_taskinfo_multiline_readme_keeps_supergui_height(qt_dialogs):
+    spec = pop_taskinfo_dialog_spec()
+    empty_widgets = qt_dialogs.build(spec, available_height=10**6)
+    empty_dialog = qt_dialogs.dialogs[-1]
+    empty_dialog.show()
+    filled_widgets = qt_dialogs.build(spec, initial_values={"README": _README_TEMPLATE}, available_height=10**6)
+    filled_dialog = qt_dialogs.dialogs[-1]
+    filled_dialog.show()
+    assert filled_dialog.height() == empty_dialog.height()
+    assert filled_widgets["Name"].height() == empty_widgets["Name"].height()
 
 
 @pytest.mark.gui
@@ -1990,6 +2060,9 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
             {"bids_field": "rt", "Units": "s", "UnitPrefix": "m", "TermURL": term},
             {"bids_field": "duration", "Units": "second"},
             {"bids_field": "delay", "Units": "second", "UnitPrefix": "milli"},
+            {"bids_field": "amplitude", "Units": "volt", "UnitPrefix": "micro"},
+            {"bids_field": "rate", "Units": "hertz", "UnitPrefix": "milli"},
+            {"bids_field": "jitter", "Units": "second", "UnitPrefix": "pico"},
         ],
     )
     cells = []
@@ -2010,9 +2083,62 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
     assert sidecar["sample"]["Description"] == "1-based sample index of the event onset"
     assert sidecar["duration"] == {"Units": "s"}
     assert sidecar["delay"] == {"Units": "ms"}
+    assert sidecar["amplitude"] == {"Units": "uV"}
+    assert sidecar["rate"] == {"Units": "mHz"}
+    assert sidecar["jitter"] == {"Units": "ps"}
     assert sidecar["rt"] == {"Units": "ms", "TermURL": term}
     for field in ("trial_type", "stim_file", "response_time"):
         assert sidecar[field]["EEGLABField"] == field
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_study_event_table_preserves_dataset_event_metadata(qapp):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QTableWidget
+
+    first = _continuous()
+    second = _continuous()
+    second["etc"] = None
+    pop_eventinfo(
+        first,
+        event_fields=[
+            {"bids_field": "onset", "Description": "Custom onset", "Units": "s"},
+            {"bids_field": "stimulus_rating", "Description": "Subject rating"},
+        ],
+    )
+    study = {"datasetinfo": [{}, {}]}
+    alleeg = [first, second]
+    shown = {}
+
+    def accept():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        table = dialog.findChild(QTableWidget, "bids-table")
+        for index in range(table.rowCount()):
+            shown[table.item(index, 0).text()] = table.item(index, 4).text()
+        dialog.accept()
+
+    QTimer.singleShot(0, accept)
+    pop_eventinfo(study, gui=True, datasets=alleeg)
+    assert shown["onset"] == "Custom onset"
+    assert shown["stimulus_rating"] == "Subject rating"
+    assert study["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Subject rating"
+    assert first["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Subject rating"
+    assert first["etc"]["bids"]["event"]["onset"]["Description"] == "Custom onset"
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_keyword_custom_event_field_survives_event_table_round_trip(qapp):
+    from PySide6.QtCore import QTimer
+
+    eeg = _continuous()
+    pop_eventinfo(eeg, stimulus_rating="Rating")
+    QTimer.singleShot(0, lambda: qapp.activeModalWidget().accept())
+    pop_eventinfo(eeg, gui=True)
+    assert eeg["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Rating"
 
 
 def test_event_prefix_requires_a_unit_before_storing_metadata():
@@ -2058,3 +2184,54 @@ def test_participant_gui_reopens_custom_values_once_per_subject(qapp):
     assert "Handedness" in seen[0][1]
     assert all(x["etc"]["bids"]["participant"]["Handedness"] == "left" for x in recordings)
     assert recordings[0]["etc"]["bids"]["participant_columns"]["Handedness"]["Description"] == "Writing hand"
+
+
+def test_participantinfo_gui_without_pyside6_names_gui_extra(monkeypatch):
+    monkeypatch.setitem(sys.modules, "PySide6", None)
+    monkeypatch.setitem(sys.modules, "PySide6.QtWidgets", None)
+    with pytest.raises(ImportError, match=r"eegprep\[gui\]"):
+        pop_participantinfo(_continuous(), gui=True)
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_import_columns_strips_csv_headers(qapp, tmp_path, monkeypatch):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
+
+    csv_path = tmp_path / "participants.csv"
+    csv_path.write_text("participant_id , Handedness \nsub-S01 , left \n", encoding="utf-8")
+    eeg = _continuous()
+    eeg["subject"] = "S01"
+    warnings: list[str] = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args, **_kwargs: (str(csv_path), ""))
+    monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, text: warnings.append(text))
+
+    def drive():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        button = next(b for b in dialog.findChildren(QPushButton) if b.text() == "Import column(s)")
+        button.click()
+        dialog.accept()
+
+    QTimer.singleShot(0, drive)
+    pop_participantinfo(eeg, gui=True)
+    assert warnings == []
+    assert eeg["etc"]["bids"]["participant"]["Handedness"] == "left"
+
+
+def test_exportbids_writes_custom_participant_columns(tmp_path):
+    eeg = _continuous()
+    eeg["subject"] = "S01"
+    pop_participantinfo(
+        eeg,
+        rows=[{"participant_id": "sub-S01", "Handedness": "left"}],
+        column_info={"Handedness": {"Description": "Writing hand", "Levels": {"left": "Left handed"}}},
+    )
+    root = Path(pop_exportbids(eeg, tmp_path / "bids", subject="S01", task="rest"))
+    with (root / "participants.tsv").open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    sidecar = json.loads((root / "participants.json").read_text(encoding="utf-8"))
+    assert rows == [{"participant_id": "sub-S01", "Handedness": "left"}]
+    assert sidecar["Handedness"] == {"Description": "Writing hand", "Levels": {"left": "Left handed"}}

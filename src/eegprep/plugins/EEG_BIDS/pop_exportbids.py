@@ -22,6 +22,67 @@ EVENT_SIDECAR_DEFAULTS = {
     "sample": {"Description": "1-based sample index of the event onset"},
     "value": {"Description": "Event value"},
 }
+_SI_PREFIX_SYMBOLS = {
+    "deci": "d",
+    "centi": "c",
+    "milli": "m",
+    "micro": "u",
+    "nano": "n",
+    "pico": "p",
+    "femto": "f",
+    "atto": "a",
+    "zepto": "z",
+    "yocto": "y",
+    "deca": "da",
+    "deka": "da",
+    "hecto": "h",
+    "kilo": "k",
+    "mega": "M",
+    "giga": "G",
+    "tera": "T",
+    "peta": "P",
+    "exa": "E",
+    "zetta": "Z",
+    "yotta": "Y",
+}
+_SI_UNIT_SYMBOLS = {
+    "ampere": "A",
+    "amperes": "A",
+    "becquerel": "Bq",
+    "candela": "cd",
+    "coulomb": "C",
+    "degree Celsius": "degC",
+    "farad": "F",
+    "gram": "g",
+    "gray": "Gy",
+    "henry": "H",
+    "hertz": "Hz",
+    "joule": "J",
+    "katal": "kat",
+    "kelvin": "K",
+    "kilogram": "kg",
+    "lumen": "lm",
+    "lux": "lx",
+    "meter": "m",
+    "metre": "m",
+    "mole": "mol",
+    "newton": "N",
+    "ohm": "Ohm",
+    "pascal": "Pa",
+    "radian": "rad",
+    "second": "s",
+    "seconds": "s",
+    "siemens": "S",
+    "sievert": "Sv",
+    "steradian": "sr",
+    "tesla": "T",
+    "volt": "V",
+    "volts": "V",
+    "watt": "W",
+    "weber": "Wb",
+}
+_SI_PREFIX_SYMBOL_SET = set(_SI_PREFIX_SYMBOLS.values())
+_SI_UNIT_SYMBOL_SET = set(_SI_UNIT_SYMBOLS.values())
 
 
 def pop_exportbids(
@@ -468,7 +529,7 @@ def _write_recordings(
 
 
 def _write_participants(path: Path, datasets: list[dict[str, Any]], subjects: list[str]) -> None:
-    extra_fields = ("Gender", "Age", "Group", "HeadCircumference", "SubjectArtefactDescription")
+    extra_fields = list(("Gender", "Age", "Group", "HeadCircumference", "SubjectArtefactDescription"))
     rows = []
     seen: set[str] = set()
     for dataset, subject_label in zip(datasets, subjects):
@@ -477,9 +538,12 @@ def _write_participants(path: Path, datasets: list[dict[str, Any]], subjects: li
         seen.add(subject_label)
         participant = _section(dataset, "participant")
         row = {"participant_id": f"sub-{subject_label}"}
-        for field in extra_fields:
-            if field in participant and participant[field] not in ("", None):
-                row[field] = participant[field]
+        for field, value in participant.items():
+            if field == "participant_id" or value in ("", None):
+                continue
+            if field not in extra_fields:
+                extra_fields.append(field)
+            row[field] = value
         rows.append(row)
     fields = ["participant_id"]
     for field in extra_fields:
@@ -706,15 +770,28 @@ def _write_events_json(path: Path, eeg: dict[str, Any]) -> None:
             if prefix and "Units" not in entry:
                 raise ValueError(f"pop_exportbids: enter a unit name for the unit prefix of event field {key!r}")
             if "Units" in entry:
-                unit = entry["Units"]
-                prefix = {"milli": "m", "micro": "u", "nano": "n"}.get(prefix, prefix or "")
-                entry["Units"] = prefix + {"second": "s", "seconds": "s"}.get(unit, unit)
+                entry["Units"] = _format_bids_unit(str(entry["Units"]), prefix)
             if "eeglab_field" in entry:
                 entry["EEGLABField"] = entry.pop("eeglab_field")
             payload[key] = entry or {"Description": key}
         else:
             payload[key] = {"Description": str(value)}
     write_json(path, payload)
+
+
+def _format_bids_unit(unit: str, prefix: Any) -> str:
+    prefix_text = str(prefix or "").strip()
+    unit_symbol = _SI_UNIT_SYMBOLS.get(unit)
+    if unit_symbol is None and unit in _SI_UNIT_SYMBOL_SET:
+        unit_symbol = unit
+    if not prefix_text:
+        return unit_symbol or unit
+    prefix_symbol = _SI_PREFIX_SYMBOLS.get(prefix_text)
+    if prefix_symbol is None and prefix_text in _SI_PREFIX_SYMBOL_SET:
+        prefix_symbol = prefix_text
+    if unit_symbol is not None and prefix_symbol is not None:
+        return prefix_symbol + unit_symbol
+    return prefix_text + unit
 
 
 def _drop_filename_entity(name: str, token: str) -> str:

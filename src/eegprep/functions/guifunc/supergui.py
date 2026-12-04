@@ -25,8 +25,8 @@ BUTTON_MARGIN = 10
 BUTTON_MINWIDTH = 80
 BUTTON_LABEL_PADDING = 20
 # Styles supergui.m leaves out of the figure width and of the figure height.
-_NO_WIDTH_STYLES = {"edit", "pushbutton"}
-_NO_HEIGHT_STYLES = {"listbox", "popupmenu"}
+_NO_WIDTH_STYLES = {"edit", "pushbutton", "textarea"}
+_NO_HEIGHT_STYLES = {"listbox", "popupmenu", "textarea"}
 
 
 @dataclass(frozen=True)
