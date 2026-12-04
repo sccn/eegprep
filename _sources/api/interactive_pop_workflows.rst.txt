@@ -378,6 +378,8 @@ STUDY BIDS export uses the saved task name. If the STUDY lacks a task name, ente
 
 EGI RAW import reads the header first. Continuous data opens directly. For segmented data, select frames and check the suggested electrode montage against the cap used for the recording.
 
+MFF import lists the event metadata fields present in the recording. Selecting several fields joins their values with underscores to form each event type.
+
 The **Edit > About this dataset** window shows dataset comments in a
 monospaced editor. Resize the window to enlarge the editor. **SAVE** applies
 the edited text. **CANCEL** preserves the original comments. Long paragraphs
