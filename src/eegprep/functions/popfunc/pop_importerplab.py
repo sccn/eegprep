@@ -145,7 +145,8 @@ def pop_importerplab_dialog_spec() -> DialogSpec:
     for tag, label in [('file1', 'Select an event list text file'), ('file2', 'Select a bin text file')]:
         controls.extend(
             [
-                ControlSpec('text', label),
+                # pop_importerplab.m ends the two labels with a space
+                ControlSpec('text', label + ' '),
                 ControlSpec('edit', tag=tag),
                 ControlSpec(
                     'pushbutton',
@@ -164,10 +165,9 @@ def pop_importerplab_dialog_spec() -> DialogSpec:
     return DialogSpec(
         title='Import ERPLAB info files -- pop_importerplab()',
         function_name='pop_importerplab',
+        layout="supergui",
         help_text='pop_importerplab',
         eeglab_source='functions/popfunc/pop_importerplab.m',
-        geometry=([2, 2, 0.5], [2, 2, 0.5], 1, 1),
+        geometry=([2, 2, 0.5], [2, 2, 0.5], [1], [1]),
         controls=tuple(controls),
-        weighted_columns=True,
-        size=(640, 174),
     )

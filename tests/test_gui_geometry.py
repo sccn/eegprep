@@ -39,6 +39,7 @@ from eegprep.functions.popfunc.pop_export import pop_export
 from eegprep.functions.popfunc.pop_headplot import pop_headplot
 from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_importepoch import pop_importepoch
+from eegprep.functions.popfunc.pop_importerplab import pop_importerplab
 from eegprep.functions.popfunc.pop_importevent import pop_importevent
 from eegprep.functions.popfunc.pop_interp import pop_interp
 from eegprep.functions.popfunc.pop_jointprob import pop_jointprob
@@ -223,6 +224,7 @@ PUBLIC_CALLS = {
     "pop_importepoch.continuous": pop_importepoch,
     "pop_importevent.continuous": pop_importevent,
     "pop_chanevent": pop_chanevent,
+    "pop_importerplab": pop_importerplab,
 }
 # File menu forms whose height is compared with the native MATLAB capture, not their controls.
 FILE_DIALOG_CALLS = {

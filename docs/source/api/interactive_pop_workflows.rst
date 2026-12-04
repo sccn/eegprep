@@ -364,6 +364,8 @@ Select leading, trailing or both edges in the channel-event transition list. The
 To export EDF, GDF or BDF, select an output filename followed by the file format.
 For epoched data, first confirm that the epochs should be concatenated.
 
+The ERPLAB event and bin import form fits its two file rows and bin selection checkbox.
+
 The **Edit > About this dataset** window shows dataset comments in a
 monospaced editor. Resize the window to enlarge the editor. **SAVE** applies
 the edited text. **CANCEL** preserves the original comments. Long paragraphs
