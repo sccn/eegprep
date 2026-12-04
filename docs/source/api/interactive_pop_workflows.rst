@@ -392,6 +392,8 @@ BIDS participant information shows one row per participant. All recordings for t
 
 In **Create study > Browse for datasets**, use the arrows below the ten file rows to move through additional datasets. Each page keeps its filenames and subject, condition, session, run, group and task entries.
 
+Loaded STUDY datasets appear ten at a time. Use the arrow buttons to change pages. Edits on every page are applied when you select Ok. Cancel discards edits from all pages.
+
 The **Edit > About this dataset** window shows dataset comments in a
 monospaced editor. Resize the window to enlarge the editor. **SAVE** applies
 the edited text. **CANCEL** preserves the original comments. Long paragraphs

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from eegprep.functions.guifunc.inputgui import inputgui
@@ -52,7 +53,7 @@ def pop_study(
     remove_clusters = is_on(rmclust) if rmclust is not None else False
 
     if use_gui:
-        result = inputgui(pop_study_dialog_spec(study, datasets), renderer=renderer)
+        result = _edit_dataset_pages(study, datasets, renderer)
         if result is None:
             return (study, datasets, "") if return_com else (study, datasets)
         name = result.get("name", study.get("name", ""))
@@ -94,7 +95,60 @@ def pop_study(
     return (study, datasets, command) if return_com else (study, datasets)
 
 
-def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, Any]] | None) -> DialogSpec:
+def _edit_dataset_pages(study, datasets, renderer):
+    page = 1
+    saved = {}
+    checked, _ = std_checkset(study, datasets)
+    records = checked["datasetinfo"]
+    while True:
+        spec = pop_study_dialog_spec(study, datasets, page=page)
+        controls = tuple(
+            replace(c, string=format_components_button(saved[c.tag]))
+            if c.tag in saved and c.tag.endswith("_components") and c.string
+            else c
+            for c in spec.controls
+        )
+        result = inputgui(replace(spec, controls=controls), initial_values=saved, renderer=renderer)
+        if result is None:
+            return None
+        forward = result.pop("next_page", False)
+        back = result.pop("prev_page", False)
+        result.pop("page", None)
+        # A single ICA decomposition can be shared by recordings on different pages.
+        for index in range((page - 1) * 10 + 1, min(page * 10, len(records)) + 1):
+            tag = f"dataset_{index}_components"
+            selected = result.get(tag)
+            previous = saved.get(tag, parse_numeric_sequence(records[index - 1].get("comps"), dtype=int))
+            if not isinstance(selected, list) or selected == previous:
+                continue
+
+            def recording_key(row, result=result):
+                return tuple(
+                    str(
+                        result.get(
+                            f"dataset_{row}_{field}",
+                            saved.get(f"dataset_{row}_{field}", records[row - 1].get(field) or ""),
+                        )
+                    )
+                    .strip()
+                    .casefold()
+                    for field in ("subject", "session", "run")
+                )
+
+            key = recording_key(index)
+            if key[0]:
+                for other in range(1, len(records) + 1):
+                    if recording_key(other) == key:
+                        saved[f"dataset_{other}_components"] = selected
+        saved.update(result)
+        if not (forward or back):
+            return saved
+        page = max(1, page + (1 if forward else -1))
+
+
+def pop_study_dialog_spec(
+    STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, Any]] | None, *, page: int = 1
+) -> DialogSpec:
     """Return the EEGLAB-like STUDY metadata dialog spec."""
     study = ensure_study(STUDY)
     checked, datasets = std_checkset(study, ALLEEG)
@@ -104,7 +158,7 @@ def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, A
         else "Edit STUDY set information - pop_study()"
     )
     datasetinfo = checked.get("datasetinfo") or []
-    visible_rows = max(10, len(datasetinfo))
+    page_rows = range((page - 1) * 10 + 1, page * 10 + 1)
     coming_soon = CallbackSpec(
         "show_message",
         {
@@ -116,7 +170,13 @@ def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, A
         },
     )
     controls: list[ControlSpec] = [
-        ControlSpec("text", "Create a new STUDY set", font_weight="bold"),
+        ControlSpec(
+            "text",
+            "Edit STUDY set information - remember to save changes"
+            if study.get("datasetinfo")
+            else "Create a new STUDY set",
+            font_weight="bold",
+        ),
         ControlSpec("spacer"),
         ControlSpec("text", "STUDY set name:"),
         ControlSpec("edit", tag="name", value=str(checked.get("name") or "")),
@@ -128,13 +188,13 @@ def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, A
         ControlSpec("edit", tag="notes", value=str(checked.get("notes") or "")),
         ControlSpec("spacer"),
         ControlSpec("spacer"),
-        ControlSpec("text", "dataset filename", font_weight="bold"),
-        ControlSpec("text", "browse", font_weight="bold"),
-        ControlSpec("text", "subject", font_weight="bold"),
-        ControlSpec("text", "session", font_weight="bold"),
-        ControlSpec("text", "run", font_weight="bold"),
-        ControlSpec("text", "condition", font_weight="bold"),
-        ControlSpec("text", "group", font_weight="bold"),
+        ControlSpec("text", "dataset filename"),
+        ControlSpec("text", "browse"),
+        ControlSpec("text", "subject"),
+        ControlSpec("text", "session"),
+        ControlSpec("text", "run"),
+        ControlSpec("text", "condition"),
+        ControlSpec("text", "group"),
         ControlSpec(
             "pushbutton",
             "Select by r.v.",
@@ -152,9 +212,9 @@ def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, A
             "session": f"dataset_{row}_session",
             "run": f"dataset_{row}_run",
         }
-        for row in range(1, visible_rows + 1)
+        for row in page_rows
     ]
-    for index in range(1, visible_rows + 1):
+    for index in page_rows:
         info = datasetinfo[index - 1] if index <= len(datasetinfo) else {}
         component_values = parse_numeric_sequence(info.get("comps"), dtype=int)
         browse_tag = f"dataset_{index}_browse"
@@ -211,7 +271,7 @@ def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, A
                 ),
                 ControlSpec(
                     "pushbutton",
-                    format_components_button(component_values),
+                    format_components_button(component_values) if info else "",
                     tag=components_tag,
                     value=component_values,
                     callback=CallbackSpec(
@@ -220,7 +280,7 @@ def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, A
                             "button": components_tag,
                             "count": _dataset_component_count(datasets, index),
                             "initial": component_values,
-                            "row": index - 1,
+                            "row": index - page_rows.start,
                             "rows": component_rows,
                         },
                     ),
@@ -256,19 +316,36 @@ def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, A
                 "Important note: Removed datasets will not be saved before being deleted from EEGPrep memory",
             ),
             ControlSpec("spacer"),
-            ControlSpec("checkbox", "", tag="delete_cluster_info", value=False),
+            ControlSpec(
+                "pushbutton",
+                "<",
+                tag="prev_page",
+                callback=CallbackSpec("submit_dialog", params={"button": "prev_page"}),
+            ),
+            ControlSpec("text", f" Page {page}", tag="page"),
+            ControlSpec(
+                "pushbutton",
+                ">",
+                tag="next_page",
+                callback=CallbackSpec("submit_dialog", params={"button": "next_page"}),
+            ),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
+            ControlSpec("checkbox", "", tag="delete_cluster_info", value=False, fit_width=False),
             ControlSpec(
                 "text",
                 "Delete cluster information (to allow loading new datasets, set new components for clustering, etc.)",
             ),
         )
     )
-    # The component button gets 0.9, not EEGLAB's 0.6, so "Comp.: 100 101 102" fits; the 0.3 comes from
-    # the filename column (0.75, not 1.05), so the other columns keep EEGLAB's widths.
-    header_geometry = (0.2, 0.75, 0.35, 0.4, 0.35, 0.25, 0.6, 0.4, 0.9, 0.3)
+    wide_components = any(
+        len(format_components_button(parse_numeric_sequence(info.get("comps"), dtype=int))) > 15 for info in datasetinfo
+    )
+    filename, components = (0.75, 0.9) if wide_components else (1.05, 0.6)
+    header_geometry = (0.2, filename, 0.35, 0.4, 0.35, 0.25, 0.6, 0.4, components, 0.3)
     geometry = [(1,), (0.2, 1, 3.5), (0.2, 1, 3.5), (0.2, 1, 3.5), (1,), header_geometry]
-    geometry.extend(header_geometry for _index in range(visible_rows))
-    geometry.extend(((1,), (1,), (0.14, 3)))
+    geometry.extend(header_geometry for _index in page_rows)
+    geometry.extend(((1,), (1, 0.2, 0.3, 0.2, 1), (1,), (0.14, 3)))
     return DialogSpec(
         title=title,
         controls=tuple(controls),
@@ -276,49 +353,28 @@ def pop_study_dialog_spec(STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, A
         function_name="pop_study",
         eeglab_source="functions/studyfunc/pop_study.m",
         help_text="pop_study",
-        size=(1080, 834),
-        scrollable=visible_rows > 10,
-        content_margins=(26, 20, 26, 16),
-        row_spacing=8,
-        button_size=(54, 20),
-        extra_stylesheet="""
-            QDialog#pop_study QLabel,
-            QDialog#pop_study QCheckBox,
-            QDialog#pop_study QPushButton,
-            QDialog#pop_study QLineEdit {
-                font-size: 15px;
-            }
-            QDialog#pop_study QLineEdit {
-                min-height: 28px;
-                max-height: 28px;
-                padding: 0 2px;
-            }
-            QDialog#pop_study QPushButton {
-                min-height: 27px;
-                max-height: 27px;
-                padding: 0 4px;
-            }
-        """,
-        # EEGLAB sizes buttons by geometry, not label, so every row keeps its columns.
-        weighted_columns=True,
+        layout="supergui",
         known_differences=(
             "EEGPrep Phase 5a edits loaded dataset metadata; dataset browsing is provided by pop_studywizard.",
-            "All dataset rows are listed in one scrollable table instead of EEGLAB's pages of ten.",
             "The component button column is wider and the filename column narrower than EEGLAB's, "
             "so three-digit component labels are not cut.",
-            "Clear resets the row's metadata to defaults; EEGLAB's CLear removes the dataset from the STUDY and ALLEEG.",
+            "Select by residual variance needs a dipole selection backend.",
         ),
     )
 
 
 def _dataset_row_commands(datasets: list[dict[str, Any]], result: dict[str, Any]) -> list[Any]:
     commands: list[Any] = []
+    removed = []
     row_count = _study_row_count(datasets, result)
     for index in range(1, row_count + 1):
         prefix = f"dataset_{index}_"
         filename = str(result.get(f"{prefix}filename") or "").strip()
         existing_path = _display_path(datasets[index - 1]) if index <= len(datasets) else ""
         has_existing = index <= len(datasets)
+        if has_existing and existing_path and f"{prefix}filename" in result and not filename:
+            removed.append(index)
+            continue
         has_new_file = bool(filename) and filename != existing_path
         if not has_existing and not has_new_file:
             continue
@@ -338,6 +394,8 @@ def _dataset_row_commands(datasets: list[dict[str, Any]], result: dict[str, Any]
         components = result.get(f"{prefix}components")
         if isinstance(components, list):
             commands.extend(["comps", components])
+    for index in reversed(removed):
+        commands.extend(["remove", index])
     return commands
 
 
