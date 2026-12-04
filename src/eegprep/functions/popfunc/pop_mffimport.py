@@ -42,8 +42,8 @@ _MICROVOLTS_PER_VOLT = 1e6
 
 def pop_mffimport(
     filename: str | Path,
-    *,
     typefield: str | list[str] = "code",
+    *,
     gui: bool = False,
     renderer: Any = None,
     return_com: bool = False,
@@ -67,10 +67,17 @@ def pop_mffimport(
         pnts, srate = int(eeg["pnts"]), float(eeg["srate"])
         tracks = _track_events(path, srate, [{"begin": 0, "end": pnts / srate}], pnts, "code")
         if tracks:
-            _sort_events(tracks)
-            for event in tracks:
-                event.pop("epoch")
-            eeg["event"] = tracks
+            discontinuities = [
+                dict(event)
+                for event in eeg["event"]
+                if str(event.get("type", "")).lower() == "boundary"
+                or str(event.get("type", "")).upper().startswith("BAD_")
+            ]
+            combined = discontinuities + tracks
+            _sort_events(combined)
+            for event in combined:
+                event.pop("epoch", None)
+            eeg["event"] = combined
     events = list(eeg["event"])
     excluded = {"type", "latency", "duration", "urevent", "epoch", "begintime"}
     available = sorted({key for event in events for key in event} - excluded)
@@ -85,17 +92,26 @@ def pop_mffimport(
     if events and unknown - {"code"}:
         raise ValueError(f"pop_mffimport: unknown event field(s) {', '.join(sorted(unknown))}.")
     for event in events:
-        if str(event["type"]).lower() == "boundary":
+        if str(event["type"]).lower() == "boundary" or str(event["type"]).upper().startswith("BAD_"):
             continue
         parts = [str(event.get(field, "")) for field in chosen]
         if any(parts):
             event["type"] = "_".join(parts)
-    eeg["urevent"] = [{key: value for key, value in event.items() if key != "urevent"} for event in events]
     eeg = _drop_synthetic_channels(eeg)
+    eeg["event"] = events
+    eeg = eeg_checkset(eeg, "eventconsistency")
+    for index, event in enumerate(eeg["event"], start=1):
+        event["urevent"] = index
+    if int(eeg.get("trials", 1)) > 1 and len(eeg["event"]):
+        eeg = eeg_checkset(eeg)
+    eeg["urevent"] = np.asarray(
+        [{key: value for key, value in event.items() if key not in {"urevent", "epoch"}} for event in eeg["event"]],
+        dtype=object,
+    )
     eeg["setname"] = eeg.get("setname") or path.stem
     eeg["comments"] = f"Original file: {path}"
     value = chosen[0] if len(chosen) == 1 else chosen
-    command = f"EEG = pop_mffimport({format_history_value(path)}, typefield={value!r});"
+    command = f"EEG = pop_mffimport({format_history_value(path)}, {format_history_value(value)});"
     history = str(eeg.get("history") or "").strip()
     eeg["history"] = f"{history}\n{command}".lstrip()
     return (eeg, command) if return_com else eeg

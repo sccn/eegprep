@@ -1323,8 +1323,10 @@ def _supergui_style(widget: Any) -> str:
     """MATLAB uicontrol style of a widget, as supergui.m tests it."""
     if _qt_isinstance(widget, "QLabel"):
         return "text"
-    if _qt_isinstance(widget, "QLineEdit", "QTextEdit"):
+    if _qt_isinstance(widget, "QLineEdit"):
         return "edit"
+    if _qt_isinstance(widget, "QTextEdit"):
+        return "textarea"
     if _qt_isinstance(widget, "QPushButton"):
         return "pushbutton"
     if _qt_isinstance(widget, "QComboBox"):

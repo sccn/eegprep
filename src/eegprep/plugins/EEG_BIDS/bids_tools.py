@@ -175,8 +175,14 @@ def pop_eventinfo(
     EEGLAB Field, Levels, LongName, Description, Units, UnitPrefix, and TermURL. Export combines
     the unit and prefix in ``*_events.json``.
     """
+    stored = _section(target, "event")
+    if not stored and datasets:
+        stored = next(
+            (section for dataset in datasets if isinstance(dataset, dict) and (section := _section(dataset, "event"))),
+            {},
+        )
     if event_fields is not None or (gui and renderer is None):
-        edited = event_fields if event_fields is not None else _event_table(_section(target, "event"))
+        edited = event_fields if event_fields is not None else _event_table(stored)
         if edited is None:
             return target, ""
         metadata = {**metadata, **_event_field_map(edited)}
@@ -184,12 +190,14 @@ def pop_eventinfo(
             for dataset in (target, *(datasets or [])):
                 if not isinstance(dataset, dict):
                     continue
-                section = dataset.get("etc", {}).get("bids", {}).get("event")
+                etc = dataset.get("etc")
+                bids = etc.get("bids") if isinstance(etc, dict) else None
+                section = bids.get("event") if isinstance(bids, dict) else None
                 if isinstance(section, dict):
                     for name in set(section) - set(metadata):
                         del section[name]
     elif gui or renderer is not None:
-        collected = _dialog_metadata(pop_eventinfo_dialog_spec(), renderer, _section(target, "event"))
+        collected = _dialog_metadata(pop_eventinfo_dialog_spec(), renderer, stored)
         if collected is None:
             return target, ""
         metadata = {**metadata, **collected}
@@ -1035,7 +1043,7 @@ def _event_rows(stored: dict[str, Any]) -> list[dict[str, str]]:
     rows = []
     known = {field for field, _label in _EVENT_FIELDS}
     fields = list(_EVENT_FIELDS) + [
-        (name, name) for name in stored if name not in known and isinstance(stored[name], dict)
+        (name, name) for name in stored if name not in known and stored[name] not in (None, "")
     ]
     mappings = {"onset": "", "duration": "duration", "sample": "latency", "value": "type"}
     for bids_field, _ in fields:
@@ -1192,9 +1200,16 @@ def _fan_out(datasets: list[dict[str, Any]] | None, section: str, metadata: dict
     for dataset in datasets or []:
         if not isinstance(dataset, dict):
             continue
-        etc = dataset.setdefault("etc", {})
-        bids = etc.setdefault("bids", {})
-        bids.setdefault(section, {}).update(metadata)
+        etc = dataset.get("etc")
+        if not isinstance(etc, dict):
+            etc = dataset["etc"] = {}
+        bids = etc.get("bids")
+        if not isinstance(bids, dict):
+            bids = etc["bids"] = {}
+        current = bids.get(section)
+        if not isinstance(current, dict):
+            current = bids[section] = {}
+        current.update(metadata)
         dataset["saved"] = "no"
 
 
