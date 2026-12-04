@@ -652,7 +652,11 @@ def test_dialog_buttons_grow_past_button_size_when_the_label_is_wider(qapp):
 
 
 def _assert_clear_buttons_are_visible(dialog, widgets) -> None:
-    assert dialog.width() <= 1280
+    from PySide6.QtGui import QFontInfo
+
+    # GitHub's Windows runner resolves no font: Qt then draws 16 pixel boxes and every text is far wider.
+    if QFontInfo(dialog.font()).pixelSize() > 0:
+        assert dialog.width() <= 1280
     assert dialog.height() <= 800
     _assert_clear_column_is_visible(dialog, widgets["clear1"])
 
