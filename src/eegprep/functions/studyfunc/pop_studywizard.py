@@ -30,6 +30,8 @@ def pop_studywizard(
         if not result:
             return (None, [], "") if return_com else (None, [])
         name = str(result.get("name") or name).strip() or name
+        if isinstance(result.get("pages"), dict):
+            result = result["pages"]
         selected = []
         for index in range(1, _row_count(result) + 1):
             filename = str(result.get(f"file{index}") or "").strip()
@@ -48,7 +50,11 @@ def pop_studywizard(
         )
     commands = []
     for index, (filename, fields) in enumerate(zip(selected, metadata or [{}] * len(selected)), start=1):
-        command = {"index": index, "load": filename, "subject": fields.get("subject") or f"S{index}"}
+        command = {
+            "index": index,
+            "load": filename,
+            "subject": fields.get("subject") or _default_subject(index, filename),
+        }
         for key in ("session", "run", "condition", "group", "task"):
             if fields.get(key):
                 command[key] = fields[key]
@@ -89,19 +95,15 @@ def pop_studywizard_dialog_spec(filenames: list[str], name: str) -> DialogSpec:
     ``supergui`` displays the source button ``CLear`` as ``Clear``. The header
     row names ``browse`` and leaves the Clear column unlabeled.
     """
-    controls = [
-        ControlSpec("text", "Create a STUDY set", font_weight="bold"),
-        ControlSpec("text", "STUDY name"),
-        ControlSpec("edit", tag="name", value=name),
-    ]
-    geometry: list[tuple[float, ...] | tuple[int, ...]] = [(1,), (1, 3)]
+    controls = [ControlSpec("text", "Select datasets", font_weight="bold"), ControlSpec("spacer")]
+    geometry = [(1,), (1,)]
     controls.extend(ControlSpec("text", header) for header in _ROW_HEADERS)
     geometry.append(_ROW_GEOMETRY)
-    rows = list(filenames) + [""] * (_MIN_ROWS - len(filenames))
+    rows = list(filenames[:_MIN_ROWS]) + [""] * max(0, _MIN_ROWS - len(filenames))
     for index, filename in enumerate(rows, start=1):
         controls.extend(
             [
-                ControlSpec("text", str(index)),
+                ControlSpec("text", str(index), tag=f"row{index}"),
                 ControlSpec("edit", tag=f"file{index}", value=filename),
                 ControlSpec(
                     "pushbutton",
@@ -116,7 +118,7 @@ def pop_studywizard_dialog_spec(filenames: list[str], name: str) -> DialogSpec:
                         },
                     ),
                 ),
-                ControlSpec("edit", tag=f"subject{index}", value=f"S{index}" if filename else ""),
+                ControlSpec("edit", tag=f"subject{index}", value=_default_subject(index, filename)),
                 ControlSpec("edit", tag=f"session{index}"),
                 ControlSpec("edit", tag=f"run{index}"),
                 ControlSpec("edit", tag=f"condition{index}"),
@@ -145,17 +147,35 @@ def pop_studywizard_dialog_spec(filenames: list[str], name: str) -> DialogSpec:
             ]
         )
         geometry.append(_ROW_GEOMETRY)
+    seeded = {
+        index: {"file": filename, "subject": _default_subject(index, filename)}
+        for index, filename in enumerate(filenames, start=1)
+        if filename
+    }
+    controls.extend(
+        (
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
+            ControlSpec("pushbutton", "<", tag="prevpage"),
+            ControlSpec("text", "Page 1", tag="pages", callback=CallbackSpec("studywizard_pages", {"rows": seeded})),
+            ControlSpec("pushbutton", ">", tag="nextpage"),
+            ControlSpec("spacer"),
+        )
+    )
+    geometry.extend(((1,), (1, 0.2, 0.3, 0.2, 1)))
     return DialogSpec(
-        title="Create STUDY set -- pop_studywizard()",
+        title="Create a new STUDY set -- pop_studywizard()",
         function_name="pop_studywizard",
         help_text="pop_studywizard",
         eeglab_source="functions/studyfunc/pop_studywizard.m",
         geometry=tuple(geometry),
         controls=tuple(controls),
-        size=(1186, 500),
-        scrollable=True,
-        horizontal_scroll=False,
+        layout="supergui",
     )
+
+
+def _default_subject(index: int, filename: str) -> str:
+    return f"S{index}" if filename else ""
 
 
 def _row_count(result: dict[str, Any]) -> int:

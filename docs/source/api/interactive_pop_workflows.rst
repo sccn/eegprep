@@ -390,6 +390,8 @@ Use the BIDS event table to map EEG event fields and edit their descriptions, un
 
 BIDS participant information shows one row per participant. All recordings for the same participant receive the submitted metadata. Add a field in the column editor or import a TSV or CSV with a matching participant_id column.
 
+In **Create study > Browse for datasets**, use the arrows below the ten file rows to move through additional datasets. Each page keeps its filenames and subject, condition, session, run, group and task entries.
+
 Loaded STUDY datasets appear ten at a time. Use the arrow buttons to change pages. Edits on every page are applied when you select Ok. Cancel discards edits from all pages.
 
 The **Edit > About this dataset** window shows dataset comments in a
