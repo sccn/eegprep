@@ -19,7 +19,6 @@ from eegprep.functions.popfunc.pop_rejkurt import pop_rejkurt
 from eegprep.functions.popfunc.pop_rejspec import pop_rejspec
 from eegprep.functions.popfunc.pop_rejtrend import pop_rejtrend
 
-
 _METHODS = {
     "thresh": (pop_eegthresh, "rejthresh", "threshtrial"),
     "const": (pop_rejtrend, "rejconst", "consttrial"),
@@ -56,6 +55,8 @@ def pop_rejmenu(
     else:
         flags = [1, 1, 1, 1, 1, 1, 1]
         reject = 0
+    if reject:
+        flags = [1] * 7
     out, command = eeg_rejsuperpose(source, icacomp, *flags, return_com=True)
     commands.append(command)
     if reject and np.asarray((out.get("reject") or {}).get("rejglobal", [])).any():
@@ -132,13 +133,16 @@ def pop_rejmenu_dialog_spec(
         geometry.append(weights)
         controls.extend(row_controls)
 
+    def data_row(*row_controls: ControlSpec) -> None:
+        add_row((0.25, 1.2, 0.8, 1.2, 0.8), ControlSpec("spacer"), *row_controls)
+
     def spacer_row() -> None:
         add_row((1,), ControlSpec("spacer"))
 
     def section(title_text: str, swatch_tag: str) -> None:
         family = {"buttrend": "const", "butspec": "freq"}.get(swatch_tag, swatch_tag[3:])
         add_row(
-            (0.9, 0.18, 1.95),
+            (0.9, 0.18, 1.55),
             ControlSpec("text", title_text, font_weight="bold"),
             color_button(swatch_tag, family),
             ControlSpec("spacer"),
@@ -171,37 +175,33 @@ def pop_rejmenu_dialog_spec(
     ) -> None:
         display_unit = unit_label or unit
         section(prefix_text, swatch_tag or f"but{edit_prefix}")
-        add_row(
-            (1.2, 0.75, 1.2, 0.75),
+        data_row(
             ControlSpec("text", f"Upper limit(s) ({display_unit})"),
             ControlSpec("edit", tag=f"{edit_prefix}pos", value="25"),
             ControlSpec("text", f"Lower limit(s) ({display_unit})"),
             ControlSpec("edit", tag=f"{edit_prefix}neg", value="-25"),
         )
-        add_row(
-            (1.2, 0.75, 1.2, 0.75),
+        data_row(
             ControlSpec("text", "Start time(s) (ms)" if edit_prefix == "thresh" else "Low frequency(s) (Hz)"),
             ControlSpec(
                 "edit",
                 tag=f"{edit_prefix}start",
-                value=f"{float(EEG.get('xmin', 0.0)) * 1000:g}" if edit_prefix == "thresh" else "0",
+                value=f"{float(EEG.get('xmin', 0.0)) * 1000:.0f}" if edit_prefix == "thresh" else "0",
             ),
             ControlSpec("text", "Ending time(s) (ms)" if edit_prefix == "thresh" else "High frequency(s) (Hz)"),
             ControlSpec(
                 "edit",
                 tag=f"{edit_prefix}end",
-                value=f"{float(EEG.get('xmax', 0.0)) * 1000:g}" if edit_prefix == "thresh" else "50",
+                value=f"{float(EEG.get('xmax', 0.0)) * 1000:.0f}" if edit_prefix == "thresh" else "50",
             ),
         )
-        add_row(
-            (1.2, 0.75, 1.2, 0.75),
+        data_row(
             ControlSpec("text", row_label),
             ControlSpec("edit", tag=f"{edit_prefix}elec", value=row_range),
             ControlSpec("text", "Currently marked trials"),
             ControlSpec("text", str(_count(count_value)), tag=count_tag),
         )
-        add_row(
-            (1.0, 0.2, 1.0, 1.0),
+        data_row(
             action_button("Calc / Plot", edit_prefix, "scroll"),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
@@ -210,7 +210,7 @@ def pop_rejmenu_dialog_spec(
         spacer_row()
 
     add_row(
-        (0.9, 0.18, 0.15, 0.62, 0.62, 0.52),
+        (0.883, 0.195, 0.2, 0.45, 0.4, 0.4),
         ControlSpec("text", "Mark trials by appearance", font_weight="bold"),
         color_button("butmanual", "manual"),
         ControlSpec("spacer"),
@@ -222,22 +222,19 @@ def pop_rejmenu_dialog_spec(
     threshold_rows("Find abnormal values", "thresh", "threshtrial", reject.get(prefix + "rejthresh"))
 
     section("Find abnormal trends", "buttrend")
-    add_row(
-        (1.2, 0.75, 1.2, 0.75),
+    data_row(
         ControlSpec("text", f"Max slope ({'uV/epoch' if is_data else 'std. dev./epoch'})"),
         ControlSpec("edit", tag="constpnts", value="50"),
         ControlSpec("text", "R-squared limit (0 to 1)"),
         ControlSpec("edit", tag="conststd", value="0.3"),
     )
-    add_row(
-        (1.2, 0.75, 1.2, 0.75),
+    data_row(
         ControlSpec("text", row_label),
         ControlSpec("edit", tag="constelec", value=row_range),
         ControlSpec("text", "Currently marked trials"),
         ControlSpec("text", str(_count(reject.get(prefix + "rejconst"))), tag="consttrial"),
     )
-    add_row(
-        (1.0, 0.2, 1.0, 1.0),
+    data_row(
         action_button("Calc / Plot", "const", "scroll"),
         ControlSpec("spacer"),
         ControlSpec("spacer"),
@@ -256,8 +253,7 @@ def pop_rejmenu_dialog_spec(
         ),
     ):
         section(title_text, f"but{'jp' if edit_prefix == 'ent' else edit_prefix}")
-        add_row(
-            (1.2, 0.75, 1.2, 0.75),
+        data_row(
             ControlSpec(
                 "text",
                 "Single-channel limit (std. dev.)" if is_data else "Single-comp. limit (std. dev.)",
@@ -266,17 +262,15 @@ def pop_rejmenu_dialog_spec(
             ControlSpec("text", "All channels limit (std. dev.)" if is_data else "All comp. limit (std. dev.)"),
             ControlSpec("edit", tag=f"{edit_prefix}glob", value="5"),
         )
-        add_row(
-            (1.2, 0.75, 1.2, 0.75),
+        data_row(
             ControlSpec("text", row_label),
             ControlSpec("edit", tag=f"{edit_prefix}elec", value=row_range),
             ControlSpec("text", "Currently marked trials"),
             ControlSpec("text", str(_count(count_value)), tag=count_tag),
         )
-        add_row(
-            (0.8, 0.8, 0.8, 0.8),
+        data_row(
             action_button("Calculate", edit_prefix, "calculate"),
-            action_button(activity, edit_prefix, "scroll"),
+            action_button("Scroll Data", edit_prefix, "scroll"),
             action_button("PLOT", edit_prefix, "plot"),
             help_button(edit_prefix),
         )
@@ -295,10 +289,19 @@ def pop_rejmenu_dialog_spec(
         (1,),
         ControlSpec(
             "popupmenu",
-            "Show only new trials marked for rejection|Show previous and new trials marked for rejection|"
+            "Show only the new trials marked for rejection by the measure selected above|"
+            "Show previous and new trials marked for rejection by the measure selected above|"
             "Show all trials marked for rejection by the measure selected above or checked below",
             tag="rejstatus",
             value=3,
+            callback=CallbackSpec(
+                "toggle_index_enabled",
+                params={
+                    "source": "rejstatus",
+                    "targets": ("manual", "thresh", "const", "jp", "kurt", "freq"),
+                    "enabled_index": 3,
+                },
+            ),
         ),
     )
     add_row(
@@ -313,35 +316,71 @@ def pop_rejmenu_dialog_spec(
         ControlSpec("checkbox", "Abnormal distributions", tag="kurt", value=True),
         ControlSpec("checkbox", "Abnormal spectra", tag="freq", value=True),
     )
+
+    def clear_marks(_values, update):
+        EEG["reject"] = {"rejmanual": []}
+        commands.append("EEG['reject'] = {'rejmanual': []};")
+        update({tag: "0" for tag in ("mantrial", *(method[2] for method in _METHODS.values()))})
+
+    def check_reject() -> str | None:
+        superposed = eeg_rejsuperpose(EEG, is_data, 1, 1, 1, 1, 1, 1, 1)
+        EEG.clear()
+        EEG.update(superposed)
+        marked = _count((EEG.get("reject") or {}).get("rejglobal"))
+        trials = int(EEG.get("trials", 1) or 1)
+        if marked == 0:
+            return "No epoch selected..."
+        if marked >= trials:
+            return (
+                "pop_rejepoch: rejecting every epoch would leave the dataset empty. "
+                "Clear at least one epoch mark, then choose Reject marked epochs again."
+            )
+        return None
+
+    spacer_row()
     add_row(
-        (1, 1),
-        ControlSpec("checkbox", "Include other rejection family", tag="other", value=False),
-        ControlSpec("checkbox", "Reject marked epochs when closing", tag="reject", value=False),
+        (1, 1, 1),
+        ControlSpec(
+            "pushbutton",
+            "CLOSE (KEEP MARKS)",
+            tag="keep",
+            callback=CallbackSpec("submit_dialog", params={"button": "keep"}),
+        ),
+        ControlSpec(
+            "pushbutton",
+            "CLEAR ALL MARKS",
+            tag="clear",
+            callback=CallbackSpec(
+                "run_dialog_action", params={"button": "clear", "action": clear_marks, "function": "pop_rejmenu"}
+            ),
+        ),
+        ControlSpec(
+            "pushbutton",
+            "REJECT MARKED TRIALS",
+            tag="reject",
+            callback=CallbackSpec(
+                "submit_dialog",
+                params={"button": "reject", "validate": check_reject, "confirm": "Reject the marked trials?"},
+            ),
+        ),
     )
     return DialogSpec(
         title=title,
         function_name="pop_rejmenu",
         eeglab_source="functions/adminfunc/pop_rejmenu.m",
-        help_text="pophelp('pop_rejmenu')",
-        size=(1073, 994),
+        layout="supergui",
+        skipline=False,
+        addbuttons=False,
+        minwidth=10,
         geometry=tuple(geometry),
         controls=tuple(controls),
-        ok_label="Close (keep marks)",
-        cancel_label="Cancel",
-        button_size=(168, 22),
-        content_margins=(32, 30, 32, 24),
-        row_spacing=3,
         extra_stylesheet="""
-            QDialog#pop_rejmenu QPushButton {
-                min-width: 145px;
-                max-width: 245px;
-            }
-            QDialog#pop_rejmenu QPushButton#butmanual { background: #ff9999; min-width: 30px; max-width: 30px; padding: 0; }
-            QDialog#pop_rejmenu QPushButton#butthresh { background: #ff6666; min-width: 30px; max-width: 30px; padding: 0; }
-            QDialog#pop_rejmenu QPushButton#buttrend { background: #ffcc66; min-width: 30px; max-width: 30px; padding: 0; }
-            QDialog#pop_rejmenu QPushButton#butjp { background: #99ccff; min-width: 30px; max-width: 30px; padding: 0; }
-            QDialog#pop_rejmenu QPushButton#butkurt { background: #99ff99; min-width: 30px; max-width: 30px; padding: 0; }
-            QDialog#pop_rejmenu QPushButton#butspec { background: #cc99ff; min-width: 30px; max-width: 30px; padding: 0; }
+            QDialog#pop_rejmenu QPushButton#butmanual { background: #ff9999; padding: 0; }
+            QDialog#pop_rejmenu QPushButton#butthresh { background: #ff6666; padding: 0; }
+            QDialog#pop_rejmenu QPushButton#buttrend { background: #ffcc66; padding: 0; }
+            QDialog#pop_rejmenu QPushButton#butjp { background: #99ccff; padding: 0; }
+            QDialog#pop_rejmenu QPushButton#butkurt { background: #99ff99; padding: 0; }
+            QDialog#pop_rejmenu QPushButton#butspec { background: #cc99ff; padding: 0; }
             QDialog#pop_rejmenu QPushButton:disabled {
                 color: #777777;
             }
