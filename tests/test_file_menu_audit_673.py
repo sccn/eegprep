@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import csv
+import json
 import os
 import shutil
 from pathlib import Path
@@ -36,6 +37,7 @@ from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.plugins.EEG_BIDS.bids_tools import (
     _README_TEMPLATE,
+    pop_eventinfo,
     pop_taskinfo,
     pop_taskinfo_dialog_spec,
     validate_bids,
@@ -1995,3 +1997,148 @@ def test_bids_taskinfo_multiline_readme_keeps_supergui_height(qt_dialogs):
     filled_dialog.show()
     assert filled_dialog.height() == empty_dialog.height()
     assert filled_widgets["Name"].height() == empty_widgets["Name"].height()
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_bids_event_table_can_remove_custom_fields(qapp):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QPushButton, QTableWidget
+    from eegprep.plugins.EEG_BIDS.bids_tools import pop_eventinfo
+
+    eeg = _continuous()
+    pop_eventinfo(eeg, event_fields=[{"bids_field": "stimulus_rating", "Description": "Rating"}])
+
+    seen = []
+
+    def edit():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        table = dialog.findChild(QTableWidget, "bids-table")
+        remove = dialog.findChild(QPushButton, "remove-bids-field")
+        if table is None or remove is None:
+            dialog.reject()
+            return
+        sample = next(i for i in range(table.rowCount()) if table.item(i, 0).text() == "sample")
+        seen.append(table.item(sample, 1).text())
+        row = next(i for i in range(table.rowCount()) if table.item(i, 0).text() == "stimulus_rating")
+        table.setCurrentCell(row, 0)
+        remove.click()
+        dialog.accept()
+
+    timer = QTimer()
+    timer.timeout.connect(edit)
+    timer.start(20)
+    try:
+        _, command = pop_eventinfo(eeg, gui=True, datasets=[eeg])
+    finally:
+        timer.stop()
+    assert command
+    assert seen == ["latency"]
+    assert "stimulus_rating" not in eeg["etc"]["bids"]["event"]
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QTableWidget
+
+    eeg = _continuous()
+    eeg["event"] = [{"latency": 1, "type": "stimulus"}]
+    term = "https://example.org/reaction-time"
+    pop_eventinfo(
+        eeg,
+        event_fields=[
+            {"bids_field": "rt", "Units": "s", "UnitPrefix": "m", "TermURL": term},
+            {"bids_field": "duration", "Units": "second"},
+            {"bids_field": "delay", "Units": "second", "UnitPrefix": "milli"},
+            {"bids_field": "amplitude", "Units": "volt", "UnitPrefix": "micro"},
+            {"bids_field": "rate", "Units": "hertz", "UnitPrefix": "milli"},
+            {"bids_field": "jitter", "Units": "second", "UnitPrefix": "pico"},
+            {"bids_field": "warmth", "Units": "degree Celsius"},
+        ],
+    )
+    cells = []
+
+    def submit():
+        dialog = qapp.activeModalWidget()
+        table = dialog.findChild(QTableWidget, "bids-table")
+        row = next(i for i in range(table.rowCount()) if table.item(i, 0).text() == "rt")
+        cells.extend(table.item(row, i).text() for i in (5, 6, 7))
+        dialog.accept()
+
+    QTimer.singleShot(0, submit)
+    pop_eventinfo(eeg, gui=True)
+    root = pop_exportbids(eeg, tmp_path / "bids", task="comparison")
+    sidecar = json.loads(next(Path(root).rglob("*_events.json")).read_text())
+    assert cells == ["s", "m", term]
+    assert sidecar["onset"] == {"Description": "Event onset", "Units": "s"}
+    assert sidecar["sample"]["Description"] == "1-based sample index of the event onset"
+    assert sidecar["duration"] == {"Units": "s"}
+    assert sidecar["delay"] == {"Units": "ms"}
+    assert sidecar["amplitude"] == {"Units": "uV"}
+    assert sidecar["rate"] == {"Units": "mHz"}
+    assert sidecar["jitter"] == {"Units": "ps"}
+    assert sidecar["warmth"] == {"Units": "oC"}
+    assert sidecar["rt"] == {"Units": "ms", "TermURL": term}
+    for field in ("trial_type", "stim_file", "response_time"):
+        assert sidecar[field]["EEGLABField"] == field
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_study_event_table_preserves_dataset_event_metadata(qapp):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QTableWidget
+
+    first = _continuous()
+    second = _continuous()
+    second["etc"] = None
+    pop_eventinfo(
+        first,
+        event_fields=[
+            {"bids_field": "onset", "Description": "Custom onset", "Units": "s"},
+            {"bids_field": "stimulus_rating", "Description": "Subject rating"},
+        ],
+    )
+    study = {"datasetinfo": [{}, {}]}
+    alleeg = [first, second]
+    shown = {}
+
+    def accept():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        table = dialog.findChild(QTableWidget, "bids-table")
+        for index in range(table.rowCount()):
+            shown[table.item(index, 0).text()] = table.item(index, 4).text()
+        dialog.accept()
+
+    QTimer.singleShot(0, accept)
+    pop_eventinfo(study, gui=True, datasets=alleeg)
+    assert shown["onset"] == "Custom onset"
+    assert shown["stimulus_rating"] == "Subject rating"
+    assert study["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Subject rating"
+    assert first["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Subject rating"
+    assert first["etc"]["bids"]["event"]["onset"]["Description"] == "Custom onset"
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_keyword_custom_event_field_survives_event_table_round_trip(qapp):
+    from PySide6.QtCore import QTimer
+
+    eeg = _continuous()
+    pop_eventinfo(eeg, stimulus_rating="Rating")
+    QTimer.singleShot(0, lambda: qapp.activeModalWidget().accept())
+    pop_eventinfo(eeg, gui=True)
+    assert eeg["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Rating"
+
+
+def test_event_prefix_requires_a_unit_before_storing_metadata():
+    eeg = _continuous()
+    with pytest.raises(ValueError, match="unit name"):
+        pop_eventinfo(eeg, event_fields=[{"bids_field": "rt", "UnitPrefix": "m"}])
+    assert "rt" not in eeg.get("etc", {}).get("bids", {}).get("event", {})

@@ -16,6 +16,75 @@ from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
 
+EVENT_SIDECAR_DEFAULTS = {
+    "onset": {"Description": "Event onset", "Units": "s"},
+    "duration": {"Description": "Event duration", "Units": "s"},
+    "sample": {"Description": "1-based sample index of the event onset"},
+    "value": {"Description": "Event value"},
+}
+_SI_PREFIX_SYMBOLS = {
+    "deci": "d",
+    "centi": "c",
+    "milli": "m",
+    "micro": "u",
+    "nano": "n",
+    "pico": "p",
+    "femto": "f",
+    "atto": "a",
+    "zepto": "z",
+    "yocto": "y",
+    "deca": "da",
+    "deka": "da",
+    "hecto": "h",
+    "kilo": "k",
+    "mega": "M",
+    "giga": "G",
+    "tera": "T",
+    "peta": "P",
+    "exa": "E",
+    "zetta": "Z",
+    "yotta": "Y",
+}
+_SI_UNIT_SYMBOLS = {
+    "ampere": "A",
+    "amperes": "A",
+    "becquerel": "Bq",
+    "candela": "cd",
+    "coulomb": "C",
+    "degree Celsius": "oC",
+    "farad": "F",
+    "gram": "g",
+    "gray": "Gy",
+    "henry": "H",
+    "hertz": "Hz",
+    "joule": "J",
+    "katal": "kat",
+    "kelvin": "K",
+    "kilogram": "kg",
+    "lumen": "lm",
+    "lux": "lx",
+    "meter": "m",
+    "metre": "m",
+    "mole": "mol",
+    "newton": "N",
+    "ohm": "Ohm",
+    "pascal": "Pa",
+    "radian": "rad",
+    "second": "s",
+    "seconds": "s",
+    "siemens": "S",
+    "sievert": "Sv",
+    "steradian": "sr",
+    "tesla": "T",
+    "volt": "V",
+    "volts": "V",
+    "watt": "W",
+    "weber": "Wb",
+}
+_SI_PREFIX_SYMBOL_SET = set(_SI_PREFIX_SYMBOLS.values())
+_SI_UNIT_SYMBOL_SET = set(_SI_UNIT_SYMBOLS.values())
+
+
 def pop_exportbids(
     EEG: dict[str, Any] | list[dict[str, Any]],
     output_dir: str | Path | None = None,
@@ -686,25 +755,40 @@ def _write_events_json(path: Path, eeg: dict[str, Any]) -> None:
     event_info = {}
     if isinstance(etc, dict) and isinstance(etc.get("bids"), dict) and isinstance(etc["bids"].get("event"), dict):
         event_info = dict(etc["bids"]["event"])
-    payload = {
-        "onset": {"Description": "Event onset", "Units": "s"},
-        "duration": {"Description": "Event duration", "Units": "s"},
-        "sample": {"Description": "1-based sample index of the event onset"},
-        "value": {"Description": "Event value"},
-    }
+    payload = dict(EVENT_SIDECAR_DEFAULTS)
     for key, value in event_info.items():
         if isinstance(value, dict):
             entry = {
                 name: value[name]
-                for name in ("Description", "LongName", "Levels", "Units", "eeglab_field")
+                for name in ("Description", "LongName", "Levels", "Units", "TermURL", "eeglab_field")
                 if value.get(name) not in (None, "")
             }
+            prefix = value.get("UnitPrefix")
+            if prefix and "Units" not in entry:
+                raise ValueError(f"pop_exportbids: enter a unit name for the unit prefix of event field {key!r}")
+            if "Units" in entry:
+                entry["Units"] = _format_bids_unit(str(entry["Units"]), prefix)
             if "eeglab_field" in entry:
                 entry["EEGLABField"] = entry.pop("eeglab_field")
             payload[key] = entry or {"Description": key}
         else:
             payload[key] = {"Description": str(value)}
     write_json(path, payload)
+
+
+def _format_bids_unit(unit: str, prefix: Any) -> str:
+    prefix_text = str(prefix or "").strip()
+    unit_symbol = _SI_UNIT_SYMBOLS.get(unit)
+    if unit_symbol is None and unit in _SI_UNIT_SYMBOL_SET:
+        unit_symbol = unit
+    if not prefix_text:
+        return unit_symbol or unit
+    prefix_symbol = _SI_PREFIX_SYMBOLS.get(prefix_text)
+    if prefix_symbol is None and prefix_text in _SI_PREFIX_SYMBOL_SET:
+        prefix_symbol = prefix_text
+    if unit_symbol is not None and prefix_symbol is not None:
+        return prefix_symbol + unit_symbol
+    return prefix_text + unit
 
 
 def _drop_filename_entity(name: str, token: str) -> str:
