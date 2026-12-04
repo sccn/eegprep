@@ -120,7 +120,7 @@ def test_reference_newtimef_frequency_plots(eeglab_backend, request):
 
 @eeglab_test("unittesting_sigprocfunc/newtimef/sigprocfunc_newtimef_wrapperTest.m", "test_test_newtimef2")
 def test_reference_newtimef_original_baseline_formulas(eeglab_backend):
-    data = np.random.default_rng().random((100, 10))
+    data = np.random.default_rng(0).random((100, 10))
     options = (
         "timesout",
         np.arange(20.0, 81.0, 10.0)[None, :] * 10,
