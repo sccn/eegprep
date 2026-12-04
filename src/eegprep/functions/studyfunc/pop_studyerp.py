@@ -36,6 +36,7 @@ def pop_studyerp_counts_dialog_spec() -> DialogSpec:
     return DialogSpec(
         title="Create a new STUDY set -- pop_studyerp()",
         function_name="pop_studyerp",
+        layout="supergui",
         help_text="pop_studyerp",
         eeglab_source="functions/studyfunc/pop_studyerp.m",
         geometry=((1,), (1,), (1,), (1, 0.3, 0.4), (1, 0.3, 0.4)),
@@ -55,51 +56,69 @@ def pop_studyerp_counts_dialog_spec() -> DialogSpec:
 
 def pop_studyerp_grid_dialog_spec(n_conditions: int, n_subjects: int) -> DialogSpec:
     """Return the subjects-by-conditions dataset grid from ``pop_studyerp.m``."""
-    controls: list[ControlSpec] = [
+    spacer = ControlSpec("spacer")
+    controls = [
         ControlSpec("text", "Create simple ERP STUDY", font_weight="bold"),
+        spacer,
+        spacer,
         ControlSpec("text", "STUDY set name:"),
         ControlSpec("edit", tag="study_name"),
+        spacer,
     ]
-    geometry: list[tuple[float, ...] | tuple[int, ...]] = [(1,), (1, 3.5)]
-    for index in range(1, n_conditions + 1):
-        controls.append(ControlSpec("text", f"Condition {index} name"))
-        controls.append(ControlSpec("edit", tag=f"cond{index}"))
-        geometry.append((1, 3.5))
+    geometry = [(1,), (1,), (0.2, 1, 3.5), (1,)]
+    columns = (1, 0.2) + (0.1, 1, 0.2) * (n_conditions - 1)
+
+    def add_condition_row(pairs):
+        geometry.append(columns)
+        for index, pair in enumerate(pairs):
+            if index:
+                controls.append(spacer)
+            controls.extend(pair)
+
+    conditions = range(1, n_conditions + 1)
+    add_condition_row((ControlSpec("text", f"Condition {c} name"), spacer) for c in conditions)
+    add_condition_row((ControlSpec("edit", tag=f"cond{c}"), spacer) for c in conditions)
+    geometry.append((1,))
+    controls.append(spacer)
+    add_condition_row((ControlSpec("text", f"Condition {c} datasets"), spacer) for c in conditions)
     for subject in range(1, n_subjects + 1):
-        row: list[float] = []
-        for condition in range(1, n_conditions + 1):
-            if condition > 1:
-                controls.append(ControlSpec("spacer"))
-                row.append(0.2)
-            controls.append(ControlSpec("edit", tag=f"set{condition}_{subject}"))
-            controls.append(
-                ControlSpec(
-                    "pushbutton",
-                    "...",
-                    tag=f"browse{condition}_{subject}",
-                    callback=CallbackSpec(
-                        "select_file",
-                        {
-                            "button": f"browse{condition}_{subject}",
-                            "target": f"set{condition}_{subject}",
-                            "caption": "Choose dataset to add to STUDY -- pop_study()",
-                            "filter": "EEGLAB dataset (*.set)",
-                        },
+        pairs = []
+        for condition in conditions:
+            tag = f"set{condition}_{subject}"
+            browse = f"browse{condition}_{subject}"
+            pairs.append(
+                (
+                    ControlSpec("edit", tag=tag),
+                    ControlSpec(
+                        "pushbutton",
+                        "...",
+                        tag=browse,
+                        callback=CallbackSpec(
+                            "select_file",
+                            {
+                                "button": browse,
+                                "target": tag,
+                                "caption": "Choose dataset to add to STUDY -- pop_study()",
+                                "filter": "EEGLAB dataset (*.set)",
+                            },
+                        ),
                     ),
                 )
             )
-            row.extend((3.5, 0.5))
-        geometry.append(tuple(row))
-    controls.append(
-        ControlSpec(
-            "text",
-            "When using more than 1 condition, datasets on each line must correspond to the same subject.",
+        add_condition_row(pairs)
+    controls.extend(
+        (
+            spacer,
+            ControlSpec(
+                "text", "When using more than 1 condition, datasets on each line must correspond to the same subject."
+            ),
         )
     )
-    geometry.append((1,))
+    geometry.extend(((1,), (1,)))
     return DialogSpec(
         title="Create a new STUDY set -- pop_studyerp()",
         function_name="pop_studyerp",
+        layout="supergui",
         help_text="pop_studyerp",
         eeglab_source="functions/studyfunc/pop_studyerp.m",
         geometry=tuple(geometry),
