@@ -122,7 +122,7 @@ def _edit_dataset_pages(study, datasets, renderer):
             if not isinstance(selected, list) or selected == previous:
                 continue
 
-            def recording_key(row):
+            def recording_key(row, result=result):
                 return tuple(
                     str(
                         result.get(
