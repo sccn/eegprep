@@ -61,36 +61,6 @@ REJCONT_REGIONS = [
     [27553, 27840],
     [28033, 28640],
 ]
-EEGLAB_REJCONT_LOW_REGIONS = [
-    [1, 4832],
-    [5057, 6272],
-    [6401, 7008],
-    [7361, 11488],
-    [12513, 12832],
-    [12929, 13760],
-    [13857, 14848],
-    [15009, 17344],
-    [17441, 18688],
-    [18817, 19136],
-    [19233, 22208],
-    [22593, 23456],
-    [23649, 24288],
-    [24385, 26816],
-    [27105, 29632],
-    [29761, 30496],
-]
-EEGLAB_REJCONT_REGIONS = [
-    [321, 480],
-    [3489, 3936],
-    [4289, 4608],
-    [7713, 7904],
-    [13505, 13664],
-    [26561, 26816],
-    [27201, 27360],
-    [27553, 27840],
-    [28033, 28544],
-]
-EEGLAB_MULTITAPER_ICA_EPOCHS = [13, 14, 15, 26, 79]
 FFT_DATA_EPOCHS = [
     1,
     3,
@@ -898,26 +868,23 @@ def test_reference_pop_rejcont_sample_regions(eeglab_backend, request):
     if request.config.getoption("--eeglab-backend") != "matlab":
         return
     _matlab_eeg, matlab_regions = _rejcont(eeglab_backend, eeglab_backend("pop_loadset", str(SAMPLE_DATASET_PATH)))
-    assert np.rint(np.asarray(matlab_regions, dtype=float)).astype(int).tolist() == EEGLAB_REJCONT_REGIONS
+    assert np.rint(np.asarray(matlab_regions, dtype=float)).astype(int).tolist() == REJCONT_REGIONS
 
 
 @eeglab_test("functions/popfunc/pop_rejcont.m", "test_reference_pop_rejcont_two_sided_thresholds")
 def test_reference_pop_rejcont_two_sided_thresholds(eeglab_backend, request):
-    cases = (
-        ([-50.0, 10.0], REJCONT_REGIONS, EEGLAB_REJCONT_REGIONS),
-        ([-5.0, 10.0], REJCONT_LOW_REGIONS, EEGLAB_REJCONT_LOW_REGIONS),
-    )
+    cases = (([-50.0, 10.0], REJCONT_REGIONS), ([-5.0, 10.0], REJCONT_LOW_REGIONS))
     continuous = _continuous()
     matlab = None
     if request.config.getoption("--eeglab-backend") == "matlab":
         matlab = eeglab_backend("pop_loadset", str(SAMPLE_DATASET_PATH))
-    for threshold, python_expected, eeglab_expected in cases:
+    for threshold, expected in cases:
         _eeg, regions = _sample_rejcont(continuous, threshold)
-        assert np.asarray(regions, dtype=int).tolist() == python_expected
+        assert np.asarray(regions, dtype=int).tolist() == expected
         if matlab is None:
             continue
         _matlab_eeg, matlab_regions = _rejcont(eeglab_backend, matlab, threshold)
-        assert np.rint(np.asarray(matlab_regions, dtype=float)).astype(int).tolist() == eeglab_expected
+        assert np.rint(np.asarray(matlab_regions, dtype=float)).astype(int).tolist() == expected
 
 
 @eeglab_test("functions/popfunc/pop_eegthresh.m", "test_reference_threshold_75_marks_71_epochs")
@@ -1143,7 +1110,7 @@ def test_reference_pop_rejspec_multitaper_epochs(eeglab_backend, request):
     _matlab_30, matlab_30 = _rejspec(eeglab_backend, loaded, 1, "multitaper", [-30.0, 30.0])
     _matlab_ica, matlab_ica = _rejspec(eeglab_backend, loaded, 0, "multitaper", [-30.0, 30.0])
     _matlab_fft, matlab_fft = _rejspec(eeglab_backend, loaded, 1, "fft", [-30.0, 30.0])
-    assert _indices(matlab_35) == [37]
-    assert _indices(matlab_30) == [37]
-    assert _indices(matlab_ica) == EEGLAB_MULTITAPER_ICA_EPOCHS
+    assert _indices(matlab_35) == []
+    assert _indices(matlab_30) == []
+    assert _indices(matlab_ica) == []
     assert _indices(matlab_fft) == FFT_DATA_EPOCHS

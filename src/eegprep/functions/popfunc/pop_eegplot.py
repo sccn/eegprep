@@ -4,15 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+
 from eegprep.functions.adminfunc.vararg2str import matlab_array2str
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
-from eegprep.functions.popfunc.plot_utils import history_command
-import numpy as np
-
 from eegprep.functions.popfunc._eegplot_rejection import (
-    show_marked_epochs_notice,
     DEFAULT_REJECTION_COLORS,
     MANUAL_REJECTION_COLOR,
     displayed_rejection_families,
@@ -20,9 +18,11 @@ from eegprep.functions.popfunc._eegplot_rejection import (
     pad_rejection_rows,
     rejection_family_color,
     rejection_row_count,
+    show_marked_epochs_notice,
 )
 from eegprep.functions.popfunc._rejection import copy_eeg
 from eegprep.functions.popfunc.eeg_eegrej import eeg_eegrej
+from eegprep.functions.popfunc.plot_utils import history_command
 from eegprep.functions.popfunc.pop_rejepoch import pop_rejepoch
 from eegprep.functions.sigprocfunc.eegplot import (
     eegplot,
@@ -32,7 +32,6 @@ from eegprep.functions.sigprocfunc.eegplot import (
     trial2eegplot,
     winrej_to_array,
 )
-
 
 CONTINUOUS_MANUAL_WINREJ = "rejmanualwinrej"
 CONTINUOUS_ICA_MANUAL_WINREJ = "icarejmanualwinrej"
@@ -156,6 +155,7 @@ def pop_eegplot_epoch_dialog_spec(icacomp: int = 1) -> DialogSpec:
         function_name="pop_eegplot",
         eeglab_source="functions/popfunc/pop_eegplot.m",
         help_text="pophelp('pop_eegplot')",
+        layout="supergui",
         geometry=((2, 0.2), (2, 0.2)),
         controls=(
             ControlSpec("text", "Add to previously marked rejections? (checked=yes)"),
