@@ -19,6 +19,7 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
+from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent, pop_chanevent_dialog_spec
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
@@ -34,7 +35,13 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
-from eegprep.plugins.EEG_BIDS.bids_tools import pop_eventinfo, pop_taskinfo, validate_bids
+from eegprep.plugins.EEG_BIDS.bids_tools import (
+    _README_TEMPLATE,
+    pop_eventinfo,
+    pop_taskinfo,
+    pop_taskinfo_dialog_spec,
+    validate_bids,
+)
 from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
 
 
@@ -1858,8 +1865,9 @@ def test_studyerp_instructions_are_two_complete_rows(qt_dialogs):
 
 
 def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
     from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
-    from eegprep.functions.guifunc.session import EEGPrepSession
     from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 
     path = Path(__file__).parent / "fixtures" / "testmff.mff"
@@ -1876,6 +1884,11 @@ def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
     eeg, command = pop_mffimport(path, gui=True, renderer=Select(), return_com=True)
     labels = [e["type"] for e in eeg["event"]]
     assert labels == ["stm+_", "LRND_", "LRND_", "ULRN", "resp_", "fbk+_", "stm+_", "LRND_", "LRND_", "LRND"]
+    assert command == f"EEG = pop_mffimport({format_history_value(path)}, {{'code' 'label'}});"
+    assert list(eeg["epoch"][0]["eventtype"]) == labels[:6]
+    assert list(eeg["epoch"][1]["eventtype"]) == labels[6:]
+    assert isinstance(eeg["urevent"], np.ndarray)
+    assert all("epoch" not in item and "urevent" not in item for item in eeg["urevent"])
     session = EEGPrepSession()
     session.store_current(eeg, new=True, command=command)
     bridge = EEGPrepConsoleWorkspace(session)
@@ -1884,6 +1897,49 @@ def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
         assert [e["type"] for e in session.EEG["event"]] == labels
     finally:
         bridge.close()
+
+
+def test_continuous_mff_preserves_discontinuity_events_with_track_events(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    folder = tmp_path / "continuous_gap.mff"
+    shutil.copytree(source, folder)
+    (folder / "categories.xml").unlink()
+    for extra in folder.glob("Events_*.xml"):
+        extra.unlink()
+    (folder / "epochs.xml").write_text(
+        "<epochs>"
+        "<epoch><beginTime>0</beginTime><endTime>1200000</endTime><firstBlock>1</firstBlock><lastBlock>1</lastBlock></epoch>"
+        "<epoch><beginTime>1600000</beginTime><endTime>2800000</endTime><firstBlock>2</firstBlock><lastBlock>2</lastBlock></epoch>"
+        "</epochs>",
+        encoding="utf-8",
+    )
+    (folder / "Events_stm+.xml").write_text(
+        "<eventTrack><name>stm+</name><trackType>STIM</trackType>"
+        "<event><beginTime>2015-07-01T16:24:33.841960-07:00</beginTime>"
+        "<relativeBeginTime>200000</relativeBeginTime><duration>1000</duration>"
+        "<code>stm+</code><label>go</label></event>"
+        "<event><beginTime>2015-07-01T16:24:35.441960-07:00</beginTime>"
+        "<relativeBeginTime>1800000</relativeBeginTime><duration>1000</duration>"
+        "<code>resp</code><label>hit</label></event>"
+        "</eventTrack>",
+        encoding="utf-8",
+    )
+
+    eeg = pop_mffimport(folder, ["code", "label"])
+    assert eeg["trials"] == 1
+    assert eeg["pnts"] == 700
+    assert isinstance(eeg["event"], np.ndarray)
+    assert isinstance(eeg["urevent"], np.ndarray)
+    assert [e["type"] for e in eeg["event"]] == ["stm+_go", "BAD_ACQ_SKIP", "resp_hit"]
+    assert [float(e["latency"]) for e in eeg["event"]] == pytest.approx([50.0, 300.5, 450.0])
+    assert float(eeg["event"][1]["duration"]) == pytest.approx(100.0)
+    assert [int(e["urevent"]) for e in eeg["event"]] == [1, 2, 3]
+    assert all("epoch" not in e for e in eeg["event"])
+    assert all("epoch" not in u and "urevent" not in u for u in eeg["urevent"])
 
 
 def test_bids_task_acquisition_fields_share_the_first_row(qt_dialogs):
@@ -1929,6 +1985,18 @@ def test_bids_starter_readme_can_be_edited_and_submitted(qapp, qt_dialogs, monke
     assert len(templates) == 1
     assert templates[0].startswith("# README\n# WARNING")
     assert eeg["etc"]["bids"]["task"]["README"] == "Edited dataset README"
+
+
+def test_bids_taskinfo_multiline_readme_keeps_supergui_height(qt_dialogs):
+    spec = pop_taskinfo_dialog_spec()
+    empty_widgets = qt_dialogs.build(spec, available_height=10**6)
+    empty_dialog = qt_dialogs.dialogs[-1]
+    empty_dialog.show()
+    filled_widgets = qt_dialogs.build(spec, initial_values={"README": _README_TEMPLATE}, available_height=10**6)
+    filled_dialog = qt_dialogs.dialogs[-1]
+    filled_dialog.show()
+    assert filled_dialog.height() == empty_dialog.height()
+    assert filled_widgets["Name"].height() == empty_widgets["Name"].height()
 
 
 @pytest.mark.gui

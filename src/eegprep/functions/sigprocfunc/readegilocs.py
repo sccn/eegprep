@@ -31,8 +31,9 @@ def readegilocs(EEG: dict[str, Any], fileloc: str | None = None) -> dict[str, An
     path = _montage_path(resource)
     locs = readlocs(path)
     chaninfo: dict[str, Any] = {"filename": str(path)}
-    if nbchan in {256, 257} and str(resource) == "GSN-HydroCel-257.sfp":
-        chaninfo["nodatchans"] = locs[:3] + (locs[-1:] if nbchan == 256 else [])
+    has_fiducials = len(locs) >= 3 and all(loc.get("type") == "FID" for loc in locs[:3])
+    if nbchan in {256, 257} and has_fiducials:
+        chaninfo["nodatchans"] = locs[:3] + (locs[-1:] if nbchan == 256 and len(locs) > 259 else [])
         locs = locs[3:]
     elif nbchan == 256:
         chaninfo["nodatchans"] = locs[-1:]
