@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import shutil
 import subprocess
+from importlib.resources import files
+from io import StringIO
 from pathlib import Path
 from typing import Any
 
 from eegprep.functions.guifunc.inputgui import inputgui
+from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
-from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
+from eegprep.plugins.EEG_BIDS.pop_exportbids import EVENT_SIDECAR_DEFAULTS, _dataset_info, pop_exportbids
+from eegprep.plugins.EEG_BIDS.sidecar import read_bids_text
+
+_README_TEMPLATE = files("eegprep").joinpath("resources", "bids_template_README.md").read_text(encoding="utf-8")
 
 _TASK_FIELDS = (
     ("Name", "* Dataset name"),
@@ -129,12 +136,13 @@ def pop_participantinfo(
     rows = options.pop("rows", rows)
     column_info = options.pop("column_info", column_info)
     metadata = options
-    if rows is not None or (datasets and gui and renderer is None):
+    if rows is not None or (gui and renderer is None):
         if rows is None:
-            edited, dialog_columns = _participant_table(datasets or [])
+            source = target if "datasetinfo" in target else study if isinstance(study, dict) else None
+            edited, dialog_columns = _participant_table(datasets or [target], source)
             if edited is None:
                 return target, ""
-            column_info = dialog_columns or column_info
+            column_info = dialog_columns
         else:
             edited = rows
         _store_participant_rows(datasets or [target], edited, column_info)
@@ -165,16 +173,32 @@ def pop_eventinfo(
     """Attach BIDS event metadata to an EEG or STUDY dict.
 
     ``event_fields`` is the event table: each row has ``bids_field`` plus
-    EEGLAB Field, Levels, LongName, Description, and Units. Export writes
-    those columns into ``*_events.json``.
+    EEGLAB Field, Levels, LongName, Description, Units, UnitPrefix, and TermURL. Export combines
+    the unit and prefix in ``*_events.json``.
     """
-    if event_fields is not None or (gui and renderer is None and datasets is not None):
-        edited = event_fields if event_fields is not None else _event_table(_section(target, "event"))
+    stored = _section(target, "event")
+    if not stored and datasets:
+        stored = next(
+            (section for dataset in datasets if isinstance(dataset, dict) and (section := _section(dataset, "event"))),
+            {},
+        )
+    if event_fields is not None or (gui and renderer is None):
+        edited = event_fields if event_fields is not None else _event_table(stored)
         if edited is None:
             return target, ""
         metadata = {**metadata, **_event_field_map(edited)}
+        if event_fields is None:
+            for dataset in (target, *(datasets or [])):
+                if not isinstance(dataset, dict):
+                    continue
+                etc = dataset.get("etc")
+                bids = etc.get("bids") if isinstance(etc, dict) else None
+                section = bids.get("event") if isinstance(bids, dict) else None
+                if isinstance(section, dict):
+                    for name in set(section) - set(metadata):
+                        del section[name]
     elif gui or renderer is not None:
-        collected = _dialog_metadata(pop_eventinfo_dialog_spec(), renderer, _section(target, "event"))
+        collected = _dialog_metadata(pop_eventinfo_dialog_spec(), renderer, stored)
         if collected is None:
             return target, ""
         metadata = {**metadata, **collected}
@@ -185,20 +209,99 @@ def pop_eventinfo(
 
 def pop_taskinfo_dialog_spec() -> DialogSpec:
     """Return the task and EEG acquisition fields from ``pop_taskinfo.m``."""
-    controls = [ControlSpec("text", "BIDS task information", font_weight="bold")]
-    for tag, label in _TASK_FIELDS:
-        controls.extend((ControlSpec("text", label), ControlSpec("edit", tag=tag)))
+    fields = dict(_TASK_FIELDS)
+    fields.update(
+        Name="Dataset name*",
+        TaskName="Task name (no space)",
+        EEGReference="EEG reference location*",
+        SoftwareFilters="Software filters*",
+        PowerLineFrequency="Line frequency (Hz)*",
+    )
+    experiment = (
+        "Name",
+        "TaskName",
+        "README",
+        "TaskDescription",
+        "Instructions",
+        "Authors",
+        "ReferencesAndLinks",
+        "CogAtlasID",
+        "CogPOID",
+        "InstitutionName",
+        "InstitutionalDepartmentName",
+        "InstitutionAddress",
+    )
+    acquisition = (
+        "CapManufacturer",
+        "CapManufacturersModelName",
+        "EEGReference",
+        "EEGGround",
+        "EEGPlacementScheme",
+        "Manufacturer",
+        "ManufacturersModelName",
+        "DeviceSerialNumber",
+        "SoftwareVersions",
+        "HardwareFilters",
+        "SoftwareFilters",
+        "PowerLineFrequency",
+    )
+    controls = [
+        ControlSpec("text", "BIDS task information", font_weight="bold"),
+        ControlSpec("text", "BIDS EEG acquisition information", font_weight="bold"),
+    ]
+    geometry = [(1, 1)]
+    heights = [1]
+    for left, right in zip(experiment, acquisition, strict=True):
+        multiline = left in ("README", "TaskDescription", "Instructions")
+        controls.extend(
+            (
+                ControlSpec("text", fields[left], wrap=True, fit_width=left not in ("CogAtlasID", "CogPOID")),
+                ControlSpec("textarea" if multiline else "edit", tag=left, horizontal_alignment="left"),
+                ControlSpec(
+                    "text",
+                    fields[right],
+                    wrap=True,
+                    fit_width=right not in ("EEGPlacementScheme", "SoftwareVersions", "EEGGround"),
+                ),
+            )
+        )
+        if right == "PowerLineFrequency":
+            controls.append(ControlSpec("popupmenu", "Select|50|60", tag=right, value=1))
+        else:
+            controls.append(ControlSpec("edit", tag=right, horizontal_alignment="left"))
+        geometry.append((1.6, 2.2, 1.8, 2.2))
+        heights.append(4 if multiline else 1.7)
     controls.extend(
         (
-            ControlSpec("text", "Line frequency (Hz)"),
-            ControlSpec("popupmenu", "Select|50|60", tag="PowerLineFrequency", value=1),
+            ControlSpec("text", "For several tasks, script using bids_export"),
+            ControlSpec(
+                "pushbutton",
+                "Show README template",
+                tag="template",
+                callback=CallbackSpec(
+                    "edit_text",
+                    {
+                        "button": "template",
+                        "target": "README",
+                        "title": "Dataset README",
+                        "label": "Edit the template, then press Ok to use it as the README.",
+                        "value": _README_TEMPLATE,
+                    },
+                ),
+            ),
+            ControlSpec("text", "* Required field"),
         )
     )
+    geometry.append((2, 1, 2))
+    heights.append(1)
     return DialogSpec(
         title="BIDS task information -- pop_taskinfo()",
         function_name="pop_taskinfo",
+        help_text="pop_taskinfo",
         eeglab_source="plugins/EEG-BIDS/pop_taskinfo.m",
-        geometry=tuple([1] + [[1, 2]] * (len(_TASK_FIELDS) + 1)),
+        layout="supergui",
+        geometry=tuple(geometry),
+        geomvert=tuple(heights),
         controls=tuple(controls),
         scrollable=True,
     )
@@ -318,7 +421,7 @@ _PARTICIPANT_COLUMNS = (
     "HeadCircumference",
     "SubjectArtefactDescription",
 )
-_EVENT_COLUMNS = ("bids_field", "eeglab_field", "Levels", "LongName", "Description", "Units")
+_EVENT_COLUMNS = ("bids_field", "eeglab_field", "Levels", "LongName", "Description", "Units", "UnitPrefix", "TermURL")
 _WIZARD_PAGE_ROWS = 10
 _WIZARD_FIELDS = ("file", "subject", "session", "run", "condition", "group", "task")
 _WIZARD_ROW = (0.2, 1.05, 0.35, 0.4, 0.35, 0.25, 0.6, 0.4, 0.6, 0.3)
@@ -702,14 +805,41 @@ def _participant_history() -> str:
     return "[EEG, STUDY, command] = pop_participantinfo(EEG, STUDY);"
 
 
-def _participant_table(datasets: list[dict[str, Any]]) -> tuple[list[dict[str, str]] | None, dict[str, dict[str, str]]]:
+def _participant_table(
+    datasets: list[dict[str, Any]], study: dict[str, Any] | None = None
+) -> tuple[list[dict[str, str]] | None, dict[str, dict[str, str]]]:
+    QDialog, QDialogButtonBox, _, Item, QVBoxLayout = _qt_widgets("pop_participantinfo")
+    from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton
+
+    names = list(_PARTICIPANT_COLUMNS)
+    descriptions = {}
     rows = []
-    for dataset in datasets:
-        stored = _section(dataset, "participant")
-        row = {column: str(stored.get(column) or "") for column in _PARTICIPANT_COLUMNS}
-        if not row["participant_id"]:
-            row["participant_id"] = _subject_text(dataset.get("subject"))
-        rows.append(row)
+    subjects = {}
+    assignments = []
+    # pop_participantinfo.m:82-85 reads EEG.subject, then STUDY.datasetinfo.subject.
+    for dataset, info in zip(datasets, _dataset_info(study, len(datasets))):
+        row = _section(dataset, "participant")
+        row["participant_id"] = str(
+            row.get("participant_id") or _subject_text(dataset.get("subject")) or _subject_text(info.get("subject"))
+        )
+        for key in row:
+            if key not in names:
+                names.append(key)
+        descriptions.update(_section(dataset, "participant_columns"))
+        subject = _subject_text(row["participant_id"])
+        position = subjects.get(subject) if subject else None
+        if position is None:
+            position = len(rows)
+            rows.append({key: str(value) for key, value in row.items()})
+            subjects[subject] = position
+        else:
+            for key, value in row.items():
+                if str(value).strip() and not rows[position].get(key):
+                    rows[position][key] = str(value)
+        assignments.append(position)
+    for key in descriptions:
+        if key not in names:
+            names.append(key)
     defaults = {
         "Gender": "Participant gender",
         "Age": "Participant age",
@@ -717,50 +847,252 @@ def _participant_table(datasets: list[dict[str, Any]]) -> tuple[list[dict[str, s
         "HeadCircumference": "Head circumference",
         "SubjectArtefactDescription": "Subject artefact description",
     }
-    column_rows = [{"Field": field, "Description": text, "Units": ""} for field, text in defaults.items()]
-    QDialog, QDialogButtonBox, _table, _item, QVBoxLayout = _qt_widgets("pop_participantinfo")
+    keys = ("Field", "Description", "Levels", "Units")
+    details = []
+    for key in names:
+        item = descriptions.get(key, {})
+        details.append(
+            {
+                "Field": key,
+                "Description": str(item.get("Description", defaults.get(key, ""))),
+                "Units": str(item.get("Units", "")),
+                "Levels": _levels_text(item.get("Levels")),
+            }
+        )
     dialog = QDialog()
     dialog.setWindowTitle("Edit BIDS participant info - pop_participantinfo")
-    participants = _fill_table(dialog, "bids-table", _PARTICIPANT_COLUMNS, rows)
-    columns = _fill_table(dialog, "bids-column-table", ("Field", "Description", "Units"), column_rows)
+    _style_metadata_dialog(dialog)
+    participants = _fill_table(dialog, "bids-table", tuple(names), rows)
+    columns = _fill_table(dialog, "bids-column-table", keys, details)
+    participants.verticalHeader().hide()
+    columns.verticalHeader().hide()
+    columns.setColumnHidden(0, True)
+    columns.verticalHeader().show()
+    columns.setVerticalHeaderLabels(names)
+    participants.setCurrentCell(0, 0)
+
+    def add_column(name):
+        name = name.strip()
+        if not name or name in names:
+            return
+        index = len(names)
+        names.append(name)
+        participants.insertColumn(index)
+        participants.setHorizontalHeaderItem(index, Item(name))
+        columns.insertRow(index)
+        columns.setItem(index, 0, Item(name))
+        columns.setVerticalHeaderItem(index, Item(name))
+
+    def edit_column():
+        name, ok = QInputDialog.getText(dialog, "Participant column", "Column name")
+        if ok and name.strip():
+            add_column(name)
+            columns.setCurrentCell(names.index(name.strip()), 1)
+            cell = columns.currentItem()
+            if cell is None:
+                cell = Item("")
+                columns.setItem(columns.currentRow(), 1, cell)
+            columns.editItem(cell)
+
+    def remove_column():
+        index = participants.currentColumn()
+        if index < 0 or names[index] in _PARTICIPANT_COLUMNS:
+            return
+        names.pop(index)
+        participants.removeColumn(index)
+        columns.removeRow(index)
+
+    def import_columns():
+        path, _ = QFileDialog.getOpenFileName(
+            dialog, "Import participant columns", "", "Participant tables (*.tsv *.csv)"
+        )
+        if not path:
+            return
+        try:
+            reader = csv.DictReader(
+                StringIO(read_bids_text(path)),
+                delimiter="," if path.lower().endswith(".csv") else "\t",
+                skipinitialspace=True,
+            )
+            headers = [field.strip() for field in (reader.fieldnames or []) if field and field.strip()]
+            if "participant_id" not in headers:
+                raise ValueError("The table needs a participant_id column.")
+            records = [
+                {
+                    key.strip(): (value.strip() if isinstance(value, str) else "")
+                    for key, value in row.items()
+                    if key and key.strip()
+                }
+                for row in reader
+            ]
+            matched = {_subject_text(participants.item(i, 0).text()): i for i in range(participants.rowCount())}
+            matched.pop("", None)
+            if not any(_subject_text(row.get("participant_id")) in matched for row in records):
+                raise ValueError("No participant_id matches a displayed subject.")
+            for key in headers:
+                add_column(key)
+            for row in records:
+                subject_id = _subject_text(row.get("participant_id"))
+                if subject_id in matched:
+                    for key, value in row.items():
+                        if key != "participant_id" and key in names and value:
+                            participants.setItem(matched[subject_id], names.index(key), Item(value))
+        except (OSError, UnicodeError, ValueError) as exc:
+            QMessageBox.warning(dialog, "Import participant columns", str(exc))
+
+    tools = QHBoxLayout()
+    for label, action in (
+        ("Import column(s)", import_columns),
+        ("Add/Edit column", edit_column),
+        ("Remove column", remove_column),
+    ):
+        button = QPushButton(label)
+        button.clicked.connect(action)
+        tools.addWidget(button)
+    grid = QGridLayout()
+    for col, title in enumerate(("Participant information", "BIDS metadata for participant fields")):
+        heading = QLabel(title)
+        font = heading.font()
+        font.setBold(True)
+        heading.setFont(font)
+        grid.addWidget(heading, 0, col)
+    grid.addWidget(participants, 1, 0, 2, 1)
+    grid.addWidget(columns, 1, 1)
+    grid.addLayout(tools, 3, 0)
+    grid.setRowStretch(1, 1)
+    grid.setRowStretch(2, 1)
+    grid.setColumnStretch(0, 2)
+    grid.setColumnStretch(1, 3)
     buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, dialog)
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     layout = QVBoxLayout(dialog)
-    layout.addWidget(participants)
-    layout.addWidget(columns)
+    layout.addLayout(grid)
     layout.addWidget(buttons)
+    dialog.resize(
+        participants.horizontalHeader().length()
+        + columns.horizontalHeader().length()
+        + columns.verticalHeader().width(),
+        2 * (columns.verticalHeader().length() + columns.horizontalHeader().height()) + 4 * buttons.sizeHint().height(),
+    )
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return None, {}
-    return _read_table(participants, _PARTICIPANT_COLUMNS), {
-        item["Field"]: {key: item[key] for key in ("Description", "Units") if item.get(key)}
-        for item in _read_table(columns, ("Field", "Description", "Units"))
-        if item.get("Field")
-    }
+    edited = _read_table(participants, tuple(names))
+    metadata = {}
+    for item in _read_table(columns, keys):
+        field = item.pop("Field", "")
+        if field and item:
+            if item.get("Levels"):
+                item["Levels"] = _levels_value(item["Levels"])
+            metadata[field] = item
+    return [edited[index] for index in assignments], metadata
+
+
+def _style_metadata_dialog(dialog: Any) -> None:
+    dialog.setObjectName("bidsMetadata")
+    dialog.setStyleSheet(
+        f"QDialog#bidsMetadata {{ background-color: {EEGLAB_BACKGROUND}; }} "
+        f"QDialog#bidsMetadata QLabel {{ color: {EEGLAB_TEXT}; }}"
+    )
 
 
 def _event_table(stored: dict[str, Any]) -> list[dict[str, str]] | None:
-    return _qt_table("Edit BIDS event info - pop_eventinfo", _EVENT_COLUMNS, _event_rows(stored))
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QTableWidgetItem
+
+    QDialog, QDialogButtonBox, _, _, QVBoxLayout = _qt_widgets("pop_eventinfo")
+    dialog = QDialog()
+    dialog.setWindowTitle("Edit BIDS event info - pop_eventinfo")
+    _style_metadata_dialog(dialog)
+    rows = _event_rows(stored)
+    table = _fill_table(dialog, "bids-table", _EVENT_COLUMNS, rows)
+    table.setHorizontalHeaderLabels(
+        ["BIDS Field", "EEGLAB Field", "Levels", "LongName", "Description", "Unit Name", "Unit Prefix", "TermURL"]
+    )
+    table.verticalHeader().hide()
+    core = {name for name, _ in _EVENT_FIELDS}
+    for i, row in enumerate(rows):
+        if row["bids_field"] in core:
+            item = table.item(i, 0)
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+    add = QPushButton("Add BIDS field")
+    remove = QPushButton("Remove BIDS field")
+    remove.setObjectName("remove-bids-field")
+    remove.setEnabled(False)
+
+    def add_field():
+        row = table.rowCount()
+        table.insertRow(row)
+        item = QTableWidgetItem("")
+        table.setItem(row, 0, item)
+        table.setCurrentItem(item)
+        table.editItem(item)
+
+    def select_field():
+        item = table.item(table.currentRow(), 0)
+        remove.setEnabled(item is not None and item.text() not in core)
+
+    add.clicked.connect(add_field)
+    remove.clicked.connect(lambda: table.removeRow(table.currentRow()))
+    table.itemSelectionChanged.connect(select_field)
+    buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    tools = QHBoxLayout()
+    tools.addStretch()
+    tools.addWidget(add)
+    tools.addWidget(remove)
+    heading = QLabel("BIDS information for EEG.event fields")
+    heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    font = heading.font()
+    font.setBold(True)
+    heading.setFont(font)
+    layout = QVBoxLayout(dialog)
+    layout.addWidget(heading)
+    layout.addWidget(table, 3)
+    layout.addLayout(tools)
+    layout.addStretch(2)
+    layout.addWidget(buttons)
+    height = table.verticalHeader().length() + table.horizontalHeader().height()
+    dialog.resize(table.horizontalHeader().length() + 24, 2 * height + buttons.sizeHint().height())
+    if dialog.exec() != QDialog.DialogCode.Accepted:
+        return None
+    result = _read_table(table, _EVENT_COLUMNS)
+    initial = {
+        row["bids_field"]: {key: text for key, text in row.items() if text}
+        for row in rows
+        if row["bids_field"] in EVENT_SIDECAR_DEFAULTS
+    }
+    return [row for row in result if row.get("bids_field") in stored or row != initial.get(row.get("bids_field"))]
 
 
 def _event_rows(stored: dict[str, Any]) -> list[dict[str, str]]:
     rows = []
     known = {field for field, _label in _EVENT_FIELDS}
     fields = list(_EVENT_FIELDS) + [
-        (name, name) for name in stored if name not in known and isinstance(stored[name], dict)
+        (name, name) for name in stored if name not in known and stored[name] not in (None, "")
     ]
-    for bids_field, eeglab_field in fields:
+    mappings = {"onset": "", "duration": "duration", "sample": "latency", "value": "type"}
+    for bids_field, _ in fields:
+        defaults = EVENT_SIDECAR_DEFAULTS.get(bids_field, {})
+        default_field = mappings.get(bids_field, bids_field if bids_field in known else "")
         current = stored.get(bids_field)
         if not isinstance(current, dict):
-            current = {"Description": "" if current is None else str(current), "eeglab_field": eeglab_field}
+            current = {
+                "Description": defaults.get("Description", "") if current is None else str(current),
+                "eeglab_field": default_field,
+                "Units": defaults.get("Units", ""),
+            }
         rows.append(
             {
                 "bids_field": bids_field,
-                "eeglab_field": str(current.get("eeglab_field") or eeglab_field),
+                "eeglab_field": str(current.get("eeglab_field") or ""),
                 "Levels": _levels_text(current.get("Levels")),
                 "LongName": str(current.get("LongName") or ""),
                 "Description": str(current.get("Description") or ""),
                 "Units": str(current.get("Units") or ""),
+                "UnitPrefix": str(current.get("UnitPrefix") or ""),
+                "TermURL": str(current.get("TermURL") or ""),
             }
         )
     return rows
@@ -814,22 +1146,6 @@ def _load_recording(path: str) -> dict[str, Any]:
             "Use a .set, .edf, .bdf, .gdf, or BrainVision .vhdr file, then export again."
         )
     return loaded
-
-
-def _qt_table(title: str, columns: tuple[str, ...], rows: list[dict[str, str]]) -> list[dict[str, str]] | None:
-    QDialog, QDialogButtonBox, _table, _item, QVBoxLayout = _qt_widgets("pop_eventinfo")
-    dialog = QDialog()
-    dialog.setWindowTitle(title)
-    table = _fill_table(dialog, "bids-table", columns, rows)
-    buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, dialog)
-    buttons.accepted.connect(dialog.accept)
-    buttons.rejected.connect(dialog.reject)
-    layout = QVBoxLayout(dialog)
-    layout.addWidget(table)
-    layout.addWidget(buttons)
-    if dialog.exec() != QDialog.DialogCode.Accepted:
-        return None
-    return _read_table(table, columns)
 
 
 def _fill_table(parent: Any, name: str, columns: tuple[str, ...], rows: list[dict[str, str]]) -> Any:
@@ -886,7 +1202,7 @@ def _store_participant_rows(
         etc = dataset.setdefault("etc", {})
         bids = etc.setdefault("bids", {})
         bids["participant"] = {key: value for key, value in row.items() if str(value).strip()}
-        if column_info:
+        if column_info is not None:
             bids["participant_columns"] = column_info
         dataset["saved"] = "no"
 
@@ -897,9 +1213,11 @@ def _event_field_map(rows: list[dict[str, Any]]) -> dict[str, Any]:
         name = str(row.get("bids_field") or "").strip()
         if not name:
             continue
+        if row.get("UnitPrefix") and not row.get("Units"):
+            raise ValueError(f"pop_eventinfo: enter a unit name for the unit prefix of event field {name!r}")
         mapped[name] = {
             key: _levels_value(str(row[key])) if key == "Levels" else row[key]
-            for key in ("eeglab_field", "Levels", "LongName", "Description", "Units")
+            for key in ("eeglab_field", "Levels", "LongName", "Description", "Units", "UnitPrefix", "TermURL")
             if row.get(key)
         }
     return mapped
@@ -909,9 +1227,16 @@ def _fan_out(datasets: list[dict[str, Any]] | None, section: str, metadata: dict
     for dataset in datasets or []:
         if not isinstance(dataset, dict):
             continue
-        etc = dataset.setdefault("etc", {})
-        bids = etc.setdefault("bids", {})
-        bids.setdefault(section, {}).update(metadata)
+        etc = dataset.get("etc")
+        if not isinstance(etc, dict):
+            etc = dataset["etc"] = {}
+        bids = etc.get("bids")
+        if not isinstance(bids, dict):
+            bids = etc["bids"] = {}
+        current = bids.get(section)
+        if not isinstance(current, dict):
+            current = bids[section] = {}
+        current.update(metadata)
         dataset["saved"] = "no"
 
 

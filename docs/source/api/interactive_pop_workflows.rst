@@ -384,6 +384,12 @@ In a simple ERP STUDY, enter each condition name above its dataset column. Use a
 
 File > Preferences groups settings by function. The window fits the visible groups and uses grey text for settings that currently have no effect.
 
+BIDS task information groups experiment metadata beside the EEG acquisition fields. The README, task description and participant instructions each accept multiple lines.
+
+Use the BIDS event table to map EEG event fields and edit their descriptions, units, levels and term URLs. Enter a unit and its prefix separately. For example, unit ``s`` with prefix ``m`` exports as ``ms`` in ``events.json``. Add a custom row with **Add BIDS field**, or select a custom row to remove it.
+
+BIDS participant information shows one row per participant. All recordings for the same participant receive the submitted metadata. Add a field in the column editor or import a TSV or CSV with a matching participant_id column.
+
 Loaded STUDY datasets appear ten at a time. Use the arrow buttons to change pages. Edits on every page are applied when you select Ok. Cancel discards edits from all pages.
 
 The **Edit > About this dataset** window shows dataset comments in a

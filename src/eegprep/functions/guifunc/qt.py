@@ -1323,8 +1323,10 @@ def _supergui_style(widget: Any) -> str:
     """MATLAB uicontrol style of a widget, as supergui.m tests it."""
     if _qt_isinstance(widget, "QLabel"):
         return "text"
-    if _qt_isinstance(widget, "QLineEdit", "QTextEdit"):
+    if _qt_isinstance(widget, "QLineEdit"):
         return "edit"
+    if _qt_isinstance(widget, "QTextEdit"):
+        return "textarea"
     if _qt_isinstance(widget, "QPushButton"):
         return "pushbutton"
     if _qt_isinstance(widget, "QComboBox"):
@@ -2370,6 +2372,9 @@ def _edit_text(parent: Any, target: Any, params: Mapping[str, Any]) -> None:
         str(current),
     )
     if accepted:
+        if isinstance(target, qt_widgets.QTextEdit):
+            target.setPlainText(str(value))
+            return
         target.setProperty(_VALUE_PROPERTY, str(value))
         if params.get("label_first_line"):
             target.setText(str(value).split("\n", 1)[0])
