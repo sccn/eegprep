@@ -837,6 +837,9 @@ def _participant_table(
                 if str(value).strip() and not rows[position].get(key):
                     rows[position][key] = str(value)
         assignments.append(position)
+    for key in descriptions:
+        if key not in names:
+            names.append(key)
     defaults = {
         "Gender": "Participant gender",
         "Age": "Participant age",
@@ -908,7 +911,7 @@ def _participant_table(
         try:
             reader = csv.DictReader(
                 StringIO(read_bids_text(path)),
-                delimiter="," if path.endswith(".csv") else "\t",
+                delimiter="," if path.lower().endswith(".csv") else "\t",
                 skipinitialspace=True,
             )
             headers = [field.strip() for field in (reader.fieldnames or []) if field and field.strip()]
@@ -923,6 +926,7 @@ def _participant_table(
                 for row in reader
             ]
             matched = {_subject_text(participants.item(i, 0).text()): i for i in range(participants.rowCount())}
+            matched.pop("", None)
             if not any(_subject_text(row.get("participant_id")) in matched for row in records):
                 raise ValueError("No participant_id matches a displayed subject.")
             for key in headers:
