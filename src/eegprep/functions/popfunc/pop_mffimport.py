@@ -18,7 +18,6 @@ from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 
 _SYNTHETIC_CHANNELS = {"stm+", "resp", "fbk+", "lrnd", "stim"}
-_TYPE_FIELDS = ("code", "label", "mffkeys")
 # epochs.xml and categories.xml omit a unit attribute when the value is
 # microseconds. mff_import.m divides those Java times by 1e6. A unit or units
 # attribute still selects nanoseconds, milliseconds, or seconds.
@@ -43,8 +42,8 @@ _MICROVOLTS_PER_VOLT = 1e6
 
 def pop_mffimport(
     filename: str | Path,
+    typefield: str | list[str] = "code",
     *,
-    typefield: str = "code",
     gui: bool = False,
     renderer: Any = None,
     return_com: bool = False,
@@ -58,45 +57,80 @@ def pop_mffimport(
     path = Path(filename)
     if not path.exists():
         raise ValueError(f"pop_mffimport: {path} does not exist. Choose an EGI .mff folder with File > Import data.")
-    chosen = _type_choice(typefield)
-    if gui or renderer is not None:
-        result = inputgui(pop_mffimport_dialog_spec(), renderer=renderer)
-        if result is None:
-            return ({}, "") if return_com else {}
-        index = int(result.get("typefield") or 1)
-        if index < 1 or index > len(_TYPE_FIELDS):
-            raise ValueError(
-                f"pop_mffimport: type field choice {index} is outside 1..{len(_TYPE_FIELDS)}. "
-                "Choose code, label, or mffkeys, then import again."
-            )
-        chosen = _TYPE_FIELDS[index - 1]
     mne = import_optional_dependency("mne", feature="pop_mffimport")
     import_optional_dependency("defusedxml", feature="pop_mffimport")
     raw = mne.io.read_raw_egi(path, preload=True, verbose="error")
     if _looks_segmented(path):
-        eeg = _epochs_from_categories(raw, path, chosen)
+        eeg = _epochs_from_categories(raw, path, "code")
     else:
         eeg = mne_raw_to_eeg(raw, setname=path.stem, filename=str(path))
+        pnts, srate = int(eeg["pnts"]), float(eeg["srate"])
+        tracks = _track_events(path, srate, [{"begin": 0, "end": pnts / srate}], pnts, "code")
+        if tracks:
+            discontinuities = [
+                dict(event)
+                for event in eeg["event"]
+                if str(event.get("type", "")).lower() == "boundary"
+                or str(event.get("type", "")).upper().startswith("BAD_")
+            ]
+            combined = discontinuities + tracks
+            _sort_events(combined)
+            for event in combined:
+                event.pop("epoch", None)
+            eeg["event"] = combined
+    events = list(eeg["event"])
+    excluded = {"type", "latency", "duration", "urevent", "epoch", "begintime"}
+    available = sorted({key for event in events for key in event} - excluded)
+    chosen = [typefield] if isinstance(typefield, str) else list(typefield)
+    if available and (gui or renderer is not None):
+        result = inputgui(pop_mffimport_dialog_spec(available), renderer=renderer)
+        if result is None:
+            return ({}, "") if return_com else {}
+        selected = np.atleast_1d(result["typefield"])
+        chosen = [available[int(index) - 1] for index in selected]
+    unknown = set(chosen) - set(available)
+    if events and unknown - {"code"}:
+        raise ValueError(f"pop_mffimport: unknown event field(s) {', '.join(sorted(unknown))}.")
+    for event in events:
+        if str(event["type"]).lower() == "boundary" or str(event["type"]).upper().startswith("BAD_"):
+            continue
+        parts = [str(event.get(field, "")) for field in chosen]
+        if any(parts):
+            event["type"] = "_".join(parts)
     eeg = _drop_synthetic_channels(eeg)
+    eeg["event"] = events
+    eeg = eeg_checkset(eeg, "eventconsistency")
+    for index, event in enumerate(eeg["event"]):
+        event["urevent"] = index
+    if int(eeg.get("trials", 1)) > 1 and len(eeg["event"]):
+        eeg = eeg_checkset(eeg)
+    eeg["urevent"] = np.asarray(
+        [{key: value for key, value in event.items() if key not in {"urevent", "epoch"}} for event in eeg["event"]],
+        dtype=object,
+    )
     eeg["setname"] = eeg.get("setname") or path.stem
     eeg["comments"] = f"Original file: {path}"
-    command = f"EEG = pop_mffimport({format_history_value(path)}, 'typefield', {format_history_value(chosen)});"
+    value = chosen[0] if len(chosen) == 1 else chosen
+    command = f"EEG = pop_mffimport({format_history_value(path)}, {format_history_value(value)});"
     history = str(eeg.get("history") or "").strip()
     eeg["history"] = f"{history}\n{command}".lstrip()
     return (eeg, command) if return_com else eeg
 
 
-def pop_mffimport_dialog_spec() -> DialogSpec:
-    """Return the event-type field list from ``pop_mffimport.m``."""
+def pop_mffimport_dialog_spec(fields: list[str]) -> DialogSpec:
+    """Select one or more fields to form the imported MFF event types."""
+    default_index = fields.index("code") + 1 if "code" in fields else 1
     return DialogSpec(
-        title="Import EGI MFF -- pop_mffimport()",
+        title="Choose event type field -- pop_mffimport()",
         function_name="pop_mffimport",
         help_text="pop_mffimport",
         eeglab_source="plugins/mffmatlabio/pop_mffimport.m",
+        layout="supergui",
         geometry=((1,), (1,)),
+        geomvert=(1, 3),
         controls=(
-            ControlSpec("text", "Event type field"),
-            ControlSpec("popupmenu", "code|label|mffkeys", tag="typefield", value=1),
+            ControlSpec("text", "Event type field:\n(you may select multiple)"),
+            ControlSpec("listbox", "|".join(fields), tag="typefield", value=[default_index]),
         ),
     )
 
@@ -104,17 +138,6 @@ def pop_mffimport_dialog_spec() -> DialogSpec:
 def _looks_segmented(path: Path) -> bool:
     folder = path if path.is_dir() else path.parent
     return (folder / "categories.xml").is_file() or (folder / "Categories.xml").is_file()
-
-
-def _type_choice(value: str) -> str:
-    text = str(value or "code").strip().lower()
-    if text not in _TYPE_FIELDS:
-        shown = ", ".join(_TYPE_FIELDS)
-        raise ValueError(
-            f"pop_mffimport: typefield {value!r} is not one of {shown}. "
-            "Pass typefield='code', 'label', or 'mffkeys', then import again."
-        )
-    return text
 
 
 def _epochs_from_categories(raw: Any, path: Path, typefield: str) -> dict[str, Any]:
@@ -525,7 +548,7 @@ def _record_time(folder: Path) -> str:
 def _sort_events(events: list[dict[str, Any]]) -> None:
     """Keep file order when two events share a latency, then number urevents."""
     events.sort(key=lambda event: float(event["latency"]))
-    for index, event in enumerate(events, start=1):
+    for index, event in enumerate(events):
         event["urevent"] = index
 
 
