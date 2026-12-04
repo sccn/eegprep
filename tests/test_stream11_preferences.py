@@ -221,7 +221,8 @@ def test_f89_default_options_are_visible_without_scrolling(qapp, options, long_p
     dialog.show()
     qapp.processEvents()
     try:
-        viewport = dialog.findChild(QScrollArea).viewport()
+        scroll = dialog.findChild(QScrollArea)
+        viewport = scroll.viewport() if scroll is not None else dialog
         cache = widgets["option_cachesize"]
         assert viewport.rect().contains(cache.rect().translated(cache.mapTo(viewport, cache.rect().topLeft())))
     finally:
@@ -234,7 +235,9 @@ def test_preferences_list_sits_on_the_eeglab_blue_background(qapp, options):
     qapp.processEvents()
     try:
         scroll = dialog.findChild(QScrollArea)
-        inside = dialog.grab().toImage().pixelColor(scroll.x() + scroll.width() - 30, scroll.y() + 4)
+        x = scroll.x() + scroll.width() - 30 if scroll is not None else dialog.width() - 30
+        y = scroll.y() + 4 if scroll is not None else 4
+        inside = dialog.grab().toImage().pixelColor(x, y)
         assert inside.name() == EEGLAB_BACKGROUND
     finally:
         dialog.close()
