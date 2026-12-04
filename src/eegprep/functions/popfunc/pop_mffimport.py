@@ -67,13 +67,13 @@ def pop_mffimport(
         pnts, srate = int(eeg["pnts"]), float(eeg["srate"])
         tracks = _track_events(path, srate, [{"begin": 0, "end": pnts / srate}], pnts, "code")
         bounds = _continuous_epoch_bounds(path)
+        if bounds and bounds[0][0] != 0:
+            raise ValueError(
+                f"pop_mffimport: the first epoch in epochs.xml of {path} does not start at time 0. "
+                "EEGLAB does not import such a continuous recording either."
+            )
         boundaries = _gap_boundaries(bounds, srate)
         if boundaries:
-            if bounds[0][0] != 0:
-                raise ValueError(
-                    f"pop_mffimport: {path} was paused during recording and its first epoch in epochs.xml "
-                    "does not start at time 0. EEGLAB does not import such a recording either."
-                )
             eeg = _remove_gap_samples(eeg, bounds)
         if tracks or boundaries:
             for event in tracks:

@@ -1946,16 +1946,15 @@ def test_continuous_mff_removes_acquisition_gap_like_eeglab(tmp_path):
     assert all("epoch" not in e for e in eeg["event"])
     assert all("epoch" not in u and "urevent" not in u for u in eeg["urevent"])
 
-    # mff_import.m stops with "First discontinuity does not start at time 0".
-    (folder / "epochs.xml").write_text(
-        "<epochs>"
+    # mff_import.m stops with "First discontinuity does not start at time 0", with or without a pause.
+    for late_epochs in (
         "<epoch><beginTime>400000</beginTime><endTime>1600000</endTime><firstBlock>1</firstBlock><lastBlock>1</lastBlock></epoch>"
-        "<epoch><beginTime>2000000</beginTime><endTime>3200000</endTime><firstBlock>2</firstBlock><lastBlock>2</lastBlock></epoch>"
-        "</epochs>",
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError, match="does not start at time 0"):
-        pop_mffimport(folder, ["code", "label"])
+        "<epoch><beginTime>2000000</beginTime><endTime>3200000</endTime><firstBlock>2</firstBlock><lastBlock>2</lastBlock></epoch>",
+        "<epoch><beginTime>400000</beginTime><endTime>2800000</endTime><firstBlock>1</firstBlock><lastBlock>2</lastBlock></epoch>",
+    ):
+        (folder / "epochs.xml").write_text(f"<epochs>{late_epochs}</epochs>", encoding="utf-8")
+        with pytest.raises(ValueError, match="does not start at time 0"):
+            pop_mffimport(folder, ["code", "label"])
 
 
 def test_bids_task_acquisition_fields_share_the_first_row(qt_dialogs):
