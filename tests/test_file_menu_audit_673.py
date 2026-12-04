@@ -1901,7 +1901,7 @@ def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
         bridge.close()
 
 
-def test_continuous_mff_preserves_discontinuity_events_with_track_events(tmp_path):
+def test_continuous_mff_removes_acquisition_gap_like_eeglab(tmp_path):
     pytest.importorskip("mne")
     pytest.importorskip("defusedxml")
     from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
@@ -1932,12 +1932,15 @@ def test_continuous_mff_preserves_discontinuity_events_with_track_events(tmp_pat
     )
 
     eeg = pop_mffimport(folder, ["code", "label"])
+    segmented = pop_mffimport(source)
     assert eeg["trials"] == 1
-    assert eeg["pnts"] == 700
+    assert eeg["pnts"] == 600
+    np.testing.assert_array_equal(eeg["data"], np.concatenate(np.moveaxis(segmented["data"], 2, 0), axis=1))
     assert isinstance(eeg["event"], np.ndarray)
     assert isinstance(eeg["urevent"], np.ndarray)
-    assert [e["type"] for e in eeg["event"]] == ["stm+_go", "BAD_ACQ_SKIP", "resp_hit"]
-    assert [float(e["latency"]) for e in eeg["event"]] == pytest.approx([50.0, 300.5, 450.0])
+    assert [e["type"] for e in eeg["event"]] == ["stm+_go", "boundary", "resp_hit"]
+    # mff_import.m puts the boundary at the cut (300), not at 300.5 as eeg_eegrej would.
+    assert [float(e["latency"]) for e in eeg["event"]] == pytest.approx([50.0, 300.0, 350.0])
     assert float(eeg["event"][1]["duration"]) == pytest.approx(100.0)
     assert [int(e["urevent"]) for e in eeg["event"]] == [0, 1, 2]
     assert all("epoch" not in e for e in eeg["event"])
