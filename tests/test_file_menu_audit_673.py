@@ -7,6 +7,7 @@ import csv
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -38,6 +39,7 @@ from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.plugins.EEG_BIDS.bids_tools import (
     _README_TEMPLATE,
     pop_eventinfo,
+    pop_participantinfo,
     pop_taskinfo,
     pop_taskinfo_dialog_spec,
     validate_bids,
@@ -2142,3 +2144,207 @@ def test_event_prefix_requires_a_unit_before_storing_metadata():
     with pytest.raises(ValueError, match="unit name"):
         pop_eventinfo(eeg, event_fields=[{"bids_field": "rt", "UnitPrefix": "m"}])
     assert "rt" not in eeg.get("etc", {}).get("bids", {}).get("event", {})
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_gui_reopens_custom_values_once_per_subject(qapp):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QTableWidget
+    from eegprep.plugins.EEG_BIDS.bids_tools import pop_participantinfo
+
+    recordings = [_continuous(), _continuous()]
+    for eeg in recordings:
+        eeg["subject"] = "S01"
+    initial = [{"participant_id": "S01", "Handedness": "left"}] * 2
+    pop_participantinfo(
+        recordings[0], rows=initial, datasets=recordings, column_info={"Handedness": {"Description": "Writing hand"}}
+    )
+    seen = []
+
+    def inspect():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        grid = dialog.findChild(QTableWidget, "bids-table")
+        labels = [grid.horizontalHeaderItem(i).text() for i in range(grid.columnCount())]
+        seen.append((grid.rowCount(), labels))
+        dialog.accept()
+
+    timer = QTimer()
+    timer.timeout.connect(inspect)
+    timer.start(20)
+    try:
+        pop_participantinfo(recordings[0], gui=True, datasets=recordings)
+    finally:
+        timer.stop()
+    assert seen[0][0] == 1
+    assert "Handedness" in seen[0][1]
+    assert all(x["etc"]["bids"]["participant"]["Handedness"] == "left" for x in recordings)
+    assert recordings[0]["etc"]["bids"]["participant_columns"]["Handedness"]["Description"] == "Writing hand"
+
+
+def test_participantinfo_gui_without_pyside6_names_gui_extra(monkeypatch):
+    monkeypatch.setitem(sys.modules, "PySide6", None)
+    monkeypatch.setitem(sys.modules, "PySide6.QtWidgets", None)
+    with pytest.raises(ImportError, match=r"eegprep\[gui\]"):
+        pop_participantinfo(_continuous(), gui=True)
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_import_columns_strips_csv_headers(qapp, tmp_path, monkeypatch):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
+
+    csv_path = tmp_path / "participants.csv"
+    csv_path.write_text("participant_id , Handedness \nsub-S01 , left \n", encoding="utf-8")
+    eeg = _continuous()
+    eeg["subject"] = "S01"
+    warnings: list[str] = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args, **_kwargs: (str(csv_path), ""))
+    monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, text: warnings.append(text))
+
+    def drive():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        button = next(b for b in dialog.findChildren(QPushButton) if b.text() == "Import column(s)")
+        button.click()
+        dialog.accept()
+
+    QTimer.singleShot(0, drive)
+    pop_participantinfo(eeg, gui=True)
+    assert warnings == []
+    assert eeg["etc"]["bids"]["participant"]["Handedness"] == "left"
+
+
+def _participant_cells(dialog):
+    from PySide6.QtWidgets import QTableWidget
+
+    grid = dialog.findChild(QTableWidget, "bids-table")
+    labels = [grid.horizontalHeaderItem(i).text() for i in range(grid.columnCount())]
+    return [
+        {label: grid.item(row, col).text() for col, label in enumerate(labels) if grid.item(row, col) is not None}
+        for row in range(grid.rowCount())
+    ]
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_table_groups_raw_and_prefixed_ids_and_keeps_later_values(qapp):
+    from PySide6.QtCore import QTimer
+
+    recordings = [_continuous(), _continuous()]
+    for eeg in recordings:
+        eeg["subject"] = "S01"
+    pop_participantinfo(recordings[0], rows=[{"participant_id": "S01", "Handedness": "left"}])
+    recordings[1]["etc"] = {"bids": {"participant": {"Age": "30"}}}
+    shown = []
+
+    def accept():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        shown.extend(_participant_cells(dialog))
+        dialog.accept()
+
+    QTimer.singleShot(0, accept)
+    pop_participantinfo(recordings[0], gui=True, datasets=recordings)
+    assert len(shown) == 1
+    assert shown[0]["Handedness"] == "left"
+    assert shown[0]["Age"] == "30"
+    for eeg in recordings:
+        assert eeg["etc"]["bids"]["participant"]["Handedness"] == "left"
+        assert eeg["etc"]["bids"]["participant"]["Age"] == "30"
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_import_matches_ids_without_the_sub_prefix(qapp, tmp_path, monkeypatch):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
+
+    tsv_path = tmp_path / "participants.tsv"
+    tsv_path.write_text("participant_id\tHandedness\nS01\tleft\n", encoding="utf-8")
+    eeg = _continuous()
+    eeg["subject"] = "S01"
+    warnings: list[str] = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args, **_kwargs: (str(tsv_path), ""))
+    monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, text: warnings.append(text))
+
+    def drive():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        button = next(b for b in dialog.findChildren(QPushButton) if b.text() == "Import column(s)")
+        button.click()
+        dialog.accept()
+
+    QTimer.singleShot(0, drive)
+    pop_participantinfo(eeg, gui=True)
+    assert warnings == []
+    assert eeg["etc"]["bids"]["participant"] == {"participant_id": "sub-S01", "Handedness": "left"}
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_table_reads_subjects_from_study_datasetinfo(qapp):
+    from PySide6.QtCore import QTimer
+
+    alleeg = [_continuous(), _continuous()]
+    study = {"datasetinfo": [{"subject": "S01"}, {"subject": "S02"}]}
+    shown = []
+
+    def accept():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        shown.extend(_participant_cells(dialog))
+        dialog.accept()
+
+    QTimer.singleShot(0, accept)
+    pop_participantinfo(study, gui=True, datasets=alleeg)
+    assert [row["participant_id"] for row in shown] == ["sub-S01", "sub-S02"]
+    assert [eeg["etc"]["bids"]["participant"]["participant_id"] for eeg in alleeg] == ["sub-S01", "sub-S02"]
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_column_described_before_it_has_values_survives_reopen(qapp):
+    from PySide6.QtCore import QTimer
+
+    eeg = _continuous()
+    eeg["subject"] = "S01"
+    pop_participantinfo(
+        eeg, rows=[{"participant_id": "sub-S01"}], column_info={"Handedness": {"Description": "Writing hand"}}
+    )
+    shown = []
+
+    def accept():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        shown.extend(_participant_cells(dialog))
+        dialog.accept()
+
+    QTimer.singleShot(0, accept)
+    pop_participantinfo(eeg, gui=True)
+    assert "Handedness" in shown[0]
+    assert eeg["etc"]["bids"]["participant_columns"]["Handedness"]["Description"] == "Writing hand"
+
+
+def test_exportbids_writes_custom_participant_columns(tmp_path):
+    eeg = _continuous()
+    eeg["subject"] = "S01"
+    pop_participantinfo(
+        eeg,
+        rows=[{"participant_id": "sub-S01", "Handedness": "left"}],
+        column_info={"Handedness": {"Description": "Writing hand", "Levels": {"left": "Left handed"}}},
+    )
+    root = Path(pop_exportbids(eeg, tmp_path / "bids", subject="S01", task="rest"))
+    with (root / "participants.tsv").open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    sidecar = json.loads((root / "participants.json").read_text(encoding="utf-8"))
+    assert rows == [{"participant_id": "sub-S01", "Handedness": "left"}]
+    assert sidecar["Handedness"] == {"Description": "Writing hand", "Levels": {"left": "Left handed"}}
