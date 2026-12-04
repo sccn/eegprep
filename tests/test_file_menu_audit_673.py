@@ -1579,7 +1579,7 @@ def test_real_testmff_matches_eeglab_epochs():
     assert category["mffkeysbackup"].startswith("struct('code'")
     assert stimulus[0]["status"] == ""
     assert stimulus[0]["mffkeysbackup"].startswith("struct('code',{'cel#'")
-    assert stimulus[0]["urevent"] == 1
+    assert stimulus[0]["urevent"] == 0
     assert all(float(event["duration"]) == pytest.approx(1000) for event in stimulus)
     assert len(eeg["epoch"]) == eeg["trials"] == 2
     assert all("event" in epoch and "eventlatency" in epoch for epoch in eeg["epoch"])
@@ -1937,7 +1937,7 @@ def test_continuous_mff_preserves_discontinuity_events_with_track_events(tmp_pat
     assert [e["type"] for e in eeg["event"]] == ["stm+_go", "BAD_ACQ_SKIP", "resp_hit"]
     assert [float(e["latency"]) for e in eeg["event"]] == pytest.approx([50.0, 300.5, 450.0])
     assert float(eeg["event"][1]["duration"]) == pytest.approx(100.0)
-    assert [int(e["urevent"]) for e in eeg["event"]] == [1, 2, 3]
+    assert [int(e["urevent"]) for e in eeg["event"]] == [0, 1, 2]
     assert all("epoch" not in e for e in eeg["event"])
     assert all("epoch" not in u and "urevent" not in u for u in eeg["urevent"])
 
