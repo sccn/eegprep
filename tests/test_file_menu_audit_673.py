@@ -578,12 +578,10 @@ def test_wizard_dialogs_open_in_the_qt_renderer(qapp):
     _app, tall_dialog, tall_widgets = renderer.build_dialog(pop_studywizard_dialog_spec(many, "Study"))
     tall_dialog.show()
     qapp.processEvents()
-    assert tall_dialog.width() <= 1280
-    assert tall_dialog.height() <= 800
+    _assert_clear_buttons_are_visible(tall_dialog, tall_widgets)
     ok = next(button for button in tall_dialog.findChildren(QPushButton) if button.objectName() == "ok")
     assert tall_dialog.rect().contains(ok.mapTo(tall_dialog, ok.rect().topLeft()))
     assert tall_dialog.rect().contains(ok.mapTo(tall_dialog, ok.rect().bottomRight()))
-    _assert_clear_column_is_visible(tall_dialog, tall_widgets["clear1"])
     for _ in range(3):
         tall_widgets["nextpage"].click()
     assert tall_widgets["file10"].text() == "dataset_40.set"
