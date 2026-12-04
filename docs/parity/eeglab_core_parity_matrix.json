@@ -7779,6 +7779,20 @@
       "follow_up_issue": "https://github.com/sccn/eegprep/issues/149"
     },
     {
+      "eeglab_path": "functions/studyfunc/std_fixfftfreqs.m",
+      "eeglab_name": "std_fixfftfreqs",
+      "eegprep_equivalent": null,
+      "gap_category": "4_study_group_depth",
+      "status": "matlab_runtime_skip",
+      "rationale": "Repairs the frequency labels of the spectrum sidecar files (.datspec, .icaspec) that EEGLAB's std_spec wrote in 'fft' mode before EEGLAB issue 994. EEGPrep does not read these MATLAB sidecar files: its STUDY spectra are kept in its own caches.",
+      "responsible_phase": "phase_6",
+      "user_facing_surface": [
+        "api",
+        "study"
+      ],
+      "test_notes": "No runtime port; covered by parity matrix validation and absence from EEGPrep STUDY menu/API workflows."
+    },
+    {
       "eeglab_path": "functions/studyfunc/std_getdataset.m",
       "eeglab_name": "std_getdataset",
       "eegprep_equivalent": "src/eegprep/functions/studyfunc/std_selectdataset.py",
