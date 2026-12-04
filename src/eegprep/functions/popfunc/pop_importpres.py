@@ -180,18 +180,19 @@ def pop_importpres_dialog_spec(fields: list[str]) -> DialogSpec:
     type_index = next((lowered.index(name) + 1 for name in ('event type', 'code') if name in lowered), 1)
     time_index = lowered.index('time') + 1 if 'time' in lowered else 1
     return DialogSpec(
-        title='Import presentation file -- pop_importpres()',
+        title='Import presentation file - pop_importpres()',
         function_name='pop_importpres',
+        layout="supergui",
         help_text='pop_importpres',
         eeglab_source='functions/popfunc/pop_importpres.m',
         geometry=([2, 1], [2, 1], [2, 1], 1, 1),
         geomvert=(2, 2, 2, 1, 1),
         controls=(
-            ControlSpec('text', 'File field containing event types'),
+            ControlSpec('text', 'File field containing event types\n'),
             ControlSpec('listbox', '|'.join(fields), tag='typefield', value=type_index),
-            ControlSpec('text', 'File field containing event latencies'),
+            ControlSpec('text', 'File field containing event latencies\n'),
             ControlSpec('listbox', '|'.join(fields), tag='latfield', value=time_index),
-            ControlSpec('text', 'File field containing event durations'),
+            ControlSpec('text', 'File field containing event durations\n'),
             ControlSpec('listbox', '|'.join(['None', *fields]), tag='durfield', value=1),
             ControlSpec('spacer'),
             ControlSpec('text', 'Note: scroll lists then click to select field'),

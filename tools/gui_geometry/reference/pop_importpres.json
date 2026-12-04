@@ -1,0 +1,264 @@
+{
+  "name": "pop_importpres",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 499.7933774834437,
+    "height": 300
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": [
+        "File field containing event types",
+        "                                 "
+      ],
+      "tag": "",
+      "position": [
+        25.599205298013242,
+        237.07599999999996,
+        294.80000000000007,
+        45.389999999999986
+      ],
+      "extent": [
+        0,
+        0,
+        238.66666666666666,
+        45.33333333333333
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "listbox",
+      "string": [
+        "Trial",
+        "Event Type",
+        "Code",
+        "Time",
+        "TTime",
+        "Uncertainty",
+        "Duration",
+        "Uncertainty",
+        "ReqTime",
+        "ReqDur"
+      ],
+      "tag": "",
+      "position": [
+        337.9700662251655,
+        230.935,
+        138.6145695364238,
+        50.72999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        37.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": [
+        "File field containing event latencies",
+        "                                     "
+      ],
+      "tag": "",
+      "position": [
+        25.599205298013242,
+        183.67599999999996,
+        294.80000000000007,
+        45.390000000000015
+      ],
+      "extent": [
+        0,
+        0,
+        265.3333333333333,
+        45.33333333333333
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "listbox",
+      "string": [
+        "Trial",
+        "Event Type",
+        "Code",
+        "Time",
+        "TTime",
+        "Uncertainty",
+        "Duration",
+        "Uncertainty",
+        "ReqTime",
+        "ReqDur"
+      ],
+      "tag": "",
+      "position": [
+        337.9700662251655,
+        177.53499999999997,
+        138.6145695364238,
+        50.73000000000002
+      ],
+      "extent": [
+        0,
+        0,
+        37.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": [
+        "File field containing event durations",
+        "                                     "
+      ],
+      "tag": "",
+      "position": [
+        25.599205298013242,
+        130.27599999999998,
+        294.80000000000007,
+        45.390000000000015
+      ],
+      "extent": [
+        0,
+        0,
+        268,
+        45.33333333333333
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "listbox",
+      "string": [
+        "None",
+        "Trial",
+        "Event Type",
+        "Code",
+        "Time",
+        "TTime",
+        "Uncertainty",
+        "Duration",
+        "Uncertainty",
+        "ReqTime",
+        "ReqDur"
+      ],
+      "tag": "",
+      "position": [
+        337.9700662251655,
+        124.13499999999999,
+        138.6145695364238,
+        50.72999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        45.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Note: scroll lists then click to select field",
+      "tag": "",
+      "position": [
+        25.599205298013242,
+        71.53599999999999,
+        450.9854304635762,
+        26.700000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        296,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        25.599205298013242,
+        17.335,
+        80,
+        24.029999999999994
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        308.5846357615895,
+        17.335,
+        80,
+        24.029999999999994
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        396.58463576158954,
+        17.335,
+        80,
+        24.029999999999994
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

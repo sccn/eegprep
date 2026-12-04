@@ -41,6 +41,7 @@ from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_importepoch import pop_importepoch
 from eegprep.functions.popfunc.pop_importerplab import pop_importerplab
 from eegprep.functions.popfunc.pop_importevent import pop_importevent
+from eegprep.functions.popfunc.pop_importpres import pop_importpres
 from eegprep.functions.popfunc.pop_interp import pop_interp
 from eegprep.functions.popfunc.pop_jointprob import pop_jointprob
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -230,6 +231,8 @@ PUBLIC_CALLS = {
 FILE_DIALOG_CALLS = {
     "pop_importdata": lambda eeg, renderer: pop_importdata(renderer=renderer),
 }
+# Forms a reader opens after its file is chosen: they need a file on disk to be opened.
+LOADER_SETTINGS_CASES = ["pop_importpres"]
 ALL_CASES = sorted(POP_DIALOGS.keys() | PUBLIC_CALLS.keys())
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
 # pop_editeventvals.m fills its four event fields after inputgui returns, with pop_editeventvals('goto', 0).
@@ -290,6 +293,26 @@ def test_public_file_dialog_matches_matlab_height(name, sample_eeg):
             native_edits = [item for item in _reference(name)["controls"] if item["style"] == "edit"]
             assert field.height() == pytest.approx(native_edits[0]["position"][3], abs=1)
             assert field.contentsRect().height() >= field.fontMetrics().boundingRect(field.text()).height()
+    finally:
+        dialog.close()
+
+
+@pytest.mark.gui
+@pytest.mark.skipif(sys.platform != "linux", reason="the reference is MATLAB on Linux")
+@pytest.mark.parametrize("name", LOADER_SETTINGS_CASES)
+def test_public_loader_settings(name, tmp_path, sample_eeg):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    capture = _CancelledDialog()
+    if name == "pop_importpres":
+        file = tmp_path / "events.log"
+        file.write_text("Event Type\tCode\tTime\tDuration\n")
+        pop_importpres(sample_eeg, str(file), gui=True, renderer=capture)
+    _, dialog, _ = QtDialogRenderer().build_dialog(capture.spec)
+    try:
+        assert dialog.height() == pytest.approx(_reference(name)["figure"]["height"], abs=1)
     finally:
         dialog.close()
 
@@ -379,7 +402,8 @@ def test_button_text_is_uniformized_as_supergui_does(label, shown):
 
 def test_every_recorded_case_is_compared():
     assert POP_DIALOGS.keys().isdisjoint(PUBLIC_CALLS.keys())
-    assert sorted([*ALL_CASES, *FILE_DIALOG_CALLS]) == sorted(path.stem for path in (GEOMETRY / "cases").glob("*.json"))
+    recorded = sorted(path.stem for path in (GEOMETRY / "cases").glob("*.json"))
+    assert sorted([*ALL_CASES, *FILE_DIALOG_CALLS, *LOADER_SETTINGS_CASES]) == recorded
 
 
 @pytest.mark.parametrize("name", ALL_CASES)
