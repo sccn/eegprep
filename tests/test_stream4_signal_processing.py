@@ -26,7 +26,7 @@ from eegprep.plugins.firfilt._filtering import design_eegfiltnew
 from eegprep.plugins.firfilt.plotfresp import plotfresp
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 from eegprep.functions.guifunc.spec import controls_by_tag
-from tests.eeglab_tests import assert_matlab_equal, assert_matlab_near
+from tests.eeglab_tests import assert_matlab_near
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -219,16 +219,12 @@ def test_f59_channel_location_structure_is_not_restored_outside_the_range():
 
 
 def test_f60_pop_interp_honours_a_scripted_time_range():
-    """Pinned pop_interp.m:61 sets t_range='' and discards the fourth argument."""
     eeg = _continuous()
     ranged = pop_interp(eeg, [1], "spherical", t_range=[0.2, 0.5])
     whole = pop_interp(eeg, [1], "spherical")
     outside = (eeg["times"] < 200.0) | (eeg["times"] > 500.0)
     np.testing.assert_array_equal(ranged["data"][0, outside], eeg["data"][0, outside])
     assert not np.array_equal(whole["data"][0, outside], eeg["data"][0, outside])
-    help_text = (ROOT / "src/eegprep/resources/help/pop_interp.md").read_text()
-    assert "pop_interp.m" in help_text
-    assert "line 61" in help_text
 
 
 def test_pop_interp_channel_indices_are_one_based():
@@ -493,8 +489,8 @@ def test_f91_f126_time_frequency_matches_eeglab(eeglab_backend):
 
 
 @pytest.mark.matlab_oracle
-def test_f60_pinned_pop_interp_discards_the_fourth_argument(eeglab_backend):
-    """Pinned pop_interp.m:61 clears t_range, so the ranged call matches the full one."""
+def test_f60_eeglab_pop_interp_honours_the_fourth_argument(eeglab_backend):
+    """pop_interp.m keeps a scripted time range since sccn/eeglab#980: samples outside it are not interpolated."""
     eeg = eeglab_backend("eeg_emptyset")
     recording = _continuous(n_channels=6, n_points=40, srate=100.0)
     eeg["data"] = np.asarray(recording["data"], dtype=float)
@@ -519,4 +515,8 @@ def test_f60_pinned_pop_interp_discards_the_fourth_argument(eeglab_backend):
         np.array([[0.1, 0.2]]),
         nargout=1,
     )
-    assert_matlab_equal(np.asarray(full["data"]), np.asarray(ranged["data"]))
+    times = np.asarray(eeg["times"], dtype=float).reshape(-1)
+    outside = (times < 100.0) | (times > 200.0)
+    original = np.asarray(eeg["data"])[0, outside]
+    np.testing.assert_array_equal(np.asarray(ranged["data"])[0, outside], original)
+    assert not np.array_equal(np.asarray(full["data"])[0, outside], original)

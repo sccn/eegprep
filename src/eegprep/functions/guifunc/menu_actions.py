@@ -1536,7 +1536,13 @@ class MenuActionDispatcher:
             self._refresh()
             return
         if command:
-            if name in _NEWSET_COMMIT_ACTIONS:
+            commit_newset = name in _NEWSET_COMMIT_ACTIONS or (
+                name == "pop_rejmenu"
+                and isinstance(selection, dict)
+                and isinstance(eeg_out, dict)
+                and int(eeg_out.get("trials", 1) or 1) < int(selection.get("trials", 1) or 1)
+            )
+            if commit_newset:
                 self._commit_processed_dataset_from_gui(
                     eeg_out, command=command, parent=parent, leading_command=leading_command
                 )

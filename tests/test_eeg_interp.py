@@ -340,11 +340,11 @@ class TestEegInterpParity(unittest.TestCase):
         if ml_partial_data.ndim == 3:
             ml_partial_data = ml_partial_data[:, :, 0]
         self._compare_eeg_results(py_full, ml_full)
-        self.assertGreater(
-            np.max(np.abs(ml_partial_data[bad_chans, -1] - original[bad_chans, -1])),
-            5e-2,
+        self._compare_eeg_results(py_partial, ml_partial)
+        # the samples outside the range are the original ones in EEGLAB too (single precision through the bridge)
+        np.testing.assert_allclose(
+            ml_partial_data[np.ix_(bad_chans, ~inside)], original[np.ix_(bad_chans, ~inside)], rtol=0, atol=1e-5
         )
-        np.testing.assert_array_equal(py_data[bad_chans, -1], original[bad_chans, -1])
 
     def test_parity_multiple_trials(self):
         """Test parity with multiple trials (epochs)"""

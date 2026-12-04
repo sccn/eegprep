@@ -487,8 +487,11 @@ def test_dialog_columns_follow_eeglab_supergui_weights(qt_dialogs) -> None:
     dialog.show()
     qt_dialogs.qt.QtWidgets.QApplication.processEvents()
 
+    # A dialog taller than the screen scrolls: the figure is then the scrolled widget, not the dialog.
+    figure = widgets["title"].parentWidget()
+
     def span(tag):
-        left = widgets[tag].mapTo(dialog, qt_dialogs.qt.QtCore.QPoint(0, 0)).x()
+        left = widgets[tag].mapTo(figure, qt_dialogs.qt.QtCore.QPoint(0, 0)).x()
         return np.array([left, left + widgets[tag].width()])
 
     # The sorting buttons sit directly above their fields, between equal outer margins.
@@ -497,9 +500,9 @@ def test_dialog_columns_follow_eeglab_supergui_weights(qt_dialogs) -> None:
     if sys.platform == "linux":
         # 27 px is MATLAB's gap on Linux, where the reference text widths were measured.
         assert abs(span("plotmap")[0] - span("smooth")[1] - 27) <= 1
-    assert abs(span("field")[0] - (dialog.width() - span("title")[1])) <= 1
+    assert abs(span("field")[0] - (figure.width() - span("title")[1])) <= 1
     # MATLAB draws the selection button at 61.18 px in a 1160.68 px wide client.
-    np.testing.assert_allclose(np.diff(span("chan_button")), dialog.width() * (61.18 / 1160.68), atol=1)
+    np.testing.assert_allclose(np.diff(span("chan_button")), figure.width() * (61.18 / 1160.68), atol=1)
 
 
 def test_coherence_frequency_is_mirrored_into_the_phase_box(qt_dialogs) -> None:

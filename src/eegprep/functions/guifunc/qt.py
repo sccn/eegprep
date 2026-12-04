@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import replace
+import functools
 import math
 import re
 import sys
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -15,6 +16,7 @@ from eegprep.functions.guifunc.coregister import run_coregister_dialog
 from eegprep.functions.guifunc.file_dialogs import file_dialog_kwargs
 from eegprep.functions.guifunc.listdlg2 import listdlg2
 from eegprep.functions.guifunc.pophelp import pophelp
+from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from eegprep.functions.guifunc.theme import (
     EEGLAB_BACKGROUND,
     EEGLAB_BUTTON_BACKGROUND,
@@ -26,10 +28,11 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_ROW_HEIGHT,
     EEGLAB_ROW_SCALE,
     EEGLAB_TEXT,
+    EEGLAB_WINDOWS_CHECKED_FILL,
+    EEGLAB_WINDOWS_CHECKED_MARK,
     eeglab_floating_dialog_stylesheet,
     set_window_stylesheet,
 )
-from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
 from eegprep.functions.popfunc.pop_eegplot import pop_eegplot
 from eegprep.functions.sigprocfunc.eegplot import eegplot
@@ -55,13 +58,13 @@ from eegprep.functions.studyfunc.pop_studydesign import (
     studydesign_factor_lines,
     sync_studydesign_widgets,
 )
+from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_calc
 from eegprep.plugins.firfilt._filtering import FILTER_TYPES, WINDOW_TYPES, design_firma, design_firpm, design_firws
 from eegprep.plugins.firfilt._pop_common import numeric_or_none, vector_or_none
 from eegprep.plugins.firfilt.kaiserbeta import kaiserbeta
 from eegprep.plugins.firfilt.plotfresp import plotfresp
 from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
 from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
-from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS, tf_cycle_calc
 
 from .qt_comments import build_comments_figure
 from .spec import CallbackSpec, ControlSpec, DialogSpec
@@ -87,6 +90,31 @@ def _require_qt() -> tuple[Any, Any]:
             "`pip install -e .[gui]` or `pip install eegprep[gui]`."
         )
     return QtCore, QtWidgets
+
+
+@functools.cache
+def _windows_checkbox_class() -> Any:
+    """Return the check box of Windows dialogs: MATLAB's blue when checked, with a white mark."""
+    _core, widgets = _require_qt()
+
+    class WindowsCheckBox(widgets.QCheckBox):
+        def initStyleOption(self, option: Any) -> None:
+            super().initStyleOption(option)
+            # The Windows 11 style fills a checked box with Accent. It takes the colour of the mark from
+            # HighlightedText (Qt 6.7 to 6.9), Window (6.10) or ButtonText (from 6.11), and the style sheet
+            # sets ButtonText to the navy of the label. The mark gets its colour here, in the option of the
+            # box, which the label does not read. A greyed box keeps the colours of the style.
+            role = QtGui.QPalette.ColorRole
+            state = widgets.QStyle.StateFlag
+            # Qt 6.7 to 6.10.0 also fill a greyed checked box with Accent.
+            if not option.state & state.State_Enabled:
+                return
+            option.palette.setColor(role.Accent, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_FILL))
+            if option.state & state.State_On:
+                for mark_role in (role.HighlightedText, role.Window, role.ButtonText):
+                    option.palette.setColor(mark_role, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_MARK))
+
+    return WindowsCheckBox
 
 
 def _qt_isinstance(widget: Any, *names: str) -> bool:
@@ -226,7 +254,7 @@ class QtDialogRenderer:
         dialog.setWindowTitle(spec.title)
         self._apply_eeglab_style(dialog, spec)
         if spec.layout == "supergui":
-            return app, dialog, self._build_supergui(qt_widgets, dialog, spec, initial_values or {})
+            return app, dialog, self._build_supergui(qt_widgets, dialog, spec, initial_values or {}, available_height)
         layout = qt_widgets.QVBoxLayout(dialog)
         layout.setContentsMargins(*spec.content_margins)
         layout.setSpacing(spec.row_spacing)
@@ -345,7 +373,12 @@ class QtDialogRenderer:
         return app, dialog, widgets
 
     def _build_supergui(
-        self, qt_widgets: Any, dialog: Any, spec: DialogSpec, initial_values: Mapping[str, Any]
+        self,
+        qt_widgets: Any,
+        dialog: Any,
+        spec: DialogSpec,
+        initial_values: Mapping[str, Any],
+        available_height: int | None,
     ) -> dict[str, Any]:
         """Place the controls where EEGLAB's inputgui.m and supergui.m place them; return the tagged widgets."""
         geometry = [self._row_weights(row) for row in spec.geometry]
@@ -373,10 +406,9 @@ class QtDialogRenderer:
         if buttons is not None:
             placed.extend([buttons[0], None, buttons[1], buttons[2]])
 
-        layout = _FigureLayout(dialog)
         for widget in placed:
             if widget is not None:
-                layout.addWidget(widget)
+                widget.setParent(dialog)
                 widget.ensurePolished()
 
         def measured(widget: Any, control: ControlSpec | None = None) -> SuperguiControl:
@@ -409,11 +441,28 @@ class QtDialogRenderer:
             spacing=spec.spacing,
             minwidth=spec.minwidth,
         )
+        if available_height is None:
+            title_height = dialog.style().pixelMetric(qt_widgets.QStyle.PixelMetric.PM_TitleBarHeight)
+            available_height = qt_widgets.QApplication.primaryScreen().availableGeometry().height() - title_height
+        overflow = round(figure.height) > available_height
+        content = qt_widgets.QWidget(dialog) if overflow else dialog
+        layout = _FigureLayout(content)
+        for widget in placed:
+            if widget is not None:
+                layout.addWidget(widget)
         layout.set_figure(figure)
         for control in spec.controls:
             self._connect_callback(control.callback, widgets)
-        dialog.resize(layout.sizeHint())
-        # place the controls now: a dialog that is measured or grabbed without being shown has them in place
+        size = layout.sizeHint()
+        if overflow:
+            content.setMinimumHeight(size.height())
+            scroll = _scroll_area(spec, content)
+            outer = qt_widgets.QVBoxLayout(dialog)
+            outer.setContentsMargins(0, 0, 0, 0)
+            outer.addWidget(scroll)
+            dialog.resize(size.width() + scroll.verticalScrollBar().sizeHint().width(), available_height)
+        else:
+            dialog.resize(size)
         layout.activate()
         return widgets
 
@@ -443,7 +492,7 @@ class QtDialogRenderer:
             if value is not None:
                 widget.setProperty(_VALUE_PROPERTY, value)
         elif style == "checkbox":
-            widget = QtWidgets.QCheckBox(control.string)
+            widget = (_windows_checkbox_class() if sys.platform == "win32" else QtWidgets.QCheckBox)(control.string)
             widget.setChecked(bool(value))
             # The macOS style lays checkboxes out by a larger rect: taller rows, box starts 2 px left.
             widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_LayoutUsesWidgetRect)
@@ -576,11 +625,17 @@ class QtDialogRenderer:
             targets = [widgets[tag] for tag in params["targets"] if tag in widgets]
             # "invert": targets are enabled while the sources are unchecked.
             invert = bool(params.get("invert", False))
-            source.toggled.connect(
-                lambda _checked, sources=sources, targets=targets: self._set_enabled(
-                    targets, any(box.isChecked() for box in sources) != invert
-                )
-            )
+            uncheck = bool(params.get("uncheck_on_disable", False))
+
+            def apply_enabled(_checked: bool = False, sources=sources, targets=targets, uncheck=uncheck) -> None:
+                enabled = any(box.isChecked() for box in sources) != invert
+                self._set_enabled(targets, enabled)
+                if not enabled and uncheck:
+                    for widget in targets:
+                        if _qt_isinstance(widget, "QCheckBox"):
+                            widget.setChecked(False)
+
+            source.toggled.connect(apply_enabled)
             self._set_enabled(targets, any(box.isChecked() for box in sources) != invert)
         elif callback.name == "toggle_checked_text":
             source = widgets[params["source"]]
@@ -600,8 +655,17 @@ class QtDialogRenderer:
                 source.currentRowChanged if isinstance(source, QtWidgets.QListWidget) else source.currentIndexChanged
             )
             selected = source.currentRow() if isinstance(source, QtWidgets.QListWidget) else source.currentIndex()
-            changed.connect(lambda index: self._set_enabled(targets, index + 1 == int(params["enabled_index"])))
-            self._set_enabled(targets, selected + 1 == int(params["enabled_index"]))
+
+            def apply_index(index: int, targets: list[Any] = targets, params: Mapping[str, Any] = params) -> None:
+                enabled = index + 1 == int(params["enabled_index"])
+                self._set_enabled(targets, enabled)
+                if params.get("uncheck") and not enabled:
+                    for target in targets:
+                        if isinstance(target, QtWidgets.QCheckBox):
+                            target.setChecked(False)
+
+            changed.connect(apply_index)
+            apply_index(selected)
         elif callback.name == "dipfit_coregister":
             button = widgets[params.get("button", "coregister")]
             button.clicked.connect(lambda: self._dipfit_coregister(button, widgets, params))
@@ -704,6 +768,23 @@ class QtDialogRenderer:
             source = widgets.get(params["button"])
             if source is not None:
                 source.clicked.connect(lambda: self._open_rejection_browser(source, widgets, params))
+        elif callback.name == "submit_dialog":
+            source = widgets[params["button"]]
+
+            def submit(_checked: bool = False, button: Any = source) -> None:
+                if "validate" in params:
+                    message = params["validate"]()
+                    if message:
+                        QtWidgets.QMessageBox.warning(button, button.window().windowTitle(), message)
+                        return
+                if "confirm" in params:
+                    answer = QtWidgets.QMessageBox.question(button, button.window().windowTitle(), params["confirm"])
+                    if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+                        return
+                button.setProperty(_VALUE_PROPERTY, True)
+                button.window().accept()
+
+            source.clicked.connect(submit)
         elif callback.name == "accept_dialog":
             source = widgets[params["button"]]
             source.clicked.connect(source.window().accept)
