@@ -447,7 +447,9 @@ def test_pop_readegi_keeps_a_trailing_channel_that_becomes_nonzero_late(tmp_path
 @pytest.mark.parametrize("channels", [256, 257])
 def test_hydrocel_fiducials_are_not_data_channels(channels):
     eeg = readegilocs({"nbchan": channels}, "GSN-HydroCel-257.sfp")
-    data = [loc["labels"] for loc in eeg["chanlocs"]]
-    nondata = [loc["labels"] for loc in eeg["chaninfo"]["nodatchans"]]
-    assert data == [f"E{i}" for i in range(1, 257)] + (["Cz"] if channels == 257 else [])
-    assert nondata == ["FidNz", "FidT9", "FidT10"] + (["Cz"] if channels == 256 else [])
+    reloaded = readegilocs({"nbchan": channels}, eeg["chaninfo"]["filename"])
+    for current in (eeg, reloaded):
+        data = [loc["labels"] for loc in current["chanlocs"]]
+        nondata = [loc["labels"] for loc in current["chaninfo"]["nodatchans"]]
+        assert data == [f"E{i}" for i in range(1, 257)] + (["Cz"] if channels == 257 else [])
+        assert nondata == ["FidNz", "FidT9", "FidT10"] + (["Cz"] if channels == 256 else [])
