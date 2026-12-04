@@ -739,10 +739,12 @@ def test_mff_segmentation_follows_categories_not_epochs_xml(tmp_path):
     assert _looks_segmented(folder)
 
 
-def test_pop_loadeeg_parses_subset_text_into_replayable_history():
+@pytest.mark.parametrize("precision, expected", [("16", "short"), ("32", "int32"), ("Auto", None), ("0", None)])
+def test_pop_loadeeg_parses_subset_text_into_replayable_history(precision, expected):
     from eegprep.functions.popfunc.pop_loadeeg import _ranges
 
-    ranges = _ranges({"precision": 1, "trials": "1:3", "types": "1 2", "channels": "", "responses": ""})
+    ranges = _ranges({"precision": precision, "trials": "1:3", "types": "1 2", "channels": "", "responses": ""})
+    assert ranges.get("format") == expected
     assert ranges["triallist"] == [1, 2, 3]
     assert ranges["typerange"] == [1, 2]
 

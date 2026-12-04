@@ -370,6 +370,8 @@ The Presentation import dialog shows the LOG column names beside the event type,
 
 BrainVision import accepts inclusive sample ranges and one-based channel selections after choosing the header file.
 
+For Neuroscan EEG data, enter Auto, 16 or 32 for precision, followed by any trial, type, electrode or response subsets.
+
 The **Edit > About this dataset** window shows dataset comments in a
 monospaced editor. Resize the window to enlarge the editor. **SAVE** applies
 the edited text. **CANCEL** preserves the original comments. Long paragraphs
