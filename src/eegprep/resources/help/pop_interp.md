@@ -13,7 +13,7 @@ Inputs:
 - `method`: interpolation method. Defaults to `"spherical"`.
 - `t_range`: inclusive `[start, end]` time range in seconds. Samples on `EEG.times` inside the range are interpolated; samples outside it stay unchanged, including epoched data. Omit it, or leave the dialog field empty, to interpolate the whole recording.
 
-Pinned EEGLAB `pop_interp.m` line 61 sets `t_range = ''`, so a scripted fourth argument is discarded and the whole recording is interpolated. EEGPrep keeps the range. The GUI history in that pinned file also omits the range.
+The EEGLAB develop branch keeps a scripted fourth argument since November 2026, and its GUI history holds the range, as in EEGPrep. Before, `pop_interp.m` discarded the range and interpolated the whole recording.
 
 Interpolation methods:
 

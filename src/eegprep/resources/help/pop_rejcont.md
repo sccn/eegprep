@@ -11,8 +11,8 @@ EEGLAB-style 1-based sample ranges.
 
 Use `onlyreturnselection="on"` to inspect the regions without removing data.
 
-Frequency limits are applied to the real FFT bin frequencies. EEGLAB
-`pop_rejcont.m:211` stretches those bins with `linspace` from 0 Hz to the
-Nyquist frequency, so the same limits can select different bins. On
-`eeglab_data.set`, 20–40 Hz at 10 dB keeps 27720 points in 8 regions;
-EEGLAB keeps 28008 points in 9. The spectrum itself is `10*log10` in both.
+Frequency limits are applied to the real FFT bin frequencies, as in the EEGLAB
+develop branch since November 2026. Before, EEGLAB stretched those bins with `linspace` from
+0 Hz to the Nyquist frequency, so the same limits could select other bins. On
+`eeglab_data.set`, 20–40 Hz at 10 dB keeps 27720 points in 8 regions in both
+programs. The spectrum is `10*log10` in both.
