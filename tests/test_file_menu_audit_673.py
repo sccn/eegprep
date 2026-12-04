@@ -2054,6 +2054,9 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
             {"bids_field": "rt", "Units": "s", "UnitPrefix": "m", "TermURL": term},
             {"bids_field": "duration", "Units": "second"},
             {"bids_field": "delay", "Units": "second", "UnitPrefix": "milli"},
+            {"bids_field": "amplitude", "Units": "volt", "UnitPrefix": "micro"},
+            {"bids_field": "rate", "Units": "hertz", "UnitPrefix": "milli"},
+            {"bids_field": "jitter", "Units": "second", "UnitPrefix": "pico"},
         ],
     )
     cells = []
@@ -2074,9 +2077,62 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
     assert sidecar["sample"]["Description"] == "1-based sample index of the event onset"
     assert sidecar["duration"] == {"Units": "s"}
     assert sidecar["delay"] == {"Units": "ms"}
+    assert sidecar["amplitude"] == {"Units": "uV"}
+    assert sidecar["rate"] == {"Units": "mHz"}
+    assert sidecar["jitter"] == {"Units": "ps"}
     assert sidecar["rt"] == {"Units": "ms", "TermURL": term}
     for field in ("trial_type", "stim_file", "response_time"):
         assert sidecar[field]["EEGLABField"] == field
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_study_event_table_preserves_dataset_event_metadata(qapp):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QTableWidget
+
+    first = _continuous()
+    second = _continuous()
+    second["etc"] = None
+    pop_eventinfo(
+        first,
+        event_fields=[
+            {"bids_field": "onset", "Description": "Custom onset", "Units": "s"},
+            {"bids_field": "stimulus_rating", "Description": "Subject rating"},
+        ],
+    )
+    study = {"datasetinfo": [{}, {}]}
+    alleeg = [first, second]
+    shown = {}
+
+    def accept():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        table = dialog.findChild(QTableWidget, "bids-table")
+        for index in range(table.rowCount()):
+            shown[table.item(index, 0).text()] = table.item(index, 4).text()
+        dialog.accept()
+
+    QTimer.singleShot(0, accept)
+    pop_eventinfo(study, gui=True, datasets=alleeg)
+    assert shown["onset"] == "Custom onset"
+    assert shown["stimulus_rating"] == "Subject rating"
+    assert study["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Subject rating"
+    assert first["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Subject rating"
+    assert first["etc"]["bids"]["event"]["onset"]["Description"] == "Custom onset"
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_keyword_custom_event_field_survives_event_table_round_trip(qapp):
+    from PySide6.QtCore import QTimer
+
+    eeg = _continuous()
+    pop_eventinfo(eeg, stimulus_rating="Rating")
+    QTimer.singleShot(0, lambda: qapp.activeModalWidget().accept())
+    pop_eventinfo(eeg, gui=True)
+    assert eeg["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Rating"
 
 
 def test_event_prefix_requires_a_unit_before_storing_metadata():
