@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,8 @@ from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
+
+_README_TEMPLATE = files("eegprep").joinpath("resources", "bids_template_README.md").read_text(encoding="utf-8")
 
 _TASK_FIELDS = (
     ("Name", "* Dataset name"),
@@ -185,20 +188,99 @@ def pop_eventinfo(
 
 def pop_taskinfo_dialog_spec() -> DialogSpec:
     """Return the task and EEG acquisition fields from ``pop_taskinfo.m``."""
-    controls = [ControlSpec("text", "BIDS task information", font_weight="bold")]
-    for tag, label in _TASK_FIELDS:
-        controls.extend((ControlSpec("text", label), ControlSpec("edit", tag=tag)))
+    fields = dict(_TASK_FIELDS)
+    fields.update(
+        Name="Dataset name*",
+        TaskName="Task name (no space)",
+        EEGReference="EEG reference location*",
+        SoftwareFilters="Software filters*",
+        PowerLineFrequency="Line frequency (Hz)*",
+    )
+    experiment = (
+        "Name",
+        "TaskName",
+        "README",
+        "TaskDescription",
+        "Instructions",
+        "Authors",
+        "ReferencesAndLinks",
+        "CogAtlasID",
+        "CogPOID",
+        "InstitutionName",
+        "InstitutionalDepartmentName",
+        "InstitutionAddress",
+    )
+    acquisition = (
+        "CapManufacturer",
+        "CapManufacturersModelName",
+        "EEGReference",
+        "EEGGround",
+        "EEGPlacementScheme",
+        "Manufacturer",
+        "ManufacturersModelName",
+        "DeviceSerialNumber",
+        "SoftwareVersions",
+        "HardwareFilters",
+        "SoftwareFilters",
+        "PowerLineFrequency",
+    )
+    controls = [
+        ControlSpec("text", "BIDS task information", font_weight="bold"),
+        ControlSpec("text", "BIDS EEG acquisition information", font_weight="bold"),
+    ]
+    geometry = [(1, 1)]
+    heights = [1]
+    for left, right in zip(experiment, acquisition, strict=True):
+        multiline = left in ("README", "TaskDescription", "Instructions")
+        controls.extend(
+            (
+                ControlSpec("text", fields[left], wrap=True, fit_width=left not in ("CogAtlasID", "CogPOID")),
+                ControlSpec("textarea" if multiline else "edit", tag=left, horizontal_alignment="left"),
+                ControlSpec(
+                    "text",
+                    fields[right],
+                    wrap=True,
+                    fit_width=right not in ("EEGPlacementScheme", "SoftwareVersions", "EEGGround"),
+                ),
+            )
+        )
+        if right == "PowerLineFrequency":
+            controls.append(ControlSpec("popupmenu", "Select|50|60", tag=right, value=1))
+        else:
+            controls.append(ControlSpec("edit", tag=right, horizontal_alignment="left"))
+        geometry.append((1.6, 2.2, 1.8, 2.2))
+        heights.append(4 if multiline else 1.7)
     controls.extend(
         (
-            ControlSpec("text", "Line frequency (Hz)"),
-            ControlSpec("popupmenu", "Select|50|60", tag="PowerLineFrequency", value=1),
+            ControlSpec("text", "For several tasks, script using bids_export"),
+            ControlSpec(
+                "pushbutton",
+                "Show README template",
+                tag="template",
+                callback=CallbackSpec(
+                    "edit_text",
+                    {
+                        "button": "template",
+                        "target": "README",
+                        "title": "Dataset README",
+                        "label": "Edit the template, then press Ok to use it as the README.",
+                        "value": _README_TEMPLATE,
+                    },
+                ),
+            ),
+            ControlSpec("text", "* Required field"),
         )
     )
+    geometry.append((2, 1, 2))
+    heights.append(1)
     return DialogSpec(
         title="BIDS task information -- pop_taskinfo()",
         function_name="pop_taskinfo",
+        help_text="pop_taskinfo",
         eeglab_source="plugins/EEG-BIDS/pop_taskinfo.m",
-        geometry=tuple([1] + [[1, 2]] * (len(_TASK_FIELDS) + 1)),
+        layout="supergui",
+        geometry=tuple(geometry),
+        geomvert=tuple(heights),
         controls=tuple(controls),
         scrollable=True,
     )

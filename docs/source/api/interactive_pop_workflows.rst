@@ -384,6 +384,8 @@ In a simple ERP STUDY, enter each condition name above its dataset column. Use a
 
 File > Preferences groups settings by function. The window fits the visible groups and uses grey text for settings that currently have no effect.
 
+BIDS task information groups experiment metadata beside the EEG acquisition fields. The README, task description and participant instructions each accept multiple lines.
+
 The **Edit > About this dataset** window shows dataset comments in a
 monospaced editor. Resize the window to enlarge the editor. **SAVE** applies
 the edited text. **CANCEL** preserves the original comments. Long paragraphs

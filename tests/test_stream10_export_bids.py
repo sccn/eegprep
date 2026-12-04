@@ -786,8 +786,8 @@ def test_bids_metadata_dialogs_store_structured_fields():
     eeg = _eeg()
     task_labels = [control.string for control in pop_taskinfo_dialog_spec().controls]
     for label in (
-        "* Dataset name",
-        "* Task name (no space)",
+        "Dataset name*",
+        "Task name (no space)",
         "README",
         "Participant task description",
         "Participant instructions",
@@ -800,7 +800,7 @@ def test_bids_metadata_dialogs_store_structured_fields():
         "Institution location",
         "Cap manufacturer",
         "Cap model",
-        "EEG reference location",
+        "EEG reference location*",
         "EEG ground electrode location",
         "EEG montage system (10-20, 10-10, custom)",
         "EEG amplifier maker",
@@ -808,8 +808,8 @@ def test_bids_metadata_dialogs_store_structured_fields():
         "EEG amplifier serial #",
         "EEG acquisition software version",
         "Hardware filters",
-        "Software filters",
-        "Line frequency (Hz)",
+        "Software filters*",
+        "Line frequency (Hz)*",
     ):
         assert label in task_labels
     participant_labels = [control.string for control in pop_participantinfo_dialog_spec().controls]

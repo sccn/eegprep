@@ -34,7 +34,12 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
-from eegprep.plugins.EEG_BIDS.bids_tools import validate_bids
+from eegprep.plugins.EEG_BIDS.bids_tools import (
+    _README_TEMPLATE,
+    pop_taskinfo,
+    pop_taskinfo_dialog_spec,
+    validate_bids,
+)
 from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
 
 
@@ -1933,3 +1938,60 @@ def test_continuous_mff_preserves_discontinuity_events_with_track_events(tmp_pat
     assert [int(e["urevent"]) for e in eeg["event"]] == [0, 1, 2]
     assert all("epoch" not in e for e in eeg["event"])
     assert all("epoch" not in u and "urevent" not in u for u in eeg["urevent"])
+
+
+def test_bids_task_acquisition_fields_share_the_first_row(qt_dialogs):
+    from PySide6.QtWidgets import QTextEdit
+    from eegprep.plugins.EEG_BIDS.bids_tools import pop_taskinfo_dialog_spec
+
+    widgets = qt_dialogs.build(pop_taskinfo_dialog_spec())
+    dialog = qt_dialogs.dialogs[-1]
+    dialog.show()
+    name = widgets["Name"]
+    cap = widgets["CapManufacturer"]
+    name_pos = name.mapTo(dialog, name.rect().topLeft())
+    cap_pos = cap.mapTo(dialog, cap.rect().topLeft())
+    assert cap_pos.x() > name_pos.x()
+    assert cap_pos.y() == name_pos.y()
+    assert all(isinstance(widgets[key], QTextEdit) for key in ("README", "TaskDescription", "Instructions"))
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_bids_starter_readme_can_be_edited_and_submitted(qapp, qt_dialogs, monkeypatch):
+    widgets = qt_dialogs.qt.QtWidgets
+    templates = []
+
+    def edit(_parent, _title, _label, template):
+        templates.append(template)
+        return "Edited dataset README", True
+
+    def submit():
+        dialog = qapp.activeModalWidget()
+        if dialog is not None:
+            dialog.findChild(widgets.QPushButton, "template").click()
+            dialog.findChild(widgets.QPushButton, "ok").click()
+
+    monkeypatch.setattr(widgets.QInputDialog, "getMultiLineText", edit)
+    timer = qt_dialogs.qt.QtCore.QTimer()
+    timer.timeout.connect(submit)
+    timer.start(20)
+    try:
+        eeg, _ = pop_taskinfo(_continuous(), gui=True)
+    finally:
+        timer.stop()
+    assert len(templates) == 1
+    assert templates[0].startswith("# README\n# WARNING")
+    assert eeg["etc"]["bids"]["task"]["README"] == "Edited dataset README"
+
+
+def test_bids_taskinfo_multiline_readme_keeps_supergui_height(qt_dialogs):
+    spec = pop_taskinfo_dialog_spec()
+    empty_widgets = qt_dialogs.build(spec, available_height=10**6)
+    empty_dialog = qt_dialogs.dialogs[-1]
+    empty_dialog.show()
+    filled_widgets = qt_dialogs.build(spec, initial_values={"README": _README_TEMPLATE}, available_height=10**6)
+    filled_dialog = qt_dialogs.dialogs[-1]
+    filled_dialog.show()
+    assert filled_dialog.height() == empty_dialog.height()
+    assert filled_widgets["Name"].height() == empty_widgets["Name"].height()

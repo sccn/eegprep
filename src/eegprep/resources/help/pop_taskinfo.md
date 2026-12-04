@@ -15,3 +15,5 @@ and line frequency. Keyword arguments such as `TaskName="rest"` skip the dialog.
 Values are stored under `target["etc"]["bids"]["task"]`.
 
 See also: POP_PARTICIPANTINFO, POP_EVENTINFO, POP_EXPORTBIDS
+
+Choose **Show README template** to edit a starter outline. Choose Ok to place it in the README field.
