@@ -368,6 +368,8 @@ The ERPLAB event and bin import form fits its two file rows and bin selection ch
 
 The Presentation import dialog shows the LOG column names beside the event type, latency and duration labels.
 
+BrainVision import accepts inclusive sample ranges and one-based channel selections after choosing the header file.
+
 The **Edit > About this dataset** window shows dataset comments in a
 monospaced editor. Resize the window to enlarge the editor. **SAVE** applies
 the edited text. **CANCEL** preserves the original comments. Long paragraphs

@@ -44,6 +44,7 @@ from eegprep.functions.popfunc.pop_importevent import pop_importevent
 from eegprep.functions.popfunc.pop_importpres import pop_importpres
 from eegprep.functions.popfunc.pop_interp import pop_interp
 from eegprep.functions.popfunc.pop_jointprob import pop_jointprob
+from eegprep.functions.popfunc.pop_loadbv import pop_loadbv
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_newcrossf import pop_newcrossf
@@ -232,7 +233,7 @@ FILE_DIALOG_CALLS = {
     "pop_importdata": lambda eeg, renderer: pop_importdata(renderer=renderer),
 }
 # Forms a reader opens after its file is chosen: they need a file on disk to be opened.
-LOADER_SETTINGS_CASES = ["pop_importpres"]
+LOADER_SETTINGS_CASES = ["pop_importpres", "pop_loadbv"]
 ALL_CASES = sorted(POP_DIALOGS.keys() | PUBLIC_CALLS.keys())
 # uilist entries whose first value EEGPrep shows on purpose although EEGLAB leaves it empty:
 # pop_editeventvals.m fills its four event fields after inputgui returns, with pop_editeventvals('goto', 0).
@@ -310,6 +311,8 @@ def test_public_loader_settings(name, tmp_path, sample_eeg):
         file = tmp_path / "events.log"
         file.write_text("Event Type\tCode\tTime\tDuration\n")
         pop_importpres(sample_eeg, str(file), gui=True, renderer=capture)
+    elif name == "pop_loadbv":
+        pop_loadbv(tmp_path / "data.vhdr", gui=True, renderer=capture)
     _, dialog, _ = QtDialogRenderer().build_dialog(capture.spec)
     try:
         assert dialog.height() == pytest.approx(_reference(name)["figure"]["height"], abs=1)

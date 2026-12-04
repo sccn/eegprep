@@ -801,15 +801,16 @@ __all__ = ["pop_loadbv"]
 def pop_loadbv_dialog_spec() -> DialogSpec:
     """Return BrainVision channel and inclusive sample selections."""
     return DialogSpec(
-        title='Load BrainVision data -- pop_loadbv()',
+        title='Load a Brain Vision Data Exchange format dataset',
         function_name='pop_loadbv',
+        layout="supergui",
         help_text='pop_loadbv',
         eeglab_source='plugins/bva-io/pop_loadbv.m',
         geometry=([2, 1], [2, 1]),
         controls=(
-            ControlSpec('text', 'Data range [first last] (default all samples)'),
+            ControlSpec('text', 'Interval (samples; e.g., [7 42]; default: all):'),
             ControlSpec('edit', tag='srange'),
-            ControlSpec('text', 'Channel list (default all)'),
+            ControlSpec('text', 'Channels (e.g., [1:2 4]; default: all):'),
             ControlSpec('edit', tag='chans'),
         ),
     )
