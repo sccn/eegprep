@@ -17,7 +17,7 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
-from eegprep.plugins.EEG_BIDS.pop_exportbids import EVENT_SIDECAR_DEFAULTS, pop_exportbids
+from eegprep.plugins.EEG_BIDS.pop_exportbids import EVENT_SIDECAR_DEFAULTS, _dataset_info, pop_exportbids
 from eegprep.plugins.EEG_BIDS.sidecar import read_bids_text
 
 _README_TEMPLATE = files("eegprep").joinpath("resources", "bids_template_README.md").read_text(encoding="utf-8")
@@ -138,7 +138,8 @@ def pop_participantinfo(
     metadata = options
     if rows is not None or (gui and renderer is None):
         if rows is None:
-            edited, dialog_columns = _participant_table(datasets or [target])
+            source = target if "datasetinfo" in target else study if isinstance(study, dict) else None
+            edited, dialog_columns = _participant_table(datasets or [target], source)
             if edited is None:
                 return target, ""
             column_info = dialog_columns
@@ -804,7 +805,9 @@ def _participant_history() -> str:
     return "[EEG, STUDY, command] = pop_participantinfo(EEG, STUDY);"
 
 
-def _participant_table(datasets: list[dict[str, Any]]) -> tuple[list[dict[str, str]] | None, dict[str, dict[str, str]]]:
+def _participant_table(
+    datasets: list[dict[str, Any]], study: dict[str, Any] | None = None
+) -> tuple[list[dict[str, str]] | None, dict[str, dict[str, str]]]:
     QDialog, QDialogButtonBox, _, Item, QVBoxLayout = _qt_widgets("pop_participantinfo")
     from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton
 
@@ -813,19 +816,26 @@ def _participant_table(datasets: list[dict[str, Any]]) -> tuple[list[dict[str, s
     rows = []
     subjects = {}
     assignments = []
-    for dataset in datasets:
+    # pop_participantinfo.m:82-85 reads EEG.subject, then STUDY.datasetinfo.subject.
+    for dataset, info in zip(datasets, _dataset_info(study, len(datasets))):
         row = _section(dataset, "participant")
-        row["participant_id"] = str(row.get("participant_id") or _subject_text(dataset.get("subject")))
+        row["participant_id"] = str(
+            row.get("participant_id") or _subject_text(dataset.get("subject")) or _subject_text(info.get("subject"))
+        )
         for key in row:
             if key not in names:
                 names.append(key)
         descriptions.update(_section(dataset, "participant_columns"))
-        subject = row["participant_id"]
+        subject = _subject_text(row["participant_id"])
         position = subjects.get(subject) if subject else None
         if position is None:
             position = len(rows)
             rows.append({key: str(value) for key, value in row.items()})
             subjects[subject] = position
+        else:
+            for key, value in row.items():
+                if str(value).strip() and not rows[position].get(key):
+                    rows[position][key] = str(value)
         assignments.append(position)
     defaults = {
         "Gender": "Participant gender",
@@ -912,16 +922,16 @@ def _participant_table(datasets: list[dict[str, Any]]) -> tuple[list[dict[str, s
                 }
                 for row in reader
             ]
-            matched = {participants.item(i, 0).text(): i for i in range(participants.rowCount())}
-            if not any(row.get("participant_id") in matched for row in records):
+            matched = {_subject_text(participants.item(i, 0).text()): i for i in range(participants.rowCount())}
+            if not any(_subject_text(row.get("participant_id")) in matched for row in records):
                 raise ValueError("No participant_id matches a displayed subject.")
             for key in headers:
                 add_column(key)
             for row in records:
-                subject_id = row.get("participant_id", "")
+                subject_id = _subject_text(row.get("participant_id"))
                 if subject_id in matched:
                     for key, value in row.items():
-                        if key in names and value:
+                        if key != "participant_id" and key in names and value:
                             participants.setItem(matched[subject_id], names.index(key), Item(value))
         except (OSError, UnicodeError, ValueError) as exc:
             QMessageBox.warning(dialog, "Import participant columns", str(exc))
