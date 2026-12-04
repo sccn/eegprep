@@ -2,6 +2,7 @@ import unittest
 from unittest import mock
 
 import numpy as np
+import pytest
 
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.plugins.clean_rawdata.pop_clean_rawdata import (
@@ -180,6 +181,72 @@ class PopCleanRawdataGuiTests(unittest.TestCase):
 
         self.assertIn("'Channels', {'Cz' 'Pz'}", com)
         self.assertIn("'Channels_ignore', {'ECG'}", com)
+
+
+@pytest.mark.gui
+def test_clean_rawdata_section_checkboxes_toggle_controls(qt_dialogs):
+    widgets = qt_dialogs.build(pop_clean_rawdata_dialog_spec(_eeg()))
+    dialog = qt_dialogs.dialogs[-1]
+    labels = dialog.findChildren(qt_dialogs.qt.QtWidgets.QLabel)
+    drift_label = next(item for item in labels if item.text().startswith("Linear filter"))
+    asr_label = next(item for item in labels if item.text().startswith("Max acceptable"))
+    rms_label = next(item for item in labels if item.text().startswith("Acceptable [min max]"))
+    oob_label = next(item for item in labels if item.text().startswith("Maximum out-of-bound"))
+
+    assert not widgets["filter"].isChecked()
+    assert not drift_label.isEnabled() and not widgets["filterfreqs"].isEnabled()
+    widgets["filter"].setChecked(True)
+    assert drift_label.isEnabled() and widgets["filterfreqs"].isEnabled()
+    widgets["filter"].setChecked(False)
+    assert not drift_label.isEnabled() and not widgets["filterfreqs"].isEnabled()
+
+    chan_tags = (
+        "chanuseflag",
+        "chanuse_button",
+        "chanuse",
+        "chanignoreflag",
+        "chanignore_button",
+        "chanignore",
+        "rmflat",
+        "rmflatsec",
+        "rmnoise",
+        "rmnoiseval",
+        "rmcorr",
+        "rmcorrval",
+    )
+    chan_boxes = ("chanuseflag", "chanignoreflag", "rmflat", "rmnoise", "rmcorr")
+    assert all(widgets[tag].isEnabled() for tag in chan_tags)
+    widgets["chanuseflag"].setChecked(True)
+    widgets["chanignoreflag"].setChecked(True)
+    widgets["chanrm"].setChecked(False)
+    assert all(not widgets[tag].isEnabled() for tag in chan_tags)
+    assert all(not widgets[tag].isChecked() for tag in chan_boxes)
+    widgets["chanrm"].setChecked(True)
+    assert all(widgets[tag].isEnabled() for tag in chan_tags)
+
+    asr_controls = (asr_label, widgets["asrstdval"], widgets["distance"], widgets["asrrej"])
+    assert all(item.isEnabled() for item in asr_controls)
+    widgets["asr"].setChecked(False)
+    assert all(not item.isEnabled() for item in asr_controls)
+    assert widgets["asrrej"].isChecked()
+    widgets["asr"].setChecked(True)
+    assert all(item.isEnabled() for item in asr_controls)
+
+    rejwin_controls = (rms_label, widgets["rejwinval1"], oob_label, widgets["rejwinval2"])
+    assert all(item.isEnabled() for item in rejwin_controls)
+    widgets["rejwin"].setChecked(False)
+    assert all(not item.isEnabled() for item in rejwin_controls)
+    assert widgets["vis"].isEnabled()
+    widgets["rejwin"].setChecked(True)
+    assert all(item.isEnabled() for item in rejwin_controls)
+
+    no_label_widgets = qt_dialogs.build(pop_clean_rawdata_dialog_spec({**_eeg(), "chanlocs": []}))
+    assert not no_label_widgets["chanuse_button"].isEnabled()
+    assert not no_label_widgets["chanignore_button"].isEnabled()
+    no_label_widgets["chanrm"].setChecked(False)
+    no_label_widgets["chanrm"].setChecked(True)
+    assert not no_label_widgets["chanuse_button"].isEnabled()
+    assert not no_label_widgets["chanignore_button"].isEnabled()
 
 
 if __name__ == "__main__":

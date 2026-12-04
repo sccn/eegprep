@@ -413,6 +413,46 @@ def _normalise_empty_dipfit_transform(EEG):
         dipfit["coord_transform"] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
 
 
+def _match_counts_to_data(EEG):
+    """Set ``nbchan``, ``pnts`` and ``trials`` from the size of the data (eeg_checkset.m lines 804-847)."""
+    data = EEG.get('data')
+    if not isinstance(data, np.ndarray) or data.dtype == object or data.ndim < 2 or data.size == 0:
+        return
+    if data.shape[0] != EEG['nbchan']:
+        logger.warning(
+            'eeg_checkset warning: number of rows in data (%d) does not match the number of channels (%d): corrected',
+            data.shape[0],
+            EEG['nbchan'],
+        )
+        EEG['nbchan'] = data.shape[0]
+    if data.ndim < 3 and EEG['pnts'] > 1:
+        columns = data.shape[1]
+        if columns % EEG['pnts']:
+            logger.warning('eeg_checkset error: binary data file likely truncated, importing anyway...')
+            if EEG['trials'] > 1:
+                EEG['trials'] = columns // EEG['pnts']
+                EEG['data'] = data = data[:, : EEG['trials'] * EEG['pnts']]
+            else:
+                EEG['pnts'] = columns
+        elif columns != EEG['pnts']:
+            EEG['data'] = data = data.reshape(EEG['nbchan'], EEG['pnts'], columns // EEG['pnts'], order='F')
+    trials = data.shape[2] if data.ndim > 2 else 1
+    if trials != EEG['trials']:
+        logger.warning(
+            'eeg_checkset warning: 3rd dimension size of data (%d) does not match the number of epochs (%d), corrected',
+            trials,
+            EEG['trials'],
+        )
+        EEG['trials'] = trials
+    if data.shape[1] != EEG['pnts']:
+        logger.warning(
+            'eeg_checkset warning: number of columns in data (%d) does not match the number of points (%d): corrected',
+            data.shape[1],
+            EEG['pnts'],
+        )
+        EEG['pnts'] = data.shape[1]
+
+
 def eeg_checkset(EEG, *checks, load_data=True):
     """Validate and set up EEG dataset structure.
 
@@ -477,6 +517,8 @@ def eeg_checkset(EEG, *checks, load_data=True):
                 raise FileNotFoundError(f"Data file {file_name} not found")
         EEG['data'] = np.fromfile(file_name, dtype='float32').reshape(EEG['pnts'] * EEG['trials'], EEG['nbchan'])
         EEG['data'] = EEG['data'].T.reshape(EEG['nbchan'], EEG['trials'], EEG['pnts']).transpose(0, 2, 1)
+
+    _match_counts_to_data(EEG)
 
     # Scale ICA components to RMS microvolt (matches MATLAB's option_scaleicarms)
     if (
@@ -655,7 +697,7 @@ def eeg_checkset(EEG, *checks, load_data=True):
     if all(key in EEG for key in ('srate', 'xmin', 'xmax', 'pnts')):
         if EEG['srate'] == 0:
             EEG['srate'] = 1.0
-        # eeg_checkset.m:849. Half away from zero, so an even n+0.5 rounds up.
+        # eeg_checkset.m:862. Half away from zero, so an even n+0.5 rounds up.
         expected_pnts = int(round_mat(EEG['srate'] * (EEG['xmax'] - EEG['xmin']) + 1))
         if expected_pnts != EEG['pnts']:
             EEG['xmax'] = (EEG['pnts'] - 1) / EEG['srate'] + EEG['xmin']
