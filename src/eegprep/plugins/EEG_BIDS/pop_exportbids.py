@@ -55,7 +55,9 @@ def pop_exportbids(
     changes_text = str(changes)
     createids_flag = _createids_flag(createids)
     if gui or (output_dir is None and renderer is not None):
-        selected = _export_dialog(datasets, renderer, task=str((study or {}).get("task") or task))
+        selected = _export_dialog(
+            datasets, renderer, task=task, study_task=str(study.get("task") or "") if study else None
+        )
         if selected is None:
             return ("", "") if return_com else ""
         output_dir, task, license_name, changes_text, createids_flag = selected
@@ -105,7 +107,7 @@ def pop_exportbids(
     return (str(root), command) if return_com else str(root)
 
 
-def pop_exportbids_dialog_spec(*, task: str = "eeg") -> DialogSpec:
+def pop_exportbids_dialog_spec(*, task: str | None = "eeg") -> DialogSpec:
     """Return the study export wizard from ``pop_exportbids.m`` lines 48-83."""
     browse = CallbackSpec(
         "select_file",
@@ -120,17 +122,21 @@ def pop_exportbids_dialog_spec(*, task: str = "eeg") -> DialogSpec:
         title="Export EEGLAB STUDY to BIDS -- pop_exportbids()",
         function_name="pop_exportbids",
         eeglab_source="plugins/EEG-BIDS/pop_exportbids.m",
-        geometry=([1], [1], [0.45, 0.45, 0.2], [1], [1], [1], [1], [1, 1, 1], [1], [0.6, 0.4]),
+        layout="supergui",
+        help_text="pop_exportbids",
+        geometry=((1,), (1,), (0.3, 0.56, 0.14), (0.3, 0.7), (1,), (1,), (1, 1, 1), (1,))
+        + (((0.6, 0.4),) if task is not None else ()),
+        geomvert=(1, 0.2, 1, 1, 1, 3, 1, 1) + ((1,) if task is not None else ()),
         controls=(
             ControlSpec("text", "Export EEGLAB study to BIDS", font_weight="bold"),
-            ControlSpec("text", ""),
+            ControlSpec("spacer"),
             ControlSpec("text", "Output folder:"),
             ControlSpec("edit", tag="outputfolder", value="BIDS_EXPORT"),
             ControlSpec("pushbutton", "...", tag="browse", callback=browse),
             ControlSpec("text", "Licence for distributing:"),
             ControlSpec("edit", tag="license", value="Creative Common 0 (CC0)"),
             ControlSpec("text", "CHANGES compared to previous releases:"),
-            ControlSpec("edit", tag="changes", horizontal_alignment="left"),
+            ControlSpec("textarea", tag="changes"),
             ControlSpec("pushbutton", "Edit task & EEG info", tag="task"),
             ControlSpec("pushbutton", "Edit participants", tag="participants"),
             ControlSpec("pushbutton", "Edit event info", tag="events"),
@@ -140,12 +146,13 @@ def pop_exportbids_dialog_spec(*, task: str = "eeg") -> DialogSpec:
                 tag="newids",
                 value=False,
             ),
-            ControlSpec("text", "Task name (no space or underscore)"),
-            ControlSpec("edit", tag="taskname", value=task),
+        )
+        + (
+            (ControlSpec("text", "Task name (no space or underscore)"), ControlSpec("edit", tag="taskname", value=task))
+            if task is not None
+            else ()
         ),
         known_differences=(
-            "Task name is on this dialog. EEGLAB asks in a second window when STUDY.task is empty "
-            "(pop_exportbids.m lines 90-98).",
             "The dialog records a replayable pop_exportbids command with the dataset list, task, "
             "license, changes, and createids. pop_exportbids.m lines 247-252 leave that command empty.",
         ),
@@ -157,8 +164,9 @@ def _export_dialog(
     renderer: Any,
     *,
     task: str,
+    study_task: str | None,
 ) -> tuple[Path, str, str, str, bool] | None:
-    spec = pop_exportbids_dialog_spec(task=task)
+    spec = pop_exportbids_dialog_spec(task=task if study_task is None else None)
     if renderer is None:
         result = _run_qt_export_dialog(spec, datasets)
     else:
@@ -170,7 +178,25 @@ def _export_dialog(
         raise ValueError(
             "pop_exportbids: an output folder is required. Choose a folder in the export dialog, then press Ok."
         )
-    task_name = str(result.get("taskname") or task).strip()
+    task_name = (str(result.get("taskname") or task) if study_task is None else study_task).strip()
+    if study_task is not None and not task_name:
+        answer = inputgui(
+            DialogSpec(
+                title="Missing required information",
+                function_name="pop_exportbids",
+                eeglab_source="plugins/EEG-BIDS/pop_exportbids.m",
+                layout="supergui",
+                geometry=((1, 0.4),),
+                controls=(
+                    ControlSpec("text", "Task name (no space, dash, underscore, or special chars)"),
+                    ControlSpec("edit", tag="taskname"),
+                ),
+            ),
+            renderer=renderer,
+        )
+        if not answer:
+            return None
+        task_name = str(answer.get("taskname") or "").strip()
     if not task_name:
         raise ValueError("pop_exportbids: a task name is required. Enter a task name with no spaces or underscores.")
     _check_task_name(task_name)

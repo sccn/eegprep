@@ -37,3 +37,5 @@ changes, and createids, so running it in `eegprep-console` repeats the export.
 EEGLAB leaves this command empty (`pop_exportbids.m` lines 247-252).
 
 See also: POP_IMPORTBIDS, BIDS_PREPROC
+
+For a STUDY export, the saved task name is used. If the STUDY has no task name, enter it in the next dialog. The CHANGES box accepts multiple lines.
