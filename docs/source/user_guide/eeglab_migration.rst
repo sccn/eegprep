@@ -753,6 +753,13 @@ Both ranges include sample 5. For Neuroscan EEG, ``pop_loadeeg`` creates
 time-locking and reaction-time events. The former reader stored each sweep
 field as a separate event.
 
+A continuous MFF recording that was paused is imported as EEGLAB imports it.
+The gap between two ``epochs.xml`` epochs is removed, and a ``boundary`` event
+with the gap length as duration marks the cut. Its latency is the last sample
+before the cut (300 for a first epoch of 300 samples), not half a sample later
+as ``eeg_eegrej`` writes it. A paused recording whose first epoch does not
+start at time 0 is refused, as in EEGLAB.
+
 These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
 
 * Datasets stay ``float64``. ``option_single`` is not shown in Preferences and
@@ -815,11 +822,6 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   text, for example ``[#seg: 15, subj: ...]``, keep ``classid`` empty, and
   include ``mffkeysbackup``. Category segments keep the ``status`` attribute
   from ``<seg status="...">``, and track events carry the same field.
-* A paused continuous MFF recording is imported as in ``mff_import.m``: the
-  gap between two ``epochs.xml`` epochs is removed and a ``boundary`` event
-  with the gap length as duration sits at the last sample before the cut
-  (latency 300 for a first epoch of 300 samples), not half a sample later as
-  ``eeg_eegrej`` would place it.
 * The File menu has no BIDS export entries: EEGLAB's File > Export > To BIDS
   folder structure, BIDS tools > BIDS export wizard, and BIDS tools > Export
   STUDY to BIDS folder are absent. ``pop_exportbids`` remains available from

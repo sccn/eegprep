@@ -1941,10 +1941,21 @@ def test_continuous_mff_removes_acquisition_gap_like_eeglab(tmp_path):
     assert [e["type"] for e in eeg["event"]] == ["stm+_go", "boundary", "resp_hit"]
     # mff_import.m puts the boundary at the cut (300), not at 300.5 as eeg_eegrej would.
     assert [float(e["latency"]) for e in eeg["event"]] == pytest.approx([50.0, 300.0, 350.0])
-    assert float(eeg["event"][1]["duration"]) == pytest.approx(100.0)
+    assert float(eeg["event"][1]["duration"]) == 100.0
     assert [int(e["urevent"]) for e in eeg["event"]] == [0, 1, 2]
     assert all("epoch" not in e for e in eeg["event"])
     assert all("epoch" not in u and "urevent" not in u for u in eeg["urevent"])
+
+    # mff_import.m stops with "First discontinuity does not start at time 0".
+    (folder / "epochs.xml").write_text(
+        "<epochs>"
+        "<epoch><beginTime>400000</beginTime><endTime>1600000</endTime><firstBlock>1</firstBlock><lastBlock>1</lastBlock></epoch>"
+        "<epoch><beginTime>2000000</beginTime><endTime>3200000</endTime><firstBlock>2</firstBlock><lastBlock>2</lastBlock></epoch>"
+        "</epochs>",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="does not start at time 0"):
+        pop_mffimport(folder, ["code", "label"])
 
 
 def test_bids_task_acquisition_fields_share_the_first_row(qt_dialogs):

@@ -66,9 +66,15 @@ def pop_mffimport(
         eeg = mne_raw_to_eeg(raw, setname=path.stem, filename=str(path))
         pnts, srate = int(eeg["pnts"]), float(eeg["srate"])
         tracks = _track_events(path, srate, [{"begin": 0, "end": pnts / srate}], pnts, "code")
-        boundaries = _gap_boundaries(path, srate)
+        bounds = _continuous_epoch_bounds(path)
+        boundaries = _gap_boundaries(bounds, srate)
         if boundaries:
-            eeg = _remove_gap_samples(eeg, path)
+            if bounds[0][0] != 0:
+                raise ValueError(
+                    f"pop_mffimport: {path} was paused during recording and its first epoch in epochs.xml "
+                    "does not start at time 0. EEGLAB does not import such a recording either."
+                )
+            eeg = _remove_gap_samples(eeg, bounds)
         if tracks or boundaries:
             for event in tracks:
                 event.pop("epoch", None)
@@ -263,24 +269,19 @@ def _continuous_epoch_bounds(path: Path) -> list[tuple[float, float]]:
     return _epoch_bounds(epochs) if epochs is not None else []
 
 
-def _gap_boundaries(path: Path, srate: float) -> list[dict[str, Any]]:
+def _gap_boundaries(bounds: list[tuple[float, float]], srate: float) -> list[dict[str, Any]]:
     """One boundary per pause between epochs, at the absolute gap end as in ``mff_import.m``."""
-    bounds = _continuous_epoch_bounds(path)
     return [
-        {"type": "boundary", "latency": begin * srate, "duration": (begin - previous_end) * srate}
+        {"type": "boundary", "latency": begin * srate, "duration": begin * srate - previous_end * srate}
         for (_, previous_end), (begin, _) in zip(bounds, bounds[1:])
         if begin != previous_end
     ]
 
 
-def _remove_gap_samples(eeg: dict[str, Any], path: Path) -> dict[str, Any]:
+def _remove_gap_samples(eeg: dict[str, Any], bounds: list[tuple[float, float]]) -> dict[str, Any]:
     """Drop the zeros MNE inserts between epochs; ``mff_import.m`` concatenates the blocks."""
-    bounds = _continuous_epoch_bounds(path)
     srate = float(eeg["srate"])
-    start = bounds[0][0]
-    keep = np.concatenate(
-        [np.arange(round((begin - start) * srate), round((end - start) * srate)) for begin, end in bounds]
-    )
+    keep = np.concatenate([np.arange(round(begin * srate), round(end * srate)) for begin, end in bounds])
     eeg["data"] = np.asarray(eeg["data"])[:, keep]
     eeg["pnts"] = int(keep.size)
     eeg["xmax"] = (keep.size - 1) / srate
