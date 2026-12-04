@@ -1588,7 +1588,7 @@ def test_real_testmff_matches_eeglab_epochs():
     assert category["mffkeysbackup"].startswith("struct('code'")
     assert stimulus[0]["status"] == ""
     assert stimulus[0]["mffkeysbackup"].startswith("struct('code',{'cel#'")
-    assert stimulus[0]["urevent"] == 1
+    assert stimulus[0]["urevent"] == 0
     assert all(float(event["duration"]) == pytest.approx(1000) for event in stimulus)
     assert len(eeg["epoch"]) == eeg["trials"] == 2
     assert all("event" in epoch and "eventlatency" in epoch for epoch in eeg["epoch"])
@@ -1946,7 +1946,7 @@ def test_continuous_mff_preserves_discontinuity_events_with_track_events(tmp_pat
     assert [e["type"] for e in eeg["event"]] == ["stm+_go", "BAD_ACQ_SKIP", "resp_hit"]
     assert [float(e["latency"]) for e in eeg["event"]] == pytest.approx([50.0, 300.5, 450.0])
     assert float(eeg["event"][1]["duration"]) == pytest.approx(100.0)
-    assert [int(e["urevent"]) for e in eeg["event"]] == [1, 2, 3]
+    assert [int(e["urevent"]) for e in eeg["event"]] == [0, 1, 2]
     assert all("epoch" not in e for e in eeg["event"])
     assert all("epoch" not in u and "urevent" not in u for u in eeg["urevent"])
 
@@ -2224,6 +2224,96 @@ def test_participant_import_columns_strips_csv_headers(qapp, tmp_path, monkeypat
     pop_participantinfo(eeg, gui=True)
     assert warnings == []
     assert eeg["etc"]["bids"]["participant"]["Handedness"] == "left"
+
+
+def _participant_cells(dialog):
+    from PySide6.QtWidgets import QTableWidget
+
+    grid = dialog.findChild(QTableWidget, "bids-table")
+    labels = [grid.horizontalHeaderItem(i).text() for i in range(grid.columnCount())]
+    return [
+        {label: grid.item(row, col).text() for col, label in enumerate(labels) if grid.item(row, col) is not None}
+        for row in range(grid.rowCount())
+    ]
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_table_groups_raw_and_prefixed_ids_and_keeps_later_values(qapp):
+    from PySide6.QtCore import QTimer
+
+    recordings = [_continuous(), _continuous()]
+    for eeg in recordings:
+        eeg["subject"] = "S01"
+    pop_participantinfo(recordings[0], rows=[{"participant_id": "S01", "Handedness": "left"}])
+    recordings[1]["etc"] = {"bids": {"participant": {"Age": "30"}}}
+    shown = []
+
+    def accept():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        shown.extend(_participant_cells(dialog))
+        dialog.accept()
+
+    QTimer.singleShot(0, accept)
+    pop_participantinfo(recordings[0], gui=True, datasets=recordings)
+    assert len(shown) == 1
+    assert shown[0]["Handedness"] == "left"
+    assert shown[0]["Age"] == "30"
+    for eeg in recordings:
+        assert eeg["etc"]["bids"]["participant"]["Handedness"] == "left"
+        assert eeg["etc"]["bids"]["participant"]["Age"] == "30"
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_import_matches_ids_without_the_sub_prefix(qapp, tmp_path, monkeypatch):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
+
+    tsv_path = tmp_path / "participants.tsv"
+    tsv_path.write_text("participant_id\tHandedness\nS01\tleft\n", encoding="utf-8")
+    eeg = _continuous()
+    eeg["subject"] = "S01"
+    warnings: list[str] = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args, **_kwargs: (str(tsv_path), ""))
+    monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, text: warnings.append(text))
+
+    def drive():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        button = next(b for b in dialog.findChildren(QPushButton) if b.text() == "Import column(s)")
+        button.click()
+        dialog.accept()
+
+    QTimer.singleShot(0, drive)
+    pop_participantinfo(eeg, gui=True)
+    assert warnings == []
+    assert eeg["etc"]["bids"]["participant"] == {"participant_id": "sub-S01", "Handedness": "left"}
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_participant_table_reads_subjects_from_study_datasetinfo(qapp):
+    from PySide6.QtCore import QTimer
+
+    alleeg = [_continuous(), _continuous()]
+    study = {"datasetinfo": [{"subject": "S01"}, {"subject": "S02"}]}
+    shown = []
+
+    def accept():
+        dialog = qapp.activeModalWidget()
+        if dialog is None:
+            return
+        shown.extend(_participant_cells(dialog))
+        dialog.accept()
+
+    QTimer.singleShot(0, accept)
+    pop_participantinfo(study, gui=True, datasets=alleeg)
+    assert [row["participant_id"] for row in shown] == ["sub-S01", "sub-S02"]
+    assert [eeg["etc"]["bids"]["participant"]["participant_id"] for eeg in alleeg] == ["sub-S01", "sub-S02"]
 
 
 def test_exportbids_writes_custom_participant_columns(tmp_path):
