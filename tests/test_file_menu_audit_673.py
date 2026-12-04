@@ -17,6 +17,7 @@ import pytest
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
+from eegprep.functions.guifunc.pophelp import pophelp_text
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
@@ -36,6 +37,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.pop_studywizard import pop_studywizard_dialog_spec
 from eegprep.plugins.EEG_BIDS.bids_tools import (
     _README_TEMPLATE,
     pop_eventinfo,
@@ -527,7 +529,7 @@ def test_studywizard_cancel_changes_nothing_and_ok_applies_condition():
 
     class Grid:
         def run(self, spec, initial_values=None):
-            return {"name": "Wizard", "file1": str(SAMPLE), "subject1": "S3", "condition1": "left"}
+            return {"name": "Wizard", "pages": {"file1": str(SAMPLE), "subject1": "S3", "condition1": "left"}}
 
     study, datasets, command = pop_studywizard([str(SAMPLE)], gui=True, renderer=Grid(), return_com=True)
     assert study["name"] == "Wizard"
@@ -543,8 +545,7 @@ def test_studywizard_cancel_changes_nothing_and_ok_applies_condition():
 def test_wizard_dialogs_open_in_the_qt_renderer(qapp):
     from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea
 
-    from eegprep.functions.guifunc.qt import QtDialogRenderer
-    from eegprep.functions.studyfunc.pop_studywizard import pop_studywizard_dialog_spec
+    from eegprep.functions.guifunc.qt import QtDialogRenderer, _read_widget
     from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter_grid_spec, bids_exporter_welcome_spec
 
     renderer = QtDialogRenderer()
@@ -592,6 +593,8 @@ def test_wizard_dialogs_open_in_the_qt_renderer(qapp):
     assert tall_widgets["subject10"].text() == "Edited subject"
     _assert_clear_column_is_visible(tall_dialog, tall_widgets["clear10"])
     assert tall_dialog.rect().contains(ok.mapTo(tall_dialog, ok.rect().bottomRight()))
+    tall_dialog.accept()
+    assert _read_widget(tall_widgets["pages"])["subject40"] == "Edited subject"
     tall_dialog.close()
 
     _app, grid_dialog, grid_widgets = renderer.build_dialog(bids_exporter_grid_spec())
@@ -2235,3 +2238,18 @@ def test_exportbids_writes_custom_participant_columns(tmp_path):
     sidecar = json.loads((root / "participants.json").read_text(encoding="utf-8"))
     assert rows == [{"participant_id": "sub-S01", "Handedness": "left"}]
     assert sidecar["Handedness"] == {"Description": "Writing hand", "Levels": {"left": "Left handed"}}
+
+
+def test_studywizard_help_describes_paged_rows():
+    help_doc, _source = pophelp_text("pop_studywizard")
+    assert "10 numbered rows per page" in help_doc
+    assert "`<`" in help_doc and "`>`" in help_doc
+
+
+def test_studywizard_blank_later_page_row_omits_default_subject(qt_dialogs):
+    widgets = qt_dialogs.build(pop_studywizard_dialog_spec(["kept.set"] + [""] * 10 + ["later.set"], "Study"))
+    widgets["nextpage"].click()
+    assert widgets["file1"].text() == ""
+    assert widgets["subject1"].text() == ""
+    assert widgets["file2"].text() == "later.set"
+    assert widgets["subject2"].text() == "S12"

@@ -50,7 +50,11 @@ def pop_studywizard(
         )
     commands = []
     for index, (filename, fields) in enumerate(zip(selected, metadata or [{}] * len(selected)), start=1):
-        command = {"index": index, "load": filename, "subject": fields.get("subject") or f"S{index}"}
+        command = {
+            "index": index,
+            "load": filename,
+            "subject": fields.get("subject") or _default_subject(index, filename),
+        }
         for key in ("session", "run", "condition", "group", "task"):
             if fields.get(key):
                 command[key] = fields[key]
@@ -114,7 +118,7 @@ def pop_studywizard_dialog_spec(filenames: list[str], name: str) -> DialogSpec:
                         },
                     ),
                 ),
-                ControlSpec("edit", tag=f"subject{index}", value=f"S{index}" if filename else ""),
+                ControlSpec("edit", tag=f"subject{index}", value=_default_subject(index, filename)),
                 ControlSpec("edit", tag=f"session{index}"),
                 ControlSpec("edit", tag=f"run{index}"),
                 ControlSpec("edit", tag=f"condition{index}"),
@@ -143,14 +147,17 @@ def pop_studywizard_dialog_spec(filenames: list[str], name: str) -> DialogSpec:
             ]
         )
         geometry.append(_ROW_GEOMETRY)
+    seeded = {
+        index: {"file": filename, "subject": _default_subject(index, filename)}
+        for index, filename in enumerate(filenames, start=1)
+        if filename
+    }
     controls.extend(
         (
             ControlSpec("spacer"),
             ControlSpec("spacer"),
             ControlSpec("pushbutton", "<", tag="prevpage"),
-            ControlSpec(
-                "text", "Page 1", tag="pages", callback=CallbackSpec("studywizard_pages", {"filenames": filenames})
-            ),
+            ControlSpec("text", "Page 1", tag="pages", callback=CallbackSpec("studywizard_pages", {"rows": seeded})),
             ControlSpec("pushbutton", ">", tag="nextpage"),
             ControlSpec("spacer"),
         )
@@ -165,6 +172,10 @@ def pop_studywizard_dialog_spec(filenames: list[str], name: str) -> DialogSpec:
         controls=tuple(controls),
         layout="supergui",
     )
+
+
+def _default_subject(index: int, filename: str) -> str:
+    return f"S{index}" if filename else ""
 
 
 def _row_count(result: dict[str, Any]) -> int:

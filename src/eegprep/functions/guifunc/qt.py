@@ -6,7 +6,7 @@ import functools
 import math
 import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -843,7 +843,7 @@ class QtDialogRenderer:
         elif callback.name == "navigate_channel":
             self._bind_index_navigation(widgets, params, "channel_tag")
         elif callback.name == "studywizard_pages":
-            _bind_studywizard_pages(widgets, params["filenames"])
+            _bind_studywizard_pages(widgets, params)
         elif callback.name == "clear_widgets":
             source = widgets.get(params["button"])
             if source is not None:
@@ -2577,10 +2577,10 @@ def _bind_addindepvar_accept(widgets: Mapping[str, Any], state: Mapping[str, Any
     dialog.accepted.connect(capture)
 
 
-def _bind_studywizard_pages(widgets: Mapping[str, Any], filenames: Sequence[str]) -> None:
+def _bind_studywizard_pages(widgets: Mapping[str, Any], params: Mapping[str, Any]) -> None:
     label = widgets["pages"]
     fields = ("file", "subject", "session", "run", "condition", "group", "task")
-    rows = {i: {"file": filename, "subject": f"S{i}"} for i, filename in enumerate(filenames, 1)}
+    rows = {int(number): dict(row) for number, row in params["rows"].items() if row.get("file")}
     page = 0
 
     def store():
