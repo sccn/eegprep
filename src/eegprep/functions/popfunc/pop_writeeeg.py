@@ -158,7 +158,8 @@ def _history_command(path: Path, output_type: str, include_type: bool) -> str:
 def _continuous_data(EEG: dict[str, Any]) -> np.ndarray:
     data = np.ascontiguousarray(EEG["data"], dtype=float)
     if data.ndim == 3:
-        data = np.ascontiguousarray(data.reshape((data.shape[0], data.shape[1] * data.shape[2])))
+        # EEG.data(:,:) in EEGLAB: the epochs one after the other
+        data = np.ascontiguousarray(data.reshape((data.shape[0], data.shape[1] * data.shape[2]), order="F"))
     if data.ndim != 2:
         raise ValueError(
             "pop_writeeeg: EEG.data must be channel-by-sample, or channel-by-sample-by-trial. "

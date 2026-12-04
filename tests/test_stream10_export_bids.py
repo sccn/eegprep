@@ -320,8 +320,14 @@ def test_pop_writeeeg_dialog_selects_filename_then_format(tmp_path, monkeypatch)
     reader = pyedflib.EdfReader(str(written))
     try:
         assert reader.getNSamples()[0] == 20
+        quantum = (reader.getPhysicalMaximum(0) - reader.getPhysicalMinimum(0)) / (
+            reader.getDigitalMaximum(0) - reader.getDigitalMinimum(0)
+        )
+        restored = reader.readSignal(0)
     finally:
         reader.close()
+    # EEGLAB writes EEG.data(:,:), one epoch after the other
+    assert np.max(np.abs(restored - epoched["data"][0].ravel(order="F"))) <= quantum
 
 
 def test_pop_writeeeg_edf_record_duration_at_256_hz(tmp_path):

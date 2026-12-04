@@ -13,8 +13,9 @@ change thresholds.
 
 Close (keep marks) retains calculations and their command history, then combines
 checked mark families into `EEG.reject.rejglobal` with `eeg_rejsuperpose`.
-Select Reject marked epochs when closing to remove those epochs with
-`pop_rejepoch`. Cancel discards changes made in this menu.
+Clear all marks resets the rejection marks and trial counts in the menu.
+Reject marked trials combines all mark families and removes the marked epochs
+with `pop_rejepoch` after confirmation.
 
 Use the scrolling EEGPlot/EEGBrowser buttons to review data or component marks
 interactively before updating marks or rejecting epochs.
