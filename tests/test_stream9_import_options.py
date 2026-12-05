@@ -119,7 +119,7 @@ def test_array_import_rejects_other_function_calls():
     def renderer(spec, initial_values=None):
         return {'data': 'np.load("recording.npy")', 'dataformat': 1, 'srate': '', 'xmin': '', 'nbchan': '', 'pnts': ''}
 
-    with pytest.raises(ValueError, match='constructor'):
+    with pytest.raises(ValueError, match=r'pop_importdata:.*constructor'):
         pop_importdata(gui=True, renderer=SimpleNamespace(run=renderer))
 
     def event_renderer(spec, initial_values=None):

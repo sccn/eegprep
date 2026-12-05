@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 from collections.abc import Mapping
 from copy import deepcopy
 import logging
@@ -24,19 +23,11 @@ from eegprep.functions.popfunc._pop_utils import (
     parse_key_value_args,
     parse_text_tokens,
     parse_numeric_sequence,
+    resolve_array_expression,
 )
 
 
 logger = logging.getLogger(__name__)
-
-_ARRAY_CONSTRUCTORS = {
-    "array": np.array,
-    "zeros": np.zeros,
-    "ones": np.ones,
-    "full": np.full,
-    "arange": np.arange,
-    "linspace": np.linspace,
-}
 
 
 def pop_importevent(
@@ -104,25 +95,7 @@ def _resolve_gui_event(source: str, workspace: Mapping[str, Any] | None) -> tupl
     if isfile(source) or not (source.isidentifier() or source.startswith(("[", "(", "{", "np."))):
         return source, None
     try:
-        node = ast.parse(source, mode="eval").body
-        if isinstance(node, ast.Name):
-            value = (workspace if workspace is not None else {})[node.id]
-        elif isinstance(node, ast.Call):
-            func = node.func
-            if not (
-                isinstance(func, ast.Attribute)
-                and isinstance(func.value, ast.Name)
-                and func.value.id == "np"
-                and func.attr in _ARRAY_CONSTRUCTORS
-            ):
-                raise ValueError("unsupported constructor")
-            args = [ast.literal_eval(arg) for arg in node.args]
-            kwargs = {kw.arg: ast.literal_eval(kw.value) for kw in node.keywords}
-            if None in kwargs or len(kwargs) != len(node.keywords):
-                raise ValueError("invalid constructor arguments")
-            value = _ARRAY_CONSTRUCTORS[func.attr](*args, **kwargs)
-        else:
-            value = ast.literal_eval(node)
+        value, expression = resolve_array_expression(source, workspace)
     except KeyError as exc:
         raise ValueError(
             f"pop_importevent: unknown console array {source!r}. Define it in this session first."
@@ -137,7 +110,7 @@ def _resolve_gui_event(source: str, workspace: Mapping[str, Any] | None) -> tupl
             raise ValueError("pop_importevent: event array must have one or two dimensions and non-complex values.")
     elif not isinstance(value, (list, tuple, dict)):
         raise ValueError("pop_importevent: event input must be an array, a sequence of event rows, or a dict.")
-    return value, ast.unparse(node)
+    return value, expression
 
 
 def _validate_dialog_values(

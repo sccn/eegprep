@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from os.path import isfile
 from pathlib import Path
-import ast
 import re
 from typing import Any
 
@@ -16,19 +15,16 @@ from eegprep.functions.guifunc.listdlg2 import listdlg2
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc._file_io import eeg_from_data, infer_dataformat, load_data_array
-from eegprep.functions.popfunc._pop_utils import format_history_comments, format_history_value, parse_key_value_args
+from eegprep.functions.popfunc._pop_utils import (
+    format_history_comments,
+    format_history_value,
+    parse_key_value_args,
+    resolve_array_expression,
+)
 from eegprep.functions.popfunc.pop_comments import pop_comments
 from eegprep.functions.popfunc.pop_editset import _history_value, pop_editset
 
 _DATA_FORMATS = ('array', 'ascii', 'float32le', 'float32be', 'matlab', 'auto')
-_ARRAY_CONSTRUCTORS = {
-    "array": np.array,
-    "zeros": np.zeros,
-    "ones": np.ones,
-    "full": np.full,
-    "arange": np.arange,
-    "linspace": np.linspace,
-}
 
 
 def pop_importdata(
@@ -132,36 +128,20 @@ def pop_importdata(
 
 def _gui_array(source: str, workspace: Mapping[str, Any] | None) -> tuple[np.ndarray, str]:
     try:
-        node = ast.parse(source, mode="eval").body
-        if isinstance(node, ast.Name):
-            value = (workspace if workspace is not None else {})[node.id]
-        elif isinstance(node, ast.Call):
-            func = node.func
-            if not (
-                isinstance(func, ast.Attribute)
-                and isinstance(func.value, ast.Name)
-                and func.value.id == "np"
-                and func.attr in _ARRAY_CONSTRUCTORS
-            ):
-                raise ValueError("unsupported constructor")
-            args = [ast.literal_eval(arg) for arg in node.args]
-            kwargs = {kw.arg: ast.literal_eval(kw.value) for kw in node.keywords}
-            if None in kwargs or len(kwargs) != len(node.keywords):
-                raise ValueError("invalid constructor arguments")
-            value = _ARRAY_CONSTRUCTORS[func.attr](*args, **kwargs)
-        else:
-            value = ast.literal_eval(node)
+        value, expression = resolve_array_expression(source, workspace)
         data = np.asarray(value)
     except KeyError as exc:
-        raise ValueError(f"Unknown console array {source!r}. Define it in this session first.") from exc
+        raise ValueError(f"pop_importdata: unknown console array {source!r}. Define it in this session first.") from exc
     except (SyntaxError, ValueError, TypeError) as exc:
         raise ValueError(
-            "Enter a console array name, a numeric literal, or a supported NumPy constructor "
+            "pop_importdata: enter a console array name, a numeric literal, or a supported NumPy constructor "
             "such as np.zeros((10, 1000))."
         ) from exc
     if data.ndim not in (1, 2, 3) or data.dtype.kind not in "biuf":
-        raise ValueError("Array input must contain real numeric samples in one, two, or three dimensions.")
-    return data, ast.unparse(node)
+        raise ValueError(
+            "pop_importdata: array input must contain real numeric samples in one, two, or three dimensions."
+        )
+    return data, expression
 
 
 def _history_command(options: dict[str, Any], dataformat: str, data_expression: str | None) -> str:
