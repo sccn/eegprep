@@ -101,12 +101,12 @@ def pop_chanevent(
         out["event"] = original_events + imported_events
         out["event"].sort(key=lambda item: float(item.get("latency", np.inf)))
         out["urevent"] = original_urevents + imported_urevents
-    if str(options.get("delchan", "on")).lower() in {"on", "yes", "true", "1"}:
-        # pop_chanevent.m line 324; pop_select takes 0-based channel indices
-        out = pop_select(out, nochannel=[channel - 1 for channel in channels])
     out["saved"] = "no"
     with strict_mode(False):
         out = eeg_checkset(out)
+        if str(options.get("delchan", "on")).lower() in {"on", "yes", "true", "1"}:
+            # pop_chanevent.m line 324 runs after eeg_checkset; pop_select takes 0-based indices
+            out = pop_select(out, nochannel=[channel - 1 for channel in channels])
     command = _history_command(channels, options)
     out["history"] = command if not out.get("history") else f"{out['history'].rstrip()}\n{command}"
     return (out, command) if return_com else out
