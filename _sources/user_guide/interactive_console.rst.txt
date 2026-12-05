@@ -29,6 +29,14 @@ for **File > Load existing dataset** and other file actions, launch:
 On macOS, the native picker opens as a sheet attached to the window that
 requested it. This setting works with either menu bar layout.
 
+To import an array, enter ``aa = np.zeros((10, 1000))`` at the console prompt.
+Open **File > Import data > From ASCII/float file or array**, enter ``aa``
+in **Data file/array**, and press **Ok**. This creates a dataset with ten
+channels and 1000 samples. You can also enter ``np.zeros((10, 1000))``
+directly in the field. Both **Auto detect** and **Python array** accept these
+inputs. Auto detect gives an existing file of the same name priority.
+History retains the expression, so a named array must still exist to replay it.
+
 The console starts with familiar workspace names already defined:
 
 .. code-block:: python
