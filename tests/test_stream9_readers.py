@@ -1,6 +1,5 @@
 """Importer routing regressions for F18/F23/F119."""
 
-import json
 import struct
 from eegprep.functions.popfunc.pop_biosig import _parse_header, pop_biosig
 from tests.test_bids_load_frombids_helpers import _signal_headers, _write_edf_bids_dataset
