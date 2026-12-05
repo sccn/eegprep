@@ -556,6 +556,15 @@ stays a modulo and a double-quoted string keeps its text. Any other
 line is read as MATLAB: its <code class="docutils literal notranslate"><span class="pre">%</span></code> starts a comment, a quote after a name or
 a closing bracket is a transpose, and a backslash in a string is an
 ordinary character, as in <code class="docutils literal notranslate"><span class="pre">'C:\data\'</span></code>.
+EEGLAB history that Python can parse still has its single-quoted strings
+read as MATLAB strings. A line keeps its Python strings when it shows one
+sign of Python: a keyword argument, a <code class="docutils literal notranslate"><span class="pre">['name']</span></code> index, a dictionary with
+a string key, an escaped quote as in <code class="docutils literal notranslate"><span class="pre">'don\'t'</span></code>, or a triple-quoted string
+that holds a quote. Three lines are valid in both languages and cannot be
+told apart: <code class="docutils literal notranslate"><span class="pre">print('a\nb')</span></code> has its backslash doubled, like the Windows
+folder <code class="docutils literal notranslate"><span class="pre">'C:\new'</span></code>, <code class="docutils literal notranslate"><span class="pre">x</span> <span class="pre">=</span> <span class="pre">1</span> <span class="pre">%</span> <span class="pre">note</span></code> stays a modulo, and <code class="docutils literal notranslate"><span class="pre">x</span> <span class="pre">=</span> <span class="pre">r'</span> <span class="pre">*</span> <span class="pre">s'</span></code> is
+a Python string, not two MATLAB transposes. Use double quotes to keep the
+escapes of such a Python string.
 The console translates displayed commands to Python while preserving the
 MATLAB form in <code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code> and dataset history.</p>
 <p>Replaying MATLAB vectors such as <code class="docutils literal notranslate"><span class="pre">[1:32]</span></code> or <code class="docutils literal notranslate"><span class="pre">[1:2:7]</span></code> expands inclusive
