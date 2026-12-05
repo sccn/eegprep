@@ -546,8 +546,8 @@ def test_builtin_reader_offers_install_and_cancel_preserves_session(qt_dialogs):
     table = dialog.findChild(qt.QtWidgets.QTableWidget, "extension_table")
     table.selectRow(plugins.index(reader))
     install = dialog.findChild(qt.QtWidgets.QPushButton, "install_reader")
-    assert install.isVisible() == (not reader["installed"])
-    if not reader["installed"]:
+    assert install.isVisible() == (not reader["reader_complete"])
+    if not reader["reader_complete"]:
         prompts = []
 
         def decline():
@@ -556,7 +556,7 @@ def test_builtin_reader_offers_install_and_cancel_preserves_session(qt_dialogs):
             prompt.button(qt.QtWidgets.QMessageBox.StandardButton.No).click()
 
         qt.QtCore.QTimer.singleShot(0, decline)
-        assert not ensure_reader_installed("biosig", dialog)
+        assert not ensure_reader_installed("biosig", dialog, complete=True)
         system_library = {"linux": "sudo apt install libbiosig-dev", "darwin": "brew install biosig"}
         assert system_library.get(sys.platform, "") in prompts[0]
     dialog.close()
@@ -597,6 +597,8 @@ def test_mne_io_row_is_installed_when_mne_imports_and_offers_missing_readers(qt_
     plugins = plugin_menu(show=False)
     reader = next(p for p in plugins if p.get("reader_module") == "mne")
     assert reader["installed"] and reader["state_label"] == "Partly installed"
+    assert "antio" in _command_text(reader)
+    assert '"antio' in format_plugin_menu(plugins)
 
     dialog = _build_plugin_dialog(plugins)
     dialog.show()

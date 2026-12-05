@@ -386,7 +386,7 @@ def format_plugin_menu(
         if plugin.get("catalog_conflicts"):
             lines.append(f"  Catalog conflict: {'; '.join(plugin['catalog_conflicts'])}")
         install_commands = plugin.get("install_commands") or {}
-        if install_commands and not plugin.get("installed"):
+        if install_commands and _can_show_install_commands(plugin):
             lines.append(f"  Install: {install_commands.get('uv') or next(iter(install_commands.values()))}")
         update_commands = plugin.get("update_commands") or {}
         if update_commands and _can_show_update_commands(plugin):
@@ -975,7 +975,7 @@ def _command_text(plugin: dict[str, Any]) -> str:
     lines: list[str] = []
     install_commands = plugin.get("install_commands") or {}
     update_commands = plugin.get("update_commands") or {}
-    if install_commands and not plugin.get("installed"):
+    if install_commands and _can_show_install_commands(plugin):
         lines.append("Install")
         lines.extend(f"{name}: {command}" for name, command in install_commands.items())
     if update_commands and _can_show_update_commands(plugin):
@@ -984,6 +984,11 @@ def _command_text(plugin: dict[str, Any]) -> str:
         lines.append("Update")
         lines.extend(f"{name}: {command}" for name, command in update_commands.items())
     return "\n".join(lines)
+
+
+def _can_show_install_commands(plugin: dict[str, Any]) -> bool:
+    # A Partly installed reader (MNE imports, other readers missing) still shows its install command.
+    return not plugin.get("reader_complete", plugin.get("installed"))
 
 
 def _can_show_update_commands(plugin: dict[str, Any]) -> bool:
