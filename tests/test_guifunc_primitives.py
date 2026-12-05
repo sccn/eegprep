@@ -326,6 +326,26 @@ def _sample_checked_box(style: str = "windows11") -> None:
     )
 
 
+@pytest.mark.skipif(
+    sys.platform != "win32" or os.environ.get("GITHUB_ACTIONS") != "true",
+    reason="Windows CI job, whose workflow gives Qt the Segoe UI font",
+)
+def test_windows_ci_measures_dialogs_with_segoe_ui(qt_dialogs):
+    qt_gui = pytest.importorskip("PySide6.QtGui")
+    spec = DialogSpec(
+        title="font",
+        controls=(ControlSpec("text", string="Text"),),
+        geometry=(1,),
+        function_name="font",
+        eeglab_source="",
+    )
+    qt_dialogs.build(spec)
+    assert "Segoe UI" in qt_gui.QFontDatabase.families()
+    info = qt_gui.QFontInfo(qt_dialogs.dialogs[-1].font())
+    # Without fonts Qt resolves a size of 0 and draws its fallback boxes, which no Windows desktop shows.
+    assert (info.family(), info.pixelSize()) == ("Segoe UI", 16)
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Native Windows checkbox")
 def test_windows_checked_box_is_the_matlab_blue_with_a_white_mark():
     qt_gui = pytest.importorskip("PySide6.QtGui")
@@ -514,5 +534,6 @@ def test_window_without_a_height_is_as_high_as_its_rows(qt_dialogs):
     ]
     edit = widgets["first"]
     line = edit.sizeHint().expandedTo(edit.minimumSizeHint()).height()
-    row = max(EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"]), line + spec.row_spacing)
+    platform_minimum = EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"])
+    row = max(platform_minimum, round(EEGLAB_ROW_SCALE * (line + spec.row_spacing)))
     assert [tops[1] - tops[0], tops[2] - tops[1]] == [2 * row, row]  # the checkbox row is as high as the edit row
