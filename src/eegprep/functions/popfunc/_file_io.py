@@ -40,6 +40,9 @@ def normalize_icachansind(value: Any, *, matlab_one_based: bool) -> np.ndarray:
         return np.array([], dtype=int)
     if matlab_one_based:
         indices = indices - 1
+    if not np.all(np.isfinite(indices)) or np.any(indices != np.round(indices)) or np.any(indices < 0):
+        first = 1 if matlab_one_based else 0
+        raise ValueError(f"icachansind must hold whole channel indices starting at {first}, got {value!r}")
     return indices.flatten().astype(int)
 
 

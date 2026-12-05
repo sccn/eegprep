@@ -39,7 +39,7 @@ def eeg_emptyset() -> dict:
         "icawinv": np.array([]),
         "icasphere": np.array([]),
         "icaweights": np.array([]),
-        "icachansind": np.array([]),
+        "icachansind": np.array([], dtype=int),
         "chaninfo": {},
         "reject": {},
         "stats": {},

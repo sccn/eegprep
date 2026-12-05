@@ -5,16 +5,22 @@ This module tests the eeg_checkset function that validates and normalizes
 EEG data structures, ensuring required fields exist and have correct types.
 """
 
+import logging
 import math
 import unittest
 import sys
 import numpy as np
+import pytest
 
 # Add src to path for imports
 sys.path.insert(0, 'src')
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset, strict_mode
+from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.miscfunc.pinv import pinv
+from eegprep.functions.popfunc._file_io import normalize_icachansind
+from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.utils.testing import DebuggableTestCase
 
 
@@ -253,6 +259,50 @@ class TestEegChecksetStrictMode(DebuggableTestCase):
 
         with self.assertRaises(Exception):
             eeg_checkset(eeg2)
+
+
+CHECKSET_LOGGER = 'eegprep.functions.adminfunc.eeg_checkset'
+
+
+def _field_warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("Field '")]
+
+
+def test_ascii_import_store_and_round_trip_emit_no_field_warnings(caplog, tmp_path):
+    samples = np.arange(10000.0).reshape(10, 1000)
+    path = tmp_path / 'samples.txt'
+    np.savetxt(path, samples)
+    with caplog.at_level(logging.WARNING, logger=CHECKSET_LOGGER):
+        eeg = pop_importdata(data=str(path), dataformat='ascii', srate=250)
+        session = EEGPrepSession()
+        session.store_current(eeg, new=True)
+        pop_saveset(session.EEG, str(tmp_path / 'samples.set'))
+        loaded = pop_loadset(str(tmp_path / 'samples.set'))
+    assert _field_warnings(caplog) == []
+    np.testing.assert_array_equal(loaded['data'], samples)
+    assert loaded['icachansind'].dtype.kind == 'i'
+
+
+def test_populated_sequences_and_spectra_are_checked_by_content(caplog):
+    eeg = create_minimal_eeg()
+    eeg['urevent'] = [{'type': 'a', 'latency': 1}]
+    eeg['eventdescription'] = ['type', 'latency']
+    eeg['specdata'] = np.zeros((32, 10))
+    with caplog.at_level(logging.WARNING, logger=CHECKSET_LOGGER):
+        eeg_checkset(eeg)
+        assert _field_warnings(caplog) == []
+        eeg['urevent'] = [1, 2]
+        eeg['specdata'] = 'spectra'
+        eeg_checkset(eeg)
+    warnings = _field_warnings(caplog)
+    assert any("'urevent'" in w and 'dictionaries' in w for w in warnings)
+    assert any("'specdata'" in w for w in warnings)
+
+
+def test_normalize_icachansind_rejects_fractional_indices():
+    np.testing.assert_array_equal(normalize_icachansind([1.0, 3.0], matlab_one_based=True), [0, 2])
+    with pytest.raises(ValueError, match='icachansind'):
+        normalize_icachansind([1.0, 2.5], matlab_one_based=True)
 
 
 if __name__ == '__main__':

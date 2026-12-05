@@ -25,6 +25,25 @@ option_scaleicarms = True
 # Context variable for strict mode (default True)
 _strict_mode_var = contextvars.ContextVar('strict_mode', default=True)
 
+# eeg_emptyset.m sets these to []; EEGPrep stores [] as an empty list or array.
+OPTIONAL_EMPTY_FIELDS = frozenset(
+    {
+        'session',
+        'run',
+        'urchanlocs',
+        'urevent',
+        'eventdescription',
+        'epochdescription',
+        'specdata',
+        'specicaact',
+        'icachansind',
+    }
+)
+# MATLAB struct arrays and cell arrays load as numpy arrays; EEGPrep builds them as lists.
+SEQUENCE_FIELDS = frozenset(
+    {'chanlocs', 'urchanlocs', 'event', 'urevent', 'eventdescription', 'epoch', 'epochdescription'}
+)
+
 
 class DummyException(Exception):
     """Exception that should never be raised, used to disable exception handling in strict mode."""
@@ -738,8 +757,8 @@ def eeg_checkset(EEG, *checks, load_data=True):
         'epochdescription': np.ndarray,  # Expecting numpy array of strings
         'reject': dict,
         'stats': dict,
-        'specdata': dict,
-        'specicaact': dict,
+        'specdata': np.ndarray,  # Expecting a float numpy array
+        'specicaact': np.ndarray,  # Expecting a float numpy array
         'splinefile': str,
         'icasplinefile': str,
         'dipfit': dict,
@@ -778,18 +797,22 @@ def eeg_checkset(EEG, *checks, load_data=True):
             continue
 
         value = EEG[field]
+        if field in OPTIONAL_EMPTY_FIELDS and (
+            (isinstance(value, list) and not value) or (isinstance(value, np.ndarray) and value.size == 0)
+        ):
+            continue
 
         # Special cases for numpy arrays with specific content types
         if isinstance(expected_type, type) and expected_type == np.ndarray:
             if field == 'data' and isinstance(value, (MemmapData, OffloadedData)):
                 continue
-            if not isinstance(value, np.ndarray):
+            if not isinstance(value, np.ndarray) and not (field in SEQUENCE_FIELDS and isinstance(value, list)):
                 logger.warning(
                     f"Field '{field}' is expected to be a numpy array but is of type {type(value).__name__}."
                 )
                 continue
             # Further checks for numpy array content types
-            if field in ['times', 'data', 'icaact', 'icawinv', 'icasphere', 'icaweights']:
+            if field in ['times', 'data', 'icaact', 'icawinv', 'icasphere', 'icaweights', 'specdata', 'specicaact']:
                 if not np.issubdtype(value.dtype, np.floating):
                     logger.warning(
                         f"Field '{field}' is expected to be a numpy array of floats but has dtype {value.dtype}."
