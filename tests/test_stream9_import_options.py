@@ -121,3 +121,32 @@ def test_array_import_rejects_other_function_calls():
 
     with pytest.raises(ValueError, match='constructor'):
         pop_importdata(gui=True, renderer=SimpleNamespace(run=renderer))
+
+    def event_renderer(spec, initial_values=None):
+        return {
+            'event': 'np.load("events.npy")',
+            'indices': '',
+            'append': False,
+            'fields': 'type latency',
+            'skipline': '0',
+            'timeunit': '1',
+            'align': 'NaN',
+            'optimalign': True,
+        }
+
+    with pytest.raises(ValueError, match=r'pop_importevent:.*constructor'):
+        pop_importevent(_singleton_eeg(np.zeros((2, 100))), gui=True, renderer=SimpleNamespace(run=event_renderer))
+
+    session = EEGPrepSession()
+    session.store_current(_singleton_eeg(np.zeros((2, 100))), new=True)
+    workspace = EEGPrepConsoleWorkspace(session)
+    workspace.namespace['aa'] = [['stim', 0.25]]
+    try:
+        workspace.namespace['pop_importevent'](
+            workspace.namespace['EEG'],
+            gui=True,
+            renderer=SimpleNamespace(run=lambda spec, initial_values=None: dict(event_renderer(spec), event='aa')),
+        )
+        assert [(event['type'], event['latency']) for event in session.EEG['event']] == [('stim', 26)]
+    finally:
+        workspace.close()

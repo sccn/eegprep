@@ -249,7 +249,7 @@ class ConsolePopFunction(LazyWorkspaceExport):
             # between the call and its first await also invalidate the result.
             return self._call_async(function, self.bridge.session.dataset_state_token(), args, kwargs)
         call_kwargs = dict(kwargs)
-        if self.name == "pop_importdata":
+        if self.name in {"pop_importdata", "pop_importevent"}:
             call_kwargs.setdefault("workspace", self.bridge.namespace)
         recorded_commands: set[str] = set()
         if self.name == "pop_eegplot" and "command_callback" not in call_kwargs:
