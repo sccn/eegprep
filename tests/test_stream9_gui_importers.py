@@ -379,7 +379,7 @@ def test_f8_import_menu_keeps_pinned_labels_and_order():
     native = imported.children[0]
     labels = [item.label for item in native.children if item.action]
     assert labels[:3] == [
-        'From ASCII/float file or MATLAB array',
+        'From ASCII/float file or array',
         'From Biosemi BDF file (BIOSIG toolbox)',
         'From EDF/EDF+/GDF files (BIOSIG toolbox)',
     ]

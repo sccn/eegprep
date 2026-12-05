@@ -40,7 +40,7 @@ def eeglab_core_menus() -> tuple[MenuItemSpec, ...]:
                             menu_item(
                                 "(for more use menu File > Manage EEGPrep extensions)", userdata=OFF, enabled=False
                             ),
-                            menu_item("From ASCII/float file or MATLAB array", action="pop_importdata", separator=True),
+                            menu_item("From ASCII/float file or array", action="pop_importdata", separator=True),
                             menu_item("From Biosemi BDF file (BIOSIG toolbox)", action="pop_biosig", separator=True),
                             menu_item("From EDF/EDF+/GDF files (BIOSIG toolbox)", action="pop_biosig"),
                             # EEGPrep's own reader, after EEGLAB's two BIOSIG entries so their order is kept.

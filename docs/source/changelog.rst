@@ -10,6 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The ``File > Import data`` menu item for ``pop_importdata`` is now named
+  "From ASCII/float file or array", since it takes any numeric array. (#1076)
+
 - ``pop_writeeeg`` writes the epochs of an epoched dataset one after the other, as EEGLAB
   does. It used to interleave their samples. (#951)
 
