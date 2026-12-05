@@ -583,3 +583,39 @@ def test_mne_io_menu_needs_only_mne_and_manager_installs_every_reader(qt_dialogs
     # Extension Manager: every package of the mne-io extra.
     assert not ensure_reader_installed("mne", None, complete=True)
     assert len(calls) == 1 and "antio" in calls[0][1] and "pymatreader" in calls[0][1]
+
+
+def test_mne_io_row_is_installed_when_mne_imports_and_offers_missing_readers(qt_dialogs, monkeypatch):
+    pytest.importorskip("mne")
+
+    def installed_version(name):
+        if name == "antio":
+            raise PackageNotFoundError(name)
+        return version(name)
+
+    monkeypatch.setattr("eegprep.functions.adminfunc.plugin_menu.version", installed_version)
+    plugins = plugin_menu(show=False)
+    reader = next(p for p in plugins if p.get("reader_module") == "mne")
+    assert reader["installed"] and reader["state_label"] == "Partly installed"
+
+    dialog = _build_plugin_dialog(plugins)
+    dialog.show()
+    dialog.findChild(qt_dialogs.qt.QtWidgets.QTableWidget, "extension_table").selectRow(plugins.index(reader))
+    assert dialog.findChild(qt_dialogs.qt.QtWidgets.QPushButton, "install_reader").isVisible()
+    dialog.close()
+
+
+def test_gui_extension_manager_message_boxes_use_eeglab_background() -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+    app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+    plugins = plugin_menu(registry=_registry(), catalog=_catalog(), include_bundled=False, show=False)
+    dialog = _build_plugin_dialog(plugins, catalog_info={"catalog_source": "test catalog"})
+
+    box = qt_widgets.QMessageBox(qt_widgets.QMessageBox.Icon.Warning, "Install BioSig", "Failed.", parent=dialog)
+    box.show()
+    app.processEvents()
+
+    assert box.grab().toImage().pixelColor(2, 2).name() == EEGLAB_BACKGROUND
+    box.close()
+    dialog.close()
