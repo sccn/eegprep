@@ -1,5 +1,7 @@
 """Numerical and options regressions for F19/F20/F21/F22."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -111,3 +113,11 @@ def test_f21_channel_metadata_history_replays():
     workspace.execute_history_command(command)
     assert [channel['labels'] for channel in session.EEG['chanlocs']] == ['Fz', 'Cz']
     np.testing.assert_array_equal(session.EEG['data'], eeg['data'])
+
+
+def test_array_import_rejects_other_function_calls():
+    def renderer(spec, initial_values=None):
+        return {'data': 'np.load("recording.npy")', 'dataformat': 1, 'srate': '', 'xmin': '', 'nbchan': '', 'pnts': ''}
+
+    with pytest.raises(ValueError, match='constructor'):
+        pop_importdata(gui=True, renderer=SimpleNamespace(run=renderer))

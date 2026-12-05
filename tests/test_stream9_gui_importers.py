@@ -703,3 +703,40 @@ def test_importevent_numeric_edits_are_centered(app):
         assert not widgets['event'].alignment() & QtCore.Qt.AlignmentFlag.AlignHCenter
     finally:
         dialog.close()
+
+
+@pytest.mark.parametrize('source', ['aa', 'np.zeros((10, 1000))'])
+@pytest.mark.parametrize('format_index', [0, 5], ids=['array', 'auto'])
+def test_import_console_array_from_menu_and_replay(app, source, format_index):
+    session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(session)
+    workspace.namespace['aa'] = np.arange(10000).reshape(10, 1000)
+    expected = workspace.namespace['aa'] if source == 'aa' else np.zeros((10, 1000))
+    labels = []
+
+    def submit():
+        dialog = app.activeModalWidget()
+        if dialog is None:
+            return
+        if dialog.objectName() == 'pop_importdata':
+            selector = dialog.findChild(QtWidgets.QComboBox, 'dataformat')
+            labels.append(selector.itemText(0))
+            selector.setCurrentIndex(format_index)
+            dialog.findChild(QtWidgets.QLineEdit, 'data').setText(source)
+        dialog.accept()
+
+    timer = QtCore.QTimer()
+    timer.timeout.connect(submit)
+    timer.start(10)
+    try:
+        MenuActionDispatcher(session).dispatch('pop_importdata')
+        np.testing.assert_array_equal(workspace.namespace['EEG']['data'], expected)
+        assert workspace.namespace['CURRENTSET'] == 1
+        assert labels == ['Python array']
+        command = next(cmd for cmd in session.ALLCOM if 'pop_importdata(' in cmd)
+        assert source in command
+        workspace.execute_history_command(command)
+        np.testing.assert_array_equal(session.EEG['data'], expected)
+    finally:
+        timer.stop()
+        workspace.close()

@@ -353,6 +353,14 @@ def test_pop_saveh_empty_loaded_history_is_dataset_history(tmp_path, suffix):
     assert lines == ([] if suffix == ".m" else ["import eegprep", "from eegprep import *"])
 
 
+def test_saved_array_constructor_replays_in_fresh_python_namespace(tmp_path):
+    path = tmp_path / "import_array.py"
+    pop_saveh("EEG = pop_importdata('data', np.zeros((10, 1000)), 'dataformat', 'array');", path)
+    namespace = {}
+    exec(compile(path.read_text(), str(path), "exec"), namespace)
+    np.testing.assert_array_equal(namespace["EEG"]["data"], np.zeros((10, 1000)))
+
+
 def test_pop_saveh_python_dataset_history_turns_matlab_comments_into_python(tmp_path):
     # eeg_checkset.m:1299 writes "EEG.etc.eeglabvers = '...'; % this tracks ..." into most datasets.
     history = pop_loadset(str(SAMPLE))["history"]
