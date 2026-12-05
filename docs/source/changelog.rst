@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- In ``Edit > Event values`` and ``Edit > Channel locations``, Return or Enter in the
+  event or channel number box shows that event or channel and keeps the window open.
+  It used to close the window as if Ok had been pressed. (#725)
+
 - ``File > History scripts`` keeps more of the Python typed in the console when it
   writes a ``.py`` file: an escaped quote as in ``'don\'t'``, the escapes of a line with
   a dictionary such as ``EEG.update({'notes': 'a\nb'})``, a triple-quoted string that
