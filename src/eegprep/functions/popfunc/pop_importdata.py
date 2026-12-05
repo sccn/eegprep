@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from os.path import isfile
 from pathlib import Path
 import ast
 import re
@@ -19,12 +21,27 @@ from eegprep.functions.popfunc.pop_comments import pop_comments
 from eegprep.functions.popfunc.pop_editset import _history_value, pop_editset
 
 _DATA_FORMATS = ('array', 'ascii', 'float32le', 'float32be', 'matlab', 'auto')
+_ARRAY_CONSTRUCTORS = {
+    "array": np.array,
+    "zeros": np.zeros,
+    "ones": np.ones,
+    "full": np.full,
+    "arange": np.arange,
+    "linspace": np.linspace,
+}
 
 
 def pop_importdata(
-    *args: Any, return_com: bool = False, gui: bool | None = None, renderer: Any = None, datasets=(), **kwargs: Any
+    *args: Any,
+    return_com: bool = False,
+    gui: bool | None = None,
+    renderer: Any = None,
+    datasets=(),
+    workspace: Mapping[str, Any] | None = None,
+    **kwargs: Any,
 ) -> dict[str, Any] | tuple[dict[str, Any], str]:
-    """Import data from an array or supported file into an EEG dataset."""
+    """Import samples from an array or file. The GUI looks up array names in ``workspace``."""
+    data_expression = None
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     if gui is True or (gui is None and not options):
         initial = dict(options)
@@ -50,13 +67,11 @@ def pop_importdata(
                             f'pop_importdata: invalid dataset selection for {key}. Select an available dataset.'
                         )
                     options[key] = datasets[index][field]
-        if options['dataformat'] == 'array':
-            try:
-                options['data'] = np.asarray(ast.literal_eval(str(options.get('data', ''))))
-            except (ValueError, SyntaxError) as exc:
-                raise ValueError(
-                    'pop_importdata: invalid array. Enter a Python numeric array literal or select a file format.'
-                ) from exc
+        source = str(options.get('data', '')).strip()
+        array_input = (workspace is not None and source in workspace) or source.startswith(('[', '(', 'np.'))
+        if options['dataformat'] == 'array' or (options['dataformat'] == 'auto' and array_input and not isfile(source)):
+            options['data'], data_expression = _gui_array(source, workspace)
+            options['dataformat'] = 'array'
     if "data" not in options:
         raise ValueError("pop_importdata requires a 'data' file or array")
     if isinstance(options.get("comments"), (list, tuple)):
@@ -110,12 +125,46 @@ def pop_importdata(
     metadata = {key: options[key] for key in ('chanlocs', 'icaweights', 'icasphere', 'icaweight') if key in options}
     if metadata:
         eeg = pop_editset(eeg, gui=False, **metadata)
-    command = _history_command(options, dataformat)
+    command = _history_command(options, dataformat, data_expression)
     eeg["history"] = command
     return (eeg, command) if return_com else eeg
 
 
-def _history_command(options: dict[str, Any], dataformat: str) -> str:
+def _gui_array(source: str, workspace: Mapping[str, Any] | None) -> tuple[np.ndarray, str]:
+    try:
+        node = ast.parse(source, mode="eval").body
+        if isinstance(node, ast.Name):
+            value = (workspace if workspace is not None else {})[node.id]
+        elif isinstance(node, ast.Call):
+            func = node.func
+            if not (
+                isinstance(func, ast.Attribute)
+                and isinstance(func.value, ast.Name)
+                and func.value.id == "np"
+                and func.attr in _ARRAY_CONSTRUCTORS
+            ):
+                raise ValueError("unsupported constructor")
+            args = [ast.literal_eval(arg) for arg in node.args]
+            kwargs = {kw.arg: ast.literal_eval(kw.value) for kw in node.keywords}
+            if None in kwargs or len(kwargs) != len(node.keywords):
+                raise ValueError("invalid constructor arguments")
+            value = _ARRAY_CONSTRUCTORS[func.attr](*args, **kwargs)
+        else:
+            value = ast.literal_eval(node)
+        data = np.asarray(value)
+    except KeyError as exc:
+        raise ValueError(f"Unknown console array {source!r}. Define it in this session first.") from exc
+    except (SyntaxError, ValueError, TypeError) as exc:
+        raise ValueError(
+            "Enter a console array name, a numeric literal, or a supported NumPy constructor "
+            "such as np.zeros((10, 1000))."
+        ) from exc
+    if data.ndim not in (1, 2, 3) or data.dtype.kind not in "biuf":
+        raise ValueError("Array input must contain real numeric samples in one, two, or three dimensions.")
+    return data, ast.unparse(node)
+
+
+def _history_command(options: dict[str, Any], dataformat: str, data_expression: str | None) -> str:
     values = dict(options)
     values["dataformat"] = dataformat
     pieces = []
@@ -139,6 +188,9 @@ def _history_command(options: dict[str, Any], dataformat: str) -> str:
         "icasphere",
     ]:
         if key in values and _history_value_present(values[key]):
+            if key == "data" and data_expression is not None:
+                pieces.extend([format_history_value(key), data_expression])
+                continue
             text = key == "comments" and isinstance(values[key], str)
             value = format_history_comments(values[key]) if text else _history_value(values[key])
             pieces.extend([format_history_value(key), value])
@@ -163,7 +215,7 @@ def pop_importdata_dialog_spec(datasets=()) -> DialogSpec:
         ControlSpec('text', 'Data file/array (select the format)', font_weight='bold'),
         ControlSpec(
             'popupmenu',
-            'Array|ASCII text file|float32 le file|float32 be file|MATLAB .mat file|Auto detect',
+            'Python array|ASCII text file|float32 le file|float32 be file|MAT file (.mat)|Auto detect',
             tag='dataformat',
             value=6,
         ),
@@ -256,7 +308,7 @@ def pop_importdata_dialog_spec(datasets=()) -> DialogSpec:
             *[[1.4, 0.7, 0.8, 0.5]] * 2,
         ),
         controls=tuple(controls),
-        known_differences=('Array input uses a Python literal; dataset selectors use the shared session datasets.',),
+        known_differences=('Array input accepts Python workspace names, numeric literals and NumPy constructors.',),
     )
 
 

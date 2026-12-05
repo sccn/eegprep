@@ -725,7 +725,9 @@ class MenuActionDispatcher:
             if action == "pop_importdata":
                 from eegprep.functions.popfunc.pop_importdata import pop_importdata
 
-                eeg_out, command = pop_importdata(gui=True, datasets=self.session.ALLEEG, return_com=True)
+                eeg_out, command = pop_importdata(
+                    gui=True, datasets=self.session.ALLEEG, workspace=self.session.console_namespace, return_com=True
+                )
             elif action == "pop_biosig":
                 from eegprep.functions.popfunc.pop_biosig import pop_biosig
 
