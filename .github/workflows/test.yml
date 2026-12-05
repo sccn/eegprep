@@ -135,12 +135,14 @@ jobs:
             libxcb-xinerama0
           echo "QT_QPA_PLATFORM=offscreen" >> "$GITHUB_ENV"
 
-      # The GUI tests run Qt's offscreen platform, which on Windows reads fonts only from
-      # QT_QPA_FONTDIR or Qt's own lib/fonts, never the system folder. Without this every
-      # dialog is measured with Qt's fallback box font (#863). That platform asks for a
-      # family named "Sans Serif" and takes the first family of the folder when it is
-      # missing: Arial for C:\Windows\Fonts. A folder holding only Segoe UI makes it the
-      # dialog font, as on a Windows desktop.
+      # Why the fonts are copied: the GUI tests use Qt's offscreen platform, which on Windows
+      # reads fonts only from the folder named by QT_QPA_FONTDIR, never the system folder.
+      # Without it every dialog is measured with Qt's fallback box font (#863). Pointing
+      # QT_QPA_FONTDIR at C:\Windows\Fonts gives Arial instead: offscreen Qt asks for a
+      # family named "Sans Serif", does not find it and takes the first family of the
+      # folder. A copy that holds only the four Segoe UI files makes Segoe UI the dialog
+      # font, as on a Windows desktop. See "Fonts for the GUI geometry tests" in
+      # docs/source/development.rst.
       - name: Give offscreen Qt the Segoe UI font
         if: runner.os == 'Windows'
         shell: bash
