@@ -15,7 +15,7 @@ from importlib.metadata import version
 from packaging.version import Version
 
 from eegprep.extension_runtime import ExtensionRuntime
-from eegprep.functions.guifunc.file_dialogs import file_dialog_kwargs, native_file_dialog_override
+from eegprep.functions.guifunc.file_dialogs import choose_path, native_file_dialog_override
 from eegprep.functions.guifunc.long_task import LongTaskHandle, run_long_task
 from eegprep.functions.guifunc.menu_placeholders import PLACEHOLDER_ACTIONS, is_placeholder_action, placeholder_message
 from eegprep.functions.guifunc.pophelp import pophelp
@@ -576,12 +576,13 @@ class MenuActionDispatcher:
         from eegprep.functions.popfunc.pop_loadset import pop_loadset
 
         qt_widgets = _require_qt_widgets()
-        filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
+        filename = choose_path(
+            qt_widgets,
             parent,
             "Load existing dataset",
             "",
             "EEGPrep/EEGLAB datasets (*.set *.mat);;All files (*)",
-            **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+            native_file_dialogs=self.native_file_dialogs,
         )
         if not filename:
             return
@@ -648,16 +649,15 @@ class MenuActionDispatcher:
         if len(datasets) == 1 and not filename:
             prompted = True
             qt_widgets = _require_qt_widgets()
-            filename, _filter = qt_widgets.QFileDialog.getSaveFileName(
+            filename = choose_path(
+                qt_widgets,
                 parent,
                 "Save current dataset as",
                 _save_as_suggestion(datasets[0]),
                 "EEGPrep/EEGLAB datasets (*.set);;All files (*)",
-                **file_dialog_kwargs(
-                    qt_widgets,
-                    native_file_dialogs=self.native_file_dialogs,
-                    confirm_overwrite=False,
-                ),
+                mode="save",
+                native_file_dialogs=self.native_file_dialogs,
+                confirm_overwrite=False,
             )
             if filename:
                 filename = _confirm_set_overwrite(qt_widgets, parent, filename)
@@ -693,11 +693,13 @@ class MenuActionDispatcher:
             if not ensure_reader_installed("biosig" if action == "pop_biosig" else "mne", parent):
                 return
         if action == "pop_importbids":
-            source = qt_widgets.QFileDialog.getExistingDirectory(
+            source = choose_path(
+                qt_widgets,
                 parent,
                 "Import BIDS folder structure",
                 getattr(self, "_last_data_folder", ""),
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs, directories=True),
+                mode="directory",
+                native_file_dialogs=self.native_file_dialogs,
             )
             if not source:
                 return
@@ -768,11 +770,13 @@ class MenuActionDispatcher:
     def _open_import_filename(self, action: str, parent: Any | None) -> str:
         qt_widgets = _require_qt_widgets()
         if action == "pop_mffimport":
-            return qt_widgets.QFileDialog.getExistingDirectory(
+            return choose_path(
+                qt_widgets,
                 parent,
                 "Select an EGI MFF folder",
                 "",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs, directories=True),
+                mode="directory",
+                native_file_dialogs=self.native_file_dialogs,
             )
         filters = {
             "pop_importdata": "Data arrays (*.txt *.csv *.tsv *.mat *.npy *.npz *.fdt);;All files (*)",
@@ -784,14 +788,15 @@ class MenuActionDispatcher:
             "pop_loadbv": "BrainVision header (*.vhdr *.ahdr);;All files (*)",
             "pop_loadbva": "BrainVision Analyzer MATLAB (*.mat);;All files (*)",
         }
-        filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
+        filename = choose_path(
+            qt_widgets,
             parent,
             "Import data",
             getattr(self, "_last_data_folder", ""),
             filters.get(
                 action, "EEG files (*.set *.edf *.bdf *.gdf *.vhdr *.ahdr *.mff *.cnt *.eeg *.EEG *.raw);;All files (*)"
             ),
-            **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+            native_file_dialogs=self.native_file_dialogs,
         )
         return filename
 
@@ -817,12 +822,13 @@ class MenuActionDispatcher:
 
             eeg_out, command = pop_importerplab(selection, gui=True, return_com=True)
         else:
-            filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
+            filename = choose_path(
+                qt_widgets,
                 parent,
                 "Import event/epoch info",
                 "",
                 "Text tables (*.txt *.tsv *.csv *.log);;All files (*)",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                native_file_dialogs=self.native_file_dialogs,
             )
             if not filename:
                 return
@@ -853,12 +859,14 @@ class MenuActionDispatcher:
             command = pop_writeeeg(selection)
         else:
             qt_widgets = _require_qt_widgets()
-            filename, _filter = qt_widgets.QFileDialog.getSaveFileName(
+            filename = choose_path(
+                qt_widgets,
                 parent,
                 "Export data",
                 "",
                 _export_filter(action),
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                mode="save",
+                native_file_dialogs=self.native_file_dialogs,
             )
             if not filename:
                 return
@@ -878,12 +886,13 @@ class MenuActionDispatcher:
     def _study_action(self, action: str, variant: str, parent: Any | None) -> None:
         if action == "pop_loadstudy":
             qt_widgets = _require_qt_widgets()
-            filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
+            filename = choose_path(
+                qt_widgets,
                 parent,
                 "Load existing study",
                 "",
                 "STUDY files (*.study *.json);;All files (*)",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                native_file_dialogs=self.native_file_dialogs,
             )
             if not filename:
                 return
@@ -901,12 +910,14 @@ class MenuActionDispatcher:
                 return
             filename = _existing_study_filename(self.session.STUDY) if variant == "resave" else ""
             if not filename:
-                filename, _filter = qt_widgets.QFileDialog.getSaveFileName(
+                filename = choose_path(
+                    qt_widgets,
                     parent,
                     "Save current study as",
                     "",
                     "STUDY files (*.study);;All files (*)",
-                    **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                    mode="save",
+                    native_file_dialogs=self.native_file_dialogs,
                 )
             if not filename:
                 return
@@ -1058,12 +1069,14 @@ class MenuActionDispatcher:
             folder = str(self.session.EEG.get("filepath") or "").strip()
             if folder:
                 suggestion = str(Path(folder) / "eegprephist.m")
-        filename, _filter = qt_widgets.QFileDialog.getSaveFileName(
+        filename = choose_path(
+            qt_widgets,
             parent,
             "Save history script",
             suggestion,
             "History scripts (*.m *.py);;MATLAB scripts (*.m);;Python scripts (*.py);;All files (*)",
-            **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+            mode="save",
+            native_file_dialogs=self.native_file_dialogs,
         )
         if not filename:
             return
@@ -1081,12 +1094,13 @@ class MenuActionDispatcher:
 
     def _run_script(self, parent: Any | None) -> None:
         qt_widgets = _require_qt_widgets()
-        filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
+        filename = choose_path(
+            qt_widgets,
             parent,
             "Run history script",
             "",
             "Scripts (*.py *.m *.txt);;All files (*)",
-            **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+            native_file_dialogs=self.native_file_dialogs,
         )
         if not filename:
             return
@@ -1121,11 +1135,13 @@ class MenuActionDispatcher:
     def _bids_tool_action(self, action: str, parent: Any | None) -> None:
         if action == "validate_bids":
             qt_widgets = _require_qt_widgets()
-            directory = qt_widgets.QFileDialog.getExistingDirectory(
+            directory = choose_path(
+                qt_widgets,
                 parent,
                 "Validate BIDS dataset",
                 "",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs, directories=True),
+                mode="directory",
+                native_file_dialogs=self.native_file_dialogs,
             )
             if not directory:
                 return
@@ -1234,20 +1250,23 @@ class MenuActionDispatcher:
     ) -> str:
         qt_widgets = _require_qt_widgets()
         if any(capability in capabilities for capability in ("file-export", "exports-eeg")):
-            filename, _filter = qt_widgets.QFileDialog.getSaveFileName(
+            filename = choose_path(
+                qt_widgets,
                 parent,
                 "Export data",
                 "",
                 "All files (*)",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                mode="save",
+                native_file_dialogs=self.native_file_dialogs,
             )
         else:
-            filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
+            filename = choose_path(
+                qt_widgets,
                 parent,
                 "Import data",
                 "",
                 "All files (*)",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                native_file_dialogs=self.native_file_dialogs,
             )
         return filename
 
