@@ -178,7 +178,7 @@ registered ``pop_*`` function, and explicit parameters:
 
    session = EEGPrepSession()
    eeglab_execmenu(
-       "From ASCII/float file or MATLAB array",
+       "From ASCII/float file or array",
        "pop_importdata",
        {"data": data, "dataformat": "array", "srate": 100},
        session=session,
