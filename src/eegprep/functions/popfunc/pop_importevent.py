@@ -17,7 +17,8 @@ from scipy.optimize import fmin
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset, strict_mode
-from eegprep.functions.popfunc._file_io import events_to_records, read_table_records
+from eegprep.functions.miscfunc.matlab_inputs import struct_records
+from eegprep.functions.popfunc._file_io import _coerce_value, events_to_records, read_table_records
 from eegprep.functions.popfunc._pop_utils import (
     format_history_value,
     parse_key_value_args,
@@ -92,14 +93,14 @@ def _gui_options(
 
 
 def _resolve_gui_event(source: str, workspace: Mapping[str, Any] | None) -> tuple[Any, str | None]:
-    if isfile(source) or not (source.isidentifier() or source.startswith(("[", "(", "{", "np."))):
+    if isfile(source) or not (
+        (workspace is not None and source.isidentifier()) or source.startswith(("[", "(", "{", "np."))
+    ):
         return source, None
     try:
         value, expression = resolve_array_expression(source, workspace)
     except KeyError as exc:
-        raise ValueError(
-            f"pop_importevent: unknown console array {source!r}. Define it in this session first."
-        ) from exc
+        raise ValueError(f"pop_importevent: no file or console variable named {source!r} was found.") from exc
     except (SyntaxError, ValueError, TypeError) as exc:
         raise ValueError(
             "pop_importevent: enter a console array name, an event literal, or a supported NumPy constructor "
@@ -108,7 +109,7 @@ def _resolve_gui_event(source: str, workspace: Mapping[str, Any] | None) -> tupl
     if isinstance(value, np.ndarray):
         if value.ndim not in (1, 2) or value.dtype.kind == "c":
             raise ValueError("pop_importevent: event array must have one or two dimensions and non-complex values.")
-    elif not isinstance(value, (list, tuple, dict)):
+    elif not isinstance(value, (list, tuple, dict, str, Path)):
         raise ValueError("pop_importevent: event input must be an array, a sequence of event rows, or a dict.")
     return value, expression
 
@@ -122,6 +123,11 @@ def _validate_dialog_values(
         raise ValueError("pop_importevent: select an event file or enter an array")
     try:
         _import_event_records(event_source, EEG.get("event"), float(EEG.get("srate", 1) or 1), options)
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            f"pop_importevent: {event_source} is not UTF-8 text. Select a text event table or load binary "
+            "files (.mat, .npy) into a console variable first."
+        ) from exc
     except OSError as exc:
         raise ValueError(f"pop_importevent: cannot read {event_source}: {exc}") from exc
 
@@ -184,7 +190,20 @@ def _load_records(event_source: Any, fields: list[str] | None, options: dict[str
             skipline=int(options.get("skipline", 0) or 0),
             delimiter=options.get("delim"),
         )
+    structured = struct_records(event_source)
+    if structured is not None:
+        return [dict(record) for record in structured]
+    coerce_strings = False
     if isinstance(event_source, np.ndarray):
+        if event_source.ndim not in (1, 2):
+            raise ValueError("pop_importevent: event array must have one or two dimensions.")
+        if (
+            event_source.dtype == object
+            and event_source.size
+            and all(isinstance(item, dict) for item in event_source.ravel(order="F"))
+        ):
+            return [dict(item) for item in event_source.ravel(order="F")]
+        coerce_strings = event_source.dtype.kind in {"U", "S"}
         event_source = event_source.tolist()
     if isinstance(event_source, dict):
         return [dict(event_source)]
@@ -197,7 +216,16 @@ def _load_records(event_source: Any, fields: list[str] | None, options: dict[str
         raise ValueError("pop_importevent requires fields for event arrays")
     records = []
     for row in rows:
-        values = np.asarray(row, dtype=object).ravel().tolist()
+        if isinstance(row, dict):
+            raise ValueError("pop_importevent: cannot mix event dicts and row sequences.")
+        if isinstance(row, (list, tuple, np.ndarray)):
+            values = row.tolist() if isinstance(row, np.ndarray) else list(row)
+            if any(isinstance(item, (list, tuple, np.ndarray, dict)) for item in values):
+                raise ValueError("pop_importevent: event input must have one or two dimensions.")
+        else:
+            values = [row]
+        if coerce_strings:
+            values = [_coerce_value(str(item)) if isinstance(item, (str, bytes)) else item for item in values]
         if len(values) != len(fields):
             raise ValueError("All event rows must have the same number of values as fields")
         records.append(dict(zip(fields, values)))
@@ -275,6 +303,8 @@ def _recompute_latencies(
                 event["duration"] = _scale_duration(event["duration"], srate * timeunit)
         else:
             event["latency"] = latency
+            if "duration" in event:
+                event["duration"] = _scale_duration(event["duration"], 1.0)
 
     if not math.isnan(align):
         event_anchor_index = 0 if align >= 0 else int(-align)
