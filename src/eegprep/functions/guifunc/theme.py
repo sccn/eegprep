@@ -30,14 +30,15 @@ EEGLAB_ROW_HEIGHT = dict.fromkeys(("linux", "darwin", "win32"), round(28 * EEGLA
 def eeglab_floating_dialog_stylesheet() -> str:
     """Return styles for child dialogs that must stay legible in dark mode."""
     return f"""
-        QFileDialog, QProgressDialog {{
+        QFileDialog, QProgressDialog, QMessageBox {{
             background: {EEGLAB_BACKGROUND};
             color: {EEGLAB_TEXT};
         }}
         QFileDialog QLabel,
         QFileDialog QCheckBox,
         QFileDialog QRadioButton,
-        QProgressDialog QLabel {{
+        QProgressDialog QLabel,
+        QMessageBox QLabel {{
             background: transparent;
             color: {EEGLAB_TEXT};
         }}
@@ -72,7 +73,8 @@ def eeglab_floating_dialog_stylesheet() -> str:
             color: {EEGLAB_DISABLED_TEXT};
         }}
         QFileDialog QPushButton,
-        QProgressDialog QPushButton {{
+        QProgressDialog QPushButton,
+        QMessageBox QPushButton {{
             background: {EEGLAB_BUTTON_BACKGROUND};
             border: 1px solid {EEGLAB_CONTROL_BORDER};
             color: {EEGLAB_TEXT};

@@ -24,6 +24,7 @@ from eegprep.functions.guifunc.long_task import LongTaskHandle
 from eegprep.functions.guifunc.menu_spec import menu_enabled
 from eegprep.functions.guifunc import menu_actions as menu_actions_module
 from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from tests.fixtures import gate_iclabel_backend, load_sample_ica_eeg
 
@@ -1662,6 +1663,41 @@ def test_gui_main_window_logs_async_menu_failure_that_escapes_the_dispatcher(
     (record,) = [record for record in caplog.records if record.name == "eegprep.functions.guifunc.main_window"]
     assert record.getMessage() == "Asynchronous EEGPrep GUI menu action failed: gui action listener failed"
     assert session.ALLCOM == []
+
+
+@pytest.mark.modal_dialogs
+@pytest.mark.parametrize("box", ["update_check", "reject_epochs"])
+def test_main_window_message_boxes_sit_on_the_eeglab_blue_background(qt_widgets, box):
+    from PySide6 import QtCore
+
+    from eegprep.functions.guifunc.main_window import build_main_window
+
+    window = build_main_window(include_plugins=False, native_menu_bar=False)
+    window.show()
+    colours = []
+    polls = 0
+
+    def answer():
+        nonlocal polls
+        dialog = qt_widgets.QApplication.activeModalWidget()
+        if dialog is None:
+            polls += 1
+            if polls < _MODAL_POLL_LIMIT:
+                QtCore.QTimer.singleShot(_MODAL_POLL_MS, answer)
+            return
+        text = dialog.findChild(qt_widgets.QLabel, "qt_msgbox_label")
+        colours.append((dialog.grab().toImage().pixelColor(2, 2).name(), text.palette().windowText().color().name()))
+        dialog.defaultButton().click()
+
+    QtCore.QTimer.singleShot(0, answer)
+    try:
+        if box == "update_check":
+            MenuActionDispatcher(window.session)._info(window.window, "You are using the latest version of EEGPrep.")
+        else:
+            assert menu_actions_module._confirm_reject_epochs(window.window)
+    finally:
+        window.window.close()
+    assert colours == [(EEGLAB_BACKGROUND, EEGLAB_TEXT)]
 
 
 def _top_menu_state(window):
