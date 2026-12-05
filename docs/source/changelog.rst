@@ -10,6 +10,12 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
+  does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
+  empty. It used to return two. The main window and ``eegprep-console`` still drop the
+  empty slots at the end of ``ALLEEG``, as EEGLAB does when it redraws its main
+  window, so nothing changes there. (#734)
+
 - The ``File > Import data`` menu item for ``pop_importdata`` is now named
   "From ASCII/float file or array", since it takes any numeric array. (#1076)
 

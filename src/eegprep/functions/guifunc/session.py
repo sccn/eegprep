@@ -236,6 +236,12 @@ def nearest_dataset_index(alleeg: list[Any], anchor: int) -> int | None:
     return above[0] if above else remaining[-1]
 
 
+def _drop_empty_last_slots(alleeg: list[Any]) -> None:
+    """Remove the empty slots at the end of ``alleeg`` in place, as EEGLAB's redraw does (``eeglab.m`` 382-385)."""
+    while alleeg and not alleeg[-1]:
+        alleeg.pop()
+
+
 def _occupied_selection(alleeg: list[Any], selection: list[int]) -> list[int]:
     """Drop selected indices that address a deleted (empty) slot, re-anchoring if none survive.
 
@@ -516,6 +522,7 @@ class EEGPrepSession:
             resolved_alleeg = self.ALLEEG if alleeg is _UNSET else alleeg
             if not isinstance(resolved_alleeg, list):
                 raise ValueError("ALLEEG must be a list of EEG datasets")
+            _drop_empty_last_slots(resolved_alleeg)
             resolved_currentset = (
                 list(self.CURRENTSET)
                 if currentset is _UNSET
@@ -574,6 +581,7 @@ class EEGPrepSession:
             return
         deleted_indices = [int(index) for index in indices]
         self.ALLEEG, command = pop_delset(self.ALLEEG, deleted_indices)
+        _drop_empty_last_slots(self.ALLEEG)
         self.add_history(command, notify=False)
         target = nearest_dataset_index(self.ALLEEG, min(deleted_indices))
         if target is not None:
