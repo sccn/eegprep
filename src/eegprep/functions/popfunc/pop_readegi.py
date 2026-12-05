@@ -10,6 +10,7 @@ import numpy as np
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset, strict_mode
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._file_io import eeg_from_data
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
@@ -131,6 +132,7 @@ def _import_event_channels(eeg: dict[str, Any], event_data: np.ndarray, event_co
         data = np.asarray(eeg["data"])
         eeg["data"] = np.vstack((data, event_data[index]))
         eeg["nbchan"] = int(eeg["data"].shape[0])
+        eeg["chanlocs"] = [*chanlocs_as_list(eeg["chanlocs"]), {"labels": event_codes[index]}]
         eeg = pop_chanevent(
             eeg,
             int(eeg["nbchan"]),

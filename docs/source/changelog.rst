@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_chanevent`` removes the event channel with ``pop_select``, as EEGLAB does, so the
+  ICA weights, sphere, and ``icachansind`` of the dataset still match the remaining
+  channels. (#1096)
+
 - ``File > Import event info`` renames "From MATLAB array or ASCII file" to
   "From array or ASCII file" and imports console event arrays, event literals,
   and NumPy constructors from the dialog while keeping the expression in history.
