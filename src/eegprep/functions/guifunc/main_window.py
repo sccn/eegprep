@@ -540,17 +540,17 @@ def _main_window_stylesheet() -> str:
         background: {BACKEEGLABCOLOR};
         color: {GUITEXTCOLOR};
     }}
-    QLabel {{
+    QWidget#main_panel QLabel {{
         background: transparent;
         color: {GUITEXTCOLOR};
         font-family: "Courier New", Courier, monospace;
         font-size: 13px;
     }}
-    QLabel#win0 {{
+    QWidget#main_panel QLabel#win0 {{
         font-weight: bold;
         font-size: 16px;
     }}
-    QLabel#startup_title {{
+    QWidget#main_panel QLabel#startup_title {{
         font-weight: bold;
     }}
     QMenuBar {{
