@@ -534,5 +534,6 @@ def test_window_without_a_height_is_as_high_as_its_rows(qt_dialogs):
     ]
     edit = widgets["first"]
     line = edit.sizeHint().expandedTo(edit.minimumSizeHint()).height()
-    row = max(EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"]), line + spec.row_spacing)
+    platform_minimum = EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"])
+    row = max(platform_minimum, round(EEGLAB_ROW_SCALE * (line + spec.row_spacing)))
     assert [tops[1] - tops[0], tops[2] - tops[1]] == [2 * row, row]  # the checkbox row is as high as the edit row

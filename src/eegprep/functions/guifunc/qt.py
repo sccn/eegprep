@@ -1242,7 +1242,7 @@ def _row_height(qt_widgets: Any, dialog: Any, spec: DialogSpec) -> int:
         probe.ensurePolished()
     # Layouts give a widget at least its minimum size hint, which a font whose leading exceeds two
     # pixels makes taller than the size hint for an edit box. Qt's fallback box font does that when
-    # the offscreen platform finds no fonts, as on the Windows CI job. Segoe UI has no leading.
+    # the offscreen platform finds no fonts, as on Windows without QT_QPA_FONTDIR. Segoe UI has no leading.
     line = max(probe.sizeHint().expandedTo(probe.minimumSizeHint()).height() for probe in probes)
     for probe in probes:
         probe.setParent(None)
