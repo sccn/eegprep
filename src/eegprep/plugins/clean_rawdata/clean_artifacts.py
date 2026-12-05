@@ -121,10 +121,11 @@ def clean_artifacts(
         all data. Default (-inf, 5.5).
     BurstRejection : bool
         'on' to reject (drop) burst segments instead of reconstructing with ASR,
-        'off' to apply ASR repair. Default 'off'. When ASR changes every
-        sample, no clean stretch is left to keep. As in EEGLAB, nothing is
-        rejected then: the recording stays unrepaired, a warning is logged,
-        and ``etc['clean_sample_mask']`` is all false.
+        'off' to apply ASR repair. Default 'off'. When ASR leaves no
+        unchanged stretch longer than five samples, there is no clean data to
+        keep. As in EEGLAB, nothing is rejected then: the recording stays
+        unrepaired, a warning is logged, and ``etc['clean_sample_mask']`` is
+        all false.
     WindowCriterionTolerances : tuple(float, float) or 'off'
         Power Z-score bounds for final window removal. 'off' disables this stage.
         Default (-inf, 7).
@@ -314,7 +315,7 @@ def clean_artifacts(
                 # list selects nothing, so the unrepaired recording stays whole
                 # under an all-false mask.
                 logger.warning(
-                    'ASR changed every sample, so burst rejection has no clean data to keep. '
+                    'ASR left no unchanged stretch, so burst rejection has no clean data to keep. '
                     'The recording is left unrepaired and no sample is rejected, as in EEGLAB.'
                 )
 
