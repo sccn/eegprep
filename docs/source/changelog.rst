@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_loadset`` loads an empty ``history`` as an empty string, so ``pop_chanevent``,
+  ``pop_importepoch``, and ``pop_importpres`` no longer fail on a ``.set`` file saved
+  with ``EEG.history = []``. (#1097)
+
 - ``File > Import event info`` renames "From MATLAB array or ASCII file" to
   "From array or ASCII file" and imports console event arrays, event literals,
   and NumPy constructors from the dialog while keeping the expression in history.

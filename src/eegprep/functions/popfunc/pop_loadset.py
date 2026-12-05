@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 default_empty = np.array([])
 # Text fields that eeg_emptyset.m initializes to ''.
-TEXT_FIELDS = ("setname", "subject", "group", "condition", "comments")
+TEXT_FIELDS = ("setname", "subject", "group", "condition", "comments", "history")
 
 
 def loadset(file_path):
