@@ -31,21 +31,6 @@ NUMPY_EXTENSIONS = {".npy", ".npz"}
 FLOAT32_FORMATS = {"float32", "float32le", "float32be"}
 
 
-def normalize_icachansind(value: Any, *, matlab_one_based: bool) -> np.ndarray:
-    """Return EEGPrep's zero-based integer ICA channel indices."""
-    if value is None:
-        return np.array([], dtype=int)
-    indices = np.asarray(value, dtype=float)
-    if indices.size == 0:
-        return np.array([], dtype=int)
-    if matlab_one_based:
-        indices = indices - 1
-    if not np.all(np.isfinite(indices)) or np.any(indices != np.round(indices)) or np.any(indices < 0):
-        first = 1 if matlab_one_based else 0
-        raise ValueError(f"icachansind must hold whole channel indices starting at {first}, got {value!r}")
-    return indices.flatten().astype(int)
-
-
 def ur_indices_to_zero_based(EEG: dict[str, Any]) -> None:
     """Convert MATLAB 1-based ``chanlocs.urchan`` and ``event.urevent`` pointers to 0-based in place.
 

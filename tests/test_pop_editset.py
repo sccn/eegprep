@@ -289,6 +289,7 @@ def test_pop_editset_loads_fdt_data_in_eeglab_column_order(tmp_path):
 def test_pop_editset_loads_non_square_ica_fdt_matrices_without_eeg_data_transpose(tmp_path):
     eeg = _eeg()
     eeg["nbchan"] = 4
+    eeg["data"] = np.zeros((4, eeg["pnts"]), dtype=np.float32)
     eeg["icachansind"] = np.arange(4)
     weights = np.arange(12, dtype=np.float32).reshape(3, 4)
     sphere = np.arange(16, dtype=np.float32).reshape(4, 4) / 10.0
@@ -306,6 +307,7 @@ def test_pop_editset_loads_non_square_ica_fdt_matrices_without_eeg_data_transpos
 def test_pop_editset_loads_1d_ascii_ica_matrix_in_eeglab_column_order(tmp_path):
     eeg = _eeg()
     eeg["nbchan"] = 4
+    eeg["data"] = np.zeros((4, eeg["pnts"]), dtype=np.float32)
     eeg["icachansind"] = np.arange(4)
     weights_file = tmp_path / "weights.txt"
     np.savetxt(weights_file, np.arange(12, dtype=float))

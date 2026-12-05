@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.io.matlab import mat_struct
 
-MATRIX_FIELDS = frozenset({"data", "icaact", "icaweights", "icasphere", "icawinv"})
+MATRIX_FIELDS = frozenset({"data", "icaact", "icaweights", "icasphere", "icawinv", "specdata", "specicaact"})
 VECTOR_FIELDS = frozenset({"times", "icachansind"})
 SCALAR_FIELDS = frozenset({"nbchan", "pnts", "trials", "srate", "xmin", "xmax"})
 STRUCT_ARRAY_FIELDS = frozenset({"chanlocs", "urchanlocs", "event", "urevent", "epoch"})
@@ -59,6 +59,27 @@ def matlab_empty(value) -> np.ndarray:
     if array.dtype.kind in "SU" or array.ndim == 0:
         return np.empty((0, 0), dtype=array.dtype)
     return np.empty(array.shape, dtype=array.dtype)
+
+
+def normalize_icachansind(value, *, matlab_one_based=False, nbchan=None) -> np.ndarray:
+    """Return zero-based channel indices, checking values before any integer cast."""
+    indices = np.asarray([] if value is None else value)
+    if indices.ndim != 1:
+        indices = indices.ravel(order="F")
+    if indices.size == 0:
+        return indices.astype(int, copy=False)
+    first = int(matlab_one_based)
+    if indices.dtype.kind not in "iuf" or (
+        indices.dtype.kind == "f" and not np.all(np.isfinite(indices) & (indices == np.trunc(indices)))
+    ):
+        raise ValueError("icachansind must contain finite whole channel indices")
+    if np.any(indices < first) or (nbchan is not None and np.any(indices >= nbchan + first)):
+        raise ValueError("icachansind contains an out-of-bounds channel index")
+    if indices.dtype.kind == "f" and np.any(indices >= 2 ** (np.iinfo(np.intp).bits - 1)):
+        raise ValueError("icachansind exceeds the supported integer range")
+    if indices.dtype.kind == "f":
+        indices = indices.astype(int)
+    return indices - 1 if matlab_one_based else indices
 
 
 def matlab_index(value):

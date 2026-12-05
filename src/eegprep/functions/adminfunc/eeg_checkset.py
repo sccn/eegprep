@@ -14,6 +14,7 @@ from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list, restore_dataset_container, struct_records
 from eegprep.functions.miscfunc.misc import matlab_mtimes, round_mat
 from eegprep.functions.miscfunc.pinv import pinv
+from eegprep.functions.popfunc._matlab_fields import apply_field_rules, normalize_icachansind
 
 logger = logging.getLogger(__name__)
 
@@ -24,25 +25,6 @@ option_scaleicarms = True
 
 # Context variable for strict mode (default True)
 _strict_mode_var = contextvars.ContextVar('strict_mode', default=True)
-
-# eeg_emptyset.m sets these to []; EEGPrep stores [] as an empty list or array.
-OPTIONAL_EMPTY_FIELDS = frozenset(
-    {
-        'session',
-        'run',
-        'urchanlocs',
-        'urevent',
-        'eventdescription',
-        'epochdescription',
-        'specdata',
-        'specicaact',
-        'icachansind',
-    }
-)
-# MATLAB struct arrays and cell arrays load as numpy arrays; EEGPrep builds them as lists.
-SEQUENCE_FIELDS = frozenset(
-    {'chanlocs', 'urchanlocs', 'event', 'urevent', 'eventdescription', 'epoch', 'epochdescription'}
-)
 
 
 class DummyException(Exception):
@@ -355,6 +337,46 @@ def _array_is_empty(value) -> bool:
     return value is None or np.asarray(value).size == 0
 
 
+def _normalize_optional_fields(EEG):
+    for field in ('session', 'run'):
+        value = EEG.get(field)
+        if isinstance(value, (np.ndarray, list, np.number)):
+            array = np.asarray(value)
+            if array.size == 0:
+                value = None
+            elif array.size == 1:
+                value = array.item()
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        EEG[field] = '' if value is None else value
+
+    for field in ('urchanlocs', 'urevent'):
+        value = EEG.get(field, [])
+        if isinstance(value, list):
+            value = np.asarray(value, dtype=object) if value else np.array([])
+        elif isinstance(value, dict):
+            value = np.asarray([value], dtype=object)
+        elif isinstance(value, np.ndarray) and value.size and (value.dtype.names or value.ndim != 1):
+            records = struct_records(value)
+            if records is not None:
+                value = np.asarray(records, dtype=object)
+        EEG[field] = value
+
+    for field in ('eventdescription', 'epochdescription'):
+        value = EEG.get(field, [])
+        EEG[field] = apply_field_rules(field, value) if isinstance(value, list) else value
+
+    for field in ('specdata', 'specicaact'):
+        value = EEG.get(field, [])
+        if isinstance(value, dict) and not value:
+            value = []
+        if isinstance(value, (list, np.ndarray, int, float, np.number)):
+            value = np.atleast_1d(value)
+        EEG[field] = value
+
+    EEG['icachansind'] = normalize_icachansind(EEG.get('icachansind'), nbchan=EEG['nbchan'])
+
+
 def _refresh_icaact(EEG) -> None:
     """Recompute stored activations from the current data array."""
     if (
@@ -366,24 +388,8 @@ def _refresh_icaact(EEG) -> None:
         or EEG['icasphere'].size == 0
     ):
         return
-    if (
-        'icachansind' in EEG
-        and EEG['icachansind'] is not None
-        and hasattr(EEG['icachansind'], '__len__')
-        and len(EEG['icachansind']) > 0
-    ):
-        icachansind = np.array(EEG['icachansind'], dtype=int)
-        n_channels = EEG['data'].shape[0]
-        if np.any(icachansind < 0) or np.any(icachansind >= n_channels):
-            logger.warning(
-                f"icachansind contains out-of-bounds indices (valid range: 0-{n_channels - 1}). "
-                "Using all channels instead."
-            )
-            ica_data = EEG['data']
-        else:
-            ica_data = EEG['data'][icachansind, :]
-    else:
-        ica_data = EEG['data']
+    indices = EEG['icachansind']
+    ica_data = EEG['data'][indices, :] if indices.size else EEG['data']
 
     expected_channels = EEG['icaweights'].shape[1]
     actual_channels = ica_data.shape[0]
@@ -538,6 +544,7 @@ def eeg_checkset(EEG, *checks, load_data=True):
         EEG['data'] = EEG['data'].T.reshape(EEG['nbchan'], EEG['trials'], EEG['pnts']).transpose(0, 2, 1)
 
     _match_counts_to_data(EEG)
+    _normalize_optional_fields(EEG)
 
     # Scale ICA components to RMS microvolt (matches MATLAB's option_scaleicarms)
     if (
@@ -752,13 +759,13 @@ def eeg_checkset(EEG, *checks, load_data=True):
         'ref': str,
         'event': np.ndarray,  # Expecting numpy array of dictionaries
         'urevent': np.ndarray,  # Expecting numpy array of dictionaries
-        'eventdescription': np.ndarray,  # Expecting numpy array of strings
+        'eventdescription': (np.ndarray, dict),
         'epoch': np.ndarray,  # Expecting numpy array of dictionaries
         'epochdescription': np.ndarray,  # Expecting numpy array of strings
         'reject': dict,
         'stats': dict,
-        'specdata': np.ndarray,  # Expecting a float numpy array
-        'specicaact': np.ndarray,  # Expecting a float numpy array
+        'specdata': np.ndarray,
+        'specicaact': np.ndarray,
         'splinefile': str,
         'icasplinefile': str,
         'dipfit': dict,
@@ -797,31 +804,24 @@ def eeg_checkset(EEG, *checks, load_data=True):
             continue
 
         value = EEG[field]
-        if field in OPTIONAL_EMPTY_FIELDS and (
-            (isinstance(value, list) and not value) or (isinstance(value, np.ndarray) and value.size == 0)
-        ):
-            continue
 
         # Special cases for numpy arrays with specific content types
         if isinstance(expected_type, type) and expected_type == np.ndarray:
             if field == 'data' and isinstance(value, (MemmapData, OffloadedData)):
                 continue
-            if not isinstance(value, np.ndarray) and not (field in SEQUENCE_FIELDS and isinstance(value, list)):
+            if not isinstance(value, np.ndarray):
                 logger.warning(
                     f"Field '{field}' is expected to be a numpy array but is of type {type(value).__name__}."
                 )
                 continue
             # Further checks for numpy array content types
-            if field in ['times', 'data', 'icaact', 'icawinv', 'icasphere', 'icaweights', 'specdata', 'specicaact']:
+            if field in ['times', 'data', 'icaact', 'icawinv', 'icasphere', 'icaweights']:
                 if not np.issubdtype(value.dtype, np.floating):
                     logger.warning(
                         f"Field '{field}' is expected to be a numpy array of floats but has dtype {value.dtype}."
                     )
-            elif field in ['icachansind']:
-                if not np.issubdtype(value.dtype, np.integer):
-                    logger.warning(
-                        f"Field '{field}' is expected to be a numpy array of integers but has dtype {value.dtype}."
-                    )
+            elif field in ('specdata', 'specicaact') and value.dtype.kind not in 'iuf':
+                logger.warning(f"Field '{field}' is expected to contain a real numeric spectrum.")
             elif field in ['chanlocs', 'urchanlocs', 'event', 'urevent', 'epoch']:
                 if not all(isinstance(item, dict) for item in value):
                     logger.warning(

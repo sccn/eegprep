@@ -18,6 +18,17 @@ Stored EEG dictionaries are normalized through ``eeg_checkset`` or an
 invariants. If you build a dataset dictionary by hand, pass it through
 ``eeg_checkset`` before handing it to other functions.
 
+You can supply lists or NumPy arrays for original event and channel records
+(``urevent``, ``urchanlocs``), event and epoch descriptions, spectral caches
+(``specdata``, ``specicaact``), and ICA channel indices. The checked dataset
+stores these sequences as arrays. A multiline description keeps its place as
+one entry. Missing ``session`` and ``run`` labels become empty strings in Python
+and are saved as MATLAB ``[]``. Text labels such as ``"01"`` keep their spelling.
+
+``icachansind`` contains integer indices from zero through ``nbchan - 1``.
+An empty list becomes an empty integer array. Fractional, nonfinite, or
+out-of-range values raise a ``ValueError`` before ICA uses them.
+
 Channel locations can be normalized independently with
 ``eeg_checkchanlocs``. It fills the standard location fields, converts
 compatible coordinate systems, moves fiducials and ``IGNORE`` entries to

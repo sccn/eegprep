@@ -269,7 +269,7 @@ def test_pop_chanevent_adds_edges_from_sample_channel_without_deleting_channel(s
     assert imported["nbchan"] == sample_eeg["nbchan"]
     assert imported["data"].shape == sample_eeg["data"].shape
     assert len(imported["event"]) > len(sample_eeg["event"])
-    assert imported["urevent"]
+    assert len(imported["urevent"]) > len(sample_eeg["urevent"])
     assert "pop_chanevent" in command
 
 
