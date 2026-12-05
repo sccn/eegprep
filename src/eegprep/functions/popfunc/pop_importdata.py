@@ -153,14 +153,16 @@ def _gui_array(source: str, workspace: Mapping[str, Any] | None) -> tuple[np.nda
             value = ast.literal_eval(node)
         data = np.asarray(value)
     except KeyError as exc:
-        raise ValueError(f"Unknown console array {source!r}. Define it in this session first.") from exc
+        raise ValueError(f"pop_importdata: unknown console array {source!r}. Define it in this session first.") from exc
     except (SyntaxError, ValueError, TypeError) as exc:
         raise ValueError(
-            "Enter a console array name, a numeric literal, or a supported NumPy constructor "
+            "pop_importdata: invalid array. Enter a console array name, a numeric literal, or a supported NumPy constructor "
             "such as np.zeros((10, 1000))."
         ) from exc
     if data.ndim not in (1, 2, 3) or data.dtype.kind not in "biuf":
-        raise ValueError("Array input must contain real numeric samples in one, two, or three dimensions.")
+        raise ValueError(
+            "pop_importdata: array input must contain real numeric samples in one, two, or three dimensions."
+        )
     return data, ast.unparse(node)
 
 

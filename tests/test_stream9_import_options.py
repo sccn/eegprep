@@ -119,5 +119,16 @@ def test_array_import_rejects_other_function_calls():
     def renderer(spec, initial_values=None):
         return {'data': 'np.load("recording.npy")', 'dataformat': 1, 'srate': '', 'xmin': '', 'nbchan': '', 'pnts': ''}
 
-    with pytest.raises(ValueError, match='constructor'):
+    with pytest.raises(ValueError, match='^pop_importdata: invalid array.*constructor'):
         pop_importdata(gui=True, renderer=SimpleNamespace(run=renderer))
+
+
+def test_auto_detect_prefers_an_existing_file_over_a_console_array(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'aa').write_text('1 2 3\n4 5 6\n')
+
+    def renderer(spec, initial_values=None):
+        return {'data': 'aa', 'dataformat': 6, 'srate': '100', 'xmin': '', 'nbchan': '', 'pnts': ''}
+
+    eeg = pop_importdata(gui=True, renderer=SimpleNamespace(run=renderer), workspace={'aa': np.zeros((2, 3))})
+    np.testing.assert_array_equal(eeg['data'], [[1, 2, 3], [4, 5, 6]])
