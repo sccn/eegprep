@@ -580,8 +580,8 @@ storage, compatibility, and GUI behavior that really is global.</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">option_native_dialogs</span></code></p></td>
 <td><p>Use native OS file panels (<code class="docutils literal notranslate"><span class="pre">1</span></code>, the default) or Qt file dialogs
 (<code class="docutils literal notranslate"><span class="pre">0</span></code>) for the current process. <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> overrides this with
-Qt dialogs unless launched with <code class="docutils literal notranslate"><span class="pre">--native-file-dialogs</span></code>, because native
-macOS panels can close immediately under IPython’s Qt input hook.</p></td>
+Qt dialogs unless launched with <code class="docutils literal notranslate"><span class="pre">--native-file-dialogs</span></code>. On macOS the
+native panel opens as a sheet attached to the requesting window.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">option_scaleicarms</span></code></p></td>
 <td><p>Scale ICA component activations to RMS microvolt during checkset paths.</p></td>
