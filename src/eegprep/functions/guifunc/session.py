@@ -676,7 +676,7 @@ class EEGPrepSession:
         remove_count = min(max(int(count), 0), len(self.ALLCOM))
         if remove_count:
             del self.ALLCOM[-remove_count:]
-        self.LASTCOM = self.ALLCOM[-1] if self.ALLCOM else ""
+        self.LASTCOM = self.ALLCOM[-1].strip() if self.ALLCOM else ""
         if notify:
             self.notify_changed()
 

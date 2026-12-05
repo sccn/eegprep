@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``File > History scripts`` keeps more of the Python typed in the console when it
+  writes a ``.py`` file: an escaped quote as in ``'don\'t'``, the escapes of a line with
+  a dictionary such as ``EEG.update({'notes': 'a\nb'})``, a triple-quoted string that
+  holds a quote, and the semicolon that ends a ``#`` comment. After ``eegh(-1)``, the
+  next console command is recorded, where the ``pop_newset`` line before it used to be
+  added a second time. (#877)
+
 - The ``File > Import data`` menu item for ``pop_importdata`` is now named
   "From ASCII/float file or array", since it takes any numeric array. (#1076)
 
