@@ -312,8 +312,8 @@ def clean_artifacts(
                     EEG = eeg_eegrej(EEG, rejected_intervals)
             else:
                 # clean_artifacts.m line 296: pop_select with an empty 'point'
-                # list selects nothing, so the unrepaired recording stays whole
-                # under an all-false mask.
+                # list applies no point restriction, so the unrepaired recording
+                # stays whole under an all-false mask.
                 logger.warning(
                     'ASR left no unchanged stretch, so burst rejection has no clean data to keep. '
                     'The recording is left unrepaired and no sample is rejected, as in EEGLAB.'

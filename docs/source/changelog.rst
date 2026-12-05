@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_clean_rawdata`` and ``clean_artifacts`` no longer stop with "Empty data array
+  encountered" when ``BurstRejection`` is on and ASR leaves no clean stretch to keep.
+  As in EEGLAB, the burst stage then rejects nothing: the recording stays unrepaired, a
+  warning is logged, and ``etc['clean_sample_mask']`` is all false. (#890)
+
 - ``File > History scripts`` keeps more of the Python typed in the console when it
   writes a ``.py`` file: an escaped quote as in ``'don\'t'``, the escapes of a line with
   a dictionary such as ``EEG.update({'notes': 'a\nb'})``, a triple-quoted string that

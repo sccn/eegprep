@@ -423,7 +423,7 @@ def test_burst_rejection_that_flags_every_sample_rejects_nothing():
     """ASR changes every sample of this crop, so no stretch is left to keep.
 
     ``clean_artifacts.m`` line 296 then gives ``pop_select`` an empty
-    ``'point'`` list, which selects nothing. The channel-cleaned recording
+    ``'point'`` list, which applies no restriction. The channel-cleaned recording
     stays whole and unrepaired under an all-false ``clean_sample_mask``, and
     the window stage runs on it. EEGLAB 3dd650cc with clean_rawdata 2.12
     returns 28 channels and 420 samples (#890).
