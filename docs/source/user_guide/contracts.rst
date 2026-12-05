@@ -27,7 +27,10 @@ and are saved as MATLAB ``[]``. Text labels such as ``"01"`` keep their spelling
 
 ``icachansind`` contains integer indices from zero through ``nbchan - 1``.
 An empty list becomes an empty integer array. Fractional, nonfinite, or
-out-of-range values raise a ``ValueError`` before ICA uses them.
+negative values raise a ``ValueError``. An index above ``nbchan - 1`` raises
+while the dataset holds ICA weights. After the weights are removed, for
+example when re-referencing drops a channel of a partial decomposition, the
+old indices may remain and are ignored, as in EEGLAB.
 
 Channel locations can be normalized independently with
 ``eeg_checkchanlocs``. It fills the standard location fields, converts

@@ -17,6 +17,11 @@ Unreleased
   next console command is recorded, where the ``pop_newset`` line before it used to be
   added a second time. (#877)
 
+- Importing or storing a dataset no longer prints ``eeg_checkset`` warnings about its
+  empty optional fields. ``eeg_checkset`` now raises a ``ValueError`` for ICA channel
+  indices that are fractional, negative, or beyond the last channel of a dataset that
+  holds ICA weights. (#1093)
+
 - The ``File > Import data`` menu item for ``pop_importdata`` is now named
   "From ASCII/float file or array", since it takes any numeric array. (#1076)
 

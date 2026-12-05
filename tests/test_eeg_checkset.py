@@ -358,6 +358,7 @@ def test_recheck_and_reload_populated_optional_fields(tmp_path):
 @pytest.mark.parametrize("value", [[2.5], [-1], [32], [np.inf]])
 def test_checkset_rejects_invalid_channel_indices(value):
     eeg = create_minimal_eeg()
+    eeg["icaweights"] = eeg["icasphere"] = np.eye(32)
     eeg["icachansind"] = value
     with pytest.raises(ValueError, match="icachansind"):
         eeg_checkset(eeg)

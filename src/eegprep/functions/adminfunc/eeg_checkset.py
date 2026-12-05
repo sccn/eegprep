@@ -374,8 +374,6 @@ def _normalize_optional_fields(EEG):
             value = np.atleast_1d(value)
         EEG[field] = value
 
-    EEG['icachansind'] = normalize_icachansind(EEG.get('icachansind'), nbchan=EEG['nbchan'])
-
 
 def _refresh_icaact(EEG) -> None:
     """Recompute stored activations from the current data array."""
@@ -545,6 +543,14 @@ def eeg_checkset(EEG, *checks, load_data=True):
 
     _match_counts_to_data(EEG)
     _normalize_optional_fields(EEG)
+    # eeg_checkset.m:952-963 keeps icachansind once the weights are empty, and
+    # pop_reref.m:431-437 leaves it stale. The range matters at eeg_checkset.m:1024.
+    nbchan = None if _array_is_empty(EEG.get('icaweights')) else EEG['nbchan']
+    try:
+        EEG['icachansind'] = normalize_icachansind(EEG.get('icachansind'), nbchan=nbchan)
+    except exception_type as e:
+        logger.error("Error checking ICA channel indices: " + str(e))
+        EEG['icachansind'] = np.array([], dtype=int)
 
     # Scale ICA components to RMS microvolt (matches MATLAB's option_scaleicarms)
     if (
