@@ -932,7 +932,7 @@ def _console_python_command(command: str) -> str:
         return "#" + text[1:]
     if text.startswith("#"):
         return text
-    if text.endswith(";") and not _ends_with_python_comment(text):
+    if text.endswith(";"):
         text = text[:-1].rstrip()
     if _is_figure_statement(text):
         return ""
@@ -975,45 +975,26 @@ def _is_matlab_history(text: str) -> bool:
 
 
 def _is_python_input(text: str) -> bool:
-    """Whether text that Python parses was typed as Python.
+    """Whether text that Python parses was typed as Python: a keyword argument or a ``['name']`` index.
 
-    The signs are a keyword argument, a ``['name']`` index, a dictionary with a string key, or
-    strings that leave no valid Python once read as MATLAB (an escaped quote, a triple quote).
-    EEGLAB history has none, so its strings are read as MATLAB (a backslash is an ordinary
+    EEGLAB history has neither, so its strings are read as MATLAB (a backslash is an ordinary
     character, a doubled quote is one quote) and the strings of such a line are left as written.
     """
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", SyntaxWarning)
-        try:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
             tree = ast.parse(text)
-        except SyntaxError:
-            return False
-        if any(
-            (isinstance(node, ast.Call) and node.keywords)
-            or (
-                isinstance(node, ast.Subscript)
-                and isinstance(node.slice, ast.Constant)
-                and isinstance(node.slice.value, str)
-            )
-            or (
-                isinstance(node, ast.Dict)
-                and any(isinstance(key, ast.Constant) and isinstance(key.value, str) for key in node.keys)
-            )
-            for node in ast.walk(tree)
-        ):
-            return True
-        try:
-            ast.parse(_matlab_strings_to_python(text))
-        except SyntaxError:
-            return True
-    return False
-
-
-def _ends_with_python_comment(text: str) -> bool:
-    """Whether a line of Python ends in a ``#`` comment, which keeps its last semicolon."""
-    if "#" not in text or _is_matlab_history(text):
+    except SyntaxError:
         return False
-    return _split_history_statements(text)[-1].startswith("#")
+    return any(
+        (isinstance(node, ast.Call) and node.keywords)
+        or (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, str)
+        )
+        for node in ast.walk(tree)
+    )
 
 
 def _is_matlab_transpose(text: str, index: int, last_transpose: int) -> bool:
@@ -1256,21 +1237,18 @@ def _string_end(text: str, start: int, matlab: bool = False) -> int:
     """Index after the string that opens at ``start``.
 
     A MATLAB string has no backslash escape (``'C:\\data\\'`` ends at its second quote) and keeps
-    a doubled quote; in any other text a backslash escapes the next character and three quotes
-    open a string that ends at the next three.
+    a doubled quote; in any other text a backslash escapes the next character.
     """
     quote = text[start]
-    if not matlab and text.startswith(quote * 3, start):
-        quote *= 3
-    index = start + len(quote)
+    index = start + 1
     while index < len(text):
         char = text[index]
         if matlab and char == quote and text[index + 1 : index + 2] == quote:
             index += 2
         elif not matlab and char == "\\":
             index += 2
-        elif text.startswith(quote, index):
-            return index + len(quote)
+        elif char == quote:
+            return index + 1
         else:
             index += 1
     return len(text)
