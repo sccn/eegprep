@@ -137,12 +137,17 @@ jobs:
 
       # The GUI tests run Qt's offscreen platform, which on Windows reads fonts only from
       # QT_QPA_FONTDIR or Qt's own lib/fonts, never the system folder. Without this every
-      # dialog is measured with Qt's fallback box font (#863).
-      - name: Point offscreen Qt at the Windows fonts
+      # dialog is measured with Qt's fallback box font (#863). That platform asks for a
+      # family named "Sans Serif" and takes the first family of the folder when it is
+      # missing: Arial for C:\Windows\Fonts. A folder holding only Segoe UI makes it the
+      # dialog font, as on a Windows desktop.
+      - name: Give offscreen Qt the Segoe UI font
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          echo 'QT_QPA_FONTDIR=C:\Windows\Fonts' >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/fonts"
+          cp /c/Windows/Fonts/segoeui{,b,i,z}.ttf "$RUNNER_TEMP/fonts"
+          echo "QT_QPA_FONTDIR=$(cygpath -w "$RUNNER_TEMP/fonts")" >> "$GITHUB_ENV"
 
       - name: Determine MATLAB availability
         id: matlab-availability

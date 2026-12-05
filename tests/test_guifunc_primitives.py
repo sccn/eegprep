@@ -328,7 +328,7 @@ def _sample_checked_box(style: str = "windows11") -> None:
 
 @pytest.mark.skipif(
     sys.platform != "win32" or os.environ.get("GITHUB_ACTIONS") != "true",
-    reason="Windows CI job, whose workflow points Qt at the system fonts",
+    reason="Windows CI job, whose workflow gives Qt the Segoe UI font",
 )
 def test_windows_ci_measures_dialogs_with_segoe_ui(qt_dialogs):
     qt_gui = pytest.importorskip("PySide6.QtGui")
