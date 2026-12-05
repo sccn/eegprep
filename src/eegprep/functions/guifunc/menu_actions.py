@@ -818,7 +818,9 @@ class MenuActionDispatcher:
         elif action == "pop_importevent":
             from eegprep.functions.popfunc.pop_importevent import pop_importevent
 
-            eeg_out, command = pop_importevent(selection, gui=True, return_com=True)
+            eeg_out, command = pop_importevent(
+                selection, gui=True, workspace=self.session.console_namespace, return_com=True
+            )
         elif action == "pop_importerplab":
             from eegprep.functions.popfunc.pop_importerplab import pop_importerplab
 

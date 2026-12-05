@@ -36,6 +36,8 @@ channels and 1000 samples. You can also enter ``np.zeros((10, 1000))``
 directly in the field. Both **Auto detect** and **Python array** accept these
 inputs. Auto detect gives an existing file of the same name priority.
 History retains the expression, so a named array must still exist to replay it.
+**File > Import event info > From array or ASCII file** resolves console event
+arrays, event literals, and NumPy constructors in the same way.
 
 The console starts with familiar workspace names already defined:
 

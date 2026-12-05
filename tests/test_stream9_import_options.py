@@ -8,6 +8,7 @@ import pytest
 from eegprep import pop_chanevent, pop_importdata, pop_importepoch, pop_importevent
 from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
 from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.popfunc.pop_importevent import pop_importevent_dialog_spec
 from eegprep.functions.popfunc.pop_importerplab import pop_importerplab
 from eegprep.functions.popfunc.pop_importpres import pop_importpres
 from tests.test_pop_loadset import _singleton_eeg
@@ -119,5 +120,132 @@ def test_array_import_rejects_other_function_calls():
     def renderer(spec, initial_values=None):
         return {'data': 'np.load("recording.npy")', 'dataformat': 1, 'srate': '', 'xmin': '', 'nbchan': '', 'pnts': ''}
 
-    with pytest.raises(ValueError, match='constructor'):
+    with pytest.raises(ValueError, match=r'pop_importdata:.*constructor'):
         pop_importdata(gui=True, renderer=SimpleNamespace(run=renderer))
+
+    def event_renderer(spec, initial_values=None):
+        return {
+            'event': 'np.load("events.npy")',
+            'indices': '',
+            'append': False,
+            'fields': 'type latency',
+            'skipline': '0',
+            'timeunit': '1',
+            'align': 'NaN',
+            'optimalign': True,
+        }
+
+    with pytest.raises(ValueError, match=r'pop_importevent:.*constructor'):
+        pop_importevent(_singleton_eeg(np.zeros((2, 100))), gui=True, renderer=SimpleNamespace(run=event_renderer))
+
+    session = EEGPrepSession()
+    session.store_current(_singleton_eeg(np.zeros((2, 100))), new=True)
+    workspace = EEGPrepConsoleWorkspace(session)
+    workspace.namespace['aa'] = [['stim', 0.25]]
+    try:
+        workspace.namespace['pop_importevent'](
+            workspace.namespace['EEG'],
+            gui=True,
+            renderer=SimpleNamespace(run=lambda spec, initial_values=None: dict(event_renderer(spec), event='aa')),
+        )
+        assert [(event['type'], event['latency']) for event in session.EEG['event']] == [('stim', 26)]
+    finally:
+        workspace.close()
+
+
+def test_pop_importevent_gui_array_and_file_formats(tmp_path):
+    eeg = _singleton_eeg(np.zeros((2, 100)))
+
+    def dialog_values(**overrides):
+        return {
+            'event': '',
+            'indices': '',
+            'append': False,
+            'fields': '',
+            'skipline': '0',
+            'timeunit': '1',
+            'align': 'NaN',
+            'optimalign': True,
+            **overrides,
+        }
+
+    # Mixed string and numeric np.array with sample latencies keeps duration and numeric columns numeric.
+    mixed = pop_importevent(
+        eeg,
+        gui=True,
+        renderer=SimpleNamespace(
+            run=lambda spec, initial_values=None: dialog_values(
+                event="np.array([['stim', 25, 10, 1], ['rt', 50, 0, 2]])",
+                fields='type latency duration position',
+                timeunit='NaN',
+            )
+        ),
+    )
+    assert [(e['type'], e['latency'], e['duration'], e['position']) for e in mixed['event']] == [
+        ('stim', 25.0, 10.0, 1),
+        ('rt', 50.0, 0.0, 2),
+    ]
+
+    # Explicit Python list strings stay strings.
+    explicit_str = pop_importevent(
+        eeg,
+        gui=True,
+        renderer=SimpleNamespace(
+            run=lambda spec, initial_values=None: dialog_values(
+                event="[['1', 25]]", fields='type latency', timeunit='NaN'
+            )
+        ),
+    )
+    assert explicit_str['event'][0]['type'] == '1'
+
+    # Structured NumPy arrays and (1, N) object dict arrays import without manual fields.
+    workspace = {
+        'struct_ev': np.array([('stim', 0.25), ('rt', 0.5)], dtype=[('type', 'U10'), ('latency', 'f8')]),
+        'obj_2d_ev': np.array([[{'type': 'stim', 'latency': 0.25}, {'type': 'rt', 'latency': 0.5}]], dtype=object),
+    }
+    for name in ('struct_ev', 'obj_2d_ev'):
+        imported = pop_importevent(
+            eeg,
+            gui=True,
+            workspace=workspace,
+            renderer=SimpleNamespace(run=lambda spec, initial_values=None, n=name: dialog_values(event=n)),
+        )
+        assert [(e['type'], e['latency']) for e in imported['event']] == [('stim', 26.0), ('rt', 51.0)]
+
+    # 3D nested list literals are rejected instead of flattened.
+    with pytest.raises(ValueError, match=r'pop_importevent:.*dimensions'):
+        pop_importevent(
+            eeg,
+            gui=True,
+            renderer=SimpleNamespace(
+                run=lambda spec, initial_values=None: dialog_values(
+                    event='[[[1, 0.25], [2, 0.5]]]', fields='type latency duration position'
+                )
+            ),
+        )
+
+    # Console Path/str variables resolve to files and retain the variable name in history.
+    events_path = tmp_path / 'events.tsv'
+    events_path.write_text('stim\t0.25\nrt\t0.5\n', encoding='utf-8')
+    from_var, command = pop_importevent(
+        eeg,
+        gui=True,
+        workspace={'events_file': events_path},
+        return_com=True,
+        renderer=SimpleNamespace(
+            run=lambda spec, initial_values=None: dialog_values(event='events_file', fields='type latency')
+        ),
+    )
+    assert [(e['type'], e['latency']) for e in from_var['event']] == [('stim', 26.0), ('rt', 51.0)]
+    assert "'event', events_file" in command
+
+    # Standalone GUI treats a missing bare name as a missing file, not an unknown console array.
+    spec = pop_importevent_dialog_spec(eeg, workspace=None)
+    with pytest.raises(ValueError, match=r'pop_importevent: cannot read missing_events'):
+        spec.validate(dialog_values(event='missing_events', fields='type latency'))
+
+    # Binary .npy/.mat files selected in the dialog report a clear UTF-8 text error.
+    binary_path = tmp_path / 'events.npy'
+    np.save(binary_path, np.array([[1, 0.25]]))
+    with pytest.raises(ValueError, match=r'pop_importevent:.*UTF-8 text'):
+        spec.validate(dialog_values(event=str(binary_path), fields='type latency'))
