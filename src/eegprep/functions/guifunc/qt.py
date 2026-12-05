@@ -117,6 +117,24 @@ def _windows_checkbox_class() -> Any:
     return WindowsCheckBox
 
 
+@functools.cache
+def _return_key_filter_class() -> Any:
+    """Return the filter that keeps Return in an edit box from pressing the default button of its dialog."""
+    core, _widgets = _require_qt()
+
+    class ReturnKeyFilter(core.QObject):
+        def eventFilter(self, watched: Any, event: Any) -> bool:  # noqa: N802 - Qt API name
+            keys = (core.Qt.Key.Key_Return, core.Qt.Key.Key_Enter)
+            if event.type() != core.QEvent.Type.KeyPress or event.key() not in keys:
+                return False
+            # QLineEdit runs its callback and leaves the key unaccepted, which QDialog reads as a press on Ok
+            watched.event(event)
+            event.accept()
+            return True
+
+    return ReturnKeyFilter
+
+
 def _qt_isinstance(widget: Any, *names: str) -> bool:
     if widget is None:
         return False
@@ -559,6 +577,8 @@ class QtDialogRenderer:
             setattr(source, _DISPLAYED_INDEX_ATTR, 1)
             source._eegprep_index_nav = (params, index_tag)
             source.editingFinished.connect(navigate)
+            # pop_editeventvals.m:571, pop_chanedit.m:388: Return runs the callback of the box, the window stays open
+            source.installEventFilter(_return_key_filter_class()(source))
 
     def _connect_callback(self, callback: CallbackSpec | None, widgets: dict[str, Any]) -> None:
         if callback is None:
