@@ -24,6 +24,8 @@ from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
 from eegprep.utils.testing import DebuggableTestCase
 
 from tests.fixtures import create_test_eeg as _create_test_eeg
+from tests.fuzz.catalog import freeze_params
+from tests.fuzz.harness import EEGSpec, FuzzCase, data_sha256, materialize_eeg
 
 
 def create_test_eeg():
@@ -411,6 +413,43 @@ def test_short_calibration_still_runs_window_removal():
             BurstCriterionRefMaxBadChns=0.2,
             WindowCriterion=0.25,
         )
+
+
+# Input hash from the issue 890 fuzzer repro, seed 20261130.
+_ISSUE_890_SHA256 = "a274f58cd36c5938ff6b3180de937187c46cf27c6991b65e4b66716d3ebb3470"
+
+
+def test_burst_rejection_that_flags_every_sample_rejects_nothing():
+    """ASR changes every sample of this crop, so no stretch is left to keep.
+
+    ``clean_artifacts.m`` line 296 then gives ``pop_select`` an empty
+    ``'point'`` list, which selects nothing. The channel-cleaned recording
+    stays whole and unrepaired under an all-false ``clean_sample_mask``, and
+    the window stage runs on it. EEGLAB 3dd650cc with clean_rawdata 2.12
+    returns 28 channels and 420 samples (#890).
+    """
+    spec = EEGSpec(tuple(range(32)), 1994, 1024, 1, -1, 0, 0)
+    eeg = materialize_eeg(FuzzCase("clean_asr", spec, freeze_params({})))
+    assert data_sha256(np.asarray(eeg["data"])) == _ISSUE_890_SHA256
+    options = {
+        "FlatlineCriterion": 5.0,
+        "Highpass": "off",
+        "ChannelCriterion": 0.8,
+        "ChannelCriterionMaxBadTime": 0.5,
+        "LineNoiseCriterion": 4.0,
+        "BurstCriterion": 20.0,
+        "BurstRejection": "on",
+        "Distance": "euclidian",
+        "WindowCriterion": 0.25,
+        "WindowCriterionTolerances": (-np.inf, 7.0),
+    }
+    cleaned = pop_clean_rawdata(eeg, gui=False, **options)
+    skipped = pop_clean_rawdata(eeg, gui=False, **{**options, "BurstCriterion": "off"})
+    assert cleaned["data"].shape == (28, 420)
+    np.testing.assert_array_equal(cleaned["data"], skipped["data"])
+    mask = np.asarray(cleaned["etc"]["clean_sample_mask"])
+    assert mask.shape == (1024,)
+    assert not mask.any()
 
 
 class TestCleanArtifactsErrorSurfacing(DebuggableTestCase):
