@@ -1665,16 +1665,27 @@ def test_gui_main_window_logs_async_menu_failure_that_escapes_the_dispatcher(
     assert session.ALLCOM == []
 
 
+def _font(widget):
+    widget.ensurePolished()
+    font = widget.font()
+    return font.family(), font.pixelSize(), font.bold()
+
+
 @pytest.mark.modal_dialogs
 @pytest.mark.parametrize("box", ["update_check", "reject_epochs"])
-def test_main_window_message_boxes_sit_on_the_eeglab_blue_background(qt_widgets, box):
+def test_main_window_message_boxes_look_like_the_other_dialogs(qt_widgets, box):
     from PySide6 import QtCore
 
     from eegprep.functions.guifunc.main_window import build_main_window
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+    from eegprep.functions.popfunc.pop_resample import pop_resample_dialog_spec
 
     window = build_main_window(include_plugins=False, native_menu_bar=False)
     window.show()
+    _app, other_dialog, _widgets = QtDialogRenderer().build_dialog(pop_resample_dialog_spec(250))
+    other_fonts = [_font(other_dialog.findChild(kind)) for kind in (qt_widgets.QLabel, qt_widgets.QPushButton)]
     colours = []
+    fonts = []
     polls = 0
 
     def answer():
@@ -1687,6 +1698,7 @@ def test_main_window_message_boxes_sit_on_the_eeglab_blue_background(qt_widgets,
             return
         text = dialog.findChild(qt_widgets.QLabel, "qt_msgbox_label")
         colours.append((dialog.grab().toImage().pixelColor(2, 2).name(), text.palette().windowText().color().name()))
+        fonts.extend([_font(text), _font(dialog.defaultButton())])
         dialog.defaultButton().click()
 
     QtCore.QTimer.singleShot(0, answer)
@@ -1696,8 +1708,10 @@ def test_main_window_message_boxes_sit_on_the_eeglab_blue_background(qt_widgets,
         else:
             assert menu_actions_module._confirm_reject_epochs(window.window)
     finally:
+        other_dialog.close()
         window.window.close()
     assert colours == [(EEGLAB_BACKGROUND, EEGLAB_TEXT)]
+    assert fonts == other_fonts
 
 
 def _top_menu_state(window):
