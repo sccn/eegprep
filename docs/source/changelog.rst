@@ -13,6 +13,10 @@ Unreleased
 - The ``File > Import data`` menu item for ``pop_importdata`` is now named
   "From ASCII/float file or array", since it takes any numeric array. (#1076)
 
+- The confirmation of ``Edit > Select epochs or events`` (``pop_selectevent``) offers
+  ``Cancel`` and ``Ok`` again. It offered only ``Cancel``, so a selection made in the
+  window of an epoched dataset could not be applied. (#731)
+
 - ``pop_writeeeg`` writes the epochs of an epoched dataset one after the other, as EEGLAB
   does. It used to interleave their samples. (#951)
 
