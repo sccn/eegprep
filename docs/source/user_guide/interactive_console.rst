@@ -19,13 +19,15 @@ hook, tab completion, command history, and rich interactive inspection. If
 IPython is not installed, the command fails with an install hint instead of
 falling back to a different console.
 
-The console uses Qt file dialogs by default because native macOS file pickers
-can close immediately when opened from IPython's Qt input hook. To opt into
-native file pickers, launch:
+The console uses Qt file dialogs by default. To use the native file picker
+for **File > Load existing dataset** and other file actions, launch:
 
 .. code-block:: bash
 
    uv run eegprep-console --full --native-file-dialogs
+
+On macOS, the native picker opens as a sheet attached to the window that
+requested it. This setting works with either menu bar layout.
 
 The console starts with familiar workspace names already defined:
 

@@ -828,8 +828,6 @@ def run_console(
             block=False,
             include_plugins=not args.no_plugins,
             native_menu_bar=False if args.window_menu_bar else None,
-            # Native macOS QFileDialog can close immediately under IPython's Qt
-            # input hook; keep the console default stable but allow opt-in.
             native_file_dialogs=args.native_file_dialogs,
         )
     except RuntimeError as exc:
