@@ -364,6 +364,8 @@ def _normalize_optional_fields(EEG):
 
     for field in ('eventdescription', 'epochdescription'):
         value = EEG.get(field, [])
+        if isinstance(value, np.ndarray) and value.ndim == 1 and value.dtype.kind == 'U':
+            value = value.tolist()
         EEG[field] = apply_field_rules(field, value) if isinstance(value, list) else value
 
     for field in ('specdata', 'specicaact'):

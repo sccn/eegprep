@@ -364,6 +364,18 @@ def test_checkset_rejects_invalid_channel_indices(value):
         eeg_checkset(eeg)
 
 
+def test_text_arrays_of_descriptions_reload_as_separate_entries(tmp_path):
+    eeg = create_minimal_eeg()
+    eeg["eventdescription"] = np.array(["type", "latency"])
+    eeg["epochdescription"] = np.array(["trial"])
+    eeg_checkset(eeg)
+    path = str(tmp_path / "described.set")
+    pop_saveset(eeg, path)
+    loaded = pop_loadset(path)
+    assert loaded["eventdescription"].tolist() == ["type", "latency"]
+    assert loaded["epochdescription"].tolist() == ["trial"]
+
+
 def test_normalize_icachansind_rejects_fractional_indices():
     np.testing.assert_array_equal(normalize_icachansind([1.0, 3.0], matlab_one_based=True), [0, 2])
     with pytest.raises(ValueError, match='icachansind'):
