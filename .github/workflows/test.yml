@@ -135,6 +135,15 @@ jobs:
             libxcb-xinerama0
           echo "QT_QPA_PLATFORM=offscreen" >> "$GITHUB_ENV"
 
+      # The GUI tests run Qt's offscreen platform, which on Windows reads fonts only from
+      # QT_QPA_FONTDIR or Qt's own lib/fonts, never the system folder. Without this every
+      # dialog is measured with Qt's fallback box font (#863).
+      - name: Point offscreen Qt at the Windows fonts
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo 'QT_QPA_FONTDIR=C:\Windows\Fonts' >> "$GITHUB_ENV"
+
       - name: Determine MATLAB availability
         id: matlab-availability
         shell: bash
