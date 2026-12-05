@@ -28,6 +28,15 @@ GUI and Console Together
    line is read as MATLAB: its ``%`` starts a comment, a quote after a name or
    a closing bracket is a transpose, and a backslash in a string is an
    ordinary character, as in ``'C:\data\'``.
+   EEGLAB history that Python can parse still has its single-quoted strings
+   read as MATLAB strings. A line keeps its Python strings when it shows one
+   sign of Python: a keyword argument, a ``['name']`` index, a dictionary with
+   a string key, an escaped quote as in ``'don\'t'``, or a triple-quoted string
+   that holds a quote. Three lines are valid in both languages and cannot be
+   told apart: ``print('a\nb')`` has its backslash doubled, like the Windows
+   folder ``'C:\new'``, ``x = 1 % note`` stays a modulo, and ``x = r' * s'`` is
+   a Python string, not two MATLAB transposes. Use double quotes to keep the
+   escapes of such a Python string.
    The console translates displayed commands to Python while preserving the
    MATLAB form in ``ALLCOM`` and dataset history.
 
