@@ -551,7 +551,9 @@ from Python:</p>
 metadata. Installed state comes from the local Python environment. Catalog
 entries are metadata-only records that point to a package name, repository,
 documentation URL, maintainer, and capabilities. The manager also lists the
-BioSig and MNE-IO readers and can install their Python packages.</p>
+BioSig and MNE-IO readers and can install their Python packages. MNE-IO reads
+Partly installed when MNE imports but some of its optional readers are missing;
+its import menu already works in that state.</p>
 </section>
 <section id="installing-extensions">
 <h1>Installing Extensions<a class="headerlink" href="#installing-extensions" title="Link to this heading">#</a></h1>
