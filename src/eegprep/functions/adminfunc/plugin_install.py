@@ -269,6 +269,9 @@ def _index_reachable(index_args: tuple[str, ...]) -> bool:
     if "--no-index" in index_args:
         return True
     url = index_args[index_args.index("--index-url") + 1] if "--index-url" in index_args else PYPI_INDEX_URL
+    # The probe asks whether the host answers, so it goes without the index's user and password
+    # (urllib does not read them from the address; an index that wants them answers 401).
+    url = _URL_CREDENTIALS.sub("", url)
     try:
         urllib.request.urlopen(url, timeout=5).close()
     except urllib.error.HTTPError:

@@ -226,6 +226,17 @@ def test_the_log_is_private_and_leaves_out_the_password_of_the_index(python: str
         assert stat.S_IMODE(Path(first.log).stat().st_mode) == 0o600
 
 
+def test_a_failed_install_from_an_index_with_a_password_says_why(python: str) -> None:
+    # nothing listens on port 9, and the address carries credentials, with and without a port
+    for index in ("http://user:secret@127.0.0.1:9/simple", "http://user:secret@127.0.0.1/simple"):
+        result = plugin_install(
+            PLUGIN, "0.1.0", python=python, index_args=("--index-url", index, "--retries", "0", "--timeout", "3")
+        )
+
+        assert (result.ok, result.reason) == (False, "no_connection"), result.message
+        assert "secret" not in Path(result.log).read_text()
+
+
 def test_only_plugins_can_be_removed(python: str) -> None:
     result = plugin_remove("numpy", python=python)
 
