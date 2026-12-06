@@ -2438,3 +2438,17 @@ def test_history_replay_of_eeg_assignment_from_pop_without_history_command_keeps
 
     assert workspace.namespace["EEG"] is session.EEG
     assert session.EEG["filename"] == "test.set"
+    assert session.EEG["saved"] == "yes" and session.ALLEEG[0]["saved"] == "yes"
+    assert session.ALLCOM == [command]
+
+
+def test_eeg_assignment_from_deferred_browser_pop_records_nothing_until_accept():
+    session = EEGPrepSession()
+    session.store_current(_demo_eeg(), new=True, mark_saved=True)
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_rejcont": _fake_pop_rejcont_browser})
+
+    _run_console(workspace, "EEG = pop_rejcont(EEG)")
+
+    assert workspace.namespace["EEG"] is session.EEG
+    assert session.ALLCOM == [] and session.LASTCOM == ""
+    assert session.EEG["saved"] == "yes"

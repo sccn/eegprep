@@ -518,6 +518,10 @@ class EEGPrepConsoleWorkspace:
             return
 
         targets = _workspace_assignment_targets(source)
+        if isinstance(namespace_eeg, ConsolePopResult) and not namespace_eeg.updated:
+            # The call left the current EEG as it was (pop_saveset, a cancelled dialog, a deferred
+            # browser): storing it would mark it unsaved and record a command that did nothing.
+            targets.discard("EEG")
         history_command = "" if self._replaying_history else self._history_command_for_source(source, targets)
         eeg_changed = self._namespace_eeg_changed(targets)
         eeg = self.namespace.get("EEG") if eeg_changed else None
