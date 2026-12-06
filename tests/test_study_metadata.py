@@ -225,6 +225,36 @@ def test_std_editset_rmclust_and_nonempty_commands_clear_clusters():
     assert cleared_by_cmd["cache"] == [{"cached": 1}]
 
 
+def test_std_editset_channel_locations_savedat_and_resave(tmp_path):
+    from eegprep.functions.popfunc.pop_loadset import pop_loadset
+
+    has_locs = _eeg("has", subject="S01")
+    no_locs = _eeg("none", subject="S02")
+    no_locs["chanlocs"] = []
+    with pytest.raises(ValueError, match="Some datasets have channel locations"):
+        std_editset(None, [has_locs, no_locs])
+
+    d1 = _eeg("d1", subject="S01")
+    d2 = _eeg("d2", subject="S02")
+    d1["chanlocs"] = []
+    d2["chanlocs"] = []
+    p1 = tmp_path / "d1.set"
+    p2 = tmp_path / "d2.set"
+    d1 = pop_saveset(d1, str(p1))
+    d2 = pop_saveset(d2, str(p2))
+
+    saved_study, saved_alleeg = std_editset(None, [d1, d2], name="AutoLabels", filename="auto.study", filepath=tmp_path)
+    assert [loc["labels"] for loc in saved_alleeg[0]["chanlocs"]] == ["1", "2", "3", "4"]
+    assert saved_alleeg[0]["saved"] == "yes"
+    reloaded_d1 = pop_loadset(str(p1))
+    assert [loc["labels"] for loc in reloaded_d1["chanlocs"]] == ["1", "2", "3", "4"]
+    assert (tmp_path / "auto.study").is_file()
+
+    std_editset(saved_study, saved_alleeg, name="UpdatedName", resave="on")
+    reloaded_study, _ = pop_loadstudy("auto.study", filepath=tmp_path, load_datasets="off")
+    assert reloaded_study["name"] == "UpdatedName"
+
+
 def test_std_makedesign_selects_1_based_design_and_validates_variables():
     study, alleeg = pop_study(
         None,

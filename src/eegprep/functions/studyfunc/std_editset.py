@@ -7,9 +7,12 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.eeg_dipselect import _dipole_models, eeg_dipselect
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc._study_utils import (
     _alleeg_slots,
     _datasetinfo_list,
@@ -36,6 +39,9 @@ def std_editset(
     filepath: str | Path | None = None,
     commands: Any = None,
     updatedat: str = "on",
+    savedat: str = "off",
+    resave: str = "off",
+    addchannellabels: str = "off",
     rmclust: str = "on",
     inbrain: str = "off",
     return_com: bool = False,
@@ -51,18 +57,24 @@ def std_editset(
     filepath = options.pop("filepath", filepath)
     commands = options.pop("commands", commands)
     updatedat = str(options.pop("updatedat", updatedat) or "on").lower()
+    savedat = str(options.pop("savedat", savedat) or "off").lower()
+    resave = str(options.pop("resave", resave) or "off").lower()
+    addchannellabels = str(options.pop("addchannellabels", addchannellabels) or "off").lower()
     rmclust = str(options.pop("rmclust", rmclust) or "on").lower()
     inbrain = str(options.pop("inbrain", inbrain) or "off").lower()
-    ignored = {"resave", "savedat", "addchannellabels"}
-    unknown = sorted(set(options) - ignored)
-    if unknown:
-        raise ValueError(f"Unknown std_editset option(s): {', '.join(unknown)}")
-    if updatedat not in {"on", "off"}:
-        raise ValueError("updatedat must be 'on' or 'off'")
-    if rmclust not in {"on", "off"}:
-        raise ValueError("rmclust must be 'on' or 'off'")
-    if inbrain not in {"on", "off"}:
-        raise ValueError("inbrain must be 'on' or 'off'")
+    if options:
+        raise ValueError(f"Unknown std_editset option(s): {', '.join(sorted(options))}")
+    for option_name, option_val in (
+        ("updatedat", updatedat),
+        ("savedat", savedat),
+        ("addchannellabels", addchannellabels),
+        ("rmclust", rmclust),
+        ("inbrain", inbrain),
+    ):
+        if option_val not in {"on", "off"}:
+            raise ValueError(f"{option_name} must be 'on' or 'off'")
+    if resave not in {"on", "off", "info"}:
+        raise ValueError("resave must be 'on', 'off', or 'info'")
 
     if name:
         study["name"] = str(name)
@@ -70,12 +82,16 @@ def std_editset(
         study["task"] = str(task)
     if notes:
         study["notes"] = str(notes)
-    if filename is not None:
-        study["filename"] = Path(filename).name
-        if Path(filename).parent != Path("."):
-            study["filepath"] = str(Path(filename).parent)
-    if filepath is not None:
-        study["filepath"] = str(filepath)
+
+    if datasets:
+        empty_locs = [not chanlocs_as_list(eeg.get("chanlocs")) for eeg in datasets]
+        if all(empty_locs):
+            addchannellabels = "on"
+        elif any(empty_locs):
+            raise ValueError(
+                "Some datasets have channel locations and some other don't\n"
+                "the STUDY is not homogeneous and cannot be created."
+            )
 
     flat = _flatten_commands(commands) if commands else []
     if inbrain == "on" and not any(str(flat[i]).lower() == "dipselect" for i in range(0, len(flat), 2)):
@@ -86,8 +102,30 @@ def std_editset(
         if stopped:
             command = _history_command(study, commands=commands)
             return (study, datasets, command) if return_com else (study, datasets)
+
+    if addchannellabels == "on":
+        for eeg in datasets:
+            nbchan = int(eeg.get("nbchan", 0) or 0)
+            locs = chanlocs_as_list(eeg.get("chanlocs"))
+            while len(locs) < nbchan:
+                locs.append({})
+            for chan_idx in range(1, nbchan + 1):
+                locs[chan_idx - 1]["labels"] = str(chan_idx)
+            eeg["chanlocs"] = locs
+            eeg["saved"] = "no"
+        savedat = "on"
+
     if updatedat == "on":
         _update_alleeg_from_datasetinfo(datasets, study.get("datasetinfo") or [])
+
+    if savedat == "on":
+        for idx, eeg in enumerate(datasets):
+            if not str(eeg.get("filename") or "").strip():
+                logger.warning("Cannot resave ALLEEG(%d) because the dataset has no filename", idx + 1)
+            else:
+                datasets[idx] = pop_saveset(eeg, savemode="resave")
+                datasets[idx]["saved"] = "yes"
+
     if rmclust == "on":
         study["cluster"] = []
         study["cache"] = []
@@ -95,6 +133,16 @@ def std_editset(
         study["changrp"] = []
         study["cluster"] = []
     study, datasets = std_checkset(study, datasets)
+    if filename is not None and str(filename) != "":
+        combined = Path(filepath) / filename if filepath is not None and str(filepath) != "" else Path(filename)
+        study["filename"] = combined.name
+        if str(combined.parent) not in {"", "."}:
+            study["filepath"] = str(combined.parent)
+        resave = "on"
+    elif filepath is not None and str(filepath) != "":
+        study["filepath"] = str(filepath)
+    if resave == "on":
+        study, _, _ = pop_savestudy(study, datasets, savemode="resave")
     command = _history_command(study, commands=commands)
     return (study, datasets, command) if return_com else (study, datasets)
 
