@@ -12,6 +12,11 @@ from eegprep.functions.popfunc._chanutils import chanlocs_as_list, channel_has_c
 from eegprep.functions.sigprocfunc.axcopy import axcopy
 from eegprep.functions.sigprocfunc.topoplot import topo_screen_coords
 
+# Inches kept right of the rectangular array for the limits box: its left labels, the box, its last time label.
+_LIMITS_BOX_INCHES = (0.45, 0.75, 0.3)
+# Inches between the bottom of the rectangular array and the limits box, for the time limits under the box.
+_LIMITS_BOX_LIFT_INCHES = 0.1
+
 
 def plottopo(
     data: Any,
@@ -69,12 +74,14 @@ def plottopo(
                 regions=region_values,
             )
     rows, cols = _grid_shape(len(indices))
-    fig, axes = plt.subplots(rows, cols, squeeze=False, figsize=(cols * 2.1, rows * 1.6))
+    width, height = cols * 2.1 + sum(_LIMITS_BOX_INCHES), rows * 1.6
+    fig, axes = plt.subplots(rows, cols, squeeze=False, figsize=(width, height))
     redraws: dict[Any, Callable[[Any], None]] = {}
     for ax, index in zip(axes.ravel(), indices):
         channel_region = None if region_values is None else region_values[int(index)]
-        redraws[ax] = partial(
-            _plot_trace,
+        _add_trace(
+            ax,
+            redraws,
             x_values=x_values,
             values=values[index],
             label=labels[index],
@@ -83,13 +90,15 @@ def plottopo(
             styles=styles,
             region=channel_region,
         )
-        redraws[ax](ax)
     for ax in axes.ravel()[len(indices) :]:
         ax.axis("off")
     if title:
         fig.suptitle(title, fontweight="bold")
-    fig.tight_layout()
-    _add_scale_bar(fig, redraws, x_values, limits, ydir, axes[0, 0].get_position().height)
+    # plottopo.m draws the limits box over the array with no background; an opaque matplotlib axes there
+    # would hide a channel, so the box gets a margin of its own, beside the bottom row.
+    fig.tight_layout(rect=(0, 0, 1 - sum(_LIMITS_BOX_INCHES) / width, 1))
+    panel = axes[-1, 0].get_position()
+    _add_scale_bar(fig, redraws, x_values, limits, ydir, panel.y0 + _LIMITS_BOX_LIFT_INCHES / height, panel.height)
     _add_legend(fig, styles)
     axcopy(fig, redraws)
     return fig
@@ -173,8 +182,9 @@ def _topographic_figure(
         bottom = float(np.clip(bottom, 0.08, 0.92 - axis_height))
         ax = fig.add_axes([left, bottom, axis_width, axis_height])
         channel_region = None if regions is None else regions[int(index)]
-        redraws[ax] = partial(
-            _plot_trace,
+        _add_trace(
+            ax,
+            redraws,
             x_values=x_values,
             values=values[index],
             label=labels[index],
@@ -183,11 +193,25 @@ def _topographic_figure(
             styles=styles,
             region=channel_region,
         )
-        redraws[ax](ax)
-    _add_scale_bar(fig, redraws, x_values, limits, ydir, axis_height)
+    _add_scale_bar(fig, redraws, x_values, limits, ydir, 0.12, axis_height)
     _add_legend(fig, styles)
     axcopy(fig, redraws)
     return fig
+
+
+def _add_trace(ax: Any, redraws: dict[Any, Callable[[Any], None]], **trace: Any) -> None:
+    """Draw one channel panel without ticks and register its enlarged redraw for ``axcopy``."""
+    _plot_trace(ax, **trace)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    redraws[ax] = partial(_plot_enlarged_trace, **trace)
+
+
+def _plot_enlarged_trace(ax: Any, **trace: Any) -> None:
+    # plottopo.m lines 766-770: the axcopy pop-up turns the axis on and labels it.
+    _plot_trace(ax, **trace)
+    ax.set_xlabel("Time (ms)")
+    ax.set_ylabel("Potential (µV)")
 
 
 def _plot_trace(
@@ -221,8 +245,6 @@ def _plot_trace(
     ax.set_ylim(limits)
     if ydir < 0:
         ax.invert_yaxis()
-    ax.set_xticks([])
-    ax.set_yticks([])
 
 
 def _shade_region(ax: Any, x_values: np.ndarray, region: np.ndarray) -> None:
@@ -250,9 +272,12 @@ def _add_scale_bar(
     x_values: np.ndarray,
     limits: tuple[float, float],
     ydir: int,
+    bottom: float,
     height: float,
 ) -> None:
-    ax = fig.add_axes([0.84, 0.12, 0.12, height])
+    figure_width = fig.get_size_inches()[0]
+    width = _LIMITS_BOX_INCHES[1] / figure_width
+    ax = fig.add_axes([1 - _LIMITS_BOX_INCHES[2] / figure_width - width, bottom, width, height])
     redraws[ax] = partial(_draw_scale_bar, x_values=x_values, limits=limits, ydir=ydir)
     redraws[ax](ax)
 
@@ -268,11 +293,22 @@ def _draw_scale_bar(ax: Any, x_values: np.ndarray, limits: tuple[float, float], 
     ax.set_ylim(ymin, ymax)
     if ydir < 0:
         ax.invert_yaxis()
-    ax.text(origin, ymin, _scale_text(ymin), fontsize=8, ha="right", va="top")
+    # plottopo.m lines 730-751: amplitude limits level with the two ends of the vertical axis, time limits
+    # centered under the two ends of the box, clear of the amplitude limit at the bottom.
+    ax.text(origin, ymin, _scale_text(ymin), fontsize=8, ha="right", va="center")
     positive = _scale_text(ymax)
-    ax.text(origin, ymax, positive if positive.startswith("-") else f"+{positive}", fontsize=8, ha="right", va="bottom")
-    ax.text(xmin, 0, f"{xmin:.0f} ms", fontsize=7, ha="left", va="top")
-    ax.text(xmax, 0, f"{xmax:+.0f} ms", fontsize=7, ha="right", va="top")
+    ax.text(origin, ymax, positive if positive.startswith("-") else f"+{positive}", fontsize=8, ha="right", va="center")
+    for end, text in ((0, f"{xmin:.0f} ms"), (1, f"{xmax:+.0f} ms")):
+        ax.annotate(
+            text,
+            (end, 0),
+            xycoords="axes fraction",
+            xytext=(0, -7),
+            textcoords="offset points",
+            fontsize=7,
+            ha="center",
+            va="top",
+        )
     ax.set_xticks([])
     ax.set_yticks([])
     ax.spines[:].set_visible(False)

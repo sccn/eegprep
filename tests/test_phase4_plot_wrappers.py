@@ -48,6 +48,7 @@ from eegprep.functions.popfunc.pop_timtopo import pop_timtopo
 from eegprep.functions.popfunc.pop_topoplot import pop_topoplot
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.axcopy import axcopy
+from eegprep.functions.sigprocfunc.plottopo import plottopo
 from eegprep.functions.sigprocfunc.topoplot import plot_channel_location, topoplot
 from eegprep.functions.sigprocfunc.coregister import (
     ElectrodeSet,
@@ -759,19 +760,39 @@ def test_plottopo_channel_axes_match_eeglab_style(sample_epoch):
     assert limits.get_position().height == pytest.approx(channel.get_position().height)
     assert not any(spine.get_visible() for spine in limits.spines.values())
     assert limits.get_xlabel() == ""
-    texts = {text.get_text() for text in limits.texts}
     times = eeg["times"]
-    assert {f"{times[0]:.0f} ms", f"{times[-1]:+.0f} ms"} <= texts
+    fig.canvas.draw()
+    start, stop = (text for text in limits.texts if text.get_text().endswith(" ms"))
+    assert (start.get_text(), stop.get_text()) == (f"{times[0]:.0f} ms", f"{times[-1]:+.0f} ms")
+    assert not start.get_window_extent().overlaps(stop.get_window_extent())
 
     before = set(plt.get_fignums())
-    fig.canvas.draw()
     x, y = channel.transAxes.transform((0.5, 0.5))
     fig.canvas.callbacks.process("button_press_event", MouseEvent("button_press_event", fig.canvas, x, y, button=1))
     created = set(plt.get_fignums()) - before
     assert len(created) == 1
     popup = plt.figure(next(iter(created)))
     np.testing.assert_array_equal(popup.axes[0].lines[0].get_ydata(), channel.lines[0].get_ydata())
+    # plottopo.m line 766: the enlarged axes has its axis on and labeled.
+    assert popup.axes[0].get_xticks().size and popup.axes[0].get_yticks().size
+    assert popup.axes[0].get_xlabel() == "Time (ms)"
     plt.close("all")
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("count", [1, 2, 9, 32])
+def test_plottopo_rect_limits_box_stays_clear_of_channel_panels(sample_epoch, count):
+    data = np.asarray(sample_epoch["data"], dtype=float)[:count]
+    fig = plottopo(data, times=sample_epoch["times"], rect=True)
+    fig.canvas.draw()
+    *panels, limits = (axis for axis in fig.axes if axis.axison)
+    box = limits.get_tightbbox()
+    assert not any(panel.get_window_extent().overlaps(box) for panel in panels)
+    assert fig.bbox.x0 <= box.x0 and box.x1 <= fig.bbox.x1 and fig.bbox.y0 <= box.y0
+    assert limits.get_position().height == pytest.approx(panels[0].get_position().height)
+    start, stop = (text for text in limits.texts if text.get_text().endswith(" ms"))
+    assert not start.get_window_extent().overlaps(stop.get_window_extent())
+    plt.close(fig)
 
 
 def test_plot_channel_location_draws_a_blank_head_without_locations():
