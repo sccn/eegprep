@@ -5,16 +5,24 @@ This module tests the eeg_checkset function that validates and normalizes
 EEG data structures, ensuring required fields exist and have correct types.
 """
 
+import logging
 import math
 import unittest
 import sys
 import numpy as np
+import pytest
+from scipy.io import whosmat
 
 # Add src to path for imports
 sys.path.insert(0, 'src')
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset, strict_mode
+from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.miscfunc.pinv import pinv
+from eegprep.functions.popfunc._matlab_fields import normalize_icachansind
+from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.utils.testing import DebuggableTestCase
 
 
@@ -253,6 +261,125 @@ class TestEegChecksetStrictMode(DebuggableTestCase):
 
         with self.assertRaises(Exception):
             eeg_checkset(eeg2)
+
+
+CHECKSET_LOGGER = 'eegprep.functions.adminfunc.eeg_checkset'
+
+
+def _field_warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("Field '")]
+
+
+def test_ascii_import_store_and_round_trip_emit_no_field_warnings(caplog, tmp_path):
+    samples = np.arange(10000.0).reshape(10, 1000)
+    path = tmp_path / 'samples.txt'
+    np.savetxt(path, samples)
+    with caplog.at_level(logging.WARNING, logger=CHECKSET_LOGGER):
+        eeg = pop_importdata(data=str(path), dataformat='ascii', srate=250)
+        session = EEGPrepSession()
+        session.store_current(eeg, new=True)
+        pop_saveset(session.EEG, str(tmp_path / 'samples.set'))
+        loaded = pop_loadset(str(tmp_path / 'samples.set'))
+    assert _field_warnings(caplog) == []
+    np.testing.assert_array_equal(loaded['data'], samples)
+    stored_types = {name: kind for name, _, kind in whosmat(tmp_path / 'samples.set')}
+    assert stored_types['session'] == stored_types['run'] == 'double'
+    subset = pop_loadset(str(tmp_path / 'samples.set'), loadmode=[1, 2])
+    assert subset['icachansind'].dtype.kind in 'iu'
+    for dataset in (eeg_emptyset(), eeg, session.EEG, loaded):
+        assert dataset['session'] == dataset['run'] == ''
+        assert dataset['icachansind'].dtype.kind == 'i'
+        for field in ('urchanlocs', 'urevent', 'eventdescription', 'epochdescription', 'specdata', 'specicaact'):
+            assert isinstance(dataset[field], np.ndarray) and dataset[field].size == 0
+
+
+def test_populated_sequences_and_spectra_are_checked_by_content(caplog):
+    eeg = create_minimal_eeg()
+    eeg['urevent'] = [{'type': 'a', 'latency': 1}]
+    eeg['eventdescription'] = ['type', 'latency']
+    eeg['specdata'] = np.zeros((32, 10))
+    with caplog.at_level(logging.WARNING, logger=CHECKSET_LOGGER):
+        eeg_checkset(eeg)
+        assert _field_warnings(caplog) == []
+        eeg['urevent'] = [1, 2]
+        eeg['specdata'] = 'spectra'
+        eeg_checkset(eeg)
+    warnings = _field_warnings(caplog)
+    assert any("'urevent'" in w and 'dictionaries' in w for w in warnings)
+    assert any("'specdata'" in w for w in warnings)
+
+
+def test_recheck_and_reload_populated_optional_fields(tmp_path):
+    eeg = create_minimal_eeg()
+    spectrum = np.arange(6, dtype=np.float32).reshape(1, 6)
+    eeg.update(
+        nbchan=1,
+        session="01",
+        run=np.int32(2),
+        icachansind=[0.0, 31.0],
+        urchanlocs=[{"labels": "Cz"}],
+        urevent=[{"type": "stim", "latency": 3.0}],
+        eventdescription=[["first", "next "], "latency"],
+        epochdescription=["trial"],
+        specdata=spectrum,
+        specicaact=[[1.0, 2.0]],
+    )
+    eeg_checkset(eeg)
+    assert eeg["specdata"] is spectrum
+    saved_fields = {
+        field: eeg[field]
+        for field in (
+            "icachansind",
+            "urchanlocs",
+            "urevent",
+            "eventdescription",
+            "epochdescription",
+            "specdata",
+            "specicaact",
+        )
+    }
+    eeg_checkset(eeg)
+    assert all(eeg[field] is original for field, original in saved_fields.items())
+    path = str(tmp_path / "populated.set")
+    pop_saveset(eeg, path)
+    for dataset in (eeg, pop_loadset(path)):
+        assert dataset["session"] == "01" and dataset["run"] == 2
+        assert dataset["icachansind"].dtype.kind in "iu"
+        np.testing.assert_array_equal(dataset["icachansind"], [0, 31])
+        assert dataset["urchanlocs"].tolist() == [{"labels": "Cz"}]
+        assert dataset["urevent"].tolist() == [{"type": "stim", "latency": 3.0}]
+        assert list(dataset["eventdescription"][0]) == ["first", "next "]
+        assert dataset["epochdescription"].tolist() == ["trial"]
+        np.testing.assert_array_equal(dataset["specdata"], spectrum)
+        assert dataset["specdata"].dtype == spectrum.dtype
+        np.testing.assert_array_equal(dataset["specicaact"], [[1.0, 2.0]])
+
+
+@pytest.mark.parametrize("value", [[2.5], [-1], [32], [np.inf]])
+def test_checkset_rejects_invalid_channel_indices(value):
+    eeg = create_minimal_eeg()
+    eeg["icaweights"] = eeg["icasphere"] = np.eye(32)
+    eeg["icachansind"] = value
+    with pytest.raises(ValueError, match="icachansind"):
+        eeg_checkset(eeg)
+
+
+def test_text_arrays_of_descriptions_reload_as_separate_entries(tmp_path):
+    eeg = create_minimal_eeg()
+    eeg["eventdescription"] = np.array(["type", "latency"])
+    eeg["epochdescription"] = np.array(["trial"])
+    eeg_checkset(eeg)
+    path = str(tmp_path / "described.set")
+    pop_saveset(eeg, path)
+    loaded = pop_loadset(path)
+    assert loaded["eventdescription"].tolist() == ["type", "latency"]
+    assert loaded["epochdescription"].tolist() == ["trial"]
+
+
+def test_normalize_icachansind_rejects_fractional_indices():
+    np.testing.assert_array_equal(normalize_icachansind([1.0, 3.0], matlab_one_based=True), [0, 2])
+    with pytest.raises(ValueError, match='icachansind'):
+        normalize_icachansind([1.0, 2.5], matlab_one_based=True)
 
 
 if __name__ == '__main__':

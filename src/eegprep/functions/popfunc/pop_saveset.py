@@ -138,6 +138,11 @@ def _matlab_empty_if_missing(EEG, key):
     return default_empty if value is None else value
 
 
+def _matlab_label(EEG, key):
+    value = _matlab_empty_if_missing(EEG, key)
+    return default_empty if isinstance(value, str) and value == '' else value
+
+
 def _matlab_empty_or_copy(EEG, key):
     """Like ``_matlab_empty_if_missing`` but deep-copies struct-array fields.
 
@@ -497,7 +502,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'subject': _string_field(EEG.get('subject', '')),
         'group': _string_field(EEG.get('group', '')),
         'condition': _string_field(EEG.get('condition', '')),
-        'session': EEG.get('session', np.array([])),
+        'session': _matlab_label(EEG, 'session'),
         'comments': _comments_for_disk(EEG.get('comments', '')),
         'nbchan': float(EEG['nbchan']),
         'trials': float(EEG['trials']),
@@ -532,7 +537,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'history': EEG.get('history', ''),
         'saved': EEG.get('saved', 'yes'),
         'etc': _matlab_empty_struct_if_missing(EEG, 'etc'),
-        'run': _matlab_empty_if_missing(EEG, 'run'),
+        'run': _matlab_label(EEG, 'run'),
         'roi': _matlab_empty_struct_if_missing(EEG, 'roi'),
     }
 
