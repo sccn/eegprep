@@ -491,6 +491,11 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_delset</span></code> keeps the emptied slot when the last dataset is deleted, as EEGLAB
+does: <code class="docutils literal notranslate"><span class="pre">pop_delset(ALLEEG,</span> <span class="pre">3)</span></code> on three datasets returns three slots, the last one
+empty. It used to return two. The main window and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> still drop the
+empty slots at the end of <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code>, as EEGLAB does when it redraws its main
+window, so nothing changes there. (#734)</p></li>
 <li><p>In <code class="docutils literal notranslate"><span class="pre">Edit</span> <span class="pre">&gt;</span> <span class="pre">Event</span> <span class="pre">values</span></code> and <code class="docutils literal notranslate"><span class="pre">Edit</span> <span class="pre">&gt;</span> <span class="pre">Channel</span> <span class="pre">locations</span></code>, Return or Enter in the
 event or channel number box shows that event or channel and keeps the window open.
 It used to close the window as if Ok had been pressed. (#725)</p></li>

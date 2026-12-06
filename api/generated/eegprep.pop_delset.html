@@ -655,9 +655,8 @@
 <span class="sig-name descname"><span class="pre">pop_delset</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ALLEEG</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indices</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#eegprep.pop_delset" title="Link to this definition">#</a></dt>
 <dd><p>Delete datasets from <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> and return a history command.</p>
 <p>Like EEGLAB, each deleted slot is emptied in place (an empty slot is <code class="docutils literal notranslate"><span class="pre">{}</span></code>) so
-the remaining datasets keep their numbers; trailing empty slots are dropped.
-A structure array keeps its shape, including emptied slots. Indices may be
-whole-number doubles.</p>
+the remaining datasets keep their numbers and <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> keeps its length, even
+when the last dataset is deleted. Indices may be whole-number doubles.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

@@ -652,9 +652,11 @@ it and removes <code class="docutils literal notranslate"><span class="pre">even
 <li><p>Deleting a dataset empties its <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> slot (an empty <code class="docutils literal notranslate"><span class="pre">{}</span></code> entry) instead
 of shifting later datasets down, so the numbers in the Datasets menu,
 <code class="docutils literal notranslate"><span class="pre">CURRENTSET</span></code>, and the history stay valid, as in EEGLAB. New datasets fill the
-lowest empty slot and trailing empty slots are dropped. Selecting an empty slot
-is not possible: the selection falls back to a remaining dataset, as EEGLAB’s
-redraw does.</p></li>
+lowest empty slot. <code class="docutils literal notranslate"><span class="pre">pop_delset</span></code> returns a list of the same length, even when
+the last dataset is deleted; the main window and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> then drop
+the empty slots at the end of <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code>, as EEGLAB’s redraw does. Selecting an
+empty slot is not possible: the selection falls back to a remaining dataset, as
+EEGLAB’s redraw does.</p></li>
 <li><p>Building a STUDY needs contiguous dataset numbers, so creating or editing one
 compacts the empty slots away and renumbers the remaining datasets. EEGLAB’s
 <code class="docutils literal notranslate"><span class="pre">std_editset</span></code> does the same. Each dataset keeps its own STUDY metadata, and
