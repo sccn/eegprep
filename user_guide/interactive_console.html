@@ -551,6 +551,10 @@ for <strong>File &gt; Load existing dataset</strong> and other file actions, lau
 </div>
 <p>On macOS, the native picker opens as a sheet attached to the window that
 requested it. This setting works with either menu bar layout.</p>
+<p>Enter <code class="docutils literal notranslate"><span class="pre">eeglab('redraw')</span></code> at the console prompt to bring the main window
+to the foreground. If you closed or minimized it, the command restores it.
+Your loaded datasets, current selection, menu layout, and file dialog settings
+stay with the window.</p>
 <p>To import an array, enter <code class="docutils literal notranslate"><span class="pre">aa</span> <span class="pre">=</span> <span class="pre">np.zeros((10,</span> <span class="pre">1000))</span></code> at the console prompt.
 Open <strong>File &gt; Import data &gt; From ASCII/float file or array</strong>, enter <code class="docutils literal notranslate"><span class="pre">aa</span></code>
 in <strong>Data file/array</strong>, and press <strong>Ok</strong>. This creates a dataset with ten

@@ -563,14 +563,15 @@
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>onearg</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – EEGLAB-like command. <code class="docutils literal notranslate"><span class="pre">&quot;nogui&quot;</span></code> returns a session only,
 <code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code> enables legacy/advanced menu items, <code class="docutils literal notranslate"><span class="pre">&quot;versions&quot;</span></code>
-returns the package version string, and <code class="docutils literal notranslate"><span class="pre">&quot;redraw&quot;</span></code> shows the
-datasets of <code class="docutils literal notranslate"><span class="pre">workspace</span></code>.</p></li>
+returns the package version string, and <code class="docutils literal notranslate"><span class="pre">&quot;redraw&quot;</span></code> restores the
+session window and refreshes its dataset display.</p></li>
 <li><p><strong>session</strong> (<a class="reference internal" href="eegprep.EEGPrepSession.html#eegprep.EEGPrepSession" title="eegprep.functions.guifunc.session.EEGPrepSession"><em>EEGPrepSession</em></a><em> | </em><em>None</em>) – Optional existing GUI session.</p></li>
 <li><p><strong>workspace</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em>] </em><em>| </em><em>None</em>) – Namespace read by <code class="docutils literal notranslate"><span class="pre">&quot;redraw&quot;</span></code> for <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code>, <code class="docutils literal notranslate"><span class="pre">EEG</span></code>,
 <code class="docutils literal notranslate"><span class="pre">CURRENTSET</span></code>, <code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code>, <code class="docutils literal notranslate"><span class="pre">STUDY</span></code> and <code class="docutils literal notranslate"><span class="pre">CURRENTSTUDY</span></code>, as
 <code class="docutils literal notranslate"><span class="pre">eeglab</span> <span class="pre">redraw</span></code> reads the MATLAB workspace. A script passes
-<code class="docutils literal notranslate"><span class="pre">globals()</span></code>. A main window already on screen is updated and
-returned; a new one opens only when there is none.</p></li>
+<code class="docutils literal notranslate"><span class="pre">globals()</span></code>. Redraw updates a visible main window or restores
+the supplied session’s closed or minimized window. It opens a
+new window if it cannot find one for the session.</p></li>
 <li><p><strong>show</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Show the Qt window before returning.</p></li>
 <li><p><strong>block</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Enter the Qt event loop.</p></li>
 <li><p><strong>all_menus</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a><em> | </em><em>None</em>) – Override <code class="docutils literal notranslate"><span class="pre">EEG_OPTIONS[&quot;option_allmenus&quot;]</span></code>.</p></li>
