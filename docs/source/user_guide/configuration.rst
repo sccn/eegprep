@@ -51,8 +51,8 @@ Common Global Options
    * - ``option_native_dialogs``
      - Use native OS file panels (``1``, the default) or Qt file dialogs
        (``0``) for the current process. ``eegprep-console`` overrides this with
-       Qt dialogs unless launched with ``--native-file-dialogs``, because native
-       macOS panels can close immediately under IPython's Qt input hook.
+       Qt dialogs unless launched with ``--native-file-dialogs``. On macOS the
+       native panel opens as a sheet attached to the requesting window.
    * - ``option_scaleicarms``
      - Scale ICA component activations to RMS microvolt during checkset paths.
    * - ``option_cachesize``

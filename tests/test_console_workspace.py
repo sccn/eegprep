@@ -1822,6 +1822,42 @@ def test_run_console_forwards_cli_options_to_gui_launcher():
     assert "EEG" in captured["namespace"]
 
 
+@pytest.mark.gui
+@pytest.mark.parametrize("state", ["background", "minimized", "closed"])
+def test_console_redraw_restores_its_window_and_dataset(state):
+    qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+    qt_test = pytest.importorskip("PySide6.QtTest").QTest
+    session = EEGPrepSession()
+    main = console_module.gui("full", session=session, native_menu_bar=False, native_file_dialogs=True)
+    workspace = EEGPrepConsoleWorkspace(session, window=main)
+    other = qt_widgets.QWidget()
+    try:
+        session.store_current(_demo_eeg("first"), new=True)
+        session.store_current(_demo_eeg("second"), new=True)
+        current = session.EEG
+        if state == "closed":
+            main.window.close()
+        elif state == "minimized":
+            main.window.showMinimized()
+        other.show()
+        other.activateWindow()
+        assert qt_test.qWaitForWindowActive(other)
+
+        for _ in range(2):
+            restored = workspace.namespace["eeglab"]("redraw")
+            assert restored is main
+            assert qt_test.qWaitForWindowActive(main.window)
+            assert main.window.isVisible() and not main.window.isMinimized()
+            assert main.heading.text() == "#2: second"
+            assert workspace.namespace["EEG"] is current
+            assert main.all_menus and not main.window.menuBar().isNativeMenuBar()
+            assert main.dispatcher.native_file_dialogs
+    finally:
+        workspace.close()
+        main.window.close()
+        other.close()
+
+
 def test_ipython_adapter_records_gui_command_as_input_and_advances_prompt():
     shell = _FakeShell()
     workspace = EEGPrepConsoleWorkspace(EEGPrepSession(), exports={})
@@ -1887,6 +1923,41 @@ def test_console_python_command_tells_matlab_history_from_python_input():
         convert(r"EEG = pop_saveset(EEG, 'filename', 'a.set', 'filepath', 'C:\data\'); % saved")
         == r"EEG = pop_saveset(EEG, filename='a.set', filepath='C:\\data\\')  # saved"
     )
+
+
+def test_console_python_command_keeps_python_escapes_triple_quotes_and_comment_semicolon():
+    convert = console_module._console_python_command
+    # A dictionary with a string key is Python: the escapes of its strings are kept.
+    assert convert(r"EEG.update({'setname': 'don\'t'})") == "EEG.update({'setname': \"don't\"})"
+    assert convert(r"EEG.update({'notes': 'line1\nline2'})") == r"EEG.update({'notes': 'line1\nline2'})"
+    # So is a line whose strings, read as MATLAB, leave no valid Python.
+    assert convert(r"print('don\'t')") == 'print("don\'t")'
+    # A triple-quoted string is one string, whatever follows a quote inside it.
+    assert convert("EEG['notes'] = '''x'; y'''") == 'EEG[\'notes\'] = "x\'; y"'
+    assert convert("EEG['notes'] = '''x' # y'''") == 'EEG[\'notes\'] = "x\' # y"'
+    assert convert("notes = '''x' [1 2]; y'''") == 'notes = "x\' [1 2]; y"'
+    # MATLAB strings that start and end with a quote keep their MATLAB reading.
+    assert convert("EEG = pop_editset(EEG, 'setname', '''quoted''');") == (
+        "EEG = pop_editset(EEG, setname=\"'quoted'\")"
+    )
+    # The semicolon that ends a comment belongs to the comment.
+    assert convert("x = 1  # note;") == "x = 1  # note;"
+    assert convert("x = 1;  # note") == "x = 1  # note"
+
+
+def test_command_after_eegh_remove_does_not_repeat_pop_newset_line():
+    session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(session, exports={})
+    # EEGLAB records a blank at the end of the pop_newset line (pop_newset.m:120).
+    newset = "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'retrieve', 1); "
+    session.apply_workspace_state(allcom=[newset, "EEG = pop_resample( EEG, 64);"])
+    workspace.pull_from_session()
+
+    _run_console(workspace, "eegh(-1)")
+    _run_console(workspace, "CURRENTSTUDY = 0")
+
+    assert session.ALLCOM == [newset, "CURRENTSTUDY = 0"]
+    workspace.close()
 
 
 def test_console_python_command_converts_common_eeglab_history_syntax():

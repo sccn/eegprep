@@ -78,7 +78,7 @@ def test_reference_execmenu_original_menu_and_history_workflow(
     # do not replace it with a different packaged Python montage.
     calls = (
         (
-            "From ASCII/float file or MATLAB array",
+            "From ASCII/float file or array",
             "pop_importdata",
             ["dataformat", "array", "nbchan", 0.0, "data", "tmpdata", "srate", 100.0],
         ),
@@ -137,7 +137,7 @@ def _workflow_calls(save_file: Path) -> list[tuple[str, str, list[object]]]:
     montage = Path(eegprep.__file__).resolve().parent / "resources/headplot/Standard-10-5-Cap385.sfp"
     return [
         (
-            "From ASCII/float file or MATLAB array",
+            "From ASCII/float file or array",
             "pop_importdata",
             ["dataformat", "array", "nbchan", 0, "data", data, "srate", 100],
         ),

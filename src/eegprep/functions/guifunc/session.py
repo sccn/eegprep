@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -283,6 +283,7 @@ class EEGPrepSession:
     STUDY: dict[str, Any] | None = None
     CURRENTSTUDY: int = 0
     PLUGINLIST: list[dict[str, Any]] = field(default_factory=list)
+    console_namespace: Mapping[str, Any] | None = field(default=None, init=False, repr=False, compare=False)
     _listeners: list[Callable[["EEGPrepSession"], None]] = field(default_factory=list, init=False, repr=False)
     _command_echo_listeners: list[Callable[[str], None]] = field(default_factory=list, init=False, repr=False)
     _gui_action_listeners: list[Callable[[str, str], None]] = field(default_factory=list, init=False, repr=False)
@@ -676,7 +677,7 @@ class EEGPrepSession:
         remove_count = min(max(int(count), 0), len(self.ALLCOM))
         if remove_count:
             del self.ALLCOM[-remove_count:]
-        self.LASTCOM = self.ALLCOM[-1] if self.ALLCOM else ""
+        self.LASTCOM = self.ALLCOM[-1].strip() if self.ALLCOM else ""
         if notify:
             self.notify_changed()
 

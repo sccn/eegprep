@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.guifunc.coregister import run_coregister_dialog
-from eegprep.functions.guifunc.file_dialogs import file_dialog_kwargs
+from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.listdlg2 import listdlg2
 from eegprep.functions.guifunc.pophelp import pophelp
 from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
@@ -115,6 +115,24 @@ def _windows_checkbox_class() -> Any:
                     option.palette.setColor(mark_role, QtGui.QColor(EEGLAB_WINDOWS_CHECKED_MARK))
 
     return WindowsCheckBox
+
+
+@functools.cache
+def _return_key_filter_class() -> Any:
+    """Return the filter that keeps Return in an edit box from pressing the default button of its dialog."""
+    core, _widgets = _require_qt()
+
+    class ReturnKeyFilter(core.QObject):
+        def eventFilter(self, watched: Any, event: Any) -> bool:  # noqa: N802 - Qt API name
+            keys = (core.Qt.Key.Key_Return, core.Qt.Key.Key_Enter)
+            if event.type() != core.QEvent.Type.KeyPress or event.key() not in keys:
+                return False
+            # QLineEdit runs its callback and leaves the key unaccepted, which QDialog reads as a press on Ok
+            watched.event(event)
+            event.accept()
+            return True
+
+    return ReturnKeyFilter
 
 
 def _qt_isinstance(widget: Any, *names: str) -> bool:
@@ -559,6 +577,8 @@ class QtDialogRenderer:
             setattr(source, _DISPLAYED_INDEX_ATTR, 1)
             source._eegprep_index_nav = (params, index_tag)
             source.editingFinished.connect(navigate)
+            # pop_editeventvals.m:571, pop_chanedit.m:388: Return runs the callback of the box, the window stays open
+            source.installEventFilter(_return_key_filter_class()(source))
 
     def _connect_callback(self, callback: CallbackSpec | None, widgets: dict[str, Any]) -> None:
         if callback is None:
@@ -2163,19 +2183,7 @@ def _select_file(button: Any, target: Any, params: Mapping[str, Any], widgets: M
 
     caption = str(params.get("caption", "Select file"))
     file_filter = str(params.get("filter", "All files (*)"))
-    kwargs = file_dialog_kwargs(qt_widgets)
-
-    if params.get("mode") == "directory":
-        filename = qt_widgets.QFileDialog.getExistingDirectory(
-            button,
-            caption,
-            "",
-            **file_dialog_kwargs(qt_widgets, directories=True),
-        )
-    elif params.get("mode") == "save":
-        filename, _selected_filter = qt_widgets.QFileDialog.getSaveFileName(button, caption, "", file_filter, **kwargs)
-    else:
-        filename, _selected_filter = qt_widgets.QFileDialog.getOpenFileName(button, caption, "", file_filter, **kwargs)
+    filename = choose_path(qt_widgets, button, caption, name_filter=file_filter, mode=params.get("mode", "open"))
     if not filename:
         return
     if _is_text_widget(target):

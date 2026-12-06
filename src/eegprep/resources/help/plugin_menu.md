@@ -37,6 +37,8 @@ maintainer, source repository, and documentation before running any command.
 Choose **Install reader** for BioSig or MNE-IO to install its Python packages in
 the running environment. For MNE-IO this installs the nine packages of the
 `mne-io` extra. The MNE-IO import menu needs only MNE and offers to install MNE
-alone when it is missing. For a catalog extension, copy its install or update
+alone when it is missing. When MNE is installed but some of the other packages
+are not, the MNE-IO row reads Partly installed and still offers **Install reader**.
+For a catalog extension, copy its install or update
 command and run it in that environment. BioSig needs libbiosig development files
 on Linux and macOS.

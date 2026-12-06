@@ -11,6 +11,7 @@ from io import StringIO
 from pathlib import Path
 from typing import Any
 
+from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
@@ -647,9 +648,9 @@ def _qt_export_grid() -> tuple[str, list[dict[str, str]]] | None:
 def _export_grid_dialog() -> _ExportGrid:
     """Build the 10-row ``pop_studywizard`` page without showing it."""
     try:
+        from PySide6 import QtWidgets
         from PySide6.QtWidgets import (
             QDialog,
-            QFileDialog,
             QGridLayout,
             QHBoxLayout,
             QLabel,
@@ -691,8 +692,8 @@ def _export_grid_dialog() -> _ExportGrid:
         browse = QPushButton("...")
         browse.setObjectName(f"browse{row}")
 
-        def choose(edit: Any = file_edit) -> None:
-            name, _selected = QFileDialog.getOpenFileName(dialog, "Choose dataset to add -- pop_studywizard()")
+        def choose(_checked: bool = False, edit: Any = file_edit) -> None:
+            name = choose_path(QtWidgets, dialog, "Choose dataset to add -- pop_studywizard()")
             if name:
                 edit.setText(name)
 
@@ -809,7 +810,8 @@ def _participant_table(
     datasets: list[dict[str, Any]], study: dict[str, Any] | None = None
 ) -> tuple[list[dict[str, str]] | None, dict[str, dict[str, str]]]:
     QDialog, QDialogButtonBox, _, Item, QVBoxLayout = _qt_widgets("pop_participantinfo")
-    from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton
+    from PySide6 import QtWidgets
+    from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton
 
     names = list(_PARTICIPANT_COLUMNS)
     descriptions = {}
@@ -903,9 +905,7 @@ def _participant_table(
         columns.removeRow(index)
 
     def import_columns():
-        path, _ = QFileDialog.getOpenFileName(
-            dialog, "Import participant columns", "", "Participant tables (*.tsv *.csv)"
-        )
+        path = choose_path(QtWidgets, dialog, "Import participant columns", "", "Participant tables (*.tsv *.csv)")
         if not path:
             return
         try:

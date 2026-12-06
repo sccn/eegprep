@@ -28,6 +28,15 @@ GUI and Console Together
    line is read as MATLAB: its ``%`` starts a comment, a quote after a name or
    a closing bracket is a transpose, and a backslash in a string is an
    ordinary character, as in ``'C:\data\'``.
+   EEGLAB history that Python can parse still has its single-quoted strings
+   read as MATLAB strings. A line keeps its Python strings when it shows one
+   sign of Python: a keyword argument, a ``['name']`` index, a dictionary with
+   a string key, an escaped quote as in ``'don\'t'``, or a triple-quoted string
+   that holds a quote. Three lines are valid in both languages and cannot be
+   told apart: ``print('a\nb')`` has its backslash doubled, like the Windows
+   folder ``'C:\new'``, ``x = 1 % note`` stays a modulo, and ``x = r' * s'`` is
+   a Python string, not two MATLAB transposes. Use double quotes to keep the
+   escapes of such a Python string.
    The console translates displayed commands to Python while preserving the
    MATLAB form in ``ALLCOM`` and dataset history.
 
@@ -178,7 +187,7 @@ registered ``pop_*`` function, and explicit parameters:
 
    session = EEGPrepSession()
    eeglab_execmenu(
-       "From ASCII/float file or MATLAB array",
+       "From ASCII/float file or array",
        "pop_importdata",
        {"data": data, "dataformat": "array", "srate": 100},
        session=session,
@@ -294,8 +303,10 @@ import one epoch per record. For GDF, BioSig returns calibrated values and
 marks samples at the digital limits as NaN. Its Python binding reads the
 data into memory and has no mexSLOAD backend.
 
-File > Import event info includes column names, header lines, time units,
-append/overwrite, event indices, alignment, and automatic rate adjustment.
+File > Import event info > From array or ASCII file accepts text tables, live
+console event arrays, event literals, and NumPy constructors, with column names,
+header lines, time units, append/overwrite, event indices, alignment, and
+automatic rate adjustment.
 Reserved field names are lowercase: ``type``, ``latency``, and ``duration``.
 For a capitalized header, enter the lowercase fields in column order and set
 header lines to 1. A time unit of 1 means seconds; ``NaN`` means sample
