@@ -70,17 +70,18 @@ def std_editset(
 
 def _apply_commands(
     study: dict[str, Any],
-    datasets: list[dict[str, Any]],
+    datasets_in: list[dict[str, Any]],
     commands: Any,
     *,
     update_datasets: bool,
 ) -> list[dict[str, Any]]:
     flat = _flatten_commands(commands)
     current_index = 1
+    datasets: list[dict[str, Any] | None] = list(datasets_in)
     info: list[dict[str, Any] | None] = list(study.get("datasetinfo") or [])
     while len(info) < len(datasets):
         info.append({})
-    loaded = [identity for identity in (_recording_identity(eeg) for eeg in datasets) if identity]
+    loaded = [identity for identity in (_recording_identity(eeg) for eeg in datasets if eeg is not None) if identity]
     index = 0
     while index < len(flat):
         key = str(flat[index]).lower()
@@ -101,9 +102,9 @@ def _apply_commands(
             remove_index = int(value)
             if remove_index < 1 or remove_index > len(datasets):
                 raise ValueError("remove index is outside ALLEEG")
-            del datasets[remove_index - 1]
-            del info[remove_index - 1]
-            study["datasetinfo"] = info
+            datasets[remove_index - 1] = None
+            info[remove_index - 1] = None
+            study["changrp"] = []
         else:
             if current_index < 1 or current_index > len(info) or info[current_index - 1] is None:
                 raise ValueError("command index is outside STUDY.datasetinfo")

@@ -394,7 +394,7 @@ def _dataset_row_commands(datasets: list[dict[str, Any]], result: dict[str, Any]
         components = result.get(f"{prefix}components")
         if isinstance(components, list):
             commands.extend(["comps", components])
-    for index in reversed(removed):
+    for index in removed:
         commands.extend(["remove", index])
     return commands
 

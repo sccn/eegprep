@@ -93,6 +93,19 @@ def test_std_editset_accepts_nested_command_groups_and_list_values():
         std_editset(study, alleeg, commands=["index", 1, "subject"])
 
 
+def test_std_editset_defers_remove_until_end_of_commands():
+    study, alleeg = pop_study(
+        None,
+        [_eeg("one", subject="S01"), _eeg("two", subject="S02"), _eeg("three", subject="S03")],
+        name="Three",
+    )
+
+    edited, edited_alleeg = std_editset(study, alleeg, commands=[["remove", 1], ["remove", 2]])
+
+    assert [info["subject"] for info in edited["datasetinfo"]] == ["S03"]
+    assert [eeg["setname"] for eeg in edited_alleeg] == ["three"]
+
+
 def test_std_makedesign_selects_1_based_design_and_validates_variables():
     study, alleeg = pop_study(
         None,
