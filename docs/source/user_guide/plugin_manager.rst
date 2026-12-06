@@ -108,7 +108,8 @@ A plugin is a Python package with a manifest file. Copy
    ``target`` is ``module:function`` and the module must be inside the package.
    ``menu`` and ``label`` are optional: a function without them has no menu
    item. ``kind`` is ``process`` (the default: the function takes the current
-   dataset), ``import`` (EEGPrep asks for a file to open) or ``export``
+   dataset), ``import`` (EEGPrep asks for a file to open and stores the result
+   as a new dataset, so the datasets already loaded are kept) or ``export``
    (EEGPrep asks where to save).
 
 2. One help file per function, ``help/<function>.md``, inside the package.

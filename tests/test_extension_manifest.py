@@ -11,7 +11,10 @@ import sys
 import numpy as np
 import pytest
 
+from eegprep.extension_runtime import ExtensionRuntime
 from eegprep.extensions import PLUGIN_ENTRY_POINT_GROUP, ExtensionRegistry, ExtensionStatus
+from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
+from eegprep.functions.guifunc.session import EEGPrepSession
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "extensions" / "eeglab_plugin_example" / "src"
 PACKAGE = "eeglab_plugin_example"
@@ -68,3 +71,51 @@ def test_broken_manifest_is_reported_not_loaded(change, message, tmp_path, monke
     assert record.status == ExtensionStatus.INVALID_SPEC
     assert message in " ".join(record.errors)
     assert PACKAGE not in sys.modules
+
+
+_IMPORT_FUNCTION = """
+import numpy as np
+
+def pop_example_import(filename, *, return_com=False):
+    data = np.loadtxt(filename, delimiter=",", ndmin=2)
+    EEG = {"setname": "imported", "data": data, "nbchan": data.shape[0], "pnts": data.shape[1], "trials": 1,
+           "srate": 100.0, "xmin": 0.0, "xmax": (data.shape[1] - 1) / 100.0, "chanlocs": [], "event": [],
+           "urevent": [], "epoch": [], "history": ""}
+    command = f"EEG = pop_example_import({str(filename)!r});"
+    return (EEG, command) if return_com else EEG
+"""
+
+
+def test_a_plugin_import_adds_a_dataset_and_keeps_the_one_loaded(tmp_path, monkeypatch) -> None:
+    root = tmp_path / PACKAGE
+    shutil.copytree(EXAMPLE / PACKAGE, root)
+    (root / "pop_example_import.py").write_text(_IMPORT_FUNCTION)
+    (root / "help" / "pop_example_import.md").write_text("pop_example_import - import a CSV file.")
+    manifest = json.loads((root / "eeglab_plugin.json").read_text())
+    manifest["functions"].append(
+        {
+            "name": "pop_example_import",
+            "target": f"{PACKAGE}.pop_example_import:pop_example_import",
+            "menu": ["File", "Import data"],
+            "label": "Example CSV file",
+            "kind": "import",
+        }
+    )
+    (root / "eeglab_plugin.json").write_text(json.dumps(manifest))
+    csv_file = tmp_path / "recording.csv"
+    np.savetxt(csv_file, np.array([[5.0, 6.0, 7.0]]), delimiter=",")
+    session = EEGPrepSession()
+    unsaved = {"setname": "unsaved", "data": np.array([[1.0, 2.0], [3.0, 4.0]]), "nbchan": 2, "pnts": 2, "trials": 1,
+               "srate": 100.0, "xmin": 0.0, "xmax": 0.01, "chanlocs": [], "event": [], "urevent": [], "epoch": []}  # fmt: skip
+    session.store_current(unsaved, new=True)
+    runtime = ExtensionRuntime.from_records(_registry(tmp_path, monkeypatch).discover())
+    dispatcher = MenuActionDispatcher(session, extension_runtime=runtime)
+    # the file dialog is the only part replaced: it answers with the CSV file
+    monkeypatch.setattr(dispatcher, "_ask_extension_filename", lambda parent, capabilities=(): str(csv_file))
+
+    dispatcher.dispatch("pop_example_import")
+
+    assert [eeg["setname"] for eeg in session.ALLEEG] == ["unsaved", "imported"]
+    np.testing.assert_array_equal(session.ALLEEG[0]["data"], np.array([[1.0, 2.0], [3.0, 4.0]]))
+    assert session.CURRENTSET == [2]
+    assert session.ALLCOM[0] == f"EEG = pop_example_import({str(csv_file)!r});"
