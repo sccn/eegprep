@@ -155,7 +155,18 @@ feature. Provenance decorators identify source scenarios, but do not prove
 behavioral equivalence or MATLAB code coverage.
 
 Use the reference revisions recorded in ``tests/eeglab_tests/__init__.py``.
-Initialize the suite's EEGLAB submodule and its plugin submodules, download the
+Initialize the suite's EEGLAB submodule, then move that checkout to
+``EEGLAB_TESTS_EEGLAB_COMMIT``. The EEGLAB pin follows EEGLAB ``develop`` and can
+be ahead of the commit the suite records for its submodule, and a MATLAB-backed
+run refuses any other EEGLAB commit:
+
+.. code-block:: bash
+
+    git -C /path/to/eeglab_tests submodule update --init eeglab
+    git -C /path/to/eeglab_tests/eeglab fetch origin <EEGLAB_TESTS_EEGLAB_COMMIT>
+    git -C /path/to/eeglab_tests/eeglab checkout <EEGLAB_TESTS_EEGLAB_COMMIT>
+
+Then initialize EEGLAB's plugin submodules, download the
 required Git LFS datasets, and install MATLAB Engine for the installed MATLAB
 release into the development environment. MATLAB, plugins, and reference data
 are development dependencies only; EEGPrep users do not need them.
