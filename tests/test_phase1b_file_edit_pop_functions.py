@@ -6,6 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 from time import perf_counter
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
@@ -563,6 +564,26 @@ def test_pop_chanedit_protects_reference_and_backup_index_in_gui():
     finally:
         dialog.close()
     assert edited["chanlocs"][0]["urchan"] == 6
+
+
+@pytest.mark.parametrize("button", ["plot2d", "plot3d"])
+def test_pop_chanedit_plot_buttons_show_a_figure_above_the_modal_editor(qt_dialogs, close_figures, button):
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data.set")))
+    backend = plt.get_backend()
+    plt.switch_backend("qtagg")
+    _app, dialog, widgets = qt_dialogs.qt.QtDialogRenderer().build_dialog(pop_chanedit_dialog_spec(eeg))
+    try:
+        dialog.setWindowModality(qt_dialogs.qt.QtCore.Qt.WindowModality.ApplicationModal)
+        dialog.show()
+        widgets[button].click()
+        window = plt.gcf().canvas.manager.window
+        assert qt_dialogs.messages == []
+        assert window.isVisible()
+        assert window.parent() is dialog
+    finally:
+        dialog.close()
+        plt.close("all")
+        plt.switch_backend(backend)
 
 
 def test_pop_chanedit_does_not_invent_a_missing_spherical_radius():
