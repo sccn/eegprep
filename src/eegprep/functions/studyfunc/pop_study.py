@@ -50,7 +50,7 @@ def pop_study(
         raise ValueError(f"Unknown pop_study option(s): {', '.join(sorted(options))}")
     use_gui = is_on(gui) if gui is not None else False
     study = ensure_study(STUDY)
-    remove_clusters = is_on(rmclust) if rmclust is not None else False
+    rmclust_opt = ("on" if is_on(rmclust) else "off") if rmclust is not None else "on"
 
     if use_gui:
         result = _edit_dataset_pages(study, datasets, renderer)
@@ -59,7 +59,7 @@ def pop_study(
         name = result.get("name", study.get("name", ""))
         task = result.get("task", study.get("task", ""))
         notes = result.get("notes", study.get("notes", ""))
-        remove_clusters = bool(result.get("delete_cluster_info"))
+        rmclust_opt = "on" if bool(result.get("delete_cluster_info")) else "off"
         commands = _dataset_row_commands(datasets, result)
     if not datasets:
         raise ValueError("pop_study requires at least one loaded dataset")
@@ -70,10 +70,9 @@ def pop_study(
         task=task,
         notes=notes,
         commands=commands,
+        rmclust=rmclust_opt,
         return_com=True,
     )
-    if remove_clusters:
-        study["cluster"] = []
     if design:
         study, _design_command = std_makedesign(study, datasets, 1, name=design, return_com=True)
     else:
@@ -88,7 +87,7 @@ def pop_study(
         notes=study.get("notes", "") or None,
         commands=matlab_flat_commands(commands) if commands else None,
         updatedat="on",
-        rmclust="on" if remove_clusters else None,
+        rmclust=rmclust_opt if rmclust_opt == "on" else None,
     )
     return (study, datasets, command) if return_com else (study, datasets)
 

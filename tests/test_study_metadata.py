@@ -200,6 +200,31 @@ def test_std_editset_and_pop_study_keep_empty_and_existing_study_text():
     assert (kept["name"], kept["task"], kept["notes"]) == ("MyStudy", "Oddball", "Initial notes")
 
 
+def test_std_editset_rmclust_and_nonempty_commands_clear_clusters():
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01")], name="Clusters")
+    study["cluster"] = [
+        {"name": "ParentCluster", "sets": [[1]], "comps": [1], "child": ["Cls 1"]},
+        {"name": "Cls 1", "sets": [[1]], "comps": [1], "child": []},
+    ]
+    study["cache"] = [{"cached": 1}]
+    study["changrp"] = [{"name": "Ch1", "channels": ["Ch1"]}]
+
+    cleared_by_default, _alleeg = std_editset(study, alleeg, name="Renamed")
+    assert cleared_by_default["cluster"] == []
+    assert cleared_by_default["cache"] == []
+    assert len(cleared_by_default["changrp"]) == 1
+
+    kept, _alleeg = std_editset(study, alleeg, name="Kept", rmclust="off")
+    assert [c["name"] for c in kept["cluster"]] == ["ParentCluster", "Cls 1"]
+    assert kept["cache"] == [{"cached": 1}]
+    assert len(kept["changrp"]) == 1
+
+    cleared_by_cmd, _alleeg = std_editset(study, alleeg, commands=["index", 1, "condition", "new"], rmclust="off")
+    assert cleared_by_cmd["cluster"] == []
+    assert cleared_by_cmd["changrp"] == []
+    assert cleared_by_cmd["cache"] == [{"cached": 1}]
+
+
 def test_std_makedesign_selects_1_based_design_and_validates_variables():
     study, alleeg = pop_study(
         None,

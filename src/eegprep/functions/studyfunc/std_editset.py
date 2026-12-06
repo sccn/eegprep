@@ -36,6 +36,7 @@ def std_editset(
     filepath: str | Path | None = None,
     commands: Any = None,
     updatedat: str = "on",
+    rmclust: str = "on",
     inbrain: str = "off",
     return_com: bool = False,
     **kwargs: Any,
@@ -50,13 +51,16 @@ def std_editset(
     filepath = options.pop("filepath", filepath)
     commands = options.pop("commands", commands)
     updatedat = str(options.pop("updatedat", updatedat) or "on").lower()
+    rmclust = str(options.pop("rmclust", rmclust) or "on").lower()
     inbrain = str(options.pop("inbrain", inbrain) or "off").lower()
-    ignored = {"resave", "savedat", "addchannellabels", "rmclust"}
+    ignored = {"resave", "savedat", "addchannellabels"}
     unknown = sorted(set(options) - ignored)
     if unknown:
         raise ValueError(f"Unknown std_editset option(s): {', '.join(unknown)}")
     if updatedat not in {"on", "off"}:
         raise ValueError("updatedat must be 'on' or 'off'")
+    if rmclust not in {"on", "off"}:
+        raise ValueError("rmclust must be 'on' or 'off'")
     if inbrain not in {"on", "off"}:
         raise ValueError("inbrain must be 'on' or 'off'")
 
@@ -84,6 +88,12 @@ def std_editset(
             return (study, datasets, command) if return_com else (study, datasets)
     if updatedat == "on":
         _update_alleeg_from_datasetinfo(datasets, study.get("datasetinfo") or [])
+    if rmclust == "on":
+        study["cluster"] = []
+        study["cache"] = []
+    if flat:
+        study["changrp"] = []
+        study["cluster"] = []
     study, datasets = std_checkset(study, datasets)
     command = _history_command(study, commands=commands)
     return (study, datasets, command) if return_com else (study, datasets)
