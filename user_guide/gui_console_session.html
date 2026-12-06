@@ -583,7 +583,7 @@ existing session. It keeps scripted <code class="docutils literal notranslate"><
 changes without reloading saved preferences.</p>
 <section id="when-to-use-this-workflow">
 <h2>When to Use This Workflow<a class="headerlink" href="#when-to-use-this-workflow" title="Link to this heading">#</a></h2>
-<p>Use <code class="docutils literal notranslate"><span class="pre">eegprep-console</span> <span class="pre">--full</span></code> when you want to:</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> when you want to:</p>
 <ul class="simple">
 <li><p>learn what each menu action does by reading <code class="docutils literal notranslate"><span class="pre">LASTCOM</span></code>;</p></li>
 <li><p>inspect <code class="docutils literal notranslate"><span class="pre">EEG</span></code> fields immediately after a dialog closes;</p></li>
@@ -592,13 +592,13 @@ changes without reloading saved preferences.</p>
 <li><p>review STUDY state while using Study menu actions;</p></li>
 <li><p>keep a complete <code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code> history for a notebook, script, or lab record.</p></li>
 </ul>
-<p>Use <code class="docutils literal notranslate"><span class="pre">eegprep-gui</span> <span class="pre">--full</span></code> only when you want a GUI-only session and do not
+<p>Use <code class="docutils literal notranslate"><span class="pre">eegprep-gui</span></code> only when you want a GUI-only session and do not
 need live Python inspection.</p>
 </section>
 <section id="daily-workflow">
 <h2>Daily Workflow<a class="headerlink" href="#daily-workflow" title="Link to this heading">#</a></h2>
 <p>Start the shared session:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>eegprep-console<span class="w"> </span>--full
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>eegprep-console
 </pre></div>
 </div>
 <p>Then move between the GUI and console:</p>
@@ -747,7 +747,7 @@ same browser as <strong>Scroll Data</strong> or <strong>Scroll Acts.</strong>, w
 ready for review. EEGLAB’s <strong>PLOT</strong> opens <code class="docutils literal notranslate"><span class="pre">rejstatepoch</span></code>, an interactive
 statistics viewer that has not been ported to EEGPrep.</p>
 <ul class="simple">
-<li><p>Prefer <code class="docutils literal notranslate"><span class="pre">eegprep-console</span> <span class="pre">--full</span></code> while learning or reviewing data.</p></li>
+<li><p>Prefer <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> while learning or reviewing data.</p></li>
 <li><p>Use the GUI for inspection-heavy actions and the console for quick checks,
 summaries, and repeatable commands.</p></li>
 <li><p>Do not edit <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> by hand in the console unless you are deliberately

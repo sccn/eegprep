@@ -538,12 +538,12 @@ visual decisions, keep <code class="docutils literal notranslate"><span class="p
 repeatable commands, and save the resulting datasets when review is complete.</p>
 <section id="launch">
 <h2>Launch<a class="headerlink" href="#launch" title="Link to this heading">#</a></h2>
-<p>Use the full menu set while learning:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>eegprep-console<span class="w"> </span>--full
+<p>Launch the GUI with the console:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>eegprep-console
 </pre></div>
 </div>
 <p>Use the GUI-only launcher when you do not need a console:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>eegprep-gui<span class="w"> </span>--full
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>eegprep-gui
 </pre></div>
 </div>
 <p>The console workflow is recommended because it shows <code class="docutils literal notranslate"><span class="pre">LASTCOM</span></code> and <code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code>
@@ -773,7 +773,9 @@ results.</p>
 <span class="n">EEG</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;trials&quot;</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>Use <code class="docutils literal notranslate"><span class="pre">--full</span></code> to show legacy and advanced menu entries. Use <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>
+<p>Without options, the menus match EEGLAB’s default menus. Use <code class="docutils literal notranslate"><span class="pre">--full</span></code> to
+also show the legacy and advanced menu entries, as EEGLAB’s
+<code class="docutils literal notranslate"><span class="pre">option_allmenus</span></code> does. Use <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>
 to diagnose extension startup problems with only core EEGPrep menus.</p>
 </section>
 </section>

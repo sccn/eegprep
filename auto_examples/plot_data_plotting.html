@@ -610,8 +610,8 @@ strongest mean spectral peak above 2 Hz: 10.0 Hz
 </pre></div>
 </div>
 </section>
-<section id="d-time-frequency-plot-time-frequency-transforms-channel-time-frequency">
-<h2>d. Time-frequency – Plot &gt; Time-frequency transforms &gt; Channel time-frequency<a class="headerlink" href="#d-time-frequency-plot-time-frequency-transforms-channel-time-frequency" title="Link to this heading">#</a></h2>
+<section id="d-time-frequency-plot-channel-time-frequency">
+<h2>d. Time-frequency – Plot &gt; Channel time-frequency<a class="headerlink" href="#d-time-frequency-plot-channel-time-frequency" title="Link to this heading">#</a></h2>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="n">tf</span> <span class="o">=</span> <span class="n">pop_newtimef</span><span class="p">(</span><a href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="builtins.dict" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">EEG</span></a><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">14</span><span class="p">,</span> <a href="https://docs.python.org/3/builtins/stdtypes.html#list" title="builtins.list" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">EPOCH_MS</span></a><span class="p">,</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">],</span> <span class="n">plot</span><span class="o">=</span><span class="s2">&quot;off&quot;</span><span class="p">)</span>
 <span class="n">tf_masked</span> <span class="o">=</span> <span class="n">pop_newtimef</span><span class="p">(</span><a href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="builtins.dict" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">EEG</span></a><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">14</span><span class="p">,</span> <a href="https://docs.python.org/3/builtins/stdtypes.html#list" title="builtins.list" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">EPOCH_MS</span></a><span class="p">,</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">],</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">mcorrect</span><span class="o">=</span><span class="s2">&quot;fdr&quot;</span><span class="p">,</span> <span class="n">plot</span><span class="o">=</span><span class="s2">&quot;off&quot;</span><span class="p">)</span>
 <span class="n">tf_curves</span> <span class="o">=</span> <span class="n">pop_newtimef</span><span class="p">(</span><a href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="builtins.dict" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">EEG</span></a><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <a href="https://docs.python.org/3/builtins/stdtypes.html#list" title="builtins.list" class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance"><span class="n">EPOCH_MS</span></a><span class="p">,</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">],</span> <span class="n">plottype</span><span class="o">=</span><span class="s2">&quot;curve&quot;</span><span class="p">,</span> <span class="n">freqs</span><span class="o">=</span><span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span> <span class="n">plot</span><span class="o">=</span><span class="s2">&quot;off&quot;</span><span class="p">)</span>
@@ -624,7 +624,7 @@ strongest mean spectral peak above 2 Hz: 10.0 Hz
 </pre></div>
 </div>
 <div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>ERSP (45, 200) ITC (45, 200) freqs 6.0-50.0 Hz
-FDR-masked bins: ERSP 459, ITC 22
+FDR-masked bins: ERSP 425, ITC 18
 curve mode ERSP (3, 200) at freqs [5.0, 10.0, 20.0]
 </pre></div>
 </div>
@@ -654,7 +654,7 @@ component ERP image (384, 36) component ERSP (45, 200)
 component maps: 1 2-D figure(s), 1 3-D figure(s)
 </pre></div>
 </div>
-<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 4.609 seconds)</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 4.523 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-plot-data-plotting-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../_downloads/59d540a71be12b683a6652276a202c68/plot_data_plotting.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">plot_data_plotting.ipynb</span></code></a></p>
@@ -721,7 +721,7 @@ component maps: 1 2-D figure(s), 1 3-D figure(s)
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#a-erps-plot-channel-erps-plot-erp-map-series">a. ERPs – Plot &gt; Channel ERPs, Plot &gt; ERP map series</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#b-erp-image-plot-channel-erp-image">b. ERP-image – Plot &gt; Channel ERP image</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#c-spectra-plot-channel-spectra-and-maps-plot-channel-properties">c. Spectra – Plot &gt; Channel spectra and maps, Plot &gt; Channel properties</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#d-time-frequency-plot-time-frequency-transforms-channel-time-frequency">d. Time-frequency – Plot &gt; Time-frequency transforms &gt; Channel time-frequency</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#d-time-frequency-plot-channel-time-frequency">d. Time-frequency – Plot &gt; Channel time-frequency</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#e-ica-components-plot-component-spectra-maps-erps-erp-image-time-frequency">e. ICA components – Plot &gt; Component spectra/maps/ERPs/ERP image/time-frequency</a></li>
 </ul>
   </nav></div>

@@ -319,7 +319,7 @@ To import a BIDS folder into a shared GUI and console session, start EEGPrep wit
 
 .. code-block:: bash
 
-   uv run eegprep-console --full
+   uv run eegprep-console
 
 Choose **File > Import BIDS folder to STUDY**, select the folder, and confirm
 the import options, including which events column supplies the EEG event type.

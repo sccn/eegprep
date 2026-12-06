@@ -141,7 +141,8 @@ Choose whether to keep or remove the selected intervals.
 **Edit > Copy current dataset** shows the new dataset index directly below its label.
 The initial value is one above the current index.
 
-In **Edit > Adjust event latencies**, the time and sample offsets share a column.
+In the legacy menu item **Edit > Adjust event latencies** (shown with ``--full`` or
+``option_allmenus = 1``), the time and sample offsets share a column.
 Choose event types with the button next to the first field.
 
 ``importevent`` converts standalone event tables into event dictionaries using

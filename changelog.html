@@ -491,6 +491,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>Documented GUI and console launch commands no longer pass <code class="docutils literal notranslate"><span class="pre">--full</span></code>, so the main
+window opens with EEGLAB’s default <code class="docutils literal notranslate"><span class="pre">Edit</span></code>, <code class="docutils literal notranslate"><span class="pre">Tools</span></code>, and <code class="docutils literal notranslate"><span class="pre">Plot</span></code> menus, and
+<code class="docutils literal notranslate"><span class="pre">--full</span></code> remains the way to show the legacy menu items. (#1123)</p></li>
 <li><p><strong>File &gt; Import BIDS folder to STUDY</strong> is now the only BIDS menu command.
 BIDS export, metadata editing, and validation are available from Python. (#1103)</p></li>
 <li><p>In <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, <code class="docutils literal notranslate"><span class="pre">eeglab('redraw')</span></code> brings the console’s own main window to

@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Documented GUI and console launch commands no longer pass ``--full``, so the main
+  window opens with EEGLAB's default ``Edit``, ``Tools``, and ``Plot`` menus, and
+  ``--full`` remains the way to show the legacy menu items. (#1123)
+
 - **File > Import BIDS folder to STUDY** is now the only BIDS menu command.
   BIDS export, metadata editing, and validation are available from Python. (#1103)
 

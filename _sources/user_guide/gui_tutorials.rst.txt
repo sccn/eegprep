@@ -11,17 +11,17 @@ repeatable commands, and save the resulting datasets when review is complete.
 Launch
 ======
 
-Use the full menu set while learning:
+Launch the GUI with the console:
 
 .. code-block:: bash
 
-   uv run eegprep-console --full
+   uv run eegprep-console
 
 Use the GUI-only launcher when you do not need a console:
 
 .. code-block:: bash
 
-   uv run eegprep-gui --full
+   uv run eegprep-gui
 
 The console workflow is recommended because it shows ``LASTCOM`` and ``ALLCOM``
 after each menu action. See :ref:`gui_console_session` for the shared-session
@@ -291,5 +291,7 @@ If a menu item is disabled, check the current state:
    EEG.get("icaweights")
    EEG.get("trials")
 
-Use ``--full`` to show legacy and advanced menu entries. Use ``--no-plugins``
+Without options, the menus match EEGLAB's default menus. Use ``--full`` to
+also show the legacy and advanced menu entries, as EEGLAB's
+``option_allmenus`` does. Use ``--no-plugins``
 to diagnose extension startup problems with only core EEGPrep menus.

@@ -61,7 +61,7 @@ changes without reloading saved preferences.
 When to Use This Workflow
 =========================
 
-Use ``eegprep-console --full`` when you want to:
+Use ``eegprep-console`` when you want to:
 
 * learn what each menu action does by reading ``LASTCOM``;
 * inspect ``EEG`` fields immediately after a dialog closes;
@@ -70,7 +70,7 @@ Use ``eegprep-console --full`` when you want to:
 * review STUDY state while using Study menu actions;
 * keep a complete ``ALLCOM`` history for a notebook, script, or lab record.
 
-Use ``eegprep-gui --full`` only when you want a GUI-only session and do not
+Use ``eegprep-gui`` only when you want a GUI-only session and do not
 need live Python inspection.
 
 Daily Workflow
@@ -80,7 +80,7 @@ Start the shared session:
 
 .. code-block:: bash
 
-   uv run eegprep-console --full
+   uv run eegprep-console
 
 Then move between the GUI and console:
 
@@ -238,7 +238,7 @@ same browser as **Scroll Data** or **Scroll Acts.**, with the calculated marks
 ready for review. EEGLAB's **PLOT** opens ``rejstatepoch``, an interactive
 statistics viewer that has not been ported to EEGPrep.
 
-* Prefer ``eegprep-console --full`` while learning or reviewing data.
+* Prefer ``eegprep-console`` while learning or reviewing data.
 * Use the GUI for inspection-heavy actions and the console for quick checks,
   summaries, and repeatable commands.
 * Do not edit ``ALLEEG`` by hand in the console unless you are deliberately

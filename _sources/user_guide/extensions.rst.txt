@@ -107,8 +107,8 @@ After installation, launch EEGPrep from the same environment:
 
 .. code-block:: bash
 
-   uv run eegprep-gui --full
-   uv run eegprep-console --full
+   uv run eegprep-gui
+   uv run eegprep-console
 
 Use ``--no-plugins`` when troubleshooting startup or when you need a session
 with only core EEGPrep menus and console exports:
