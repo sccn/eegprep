@@ -9,7 +9,7 @@ from typing import Any
 
 from .functions.adminfunc.logs import setup_logging
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 setup_logging(logging.WARNING)
 

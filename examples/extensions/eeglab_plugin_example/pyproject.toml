@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Smallest EEGPrep plugin declared by a manifest file"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["eegprep>=0.5.0", "numpy"]
+dependencies = ["eegprep>=0.6.0", "numpy"]
 
 [project.entry-points."eeglab.plugins"]
 example = "eeglab_plugin_example:eeglab_plugin.json"

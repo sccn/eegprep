@@ -118,7 +118,7 @@ A plugin is a Python package with a manifest file. Copy
       [project]
       name = "eeglab_plugin_biopac"
       version = "1.1"
-      dependencies = ["eegprep>=0.5.0"]
+      dependencies = ["eegprep>=0.6.0"]
 
       [project.entry-points."eeglab.plugins"]
       biopac = "eeglab_plugin_biopac:eeglab_plugin.json"

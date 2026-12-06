@@ -10,6 +10,15 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Plugins. A plugin is a Python package that declares its functions and menus in a
+  manifest file, which EEGPrep reads without running the plugin's code. **File >
+  Manage EEGPrep extensions** lists the plugins of the plugin server next to the
+  installed and the bundled ones, and installs, updates and removes them. An install
+  is checked afterwards and its failures name their cause. ``import eegprep`` gives
+  the functions of installed plugins, and ``eegprep-check-plugin`` checks one. The
+  manager window now uses the text size of the other dialogs. The version is 0.6.0,
+  which plugins name as their minimum EEGPrep. See :ref:`plugin_manager`.
+
 - Left-clicking a scalp map drawn by ``pop_topoplot`` (ERP or ICA component maps,
   including the ``EEG['chanmatrix']`` grid) opens it, with its title, in its own
   560 by 420 pixel window, as in EEGLAB. Blank subplots and the colorbar do nothing,
