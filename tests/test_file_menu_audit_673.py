@@ -340,6 +340,33 @@ def test_session_script_run_again_redraws_the_open_window_and_keeps_allcom(tmp_p
         window.window.close()
 
 
+def test_console_redraw_reuses_its_window_after_minimize_and_close(qapp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QLabel
+
+    from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
+    from eegprep.functions.adminfunc.eeglab import eeglab
+
+    session = EEGPrepSession()
+    session.store_current(pop_loadset(str(SAMPLE)), new=True)
+    main = eeglab("full", session=session, native_menu_bar=False, native_file_dialogs=True)
+    redraw = EEGPrepConsoleWorkspace(session, window=main).namespace["eeglab"]
+    try:
+        for leave in (lambda: None, main.window.showMinimized, main.window.close):
+            leave()
+            qapp.processEvents()
+            assert redraw("redraw") is main
+            qapp.processEvents()
+            shown = [w for w in qapp.topLevelWidgets() if w.objectName() == "EEGPrep" and w.isVisible()]
+            assert shown == [main.window]
+            assert not main.window.windowState() & Qt.WindowState.WindowMinimized
+            assert not main.window.menuBar().isNativeMenuBar()
+            assert main.dispatcher.native_file_dialogs is True
+            assert main.window.findChild(QLabel, "val2").text() == "32"
+    finally:
+        main.window.close()
+
+
 @pytest.mark.parametrize("suffix", [".m", ".py"])
 def test_pop_saveh_empty_loaded_history_is_dataset_history(tmp_path, suffix):
     eeg = pop_loadset(str(SAMPLE))

@@ -22,7 +22,9 @@ GUI and Console Together
    ``eegprep.eeglab('redraw', workspace=globals())``, which shows the datasets
    the script built: the main window on screen is updated, and a new one opens
    only when there is none, so a script run twice or from File > History
-   scripts > Run script never leaves two windows.
+   scripts > Run script never leaves two windows. In ``eegprep-console``,
+   ``eeglab('redraw')`` brings back the console's own main window, restored if
+   minimized and reopened if closed, with its datasets and launch options.
    A line of history that Python can parse is kept as Python, so ``x = 7 % 3``
    stays a modulo and a double-quoted string keeps its text. Any other
    line is read as MATLAB: its ``%`` starts a comment, a quote after a name or

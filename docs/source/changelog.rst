@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``eeglab('redraw')`` typed in ``eegprep-console`` refreshes the console's own main
+  window and brings it to the front, restoring it when minimized and reopening it
+  after it was closed, with the same datasets, menus, menu bar, and file dialogs. It
+  no longer opens a second window.
+
 - ``File > Import event info`` renames "From MATLAB array or ASCII file" to
   "From array or ASCII file" and imports console event arrays, event literals,
   and NumPy constructors from the dialog while keeping the expression in history.

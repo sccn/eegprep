@@ -107,9 +107,12 @@ class EEGPrepMainWindow:
         self.refresh()
 
     def show(self) -> "EEGPrepMainWindow":
-        """Show the main window and return ``self``."""
+        """Show the main window in front, restored if minimized, and return ``self``."""
+        minimized = self._qt_core.Qt.WindowState.WindowMinimized
+        self.window.setWindowState(self.window.windowState() & ~minimized)
         self.window.show()
         self.window.raise_()
+        self.window.activateWindow()
         self._queue_application_branding()
         return self
 
@@ -444,6 +447,19 @@ def open_main_window() -> EEGPrepMainWindow | None:
     for widget in app.topLevelWidgets():
         if widget.objectName() == APP_NAME and widget.isVisible():
             return getattr(widget, "eegprep_main_window", None)
+    return None
+
+
+def session_main_window(session: EEGPrepSession) -> EEGPrepMainWindow | None:
+    """The main window of ``session``, including one the user closed, which Qt only hides."""
+    _qt_core, _qt_gui, qt_widgets = _require_qt()
+    app = qt_widgets.QApplication.instance()
+    if app is None:
+        return None
+    for widget in app.topLevelWidgets():
+        window = getattr(widget, "eegprep_main_window", None)
+        if widget.objectName() == APP_NAME and window is not None and window.session is session:
+            return window
     return None
 
 
