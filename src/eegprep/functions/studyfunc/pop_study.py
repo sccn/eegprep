@@ -257,11 +257,7 @@ def pop_study_dialog_spec(
     clean_alleeg = [eeg for eeg in (ALLEEG or []) if eeg] if isinstance(ALLEEG, list) else ALLEEG
     datasets = as_alleeg_list(clean_alleeg)
     slot_datasets: list[dict[str, Any] | None] = list(ALLEEG) if isinstance(ALLEEG, list) else list(datasets)
-    title = (
-        "Create a new STUDY set -- pop_study()"
-        if not STUDY or not STUDY.get("datasetinfo")
-        else "Edit STUDY set information - pop_study()"
-    )
+    title = "Create a new STUDY set -- pop_study()"
     datasetinfo = _records_override if _records_override is not None else _dialog_datasetinfo(study, clean_alleeg)
     has_clusters = _has_clusters(study)
     row_controls_enabled = not has_clusters

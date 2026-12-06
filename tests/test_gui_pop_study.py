@@ -408,6 +408,17 @@ def test_pop_study_delete_cluster_checkbox_toggles_rows_and_warns_without_cluste
         assert clust_widgets[f"dataset_{row}_components"].isEnabled() is True
 
 
+def test_pop_study_dialog_title_and_header_for_new_and_existing_study():
+    study, alleeg = _study_inputs()
+    new_spec = pop_study_dialog_spec(None, alleeg)
+    edit_spec = pop_study_dialog_spec(study, alleeg)
+
+    assert new_spec.title == "Create a new STUDY set -- pop_study()"
+    assert edit_spec.title == "Create a new STUDY set -- pop_study()"
+    assert new_spec.controls[0].string == "Create a new STUDY set"
+    assert edit_spec.controls[0].string == "Edit STUDY set information - remember to save changes"
+
+
 def test_pop_study_component_selection_propagates_to_same_recording_rows():
     # EEGLAB pop_study applies a component selection to every dataset with the same
     # subject, session, and run (they share one ICA decomposition).
