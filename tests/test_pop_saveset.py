@@ -3,13 +3,17 @@ import os
 import tempfile
 import unittest
 
+import h5py
 import numpy as np
+import pytest
 import scipy.io
 
 from eegprep import pop_loadset, pop_saveset  # Explicitly import pop_resample
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
+from eegprep.functions.popfunc.eeg_compare import eeg_compare
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals
-from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 
 
 # where the test resources
@@ -436,6 +440,172 @@ class TestPopSaveset(unittest.TestCase):
             self.assertEqual(eeg['saved'], 'no')
             self.assertEqual(eeg['filename'], 'demo.set')
             self.assertFalse(os.path.exists(out))
+
+
+def _decorated_sample_eeg(dataset_name: str) -> dict:
+    eeg = pop_loadset(os.path.join(local_url, dataset_name))
+    sample_count = int(eeg['pnts']) * int(eeg['trials'])
+    eeg.setdefault('etc', {})['clean_sample_mask'] = (np.arange(sample_count) % 3) != 0
+    eeg['chanlocs'][0]['labels'] = 'Fpé1'
+    eeg['comments'] = 'first line\nFpé1 second line'
+    return eeg
+
+
+def _is_empty_char(value) -> bool:
+    if isinstance(value, str):
+        return value == ''
+    return isinstance(value, np.ndarray) and value.size == 0 and value.dtype.kind in 'SU'
+
+
+def _assert_value_equal(left, right, label: str) -> None:
+    if _is_empty_char(left) and _is_empty_char(right):
+        return
+    if isinstance(left, dict) and isinstance(right, dict):
+        assert set(left) == set(right), f"{label} keys differ: {set(left) ^ set(right)}"
+        for key in left:
+            _assert_value_equal(left[key], right[key], f"{label}.{key}")
+        return
+    if isinstance(left, (list, tuple)) and isinstance(right, (list, tuple)):
+        assert len(left) == len(right), f"{label} lengths differ: {len(left)} vs {len(right)}"
+        for idx, (l_item, r_item) in enumerate(zip(left, right)):
+            _assert_value_equal(l_item, r_item, f"{label}[{idx}]")
+        return
+    if isinstance(left, np.ndarray) or isinstance(right, np.ndarray):
+        l_arr = np.asarray(left)
+        r_arr = np.asarray(right)
+        assert l_arr.shape == r_arr.shape, f"{label} shapes differ: {l_arr.shape} vs {r_arr.shape}"
+        if l_arr.dtype.names or r_arr.dtype.names:
+            assert l_arr.dtype.names == r_arr.dtype.names, f"{label} field names differ"
+            for name in l_arr.dtype.names or ():
+                for idx, (l_item, r_item) in enumerate(zip(l_arr[name].reshape(-1), r_arr[name].reshape(-1))):
+                    _assert_value_equal(l_item, r_item, f"{label}.{name}[{idx}]")
+            return
+        if l_arr.dtype == object or r_arr.dtype == object:
+            for idx, (l_item, r_item) in enumerate(zip(l_arr.reshape(-1), r_arr.reshape(-1))):
+                _assert_value_equal(l_item, r_item, f"{label}[{idx}]")
+            return
+        assert np.array_equal(
+            l_arr,
+            r_arr,
+            equal_nan=(l_arr.dtype.kind in 'fc' and r_arr.dtype.kind in 'fc'),
+        ), f"{label} array values differ"
+        return
+    assert left == right, f"{label} differs: {left!r} vs {right!r}"
+
+
+def _assert_dataset_equal(expected: dict, actual: dict) -> None:
+    assert np.array_equal(actual['data'], expected['data'])
+    assert actual['data'].dtype == expected['data'].dtype
+    if isinstance(expected.get('etc'), dict) and 'clean_sample_mask' in expected['etc']:
+        mask = actual['etc']['clean_sample_mask']
+        assert mask.dtype == np.dtype(bool)
+        assert np.array_equal(mask, expected['etc']['clean_sample_mask'])
+    eeg_compare(expected, actual)
+    ignored = {'filename', 'datfile'}
+    assert set(expected) - ignored == set(actual) - ignored
+    for key in sorted(set(expected) - ignored):
+        _assert_value_equal(expected[key], actual[key], key)
+
+
+@pytest.mark.parametrize('dataset_name', ['eeglab_data.set', 'eeglab_data_epochs_ica.set'])
+@pytest.mark.parametrize('savemode', ['onefile', 'twofiles'])
+def test_saveset_versions_round_trip(tmp_path, dataset_name, savemode):
+    eeg = _decorated_sample_eeg(dataset_name)
+    paths = {version: tmp_path / f"sample_{version.replace('.', '_')}.set" for version in ('6', '7', '7.3')}
+    for version, path in paths.items():
+        pop_saveset(copy.deepcopy(eeg), str(path), savemode=savemode, version=version)
+
+    assert [h5py.is_hdf5(paths[v]) for v in ('6', '7', '7.3')] == [False, False, True]
+    header = paths['7.3'].read_bytes()[:128]
+    assert header.startswith(b'MATLAB 7.3 MAT-file')
+    assert header[124:128] == b'\x00\x02IM'
+
+    reloaded = {version: pop_loadset(str(path)) for version, path in paths.items()}
+    assert reloaded['6']['chanlocs'][0]['labels'] == 'Fpé1'
+    assert reloaded['6']['comments'] == 'first line\nFpé1 second line'
+    for version in ('7', '7.3'):
+        _assert_dataset_equal(reloaded['6'], reloaded[version])
+
+
+def test_saveset_version_preference_and_override(tmp_path):
+    eeg = pop_loadset(os.path.join(local_url, 'eeglab_data.set'))
+    previous = EEG_OPTIONS['option_saveversion6']
+    try:
+        EEG_OPTIONS['option_saveversion6'] = 0
+        pref_h5 = tmp_path / 'pref_h5.set'
+        explicit_v6 = tmp_path / 'explicit_v6.set'
+        pop_saveset(copy.deepcopy(eeg), str(pref_h5))
+        pop_saveset(copy.deepcopy(eeg), str(explicit_v6), version='6')
+        assert h5py.is_hdf5(pref_h5)
+        assert not h5py.is_hdf5(explicit_v6)
+
+        EEG_OPTIONS['option_saveversion6'] = 1
+        pref_v6 = tmp_path / 'pref_v6.set'
+        explicit_h5 = tmp_path / 'explicit_h5.set'
+        pop_saveset(copy.deepcopy(eeg), str(pref_v6))
+        pop_saveset(copy.deepcopy(eeg), str(explicit_h5), version='7.3')
+        assert not h5py.is_hdf5(pref_v6)
+        assert h5py.is_hdf5(explicit_h5)
+
+        with pytest.raises(ValueError, match='version'):
+            pop_saveset(copy.deepcopy(eeg), str(tmp_path / 'bad.set'), version='5')
+    finally:
+        EEG_OPTIONS['option_saveversion6'] = previous
+
+
+@pytest.mark.parametrize(('dtype', 'expected_class'), [(np.float32, b'single'), (np.float64, b'double')])
+def test_saveset_v73_matlab_contract(tmp_path, dtype, expected_class):
+    eeg = pop_loadset(os.path.join(local_url, 'eeglab_data_epochs_ica.set'))
+    eeg['data'] = eeg['data'].astype(dtype)
+    v6_path = tmp_path / 'contract_v6.set'
+    v73_path = tmp_path / 'contract_v73.set'
+    pop_saveset(copy.deepcopy(eeg), str(v6_path), savemode='onefile', version='6')
+    pop_saveset(copy.deepcopy(eeg), str(v73_path), savemode='onefile', version='7.3')
+
+    v6_fields = list(scipy.io.loadmat(v6_path, struct_as_record=True)['chanlocs'].dtype.names)
+    with h5py.File(v73_path, 'r') as handle:
+        chanlocs = handle['chanlocs']
+        assert bytes(chanlocs.attrs['MATLAB_class']) == b'struct'
+        h5_fields = [b''.join(entry).decode('ascii') for entry in chanlocs.attrs['MATLAB_fields']]
+        assert h5_fields == v6_fields
+
+        data = handle['data']
+        assert data.shape == eeg['data'].shape[::-1]
+        assert data.dtype == np.dtype(dtype)
+        assert bytes(data.attrs['MATLAB_class']) == expected_class
+
+
+def test_saveset_v73_rejects_unsupported_values(tmp_path):
+    base = pop_loadset(os.path.join(local_url, 'eeglab_data.set'))
+    with_complex = copy.deepcopy(base)
+    with_complex['etc'] = {'spectrum': np.array([1.5 + 2.5j])}
+    with pytest.raises(ValueError, match='version="6"'):
+        pop_saveset(with_complex, str(tmp_path / 'complex.set'), version='7.3')
+
+    with_nonbmp_rows = copy.deepcopy(base)
+    with_nonbmp_rows['comments'] = 'first 😀\nsecond'
+    with pytest.raises(ValueError, match='version="6"'):
+        pop_saveset(with_nonbmp_rows, str(tmp_path / 'nonbmp.set'), version='7.3')
+
+
+@pytest.mark.skipif(os.getenv('EEGPREP_SKIP_MATLAB') == '1', reason='MATLAB not available')
+def test_parity_saveset_v73_loads_in_eeglab(tmp_path):
+    try:
+        from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
+
+        eeglab = get_eeglab('MAT')
+    except Exception as exc:
+        pytest.skip(f"MATLAB not available for parity testing: {exc}")
+
+    eeg = _decorated_sample_eeg('eeglab_data_epochs_ica.set')
+    v6_path = tmp_path / 'parity_v6.set'
+    v73_path = tmp_path / 'parity_v73.set'
+    pop_saveset(copy.deepcopy(eeg), str(v6_path), savemode='onefile', version='6')
+    pop_saveset(copy.deepcopy(eeg), str(v73_path), savemode='onefile', version='7.3')
+
+    ml_v6 = eeglab.pop_loadset('filename', v6_path.name, 'filepath', str(tmp_path))
+    ml_v73 = eeglab.pop_loadset('filename', v73_path.name, 'filepath', str(tmp_path))
+    _assert_dataset_equal(ml_v6, ml_v73)
 
 
 if __name__ == '__main__':

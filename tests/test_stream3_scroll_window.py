@@ -401,7 +401,7 @@ def test_gui_epoch_reject_no_and_close_keep_trials_yes_opens_pop_newset(qapp) ->
     window = _browser_windows()[0]
     _mouse(window.canvas, "press", 15)
     _mouse(window.canvas, "release", 15)
-    state = _drive(qapp, qt_widgets, [_click_message("NO")])
+    state = _drive(qapp, qt_widgets, [_click_message("No")])
     _reject_button(window).click()
     qapp.processEvents()
 
@@ -429,7 +429,7 @@ def test_gui_epoch_reject_no_and_close_keep_trials_yes_opens_pop_newset(qapp) ->
     _mouse(window.canvas, "release", 15)
     _mouse(window.canvas, "press", 35)
     _mouse(window.canvas, "release", 35)
-    state = _drive(qapp, qt_widgets, [_click_message("YES"), _click_named("ok")])
+    state = _drive(qapp, qt_widgets, [_click_message("Yes"), _click_named("ok")])
     _reject_button(window).click()
     qapp.processEvents()
 
@@ -524,7 +524,7 @@ def test_gui_ica_epoch_inspection_rejects_when_checked(qapp) -> None:
     window = _browser_windows()[0]
     _mouse(window.canvas, "press", 15)
     _mouse(window.canvas, "release", 15)
-    _drive(qapp, qt_widgets, [_click_message("YES"), _click_named("ok")])
+    _drive(qapp, qt_widgets, [_click_message("Yes"), _click_named("ok")])
     _reject_button(window).click()
     qapp.processEvents()
 
@@ -663,6 +663,8 @@ def _drive(app, qt_widgets, actions: list) -> dict:
         state["tries"] = 0
         if isinstance(child, qt_widgets.QMessageBox):
             text = child.text()
+        elif child.objectName() == "questdlg2":
+            text = "\n".join(label.text() for label in child.findChildren(qt_widgets.QLabel))
         else:
             label = child.findChild(qt_widgets.QLabel, "questdlg2_prompt")
             text = label.text() if label is not None else ""

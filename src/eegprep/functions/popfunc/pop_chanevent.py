@@ -13,6 +13,7 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset, strict_mode
 from eegprep.functions.popfunc._file_io import events_to_records
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args, parse_numeric_sequence
+from eegprep.functions.popfunc.pop_select import pop_select
 
 
 def _channel_indices(chan: Any) -> list[int]:
@@ -100,16 +101,12 @@ def pop_chanevent(
         out["event"] = original_events + imported_events
         out["event"].sort(key=lambda item: float(item.get("latency", np.inf)))
         out["urevent"] = original_urevents + imported_urevents
-    if str(options.get("delchan", "on")).lower() in {"on", "yes", "true", "1"}:
-        keep = [index for index in range(data.shape[0]) if index + 1 not in channels]
-        out["data"] = data[keep, :]
-        out["nbchan"] = len(keep)
-        out["chanlocs"] = [
-            loc for index, loc in enumerate(list(out.get("chanlocs", [])), start=1) if index not in channels
-        ]
     out["saved"] = "no"
     with strict_mode(False):
         out = eeg_checkset(out)
+        if str(options.get("delchan", "on")).lower() in {"on", "yes", "true", "1"}:
+            # pop_chanevent.m line 324 runs after eeg_checkset; pop_select takes 0-based indices
+            out = pop_select(out, nochannel=[channel - 1 for channel in channels])
     command = _history_command(channels, options)
     out["history"] = command if not out.get("history") else f"{out['history'].rstrip()}\n{command}"
     return (out, command) if return_com else out

@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.guifunc.theme import set_window_stylesheet
+from eegprep.functions.guifunc.theme import eeglab_button_state_style, set_window_stylesheet
 from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc.eeg_point2lat import eeg_point2lat
 from eegprep.functions.sigprocfunc.eegplot import (
@@ -155,7 +155,7 @@ class EEGBrowserWindow(_QMainWindow):
         self._menu_refs: list[Any] = []
         self.setObjectName("eegbrowser")
         self.setWindowTitle(model.state.title)
-        set_window_stylesheet(self, _BUTTON_STYLE)
+        set_window_stylesheet(self, _BUTTON_STYLE + eeglab_button_state_style())
         self.resize(960, 560)
         self.setMinimumSize(720, 420)
         central = qt_widgets.QWidget()

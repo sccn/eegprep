@@ -307,6 +307,108 @@ def test_pop_headplot_does_not_mutate_caller_eeg(sample_eeg, tmp_path):
         plt.close(fig)
 
 
+@pytest.mark.gui
+def test_pop_headplot_colorbar_follows_last_head_and_heads_enlarge_on_click(sample_eeg, tmp_path):
+    setup = {
+        "splinefile": str(tmp_path / "grid.spl"),
+        "transform": [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100],
+    }
+    try:
+        (figure,) = pop_headplot(deepcopy(sample_eeg), typeplot=1, items=[0, 100, 200], rowcols=[2, 2], setup=setup)
+        heads = [ax for ax in figure.axes if ax.name == "3d"]
+        colorbar_axes = next(ax for ax in figure.axes if ax.get_gid() == "cbar")
+        last = heads[-1].get_position()
+        bar = colorbar_axes.get_position()
+
+        # EEGLAB cbar('vert') sits right of the current (last plotted) axes with its height.
+        np.testing.assert_allclose([bar.y0, bar.height], [last.y0, last.height])
+        assert last.x1 < bar.x0 < heads[1].get_position().x0 + heads[1].get_position().width / 2
+
+        figure.canvas.draw()
+        initial_view = (heads[0].elev, heads[0].azim)
+        x, y = heads[0].transAxes.transform((0.5, 0.5))
+        before = set(plt.get_fignums())
+        figure.canvas.callbacks.process(
+            "button_press_event", MouseEvent("button_press_event", figure.canvas, x, y, button=1)
+        )
+        figure.canvas.callbacks.process(
+            "motion_notify_event", MouseEvent("motion_notify_event", figure.canvas, x + 40, y + 25, button=1)
+        )
+        assert (heads[0].elev, heads[0].azim) == initial_view
+
+        (popup_number,) = set(plt.get_fignums()) - before
+        popup = plt.figure(popup_number)
+        assert [ax.name for ax in popup.axes] == ["3d"]
+        np.testing.assert_allclose(popup.get_size_inches() * popup.dpi, [560, 420])
+
+        popup.canvas.draw()
+        popup_ax = popup.axes[0]
+        initial_popup_azim = popup_ax.azim
+        px, py = popup_ax.transAxes.transform((0.5, 0.5))
+        popup.canvas.callbacks.process(
+            "button_press_event", MouseEvent("button_press_event", popup.canvas, px, py, button=1)
+        )
+        popup.canvas.callbacks.process(
+            "motion_notify_event", MouseEvent("motion_notify_event", popup.canvas, px + 40, py + 25, button=1)
+        )
+        assert popup_ax.azim != initial_popup_azim
+    finally:
+        plt.close("all")
+
+
+@pytest.mark.gui
+def test_pop_headplot_component_colorbar_labels_and_blank_slot_clicks(tmp_path):
+    eeg = pop_loadset(SAMPLE_DATASET_PATH.parent / "eeglab_data_with_ica_tmp.set")
+    setup = {
+        "splinefile": str(tmp_path / "component_grid.spl"),
+        "transform": [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100],
+    }
+    try:
+        (figure,) = pop_headplot(eeg, typeplot=0, items=[1, np.nan, 2], rowcols=[2, 2], setup=setup)
+        slots = [ax for ax in figure.axes if ax.name == "3d"]
+        blank_slot = slots[1]
+        assert not blank_slot.collections
+        colorbar_axes = next(ax for ax in figure.axes if ax.get_gid() == "cbar")
+        assert [tick.get_text() for tick in colorbar_axes.get_yticklabels()] == ["-", "+"]
+
+        figure.canvas.draw()
+        before = set(plt.get_fignums())
+        for target in (blank_slot, colorbar_axes):
+            x, y = target.transAxes.transform((0.5, 0.5))
+            figure.canvas.callbacks.process(
+                "button_press_event", MouseEvent("button_press_event", figure.canvas, x, y, button=1)
+            )
+        assert set(plt.get_fignums()) == before
+    finally:
+        plt.close("all")
+
+
+@pytest.mark.gui
+def test_pop_headplot_popup_keeps_multi_head_settings_when_last_page_has_one_head(sample_eeg, tmp_path):
+    setup = {
+        "splinefile": str(tmp_path / "multipage.spl"),
+        "transform": [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100],
+    }
+    try:
+        first_page, _second_page = pop_headplot(
+            deepcopy(sample_eeg), typeplot=1, items=[0, 100, 200, 300, 400], rowcols=[2, 2], setup=setup
+        )
+        heads = [ax for ax in first_page.axes if ax.name == "3d"]
+        first_page.canvas.draw()
+        x, y = heads[1].transAxes.transform((0.5, 0.5))
+        before = set(plt.get_fignums())
+        first_page.canvas.callbacks.process(
+            "button_press_event", MouseEvent("button_press_event", first_page.canvas, x, y, button=1)
+        )
+
+        (popup_number,) = set(plt.get_fignums()) - before
+        popup = plt.figure(popup_number)
+        assert [ax.name for ax in popup.axes] == ["3d"]
+        assert popup.axes[0].get_title() == "100 ms"
+    finally:
+        plt.close("all")
+
+
 def test_pop_headplot_setup_reuses_existing_spline_file(sample_eeg, tmp_path):
     eeg = deepcopy(sample_eeg)
     splinefile = tmp_path / "existing.spl"

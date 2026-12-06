@@ -118,7 +118,11 @@ def main(argv: list[str] | None = None) -> int:
     """Console-script entry point for ``eegprep-gui``."""
     parser = argparse.ArgumentParser(description="Launch the EEGPrep GUI.")
     parser.add_argument("--nogui", action="store_true", help="Initialize session state without opening a window")
-    parser.add_argument("--full", action="store_true", help="Show legacy/advanced menu items")
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Also show EEGLAB's legacy menu items (option_allmenus), not needed for normal use",
+    )
     parser.add_argument("--no-plugins", action="store_true", help="Hide plugin-contributed menu items")
     parser.add_argument(
         "--window-menu-bar",

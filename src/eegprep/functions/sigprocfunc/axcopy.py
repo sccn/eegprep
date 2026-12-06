@@ -16,6 +16,7 @@ def axcopy(
     redraws: dict[Axes, Callable[[Axes], Any]],
     *,
     figsize: tuple[float, float] = (5, 5),
+    projection: str | None = None,
 ) -> None:
     """Enlarge the left-clicked axes into a pop-up window, like EEGLAB ``axcopy``.
 
@@ -25,6 +26,7 @@ def axcopy(
     instead. This is a no-op on non-interactive backends, which deliver no click
     events; tests exercise it by dispatching a synthetic click. ``figsize`` is
     the pop-up size in inches.
+    ``projection`` sets the pop-up axes projection (``"3d"`` for rotatable 3-D plots).
     """
 
     def _on_click(event: Any) -> None:
@@ -38,7 +40,7 @@ def axcopy(
         if redraw is None:
             return
         popup = plt.figure(figsize=figsize)
-        redraw(popup.add_axes([0.13, 0.10, 0.80, 0.80]))
+        redraw(popup.add_axes([0.13, 0.10, 0.80, 0.80], projection=projection))
         # The GUI/console run with interactive mode off, so display the pop-up
         # explicitly (as show_figures does); a no-op on file-output backends.
         if backend_can_display():

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from eegprep.functions.guifunc.theme import append_eeglab_floating_dialog_style
+
 try:  # pragma: no cover - depends on optional GUI dependency
     from PySide6 import QtWidgets
 except ImportError:  # pragma: no cover - depends on optional GUI dependency
@@ -30,4 +32,5 @@ def build_errordlg2(prompt: str, title: str = "Error", parent: Any | None = None
     dialog.setText(prompt)
     dialog.setStandardButtons(QtWidgets.QMessageBox.StandardButton.Ok)
     dialog.setObjectName("errordlg2")
+    append_eeglab_floating_dialog_style(dialog)
     return app, dialog

@@ -86,8 +86,8 @@ print(f"spectra {spectra['spectra'].shape} over {spectra['freqs'][0]:.1f}-{spect
 print(f"strongest mean spectral peak above 2 Hz: {peak:.1f} Hz")
 
 # %%
-# d. Time-frequency -- Plot > Time-frequency transforms > Channel time-frequency
-# -----------------------------------------------------------------------------
+# d. Time-frequency -- Plot > Channel time-frequency
+# --------------------------------------------------
 
 tf = pop_newtimef(EEG, 1, 14, EPOCH_MS, [3, 0.8], plot="off")
 tf_masked = pop_newtimef(EEG, 1, 14, EPOCH_MS, [3, 0.8], alpha=0.05, mcorrect="fdr", plot="off")

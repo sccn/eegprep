@@ -17,6 +17,8 @@ as well.
 On epoched data, `pop_eegplot(EEG, icacomp)` without `superpose` and `reject`,
 as Tools > Reject data epochs > Reject by inspection and Tools > Reject data
 using ICA > Reject by inspection call it, asks two questions before the browser opens.
+Those two Tools submenu entries appear when EEGPrep is started with `--full` or
+when `option_allmenus = 1`.
 "Add to previously marked rejections?" (default checked) sets `superpose=1`,
 which shows earlier marks and keeps them on accept. "Reject marked trials?"
 (default unchecked) sets `reject=1`; unchecked only updates marks. Cancel

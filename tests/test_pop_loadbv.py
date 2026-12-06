@@ -278,7 +278,7 @@ def test_upstream_pop_loadbv_original_eight_files(eeglab_backend, eeglab_suite_r
         eeglab_backend("pop_loadbv", directory, filename)
 
 
-def test_pop_loadbv_normalizes_units_selects_samples_and_preserves_markers(tmp_path: Path) -> None:
+def test_pop_loadbv_normalizes_units_selects_samples_and_preserves_markers(tmp_path: Path, caplog) -> None:
     raw = np.array(
         [
             [1, 2, 3, 4, 5],
@@ -306,6 +306,8 @@ def test_pop_loadbv_normalizes_units_selects_samples_and_preserves_markers(tmp_p
 
     eeg, command = pop_loadbv(tmp_path, header.name, [2, 4], [4, 2], return_com=True)
 
+    assert eeg["specdata"].size == eeg["specicaact"].size == 0
+    assert not any(record.getMessage().startswith("Field ") for record in caplog.records)
     expected = np.vstack([raw[3, 1:4] * 0.001, raw[1, 1:4]])
     _assert_continuous_eeg(eeg, expected, 250.0)
     assert [loc["labels"] for loc in eeg["chanlocs"]] == ["D", "B"]

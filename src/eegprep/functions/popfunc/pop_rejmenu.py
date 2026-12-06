@@ -9,6 +9,7 @@ import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.guifunc.theme import eeglab_button_state_style
 from eegprep.functions.popfunc._eegplot_rejection import DEFAULT_REJECTION_COLORS, open_epoched_rejection_browser
 from eegprep.functions.popfunc._rejection import copy_eeg, parse_numeric_sequence, rejection_data
 from eegprep.functions.popfunc.eeg_rejsuperpose import eeg_rejsuperpose
@@ -384,7 +385,13 @@ def pop_rejmenu_dialog_spec(
             QDialog#pop_rejmenu QPushButton:disabled {
                 color: #777777;
             }
-        """,
+        """
+        + eeglab_button_state_style(
+            *(
+                f"QDialog#pop_rejmenu QPushButton#{tag}"
+                for tag in ("butmanual", "butthresh", "buttrend", "butjp", "butkurt", "butspec")
+            )
+        ),
     )
 
 

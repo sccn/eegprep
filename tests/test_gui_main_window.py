@@ -15,6 +15,8 @@ from unittest import mock
 import numpy as np
 import pytest
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
+from eegprep.functions.adminfunc.eeglab import eeglab
 from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
 from eegprep.functions.guifunc.menu_actions import (
     IMPLEMENTED_ACTIONS,
@@ -1494,6 +1496,78 @@ def qt_widgets():
     return widgets
 
 
+# eeglab.m (sccn/eeglab d558d701c) default menus with option_allmenus = 0, lines 769, 826-922.
+EEGLAB_DEFAULT_EDIT_MENU = [
+    "Dataset info",
+    "Event values",
+    "About this dataset",
+    "Channel locations",
+    "---",
+    "Select data",
+    "Select data using events",
+    "Select epochs or events",
+    "---",
+    "Copy current dataset",
+    "Append datasets",
+    "Delete dataset(s) from memory",
+]
+
+EEGLAB_DEFAULT_TOOLS_MENU = [
+    '(Expand tool choices via "File > Preferences")',
+    "---",
+    "Change sampling rate",
+    "Filter the data",
+    "Re-reference the data",
+    "Interpolate electrodes",
+    "---",
+    "Inspect/reject data by eye",
+    "---",
+    "Decompose data by ICA",
+    "Inspect/label components by map",
+    "Remove components from data",
+    "---",
+    "Extract epochs",
+    "Remove epoch baseline",
+]
+
+EEGLAB_DEFAULT_PLOT_MENU = [
+    "Channel locations",
+    "---",
+    "Channel data (scroll)",
+    "Channel spectra and maps",
+    "Channel properties",
+    "Channel ERP image",
+    "Channel ERPs",
+    "ERP map series",
+    "Channel time-frequency",
+    "---",
+    "Component activations (scroll)",
+    "Component spectra and maps",
+    "Component maps",
+    "Component properties",
+    "Component ERP image",
+    "Component ERPs",
+    "Component time-frequency",
+]
+
+
+def test_default_main_window_shows_eeglab_default_menus(qt_widgets, monkeypatch):
+    monkeypatch.setitem(EEG_OPTIONS, "option_allmenus", 0)
+    window = eeglab(session=EEGPrepSession(), show=False, include_plugins=False)
+    try:
+        menus = {action.text(): action.menu() for action in window.window.menuBar().actions()}
+        labels = {
+            name: ["---" if action.isSeparator() else action.text() for action in menus[name].actions()]
+            for name in ("Edit", "Tools", "Plot")
+        }
+    finally:
+        window.window.close()
+
+    assert labels["Edit"] == EEGLAB_DEFAULT_EDIT_MENU
+    assert labels["Tools"] == EEGLAB_DEFAULT_TOOLS_MENU
+    assert labels["Plot"] == EEGLAB_DEFAULT_PLOT_MENU
+
+
 @pytest.fixture
 def emscripten_iclabel_window(qt_widgets, monkeypatch):
     """Main window over the sample ICA dataset with ICLabel dispatched as under Emscripten."""
@@ -1725,6 +1799,144 @@ def test_main_window_message_boxes_look_like_the_other_dialogs(qt_widgets, box):
         window.window.close()
     assert colours == [(EEGLAB_BACKGROUND, EEGLAB_TEXT)]
     assert fonts == other_fonts
+
+
+@pytest.mark.modal_dialogs
+@pytest.mark.parametrize("main_window_shown", [False, True])
+@pytest.mark.parametrize("box", ["questdlg2", "questdlg2_upper", "errordlg2", "subcomp_erps"])
+def test_questdlg2_and_parentless_boxes_look_like_the_other_dialogs(qt_widgets, main_window_shown, box):
+    from PySide6 import QtCore
+
+    from eegprep.functions.guifunc.errordlg2 import errordlg2
+    from eegprep.functions.guifunc.main_window import build_main_window
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+    from eegprep.functions.guifunc.questdlg2 import questdlg2
+    from eegprep.functions.popfunc import pop_subcomp
+    from eegprep.functions.popfunc.pop_resample import pop_resample_dialog_spec
+
+    window = None
+    if main_window_shown:
+        window = build_main_window(include_plugins=False, native_menu_bar=False)
+        window.show()
+    else:
+        app = qt_widgets.QApplication.instance()
+        if app is not None:
+            for top in app.topLevelWidgets():
+                if top.objectName() == "EEGPrep":
+                    top.hide()
+    _app, other_dialog, _widgets = QtDialogRenderer().build_dialog(pop_resample_dialog_spec(250))
+    label_font, button_font = [
+        _font(other_dialog.findChild(kind)) for kind in (qt_widgets.QLabel, qt_widgets.QPushButton)
+    ]
+    bold_button_font = (button_font[0], button_font[1], True)
+    seen = {}
+    polls = 0
+
+    def answer():
+        nonlocal polls
+        dialog = qt_widgets.QApplication.activeModalWidget()
+        if dialog is None:
+            polls += 1
+            if polls < _MODAL_POLL_LIMIT:
+                QtCore.QTimer.singleShot(_MODAL_POLL_MS, answer)
+            return
+        try:
+            is_questdlg = dialog.objectName() == "questdlg2"
+            text = dialog.findChild(qt_widgets.QLabel, "questdlg2_prompt" if is_questdlg else "qt_msgbox_label")
+            buttons = dialog.findChildren(qt_widgets.QPushButton) if is_questdlg else list(dialog.buttons())
+            seen["is_questdlg"] = is_questdlg
+            seen["labels"] = [button.text().replace("&", "") for button in buttons]
+            seen["defaults"] = [button.text().replace("&", "") for button in buttons if button.isDefault()]
+            seen["colours"] = (
+                dialog.grab().toImage().pixelColor(2, 2).name(),
+                text.palette().windowText().color().name(),
+            )
+            seen["label_font"] = _font(text)
+            if is_questdlg:
+                default_button = dialog.findChild(qt_widgets.QPushButton, "questdlg2_default")
+                seen["default_name"] = None if default_button is None else default_button.text()
+                seen["default_font"] = None if default_button is None else _font(default_button)
+                others = [button for button in buttons if not button.isDefault()]
+                if others:
+                    seen["button_font"] = _font(others[0])
+                prompt_labels = dialog.findChildren(qt_widgets.QLabel)
+                seen["prompt_lines"] = [item.text() for item in prompt_labels]
+                seen["prompt_rects"] = [(item.x(), item.y(), item.width(), item.height()) for item in prompt_labels]
+                seen["button_rects"] = [(item.x(), item.y(), item.width(), item.height()) for item in buttons]
+                target = default_button or (buttons[-1] if buttons else None)
+            else:
+                target = dialog.defaultButton() or buttons[0]
+                seen["button_font"] = _font(target)
+            if target is not None:
+                target.click()
+            else:
+                dialog.accept()
+        except BaseException:
+            dialog.reject()
+            raise
+
+    QtCore.QTimer.singleShot(0, answer)
+    try:
+        if box == "questdlg2":
+            assert questdlg2("First line\nSecond line", "Confirmation", "Cancel", "Ok", "Ok") == "Ok"
+        elif box == "questdlg2_upper":
+            assert questdlg2("Question", "Confirmation", "NO", "YES", "YES") == "YES"
+        elif box == "errordlg2":
+            errordlg2("message")
+        else:
+            pop_subcomp._plot_subcomp_erps({"trials": 1}, {})
+    finally:
+        other_dialog.close()
+        if window is not None:
+            window.window.close()
+
+    assert seen["colours"] == (EEGLAB_BACKGROUND, EEGLAB_TEXT)
+    assert seen["label_font"] == label_font
+    if box == "questdlg2":
+        assert seen["labels"] == ["Cancel", "Ok"]
+        assert seen["defaults"] == ["Ok"]
+        assert seen["default_name"] == "Ok"
+        assert seen["button_font"] == button_font
+        assert seen["default_font"] == bold_button_font
+        assert seen["prompt_lines"] == ["First line", "Second line"]
+        (x0, y0, w0, _h0), (_x1, y1, _w1, h1) = seen["prompt_rects"]
+        (bx0, by0, bw0, bh0), (bx1, by1, bw1, _bh1) = seen["button_rects"]
+        assert y0 < y1
+        assert by0 == by1
+        assert by0 - (y1 + h1) >= bh0 // 2
+        assert abs(bw0 - bw1) <= 1
+        assert bx0 == x0
+        assert abs((bx1 + bw1) - (x0 + w0)) <= 1
+    elif box == "questdlg2_upper":
+        assert seen["labels"] == ["No", "Yes"]
+        assert seen["defaults"] == ["Yes"]
+        assert seen["default_name"] == "Yes"
+        assert seen["button_font"] == button_font
+        assert seen["default_font"] == bold_button_font
+    elif box == "subcomp_erps":
+        assert seen["is_questdlg"] is True
+        assert seen["labels"] == ["Ok"]
+        assert seen["defaults"] == ["Ok"]
+        assert seen["default_name"] == "Ok"
+        assert seen["default_font"] == bold_button_font
+    else:
+        assert seen["labels"] == ["OK"]
+        assert seen["button_font"] == button_font
+
+
+def test_questdlg2_rejects_default_not_in_buttons():
+    from PySide6 import QtWidgets
+
+    from eegprep.functions.guifunc.questdlg2 import questdlg2
+
+    app = QtWidgets.QApplication.instance()
+    before = set() if app is None else set(app.topLevelWidgets())
+    with pytest.raises(ValueError, match="OK"):
+        questdlg2("x", "t", "Cancel", "OK")
+    after_app = QtWidgets.QApplication.instance()
+    assert after_app is app
+    if after_app is not None:
+        assert set(after_app.topLevelWidgets()) == before
 
 
 def _top_menu_state(window):

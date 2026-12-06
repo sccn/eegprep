@@ -126,7 +126,7 @@ sample-data convention.
 Launch EEGPrep with the main GUI and a synchronized IPython workspace:
 
 ```bash
-uv run eegprep-console --full
+uv run eegprep-console
 ```
 
 Then use the GUI to load `sample_data/eeglab_data.set`, run preprocessing
@@ -152,7 +152,7 @@ replayed or moved into scripts.
 ### GUI Only
 
 ```bash
-uv run eegprep-gui --full
+uv run eegprep-gui
 ```
 
 Use this when you want the EEGLAB-style menu workflow without an attached
@@ -213,7 +213,7 @@ that EEGPrep records in GUI and console history.
 
 | EEGLAB concept | EEGPrep equivalent |
 | --- | --- |
-| `eeglab` GUI | `uv run eegprep-gui --full` or `uv run eegprep-console --full` |
+| `eeglab` GUI | `uv run eegprep-gui` or `uv run eegprep-console` |
 | `EEG`, `ALLEEG`, `CURRENTSET` | Shared `EEGPrepSession` state in the GUI and console |
 | MATLAB command history | `LASTCOM`, `ALLCOM`, and `eegh()` in `eegprep-console` |
 | `pop_*` wrappers | Python `eegprep.pop_*` functions with `return_com=True` |

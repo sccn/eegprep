@@ -26,6 +26,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from prompt_toolkit import PromptSession
+from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
+from prompt_toolkit.completion import WordCompleter
+from prompt_toolkit.history import InMemoryHistory
+from prompt_toolkit.input import create_pipe_input
+from prompt_toolkit.output import DummyOutput
 
 from eegprep.functions.popfunc.pop_reref import pop_reref
 
@@ -1875,6 +1881,39 @@ def test_ipython_adapter_records_gui_command_as_input_and_advances_prompt():
         stream=console_module.sys.stderr,
         sync=True,
     )
+
+
+@pytest.mark.parametrize(
+    ("typed", "expected"),
+    [("eeglab(", "eeglab('redraw')"), ("pop_", "pop_reref")],
+)
+def test_ipython_shell_tab_accepts_history_suggestion_else_completes(typed, expected):
+    shell = console_module._ipython_shell_factory({}, "")
+    history = InMemoryHistory()
+    history.append_string("eeglab('redraw')")
+
+    async def type_then_tab(pipe_input, session):
+        for keys in (typed, "\t"):
+            pipe_input.send_text(keys)
+            await asyncio.sleep(0.2)
+        session.app.exit(result=session.default_buffer.text)
+
+    async def run_prompt():
+        with create_pipe_input() as pipe_input:
+            session = PromptSession(
+                input=pipe_input,
+                output=DummyOutput(),
+                history=history,
+                auto_suggest=AutoSuggestFromHistory(),
+                completer=WordCompleter(["pop_reref"]),
+                key_bindings=shell._merge_shortcuts(shell.shortcuts),
+            )
+            typing = asyncio.ensure_future(type_then_tab(pipe_input, session))
+            text = await session.prompt_async()
+            await typing
+            return text
+
+    assert asyncio.run(run_prompt()) == expected
 
 
 def test_ipython_adapter_echoes_gui_commands_as_valid_python():
