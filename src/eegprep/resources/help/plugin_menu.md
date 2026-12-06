@@ -19,6 +19,9 @@ and names a log file. The menus of installed and removed plugins follow when
 the manager closes. Without a connection, the installed and bundled plugins are
 still listed.
 
+The details of a plugin of the server give the `pip install` command that
+installs it without the window.
+
 From a script, use `plugin_getweb()` for the server's list with the status of
 each plugin, and `plugin_install(name)` and `plugin_remove(name)`.
 

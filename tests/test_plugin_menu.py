@@ -12,6 +12,7 @@ import pytest
 from eegprep.extensions import ExtensionRecord, ExtensionSourceType, ExtensionSpec, ExtensionStatus
 from eegprep.functions.adminfunc.plugin_menu import (
     _build_plugin_dialog,
+    _details_html,
     bundled_plugins,
     format_plugin_menu,
     merge_server_plugins,
@@ -227,6 +228,10 @@ def test_server_list_is_merged_and_each_row_gets_its_actions() -> None:
     assert plugin_actions(merged["cgxio"]) == {"install"}
     assert "99" in merged["future"]["state_label"] and plugin_actions(merged["future"]) == set()
     assert merge_server_plugins(merged.values(), listed) == list(merged.values())  # merging twice changes nothing
+    # the details give the command for an install without the window
+    assert "pip install eeglab_plugin_cgxio" in _details_html(merged["cgxio"])
+    assert "pip install --upgrade eeglab_plugin_biopac" in _details_html(merged["biopac"])
+    assert "pip install" not in _details_html(merged["iclabel"])
 
 
 class _Registry:

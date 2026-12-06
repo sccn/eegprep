@@ -900,6 +900,7 @@ def _details_html(plugin: dict[str, Any]) -> str:
         ("Version", plugin.get("version") or plugin.get("catalog_version") or ""),
         ("Server version", plugin.get("catalog_version", "")),
         ("Package", plugin.get("package_name", "")),
+        ("Manual install", _manual_install(plugin)),
         ("Maintainer", plugin.get("maintainer", "")),
         ("Source", plugin.get("source_detail", "")),
         ("Source URL", _link(plugin.get("source_url", ""))),
@@ -938,6 +939,15 @@ td {{ padding: 3px 0; vertical-align: top; }}
 {''.join(problem_blocks)}
 </body>
 </html>"""
+
+
+def _manual_install(plugin: dict[str, Any]) -> str:
+    """Return the pip command that installs or updates a plugin of the server without the window."""
+    server = plugin.get("server")
+    if not server:
+        return ""
+    upgrade = "--upgrade " if plugin.get("installed") else ""
+    return f"pip install {upgrade}{server['pypi_name']}"
 
 
 def _empty_details_html() -> str:
