@@ -156,7 +156,9 @@ Install the plugin and run the check EEGPrep itself runs after an install:
    eegprep-check-plugin eeglab_plugin_biopac
 
 It verifies that the plugin is found, that its manifest is valid, and that every
-function imports and has its help file.
+function imports and has its help file. It also fails a plugin whose name, or
+one of whose functions or menu items, is already used by a plugin bundled with
+EEGPrep, because the menus would leave such a plugin out.
 
 Submitting a plugin
 -------------------

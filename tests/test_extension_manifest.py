@@ -15,6 +15,7 @@ from eegprep import __version__
 from eegprep.extension_manifest import installed_plugin_functions
 from eegprep.extension_runtime import ExtensionRuntime
 from eegprep.extensions import PLUGIN_ENTRY_POINT_GROUP, ExtensionRegistry, ExtensionStatus
+from eegprep.functions.adminfunc.plugin_check import plugin_check
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 
@@ -26,13 +27,17 @@ def _registry(
     src: Path, monkeypatch: pytest.MonkeyPatch, value: str = f"{PACKAGE}:eeglab_plugin.json"
 ) -> ExtensionRegistry:
     monkeypatch.syspath_prepend(str(src))
-    for name in [name for name in sys.modules if name.split(".")[0] == PACKAGE]:
-        monkeypatch.delitem(sys.modules, name)
+    _forget_package(monkeypatch)
     entry_point = metadata.EntryPoint("example", value, PLUGIN_ENTRY_POINT_GROUP)
     return ExtensionRegistry(
         include_bundled=False,
         entry_points_provider=lambda group: (entry_point,) if group == PLUGIN_ENTRY_POINT_GROUP else (),
     )
+
+
+def _forget_package(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in [name for name in sys.modules if name.split(".")[0] == PACKAGE]:
+        monkeypatch.delitem(sys.modules, name)
 
 
 def test_manifest_plugin_is_registered_without_importing_its_code(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -130,6 +135,20 @@ def test_a_dependency_with_a_condition_counts_where_the_condition_holds(
     requires = (f'eegprep_no_such_package; sys_platform == "{platform}"',)
 
     assert _installed_record(tmp_path, monkeypatch, requires).status == status
+
+
+def test_the_check_fails_a_plugin_named_like_a_bundled_one(tmp_path, monkeypatch) -> None:
+    shutil.copytree(EXAMPLE / PACKAGE, tmp_path / PACKAGE)
+    manifest_file = tmp_path / PACKAGE / "eeglab_plugin.json"
+    manifest_file.write_text(json.dumps(json.loads(manifest_file.read_text()) | {"name": "ICLabel"}))
+    _write_metadata(tmp_path, monkeypatch)
+    _forget_package(monkeypatch)
+
+    check = plugin_check(PACKAGE)
+
+    # EEGPrep's menus would leave this plugin out, so the check must not pass it
+    assert not check.ok
+    assert "ICLabel" in " ".join(check.errors)
 
 
 _IMPORT_FUNCTION = """
