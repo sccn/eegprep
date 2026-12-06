@@ -204,6 +204,27 @@ def test_event_number_enter_loads_that_event_and_ok_keeps_the_edit():
     assert "zz" in command
 
 
+@pytest.mark.parametrize("key", ["Key_Return", "Key_Enter"])
+def test_return_key_in_event_number_keeps_the_editor_open(key):
+    """A real Return key press loads the typed event and does not press Ok."""
+    eeg = _continuous_events()
+
+    def edit(dialog, widgets, qt):
+        qtest = pytest.importorskip("PySide6.QtTest").QTest
+        accepted = []
+        dialog.accepted.connect(lambda: accepted.append(True))
+        dialog.show()
+        widgets["eventnum"].setFocus()
+        widgets["eventnum"].setText("5")
+        qtest.keyClick(widgets["eventnum"], getattr(qt.QtCore.Qt.Key, key))
+        assert not accepted
+        assert widgets["field_type"].text() == "e5"
+        widgets["field_type"].setText("zz")
+
+    out, _command = _drive_event_dialog(eeg, edit)
+    assert [event["type"] for event in out["event"]] == ["e1", "e2", "e3", "e4", "zz"]
+
+
 def test_leaving_an_event_keeps_the_edit_for_ok():
     """Arrow navigation applies the pending edit before showing the next event."""
     eeg = _continuous_events()
