@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.guifunc.file_dialogs import file_dialog_kwargs
+from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
@@ -127,12 +127,13 @@ def _writeeeg_dialog(EEG: dict[str, Any], renderer: Any) -> tuple[str, str] | No
         if answer != "Yes":
             return None
     QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    filename, _ = QtWidgets.QFileDialog.getSaveFileName(
+    filename = choose_path(
+        QtWidgets,
         QtWidgets.QApplication.activeWindow(),
         "Enter a file name -- pop_writeeeg()",
         "",
         "All files (*)",
-        **file_dialog_kwargs(QtWidgets),
+        mode="save",
     )
     if not filename:
         return None

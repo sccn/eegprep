@@ -25,4 +25,11 @@ from the filename, for example `"delim", ","` for comma-separated `.txt` data.
 
 See also: POP_CHANEVENT, POP_IMPORTPRES, POP_IMPORTERPLAB
 
+In the **Event file or array** field, enter a variable from the current EEGPrep
+console (an event array, structured event array, or file path), an event list or
+dictionary literal, or a NumPy constructor such as `np.array([[1, 0.25], [2, 0.5]])`
+with literal arguments. An existing file of the same name takes priority. Sequence
+and numeric array inputs require **Input field (column) names** in column order,
+whereas event dictionary and structured array records carry their own field names.
+
 Call `pop_importevent(EEG)` to open field mapping, header lines, units, append, indices, and alignment options. Field names follow the file column order, and the reserved `latency` and `type` fields must be lowercase. For `Type Latency` headers, use `fields=["type", "latency"]` and `skipline=1`. If the import fails, the dialog shows the error and stays open with your file and settings. Cancel preserves EEG and history.

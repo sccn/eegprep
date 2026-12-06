@@ -1,3 +1,5 @@
+import os
+import sys
 from types import SimpleNamespace
 from unittest import mock
 
@@ -72,8 +74,6 @@ def test_dispatch_scopes_constructor_override_for_callback_dialogs(
 
 
 def test_callback_driven_select_file_uses_current_global_option(monkeypatch):
-    import os
-
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication, QLineEdit
@@ -117,3 +117,43 @@ def test_callback_driven_select_file_uses_current_global_option(monkeypatch):
     assert target.text() == "save_file.txt"
     assert captured["args"][1] == "My Save Dialog"
     assert captured["kwargs"] == {}
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_cocoa_load_dataset_waits_for_user_in_embedded_event_loop():
+    """Load dataset must wait for a selection when Qt runs inside a console."""
+    if sys.platform != "darwin" or os.environ.get("QT_QPA_PLATFORM") != "cocoa":
+        pytest.skip("requires a macOS desktop with QT_QPA_PLATFORM=cocoa")
+    from PySide6 import QtCore, QtWidgets
+
+    from eegprep.functions.guifunc.main_window import build_main_window
+
+    window = build_main_window(include_plugins=False, native_file_dialogs=True, native_menu_bar=False)
+    window.show()
+    loop = QtCore.QEventLoop()
+    observed = []
+
+    def cancel_picker():
+        dialog = QtWidgets.QApplication.activeModalWidget()
+        if isinstance(dialog, QtWidgets.QFileDialog):
+            observed.append((dialog.isVisible(), dialog.windowModality()))
+            dialog.reject()
+
+    timer = QtCore.QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(cancel_picker)
+
+    def load():
+        timer.start(1500)
+        window.dispatcher.dispatch("pop_loadset", window.window)
+        loop.quit()
+
+    QtCore.QTimer.singleShot(0, load)
+    try:
+        loop.exec()
+        assert observed == [(True, QtCore.Qt.WindowModality.WindowModal)]
+        assert not window.session.CURRENTSET
+    finally:
+        timer.stop()
+        window.window.close()
