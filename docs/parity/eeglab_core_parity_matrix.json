@@ -776,15 +776,13 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_urlsize.m",
       "eeglab_name": "plugin_urlsize",
-      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_getweb.py",
+      "eegprep_equivalent": null,
       "gap_category": "1_long_tail_helper_coverage",
-      "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_getweb.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "status": "matlab_runtime_skip",
+      "rationale": "EEGLAB asks the server for the size of a plugin zip file before it downloads it. An EEGPrep plugin is a Python package that pip downloads, so EEGPrep has no helper that returns the size of a remote file.",
       "responsible_phase": "none",
-      "user_facing_surface": [
-        "helper"
-      ],
-      "test_notes": "Tests should stay on the EEGPrep equivalent path; add alias tests only if a later phase exposes a same-name compatibility function."
+      "user_facing_surface": [],
+      "test_notes": "No runtime parity tests required; validation should continue proving package code does not depend on the vendored EEGLAB tree."
     },
     {
       "eeglab_path": "functions/adminfunc/plugin_urlwrite.m",
