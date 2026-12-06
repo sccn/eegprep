@@ -1,7 +1,7 @@
 # POP_IMPORTBIDS - Import BIDS EEG data
 
 `pop_importbids` loads one or more supported EEG files from a BIDS dataset or a
-single BIDS EEG file.
+single BIDS EEG file. To import a folder from the GUI, choose **File > Import BIDS folder to STUDY**.
 
 Usage:
 

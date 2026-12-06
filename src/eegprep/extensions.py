@@ -14,10 +14,7 @@ from typing import Any, Callable
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import InvalidVersion, Version
 
-from eegprep.plugins.EEG_BIDS.menu import (
-    eeg_bids_import_items,
-    eeg_bids_tools_menu,
-)
+from eegprep.plugins.EEG_BIDS.menu import eeg_bids_import_menu
 from eegprep.plugins.ICLabel.menu import iclabel_menu, viewprops_plot_menus
 from eegprep.plugins.clean_rawdata.menu import clean_rawdata_menu
 from eegprep.plugins.dipfit.menu import dipfit_menu
@@ -489,16 +486,8 @@ class ExtensionRegistry:
                 description="BIDS import, export, validation, and metadata helpers for EEG datasets.",
                 capabilities=("import", "export", "bids", "study"),
                 menus=(
-                    *(
-                        _extension_menu_from_spec(
-                            item,
-                            path=("File", "Import data", "import data"),
-                            insert_before="pop_loadbv",
-                        )
-                        for item in eeg_bids_import_items()
-                    ),
                     _extension_menu_from_spec(
-                        eeg_bids_tools_menu(),
+                        eeg_bids_import_menu(),
                         path=("File",),
                         insert_after="export",
                     ),
