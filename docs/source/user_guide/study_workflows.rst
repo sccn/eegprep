@@ -58,8 +58,8 @@ and falls back to residual variance with a warning. Editing metadata with
 modified datasets ``saved="no"``. ``rmclust`` defaults to ``"on"`` in
 ``std_editset``, and datasets without channel locations can have numeric labels
 generated and resaved via ``addchannellabels="on"`` and ``savedat="on"``. A raw
-BIDS file outside ``derivatives/`` is never overwritten: its labels come from the
-recording's ``channels.tsv`` when that file lists every channel, standard
+BIDS file outside ``derivatives/`` is never overwritten: when every dataset of the
+STUDY has a ``channels.tsv`` that lists all its channels, the labels come from there, standard
 coordinates are added when the labels match a known montage, and the dataset is
 saved under ``derivatives/eeglab`` at the same relative path, where the STUDY and
 ``ALLEEG`` then point.

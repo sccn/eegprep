@@ -120,17 +120,18 @@ def std_editset(
             return (study, datasets, command) if return_com else (study, datasets)
 
     if addchannellabels == "on":
-        for eeg in datasets:
+        bids_labels = [_bids_channel_labels(eeg) for eeg in datasets]
+        # Labels must match across the STUDY: use channels.tsv only when every dataset has one that fits.
+        use_bids = bool(bids_labels) and all(labels is not None for labels in bids_labels)
+        for eeg, labels in zip(datasets, bids_labels):
             nbchan = int(eeg.get("nbchan", 0) or 0)
-            source = _dataset_path(eeg)
-            bids_labels = _bids_channel_labels(source, nbchan) if source and raw_bids_root(source) else None
             locs = chanlocs_as_list(eeg.get("chanlocs"))
             while len(locs) < nbchan:
                 locs.append({})
             for chan_idx in range(1, nbchan + 1):
-                locs[chan_idx - 1]["labels"] = bids_labels[chan_idx - 1] if bids_labels else str(chan_idx)
+                locs[chan_idx - 1]["labels"] = labels[chan_idx - 1] if use_bids and labels else str(chan_idx)
             eeg["chanlocs"] = locs
-            if bids_labels:
+            if use_bids:
                 _infer_bids_coordinates(eeg)
             eeg["saved"] = "no"
         savedat = "on"
@@ -139,7 +140,6 @@ def std_editset(
         _update_alleeg_from_datasetinfo(datasets, study.get("datasetinfo") or [], subject_updated)
 
     if savedat == "on":
-        info = study.get("datasetinfo") or []
         for idx, eeg in enumerate(datasets):
             source = _dataset_path(eeg)
             if source is None:
@@ -150,14 +150,10 @@ def std_editset(
                 datasets[idx] = pop_saveset(eeg, savemode="resave")
             else:
                 # Raw BIDS files are never overwritten: save the copy where pop_importbids puts it.
-                target = (bids_root / "derivatives" / "eeglab" / source.resolve().relative_to(bids_root)).with_suffix(
-                    ".set"
-                )
+                relative = (source.parent.resolve() / source.name).relative_to(bids_root)
+                target = (bids_root / "derivatives" / "eeglab" / relative).with_suffix(".set")
                 logger.info("ALLEEG(%d) is a raw BIDS file, saving it to %s instead", idx + 1, target)
                 datasets[idx] = pop_saveset(eeg, str(target))
-                if idx < len(info):
-                    info[idx]["filename"] = datasets[idx]["filename"]
-                    info[idx]["filepath"] = datasets[idx]["filepath"]
             datasets[idx]["saved"] = "yes"
 
     if rmclust == "on":
@@ -197,15 +193,17 @@ def _dataset_path(eeg: dict[str, Any]) -> Path | None:
     return Path(str(eeg.get("filepath") or "")) / filename
 
 
-def _bids_channel_labels(source: Path, nbchan: int) -> list[str] | None:
-    """Return the ``name`` column of the recording's ``*_channels.tsv`` when it lists every channel."""
-    stem = source.stem.removesuffix("_eeg")
-    candidates = sorted(source.parent.glob(f"{stem}_channels.tsv")) or sorted(source.parent.glob("*_channels.tsv"))
-    if len(candidates) != 1:
+def _bids_channel_labels(eeg: dict[str, Any]) -> list[str] | None:
+    """Return the ``name`` column of a raw BIDS recording's ``channels.tsv`` when it lists every channel."""
+    source = _dataset_path(eeg)
+    if source is None or raw_bids_root(source) is None:
         return None
-    rows = list(csv.DictReader(read_bids_text(candidates[0]).splitlines(), delimiter="\t"))
+    channels = source.with_name(f"{source.stem.removesuffix('_eeg')}_channels.tsv")
+    if not channels.is_file():
+        return None
+    rows = list(csv.DictReader(read_bids_text(channels).splitlines(), delimiter="\t"))
     names = [str(row.get("name") or "").strip() for row in rows]
-    if len(names) != nbchan or any(name in {"", "n/a"} for name in names):
+    if len(names) != int(eeg.get("nbchan", 0) or 0) or any(name in {"", "n/a"} for name in names):
         return None
     return names
 

@@ -37,8 +37,8 @@ When component clusters exist, `Delete cluster information` must be checked
 before editing filenames, sessions, or component selections. If any dataset
 lacks channel locations, `pop_study` asks whether to generate numeric channel
 labels (`1`, `2`, ...) and resave the datasets. A raw BIDS file outside
-`derivatives/` is never overwritten. EEGPrep takes its labels from the
-recording's `channels.tsv` when that file lists every channel, adds standard
+`derivatives/` is never overwritten. When every dataset is such a file and its
+`channels.tsv` lists every channel, EEGPrep takes the labels from there and adds standard
 coordinates when the labels match a known montage, and saves the dataset under
 `derivatives/eeglab` at the same relative path. The STUDY then points to that copy.
 

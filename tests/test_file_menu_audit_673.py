@@ -1543,6 +1543,47 @@ def test_pop_study_labels_raw_bids_dataset_into_derivatives(tmp_path):
     assert float(saved["chanlocs"][1]["Z"]) > 0
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="symbolic links need extra privileges on Windows")
+@pytest.mark.parametrize("store", ["annex", "outside"])
+def test_pop_study_keeps_symlinked_raw_bids_file(tmp_path, store):
+    eeg = _continuous()
+    eeg.update(setname="Linked raw", subject="01")
+    root = Path(pop_exportbids([eeg], tmp_path / "bids", task="rest"))
+    raw_path = next(root.rglob("*_eeg.set"))
+    folder = root / ".git" / "annex" / "objects" if store == "annex" else tmp_path / "store"
+    folder.mkdir(parents=True)
+    target = folder / "SHA256E-s1--abc.set"
+    raw_path.rename(target)
+    raw_path.symlink_to(target)
+    before = target.read_bytes()
+
+    study, _ = pop_study(None, [pop_loadset(raw_path)], name="Linked")
+
+    assert raw_path.is_symlink()
+    assert target.read_bytes() == before
+    derivative = root / "derivatives" / "eeglab" / raw_path.relative_to(root)
+    info = study["datasetinfo"][0]
+    assert (Path(info["filepath"]) / info["filename"]).resolve() == derivative.resolve()
+
+
+def test_pop_study_numbers_all_labels_when_one_channels_tsv_does_not_fit(tmp_path):
+    eegs = []
+    for subject in ("01", "02"):
+        eeg = _continuous()
+        eeg.update(setname=f"Raw {subject}", subject=subject)
+        eegs.append(eeg)
+    root = Path(pop_exportbids(eegs, tmp_path / "bids", task="rest"))
+    raw_paths = sorted(root.rglob("*_eeg.set"))
+    rows = ["Cz", "Cz\nTRIG"]
+    for raw_path, names in zip(raw_paths, rows):
+        channels = next(raw_path.parent.glob("*_channels.tsv"))
+        channels.write_text(f"name\n{names}\n", encoding="utf-8")
+
+    _, alleeg = pop_study(None, [pop_loadset(path) for path in raw_paths], name="Mixed labels")
+
+    assert [[chan["labels"] for chan in eeg["chanlocs"]] for eeg in alleeg] == [["1"], ["1"]]
+
+
 def test_resave_keeps_a_live_memmap_view(tmp_path):
     from eegprep.functions.adminfunc.storage import memmap_fdt
 
