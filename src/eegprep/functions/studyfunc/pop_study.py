@@ -216,7 +216,9 @@ def _edit_dataset_pages(study, datasets, renderer):
         spec = pop_study_dialog_spec(study, page_datasets, page=page, _records_override=records)
         controls = tuple(
             replace(c, string=format_components_button(saved[c.tag]))
-            if c.tag in saved and c.tag.endswith("_components") and (c.string or saved.get(c.tag.replace("_components", "_filename")))
+            if c.tag in saved
+            and c.tag.endswith("_components")
+            and (c.string or saved.get(c.tag.replace("_components", "_filename")))
             else c
             for c in spec.controls
         )
@@ -642,7 +644,9 @@ def _dataset_row_commands(study: dict[str, Any], datasets: list[dict[str, Any]],
         has_new_file = bool(filename) and filename != existing_path
         if not has_existing and not has_new_file:
             continue
-        base = (loaded_headers.get(index) or {}) if has_new_file else (initial_records[index - 1] if has_existing else {})
+        base = (
+            (loaded_headers.get(index) or {}) if has_new_file else (initial_records[index - 1] if has_existing else {})
+        )
         row_cmds: list[Any] = []
         if has_new_file:
             row_cmds.extend(["load", filename])

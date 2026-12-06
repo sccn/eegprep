@@ -341,7 +341,9 @@ def test_pop_study_select_by_rv_updates_component_buttons_and_commands(qt_dialog
 
 def test_pop_study_dialog_spec_reads_new_study_rows_from_alleeg_without_defaults():
     eeg = create_test_eeg(n_channels=4, n_samples=10)
-    eeg.update({"setname": "raw", "subject": "", "filename": "raw.set", "icaweights": np.eye(4), "icasphere": np.eye(4)})
+    eeg.update(
+        {"setname": "raw", "subject": "", "filename": "raw.set", "icaweights": np.eye(4), "icasphere": np.eye(4)}
+    )
 
     new_controls = controls_by_tag(pop_study_dialog_spec(None, [eeg]))
     assert new_controls["dataset_1_subject"].value == ""
@@ -488,7 +490,12 @@ def test_pop_study_history_warnings_and_empty_alleeg_load(tmp_path, qt_dialogs, 
     assert [c["name"] for c in renamed["cluster"]] == ["ParentCluster", "Cls 1"]
     converted = _console_python_command(name_only_com)
     ast.parse(converted)
-    ns = {"STUDY": copy.deepcopy(study), "ALLEEG": copy.deepcopy(alleeg), "std_editset": std_editset, "std_checkset": std_checkset}
+    ns = {
+        "STUDY": copy.deepcopy(study),
+        "ALLEEG": copy.deepcopy(alleeg),
+        "std_editset": std_editset,
+        "std_checkset": std_checkset,
+    }
     exec(converted, ns)
     assert ns["STUDY"]["name"] == "RenamedOnly"
 

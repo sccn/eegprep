@@ -7,6 +7,9 @@ import logging
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
+from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell, struct_records
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.eeg_dipselect import _dipole_models, eeg_dipselect
@@ -93,7 +96,7 @@ def std_editset(
                 "the STUDY is not homogeneous and cannot be created."
             )
 
-    flat = _flatten_commands(commands) if commands else []
+    flat = _flatten_commands(commands) if not _empty_value(commands) else []
     if inbrain == "on" and not any(str(flat[i]).lower() == "dipselect" for i in range(0, len(flat), 2)):
         flat.extend(["dipselect", 0.15])
 
@@ -148,8 +151,13 @@ def std_editset(
 
 
 def _initial_study_datasets(STUDY: Any, ALLEEG: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    study = ensure_study(STUDY)
-    slots = _alleeg_slots(ALLEEG)
+    study = ensure_study(STUDY if isinstance(STUDY, dict) else None)
+    if isinstance(ALLEEG, np.ndarray) and ALLEEG.size == 0:
+        slots: list[dict[str, Any]] = []
+    elif (records := struct_records(ALLEEG)) is not None:
+        slots = records
+    else:
+        slots = _alleeg_slots(ALLEEG)
     existing = _datasetinfo_list(study.get("datasetinfo"))
     if len(existing) == len(slots) and not all(slots):
         existing = [info for info, slot in zip(existing, slots) if slot]
@@ -211,16 +219,16 @@ def _apply_commands(
         key = raw_key.lower()
         value = flat[index + 1] if index + 1 < len(flat) else None
         if key == "index":
-            current_index = int(value)
+            current_index = _scalar_int(value)
         elif key == "return":
             stopped = True
             break
         elif key == "inbrain":
-            inbrain_mode = str(value).lower()
+            inbrain_mode = _scalar_str(value).lower()
             if inbrain_mode not in {"on", "off"}:
                 raise ValueError("inbrain must be 'on' or 'off'")
         elif key == "dipselect":
-            rv = float(value)
+            rv = _scalar_float(value)
             if inbrain_mode == "on" and not warned_inbrain:
                 logger.warning(
                     "In-brain dipole selection is not implemented yet; selecting dipoles by residual variance only."
@@ -257,10 +265,10 @@ def _apply_commands(
             if replaced and replaced in loaded:
                 loaded.remove(replaced)
             loaded.append(identity)
-            eeg = pop_loadset(str(value))
+            eeg = pop_loadset(_scalar_str(value))
             _place_dataset(datasets, info, current_index, eeg)
         elif key == "remove":
-            remove_index = int(value)
+            remove_index = _scalar_int(value)
             if remove_index < 1 or remove_index > len(datasets):
                 raise ValueError("remove index is outside ALLEEG")
             datasets[remove_index - 1] = None
@@ -340,13 +348,33 @@ def _recording_identity(eeg: dict[str, Any]) -> str:
 
 
 def _command_identity(value: Any) -> str:
-    path = Path(str(value)).expanduser()
+    path = Path(_scalar_str(value)).expanduser()
     if path.exists():
         return str(path.resolve())
     return str(path)
 
 
+def _scalar_int(value: Any) -> int:
+    if isinstance(value, np.ndarray):
+        return int(value.ravel()[0])
+    return int(value)
+
+
+def _scalar_float(value: Any) -> float:
+    if isinstance(value, np.ndarray):
+        return float(value.ravel()[0])
+    return float(value)
+
+
+def _scalar_str(value: Any) -> str:
+    if isinstance(value, np.ndarray) and value.size == 1:
+        return str(value.reshape(-1)[0])
+    return str(value)
+
+
 def _flatten_commands(commands: Any) -> list[Any]:
+    if is_cell(commands):
+        commands = cell_items(commands)
     if isinstance(commands, dict):
         flat: list[Any] = []
         for key, value in commands.items():
@@ -362,12 +390,14 @@ def _flatten_commands(commands: Any) -> list[Any]:
     flat = []
     expecting_key = True
     for item in commands:
-        if expecting_key and isinstance(item, (dict, list, tuple)):
+        if expecting_key and (isinstance(item, (dict, list, tuple)) or is_cell(item)):
             sub = _flatten_commands(item)
             flat.extend(sub)
             if len(sub) >= 2 and str(sub[-2]).lower() == "return":
                 return flat
             continue
+        if expecting_key and isinstance(item, np.ndarray) and item.size == 1:
+            item = item.reshape(-1)[0]
         if expecting_key and isinstance(item, str) and item.lower() == "return":
             flat.extend(["return", None])
             return flat
@@ -396,7 +426,7 @@ def _history_command(study: dict[str, Any], *, commands: Any) -> str:
         "filename": study.get("filename", ""),
         "filepath": study.get("filepath", ""),
     }
-    if commands:
+    if not _empty_value(commands):
         kwargs["commands"] = commands
     return build_python_call(("STUDY", "ALLEEG"), "std_editset", "STUDY", "ALLEEG", **kwargs)
 
