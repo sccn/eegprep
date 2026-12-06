@@ -259,9 +259,10 @@ def _confirm_epoch_selection(original: dict[str, Any], output: dict[str, Any]) -
         f"pop_selectevent: keep {kept} epochs and delete {removed} epochs?",
         "pop_selectevent",
         "Cancel",
-        "OK",
+        "Ok",
+        "Ok",
     )
-    return answer == "OK"
+    return answer == "Ok"
 
 
 def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> dict[str, Any] | None:
