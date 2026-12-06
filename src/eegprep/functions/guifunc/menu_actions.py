@@ -19,6 +19,7 @@ from eegprep.functions.guifunc.file_dialogs import choose_path, native_file_dial
 from eegprep.functions.guifunc.long_task import LongTaskHandle, run_long_task
 from eegprep.functions.guifunc.menu_placeholders import PLACEHOLDER_ACTIONS, is_placeholder_action, placeholder_message
 from eegprep.functions.guifunc.pophelp import pophelp
+from eegprep.functions.guifunc.questdlg2 import dialog_parent
 from eegprep.functions.guifunc.session import EEGPrepSession, has_eeg_data, _ica_absent
 from eegprep.functions.adminfunc.eegh import eegh, eegh_find
 from eegprep.functions.popfunc._coming_soon import coming_soon
@@ -2032,12 +2033,12 @@ class MenuActionDispatcher:
                 message = f"{action}: {message}"
         qt_widgets = _qt_widgets()
         if qt_widgets is not None:
-            qt_widgets.QMessageBox.warning(parent, "EEGPrep", message)
+            qt_widgets.QMessageBox.warning(dialog_parent(parent), "EEGPrep", message)
 
     def _info(self, parent: Any | None, message: str) -> None:
         qt_widgets = _qt_widgets()
         if qt_widgets is not None:
-            qt_widgets.QMessageBox.information(parent, "EEGPrep", message)
+            qt_widgets.QMessageBox.information(dialog_parent(parent), "EEGPrep", message)
 
     def _ask_float(self, parent: Any | None, title: str, label: str, value: float) -> float | None:
         qt_widgets = _require_qt_widgets()

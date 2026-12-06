@@ -28,6 +28,11 @@ Unreleased
 - The ``File > Import data`` menu item for ``pop_importdata`` is now named
   "From ASCII/float file or array", since it takes any numeric array. (#1076)
 
+- Question boxes (``questdlg2``) and error or warning dialogs now use the EEGLAB
+  blue background, dialog font, ``supergui`` row and equal-width button layout, and
+  button label casing, and the ``Edit > Select epochs or events`` (``pop_selectevent``)
+  confirmation uses EEGLAB's ``Confirmation`` title and epoch-count wording. (#1080, #1107)
+
 - The confirmation of ``Edit > Select epochs or events`` (``pop_selectevent``) offers
   ``Cancel`` and ``Ok`` again. It offered only ``Cancel``, so a selection made in the
   window of an epoched dataset could not be applied. (#731)

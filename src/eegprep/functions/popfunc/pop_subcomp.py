@@ -336,9 +336,9 @@ def _confirm_subcomp_result(original: dict, output: dict) -> bool:
 def _plot_subcomp_erps(original: dict, output: dict) -> None:
     trials = int(original.get("trials", 1) or 1)
     if trials <= 1:
-        from PySide6 import QtWidgets
+        from eegprep.functions.guifunc.questdlg2 import questdlg2
 
-        QtWidgets.QMessageBox.warning(None, "pop_subcomp", "Cannot plot ERPs for continuous data")
+        questdlg2("Cannot plot ERPs for continuous data", "Warning", "OK", "OK")
         return
     indices = _icachansind(original)
     before = np.asarray(original["data"], dtype=float)[indices].mean(axis=-1)

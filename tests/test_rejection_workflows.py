@@ -948,7 +948,7 @@ def test_selectcomps_pages_past_thirty_five_components_and_draws_maps():
             return
         if dialog.objectName() == "questdlg2":
             for button in dialog.findChildren(QPushButton):
-                if button.text() == "OK":
+                if button.text() == "Ok":
                     button.click()
                     QTimer.singleShot(20, drive)
                     return

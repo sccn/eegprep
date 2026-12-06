@@ -414,7 +414,7 @@ def test_pop_selectevent_confirmation_offers_cancel_and_ok(epochs, answer, trial
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
     from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QApplication, QPushButton
+    from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
     class TypedRenderer:
         def run(self, spec, initial_values=None):
@@ -429,6 +429,8 @@ def test_pop_selectevent_confirmation_offers_cancel_and_ok(epochs, answer, trial
             QTimer.singleShot(20, drive)
             return
         buttons = dialog.findChildren(QPushButton)
+        seen["title"] = dialog.windowTitle()
+        seen["prompt"] = dialog.findChild(QLabel, "questdlg2_prompt").text()
         seen["labels"] = [button.text() for button in buttons]
         seen["default"] = [button.text() for button in buttons if button.isDefault()]
         chosen = next((button for button in buttons if button.text() == answer), None)
@@ -442,7 +444,12 @@ def test_pop_selectevent_confirmation_offers_cancel_and_ok(epochs, answer, trial
     out, command = pop_selectevent(deepcopy(epochs), gui=True, renderer=TypedRenderer(), return_com=True)
 
     # pop_selectevent.m L533: questdlg2(..., 'Cancel', 'Ok', 'Ok')
-    assert seen == {"labels": ["Cancel", "Ok"], "default": ["Ok"]}
+    assert seen == {
+        "title": "Confirmation",
+        "prompt": "Warning: keep 38 epochs (delete 42 unreferenced epochs)",
+        "labels": ["Cancel", "Ok"],
+        "default": ["Ok"],
+    }
     assert (out["trials"], len(out["event"])) == (trials, events)
     assert bool(command) == (answer == "Ok")
 
