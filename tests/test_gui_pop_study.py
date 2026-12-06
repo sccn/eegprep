@@ -278,6 +278,66 @@ def test_pop_study_browse_loads_dataset_header_and_fills_row(tmp_path, qt_dialog
     assert "'load'" in command
 
 
+def test_pop_study_select_by_rv_updates_component_buttons_and_commands(qt_dialogs):
+    d1 = create_test_eeg(n_channels=3, n_samples=10)
+    d1.update(
+        {
+            "setname": "d1",
+            "subject": "S01",
+            "filename": "d1.set",
+            "icaweights": np.eye(3),
+            "icasphere": np.eye(3),
+            "dipfit": {"model": [{"rv": 0.04}, {"rv": 0.22}, {"rv": 0.11}]},
+        }
+    )
+    d2 = create_test_eeg(n_channels=3, n_samples=10)
+    d2.update(
+        {
+            "setname": "d2",
+            "subject": "S02",
+            "filename": "d2.set",
+            "icaweights": np.eye(3),
+            "icasphere": np.eye(3),
+            "dipfit": {"model": [{"rv": 0.30}, {"rv": 0.08}, {"rv": 0.50}]},
+        }
+    )
+    study, alleeg = pop_study(None, [d1, d2], name="RVStudy")
+    study["cluster"] = [
+        {"name": "ParentCluster", "sets": [[1]], "comps": [1], "child": ["Cls 1"]},
+        {"name": "Cls 1", "sets": [[1]], "comps": [1], "child": []},
+    ]
+
+    class SelectByRvFlow:
+        def __init__(self):
+            self.titles = []
+
+        def run(self, spec, initial_values=None):
+            self.titles.append(spec.title)
+            widgets = qt_dialogs.build(spec, initial_values)
+            if len(self.titles) == 1:
+                widgets["select_by_rv"].click()
+            elif len(self.titles) == 2:
+                assert spec.title == "pop_study():  Pre-select components"
+                assert "Enter maximum residual (topo map - dipole proj.) var. (in %)" in spec.controls[0].string
+                assert "NOTE: This will delete any existing component clusters!" in spec.controls[0].string
+                assert widgets["rv"].text() == "15"
+                assert widgets["inbrain"].isChecked() is True
+                widgets["inbrain"].setChecked(False)
+            else:
+                assert widgets["dataset_1_components"].text() == "Comp.: 1 3"
+                assert widgets["dataset_2_components"].text() == "Comp.: 2"
+                assert widgets["delete_cluster_info"].isChecked() is True
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    flow = SelectByRvFlow()
+    edited, _alleeg, command = pop_study(study, alleeg, gui=True, renderer=flow, return_com=True)
+    assert len(flow.titles) == 3
+    assert edited["datasetinfo"][0]["comps"] == [1, 3]
+    assert edited["datasetinfo"][1]["comps"] == [2]
+    assert edited["cluster"] == []
+    assert "'inbrain', 'off', 'dipselect', 0.15" in command
+
+
 def test_pop_study_component_selection_propagates_to_same_recording_rows():
     # EEGLAB pop_study applies a component selection to every dataset with the same
     # subject, session, and run (they share one ICA decomposition).

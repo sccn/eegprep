@@ -113,6 +113,7 @@ def _edit_dataset_pages(study, datasets, renderer):
             return None
         forward = bool(result.pop("next_page", False))
         back = bool(result.pop("prev_page", False))
+        select_by_rv = bool(result.pop("select_by_rv", False))
         max_row = max(len(records), page * 10, _study_row_count(datasets, result))
         browsed_rows = [row for row in range(1, max_row + 1) if result.pop(f"dataset_{row}_browse", False)]
         result.pop("page", None)
@@ -165,6 +166,45 @@ def _edit_dataset_pages(study, datasets, renderer):
                 saved[f"dataset_{row}_group"] = str(row_info.get("group") or "")
                 saved[f"dataset_{row}_components"] = []
             continue
+        if select_by_rv:
+            rv_result = inputgui(pop_study_dipselect_dialog_spec(), renderer=renderer)
+            if rv_result is not None:
+                rv_value = float(str(rv_result.get("rv") or "15").strip()) / 100.0
+                inbrain_opt = "on" if bool(rv_result.get("inbrain", True)) else "off"
+                active_rows: list[int] = []
+                active_eegs: list[dict[str, Any]] = []
+                active_infos: list[dict[str, Any]] = []
+                for row_idx, eeg_slot in enumerate(page_datasets, start=1):
+                    if eeg_slot is None:
+                        continue
+                    base_info = records[row_idx - 1] if row_idx <= len(records) else {}
+                    fname = str(saved.get(f"dataset_{row_idx}_filename", _display_path(base_info)) or "").strip()
+                    if not fname and f"dataset_{row_idx}_filename" in saved:
+                        continue
+                    eeg_copy = deepcopy(eeg_slot)
+                    subj = str(saved.get(f"dataset_{row_idx}_subject", base_info.get("subject") or ""))
+                    eeg_copy["subject"] = subj
+                    active_rows.append(row_idx)
+                    active_eegs.append(eeg_copy)
+                    active_infos.append(dict(base_info, subject=subj))
+                if active_eegs:
+                    preview_study, _ = std_editset(
+                        {"datasetinfo": active_infos},
+                        active_eegs,
+                        commands=["inbrain", inbrain_opt, "dipselect", rv_value, "return"],
+                    )
+                    rv_comps = dict(saved.get("_rv_comps") or {})
+                    for row_idx, out_info in zip(active_rows, preview_study.get("datasetinfo") or []):
+                        comps = list(out_info.get("comps") or [])
+                        records[row_idx - 1]["comps"] = comps
+                        saved[f"dataset_{row_idx}_components"] = comps
+                        rv_comps[row_idx] = comps
+                    saved["_rv_comps"] = rv_comps
+                dip_cmds = list(saved.get("_dipselect_commands") or [])
+                dip_cmds.extend(["inbrain", inbrain_opt, "dipselect", rv_value])
+                saved["_dipselect_commands"] = dip_cmds
+                saved["delete_cluster_info"] = True
+            continue
         if not (forward or back):
             return saved
         page = max(1, page + (1 if forward else -1))
@@ -189,16 +229,6 @@ def pop_study_dialog_spec(
     )
     datasetinfo = _records_override if _records_override is not None else (checked.get("datasetinfo") or [])
     page_rows = range((page - 1) * 10 + 1, page * 10 + 1)
-    coming_soon = CallbackSpec(
-        "show_message",
-        {
-            "title": "STUDY dataset editor",
-            "message": (
-                "This EEGLAB subdialog is not available yet in EEGPrep. "
-                "Edit dataset metadata in this table or use pop_studywizard for dataset import."
-            ),
-        },
-    )
     controls: list[ControlSpec] = [
         ControlSpec(
             "text",
@@ -229,7 +259,7 @@ def pop_study_dialog_spec(
             "pushbutton",
             "Select by r.v.",
             tag="select_by_rv",
-            callback=_button_callback(coming_soon, "select_by_rv"),
+            callback=CallbackSpec("submit_dialog", params={"button": "select_by_rv"}),
         ),
         ControlSpec("spacer"),
     ]
@@ -395,9 +425,37 @@ def pop_study_dialog_spec(
     )
 
 
+def pop_study_dipselect_dialog_spec() -> DialogSpec:
+    """Return EEGLAB's component residual-variance pre-selection dialog spec."""
+    return DialogSpec(
+        title="pop_study():  Pre-select components",
+        controls=(
+            ControlSpec(
+                "text",
+                "Enter maximum residual (topo map - dipole proj.) var. (in %)\n"
+                "NOTE: This will delete any existing component clusters!",
+            ),
+            ControlSpec("edit", tag="rv", value="15"),
+            ControlSpec(
+                "checkbox",
+                "Keep only in-brain dipoles (requires Fieldtrip extension).",
+                tag="inbrain",
+                value=True,
+            ),
+        ),
+        geometry=((1,), (1,), (1,)),
+        geomvert=(2, 1, 1),
+        function_name="pop_study",
+        eeglab_source="functions/studyfunc/pop_study.m",
+        help_text="pop_study",
+        layout="supergui",
+    )
+
+
 def _dataset_row_commands(datasets: list[dict[str, Any]], result: dict[str, Any]) -> list[Any]:
     commands: list[Any] = []
     removed = []
+    rv_comps: dict[int, list[int]] = result.get("_rv_comps") or {}
     row_count = _study_row_count(datasets, result)
     for index in range(1, row_count + 1):
         prefix = f"dataset_{index}_"
@@ -424,8 +482,9 @@ def _dataset_row_commands(datasets: list[dict[str, Any]], result: dict[str, Any]
         if f"{prefix}run" in result:
             commands.extend(["run", parse_optional_int_text(result.get(f"{prefix}run"))])
         components = result.get(f"{prefix}components")
-        if isinstance(components, list):
+        if isinstance(components, list) and (index not in rv_comps or components != rv_comps[index]):
             commands.extend(["comps", components])
+    commands.extend(result.get("_dipselect_commands") or [])
     for index in removed:
         commands.extend(["remove", index])
     return commands
@@ -454,12 +513,6 @@ def _display_optional_number(value: Any) -> str:
     if isinstance(value, list):
         return " ".join(str(item) for item in value)
     return str(value)
-
-
-def _button_callback(template: CallbackSpec, button: str) -> CallbackSpec:
-    params = dict(template.params)
-    params["button"] = button
-    return CallbackSpec(template.name, params, template.matlab_callback)
 
 
 def _dataset_component_count(datasets: list[dict[str, Any] | None], index: int) -> int:
