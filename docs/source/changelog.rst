@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- In ``Edit > Event values`` and ``Edit > Channel locations``, Return or Enter in the
+  event or channel number box shows that event or channel and keeps the window open.
+  It used to close the window as if Ok had been pressed. (#725)
+
 - ``pop_loadset`` loads an empty ``history`` as an empty string, so ``pop_chanevent``,
   ``pop_importepoch``, and ``pop_importpres`` no longer fail on a ``.set`` file saved
   with ``EEG.history = []``. (#1097)
