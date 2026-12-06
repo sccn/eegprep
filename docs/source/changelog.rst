@@ -27,6 +27,12 @@ Unreleased
   empty slots at the end of ``ALLEEG``, as EEGLAB does when it redraws its main
   window, so nothing changes there. (#734)
 
+- ``pop_headplot`` with several heads draws its colorbar beside the last plotted head,
+  with that head's height, as EEGLAB does. It used to span the right column and cover
+  heads there. Left-clicking a head opens it alone in its own rotatable figure. Heads
+  in a multi-head figure no longer rotate by dragging, while the clicked copy does.
+  (#1121)
+
 - In ``Edit > Event values`` and ``Edit > Channel locations``, Return or Enter in the
   event or channel number box shows that event or channel and keeps the window open.
   It used to close the window as if Ok had been pressed. (#725)
