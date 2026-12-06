@@ -307,6 +307,35 @@ def test_pop_headplot_does_not_mutate_caller_eeg(sample_eeg, tmp_path):
         plt.close(fig)
 
 
+@pytest.mark.gui
+def test_pop_headplot_colorbar_follows_last_head_and_heads_enlarge_on_click(sample_eeg, tmp_path):
+    setup = {
+        "splinefile": str(tmp_path / "grid.spl"),
+        "transform": [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100],
+    }
+    (figure,) = pop_headplot(deepcopy(sample_eeg), typeplot=1, items=[0, 100, 200], rowcols=[2, 2], setup=setup)
+    heads = [ax for ax in figure.axes if ax.name == "3d"]
+    colorbar_axes = next(ax for ax in figure.axes if ax.get_gid() == "cbar")
+    last = heads[-1].get_position()
+    bar = colorbar_axes.get_position()
+
+    # EEGLAB cbar('vert') sits right of the current (last plotted) axes with its height.
+    np.testing.assert_allclose([bar.y0, bar.height], [last.y0, last.height])
+    assert last.x1 < bar.x0 < heads[1].get_position().x0 + heads[1].get_position().width / 2
+
+    figure.canvas.draw()
+    x, y = heads[0].transAxes.transform((0.5, 0.5))
+    before = set(plt.get_fignums())
+    figure.canvas.callbacks.process(
+        "button_press_event", MouseEvent("button_press_event", figure.canvas, x, y, button=1)
+    )
+    (popup_number,) = set(plt.get_fignums()) - before
+    popup = plt.figure(popup_number)
+    assert [ax.name for ax in popup.axes] == ["3d"]
+    np.testing.assert_allclose(popup.get_size_inches() * popup.dpi, [560, 420])
+    plt.close("all")
+
+
 def test_pop_headplot_setup_reuses_existing_spline_file(sample_eeg, tmp_path):
     eeg = deepcopy(sample_eeg)
     splinefile = tmp_path / "existing.spl"

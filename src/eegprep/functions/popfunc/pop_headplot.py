@@ -25,6 +25,8 @@ from eegprep.functions.popfunc.plot_utils import (
     parse_plot_options_text,
     show_figures,
 )
+from eegprep.functions.sigprocfunc.axcopy import axcopy
+from eegprep.functions.sigprocfunc.cbar import cbar
 from eegprep.functions.sigprocfunc.headplot import (
     DEFAULT_MESH,
     MAPLIMIT_PADDING,
@@ -560,41 +562,49 @@ def _plot_pages(
         single_map = len(page_maps) == 1
         fig = plt.figure(figsize=(8.6, 6.6) if single_map else (5.0 * columns, 4.6 * rows))
         fig.suptitle(topotitle, fontweight="bold")
+        redraws = {}
         for offset, values in enumerate(page_maps):
             ax = fig.add_subplot(rows, columns, offset + 1, projection="3d")
             if np.all(np.isnan(values)):
                 ax.set_axis_off()
                 continue
-            headplot(
-                values,
-                splinefile,
-                title=page_labels[offset] if len(page_maps) > 1 else "",
-                maplimits=maplimits,
-                cbar=0 if colorbar and len(page_maps) == 1 else None,
-                ax=ax,
-                tight_layout=False,
-                **options,
-            )
-        if colorbar and len(page_maps) > 1:
-            cmap_name = str(options.get("colormap") or "turbo")
-            if isinstance(maplimits, str):
-                mappable = plt.cm.ScalarMappable(norm=plt.Normalize(-1, 1), cmap=plt.get_cmap(cmap_name))
-                colorbar_artist = fig.colorbar(mappable, ax=fig.axes, shrink=0.75)
-                colorbar_artist.set_ticks([-0.8, 0.8])
-                colorbar_artist.set_ticklabels(["-", "+"])
-            else:
-                mappable = plt.cm.ScalarMappable(
-                    norm=plt.Normalize(*np.asarray(maplimits, dtype=float).ravel()[:2]),
-                    cmap=plt.get_cmap(cmap_name),
+
+            def draw_head(target, values=values, label=page_labels[offset]):
+                headplot(
+                    values,
+                    splinefile,
+                    title="" if single_map else label,
+                    maplimits=maplimits,
+                    cbar=0 if colorbar and single_map else None,
+                    ax=target,
+                    tight_layout=False,
+                    **options,
                 )
-                fig.colorbar(mappable, ax=fig.axes, shrink=0.75)
-            fig.subplots_adjust(right=0.9)
-        elif single_map:
+
+            draw_head(ax)
+            redraws[ax] = draw_head
+        if single_map:
             fig.subplots_adjust(left=0.02, right=0.98, bottom=0.02, top=0.88)
         else:
-            fig.tight_layout()
+            if colorbar:
+                fig.subplots_adjust(right=0.9)
+                _draw_multi_head_colorbar(ax, maplimits, str(options.get("colormap") or "turbo"))
+            else:
+                fig.tight_layout()
+            # EEGLAB axcopy: the clicked head opens alone in a 560 x 420 pixel, rotatable figure.
+            axcopy(fig, redraws, figsize=(5.6, 4.2), projection="3d")
         figures.append(fig)
     return figures
+
+
+def _draw_multi_head_colorbar(last_ax: Any, maplimits: Any, cmap_name: str) -> None:
+    """Draw EEGLAB ``cbar('vert', 0, maplimits)`` beside the last plotted head."""
+    plt.sca(last_ax)
+    if isinstance(maplimits, str):
+        # Component maps are scaled per head, so EEGLAB labels the colorbar ends "-" and "+".
+        cbar("vert", 0, [-1, 1], cmap=cmap_name).set_yticks([0.0, 1.0], ["-", "+"])
+        return
+    cbar("vert", 0, np.asarray(maplimits, dtype=float).ravel()[:2], cmap=cmap_name)
 
 
 def _normalise_rowcols(rowcols: Any, count: int) -> tuple[int, int]:
