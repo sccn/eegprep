@@ -16,6 +16,10 @@ Unreleased
   empty slots at the end of ``ALLEEG``, as EEGLAB does when it redraws its main
   window, so nothing changes there. (#734)
 
+- In ``Edit > Event values`` and ``Edit > Channel locations``, Return or Enter in the
+  event or channel number box shows that event or channel and keeps the window open.
+  It used to close the window as if Ok had been pressed. (#725)
+
 - ``File > Import event info`` renames "From MATLAB array or ASCII file" to
   "From array or ASCII file" and imports console event arrays, event literals,
   and NumPy constructors from the dialog while keeping the expression in history.
