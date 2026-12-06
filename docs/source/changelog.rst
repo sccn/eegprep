@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- **File > Import BIDS folder to STUDY** is now the only BIDS menu command.
+  BIDS export, metadata editing, and validation are available from Python. (#1103)
+
+- In ``eegprep-console``, ``eeglab('redraw')`` brings the console's own main window to
+  the foreground and restores it after it was closed or minimized, with its datasets,
+  selection, menus, and file dialog settings. It used to open a second window. (#1100)
+
 - ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
   does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
   empty. It used to return two. The main window and ``eegprep-console`` still drop the
