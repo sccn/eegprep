@@ -44,6 +44,11 @@ Unreleased
   ``pop_rejcont``, the decibels of multitaper spectra in ``pop_rejspec``, and the
   double-precision average reference of ``reref``. (#875)
 
+- The reference tests now compare EEGPrep with EEGLAB ``develop`` of December 3, 2026
+  (``8d269059``). No ported test changed its result. EEGLAB's two changes since the
+  previous pin, ranges given in points in ``pop_select`` and EDF+ annotations in
+  ``biosig2eeglab``, are not covered by a ported test yet. (#1110)
+
 - ``pop_biosig`` reads the channel labels from the EDF, BDF or GDF file instead of
   BioSig's channel list. On Windows, BioSig can append stray memory to a channel's
   transducer text, and some imports then failed with a JSON error. (#1068)
