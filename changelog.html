@@ -520,6 +520,9 @@ a dictionary such as <code class="docutils literal notranslate"><span class="pre
 holds a quote, and the semicolon that ends a <code class="docutils literal notranslate"><span class="pre">#</span></code> comment. After <code class="docutils literal notranslate"><span class="pre">eegh(-1)</span></code>, the
 next console command is recorded, where the <code class="docutils literal notranslate"><span class="pre">pop_newset</span></code> line before it used to be
 added a second time. (#877)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> loads an empty <code class="docutils literal notranslate"><span class="pre">history</span></code> as an empty string, so <code class="docutils literal notranslate"><span class="pre">pop_chanevent</span></code>,
+<code class="docutils literal notranslate"><span class="pre">pop_importepoch</span></code>, and <code class="docutils literal notranslate"><span class="pre">pop_importpres</span></code> no longer fail on a <code class="docutils literal notranslate"><span class="pre">.set</span></code> file saved
+with <code class="docutils literal notranslate"><span class="pre">EEG.history</span> <span class="pre">=</span> <span class="pre">[]</span></code>. (#1097)</p></li>
 <li><p>Importing or storing a dataset no longer prints <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> warnings about its
 empty optional fields. <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> now raises a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for ICA channel
 indices that are fractional, negative, or beyond the last channel of a dataset that
