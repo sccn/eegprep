@@ -27,6 +27,7 @@ from eegprep.functions.sigprocfunc.topoplot import topoplot
 # EEGLAB pop_topoplot.m line 465 resizes the axcopy window to [560 420] pixels (100 dpi).
 _ENLARGED_MAP_SIZE = (5.6, 4.2)
 
+
 def pop_topoplot(
     EEG: dict[str, Any] | None = None,
     typeplot: int = 1,
