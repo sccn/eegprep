@@ -45,9 +45,10 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc import pop_erpimage as pop_erpimage_module
 from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
 from eegprep.plugins.ICLabel.iclabel import iclabel
-from tests.fixtures import create_erpimage_epochs, gate_iclabel_backend, opened_dialog_values
+from tests.fixtures import SAMPLE_DATASET_PATH, create_erpimage_epochs, gate_iclabel_backend, opened_dialog_values
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -1080,6 +1081,57 @@ def test_gui_pop_action_warning_output_follows_echoed_command(action, patch_targ
         ]
     else:
         assert session.ALLCOM == [command]
+
+
+def test_gui_action_output_reaches_terminal_before_pop_newset_dialog():
+    from eegprep.functions.popfunc import pop_resample as pop_resample_module
+
+    logger = logging.getLogger("eegprep")
+    output = io.StringIO()
+    handler = logging.StreamHandler(output)
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    logger.addHandler(handler)
+    previous_level = logger.level
+    logger.setLevel(logging.INFO)
+
+    session = EEGPrepSession()
+    session.store_current(pop_loadset(str(SAMPLE_DATASET_PATH)), new=True)
+    workspace = EEGPrepConsoleWorkspace(
+        session,
+        command_echo=lambda command: console_module._terminal_write(f"In [1]: {command}\n", stream=output, sync=True),
+        exports={},
+    )
+    real_pop_resample = pop_resample_module.pop_resample
+    output_when_dialog_opens: list[str] = []
+
+    def newset_dialog(alleeg, eeg, currentset, **options):
+        output_when_dialog_opens.append(output.getvalue())
+        return [*alleeg, eeg], eeg, 2, "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'gui', 'off');"
+
+    restore = console_module._install_prompt_safe_logging()
+    try:
+        with (
+            mock.patch.object(
+                pop_resample_module,
+                "pop_resample",
+                side_effect=lambda eeg, **kwargs: real_pop_resample(eeg, 64, **kwargs),
+            ),
+            mock.patch("eegprep.functions.guifunc.menu_actions.pop_newset", side_effect=newset_dialog),
+            mock.patch.object(
+                console_module.importlib,
+                "import_module",
+                return_value=SimpleNamespace(run_in_terminal=lambda callback: callback()),
+            ),
+        ):
+            MenuActionDispatcher(session).dispatch_gui("pop_resample", parent=object())
+    finally:
+        restore()
+        workspace.close()
+        logger.removeHandler(handler)
+        logger.setLevel(previous_level)
+
+    assert "resampling finished" in output_when_dialog_opens[0]
+    assert output.getvalue().index("resampling finished") < output.getvalue().index("In [1]: EEG = pop_resample(")
 
 
 def test_console_eeg_assignment_stores_current_dataset_and_refreshes():

@@ -1955,6 +1955,8 @@ class MenuActionDispatcher:
             if isinstance(eeg, list)
             else {"gui": "on" if gui else "off", "overwrite": "off" if gui or new else "on", "study": study}
         )
+        if gui:
+            self.session.flush_gui_action_output()
         alleeg, current, current_set, newset_command = pop_newset(
             self.session.ALLEEG,
             eeg,
