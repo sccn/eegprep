@@ -18,11 +18,18 @@ Unreleased
   only changed datasets ``saved='no'``, ``rmclust`` defaults to ``'on'``, empty
   ``name``/``task``/``notes`` leave existing values unchanged without adding a
   default STUDY name, and ``addchannellabels``, ``savedat``, and ``resave`` work on
-  disk. In the ``pop_study`` window, browsing a file fills the row from its dataset
-  header, ``Select by r.v.`` pre-selects components, ``Ok`` checks that every row
-  has a subject code, ``Delete cluster information`` locks or unlocks row controls
-  when clusters exist, missing channel locations prompt before overwriting datasets,
-  and history emits ``std_editset`` followed by ``std_checkset``. (#807)
+  disk. In the ``pop_study`` window, browsing or entering a file fills the row from
+  its dataset header, ``Select by r.v.`` pre-selects components, ``Ok`` checks that
+  every row has a subject code, ``Delete cluster information`` locks or unlocks row
+  controls when clusters exist, missing channel locations prompt before overwriting
+  datasets, and history emits ``std_editset`` followed by ``std_checkset``. (#807)
+
+- **File > Import BIDS folder to STUDY** is now the only BIDS menu command.
+  BIDS export, metadata editing, and validation are available from Python. (#1103)
+
+- In ``eegprep-console``, ``eeglab('redraw')`` brings the console's own main window to
+  the foreground and restores it after it was closed or minimized, with its datasets,
+  selection, menus, and file dialog settings. It used to open a second window. (#1100)
 
 - ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
   does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
