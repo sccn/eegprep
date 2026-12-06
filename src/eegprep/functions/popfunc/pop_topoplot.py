@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from functools import partial
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -20,7 +21,11 @@ from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_num
 from eegprep.functions.popfunc.plot_utils import component_map_data, show_figures
 from eegprep.functions.popfunc.plot_utils import component_maps as ica_component_maps
 from eegprep.functions.popfunc.plot_utils import history_command as plot_history_command
+from eegprep.functions.sigprocfunc.axcopy import axcopy
 from eegprep.functions.sigprocfunc.topoplot import topoplot
+
+# EEGLAB pop_topoplot.m line 465 resizes the axcopy window to [560 420] pixels (100 dpi).
+_ENLARGED_MAP_SIZE = (5.6, 4.2)
 
 
 def pop_topoplot(
@@ -253,19 +258,25 @@ def _plot_map_pages(
         fig, axes = plt.subplots(rows, cols, squeeze=False, figsize=(cols * 2.1, rows * 2.0))
         colorbar_image = None
         plotted_axes = []
+        redraws = {}
         for ax, values, label in zip(axes.ravel(), page_maps, page_labels):
             if values is None:
                 ax.axis("off")
                 continue
-            # pop_topoplot owns the colorbar so it can label component maps by polarity.
-            if channel_matrix is None:
-                topoplot(values, chanlocs, axes=ax, colorbar=False, maplimits=maplimits, **options)
-            else:
-                _plot_channel_grid(ax, values, channel_matrix, maplimits=maplimits, options=options)
+            draw = partial(
+                _draw_map,
+                values=values,
+                label=label,
+                chanlocs=chanlocs,
+                channel_matrix=channel_matrix,
+                maplimits=maplimits,
+                options=options,
+            )
+            draw(ax)
+            redraws[ax] = draw
             if ax.images:
                 colorbar_image = ax.images[-1]
                 plotted_axes.append(ax)
-            ax.set_title(label)
         for ax in axes.ravel()[len(page_maps) :]:
             ax.axis("off")
         # EEGLAB prints the figure title at the bottom (textsc at y=0.05), not the top.
@@ -280,8 +291,27 @@ def _plot_map_pages(
                 component=component,
                 maplimits=maplimits,
             )
+        axcopy(fig, redraws, figsize=_ENLARGED_MAP_SIZE)
         figures.append(fig)
     return figures
+
+
+def _draw_map(
+    ax: Any,
+    *,
+    values: np.ndarray,
+    label: str,
+    chanlocs: list[dict[str, Any]],
+    channel_matrix: np.ndarray | None,
+    maplimits: Any,
+    options: dict[str, Any],
+) -> None:
+    # pop_topoplot owns the colorbar so it can label component maps by polarity.
+    if channel_matrix is None:
+        topoplot(values, chanlocs, axes=ax, colorbar=False, maplimits=maplimits, **options)
+    else:
+        _plot_channel_grid(ax, values, channel_matrix, maplimits=maplimits, options=options)
+    ax.set_title(label)
 
 
 def _add_map_colorbar(
