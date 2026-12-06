@@ -388,6 +388,8 @@ def test_f8_import_menu_keeps_pinned_labels_and_order():
     assert actions.index('pop_mffimport') < actions.index('pop_loadcnt')
     assert [item.label for item in imported.children if item.action == 'pop_mneio'] == ['Using the MNE-IO interface']
     assert [item.label for item in imported.children if item.action == 'pop_biosig'] == ['Using the BIOSIG interface']
+    import_event = next(item for item in file_menu.children if item.label == 'Import event info')
+    assert import_event.children[0].label == 'From array or ASCII file'
 
 
 def test_biosig_menu_checks_installation_before_opening_a_file_dialog(app, monkeypatch):
@@ -703,3 +705,127 @@ def test_importevent_numeric_edits_are_centered(app):
         assert not widgets['event'].alignment() & QtCore.Qt.AlignmentFlag.AlignHCenter
     finally:
         dialog.close()
+
+
+@pytest.mark.parametrize('source', ['aa', 'np.zeros((10, 1000))'])
+@pytest.mark.parametrize('format_index', [0, 5], ids=['array', 'auto'])
+def test_import_console_array_from_menu_and_replay(app, source, format_index):
+    session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(session)
+    workspace.namespace['aa'] = np.arange(10000).reshape(10, 1000)
+    expected = workspace.namespace['aa'] if source == 'aa' else np.zeros((10, 1000))
+    labels = []
+
+    def submit():
+        dialog = app.activeModalWidget()
+        if dialog is None:
+            return
+        if dialog.objectName() == 'pop_importdata':
+            selector = dialog.findChild(QtWidgets.QComboBox, 'dataformat')
+            labels.append(selector.itemText(0))
+            selector.setCurrentIndex(format_index)
+            dialog.findChild(QtWidgets.QLineEdit, 'data').setText(source)
+        dialog.accept()
+
+    timer = QtCore.QTimer()
+    timer.timeout.connect(submit)
+    timer.start(10)
+    try:
+        MenuActionDispatcher(session).dispatch('pop_importdata')
+        np.testing.assert_array_equal(workspace.namespace['EEG']['data'], expected)
+        assert workspace.namespace['CURRENTSET'] == 1
+        assert labels == ['Python array']
+        command = next(cmd for cmd in session.ALLCOM if 'pop_importdata(' in cmd)
+        assert source in command
+        workspace.execute_history_command(command)
+        np.testing.assert_array_equal(session.EEG['data'], expected)
+    finally:
+        timer.stop()
+        workspace.close()
+
+
+@pytest.mark.parametrize(
+    'source,fields,expected_types',
+    [
+        ('aa', 'type latency', ['stim', 'rt']),
+        ('np.array([[1, 0.25], [2, 0.5]])', 'type latency', [1.0, 2.0]),
+        ("[{'type': 'stim', 'latency': 0.25}, {'type': 'rt', 'latency': 0.5}]", '', ['stim', 'rt']),
+    ],
+)
+def test_import_console_event_array_from_menu_and_replay(app, source, fields, expected_types):
+    session = EEGPrepSession()
+    session.store_current(_singleton_eeg(np.zeros((2, 100))), new=True)
+    workspace = EEGPrepConsoleWorkspace(session)
+    workspace.namespace['aa'] = [['stim', 0.25], ['rt', 0.5]]
+
+    errors = []
+
+    def submit():
+        dialog = app.activeModalWidget()
+        if dialog is None:
+            return
+        if isinstance(dialog, QtWidgets.QMessageBox):
+            errors.append(dialog.text())
+            dialog.accept()
+            return
+        if errors:
+            dialog.reject()
+            return
+        if dialog.objectName() == 'pop_importevent':
+            dialog.findChild(QtWidgets.QLineEdit, 'event').setText(source)
+            dialog.findChild(QtWidgets.QLineEdit, 'fields').setText(fields)
+            dialog.findChild(QtWidgets.QLineEdit, 'align').setText('NaN')
+            dialog.findChild(QtWidgets.QPushButton, 'ok').click()
+            return
+        dialog.accept()
+
+    timer = QtCore.QTimer()
+    timer.timeout.connect(submit)
+    timer.start(10)
+    try:
+        MenuActionDispatcher(session).dispatch('pop_importevent')
+        assert not errors, errors
+        events = workspace.namespace['EEG']['event']
+        assert [event['type'] for event in events] == expected_types
+        assert [event['latency'] for event in events] == [26, 51]
+        command = next(cmd for cmd in session.ALLCOM if 'pop_importevent(' in cmd)
+        assert source in command
+        workspace.execute_history_command(command)
+        assert [event['type'] for event in session.EEG['event']] == expected_types
+        assert [event['latency'] for event in session.EEG['event']] == [26, 51]
+    finally:
+        timer.stop()
+        workspace.close()
+
+
+def test_importevent_menu_prefers_existing_file_over_console_variable(app, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'aa').write_text('file_stim 0.25\nfile_rt 0.5\n')
+    session = EEGPrepSession()
+    session.store_current(_singleton_eeg(np.zeros((2, 100))), new=True)
+    workspace = EEGPrepConsoleWorkspace(session)
+    workspace.namespace['aa'] = [['array_stim', 0.75]]
+
+    def submit():
+        dialog = app.activeModalWidget()
+        if dialog is None:
+            return
+        if dialog.objectName() == 'pop_importevent':
+            dialog.findChild(QtWidgets.QLineEdit, 'event').setText('aa')
+            dialog.findChild(QtWidgets.QLineEdit, 'fields').setText('type latency')
+            dialog.findChild(QtWidgets.QLineEdit, 'align').setText('NaN')
+            dialog.findChild(QtWidgets.QPushButton, 'ok').click()
+            return
+        dialog.accept()
+
+    timer = QtCore.QTimer()
+    timer.timeout.connect(submit)
+    timer.start(10)
+    try:
+        MenuActionDispatcher(session).dispatch('pop_importevent')
+        assert [event['type'] for event in session.EEG['event']] == ['file_stim', 'file_rt']
+        command = next(cmd for cmd in session.ALLCOM if 'pop_importevent(' in cmd)
+        assert "'event', 'aa'" in command
+    finally:
+        timer.stop()
+        workspace.close()

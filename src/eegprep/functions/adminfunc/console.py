@@ -249,6 +249,8 @@ class ConsolePopFunction(LazyWorkspaceExport):
             # between the call and its first await also invalidate the result.
             return self._call_async(function, self.bridge.session.dataset_state_token(), args, kwargs)
         call_kwargs = dict(kwargs)
+        if self.name in {"pop_importdata", "pop_importevent"}:
+            call_kwargs.setdefault("workspace", self.bridge.namespace)
         recorded_commands: set[str] = set()
         if self.name == "pop_eegplot" and "command_callback" not in call_kwargs:
             source_eeg = _first_call_eeg_argument(args, call_kwargs)
@@ -448,7 +450,8 @@ class EEGPrepConsoleWorkspace:
         self.refresh = refresh or getattr(window, "refresh", None)
         self.command_echo = command_echo
         self.extension_runtime = extension_runtime or ExtensionRuntime.empty()
-        self.namespace: dict[str, Any] = {}
+        self.namespace: dict[str, Any] = {"np": np}
+        self.session.console_namespace = self.namespace
         self._eegprep_proxy = ConsoleEEGPrepModule(self)
         self._wrapped_pop_exports: dict[str, ConsolePopFunction] = {}
         self._syncing = False
@@ -468,6 +471,8 @@ class EEGPrepConsoleWorkspace:
 
     def close(self) -> None:
         """Detach this workspace from session notifications."""
+        if self.session.console_namespace is self.namespace:
+            self.session.console_namespace = None
         self.session.remove_change_listener(self._session_changed)
         self.session.remove_command_echo_listener(self._echo_session_command)
         self.session.remove_gui_action_listener(self._gui_action_event)
@@ -828,8 +833,6 @@ def run_console(
             block=False,
             include_plugins=not args.no_plugins,
             native_menu_bar=False if args.window_menu_bar else None,
-            # Native macOS QFileDialog can close immediately under IPython's Qt
-            # input hook; keep the console default stable but allow opt-in.
             native_file_dialogs=args.native_file_dialogs,
         )
     except RuntimeError as exc:

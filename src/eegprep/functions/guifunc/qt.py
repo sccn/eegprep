@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.guifunc.coregister import run_coregister_dialog
-from eegprep.functions.guifunc.file_dialogs import file_dialog_kwargs
+from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.listdlg2 import listdlg2
 from eegprep.functions.guifunc.pophelp import pophelp
 from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
@@ -2183,19 +2183,7 @@ def _select_file(button: Any, target: Any, params: Mapping[str, Any], widgets: M
 
     caption = str(params.get("caption", "Select file"))
     file_filter = str(params.get("filter", "All files (*)"))
-    kwargs = file_dialog_kwargs(qt_widgets)
-
-    if params.get("mode") == "directory":
-        filename = qt_widgets.QFileDialog.getExistingDirectory(
-            button,
-            caption,
-            "",
-            **file_dialog_kwargs(qt_widgets, directories=True),
-        )
-    elif params.get("mode") == "save":
-        filename, _selected_filter = qt_widgets.QFileDialog.getSaveFileName(button, caption, "", file_filter, **kwargs)
-    else:
-        filename, _selected_filter = qt_widgets.QFileDialog.getOpenFileName(button, caption, "", file_filter, **kwargs)
+    filename = choose_path(qt_widgets, button, caption, name_filter=file_filter, mode=params.get("mode", "open"))
     if not filename:
         return
     if _is_text_widget(target):
