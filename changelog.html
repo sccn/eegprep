@@ -522,6 +522,8 @@ It used to close the window as if Ok had been pressed. (#725)</p></li>
 encountered” when <code class="docutils literal notranslate"><span class="pre">BurstRejection</span></code> is on and ASR leaves no clean stretch to keep.
 As in EEGLAB, the burst stage then rejects nothing: the recording stays unrepaired, a
 warning is logged, and <code class="docutils literal notranslate"><span class="pre">etc['clean_sample_mask']</span></code> is all false. (#890)</p></li>
+<li><p>Buttons in EEGPrep dialogs now look pressed while the mouse is down, as in EEGLAB,
+and show a blue border when reached with the keyboard. (#1115)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Import</span> <span class="pre">event</span> <span class="pre">info</span></code> renames “From MATLAB array or ASCII file” to
 “From array or ASCII file” and imports console event arrays, event literals,
 and NumPy constructors from the dialog while keeping the expression in history.</p></li>
@@ -543,6 +545,11 @@ indices that are fractional, negative, or beyond the last channel of a dataset t
 holds ICA weights. (#1093)</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Import</span> <span class="pre">data</span></code> menu item for <code class="docutils literal notranslate"><span class="pre">pop_importdata</span></code> is now named
 “From ASCII/float file or array”, since it takes any numeric array. (#1076)</p></li>
+<li><p>Question boxes (<code class="docutils literal notranslate"><span class="pre">questdlg2</span></code>) now use the EEGLAB blue background, dialog font,
+<code class="docutils literal notranslate"><span class="pre">supergui</span></code> row and equal width button layout, and button label casing, while
+<code class="docutils literal notranslate"><span class="pre">errordlg2</span></code> and warning or info message boxes share the EEGLAB blue background and
+dialog font. The <code class="docutils literal notranslate"><span class="pre">Edit</span> <span class="pre">&gt;</span> <span class="pre">Select</span> <span class="pre">epochs</span> <span class="pre">or</span> <span class="pre">events</span></code> (<code class="docutils literal notranslate"><span class="pre">pop_selectevent</span></code>) confirmation
+also uses EEGLAB’s <code class="docutils literal notranslate"><span class="pre">Confirmation</span></code> title and epoch count wording. (#1107)</p></li>
 <li><p>The confirmation of <code class="docutils literal notranslate"><span class="pre">Edit</span> <span class="pre">&gt;</span> <span class="pre">Select</span> <span class="pre">epochs</span> <span class="pre">or</span> <span class="pre">events</span></code> (<code class="docutils literal notranslate"><span class="pre">pop_selectevent</span></code>) offers
 <code class="docutils literal notranslate"><span class="pre">Cancel</span></code> and <code class="docutils literal notranslate"><span class="pre">Ok</span></code> again. It offered only <code class="docutils literal notranslate"><span class="pre">Cancel</span></code>, so a selection made in the
 window of an epoched dataset could not be applied. (#731)</p></li>

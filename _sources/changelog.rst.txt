@@ -49,6 +49,9 @@ Unreleased
   As in EEGLAB, the burst stage then rejects nothing: the recording stays unrepaired, a
   warning is logged, and ``etc['clean_sample_mask']`` is all false. (#890)
 
+- Buttons in EEGPrep dialogs now look pressed while the mouse is down, as in EEGLAB,
+  and show a blue border when reached with the keyboard. (#1115)
+
 - ``File > Import event info`` renames "From MATLAB array or ASCII file" to
   "From array or ASCII file" and imports console event arrays, event literals,
   and NumPy constructors from the dialog while keeping the expression in history.
@@ -75,6 +78,12 @@ Unreleased
 
 - The ``File > Import data`` menu item for ``pop_importdata`` is now named
   "From ASCII/float file or array", since it takes any numeric array. (#1076)
+
+- Question boxes (``questdlg2``) now use the EEGLAB blue background, dialog font,
+  ``supergui`` row and equal width button layout, and button label casing, while
+  ``errordlg2`` and warning or info message boxes share the EEGLAB blue background and
+  dialog font. The ``Edit > Select epochs or events`` (``pop_selectevent``) confirmation
+  also uses EEGLAB's ``Confirmation`` title and epoch count wording. (#1107)
 
 - The confirmation of ``Edit > Select epochs or events`` (``pop_selectevent``) offers
   ``Cancel`` and ``Ok`` again. It offered only ``Cancel``, so a selection made in the
