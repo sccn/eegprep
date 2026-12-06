@@ -19,6 +19,9 @@ Open **File > Manage EEGPrep extensions**. The table lists three kinds of plugin
   **Update** installs it.
 - **Not installed** plugins are on the plugin server. **Install** installs one.
 
+The manager cannot be closed while it installs, updates or removes a plugin. It
+asks you to wait, and closes as usual once the operation has finished.
+
 When you close the manager, the menus of the plugins you installed appear, and
 those of the plugins you removed are gone. The ``eegprep-console`` workspace
 follows at the same time: the functions of a new plugin can be typed at once,

@@ -57,6 +57,7 @@ from eegprep.functions.guifunc.theme import (
 
 logger = logging.getLogger(__name__)
 
+_WAIT_TO_CLOSE = " Wait until it has finished to close this window."
 EXTERNAL_PLUGIN_NOTICE = (
     "EEGPrep discovers installed Python extension packages through entry points and shows curated catalog metadata. "
     "Install reader adds an optional file reader to this Python environment. Catalog extensions have copyable install commands."
@@ -821,7 +822,19 @@ def _build_plugin_dialog(
     QtWidgets = importlib.import_module("PySide6.QtWidgets")
 
     catalog_info = catalog_info or _catalog_info(ExtensionCatalog())
-    dialog = QtWidgets.QDialog(parent)
+    # The note of the install, update or removal that is running. Empty when none is.
+    changing: list[str] = []
+
+    class ManagerDialog(QtWidgets.QDialog):
+        def reject(self) -> None:
+            # Closing now would rebuild the menus from an environment that is still being changed.
+            if changing:
+                changing[0] = changing[0].removesuffix(_WAIT_TO_CLOSE) + _WAIT_TO_CLOSE
+                action_note.setText(changing[0])
+                return
+            super().reject()
+
+    dialog = ManagerDialog(parent)
     dialog.setObjectName("extension_manager")
     dialog.setWindowTitle("EEGPrep Extension Manager")
     set_window_stylesheet(
@@ -1002,7 +1015,10 @@ def _build_plugin_dialog(
         for action, button in action_buttons.items():
             button.setEnabled(action in actions and not tasks)
         bundled = bool(plugin) and plugin.get("status") == ExtensionStatus.BUNDLED.value
-        action_note.setText("Bundled with EEGPrep: it is updated with EEGPrep itself." if bundled else "")
+        if changing:
+            action_note.setText(changing[0])
+        else:
+            action_note.setText("Bundled with EEGPrep: it is updated with EEGPrep itself." if bundled else "")
         if plugin is None:
             details.setHtml(_empty_details_html())
             guidance.setText("No extensions were discovered.")
@@ -1065,6 +1081,7 @@ def _build_plugin_dialog(
         show_plugins(plugins)
 
     def action_finished(action: str, plugin: dict[str, Any], future: Future) -> None:
+        changing.clear()
         result = future.result()
         if result.reason == "changes_packages":
             question = f"{result.message}\n\nInstall anyway?"
@@ -1088,7 +1105,7 @@ def _build_plugin_dialog(
         )
 
     def run_action(action: str, plugin: dict[str, Any], *, allow_changes: bool = False) -> None:
-        action_note.setText(f"{action_buttons[action].text()} {plugin['name']}: working...")
+        changing.append(f"{action_buttons[action].text()} {plugin['name']}: working...")
         start(
             run_plugin_action,
             lambda future: action_finished(action, plugin, future),

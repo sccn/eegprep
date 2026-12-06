@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import threading
+import time
 
 import pytest
 
@@ -19,7 +20,7 @@ from eegprep import __version__
 from eegprep.functions.adminfunc.plugin_check import run_plugin_check
 from eegprep.functions.adminfunc.plugin_getweb import PluginServerError, plugin_getweb
 from eegprep.functions.adminfunc.plugin_install import plugin_install
-from eegprep.functions.adminfunc.plugin_menu import _count_install
+from eegprep.functions.adminfunc.plugin_menu import _build_plugin_dialog, _count_install, plugin_menu
 from eegprep.functions.adminfunc.plugin_remove import plugin_remove
 
 REPO = Path(__file__).resolve().parents[1]
@@ -314,3 +315,42 @@ def test_an_install_is_counted_on_the_server_the_list_came_from() -> None:
         server.shutdown()
 
     assert server.paths == ["/python/plugin_increment.php?plugin=biopac&version=1.1"]
+
+
+def _process_events_until(qt, condition, seconds: float = 120) -> None:
+    deadline = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < deadline, "the dialog did not get there in time"
+        qt.QtWidgets.QApplication.processEvents()
+        time.sleep(0.02)
+
+
+def test_the_manager_stays_open_until_an_install_has_finished(qt_dialogs, python: str, wheels: Path) -> None:
+    qt = qt_dialogs.qt
+    _app = qt.QtWidgets.QApplication.instance() or qt.QtWidgets.QApplication([])
+    listed = [{"plugin": "example", "pypi_name": PLUGIN, "version": "0.1.0", "requires_eegprep": ""}]
+    server = _serve(json.dumps(listed).encode())
+    dialog = _build_plugin_dialog(
+        plugin_menu(show=False),
+        server_url=f"http://127.0.0.1:{server.server_port}/list",
+        install_options={"python": python, "index_args": _offline(wheels)},
+    )
+    dialog.show()
+    table = dialog.findChild(qt.QtWidgets.QTableWidget, "extension_table")
+    try:
+        _process_events_until(qt, lambda: table.findItems("example", qt.QtCore.Qt.MatchFlag.MatchExactly))
+        table.selectRow(table.findItems("example", qt.QtCore.Qt.MatchFlag.MatchExactly)[0].row())
+        dialog.findChild(qt.QtWidgets.QPushButton, "install_plugin").click()
+
+        dialog.close()
+
+        assert dialog.isVisible()
+        assert "wait" in dialog.findChild(qt.QtWidgets.QLabel, "plugin_action_note").text().lower()
+        _process_events_until(qt, lambda: qt_dialogs.messages)
+        assert "is installed" in qt_dialogs.messages[0][1]
+        assert run_plugin_check(PLUGIN, "0.1.0", python=python).ok
+        dialog.close()
+        assert not dialog.isVisible()
+    finally:
+        server.shutdown()
+        plugin_remove(PLUGIN, python=python)
