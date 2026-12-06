@@ -320,7 +320,7 @@ menus. In a shared session, use:
 
 .. code-block:: bash
 
-   uv run eegprep-console --full
+   uv run eegprep-console
 
 Then choose ``File > Import data > From BIDS folder structure``. Import asks
 for the BIDS options, including which events column becomes the EEG event type,

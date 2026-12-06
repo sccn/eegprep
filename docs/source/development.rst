@@ -59,7 +59,7 @@ Install the default development environment:
 
 ``uv sync`` creates ``.venv/`` and installs EEGPrep in editable mode from the
 locked dependency set. The development environment includes the GUI and
-``eegprep-console`` runtime dependencies so ``uv run eegprep-console --full``
+``eegprep-console`` runtime dependencies so ``uv run eegprep-console``
 works from a fresh checkout, and Open Neural Network Exchange (ONNX) Runtime (the ``dev`` group
 includes it) because the gallery examples and tests run ICLabel. Use ``uv run`` for commands so they
 execute inside this environment. On an Intel Mac with Python 3.12 or 3.13 the lock
