@@ -10,14 +10,20 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
-- ``eeg_checkset`` now populates missing ``EEG['reject']`` and ``EEG['stats']`` fields
-  and resizes ``gcompreject`` to match the ICA component count, as EEGLAB does, so
-  datasets returned by ``pop_select`` and other ``pop_*`` functions keep the full set of
-  rejection and statistics fields. (#1129)
+- Left-clicking a scalp map drawn by ``pop_topoplot`` (ERP or ICA component maps,
+  including the ``EEG['chanmatrix']`` grid) opens it, with its title, in its own
+  560 by 420 pixel window, as in EEGLAB. Blank subplots and the colorbar do nothing,
+  and neither does a press made while the figure's zoom or pan tool is on.
+  ``axcopy`` takes a ``figsize`` keyword for the size of that window. (#1118)
 
 - Documented GUI and console launch commands no longer pass ``--full``, so the main
   window opens with EEGLAB's default ``Edit``, ``Tools``, and ``Plot`` menus, and
   ``--full`` remains the way to show the legacy menu items. (#1123)
+
+- ``eeg_checkset`` now populates missing ``EEG['reject']`` and ``EEG['stats']`` fields
+  and resizes ``gcompreject`` to match the ICA component count, as EEGLAB does, so
+  datasets returned by ``pop_select`` and other ``pop_*`` functions keep the full set of
+  rejection and statistics fields. (#1129)
 
 - **File > Import BIDS folder to STUDY** is now the only BIDS menu command.
   BIDS export, metadata editing, and validation are available from Python. (#1103)
@@ -26,12 +32,25 @@ Unreleased
   the foreground and restores it after it was closed or minimized, with its datasets,
   selection, menus, and file dialog settings. It used to open a second window. (#1100)
 
+- In ``eegprep-console``, the messages of a menu function such as ``Tools > Change
+  sampling rate`` are on the console when the ``pop_newset`` window opens. They used to
+  appear only after Ok was pressed in that window. (#1112)
+
 - ``File > Preferences`` (``pop_editoptions``) enables "Write files in MATLAB v6.5
   format" (``option_saveversion6``), and ``pop_saveset`` follows it when no explicit
   ``version`` argument (``"6"``, ``"7"``, or ``"7.3"``) is passed. Unchecking the
   option or passing ``version="7.3"`` writes an HDF5 ``.set`` file that reloads in
   EEGPrep and EEGLAB, and ``pop_loadset`` now decodes ``logical`` fields in MATLAB
   v7.3 files as ``bool`` instead of ``uint8``. (#741)
+
+- ``plottopo`` (``Plot > Channel ERPs``) channel plots have no axis ticks and draw
+  single curves in blue, as EEGLAB does; multi-condition colors from ``pop_comperp``
+  are unchanged. The limits box is now as tall as one channel plot, has no frame,
+  and shows the epoch limits under its two ends (for example "-1000 ms" and
+  "+1992 ms"). In the rectangular array (``pop_plotdata``, ``pop_comperp``) the box
+  has its own margin and no longer covers a channel plot. Left-clicking a channel
+  plot or the limits box opens it enlarged in its own window, with axis values and
+  labels. (#1117)
 
 - ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
   does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
