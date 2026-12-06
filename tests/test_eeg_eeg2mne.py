@@ -10,7 +10,9 @@ import numpy as np
 import tempfile
 import shutil
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.miscfunc.eeg_eeg2mne import eeg_eeg2mne
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 
 try:
     import mne
@@ -69,6 +71,29 @@ class TestEEGEEG2MNE(unittest.TestCase):
         self.assertEqual(len(result), epoched_eeg['trials'])
         # MNE uses (epochs, channels, samples) and volts rather than microvolts.
         np.testing.assert_array_equal(result.get_data(), epoched_eeg['data'].transpose(2, 0, 1) * 1e-6)
+
+    @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+    def test_eeg_eeg2mne_ignores_saveversion6_preference(self):
+        """Convert continuous and epoched sample datasets when option_saveversion6 is 0."""
+        sample_dir = os.path.join(os.path.dirname(__file__), '../sample_data')
+        continuous = pop_loadset(os.path.join(sample_dir, 'eeglab_data.set'))
+        epoched = pop_loadset(os.path.join(sample_dir, 'eeglab_data_epochs_ica.set'))
+
+        previous = EEG_OPTIONS['option_saveversion6']
+        try:
+            EEG_OPTIONS['option_saveversion6'] = 0
+            raw = eeg_eeg2mne(continuous)
+            epochs = eeg_eeg2mne(epoched)
+        finally:
+            EEG_OPTIONS['option_saveversion6'] = previous
+
+        self.assertIsInstance(raw, BaseRaw)
+        self.assertEqual(raw.info['nchan'], continuous['nbchan'])
+        self.assertEqual(raw.n_times, continuous['pnts'])
+        self.assertIsInstance(epochs, mne.BaseEpochs)
+        self.assertEqual(epochs.info['nchan'], epoched['nbchan'])
+        self.assertEqual(len(epochs.times), epoched['pnts'])
+        self.assertEqual(len(epochs), epoched['trials'])
 
 
 if __name__ == '__main__':
