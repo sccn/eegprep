@@ -69,7 +69,7 @@ def eeglab_core_menus() -> tuple[MenuItemSpec, ...]:
                 tag="import event",
                 userdata=ON_DATA,
                 children=[
-                    menu_item("From MATLAB array or ASCII file", action="pop_importevent"),
+                    menu_item("From array or ASCII file", action="pop_importevent"),
                     menu_item("From data channel", action="pop_chanevent"),
                     menu_item("From Presentation .LOG file", action="pop_importpres"),
                     menu_item("From E-Prime ASCII (text) file", action="pop_importevent"),

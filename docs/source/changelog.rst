@@ -16,6 +16,10 @@ Unreleased
   empty slots at the end of ``ALLEEG``, as EEGLAB does when it redraws its main
   window, so nothing changes there. (#734)
 
+- ``File > Import event info`` renames "From MATLAB array or ASCII file" to
+  "From array or ASCII file" and imports console event arrays, event literals,
+  and NumPy constructors from the dialog while keeping the expression in history.
+
 - ``File > History scripts`` keeps more of the Python typed in the console when it
   writes a ``.py`` file: an escaped quote as in ``'don\'t'``, the escapes of a line with
   a dictionary such as ``EEG.update({'notes': 'a\nb'})``, a triple-quoted string that

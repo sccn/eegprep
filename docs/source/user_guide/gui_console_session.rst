@@ -303,8 +303,10 @@ import one epoch per record. For GDF, BioSig returns calibrated values and
 marks samples at the digital limits as NaN. Its Python binding reads the
 data into memory and has no mexSLOAD backend.
 
-File > Import event info includes column names, header lines, time units,
-append/overwrite, event indices, alignment, and automatic rate adjustment.
+File > Import event info > From array or ASCII file accepts text tables, live
+console event arrays, event literals, and NumPy constructors, with column names,
+header lines, time units, append/overwrite, event indices, alignment, and
+automatic rate adjustment.
 Reserved field names are lowercase: ``type``, ``latency``, and ``duration``.
 For a capitalized header, enter the lowercase fields in column order and set
 header lines to 1. A time unit of 1 means seconds; ``NaN`` means sample

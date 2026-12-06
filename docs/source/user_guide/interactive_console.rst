@@ -19,13 +19,25 @@ hook, tab completion, command history, and rich interactive inspection. If
 IPython is not installed, the command fails with an install hint instead of
 falling back to a different console.
 
-The console uses Qt file dialogs by default because native macOS file pickers
-can close immediately when opened from IPython's Qt input hook. To opt into
-native file pickers, launch:
+The console uses Qt file dialogs by default. To use the native file picker
+for **File > Load existing dataset** and other file actions, launch:
 
 .. code-block:: bash
 
    uv run eegprep-console --full --native-file-dialogs
+
+On macOS, the native picker opens as a sheet attached to the window that
+requested it. This setting works with either menu bar layout.
+
+To import an array, enter ``aa = np.zeros((10, 1000))`` at the console prompt.
+Open **File > Import data > From ASCII/float file or array**, enter ``aa``
+in **Data file/array**, and press **Ok**. This creates a dataset with ten
+channels and 1000 samples. You can also enter ``np.zeros((10, 1000))``
+directly in the field. Both **Auto detect** and **Python array** accept these
+inputs. Auto detect gives an existing file of the same name priority.
+History retains the expression, so a named array must still exist to replay it.
+**File > Import event info > From array or ASCII file** resolves console event
+arrays, event literals, and NumPy constructors in the same way.
 
 The console starts with familiar workspace names already defined:
 

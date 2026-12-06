@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
 import logging
 import math
 from numbers import Real
+from os.path import isfile
 from pathlib import Path
 from typing import Any
 
@@ -15,12 +17,14 @@ from scipy.optimize import fmin
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset, strict_mode
-from eegprep.functions.popfunc._file_io import events_to_records, read_table_records
+from eegprep.functions.miscfunc.matlab_inputs import struct_records
+from eegprep.functions.popfunc._file_io import _coerce_value, events_to_records, read_table_records
 from eegprep.functions.popfunc._pop_utils import (
     format_history_value,
     parse_key_value_args,
     parse_text_tokens,
     parse_numeric_sequence,
+    resolve_array_expression,
 )
 
 
@@ -33,6 +37,7 @@ def pop_importevent(
     return_com: bool = False,
     gui: bool | None = None,
     renderer: Any = None,
+    workspace: Mapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> dict[str, Any] | tuple[dict[str, Any], str]:
     """Import events from a text table or record array.
@@ -40,13 +45,17 @@ def pop_importevent(
     Event latencies are converted to 1-based sample positions. Existing events
     are appended by default, matching EEGLAB; pass ``append='no'`` to replace
     them. ``indices`` contains EEGLAB-facing 1-based event indices to update.
+    The GUI looks up array names in ``workspace``.
     """
+    event_expression = None
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     if gui is True or (gui is None and not options):
-        result = inputgui(pop_importevent_dialog_spec(EEG), initial_values=options, renderer=renderer)
+        result = inputgui(
+            pop_importevent_dialog_spec(EEG, workspace=workspace), initial_values=options, renderer=renderer
+        )
         if result is None:
             return (EEG, "") if return_com else EEG
-        options = _gui_options(result)
+        options, event_expression = _gui_options(result, workspace)
     event_source = options.get("event", options.get("filename"))
     if event_source is None:
         raise ValueError("pop_importevent requires an event file or event records")
@@ -61,12 +70,14 @@ def pop_importevent(
     out["event"], out["urevent"] = _rebuild_urevents(events_to_records(out["event"]))
     with strict_mode(False):
         out = eeg_checkset(out)
-    command = _history_command(event_source, options)
+    command = _history_command(event_source, options, event_expression)
     out["history"] = _append_history(out.get("history", ""), command)
     return (out, command) if return_com else out
 
 
-def _gui_options(result: dict[str, Any]) -> dict[str, Any]:
+def _gui_options(
+    result: dict[str, Any], workspace: Mapping[str, Any] | None = None
+) -> tuple[dict[str, Any], str | None]:
     options = {key: value for key, value in result.items() if value != ""}
     options['append'] = 'yes' if result['append'] else 'no'
     options['optimalign'] = 'on' if result['optimalign'] else 'off'
@@ -74,16 +85,49 @@ def _gui_options(result: dict[str, Any]) -> dict[str, Any]:
     options['skipline'] = int(result['skipline'])
     options['timeunit'] = float(result['timeunit'])
     options['align'] = float(result['align'])
-    return options
+    source = str(result.get('event', '')).strip()
+    if not source:
+        return options, None
+    options['event'], event_expression = _resolve_gui_event(source, workspace)
+    return options, event_expression
 
 
-def _validate_dialog_values(EEG: dict[str, Any], values: dict[str, Any]) -> None:
-    options = _gui_options(values)
+def _resolve_gui_event(source: str, workspace: Mapping[str, Any] | None) -> tuple[Any, str | None]:
+    if isfile(source) or not (
+        (workspace is not None and source.isidentifier()) or source.startswith(("[", "(", "{", "np."))
+    ):
+        return source, None
+    try:
+        value, expression = resolve_array_expression(source, workspace)
+    except KeyError as exc:
+        raise ValueError(f"pop_importevent: no file or console variable named {source!r} was found.") from exc
+    except (SyntaxError, ValueError, TypeError) as exc:
+        raise ValueError(
+            "pop_importevent: enter a console array name, an event literal, or a supported NumPy constructor "
+            "such as np.array([[1, 0.25], [2, 0.5]])."
+        ) from exc
+    if isinstance(value, np.ndarray):
+        if value.ndim not in (1, 2) or value.dtype.kind == "c":
+            raise ValueError("pop_importevent: event array must have one or two dimensions and non-complex values.")
+    elif not isinstance(value, (list, tuple, dict, str, Path)):
+        raise ValueError("pop_importevent: event input must be an array, a sequence of event rows, or a dict.")
+    return value, expression
+
+
+def _validate_dialog_values(
+    EEG: dict[str, Any], values: dict[str, Any], workspace: Mapping[str, Any] | None = None
+) -> None:
+    options, _ = _gui_options(values, workspace)
     event_source = options.get("event")
     if event_source is None:
-        raise ValueError("pop_importevent: select an event file")
+        raise ValueError("pop_importevent: select an event file or enter an array")
     try:
         _import_event_records(event_source, EEG.get("event"), float(EEG.get("srate", 1) or 1), options)
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            f"pop_importevent: {event_source} is not UTF-8 text. Select a text event table or load binary "
+            "files (.mat, .npy) into a console variable first."
+        ) from exc
     except OSError as exc:
         raise ValueError(f"pop_importevent: cannot read {event_source}: {exc}") from exc
 
@@ -146,7 +190,20 @@ def _load_records(event_source: Any, fields: list[str] | None, options: dict[str
             skipline=int(options.get("skipline", 0) or 0),
             delimiter=options.get("delim"),
         )
+    structured = struct_records(event_source)
+    if structured is not None:
+        return [dict(record) for record in structured]
+    coerce_strings = False
     if isinstance(event_source, np.ndarray):
+        if event_source.ndim not in (1, 2):
+            raise ValueError("pop_importevent: event array must have one or two dimensions.")
+        if (
+            event_source.dtype == object
+            and event_source.size
+            and all(isinstance(item, dict) for item in event_source.ravel(order="F"))
+        ):
+            return [dict(item) for item in event_source.ravel(order="F")]
+        coerce_strings = event_source.dtype.kind in {"U", "S"}
         event_source = event_source.tolist()
     if isinstance(event_source, dict):
         return [dict(event_source)]
@@ -159,7 +216,16 @@ def _load_records(event_source: Any, fields: list[str] | None, options: dict[str
         raise ValueError("pop_importevent requires fields for event arrays")
     records = []
     for row in rows:
-        values = np.asarray(row, dtype=object).ravel().tolist()
+        if isinstance(row, dict):
+            raise ValueError("pop_importevent: cannot mix event dicts and row sequences.")
+        if isinstance(row, (list, tuple, np.ndarray)):
+            values = row.tolist() if isinstance(row, np.ndarray) else list(row)
+            if any(isinstance(item, (list, tuple, np.ndarray, dict)) for item in values):
+                raise ValueError("pop_importevent: event input must have one or two dimensions.")
+        else:
+            values = [row]
+        if coerce_strings:
+            values = [_coerce_value(str(item)) if isinstance(item, (str, bytes)) else item for item in values]
         if len(values) != len(fields):
             raise ValueError("All event rows must have the same number of values as fields")
         records.append(dict(zip(fields, values)))
@@ -237,6 +303,8 @@ def _recompute_latencies(
                 event["duration"] = _scale_duration(event["duration"], srate * timeunit)
         else:
             event["latency"] = latency
+            if "duration" in event:
+                event["duration"] = _scale_duration(event["duration"], 1.0)
 
     if not math.isnan(align):
         event_anchor_index = 0 if align >= 0 else int(-align)
@@ -361,8 +429,9 @@ def _urevent_record(event: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def _history_command(event_source: Any, options: dict[str, Any]) -> str:
-    pieces = [format_history_value("event"), format_history_value(event_source)]
+def _history_command(event_source: Any, options: dict[str, Any], event_expression: str | None = None) -> str:
+    event_value = event_expression if event_expression is not None else format_history_value(event_source)
+    pieces = [format_history_value("event"), event_value]
     for key in [
         "fields",
         "append",
@@ -397,7 +466,7 @@ _FIELDS_HELP = (
 )
 
 
-def pop_importevent_dialog_spec(EEG) -> DialogSpec:
+def pop_importevent_dialog_spec(EEG, *, workspace: Mapping[str, Any] | None = None) -> DialogSpec:
     """Return the event-file options, with the text and widths of pop_importevent.m."""
     browse = CallbackSpec('select_file', {'button': 'browse', 'target': 'event', 'caption': 'Select a text file'})
     controls = [
@@ -438,5 +507,6 @@ def pop_importevent_dialog_spec(EEG) -> DialogSpec:
         eeglab_source='functions/popfunc/pop_importevent.m',
         geometry=([1, 1.1, 1.1, 1], [1, 1, 2], [1, 1, 2], *[[1.2, 1, 1]] * 4, [1.2, 0.2, 1.8]),
         controls=tuple(controls),
-        validate=lambda values: _validate_dialog_values(EEG, values),
+        known_differences=('Array input accepts Python workspace names, event literals and NumPy constructors.',),
+        validate=lambda values: _validate_dialog_values(EEG, values, workspace),
     )
