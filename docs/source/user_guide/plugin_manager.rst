@@ -20,12 +20,15 @@ Open **File > Manage EEGPrep extensions**. The table lists three kinds of plugin
 - **Not installed** plugins are on the plugin server. **Install** installs one.
 
 When you close the manager, the menus of the plugins you installed appear, and
-those of the plugins you removed are gone.
+those of the plugins you removed are gone. The ``eegprep-console`` workspace
+follows at the same time: the functions of a new plugin can be typed at once,
+and those of a removed plugin are gone.
 
 An install is checked before and after. Before, EEGPrep refuses a plugin that
 needs another EEGPrep version, and asks you before it changes packages that are
 already installed. After, it checks that the plugin works and removes it again
-if it does not. When an install fails, the message gives the cause: no
+if it does not. When the failed install was an update, the version you had is
+put back instead. When an install fails, the message gives the cause: no
 connection, package not found, a conflict between packages, or a Python
 environment that cannot be changed. The full output is saved in a log file
 named in the message.

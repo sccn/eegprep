@@ -14,9 +14,10 @@ print(format_plugin_menu())
 In the GUI, the manager also lists the plugins of the plugin server. Select one
 and choose **Install**, **Update** or **Uninstall**. Bundled plugins have no
 buttons: they are updated with EEGPrep. An install is checked afterwards and a
-plugin that does not work is removed again. A failure message gives its cause
-and names a log file. The menus of installed and removed plugins follow when
-the manager closes. Without a connection, the installed and bundled plugins are
+plugin that does not work is removed again. After a failed update, the version
+you had is put back. A failure message gives its cause and names a log file.
+The menus and the console functions of installed and removed plugins follow
+when the manager closes. Without a connection, the installed and bundled plugins are
 still listed.
 
 From a script, use `plugin_getweb()` for the server's list with the status of
