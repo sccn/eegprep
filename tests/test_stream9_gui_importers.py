@@ -384,8 +384,7 @@ def test_f8_import_menu_keeps_pinned_labels_and_order():
         'From EDF/EDF+/GDF files (BIOSIG toolbox)',
     ]
     actions = [item.action for item in native.children]
-    assert actions.index('pop_importbids') < actions.index('pop_loadbv') < actions.index('pop_mffimport')
-    assert actions.index('pop_mffimport') < actions.index('pop_loadcnt')
+    assert actions.index('pop_loadbv') < actions.index('pop_mffimport') < actions.index('pop_loadcnt')
     assert [item.label for item in imported.children if item.action == 'pop_mneio'] == ['Using the MNE-IO interface']
     assert [item.label for item in imported.children if item.action == 'pop_biosig'] == ['Using the BIOSIG interface']
     import_event = next(item for item in file_menu.children if item.label == 'Import event info')
