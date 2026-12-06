@@ -40,7 +40,10 @@ Unreleased
   its dataset header, ``Select by r.v.`` pre-selects components, ``Ok`` checks that
   every row has a subject code, ``Delete cluster information`` locks or unlocks row
   controls when clusters exist, missing channel locations prompt before overwriting
-  datasets, and history emits ``std_editset`` followed by ``std_checkset``. (#807)
+  datasets, and history emits ``std_editset`` followed by ``std_checkset``. A raw
+  BIDS file without channel labels is labelled from its ``channels.tsv`` (with
+  standard coordinates when the labels match a known montage) and saved under
+  ``derivatives/eeglab``, so the raw file is never overwritten. (#807)
 
 - ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
   does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one

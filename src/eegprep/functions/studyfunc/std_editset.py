@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import csv
 import logging
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.eeg_dipselect import _dipole_models, eeg_dipselect
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset, raw_bids_root
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc._study_utils import (
     _alleeg_slots,
@@ -27,6 +28,8 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_findsameica import std_findsameica
+from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
+from eegprep.plugins.EEG_BIDS.sidecar import read_bids_text
 
 logger = logging.getLogger(__name__)
 
@@ -119,12 +122,16 @@ def std_editset(
     if addchannellabels == "on":
         for eeg in datasets:
             nbchan = int(eeg.get("nbchan", 0) or 0)
+            source = _dataset_path(eeg)
+            bids_labels = _bids_channel_labels(source, nbchan) if source and raw_bids_root(source) else None
             locs = chanlocs_as_list(eeg.get("chanlocs"))
             while len(locs) < nbchan:
                 locs.append({})
             for chan_idx in range(1, nbchan + 1):
-                locs[chan_idx - 1]["labels"] = str(chan_idx)
+                locs[chan_idx - 1]["labels"] = bids_labels[chan_idx - 1] if bids_labels else str(chan_idx)
             eeg["chanlocs"] = locs
+            if bids_labels:
+                _infer_bids_coordinates(eeg)
             eeg["saved"] = "no"
         savedat = "on"
 
@@ -132,12 +139,26 @@ def std_editset(
         _update_alleeg_from_datasetinfo(datasets, study.get("datasetinfo") or [], subject_updated)
 
     if savedat == "on":
+        info = study.get("datasetinfo") or []
         for idx, eeg in enumerate(datasets):
-            if not str(eeg.get("filename") or "").strip():
+            source = _dataset_path(eeg)
+            if source is None:
                 logger.warning("Cannot resave ALLEEG(%d) because the dataset has no filename", idx + 1)
-            else:
+                continue
+            bids_root = raw_bids_root(source)
+            if bids_root is None:
                 datasets[idx] = pop_saveset(eeg, savemode="resave")
-                datasets[idx]["saved"] = "yes"
+            else:
+                # Raw BIDS files are never overwritten: save the copy where pop_importbids puts it.
+                target = (bids_root / "derivatives" / "eeglab" / source.resolve().relative_to(bids_root)).with_suffix(
+                    ".set"
+                )
+                logger.info("ALLEEG(%d) is a raw BIDS file, saving it to %s instead", idx + 1, target)
+                datasets[idx] = pop_saveset(eeg, str(target))
+                if idx < len(info):
+                    info[idx]["filename"] = datasets[idx]["filename"]
+                    info[idx]["filepath"] = datasets[idx]["filepath"]
+            datasets[idx]["saved"] = "yes"
 
     if rmclust == "on":
         study["cluster"] = _reset_clusters(datasets)
@@ -167,6 +188,38 @@ def std_editset(
         inbrain=inbrain,
     )
     return (study, datasets, command) if return_com else (study, datasets)
+
+
+def _dataset_path(eeg: dict[str, Any]) -> Path | None:
+    filename = str(eeg.get("filename") or "").strip()
+    if not filename:
+        return None
+    return Path(str(eeg.get("filepath") or "")) / filename
+
+
+def _bids_channel_labels(source: Path, nbchan: int) -> list[str] | None:
+    """Return the ``name`` column of the recording's ``*_channels.tsv`` when it lists every channel."""
+    stem = source.stem.removesuffix("_eeg")
+    candidates = sorted(source.parent.glob(f"{stem}_channels.tsv")) or sorted(source.parent.glob("*_channels.tsv"))
+    if len(candidates) != 1:
+        return None
+    rows = list(csv.DictReader(read_bids_text(candidates[0]).splitlines(), delimiter="\t"))
+    names = [str(row.get("name") or "").strip() for row in rows]
+    if len(names) != nbchan or any(name in {"", "n/a"} for name in names):
+        return None
+    return names
+
+
+def _infer_bids_coordinates(eeg: dict[str, Any]) -> None:
+    """Add standard montage coordinates for labels that match one, as pop_importbids does."""
+    if not isinstance(eeg.get("chaninfo"), dict):
+        eeg["chaninfo"] = {}
+    try:
+        apply_montage_inference(
+            eeg, True, numeric_null=np.array([]), report={}, warning=logger.warning, error=logger.warning
+        )
+    except RuntimeError as exc:
+        logger.warning("%s Channel labels were added without coordinates.", exc)
 
 
 def _reset_clusters(datasets: list[Any]) -> list[dict[str, Any]]:
