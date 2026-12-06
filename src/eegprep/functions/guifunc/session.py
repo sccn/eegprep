@@ -337,6 +337,11 @@ class EEGPrepSession:
         for listener in list(self._gui_action_listeners):
             listener("end", action)
 
+    def flush_gui_action_output(self) -> None:
+        """Print output held for the current GUI action and stop holding it, before a modal dialog opens."""
+        for listener in list(self._gui_action_listeners):
+            listener("flush", self.active_gui_action())
+
     def active_gui_action(self) -> str:
         """Return the action responsible for the current GUI operation."""
         return self._gui_action_stack[-1] if self._gui_action_stack else ""
