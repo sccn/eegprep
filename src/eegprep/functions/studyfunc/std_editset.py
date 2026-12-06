@@ -244,11 +244,18 @@ def _apply_commands(
             study["cluster"] = []
         elif key == "load":
             identity = _command_identity(value)
-            if identity in loaded:
+            replaced = (
+                _recording_identity(datasets[current_index - 1])
+                if 1 <= current_index <= len(datasets) and datasets[current_index - 1] is not None
+                else ""
+            )
+            if identity in loaded and identity != replaced:
                 raise ValueError(
                     f"Duplicate dataset {value} in STUDY.\n"
                     "Copy and rename the dataset if you absolutely want to use it twice."
                 )
+            if replaced and replaced in loaded:
+                loaded.remove(replaced)
             loaded.append(identity)
             eeg = pop_loadset(str(value))
             _place_dataset(datasets, info, current_index, eeg)

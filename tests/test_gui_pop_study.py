@@ -227,6 +227,57 @@ def test_pop_study_gui_clear_resets_components_to_all():
     ast.parse(_console_python_command(command))
 
 
+def test_pop_study_browse_loads_dataset_header_and_fills_row(tmp_path, qt_dialogs, monkeypatch):
+    from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+    eeg = create_test_eeg(n_channels=2, n_samples=10)
+    eeg.update(
+        {
+            "setname": "sub07",
+            "subject": "S07",
+            "session": 2,
+            "run": 3,
+            "condition": "oddball",
+            "group": "patient",
+            "icaweights": np.eye(2),
+            "icasphere": np.eye(2),
+        }
+    )
+    set_path = tmp_path / "sub07.set"
+    pop_saveset(eeg, str(set_path))
+    initial = create_test_eeg(n_channels=2, n_samples=10)
+    initial.update({"setname": "initial", "subject": "S01", "filename": "initial.set"})
+    monkeypatch.setattr(qt_dialogs.qt, "choose_path", lambda *_a, **_kw: str(set_path))
+
+    class BrowseThenAccept:
+        def __init__(self):
+            self.opens = 0
+
+        def run(self, spec, initial_values=None):
+            self.opens += 1
+            widgets = qt_dialogs.build(spec, initial_values)
+            if self.opens == 1:
+                assert widgets["dataset_1_subject"].text() == "S01"
+                widgets["name"].setText("Loaded Study")
+                widgets["dataset_1_browse"].click()
+            else:
+                assert widgets["name"].text() == "Loaded Study"
+                assert widgets["dataset_1_subject"].text() == "S07"
+                assert widgets["dataset_1_session"].text() == "2"
+                assert widgets["dataset_1_run"].text() == "3"
+                assert widgets["dataset_1_condition"].text() == "oddball"
+                assert widgets["dataset_1_group"].text() == "patient"
+                assert widgets["dataset_1_components"].text() == "All comp."
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    renderer = BrowseThenAccept()
+    study, alleeg, command = pop_study(None, [initial], gui=True, renderer=renderer, return_com=True)
+    assert renderer.opens == 2
+    assert study["name"] == "Loaded Study"
+    assert study["datasetinfo"][0]["subject"] == "S07"
+    assert "'load'" in command
+
+
 def test_pop_study_component_selection_propagates_to_same_recording_rows():
     # EEGLAB pop_study applies a component selection to every dataset with the same
     # subject, session, and run (they share one ICA decomposition).

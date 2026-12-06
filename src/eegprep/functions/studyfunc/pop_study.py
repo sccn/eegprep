@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import replace
 from typing import Any
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_numeric_sequence
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.studyfunc._study_utils import (
     as_alleeg_list,
     build_matlab_call,
@@ -17,7 +19,7 @@ from eegprep.functions.studyfunc._study_utils import (
     parse_optional_int_text,
 )
 from eegprep.functions.studyfunc.std_checkset import std_checkset
-from eegprep.functions.studyfunc.std_editset import std_editset
+from eegprep.functions.studyfunc.std_editset import _raw_datasetinfo_from_eeg, std_editset
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 
 
@@ -95,21 +97,24 @@ def pop_study(
 def _edit_dataset_pages(study, datasets, renderer):
     page = 1
     saved = {}
+    page_datasets: list[dict[str, Any] | None] = [deepcopy(eeg) for eeg in datasets]
     checked, _ = std_checkset(study, datasets)
-    records = checked["datasetinfo"]
+    records: list[dict[str, Any]] = list(checked["datasetinfo"])
     while True:
-        spec = pop_study_dialog_spec(study, datasets, page=page)
+        spec = pop_study_dialog_spec(study, page_datasets, page=page, _records_override=records)
         controls = tuple(
             replace(c, string=format_components_button(saved[c.tag]))
-            if c.tag in saved and c.tag.endswith("_components") and c.string
+            if c.tag in saved and c.tag.endswith("_components") and (c.string or saved.get(c.tag.replace("_components", "_filename")))
             else c
             for c in spec.controls
         )
         result = inputgui(replace(spec, controls=controls), initial_values=saved, renderer=renderer)
         if result is None:
             return None
-        forward = result.pop("next_page", False)
-        back = result.pop("prev_page", False)
+        forward = bool(result.pop("next_page", False))
+        back = bool(result.pop("prev_page", False))
+        max_row = max(len(records), page * 10, _study_row_count(datasets, result))
+        browsed_rows = [row for row in range(1, max_row + 1) if result.pop(f"dataset_{row}_browse", False)]
         result.pop("page", None)
         # A single ICA decomposition can be shared by recordings on different pages.
         for index in range((page - 1) * 10 + 1, min(page * 10, len(records)) + 1):
@@ -138,23 +143,51 @@ def _edit_dataset_pages(study, datasets, renderer):
                     if recording_key(other) == key:
                         saved[f"dataset_{other}_components"] = selected
         saved.update(result)
+        if browsed_rows:
+            for row in browsed_rows:
+                filepath_text = str(saved.get(f"dataset_{row}_filename") or "").strip()
+                if not filepath_text:
+                    continue
+                loaded_eeg = pop_loadset(filepath_text, loadmode="info")
+                while len(page_datasets) < row:
+                    page_datasets.append(None)
+                while len(records) < row:
+                    records.append({})
+                page_datasets[row - 1] = loaded_eeg
+                row_info = _raw_datasetinfo_from_eeg(loaded_eeg)
+                row_info["comps"] = []
+                records[row - 1] = row_info
+                saved[f"dataset_{row}_filename"] = _display_path(row_info) or filepath_text
+                saved[f"dataset_{row}_subject"] = str(row_info.get("subject") or "")
+                saved[f"dataset_{row}_session"] = _display_optional_number(row_info.get("session"))
+                saved[f"dataset_{row}_run"] = _display_optional_number(row_info.get("run"))
+                saved[f"dataset_{row}_condition"] = str(row_info.get("condition") or "")
+                saved[f"dataset_{row}_group"] = str(row_info.get("group") or "")
+                saved[f"dataset_{row}_components"] = []
+            continue
         if not (forward or back):
             return saved
         page = max(1, page + (1 if forward else -1))
 
 
 def pop_study_dialog_spec(
-    STUDY: dict[str, Any] | None, ALLEEG: list[dict[str, Any]] | None, *, page: int = 1
+    STUDY: dict[str, Any] | None,
+    ALLEEG: list[dict[str, Any] | None] | None,
+    *,
+    page: int = 1,
+    _records_override: list[dict[str, Any]] | None = None,
 ) -> DialogSpec:
     """Return the EEGLAB-like STUDY metadata dialog spec."""
     study = ensure_study(STUDY)
-    checked, datasets = std_checkset(study, ALLEEG)
+    clean_alleeg = [eeg for eeg in (ALLEEG or []) if eeg] if isinstance(ALLEEG, list) else ALLEEG
+    checked, datasets = std_checkset(study, clean_alleeg)
+    slot_datasets: list[dict[str, Any] | None] = list(ALLEEG) if isinstance(ALLEEG, list) else list(datasets)
     title = (
         "Create a new STUDY set -- pop_study()"
         if not STUDY or not STUDY.get("datasetinfo")
         else "Edit STUDY set information - pop_study()"
     )
-    datasetinfo = checked.get("datasetinfo") or []
+    datasetinfo = _records_override if _records_override is not None else (checked.get("datasetinfo") or [])
     page_rows = range((page - 1) * 10 + 1, page * 10 + 1)
     coming_soon = CallbackSpec(
         "show_message",
@@ -224,6 +257,7 @@ def pop_study_dialog_spec(
                     "edit",
                     tag=filename_tag,
                     value=_display_path(info),
+                    callback=CallbackSpec("submit_dialog", params={"button": filename_tag, "flag": browse_tag}),
                 ),
                 ControlSpec(
                     "pushbutton",
@@ -237,6 +271,7 @@ def pop_study_dialog_spec(
                             "mode": "open",
                             "caption": "Choose dataset to add to STUDY -- pop_study()",
                             "filter": "EEGLAB datasets (*.set *.SET)",
+                            "submit": True,
                         },
                         matlab_callback="uigetfile2('*.set;*.SET')",
                     ),
@@ -275,7 +310,7 @@ def pop_study_dialog_spec(
                         "select_study_components",
                         {
                             "button": components_tag,
-                            "count": _dataset_component_count(datasets, index),
+                            "count": _dataset_component_count(slot_datasets, index),
                             "initial": component_values,
                             "row": index - page_rows.start,
                             "rows": component_rows,
@@ -427,10 +462,11 @@ def _button_callback(template: CallbackSpec, button: str) -> CallbackSpec:
     return CallbackSpec(template.name, params, template.matlab_callback)
 
 
-def _dataset_component_count(datasets: list[dict[str, Any]], index: int) -> int:
-    if index > len(datasets):
+def _dataset_component_count(datasets: list[dict[str, Any] | None], index: int) -> int:
+    if index > len(datasets) or datasets[index - 1] is None:
         return 0
     eeg = datasets[index - 1]
+    assert eeg is not None
     weights = eeg.get("icaweights")
     if weights is not None and hasattr(weights, "shape"):
         return int(weights.shape[0])

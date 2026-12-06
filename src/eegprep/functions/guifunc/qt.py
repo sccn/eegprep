@@ -790,6 +790,13 @@ class QtDialogRenderer:
                 source.clicked.connect(lambda: self._open_rejection_browser(source, widgets, params))
         elif callback.name == "submit_dialog":
             source = widgets[params["button"]]
+            if _is_line_edit(source):
+                flag = widgets[params.get("flag", params["button"])]
+                source.installEventFilter(_return_key_filter_class()(source))
+                source.returnPressed.connect(
+                    lambda flag=flag: (flag.setProperty(_VALUE_PROPERTY, True), flag.window().accept())
+                )
+                return
 
             def submit(_checked: bool = False, button: Any = source) -> None:
                 if "validate" in params:
@@ -2188,6 +2195,9 @@ def _select_file(button: Any, target: Any, params: Mapping[str, Any], widgets: M
         return
     if _is_text_widget(target):
         target.setText(filename)
+        if params.get("submit"):
+            button.setProperty(_VALUE_PROPERTY, True)
+            button.window().accept()
         return
     if _is_combo(target):
         target.setEditable(True)
