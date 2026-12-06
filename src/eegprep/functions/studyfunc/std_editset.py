@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import logging
 from pathlib import Path
 from typing import Any
 
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_numeric_sequence
+from eegprep.functions.popfunc.eeg_dipselect import _dipole_models, eeg_dipselect
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.studyfunc._study_utils import (
     build_python_call,
@@ -14,6 +16,9 @@ from eegprep.functions.studyfunc._study_utils import (
     sync_study_datasets,
 )
 from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_findsameica import std_findsameica
+
+logger = logging.getLogger(__name__)
 
 
 def std_editset(
@@ -27,6 +32,7 @@ def std_editset(
     filepath: str | Path | None = None,
     commands: Any = None,
     updatedat: str = "on",
+    inbrain: str = "off",
     return_com: bool = False,
     **kwargs: Any,
 ) -> Any:
@@ -41,12 +47,15 @@ def std_editset(
     filepath = options.pop("filepath", filepath)
     commands = options.pop("commands", commands)
     updatedat = str(options.pop("updatedat", updatedat) or "on").lower()
-    ignored = {"resave", "savedat", "addchannellabels", "rmclust", "inbrain"}
+    inbrain = str(options.pop("inbrain", inbrain) or "off").lower()
+    ignored = {"resave", "savedat", "addchannellabels", "rmclust"}
     unknown = sorted(set(options) - ignored)
     if unknown:
         raise ValueError(f"Unknown std_editset option(s): {', '.join(unknown)}")
     if updatedat not in {"on", "off"}:
         raise ValueError("updatedat must be 'on' or 'off'")
+    if inbrain not in {"on", "off"}:
+        raise ValueError("inbrain must be 'on' or 'off'")
 
     if name is not None:
         study["name"] = str(name)
@@ -61,8 +70,21 @@ def std_editset(
     if filepath is not None:
         study["filepath"] = str(filepath)
 
-    if commands:
-        datasets = _apply_commands(study, datasets, commands, update_datasets=updatedat == "on")
+    flat = _flatten_commands(commands) if commands else []
+    if inbrain == "on" and not any(str(flat[i]).lower() == "dipselect" for i in range(0, len(flat), 2)):
+        flat.extend(["dipselect", 0.15])
+
+    if flat:
+        datasets, stopped = _apply_commands(
+            study,
+            datasets,
+            flat,
+            inbrain=inbrain,
+            update_datasets=updatedat == "on",
+        )
+        if stopped:
+            command = _history_command(study, commands=commands)
+            return (study, datasets, command) if return_com else (study, datasets)
     study, datasets = std_checkset(study, datasets)
     command = _history_command(study, commands=commands)
     return (study, datasets, command) if return_com else (study, datasets)
@@ -71,23 +93,56 @@ def std_editset(
 def _apply_commands(
     study: dict[str, Any],
     datasets_in: list[dict[str, Any]],
-    commands: Any,
+    flat: list[Any],
     *,
+    inbrain: str = "off",
     update_datasets: bool,
-) -> list[dict[str, Any]]:
-    flat = _flatten_commands(commands)
+) -> tuple[list[dict[str, Any]], bool]:
     current_index = 1
+    inbrain_mode = inbrain
+    warned_inbrain = False
     datasets: list[dict[str, Any] | None] = list(datasets_in)
     info: list[dict[str, Any] | None] = list(study.get("datasetinfo") or [])
     while len(info) < len(datasets):
         info.append({})
     loaded = [identity for identity in (_recording_identity(eeg) for eeg in datasets if eeg is not None) if identity]
     index = 0
+    stopped = False
     while index < len(flat):
         key = str(flat[index]).lower()
         value = flat[index + 1] if index + 1 < len(flat) else None
         if key == "index":
             current_index = int(value)
+        elif key == "return":
+            stopped = True
+            break
+        elif key == "inbrain":
+            inbrain_mode = str(value).lower()
+            if inbrain_mode not in {"on", "off"}:
+                raise ValueError("inbrain must be 'on' or 'off'")
+        elif key == "dipselect":
+            rv = float(value)
+            if inbrain_mode == "on" and not warned_inbrain:
+                logger.warning(
+                    "In-brain dipole selection is not implemented yet; selecting dipoles by residual variance only."
+                )
+                warned_inbrain = True
+            active_slots = [slot for slot, eeg in enumerate(datasets) if eeg is not None]
+            active_datasets = [datasets[slot] for slot in active_slots if datasets[slot] is not None]
+            groups, _ = std_findsameica(active_datasets)
+            for group in groups:
+                model_eeg = None
+                for member in group:
+                    candidate = active_datasets[member - 1]
+                    if _dipole_models(candidate):
+                        model_eeg = candidate
+                selected = eeg_dipselect(model_eeg, rv * 100.0, "rv") if rv != 1.0 and model_eeg is not None else []
+                for member in group:
+                    slot = active_slots[member - 1]
+                    if info[slot] is None:
+                        info[slot] = {}
+                    info[slot]["comps"] = list(selected)
+            study["cluster"] = []
         elif key == "load":
             identity = _command_identity(value)
             if identity in loaded:
@@ -121,7 +176,7 @@ def _apply_commands(
         kept_datasets.append(dataset)
         kept_info.append(record or {})
     study["datasetinfo"] = kept_info
-    return kept_datasets
+    return kept_datasets, stopped
 
 
 def _place_dataset(
@@ -170,8 +225,14 @@ def _flatten_commands(commands: Any) -> list[Any]:
     expecting_key = True
     for item in commands:
         if expecting_key and isinstance(item, (dict, list, tuple)):
-            flat.extend(_flatten_commands(item))
+            sub = _flatten_commands(item)
+            flat.extend(sub)
+            if len(sub) >= 2 and str(sub[-2]).lower() == "return":
+                return flat
             continue
+        if expecting_key and isinstance(item, str) and item.lower() == "return":
+            flat.extend(["return", None])
+            return flat
         flat.append(item)
         expecting_key = not expecting_key
     if not expecting_key:

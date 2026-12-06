@@ -106,6 +106,55 @@ def test_std_editset_defers_remove_until_end_of_commands():
     assert [eeg["setname"] for eeg in edited_alleeg] == ["three"]
 
 
+def test_std_editset_dipselect_inbrain_and_return_commands(caplog):
+    from eegprep.functions.popfunc.eeg_dipselect import eeg_dipselect
+
+    weights = np.eye(3)
+    sphere = np.eye(3)
+    s1_a = _eeg("s1_a", subject="S01", condition="a")
+    s1_a.update({"icaweights": weights, "icasphere": sphere})
+    s1_b = _eeg("s1_b", subject="S01", condition="b")
+    s1_b.update(
+        {
+            "icaweights": weights.copy(),
+            "icasphere": sphere.copy(),
+            "dipfit": {"model": [{"rv": 0.05}, {"rv": 0.25}, {"rv": 0.12}]},
+        }
+    )
+    s2 = _eeg("s2", subject="S02", condition="a")
+    s2.update({"icaweights": weights.copy(), "icasphere": sphere.copy()})
+
+    assert eeg_dipselect(s1_b, 15, "rv") == [1, 3]
+    with pytest.raises(ValueError):
+        eeg_dipselect(s1_b, 120, "rv")
+
+    study, alleeg = pop_study(None, [s1_a, s1_b, s2], name="Dipoles")
+    study["cluster"].append({"name": "Cls 1", "sets": [[1]], "comps": [1]})
+
+    selected, _alleeg = std_editset(study, alleeg, commands=["dipselect", 0.15])
+    assert selected["datasetinfo"][0]["comps"] == [1, 3]
+    assert selected["datasetinfo"][1]["comps"] == [1, 3]
+    assert selected["datasetinfo"][2]["comps"] == [1, 2, 3]
+    assert "dipselect" not in selected["datasetinfo"][0]
+    assert len(selected["cluster"]) <= 1
+
+    all_comps, _alleeg = std_editset(selected, alleeg, commands=["dipselect", 1])
+    assert all_comps["datasetinfo"][0]["comps"] == [1, 2, 3]
+
+    caplog.clear()
+    inbrain_study, _alleeg = std_editset(study, alleeg, inbrain="on")
+    assert inbrain_study["datasetinfo"][0]["comps"] == [1, 3]
+    assert any("brain" in record.message.lower() for record in caplog.records)
+
+    early, _alleeg = std_editset(
+        study,
+        alleeg,
+        commands=["inbrain", "off", "dipselect", 0.10, "return", "index", 1, "subject", "IGNORED"],
+    )
+    assert early["datasetinfo"][0]["comps"] == [1]
+    assert early["datasetinfo"][0]["subject"] == "S01"
+
+
 def test_std_makedesign_selects_1_based_design_and_validates_variables():
     study, alleeg = pop_study(
         None,
