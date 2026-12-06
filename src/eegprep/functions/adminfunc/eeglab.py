@@ -29,14 +29,15 @@ def eeglab(
     Args:
         onearg: EEGLAB-like command. ``"nogui"`` returns a session only,
             ``"full"`` enables legacy/advanced menu items, ``"versions"``
-            returns the package version string, and ``"redraw"`` shows the
-            datasets of ``workspace``.
+            returns the package version string, and ``"redraw"`` restores the
+            session window and refreshes its dataset display.
         session: Optional existing GUI session.
         workspace: Namespace read by ``"redraw"`` for ``ALLEEG``, ``EEG``,
             ``CURRENTSET``, ``ALLCOM``, ``STUDY`` and ``CURRENTSTUDY``, as
             ``eeglab redraw`` reads the MATLAB workspace. A script passes
-            ``globals()``. A main window already on screen is updated and
-            returned; a new one opens only when there is none.
+            ``globals()``. Redraw updates a visible main window or restores
+            the supplied session's closed or minimized window. It opens a
+            new window if it cannot find one for the session.
         show: Show the Qt window before returning.
         block: Enter the Qt event loop.
         all_menus: Override ``EEG_OPTIONS["option_allmenus"]``.
@@ -56,33 +57,32 @@ def eeglab(
         from eegprep import __version__
 
         return __version__
-    gui_session = session or EEGPrepSession()
     if onearg == "nogui":
-        return gui_session
+        return session or EEGPrepSession()
+    window = open_main_window(session) if onearg == "redraw" else None
+    gui_session = window.session if window is not None else session or EEGPrepSession()
     if onearg == "redraw" and workspace is not None:
         state = {key.lower(): workspace[key] for key in _WORKSPACE_NAMES if key in workspace}
-        window = open_main_window()
-        if window is not None and (session is None or session is window.session):
-            # eeglab.m "redraw" updates the window that is open and never opens a second one.
-            window.session.apply_workspace_state(**state)
-            window.refresh()
-            return window
         gui_session.apply_workspace_state(**state)
-    if session is None:
-        load_eegprep_options()
-    if onearg == "full":
-        all_menus = True
-    window = build_main_window(
-        gui_session,
-        all_menus=all_menus,
-        include_plugins=include_plugins,
-        native_menu_bar=native_menu_bar,
-        native_file_dialogs=native_file_dialogs,
-    )
-    if block:
-        return window.exec()
+    if window is None:
+        if session is None:
+            load_eegprep_options()
+        window = build_main_window(
+            gui_session,
+            all_menus=True if onearg == "full" else all_menus,
+            include_plugins=include_plugins,
+            native_menu_bar=native_menu_bar,
+            native_file_dialogs=native_file_dialogs,
+        )
+        if block:
+            return window.exec()
+    else:
+        window.refresh()
     if show:
-        window.show()
+        if onearg == "redraw":
+            window.bring_to_front()
+        else:
+            window.show()
     return window
 
 

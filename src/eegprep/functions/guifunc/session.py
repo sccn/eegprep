@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -236,6 +236,12 @@ def nearest_dataset_index(alleeg: list[Any], anchor: int) -> int | None:
     return above[0] if above else remaining[-1]
 
 
+def _drop_empty_last_slots(alleeg: list[Any]) -> None:
+    """Remove the empty slots at the end of ``alleeg`` in place, as EEGLAB's redraw does (``eeglab.m`` 382-385)."""
+    while alleeg and not alleeg[-1]:
+        alleeg.pop()
+
+
 def _occupied_selection(alleeg: list[Any], selection: list[int]) -> list[int]:
     """Drop selected indices that address a deleted (empty) slot, re-anchoring if none survive.
 
@@ -283,6 +289,7 @@ class EEGPrepSession:
     STUDY: dict[str, Any] | None = None
     CURRENTSTUDY: int = 0
     PLUGINLIST: list[dict[str, Any]] = field(default_factory=list)
+    console_namespace: Mapping[str, Any] | None = field(default=None, init=False, repr=False, compare=False)
     _listeners: list[Callable[["EEGPrepSession"], None]] = field(default_factory=list, init=False, repr=False)
     _command_echo_listeners: list[Callable[[str], None]] = field(default_factory=list, init=False, repr=False)
     _gui_action_listeners: list[Callable[[str, str], None]] = field(default_factory=list, init=False, repr=False)
@@ -516,6 +523,7 @@ class EEGPrepSession:
             resolved_alleeg = self.ALLEEG if alleeg is _UNSET else alleeg
             if not isinstance(resolved_alleeg, list):
                 raise ValueError("ALLEEG must be a list of EEG datasets")
+            _drop_empty_last_slots(resolved_alleeg)
             resolved_currentset = (
                 list(self.CURRENTSET)
                 if currentset is _UNSET
@@ -574,6 +582,7 @@ class EEGPrepSession:
             return
         deleted_indices = [int(index) for index in indices]
         self.ALLEEG, command = pop_delset(self.ALLEEG, deleted_indices)
+        _drop_empty_last_slots(self.ALLEEG)
         self.add_history(command, notify=False)
         target = nearest_dataset_index(self.ALLEEG, min(deleted_indices))
         if target is not None:
@@ -676,7 +685,7 @@ class EEGPrepSession:
         remove_count = min(max(int(count), 0), len(self.ALLCOM))
         if remove_count:
             del self.ALLCOM[-remove_count:]
-        self.LASTCOM = self.ALLCOM[-1] if self.ALLCOM else ""
+        self.LASTCOM = self.ALLCOM[-1].strip() if self.ALLCOM else ""
         if notify:
             self.notify_changed()
 

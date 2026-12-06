@@ -33,7 +33,12 @@ from eegprep.extension_catalog import (
     build_safe_update_commands,
     load_extension_catalog,
 )
-from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT, set_window_stylesheet
+from eegprep.functions.guifunc.theme import (
+    EEGLAB_BACKGROUND,
+    EEGLAB_TEXT,
+    eeglab_floating_dialog_stylesheet,
+    set_window_stylesheet,
+)
 
 EXTERNAL_PLUGIN_NOTICE = (
     "EEGPrep discovers installed Python extension packages through entry points and shows curated catalog metadata. "
@@ -148,10 +153,14 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     if process.exitCode() == 0 and _reader_available(module, complete=complete):
         return True
     output = bytes(process.readAllStandardOutput()).decode(errors="replace")
-    details = output[-2500:] or process.errorString()
-    box.warning(
-        parent, f"{name} installation failed", "\n\n".join(filter(None, (_system_library_note(module), details)))
+    failure = box(
+        box.Icon.Warning,
+        f"{name} installation failed",
+        "\n\n".join(filter(None, (f"Installing {name} failed.", _system_library_note(module)))),
+        parent=parent,
     )
+    failure.setDetailedText(output[-2500:] or process.errorString())
+    failure.exec()
     return False
 
 
@@ -377,7 +386,7 @@ def format_plugin_menu(
         if plugin.get("catalog_conflicts"):
             lines.append(f"  Catalog conflict: {'; '.join(plugin['catalog_conflicts'])}")
         install_commands = plugin.get("install_commands") or {}
-        if install_commands and not plugin.get("installed"):
+        if install_commands and _can_show_install_commands(plugin):
             lines.append(f"  Install: {install_commands.get('uv') or next(iter(install_commands.values()))}")
         update_commands = plugin.get("update_commands") or {}
         if update_commands and _can_show_update_commands(plugin):
@@ -416,6 +425,9 @@ def _plugins_for_manager(
     if include_bundled:
         for module, (name, requirements) in OPTIONAL_READERS.items():
             targets = " ".join(f'"{req}"' for req in requirements)
+            installed = _reader_available(module)
+            complete = _reader_available(module, complete=True)
+            status = "ok" if installed else "unavailable"
             plugins.append(
                 _normalize_plugin(
                     {
@@ -424,7 +436,10 @@ def _plugins_for_manager(
                         "package_name": module,
                         "version": "",
                         "source": "Optional reader",
-                        "installed": _reader_available(module, complete=True),
+                        "installed": installed,
+                        "reader_complete": complete,
+                        "status": status,
+                        "state_label": "Partly installed" if installed and not complete else _STATUS_LABELS[status],
                         "description": f"Import data using {name}.",
                         "install_commands": {"pip": f"pip install {targets}"},
                     },
@@ -719,7 +734,15 @@ def _build_plugin_dialog(
             background: transparent;
             color: {EEGLAB_TEXT};
         }}
-        """,
+        QMessageBox {{
+            background: {EEGLAB_BACKGROUND};
+        }}
+        QMessageBox QLabel {{
+            background: transparent;
+            color: {EEGLAB_TEXT};
+        }}
+        """
+        + eeglab_floating_dialog_stylesheet(),
     )
     dialog.resize(1120, 620)
 
@@ -841,7 +864,7 @@ def _build_plugin_dialog(
 
     def update_details() -> None:
         plugin = selected_plugin()
-        install.setVisible(bool(plugin and plugin.get("reader_module") and not plugin["installed"]))
+        install.setVisible(bool(plugin and plugin.get("reader_module") and not plugin["reader_complete"]))
         if plugin is None:
             details.setHtml(_empty_details_html())
             guidance.setText("No extensions were discovered.")
@@ -863,7 +886,7 @@ def _build_plugin_dialog(
     def install_selected() -> None:
         plugin = selected_plugin()
         if plugin and ensure_reader_installed(plugin["reader_module"], dialog, complete=True):
-            plugin.update(installed=True, active=True, status="ok", state_label="Installed")
+            plugin.update(installed=True, reader_complete=True, active=True, status="ok", state_label="Installed")
             table.setItem(table.currentRow(), 1, QtWidgets.QTableWidgetItem("Installed"))
             update_details()
 
@@ -914,8 +937,7 @@ def _details_html(plugin: dict[str, Any]) -> str:
 <head>
 <meta charset="utf-8">
 <style>
-body {{ font-family: "Helvetica Neue", Segoe UI, Roboto, Helvetica, Arial, sans-serif; font-size: 12px; }}
-h2 {{ margin: 0 0 8px 0; font-size: 17px; }}
+h2 {{ margin: 0 0 8px 0; }}
 p {{ margin: 0 0 10px 0; line-height: 1.35; }}
 table {{ border-collapse: collapse; width: 100%; }}
 th {{ text-align: left; color: #555; padding: 3px 10px 3px 0; white-space: nowrap; vertical-align: top; }}
@@ -953,7 +975,7 @@ def _command_text(plugin: dict[str, Any]) -> str:
     lines: list[str] = []
     install_commands = plugin.get("install_commands") or {}
     update_commands = plugin.get("update_commands") or {}
-    if install_commands and not plugin.get("installed"):
+    if install_commands and _can_show_install_commands(plugin):
         lines.append("Install")
         lines.extend(f"{name}: {command}" for name, command in install_commands.items())
     if update_commands and _can_show_update_commands(plugin):
@@ -962,6 +984,11 @@ def _command_text(plugin: dict[str, Any]) -> str:
         lines.append("Update")
         lines.extend(f"{name}: {command}" for name, command in update_commands.items())
     return "\n".join(lines)
+
+
+def _can_show_install_commands(plugin: dict[str, Any]) -> bool:
+    # A Partly installed reader (MNE imports, other readers missing) still shows its install command.
+    return not plugin.get("reader_complete", plugin.get("installed"))
 
 
 def _can_show_update_commands(plugin: dict[str, Any]) -> bool:

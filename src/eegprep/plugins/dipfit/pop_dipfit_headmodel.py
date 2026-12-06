@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from eegprep.functions.guifunc.file_dialogs import file_dialog_kwargs
+from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
@@ -42,8 +42,8 @@ def pop_dipfit_headmodel(
             )
             if not answer:
                 return (EEG, "") if return_com else EEG
-            mriFile, _filter = QtWidgets.QFileDialog.getOpenFileName(
-                None, "Select the MRI file", "", "All files (*)", **file_dialog_kwargs(QtWidgets)
+            mriFile = choose_path(
+                QtWidgets, QtWidgets.QApplication.activeWindow(), "Select the MRI file", "", "All files (*)"
             )
             if not mriFile:
                 return (EEG, "") if return_com else EEG

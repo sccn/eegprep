@@ -24,7 +24,9 @@ The Extension Manager separates installed runtime state from curated catalog
 metadata. Installed state comes from the local Python environment. Catalog
 entries are metadata-only records that point to a package name, repository,
 documentation URL, maintainer, and capabilities. The manager also lists the
-BioSig and MNE-IO readers and can install their Python packages.
+BioSig and MNE-IO readers and can install their Python packages. MNE-IO reads
+Partly installed when MNE imports but some of its optional readers are missing;
+its import menu already works in that state.
 
 Installing Extensions
 =====================

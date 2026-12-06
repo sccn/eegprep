@@ -51,6 +51,8 @@ def pop_saveh(
     ]
     if is_python:
         lines += PYTHON_IMPORTS
+        if any("np." in command for command in commands):
+            lines.append("import numpy as np")
         if is_session:
             # The replayed session keeps its history: ALLCOM holds the commands as they were recorded.
             lines += [PYTHON_EMPTY_WORKSPACE, "ALLCOM = [", *(f"    {command!r}," for command in commands), "]"]
