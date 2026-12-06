@@ -57,7 +57,9 @@ files when ``option_saveversion6`` is ``0`` or ``version="7.3"`` is passed
 (``version="7"`` writes compressed MAT5). MATLAB v7.3 datasets save and load
 through the same API, preserving complete Unicode
 labels and event types, logical masks, nested metadata, and empty events. Keep
-MATLAB v6 when Octave needs to read the saved file. Companion references
+MATLAB v6 when Octave needs to read the saved file. MATLAB v7.3 files are
+larger and slower to write when a dataset has many events because HDF5 stores
+each event field as its own object. Companion references
 in the header must be bare filenames without directories, drives, or path
 separators. The named files must sit beside the header, but may be symlinks
 to data elsewhere, as in DataLad/git-annex OpenNeuro checkouts. Keep the

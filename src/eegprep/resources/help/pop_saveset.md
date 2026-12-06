@@ -15,7 +15,9 @@ By default, `pop_saveset` follows `EEG_OPTIONS["option_saveversion6"]`:
 `0`. Pass `version="6"`, `version="7"` (compressed MAT5), or `version="7.3"`
 to override the preference for a single call. Keep the default `"6"` format
 for portable `.set` files when Octave compatibility is needed, as Octave
-cannot be assumed to read MATLAB v7.3 files.
+cannot be assumed to read MATLAB v7.3 files. MATLAB v7.3 files are also larger
+and slower to write when a dataset has many events, because HDF5 stores each
+event field as a separate object.
 
 `savemode="twofiles"` writes a `.set` header and an EEGLAB-style `.fdt`
 float32 sidecar. `EEG_OPTIONS["option_savetwofiles"]` is not read.
