@@ -63,6 +63,10 @@ The same operations are available as functions:
    print(result.message)
    plugin_remove("eeglab_plugin_biopac")
 
+Both functions take the package name alone. The version is the second argument
+of ``plugin_install``. A name that carries a version or an option, such as
+``numpy>=2``, is refused with the reason ``invalid_name`` and nothing is changed.
+
 Using a plugin's functions
 --------------------------
 

@@ -27,6 +27,8 @@ import importlib.metadata as m, json
 print(json.dumps({d.metadata["Name"]: [d.version, any(e.group in ("eeglab.plugins", "eegprep.extensions")
       for e in d.entry_points)] for d in m.distributions() if d.metadata["Name"]}))
 """
+# A bare distribution name. A requirement such as "numpy>=2" names an installed package to pip.
+_PACKAGE_NAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?")
 # What pip and uv print for each kind of failure, most specific first.
 _FAILURES = (
     (
@@ -64,6 +66,17 @@ class PluginInstallResult:
     log: str = ""
 
 
+def valid_package_name(name: str) -> bool:
+    """Return whether ``name`` is a package name alone, without a version, an option or a URL."""
+    return bool(_PACKAGE_NAME.fullmatch(name))
+
+
+def _invalid_name(pip_name: str) -> PluginInstallResult:
+    """Return the result for a plugin name that is not a package name."""
+    message = f"{pip_name!r} is not a package name. Give the name alone, such as eeglab_plugin_biopac."
+    return PluginInstallResult(False, "invalid_name", message)
+
+
 def plugin_install(
     pip_name: str,
     version: str = "",
@@ -86,11 +99,13 @@ def plugin_install(
 
     Returns:
         The result. ``reason`` is ``installed`` on success, else one of
-        ``incompatible``, ``not_a_plugin``, ``no_installer``, ``no_connection``, ``not_found``,
+        ``invalid_name``, ``incompatible``, ``not_a_plugin``, ``no_installer``, ``no_connection``, ``not_found``,
         ``conflict``, ``not_writable``, ``changes_eegprep``, ``changes_packages``,
         ``check_failed`` or ``failed``. A plugin that fails its check is removed
         again, or replaced by the version that was installed before.
     """
+    if not valid_package_name(pip_name):
+        return _invalid_name(pip_name)
     if requires_eegprep and not extension_version_satisfies(__version__, requires_eegprep):
         message = f"{pip_name} needs EEGPrep {requires_eegprep}. This is EEGPrep {__version__}."
         return PluginInstallResult(False, "incompatible", message)

@@ -154,6 +154,16 @@ def test_an_installed_package_that_is_not_a_plugin_is_left_alone(python: str, wh
     _run(python, "-c", "import numpy")
 
 
+def test_a_requirement_is_refused_as_a_plugin_name(python: str, wheels: Path) -> None:
+    # pip takes "numpy>=2" for the installed numpy: installing it changes nothing, uninstalling it removes numpy
+    installed = plugin_install("numpy>=2", python=python, index_args=_offline(wheels))
+    removed = plugin_remove("numpy>=2", python=python)
+
+    for result in (installed, removed):
+        assert (result.ok, result.reason, result.log) == (False, "invalid_name", "")
+    _run(python, "-c", "import numpy")
+
+
 class _ListHandler(BaseHTTPRequestHandler):
     def __init__(self, body: bytes, *args, **kwargs) -> None:
         self.body = body

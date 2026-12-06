@@ -8,7 +8,14 @@ import tempfile
 
 from packaging.utils import canonicalize_name
 
-from eegprep.functions.adminfunc.plugin_install import PluginInstallResult, _environment, _installer, _run
+from eegprep.functions.adminfunc.plugin_install import (
+    PluginInstallResult,
+    _environment,
+    _installer,
+    _invalid_name,
+    _run,
+    valid_package_name,
+)
 
 
 def plugin_remove(pip_name: str, *, python: str = sys.executable) -> PluginInstallResult:
@@ -19,9 +26,11 @@ def plugin_remove(pip_name: str, *, python: str = sys.executable) -> PluginInsta
     brought in stay installed.
 
     Returns:
-        The result. ``reason`` is ``removed`` on success, else ``not_installed``,
-        ``not_a_plugin``, ``no_installer`` or ``failed``.
+        The result. ``reason`` is ``removed`` on success, else ``invalid_name``,
+        ``not_installed``, ``not_a_plugin``, ``no_installer`` or ``failed``.
     """
+    if not valid_package_name(pip_name):
+        return _invalid_name(pip_name)
     name = canonicalize_name(pip_name)
     installed = _environment(python)
     if name not in installed:
