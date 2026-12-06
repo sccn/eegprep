@@ -31,6 +31,9 @@ corresponding 1-based channel, negative entries invert its value, and zero
 entries leave a blank cell. This mode also works when `EEG["chanlocs"]` is
 empty.
 
+Left-click any scalp map to open it, with its title, in its own 560 by 420
+pixel window. Blank subplots and the colorbar do nothing when clicked.
+
 DIPFIT dipole overlays and 3-D head plots are handled by later Phase 4 work.
 
 When scripting, pass `plot='off'` to build the figure without opening a window; the default `plot='on'` displays it.
