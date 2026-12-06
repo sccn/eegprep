@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import scipy.io
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglabcompat import (
     MatlabWrapper,
     _matlab_args_cell,
@@ -47,7 +48,8 @@ def test_eeglab_clean_artifacts_roundtrip_uses_private_tempdir(monkeypatch, tmp_
             Path(filename).write_text("cleaned", encoding="utf-8")
             return EEG
 
-    def fake_pop_saveset(EEG, filename):
+    def fake_pop_saveset(EEG, filename, *, version=None):
+        assert version == "6"
         paths["save"].append(Path(filename))
         Path(filename).write_text("input", encoding="utf-8")
         return EEG
@@ -287,7 +289,8 @@ def test_matlab_bridge_restores_double_input_before_the_target(monkeypatch):
                     do_compression=False,
                 )
 
-    def _save(_eeg, _path):
+    def _save(_eeg, _path, *, version=None):
+        assert version == "6"
         return None
 
     def _load(_path):
@@ -400,10 +403,14 @@ def test_stale_continuous_trials_survive_the_matlab_roundtrip():
     """
     eeg = _sample_crop(trials=0)
     engine = _LoadSetEngine()
+    previous = EEG_OPTIONS["option_saveversion6"]
     try:
+        EEG_OPTIONS["option_saveversion6"] = 0
         MatlabWrapper(engine).eeg_eegrej(eeg, np.array([[1.0, 10.0]]))
     except (FileNotFoundError, OSError, ValueError) as exc:
         assert "does not match metadata shape" not in str(exc)
+    finally:
+        EEG_OPTIONS["option_saveversion6"] = previous
     assert eeg["trials"] == 0
     assert engine.saved_trials == 1.0
     restore_at = next(index for index, code in enumerate(engine.evals) if code == "EEG.trials = 0;")

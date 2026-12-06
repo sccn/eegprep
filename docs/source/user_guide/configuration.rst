@@ -44,6 +44,10 @@ Common Global Options
      - Show advanced and legacy menu entries in the main GUI.
    * - ``option_storedisk``
      - Keep saved non-current ``ALLEEG`` datasets on disk to reduce memory use.
+   * - ``option_saveversion6``
+     - Write ``.set`` files in MATLAB v6 format (``1``, the default) or MATLAB
+       v7.3 HDF5 format (``0``) when ``pop_saveset`` is called without an
+       explicit ``version`` argument.
    * - ``option_boundary99``
      - Treat numeric ``-99`` events as boundary events for ERPLAB-style data.
    * - ``option_computeica``
@@ -92,7 +96,8 @@ with an existing session, preserves scripted in-process options. The console's
 ``gui()`` and ``eeglab()`` commands automatically use its existing session.
 
 The dialog follows the memory-options layout and exposes working controls for
-storing inactive datasets on disk, boundary events, and native file dialogs.
+storing inactive datasets on disk, writing files in MATLAB v6.5 format,
+boundary events, and native file dialogs.
 
 Preferences leaves out the EEGLAB options that have no meaning in Python:
 two-file saving (EEGPrep saves a dataset in one file), the switch for saving
@@ -108,10 +113,10 @@ longer read ``option_savetwofiles`` or ``option_memmapdata``. To write a
 memory-map a sidecar, pass ``memmap=True`` to ``pop_loadset``.
 
 Some preferences are visible but disabled because their global switches are
-not connected to EEGPrep workflows: STUDY parallel processing (off by default;
-EEGPrep would use Python multithreading, not MATLAB's parallel toolbox), ICA
-precomputation, remembered folders, startup update checks, STUDY cache size,
-and the MATLAB save version. Their registry values are retained for scripts,
+not connected to EEGPrep workflows: STUDY parallel processing (off by default,
+as EEGPrep would use Python multithreading rather than MATLAB's parallel
+toolbox), ICA precomputation, remembered folders, startup update checks, and
+STUDY cache size. Their registry values are retained for scripts,
 but changing those values does not change runtime behavior. Use explicit
 processing arguments where available and Help > Check for EEGPrep updates for
 a manual update check.

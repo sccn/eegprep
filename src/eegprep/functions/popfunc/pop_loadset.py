@@ -10,8 +10,8 @@ import scipy.io
 from scipy.io.matlab import MatReadError
 
 from eegprep.functions.adminfunc.storage import memmap_fdt, read_fdt
-from eegprep.functions.popfunc._file_io import normalize_icachansind, ur_indices_to_zero_based
-from eegprep.functions.popfunc._matlab_fields import dataset_from_mat
+from eegprep.functions.popfunc._file_io import ur_indices_to_zero_based
+from eegprep.functions.popfunc._matlab_fields import dataset_from_mat, normalize_icachansind
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_loadset_h5 import _read_set_h5
 
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 default_empty = np.array([])
 # Text fields that eeg_emptyset.m initializes to ''.
-TEXT_FIELDS = ("setname", "subject", "group", "condition", "comments")
+TEXT_FIELDS = ("setname", "subject", "group", "condition", "comments", "history")
 
 
 def loadset(file_path):
@@ -216,7 +216,8 @@ def _select_loaded_channels(EEG, channel_selection) -> None:
     chanlocs = EEG.get("chanlocs")
     if chanlocs is not None and len(chanlocs):
         EEG["chanlocs"] = [chanlocs[index] for index in indices]
-    for field in ("icachansind", "icaact", "icaweights", "icasphere", "icawinv"):
+    EEG["icachansind"] = np.array([], dtype=int)
+    for field in ("icaact", "icaweights", "icasphere", "icawinv"):
         EEG[field] = np.array([])
 
 

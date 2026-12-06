@@ -567,6 +567,7 @@ MATLAB_NODEID_PARTS = (
     "tests/test_epoch.py::TestEpochParity::",
     "tests/test_iclabel.py::TestICLabelEngines::",
     "tests/test_pop_loadset_h5.py::TestPopLoadsetH5Parity::",
+    "tests/test_pop_saveset.py::test_parity_saveset_v73_loads_in_eeglab",
     "tests/test_pop_reref.py::TestPopReref::test_parity_",
     "tests/test_pop_firfilt.py::TestPopFirfiltParity::",
     "tests/test_pop_rmbase.py::TestPopRmbaseParity::",

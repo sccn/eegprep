@@ -349,7 +349,7 @@ class MatlabWrapper:
                     roundtrip_eeg["trials"] = 1
                     restore_stale_trials = True
                 if needs_roundtrip:
-                    pop_saveset(roundtrip_eeg, temp_filename1)
+                    pop_saveset(roundtrip_eeg, temp_filename1, version="6")
                     save_double_input(roundtrip_eeg["data"], input_double_filename, roundtrip_eeg)
                     self.engine.eval(f"EEG = pop_loadset('{temp_filename1}');", nargout=0)
                     self.engine.eval(matlab_restore_input(input_double_filename), nargout=0)
@@ -660,7 +660,7 @@ def clean_artifacts(
     with tempfile.TemporaryDirectory(prefix="eegprep_clean_artifacts_") as workdir:
         input_path = Path(workdir) / "input.set"
         output_path = Path(workdir) / "output.set"
-        pop_saveset(EEG, input_path)
+        pop_saveset(EEG, input_path, version="6")
         EEG2 = eeglab.pop_loadset(str(input_path))
         EEG3 = eeglab.clean_artifacts(
             EEG2,

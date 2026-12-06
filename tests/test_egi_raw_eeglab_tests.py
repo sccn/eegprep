@@ -192,6 +192,7 @@ def test_pop_readegi_builds_an_epoched_dataset_with_events_and_categories(tmp_pa
     assert [event["epoch"] for event in eeg["event"]] == [1, 2]
     assert [event["category"] for event in eeg["event"]] == ["Eyes open", "Eyes closed"]
     assert [event["urevent"] for event in eeg["event"]] == [0, 1]
+    assert eeg["chaninfo"].get("removedchans", []) == []
     assert eeg["history"] == command
     assert command == f"EEG = pop_readegi('{filename.as_posix()}', [1 3], [], '');"
 

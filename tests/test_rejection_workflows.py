@@ -939,7 +939,7 @@ def test_selectcomps_pages_past_thirty_five_components_and_draws_maps():
 
     QApplication.instance() or QApplication([])
     eeg = create_test_eeg_with_ica(n_channels=4, n_samples=32, n_components=36)
-    seen = {"map": False}
+    seen = {"map": False, "prompt_rows": []}
 
     def drive() -> None:
         dialog = QApplication.activeModalWidget()
@@ -947,8 +947,9 @@ def test_selectcomps_pages_past_thirty_five_components_and_draws_maps():
             QTimer.singleShot(20, drive)
             return
         if dialog.objectName() == "questdlg2":
+            seen["prompt_rows"] = [label.text() for label in dialog.findChildren(QLabel)]
             for button in dialog.findChildren(QPushButton):
-                if button.text() == "OK":
+                if button.text() == "Ok":
                     button.click()
                     QTimer.singleShot(20, drive)
                     return
@@ -966,6 +967,10 @@ def test_selectcomps_pages_past_thirty_five_components_and_draws_maps():
 
     QTimer.singleShot(20, drive)
     pop_selectcomps(eeg)
+    assert seen["prompt_rows"] == [
+        "More than 35 components so",
+        "this function will pop-up several windows",
+    ]
     assert seen["map"]
 
 
@@ -976,6 +981,7 @@ def test_subcomp_lists_flagged_components_and_offers_erp_and_trial_plots():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
     from PySide6.QtCore import QTimer
+    from PySide6.QtGui import QFontInfo
     from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
     QApplication.instance() or QApplication([])
@@ -988,9 +994,11 @@ def test_subcomp_lists_flagged_components_and_offers_erp_and_trial_plots():
         if dialog is None:
             QTimer.singleShot(20, drive)
             return
-        prompt = dialog.findChild(QLabel, "questdlg2_prompt")
+        rows = [item.text() for item in dialog.findChildren(QLabel)]
         buttons = [button.text() for button in dialog.findChildren(QPushButton)]
-        prompts.append(("" if prompt is None else prompt.text(), buttons))
+        # Without fonts (the Windows CI job) Qt draws the box font and the width means nothing.
+        width = dialog.width() if QFontInfo(dialog.font()).pixelSize() > 0 else None
+        prompts.append((rows, buttons, width))
         for label in ("Yes", "Accept"):
             button = next((item for item in dialog.findChildren(QPushButton) if item.text() == label), None)
             if button is not None:
@@ -1002,8 +1010,18 @@ def test_subcomp_lists_flagged_components_and_offers_erp_and_trial_plots():
 
     QTimer.singleShot(20, drive)
     out = pop_subcomp(eeg)
-    assert any("Components [2,3] flagged for rejection." in text for text, _buttons in prompts)
-    assert any(buttons[:4] == ["Cancel", "Plot ERPs", "Plot single trials", "Accept"] for _text, buttons in prompts)
+    expected_flagged_rows = [
+        "Components [2,3] flagged for rejection.",
+        "Do you want to remove these components?",
+        "",
+        "Note: we recommend removing components in STUDY instead",
+        "(in the STUDY channel pre-computing interface, select",
+        '"Remove ICA artifactual components pre-tagged in each dataset")',
+    ]
+    assert any(rows == expected_flagged_rows and (width is None or width < 900) for rows, _buttons, width in prompts)
+    assert any(
+        buttons[:4] == ["Cancel", "Plot ERPs", "Plot single trials", "Accept"] for _rows, buttons, _width in prompts
+    )
     assert out["icaweights"].shape[0] == 1
 
 
