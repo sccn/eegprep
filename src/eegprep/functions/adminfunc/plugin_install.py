@@ -88,7 +88,8 @@ def plugin_install(
         The result. ``reason`` is ``installed`` on success, else one of
         ``incompatible``, ``no_installer``, ``no_connection``, ``not_found``,
         ``conflict``, ``not_writable``, ``changes_eegprep``, ``changes_packages``,
-        ``check_failed`` or ``failed``. A plugin that fails its check is removed again.
+        ``check_failed`` or ``failed``. A plugin that fails its check is removed
+        again, or replaced by the version that was installed before.
     """
     if requires_eegprep and not extension_version_satisfies(__version__, requires_eegprep):
         message = f"{pip_name} needs EEGPrep {requires_eegprep}. This is EEGPrep {__version__}."
@@ -104,7 +105,9 @@ def plugin_install(
     planned = _run([*install, "--dry-run"], log)
     if planned.returncode != 0:
         return _failure(planned, log, index_args)
-    changed = _changed_packages(planned, _environment(python), pip_name)
+    installed = _environment(python)
+    previous = installed.get(canonicalize_name(pip_name), [""])[0]
+    changed = _changed_packages(planned, installed, pip_name)
     if "eegprep" in changed:
         message = f"Installing {pip_name} would replace EEGPrep itself. Update EEGPrep first."
         return PluginInstallResult(False, "changes_eegprep", message, str(log))
@@ -117,8 +120,13 @@ def plugin_install(
         return _failure(done, log, index_args)
     check = run_plugin_check(pip_name, version, python=python)
     if not check.ok:
-        _run([*installer.uninstall, pip_name], log)
-        message = f"{pip_name} was installed but does not work, so it was removed again: " + "; ".join(check.errors)
+        restore = [*installer.install, *index_args, f"{pip_name}=={previous}"]
+        if previous and previous != check.version and _run(restore, log).returncode == 0:
+            outcome = f"version {previous} was put back"
+        else:
+            _run([*installer.uninstall, pip_name], log)
+            outcome = "it was removed again"
+        message = f"{pip_name} was installed but does not work, so {outcome}: " + "; ".join(check.errors)
         return PluginInstallResult(False, "check_failed", message, str(log))
     return PluginInstallResult(True, "installed", f"{pip_name} {check.version} is installed.", str(log))
 

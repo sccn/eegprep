@@ -18,6 +18,7 @@ from eegprep import __version__
 from eegprep.functions.adminfunc.plugin_check import run_plugin_check
 from eegprep.functions.adminfunc.plugin_getweb import PluginServerError, plugin_getweb
 from eegprep.functions.adminfunc.plugin_install import plugin_install
+from eegprep.functions.adminfunc.plugin_menu import _count_install
 from eegprep.functions.adminfunc.plugin_remove import plugin_remove
 
 REPO = Path(__file__).resolve().parents[1]
@@ -113,6 +114,17 @@ def test_a_plugin_that_fails_its_check_is_removed_again(python: str, wheels: Pat
     assert "not installed" in " ".join(run_plugin_check(PLUGIN, python=python).errors)
 
 
+def test_a_failed_update_puts_the_working_version_back(python: str, wheels: Path) -> None:
+    assert plugin_install(PLUGIN, "0.1.0", python=python, index_args=_offline(wheels)).ok
+
+    result = plugin_install(PLUGIN, "0.2.0", python=python, index_args=_offline(wheels))
+
+    assert (result.ok, result.reason) == (False, "check_failed")
+    assert "0.1.0 was put back" in result.message
+    assert run_plugin_check(PLUGIN, "0.1.0", python=python).ok
+    assert plugin_remove(PLUGIN, python=python).ok
+
+
 def test_install_failures_say_why(python: str, wheels: Path) -> None:
     missing = plugin_install("eeglab_plugin_does_not_exist", python=python, index_args=_offline(wheels))
     assert (missing.ok, missing.reason) == (False, "not_found")
@@ -141,6 +153,7 @@ class _ListHandler(BaseHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def do_GET(self) -> None:
+        self.server.paths.append(self.path)
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -152,6 +165,7 @@ class _ListHandler(BaseHTTPRequestHandler):
 
 def _serve(body: bytes) -> HTTPServer:
     server = HTTPServer(("127.0.0.1", 0), partial(_ListHandler, body))
+    server.paths = []
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
@@ -188,3 +202,13 @@ def test_server_list_errors_are_reported() -> None:
             plugin_getweb(f"http://127.0.0.1:{server.server_port}/list")
     finally:
         server.shutdown()
+
+
+def test_an_install_is_counted_on_the_server_the_list_came_from() -> None:
+    server = _serve(b"")
+    try:
+        _count_install(f"http://127.0.0.1:{server.server_port}/python/list.php", {"plugin": "biopac", "version": "1.1"})
+    finally:
+        server.shutdown()
+
+    assert server.paths == ["/python/plugin_increment.php?plugin=biopac&version=1.1"]

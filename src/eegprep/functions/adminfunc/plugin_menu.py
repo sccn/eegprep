@@ -1077,12 +1077,11 @@ def _build_plugin_dialog(
         if not result.ok:
             QtWidgets.QMessageBox.warning(dialog, "Plugin manager", result.message)
             return
-        dialog.setProperty("plugins_changed", True)
         importlib.invalidate_caches()
         importlib.import_module("eegprep")._plugin_functions.cache_clear()
-        if action != "remove":
-            start(_count_install, lambda _future: None, plugin["server"])
         if server_url:
+            if action != "remove":
+                start(_count_install, lambda _future: None, server_url, plugin["server"])
             start(plugin_getweb, server_answered, server_url)
         show_plugins(plugin_menu(show=False))
         QtWidgets.QMessageBox.information(
@@ -1111,10 +1110,10 @@ def _build_plugin_dialog(
     return dialog
 
 
-def _count_install(server: dict[str, Any]) -> None:
+def _count_install(server_url: str, server: dict[str, Any]) -> None:
     """Tell the plugin server about one install, as EEGLAB does. A failure here is not the user's concern."""
     query = urllib.parse.urlencode({"plugin": server["plugin"], "version": server["version"]})
-    url = urllib.parse.urljoin(PLUGIN_SERVER_URL, f"plugin_increment.php?{query}")
+    url = urllib.parse.urljoin(server_url, f"plugin_increment.php?{query}")
     try:
         urllib.request.urlopen(url, timeout=5).close()
     except OSError:
