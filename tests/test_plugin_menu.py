@@ -254,6 +254,27 @@ def test_server_list_is_merged_and_each_row_gets_its_actions() -> None:
     assert "pip install" not in _details_html(merged["future"])  # no Install button, so no command either
 
 
+@pytest.mark.parametrize(
+    ("pypi_name", "listed_version"),
+    [
+        ("eeglab_plugin_cgxio; rm -rf ~", "1.0"),
+        ("eeglab_plugin_cgxio", "1.0; rm -rf ~"),
+        ("eeglab_plugin_cgxio", "new"),
+        ("eeglab_plugin_cgxio", "1!2.0"),  # a valid version, but "!2" recalls a command in bash and zsh
+    ],
+)
+def test_details_give_no_command_when_the_server_text_is_not_a_name_and_a_version(pypi_name, listed_version) -> None:
+    listed = [
+        {"plugin": "cgxio", "pypi_name": pypi_name, "version": listed_version, "status": "notinstalled",
+         "installed": "", "description": "CGX files.", "webdoc": "", "requires_eegprep": ">=0.5"},
+    ]  # fmt: skip
+
+    (row,) = merge_server_plugins([], listed)
+
+    assert plugin_actions(row) == {"install"}
+    assert "pip install" not in _details_html(row)
+
+
 class _Registry:
     def __init__(self, *records: ExtensionRecord) -> None:
         self.records = tuple(records)

@@ -20,6 +20,7 @@ import urllib.request
 
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
+from packaging.version import InvalidVersion, Version
 
 from eegprep.extensions import (
     ExtensionRecord,
@@ -37,7 +38,7 @@ from eegprep.functions.adminfunc.plugin_getweb import (
     PluginServerError,
     plugin_getweb,
 )
-from eegprep.functions.adminfunc.plugin_install import PluginInstallResult, plugin_install
+from eegprep.functions.adminfunc.plugin_install import PluginInstallResult, plugin_install, valid_package_name
 from eegprep.functions.adminfunc.plugin_remove import plugin_remove
 from eegprep.functions.guifunc.theme import (
     EEGLAB_BACKGROUND,
@@ -962,12 +963,22 @@ td {{ padding: 3px 0; vertical-align: top; }}
 def _manual_install(plugin: dict[str, Any]) -> str:
     """Return the pip command for what Install or Update would do, or "" when neither is offered.
 
-    The command names the server's version, as the buttons do.
+    The command names the server's version, as the buttons do. The user pastes it
+    in a shell, so it is only given when the server's name and version are a
+    package name and a version, with no character a shell acts on.
     """
     if not plugin_actions(plugin) & {"install", "update"}:
         return ""
     server = plugin["server"]
-    return f"pip install {server['pypi_name']}=={server['version']}"
+    name = str(server["pypi_name"])
+    try:
+        listed = Version(str(server["version"]))
+    except InvalidVersion:
+        return ""
+    # The "!" of a version epoch recalls a command in bash and zsh.
+    if not valid_package_name(name) or listed.epoch:
+        return ""
+    return f"pip install {name}=={listed}"
 
 
 def _empty_details_html() -> str:
