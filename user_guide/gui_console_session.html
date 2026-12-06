@@ -673,7 +673,11 @@ the console cannot see.</p>
 <p>Wrap menu operations in <code class="docutils literal notranslate"><span class="pre">session.gui_action(action)</span></code> so errors can identify
 the active function through <code class="docutils literal notranslate"><span class="pre">active_gui_action()</span></code> and console output stays
 associated with the operation. The context restores the previous action when
-the operation exits, including on errors.</p>
+the operation exits, including on errors. Before a menu action opens the
+<code class="docutils literal notranslate"><span class="pre">pop_newset</span></code> dialog to name the new dataset, call
+<code class="docutils literal notranslate"><span class="pre">session.flush_gui_action_output()</span></code>: the console prints the messages of the
+processing function right away instead of after the dialog closes, and their
+commands are echoed after them.</p>
 <p>Long-running GUI actions use the same session boundary. For example,
 GUI-launched ICA opens the EEGLAB-like <code class="docutils literal notranslate"><span class="pre">pop_runica</span></code> options dialog on the main
 thread, runs the ICA computation behind a progress dialog, then stores the
