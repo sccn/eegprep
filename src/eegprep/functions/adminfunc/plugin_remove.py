@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import sys
-import tempfile
 
 from packaging.utils import canonicalize_name
 
@@ -13,6 +11,7 @@ from eegprep.functions.adminfunc.plugin_install import (
     _environment,
     _installer,
     _invalid_name,
+    _new_log,
     _run,
     valid_package_name,
 )
@@ -40,8 +39,7 @@ def plugin_remove(pip_name: str, *, python: str = sys.executable) -> PluginInsta
     installer = _installer(python)
     if installer is None:
         return PluginInstallResult(False, "no_installer", f"Neither pip nor uv is available to change {python}.")
-    log = Path(tempfile.gettempdir()) / f"eegprep-plugin-{name}.log"
-    log.write_text("")
+    log = _new_log(pip_name)
     done = _run([*installer.uninstall, pip_name], log)
     if done.returncode != 0 or name in _environment(python):
         return PluginInstallResult(False, "failed", f"{pip_name} could not be removed. Details are in {log}.", str(log))

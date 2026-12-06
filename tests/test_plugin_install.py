@@ -8,6 +8,7 @@ from importlib import metadata
 import json
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import threading
@@ -138,6 +139,19 @@ def test_install_failures_say_why(python: str, wheels: Path) -> None:
     assert (old.ok, old.reason) == (False, "incompatible")
     assert __version__ in old.message
     assert Path(missing.log).is_file()
+
+
+def test_the_log_is_private_and_leaves_out_the_password_of_the_index(python: str) -> None:
+    index = ("--index-url", "http://reader:s3cret@127.0.0.1:9/simple", "--retries", "0", "--timeout", "3")
+
+    first = plugin_install(PLUGIN, "0.1.0", python=python, index_args=index)
+    second = plugin_install(PLUGIN, "0.1.0", python=python, index_args=index)
+
+    text = Path(first.log).read_text()
+    assert "127.0.0.1:9/simple" in text and "s3cret" not in text
+    assert first.log != second.log
+    if sys.platform != "win32":
+        assert stat.S_IMODE(Path(first.log).stat().st_mode) == 0o600
 
 
 def test_only_plugins_can_be_removed(python: str) -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -29,6 +30,8 @@ print(json.dumps({d.metadata["Name"]: [d.version, any(e.group in ("eeglab.plugin
 """
 # A bare distribution name. A requirement such as "numpy>=2" names an installed package to pip.
 _PACKAGE_NAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?")
+# The user and password of a URL such as https://user:password@host/simple, which the log must not keep.
+_URL_CREDENTIALS = re.compile(r"(?<=://)[^/@\s]+@")
 # What pip and uv print for each kind of failure, most specific first.
 _FAILURES = (
     (
@@ -117,8 +120,7 @@ def plugin_install(
     installer = _installer(python)
     if installer is None:
         return PluginInstallResult(False, "no_installer", f"Neither pip nor uv is available to install into {python}.")
-    log = Path(tempfile.gettempdir()) / f"eegprep-plugin-{canonicalize_name(pip_name)}.log"
-    log.write_text("")
+    log = _new_log(pip_name)
     target = f"{pip_name}=={version}" if version else pip_name
     install = [*installer.install, *index_args, target]
 
@@ -168,10 +170,17 @@ def _installer(python: str) -> _Installer | None:
     return _Installer([*uv_pip, "install", "--python", python], [*uv_pip, "uninstall", "--python", python])
 
 
+def _new_log(pip_name: str) -> Path:
+    """Create the log of one operation: a new file that only the user can read."""
+    handle, path = tempfile.mkstemp(prefix=f"eegprep-plugin-{canonicalize_name(pip_name)}-", suffix=".log")
+    os.close(handle)
+    return Path(path)
+
+
 def _run(command: list[str], log: Path) -> subprocess.CompletedProcess[str]:
     done = subprocess.run(command, capture_output=True, text=True, cwd=tempfile.gettempdir())
     with log.open("a") as handle:
-        handle.write(f"$ {' '.join(command)}\n{done.stdout}{done.stderr}\n")
+        handle.write(_URL_CREDENTIALS.sub("***@", f"$ {' '.join(command)}\n{done.stdout}{done.stderr}\n"))
     return done
 
 

@@ -31,7 +31,8 @@ if it does not. When the failed install was an update, the version you had is
 put back instead. When an install fails, the message gives the cause: no
 connection, package not found, a conflict between packages, or a Python
 environment that cannot be changed. The full output is saved in a log file
-named in the message.
+named in the message. Each operation has its own log, which only you can read,
+and the password of a private package index is left out of it.
 
 Without a connection the manager still opens. It lists the bundled and the
 installed plugins and says that the server cannot be reached.
