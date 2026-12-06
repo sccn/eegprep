@@ -329,6 +329,8 @@ in the console.
 To export BIDS data, call ``pop_exportbids`` from Python or the console.
 For metadata editing and validation, import ``pop_taskinfo``, ``pop_participantinfo``,
 ``pop_eventinfo``, or ``validate_bids`` from ``eegprep.plugins.EEG_BIDS.bids_tools``.
+The three editors open their dialog when called with ``gui=True``, for example
+``pop_taskinfo(EEG, gui=True)``.
 
 Troubleshooting
 ===============

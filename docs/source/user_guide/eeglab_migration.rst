@@ -822,7 +822,10 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   text, for example ``[#seg: 15, subj: ...]``, keep ``classid`` empty, and
   include ``mffkeysbackup``. Category segments keep the ``status`` attribute
   from ``<seg status="...">``, and track events carry the same field.
-* To import a BIDS folder in EEGPrep, choose **File > Import BIDS folder to STUDY**.
+* The File menu has one BIDS command, **File > Import BIDS folder to STUDY**.
+  EEGLAB's File > Import data > From BIDS folder structure, File > Export > To BIDS
+  folder structure, and the File > BIDS tools submenu (export wizard, STUDY export,
+  the task, participant, and event info editors, and the validator link) are absent.
   For export, scripts and ``eegprep-console`` can call ``pop_exportbids``
   directly and ``bids_exporter`` after
   ``from eegprep.plugins.EEG_BIDS.bids_tools import bids_exporter``.
