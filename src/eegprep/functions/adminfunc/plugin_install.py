@@ -137,11 +137,13 @@ def _installer(python: str) -> _Installer | None:
     uv = shutil.which("uv")
     if uv is None:
         return None
-    return _Installer([uv, "pip", "install", "--python", python], [uv, "pip", "uninstall", "--python", python])
+    # --no-config: uv would apply the settings of a project in the folder EEGPrep was started from.
+    uv_pip = [uv, "--no-config", "pip"]
+    return _Installer([*uv_pip, "install", "--python", python], [*uv_pip, "uninstall", "--python", python])
 
 
 def _run(command: list[str], log: Path) -> subprocess.CompletedProcess[str]:
-    done = subprocess.run(command, capture_output=True, text=True)
+    done = subprocess.run(command, capture_output=True, text=True, cwd=tempfile.gettempdir())
     with log.open("a") as handle:
         handle.write(f"$ {' '.join(command)}\n{done.stdout}{done.stderr}\n")
     return done

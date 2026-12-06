@@ -93,8 +93,11 @@ def test_install_check_remove_cycle(python: str, wheels: Path) -> None:
     assert not check.ok and "not installed" in " ".join(check.errors)
 
 
-def test_install_with_uv_when_the_environment_has_no_pip(tmp_path_factory, wheels: Path) -> None:
+def test_install_with_uv_when_the_environment_has_no_pip(tmp_path_factory, wheels: Path, tmp_path, monkeypatch) -> None:
     python = _environment(tmp_path_factory, pip=False)
+    # EEGPrep started from a project folder whose uv settings the installed numpy does not meet
+    (tmp_path / "pyproject.toml").write_text('[tool.uv]\nconstraint-dependencies = ["numpy<1.0"]\n')
+    monkeypatch.chdir(tmp_path)
 
     installed = plugin_install(PLUGIN, "0.1.0", python=python, index_args=_offline(wheels))
 
