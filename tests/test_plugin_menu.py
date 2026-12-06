@@ -509,6 +509,26 @@ def test_gui_extension_manager_uses_the_font_size_of_the_other_dialogs() -> None
     dialog.close()
 
 
+def test_gui_extension_manager_keeps_the_text_selected_in_the_details() -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    qt_test = pytest.importorskip("PySide6.QtTest")
+    qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+    app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+    plugins = plugin_menu(
+        registry=_registry(_record("lab_tools")), catalog=_catalog(), include_bundled=False, show=False
+    )
+    dialog = _build_plugin_dialog(plugins, catalog_info={"catalog_source": "test catalog"})
+    dialog.show()
+    app.processEvents()
+    details = dialog.findChild(qt_widgets.QTextBrowser, "extension_details")
+
+    details.selectAll()
+    qt_test.QTest.qWait(350)  # several ticks of the dialog's 100 ms timer
+
+    assert details.textCursor().selectedText()
+    dialog.close()
+
+
 def test_server_list_is_merged_and_each_row_gets_its_actions() -> None:
     plugins = plugin_menu(
         registry=_registry(

@@ -1057,10 +1057,13 @@ def _build_plugin_dialog(
         update_details()
 
     def collect() -> None:
-        for task in [task for task in tasks if task[0].done()]:
+        finished = [task for task in tasks if task[0].done()]
+        for task in finished:
             tasks.remove(task)
             task[1](task[0])
-        update_details()
+        # Not at every tick: replacing the details clears the text the user has selected there.
+        if finished:
+            update_details()
 
     timer = QtCore.QTimer(dialog)
     timer.timeout.connect(collect)
