@@ -15,6 +15,7 @@ from unittest import mock
 import numpy as np
 import pytest
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglab import eeglab
 from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
 from eegprep.functions.guifunc.menu_actions import (
@@ -1495,9 +1496,43 @@ def qt_widgets():
     return widgets
 
 
-# eeglab.m (sccn/eeglab d558d701c) Plot menu with option_allmenus = 0, lines 882-922.
+# eeglab.m (sccn/eeglab d558d701c) default menus with option_allmenus = 0, lines 769, 826-922.
+EEGLAB_DEFAULT_EDIT_MENU = [
+    "Dataset info",
+    "Event values",
+    "About this dataset",
+    "Channel locations",
+    "---",
+    "Select data",
+    "Select data using events",
+    "Select epochs or events",
+    "---",
+    "Copy current dataset",
+    "Append datasets",
+    "Delete dataset(s) from memory",
+]
+
+EEGLAB_DEFAULT_TOOLS_MENU = [
+    '(Expand tool choices via "File > Preferences")',
+    "---",
+    "Change sampling rate",
+    "Filter the data",
+    "Re-reference the data",
+    "Interpolate electrodes",
+    "---",
+    "Inspect/reject data by eye",
+    "---",
+    "Decompose data by ICA",
+    "Inspect/label components by map",
+    "Remove components from data",
+    "---",
+    "Extract epochs",
+    "Remove epoch baseline",
+]
+
 EEGLAB_DEFAULT_PLOT_MENU = [
     "Channel locations",
+    "---",
     "Channel data (scroll)",
     "Channel spectra and maps",
     "Channel properties",
@@ -1505,6 +1540,7 @@ EEGLAB_DEFAULT_PLOT_MENU = [
     "Channel ERPs",
     "ERP map series",
     "Channel time-frequency",
+    "---",
     "Component activations (scroll)",
     "Component spectra and maps",
     "Component maps",
@@ -1515,22 +1551,21 @@ EEGLAB_DEFAULT_PLOT_MENU = [
 ]
 
 
-def test_default_main_window_shows_eeglab_default_menus(qt_widgets):
+def test_default_main_window_shows_eeglab_default_menus(qt_widgets, monkeypatch):
+    monkeypatch.setitem(EEG_OPTIONS, "option_allmenus", 0)
     window = eeglab(session=EEGPrepSession(), show=False, include_plugins=False)
-    menus = {action.text(): action.menu() for action in window.window.menuBar().actions()}
-    labels = {
-        name: [action.text() for action in menus[name].actions() if not action.isSeparator()]
-        for name in ("Edit", "Tools", "Plot")
-    }
-    window.window.close()
+    try:
+        menus = {action.text(): action.menu() for action in window.window.menuBar().actions()}
+        labels = {
+            name: ["---" if action.isSeparator() else action.text() for action in menus[name].actions()]
+            for name in ("Edit", "Tools", "Plot")
+        }
+    finally:
+        window.window.close()
 
+    assert labels["Edit"] == EEGLAB_DEFAULT_EDIT_MENU
+    assert labels["Tools"] == EEGLAB_DEFAULT_TOOLS_MENU
     assert labels["Plot"] == EEGLAB_DEFAULT_PLOT_MENU
-    assert not {"Event fields", "Adjust event latencies"} & set(labels["Edit"])
-    assert not {
-        "Automatic channel rejection",
-        "Automatic continuous rejection",
-        "Automatic epoch rejection",
-    } & set(labels["Tools"])
 
 
 @pytest.fixture
