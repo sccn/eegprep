@@ -15,12 +15,11 @@ from typing import Any, Sequence
 
 
 EEGLAB_TESTS_REPOSITORY = "https://github.com/sccn/eeglab_tests.git"
-EEGLAB_TESTS_COMMIT = "b2c485b3e8da7621523d37d557d03e3343eecd61"
+EEGLAB_TESTS_COMMIT = "3dd4c734180730475f81499d0f64a613700dd82f"
 EEGLAB_TESTS_EEGLAB_COMMIT = "8d269059ba5626f2d79ea78f630c8f9764fbb5e2"
 STALE_EEGLAB_TESTS_REPOSITORY = "https://github.com/sccn/eeglab-testcases.git"
 REFERENCE_ATTRIBUTE = "__eeglab_test_references__"
 PROVENANCE_OPTION = "--eeglab-provenance-output"
-LIMO_TEST_NAMES = frozenset({"limo_test1", "limo_test2"})
 # This scientific validation workflow is not called by a wrapper. Its helper
 # limo_test_glmboot is part of the workflow, not a separate executable test.
 STANDALONE_WORKFLOWS = ("unittesting_limo/limo_zIRLS_validation_4_Arno.m",)
@@ -139,7 +138,7 @@ def discover_matlab_test_scenarios(suite_root: Path) -> set[MatlabTestScenario]:
         elif re.search(r"\bfunctiontests\s*\(\s*localfunctions\s*\)", text):
             names = [match["name"] for match in _FUNCTION_RE.finditer(text)]
             for name in names[1:]:
-                if name.lower().startswith("test") or name.lower().endswith("test") or name in LIMO_TEST_NAMES:
+                if name.lower().startswith("test") or name.lower().endswith("test"):
                     scenarios.add(MatlabTestScenario(source, name))
         elif source in STANDALONE_WORKFLOWS:
             scenarios.add(MatlabTestScenario(source, path.stem))
@@ -213,6 +212,8 @@ def collect_pytest_references(repo_root: Path) -> tuple[CollectedReference, ...]
             "--eeglab-backend=python",
             "--quiet",
             "--disable-warnings",
+            "-o",
+            "addopts=",
             "-p",
             "tools.eeglab_test_port_audit",
             f"{PROVENANCE_OPTION}={output_path}",
