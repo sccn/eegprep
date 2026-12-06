@@ -104,7 +104,16 @@ def std_editset(
     if flat:
         datasets, subject_updated, stopped = _apply_commands(study, datasets, flat, inbrain=inbrain)
         if stopped:
-            command = _history_command(study, commands=commands)
+            command = _history_command(
+                study,
+                commands=commands,
+                updatedat=updatedat,
+                savedat=savedat,
+                resave=resave,
+                addchannellabels=addchannellabels,
+                rmclust=rmclust,
+                inbrain=inbrain,
+            )
             return (study, datasets, command) if return_com else (study, datasets)
 
     if addchannellabels == "on":
@@ -131,11 +140,11 @@ def std_editset(
                 datasets[idx]["saved"] = "yes"
 
     if rmclust == "on":
-        study["cluster"] = []
+        study["cluster"] = _reset_clusters(datasets)
         study["cache"] = []
     if flat:
         study["changrp"] = []
-        study["cluster"] = []
+        study["cluster"] = _reset_clusters(datasets)
     study, datasets = std_checkset(study, datasets)
     if filename is not None and str(filename) != "":
         combined = Path(filepath) / filename if filepath is not None and str(filepath) != "" else Path(filename)
@@ -147,8 +156,21 @@ def std_editset(
         study["filepath"] = str(filepath)
     if resave == "on":
         study, _, _ = pop_savestudy(study, datasets, savemode="resave")
-    command = _history_command(study, commands=commands)
+    command = _history_command(
+        study,
+        commands=commands,
+        updatedat=updatedat,
+        savedat=savedat,
+        resave=resave,
+        addchannellabels=addchannellabels,
+        rmclust=rmclust,
+        inbrain=inbrain,
+    )
     return (study, datasets, command) if return_com else (study, datasets)
+
+
+def _reset_clusters(datasets: list[Any]) -> list[dict[str, Any]]:
+    return [{"name": "ParentCluster", "sets": [], "comps": [], "child": []}] if datasets else []
 
 
 def _initial_study_datasets(STUDY: Any, ALLEEG: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -251,7 +273,7 @@ def _apply_commands(
                     if info[slot] is None:
                         info[slot] = {}
                     info[slot]["comps"] = list(selected)
-            study["cluster"] = []
+            study["cluster"] = _reset_clusters(active_datasets)
         elif key == "load":
             identity = _command_identity(value)
             replaced = (
@@ -322,9 +344,7 @@ def _update_alleeg_from_datasetinfo(
         target_subject = _text_field(record.get("subject"))
         record_idx = record.get("index") or pos
         # std_checkset populates S<index> when EEG.subject is empty; keep ALLEEG untouched unless set explicitly.
-        is_generated_subject = (
-            not eeg_subject and not subj_set and target_subject in {f"S{record_idx}", f"S{pos}"}
-        )
+        is_generated_subject = not eeg_subject and not subj_set and target_subject in {f"S{record_idx}", f"S{pos}"}
         if not is_generated_subject and eeg_subject.lower() != target_subject.lower():
             eeg["subject"] = target_subject
             eeg["saved"] = "no"
@@ -441,7 +461,17 @@ def _metadata_value(key: str, value: Any) -> Any:
     return "" if value is None else value
 
 
-def _history_command(study: dict[str, Any], *, commands: Any) -> str:
+def _history_command(
+    study: dict[str, Any],
+    *,
+    commands: Any,
+    updatedat: str = "on",
+    savedat: str = "off",
+    resave: str = "off",
+    addchannellabels: str = "off",
+    rmclust: str = "on",
+    inbrain: str = "off",
+) -> str:
     kwargs: dict[str, Any] = {
         "name": study.get("name", ""),
         "task": study.get("task", ""),
@@ -451,6 +481,16 @@ def _history_command(study: dict[str, Any], *, commands: Any) -> str:
     }
     if not _empty_value(commands):
         kwargs["commands"] = commands
+    for key, val, default in (
+        ("updatedat", updatedat, "on"),
+        ("savedat", savedat, "off"),
+        ("resave", resave, "off"),
+        ("addchannellabels", addchannellabels, "off"),
+        ("rmclust", rmclust, "on"),
+        ("inbrain", inbrain, "off"),
+    ):
+        if val != default:
+            kwargs[key] = val
     return build_python_call(("STUDY", "ALLEEG"), "std_editset", "STUDY", "ALLEEG", **kwargs)
 
 

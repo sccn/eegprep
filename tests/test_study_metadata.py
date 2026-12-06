@@ -228,7 +228,7 @@ def test_std_editset_rmclust_and_nonempty_commands_clear_clusters():
     study["changrp"] = [{"name": "Ch1", "channels": ["Ch1"]}]
 
     cleared_by_default, _alleeg = std_editset(study, alleeg, name="Renamed")
-    assert cleared_by_default["cluster"] == []
+    assert [c["name"] for c in cleared_by_default["cluster"]] == ["ParentCluster"]
     assert cleared_by_default["cache"] == []
     assert len(cleared_by_default["changrp"]) == 1
 
@@ -238,7 +238,7 @@ def test_std_editset_rmclust_and_nonempty_commands_clear_clusters():
     assert len(kept["changrp"]) == 1
 
     cleared_by_cmd, _alleeg = std_editset(study, alleeg, commands=["index", 1, "condition", "new"], rmclust="off")
-    assert cleared_by_cmd["cluster"] == []
+    assert [c["name"] for c in cleared_by_cmd["cluster"]] == ["ParentCluster"]
     assert cleared_by_cmd["changrp"] == []
     assert cleared_by_cmd["cache"] == [{"cached": 1}]
 
