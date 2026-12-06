@@ -226,6 +226,17 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'does not overlap'):
                         pop_select(EEG, point=[n + 5, n + 10])
 
+    def test_past_end_nopoint_and_rmpoint_remove_nothing_across_whole_seconds(self):
+        # EEGLAB pop_select.m lines 369 to 373 raises when floor(start_sec) > xmax
+        # (here xmax=9.99 s and sample 1001 starts at 10.0 s), while EEGPrep leaves
+        # continuous data unchanged for every nopoint or rmpoint range past pnts.
+        EEG = eeg_from_data(np.arange(1000, dtype=float).reshape(1, -1), srate=100, xmin=0)
+        for kwargs in ({'nopoint': [1001, 1001]}, {'rmpoint': [1100, 1100]}):
+            with self.subTest(**kwargs):
+                EEG_out = pop_select(copy.deepcopy(EEG), **kwargs)
+                self._check(EEG_out, 1000, [])
+                np.testing.assert_array_equal(EEG_out['data'], EEG['data'])
+
 
 class TestPopSelectFunctional(unittest.TestCase):
     def setUp(self):

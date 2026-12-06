@@ -15,9 +15,11 @@ Unreleased
   of at least one sample, matching ``pop_readedf`` and EEGLAB. (#1130)
 
 - On continuous data, ``pop_select`` with ``nopoint`` or ``rmpoint`` wholly after the
-  last sample leaves the dataset unchanged instead of raising a range error, as in
-  EEGLAB. ``point`` ranges outside the data, ranges wholly before sample 1, and
-  ``time`` or ``notime`` ranges outside the data still raise ``ValueError``. (#1130)
+  last sample leaves the dataset unchanged instead of raising a range error, whereas
+  EEGLAB raises ``Time/point range exceed upper data limits`` when the range starts in
+  a later whole second than ``xmax``. ``point`` ranges outside the data, ranges wholly
+  before sample 1, and ``time`` or ``notime`` ranges outside the data still raise
+  ``ValueError``. (#1130)
 
 - Left-clicking a scalp map drawn by ``pop_topoplot`` (ERP or ICA component maps,
   including the ``EEG['chanmatrix']`` grid) opens it, with its title, in its own
