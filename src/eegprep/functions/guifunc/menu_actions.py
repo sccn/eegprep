@@ -275,11 +275,13 @@ class MenuActionDispatcher:
         *,
         native_file_dialogs: bool | None = None,
         extension_runtime: ExtensionRuntime | None = None,
+        reload_extensions: Callable[[], ExtensionRuntime] | None = None,
     ):
         self.session = session
         self.refresh = refresh
         self.native_file_dialogs = native_file_dialogs
         self.extension_runtime = extension_runtime or ExtensionRuntime.empty()
+        self.reload_extensions = reload_extensions
         self._long_tasks: list[LongTaskHandle] = []
         self._last_data_folder = ""
 
@@ -1135,6 +1137,10 @@ class MenuActionDispatcher:
 
         show_dialog = parent is not None and _qt_widgets() is not None
         plugin_menu(parent=parent if show_dialog else None, session=self.session, show=show_dialog)
+        # Plugins may have been installed or removed in the manager: their menus follow.
+        if show_dialog and self.reload_extensions is not None:
+            self.extension_runtime = self.reload_extensions()
+            self._refresh()
 
     def _run_extension_action(self, action: Any, name: str, _variant: str, parent: Any | None) -> None:
         target = action.load()

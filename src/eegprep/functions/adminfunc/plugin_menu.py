@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from copy import deepcopy
 import html
 import importlib
 import importlib.util
 from importlib.metadata import PackageNotFoundError, version
+import logging
 from pathlib import Path
 import platform
 import shutil
 import sys
 from typing import Any
+import urllib.parse
+import urllib.request
 
 from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 from eegprep.extensions import (
     ExtensionRecord,
@@ -33,12 +38,24 @@ from eegprep.extension_catalog import (
     build_safe_update_commands,
     load_extension_catalog,
 )
+from eegprep.functions.adminfunc.plugin_getweb import (
+    PLUGIN_SERVER_URL,
+    STATUS_INCOMPATIBLE,
+    STATUS_NOT_INSTALLED,
+    STATUS_UPDATE,
+    PluginServerError,
+    plugin_getweb,
+)
+from eegprep.functions.adminfunc.plugin_install import PluginInstallResult, plugin_install
+from eegprep.functions.adminfunc.plugin_remove import plugin_remove
 from eegprep.functions.guifunc.theme import (
     EEGLAB_BACKGROUND,
     EEGLAB_TEXT,
     eeglab_floating_dialog_stylesheet,
     set_window_stylesheet,
 )
+
+logger = logging.getLogger(__name__)
 
 EXTERNAL_PLUGIN_NOTICE = (
     "EEGPrep discovers installed Python extension packages through entry points and shows curated catalog metadata. "
@@ -395,6 +412,81 @@ def format_plugin_menu(
     return "\n".join(lines)
 
 
+def merge_server_plugins(plugins: Sequence[dict[str, Any]], listed: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return the manager rows with the plugin server's list merged in.
+
+    A listed plugin that is installed keeps its row and gains ``server`` (the
+    server's entry). One that is not installed gets a new row. ``listed`` is what
+    ``plugin_getweb`` returns.
+    """
+    merged = [dict(plugin) for plugin in plugins]
+    by_package = {canonicalize_name(plugin["package_name"]): plugin for plugin in merged if plugin.get("package_name")}
+    for entry in listed:
+        key = canonicalize_name(entry["pypi_name"])
+        row = by_package.get(key)
+        if row is None:
+            requires = entry.get("requires_eegprep", "")
+            label = f"Needs EEGPrep {requires}" if entry["status"] == STATUS_INCOMPATIBLE else "Not installed"
+            row = _normalize_plugin(
+                {
+                    "name": entry["plugin"],
+                    "package_name": entry["pypi_name"],
+                    "version": entry["version"],
+                    "description": entry.get("description", ""),
+                    "docs_url": entry.get("webdoc", ""),
+                    "maintainer": entry.get("contactname", ""),
+                    "source": "Plugin server",
+                    "installed": False,
+                    "status": "unavailable",
+                    "state_label": label,
+                }
+            )
+            by_package[key] = row
+            merged.append(row)
+        row["server"] = dict(entry)
+        if entry["status"] == STATUS_UPDATE and row.get("installed"):
+            row.update(state_label="Update available", update_available=True, catalog_version=entry["version"])
+    return merged
+
+
+def plugin_actions(plugin: dict[str, Any]) -> set[str]:
+    """Return what the manager can do with one row: ``install``, ``update``, ``remove``.
+
+    Bundled plugins and the optional readers get none: they come with EEGPrep and
+    are updated with it.
+    """
+    if plugin.get("status") == ExtensionStatus.BUNDLED.value or plugin.get("reader_module"):
+        return set()
+    if plugin.get("source") in {"bundled", ExtensionSourceType.BUNDLED.value}:
+        return set()
+    server = plugin.get("server") or {}
+    installed = bool(plugin.get("installed"))
+    actions = set()
+    if not installed and server.get("status") == STATUS_NOT_INSTALLED:
+        actions.add("install")
+    if installed and server.get("status") == STATUS_UPDATE:
+        actions.add("update")
+    if installed and plugin.get("package_name"):
+        actions.add("remove")
+    return actions
+
+
+def run_plugin_action(
+    action: str, plugin: dict[str, Any], *, allow_changes: bool = False, **install_options: Any
+) -> PluginInstallResult:
+    """Install, update or remove the plugin of one manager row (blocking; the dialog runs it in a thread)."""
+    if action == "remove":
+        return plugin_remove(plugin["package_name"], **{k: v for k, v in install_options.items() if k == "python"})
+    server = plugin["server"]
+    return plugin_install(
+        server["pypi_name"],
+        str(server["version"]),
+        requires_eegprep=str(server.get("requires_eegprep") or ""),
+        allow_changes=allow_changes,
+        **install_options,
+    )
+
+
 def _plugins_for_manager(
     pluginlist: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None,
     *,
@@ -705,7 +797,7 @@ def _show_plugin_dialog(plugins: list[dict[str, Any]], parent: Any | None, catal
         ) from exc
 
     _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    dialog = _build_plugin_dialog(plugins, parent=parent, catalog_info=catalog_info)
+    dialog = _build_plugin_dialog(plugins, parent=parent, catalog_info=catalog_info, server_url=PLUGIN_SERVER_URL)
     dialog.exec()
 
 
@@ -714,7 +806,16 @@ def _build_plugin_dialog(
     *,
     parent: Any | None = None,
     catalog_info: dict[str, Any] | None = None,
+    server_url: str = "",
+    install_options: dict[str, Any] | None = None,
 ) -> Any:
+    """Build the manager dialog.
+
+    With ``server_url``, the plugin server's list is fetched in the background and
+    merged into the table. ``install_options`` are passed to ``plugin_install``.
+    """
+    plugins = list(plugins)
+    install_options = dict(install_options or {})
     QtCore = importlib.import_module("PySide6.QtCore")
     QtGui = importlib.import_module("PySide6.QtGui")
     QtWidgets = importlib.import_module("PySide6.QtWidgets")
@@ -729,10 +830,20 @@ def _build_plugin_dialog(
         QDialog#extension_manager {{
             background: {EEGLAB_BACKGROUND};
             color: {EEGLAB_TEXT};
+            font-size: 16px;
+        }}
+        QDialog#extension_manager QLabel, QDialog#extension_manager QPushButton,
+        QDialog#extension_manager QTableWidget, QDialog#extension_manager QHeaderView,
+        QDialog#extension_manager QTextBrowser, QDialog#extension_manager QPlainTextEdit {{
+            font-size: 16px;
         }}
         QDialog#extension_manager QLabel {{
             background: transparent;
             color: {EEGLAB_TEXT};
+        }}
+        QDialog#extension_manager QLabel#extension_manager_title {{
+            font-size: 20px;
+            font-weight: bold;
         }}
         QMessageBox {{
             background: {EEGLAB_BACKGROUND};
@@ -752,14 +863,11 @@ def _build_plugin_dialog(
 
     title = QtWidgets.QLabel("EEGPrep Extension Manager")
     title.setObjectName("extension_manager_title")
-    title_font = title.font()
-    title_font.setPointSize(title_font.pointSize() + 3)
-    title_font.setBold(True)
-    title.setFont(title_font)
     layout.addWidget(title)
 
     subtitle = QtWidgets.QLabel(
-        "Installed Python packages are discovered through entry points. Curated entries are metadata only."
+        "Plugins installed in this Python environment, those bundled with EEGPrep, "
+        "and those available from the plugin server."
     )
     subtitle.setObjectName("extension_manager_subtitle")
     subtitle.setWordWrap(True)
@@ -769,7 +877,7 @@ def _build_plugin_dialog(
     splitter.setObjectName("extension_manager_splitter")
     layout.addWidget(splitter, 1)
 
-    table = QtWidgets.QTableWidget(len(plugins), 4, dialog)
+    table = QtWidgets.QTableWidget(0, 4, dialog)
     table.setObjectName("extension_table")
     table.setHorizontalHeaderLabels(["Extension", "State", "Version", "Source"])
     table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
@@ -777,24 +885,32 @@ def _build_plugin_dialog(
     table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
     table.setAlternatingRowColors(True)
     table.setWordWrap(False)
-    for row, plugin in enumerate(plugins):
-        values = (
-            plugin["name"],
-            plugin["state_label"],
-            plugin.get("version") or plugin.get("catalog_version") or "",
-            plugin.get("source_detail") or plugin.get("source") or "",
-        )
-        for column, value in enumerate(values):
-            item = QtWidgets.QTableWidgetItem(str(value))
-            item.setData(QtCore.Qt.ItemDataRole.UserRole, row)
-            if column == 1:
-                color = _STATUS_COLORS.get(str(plugin.get("status")), "#ffffff")
-                item.setBackground(QtGui.QColor(color))
-            if column == 0 and plugin.get("active"):
-                item_font = item.font()
-                item_font.setBold(True)
-                item.setFont(item_font)
-            table.setItem(row, column, item)
+
+    def fill_table() -> None:
+        selected = table.currentRow()
+        table.setRowCount(len(plugins))
+        for row, plugin in enumerate(plugins):
+            values = (
+                plugin["name"],
+                plugin["state_label"],
+                plugin.get("version") or plugin.get("catalog_version") or "",
+                plugin.get("source_detail") or plugin.get("source") or "",
+            )
+            for column, value in enumerate(values):
+                item = QtWidgets.QTableWidgetItem(str(value))
+                item.setData(QtCore.Qt.ItemDataRole.UserRole, row)
+                if column == 1:
+                    color = _STATUS_COLORS.get(str(plugin.get("status")), "#ffffff")
+                    item.setBackground(QtGui.QColor(color))
+                if column == 0 and plugin.get("active"):
+                    item_font = item.font()
+                    item_font.setBold(True)
+                    item.setFont(item_font)
+                table.setItem(row, column, item)
+        if plugins:
+            table.selectRow(min(max(selected, 0), len(plugins) - 1))
+
+    fill_table()
     table.verticalHeader().setDefaultSectionSize(28)
     table.verticalHeader().setVisible(False)
     header = table.horizontalHeader()
@@ -833,6 +949,17 @@ def _build_plugin_dialog(
     install = QtWidgets.QPushButton("Install reader", detail_widget)
     install.setObjectName("install_reader")
     detail_layout.addWidget(install)
+    action_row = QtWidgets.QHBoxLayout()
+    action_buttons = {}
+    for action, label in (("install", "Install"), ("update", "Update"), ("remove", "Uninstall")):
+        action_buttons[action] = QtWidgets.QPushButton(label, detail_widget)
+        action_buttons[action].setObjectName(f"{action}_plugin")
+        action_row.addWidget(action_buttons[action])
+    detail_layout.addLayout(action_row)
+    action_note = QtWidgets.QLabel(detail_widget)
+    action_note.setObjectName("plugin_action_note")
+    action_note.setWordWrap(True)
+    detail_layout.addWidget(action_note)
     splitter.addWidget(detail_widget)
     splitter.setSizes([520, 580])
 
@@ -842,10 +969,16 @@ def _build_plugin_dialog(
     warning.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
     layout.addWidget(warning)
 
+    server_notice = QtWidgets.QLabel("Reading the plugin server's list..." if server_url else "")
+    server_notice.setObjectName("plugin_server_notice")
+    server_notice.setWordWrap(True)
+    layout.addWidget(server_notice)
+
     notice = QtWidgets.QLabel(_catalog_notice(catalog_info))
     notice.setObjectName("extension_catalog_notice")
     notice.setWordWrap(True)
     notice.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+    notice.setVisible(bool(catalog_info.get("catalog_entry_count")))
     layout.addWidget(notice)
 
     buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
@@ -865,6 +998,11 @@ def _build_plugin_dialog(
     def update_details() -> None:
         plugin = selected_plugin()
         install.setVisible(bool(plugin and plugin.get("reader_module") and not plugin["reader_complete"]))
+        actions = plugin_actions(plugin) if plugin else set()
+        for action, button in action_buttons.items():
+            button.setEnabled(action in actions and not tasks)
+        bundled = bool(plugin) and plugin.get("status") == ExtensionStatus.BUNDLED.value
+        action_note.setText("Bundled with EEGPrep: it is updated with EEGPrep itself." if bundled else "")
         if plugin is None:
             details.setHtml(_empty_details_html())
             guidance.setText("No extensions were discovered.")
@@ -872,9 +1010,12 @@ def _build_plugin_dialog(
             copy_button.setEnabled(False)
             return
         details.setHtml(_details_html(plugin))
-        guidance.setText(plugin.get("install_guidance") or "")
-        commands = _command_text(plugin)
+        # A plugin of the server is installed with the buttons, not with a copied command.
+        guidance.setText("" if plugin.get("server") else plugin.get("install_guidance") or "")
+        commands = "" if plugin.get("server") else _command_text(plugin)
         command_box.setPlainText(commands)
+        command_box.setVisible(bool(commands))
+        copy_button.setVisible(bool(commands))
         copy_button.setEnabled(bool(commands))
 
     def copy_commands() -> None:
@@ -890,13 +1031,94 @@ def _build_plugin_dialog(
             table.setItem(table.currentRow(), 1, QtWidgets.QTableWidgetItem("Installed"))
             update_details()
 
+    # Network and installer work runs in one worker thread; a timer of the dialog collects the results.
+    executor = ThreadPoolExecutor(max_workers=1)
+    tasks: list[tuple[Future, Any]] = []
+    server_list: list[dict[str, Any]] = []
+
+    def start(function: Any, done: Any, *args: Any, **kwargs: Any) -> None:
+        tasks.append((executor.submit(function, *args, **kwargs), done))
+        update_details()
+
+    def collect() -> None:
+        for task in [task for task in tasks if task[0].done()]:
+            tasks.remove(task)
+            task[1](task[0])
+        update_details()
+
+    timer = QtCore.QTimer(dialog)
+    timer.timeout.connect(collect)
+    timer.start(100)
+    dialog.finished.connect(lambda _result: executor.shutdown(wait=False, cancel_futures=True))
+
+    def show_plugins(rows: list[dict[str, Any]]) -> None:
+        plugins[:] = merge_server_plugins(rows, server_list)
+        fill_table()
+
+    def server_answered(future: Future) -> None:
+        try:
+            server_list[:] = future.result()
+        except PluginServerError as exc:
+            server_notice.setText(f"{exc} Only installed and bundled plugins are listed.")
+            return
+        server_notice.setText(f"The plugin server lists {len(server_list)} plugin(s).")
+        show_plugins(plugins)
+
+    def action_finished(action: str, plugin: dict[str, Any], future: Future) -> None:
+        result = future.result()
+        if result.reason == "changes_packages":
+            question = f"{result.message}\n\nInstall anyway?"
+            if (
+                QtWidgets.QMessageBox.question(dialog, "Install plugin", question)
+                == QtWidgets.QMessageBox.StandardButton.Yes
+            ):
+                run_action(action, plugin, allow_changes=True)
+            return
+        if not result.ok:
+            QtWidgets.QMessageBox.warning(dialog, "Plugin manager", result.message)
+            return
+        dialog.setProperty("plugins_changed", True)
+        importlib.invalidate_caches()
+        importlib.import_module("eegprep")._plugin_functions.cache_clear()
+        if action != "remove":
+            start(_count_install, lambda _future: None, plugin["server"])
+        if server_url:
+            start(plugin_getweb, server_answered, server_url)
+        show_plugins(plugin_menu(show=False))
+        QtWidgets.QMessageBox.information(
+            dialog, "Plugin manager", f"{result.message}\n\nMenus are updated when this window closes."
+        )
+
+    def run_action(action: str, plugin: dict[str, Any], *, allow_changes: bool = False) -> None:
+        action_note.setText(f"{action_buttons[action].text()} {plugin['name']}: working...")
+        start(
+            run_plugin_action,
+            lambda future: action_finished(action, plugin, future),
+            action,
+            plugin,
+            allow_changes=allow_changes,
+            **install_options,
+        )
+
+    for action, button in action_buttons.items():
+        button.clicked.connect(lambda _checked=False, action=action: run_action(action, selected_plugin()))
     install.clicked.connect(install_selected)
     table.itemSelectionChanged.connect(update_details)
     copy_button.clicked.connect(copy_commands)
-    if plugins:
-        table.selectRow(0)
     update_details()
+    if server_url:
+        start(plugin_getweb, server_answered, server_url)
     return dialog
+
+
+def _count_install(server: dict[str, Any]) -> None:
+    """Tell the plugin server about one install, as EEGLAB does. A failure here is not the user's concern."""
+    query = urllib.parse.urlencode({"plugin": server["plugin"], "version": server["version"]})
+    url = urllib.parse.urljoin(PLUGIN_SERVER_URL, f"plugin_increment.php?{query}")
+    try:
+        urllib.request.urlopen(url, timeout=5).close()
+    except OSError:
+        logger.info("The plugin server did not count the install of %s", server["plugin"])
 
 
 def _open_plugin_help(parent: Any) -> None:
