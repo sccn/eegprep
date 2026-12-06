@@ -66,16 +66,14 @@ def pop_study(
     study, datasets, _edit_command = std_editset(
         study,
         ALLEEG,
-        name=name if name is not None else study.get("name", "EEGPrep study"),
-        task=task if task is not None else study.get("task", ""),
-        notes=notes if notes is not None else study.get("notes", ""),
+        name=name,
+        task=task,
+        notes=notes,
         commands=commands,
         return_com=True,
     )
     if remove_clusters:
         study["cluster"] = []
-    if not study.get("name"):
-        study["name"] = "EEGPrep study"
     if design:
         study, _design_command = std_makedesign(study, datasets, 1, name=design, return_com=True)
     else:

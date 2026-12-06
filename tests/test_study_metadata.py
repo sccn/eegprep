@@ -191,6 +191,15 @@ def test_std_editset_updates_alleeg_and_saved_flag_only_for_changed_fields(tmp_p
     assert loaded_alleeg[0]["saved"] == "yes"
 
 
+def test_std_editset_and_pop_study_keep_empty_and_existing_study_text():
+    unnamed, alleeg = pop_study(None, [_eeg("one", subject="S01")])
+    assert unnamed["name"] == ""
+
+    named, alleeg = std_editset(unnamed, alleeg, name="MyStudy", task="Oddball", notes="Initial notes")
+    kept, _alleeg = std_editset(named, alleeg, name="", task="", notes="")
+    assert (kept["name"], kept["task"], kept["notes"]) == ("MyStudy", "Oddball", "Initial notes")
+
+
 def test_std_makedesign_selects_1_based_design_and_validates_variables():
     study, alleeg = pop_study(
         None,

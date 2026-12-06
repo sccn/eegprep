@@ -60,11 +60,11 @@ def std_editset(
     if inbrain not in {"on", "off"}:
         raise ValueError("inbrain must be 'on' or 'off'")
 
-    if name is not None:
+    if name:
         study["name"] = str(name)
-    if task is not None:
+    if task:
         study["task"] = str(task)
-    if notes is not None:
+    if notes:
         study["notes"] = str(notes)
     if filename is not None:
         study["filename"] = Path(filename).name
