@@ -11,7 +11,12 @@ from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 from eegprep.functions.guifunc.pophelp import pophelp
-from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT, set_window_stylesheet
+from eegprep.functions.guifunc.theme import (
+    EEGLAB_BACKGROUND,
+    EEGLAB_TEXT,
+    eeglab_button_state_style,
+    set_window_stylesheet,
+)
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
 from eegprep.functions.sigprocfunc.coregister import (
     ElectrodeSet,
@@ -221,6 +226,7 @@ class CoregisterDialog(_BaseDialog):
                 min-height: 22px;
                 padding: 1px 8px;
             }}
+            {eeglab_button_state_style()}
             QLineEdit {{
                 background: white;
                 border: 1px solid #777777;

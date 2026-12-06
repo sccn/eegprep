@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from eegprep.functions.guifunc.spec import DialogSpec
-from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, set_window_stylesheet
+from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, eeglab_button_state_style, set_window_stylesheet
 
 
 def build_comments_figure(core: Any, widgets: Any, spec: DialogSpec, values: dict) -> tuple[Any, Any]:
@@ -34,7 +34,8 @@ def build_comments_figure(core: Any, widgets: Any, spec: DialogSpec, values: dic
     set_window_stylesheet(
         dialog,
         f"QDialog {{ background: #edf5ff; }} QPushButton {{ background: {EEGLAB_BACKGROUND}; color: black; }}"
-        "QLabel { color: black; } QTextEdit { background: white; color: black; border: 1px solid #999; }",
+        "QLabel { color: black; } QTextEdit { background: white; color: black; border: 1px solid #999; }"
+        + eeglab_button_state_style(),
     )
     caption = widgets.QLabel(spec.controls[0].string, dialog)
     caption.setTextFormat(core.Qt.TextFormat.PlainText)

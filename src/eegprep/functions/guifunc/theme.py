@@ -15,6 +15,9 @@ EEGLAB_CONTROL_BORDER = "#7f7f7f"
 EEGLAB_BUTTON_BACKGROUND = "#eeeeee"
 EEGLAB_SELECTION_BACKGROUND = "#c6d9ff"
 EEGLAB_PROGRESS_CHUNK = "#0078d7"
+EEGLAB_BUTTON_PRESSED_BACKGROUND = "#b4b4b4"
+EEGLAB_BUTTON_PRESSED_BORDER = "#404040"
+EEGLAB_FOCUS_BORDER = "#0078d7"
 # A checked box on Windows 11 as MATLAB draws it: a white mark on this blue.
 EEGLAB_WINDOWS_CHECKED_FILL = "#005fb8"
 EEGLAB_WINDOWS_CHECKED_MARK = "#ffffff"
@@ -26,6 +29,26 @@ EEGLAB_FONT_FAMILY = {"linux": "Helvetica"}
 # Use ten percent more space in EEGPrep and grow further if the controls need it.
 EEGLAB_ROW_SCALE = 1.1
 EEGLAB_ROW_HEIGHT = dict.fromkeys(("linux", "darwin", "win32"), round(28 * EEGLAB_ROW_SCALE))
+
+
+def eeglab_button_state_style(*selectors: str) -> str:
+    """Return focus and pressed rules for styled push buttons, ``QPushButton`` by default.
+
+    A style sheet that colors a ``QPushButton`` turns off Qt's native button drawing, so the button no longer
+    looks pressed while the mouse is down (MATLAB's buttons do) unless the style sheet says how.
+    """
+    selectors = selectors or ("QPushButton",)
+    focus = ", ".join(f"{selector}:focus" for selector in selectors)
+    pressed = ", ".join(f"{selector}:pressed" for selector in selectors)
+    return f"""
+        {focus} {{
+            border: 1px solid {EEGLAB_FOCUS_BORDER};
+        }}
+        {pressed} {{
+            background: {EEGLAB_BUTTON_PRESSED_BACKGROUND};
+            border: 1px inset {EEGLAB_BUTTON_PRESSED_BORDER};
+        }}
+        """
 
 
 def eeglab_floating_dialog_stylesheet() -> str:
@@ -93,6 +116,7 @@ def eeglab_floating_dialog_stylesheet() -> str:
         QProgressDialog QPushButton:disabled {{
             color: {EEGLAB_DISABLED_TEXT};
         }}
+        {eeglab_button_state_style("QFileDialog QPushButton", "QProgressDialog QPushButton", "QMessageBox QPushButton")}
         QProgressDialog QProgressBar {{
             background: {EEGLAB_CONTROL_DISABLED_BACKGROUND};
             border: 1px solid {EEGLAB_CONTROL_BORDER};

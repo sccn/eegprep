@@ -30,6 +30,7 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_TEXT,
     EEGLAB_WINDOWS_CHECKED_FILL,
     EEGLAB_WINDOWS_CHECKED_MARK,
+    eeglab_button_state_style,
     eeglab_floating_dialog_stylesheet,
     set_window_stylesheet,
 )
@@ -1133,6 +1134,7 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
         QPushButton:disabled {{
             color: #b0b0b0;
         }}
+        {eeglab_button_state_style()}
         QCheckBox, QRadioButton {{
             spacing: 4px;
         }}

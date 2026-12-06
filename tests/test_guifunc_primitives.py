@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -516,3 +517,32 @@ def test_window_without_a_height_is_as_high_as_its_rows(qt_dialogs):
     line = edit.sizeHint().expandedTo(edit.minimumSizeHint()).height()
     row = max(EEGLAB_ROW_HEIGHT.get(sys.platform, EEGLAB_ROW_HEIGHT["linux"]), line + spec.row_spacing)
     assert [tops[1] - tops[0], tops[2] - tops[1]] == [2 * row, row]  # the checkbox row is as high as the edit row
+
+
+def test_pushbutton_looks_pressed_while_held_down(qt_dialogs):
+    spec = DialogSpec(
+        title="press",
+        controls=(ControlSpec("pushbutton", "Browse", tag="browse"),),
+        geometry=((1,),),
+        function_name="press",
+        eeglab_source="",
+    )
+    button = qt_dialogs.build(spec)["browse"]
+    qt_dialogs.dialogs[-1].show()
+    beside_the_text = (4, button.height() // 2)
+    resting = button.grab().toImage().pixelColor(*beside_the_text).name()
+    button.setDown(True)
+    assert button.grab().toImage().pixelColor(*beside_the_text).name() != resting
+
+
+def test_every_pushbutton_style_sheet_has_a_pressed_state():
+    """A style sheet that colors QPushButton turns off Qt's native button drawing, pressed look included."""
+    package = Path(__file__).resolve().parents[1] / "src" / "eegprep"
+    missing = [
+        str(path.relative_to(package))
+        for path in package.rglob("*.py")
+        if path.relative_to(package).parts[0] != "eeglab"
+        and re.search(r"QPushButton(#\w+)?\s*\{", text := path.read_text(encoding="utf-8"))
+        and "eeglab_button_state_style" not in text
+    ]
+    assert missing == []
