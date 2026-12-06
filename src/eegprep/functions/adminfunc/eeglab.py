@@ -35,8 +35,9 @@ def eeglab(
         workspace: Namespace read by ``"redraw"`` for ``ALLEEG``, ``EEG``,
             ``CURRENTSET``, ``ALLCOM``, ``STUDY`` and ``CURRENTSTUDY``, as
             ``eeglab redraw`` reads the MATLAB workspace. A script passes
-            ``globals()``. A main window already on screen is updated and
-            returned; a new one opens only when there is none.
+            ``globals()``. Redraw updates a visible main window or restores
+            the supplied session's closed or minimized window. It opens a
+            new window if it cannot find one for the session.
         show: Show the Qt window before returning.
         block: Enter the Qt event loop.
         all_menus: Override ``EEG_OPTIONS["option_allmenus"]``.
