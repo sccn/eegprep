@@ -25,8 +25,8 @@ def axcopy(
     the way EEGLAB copies graphic objects, so each axes carries a redraw closure
     instead. This is a no-op on non-interactive backends, which deliver no click
     events; tests exercise it by dispatching a synthetic click. ``figsize`` is
-    the pop-up size in inches and ``projection`` the pop-up axes projection
-    (``"3d"`` for rotatable 3-D plots).
+    the pop-up size in inches.
+    ``projection`` sets the pop-up axes projection (``"3d"`` for rotatable 3-D plots).
     """
 
     def _on_click(event: Any) -> None:

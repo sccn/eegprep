@@ -35,7 +35,8 @@ in EEGLAB:
 - Component maps use the jet colormap and a separate absmax color scale on
   each map. Channel maps keep the turbo colormap and one shared scale.
 - With several heads, the colorbar sits beside the last plotted head, and
-  left-clicking a head opens it alone in its own rotatable figure.
+  left-clicking a head opens it alone in its own rotatable figure. Heads in a
+  multi-head figure do not rotate by dragging, while the clicked copy does.
 
 EEGPrep packages the standard EEGLAB head meshes needed for this workflow, so it
 does not depend on an EEGLAB checkout at runtime.

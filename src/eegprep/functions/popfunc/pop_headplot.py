@@ -582,6 +582,9 @@ def _plot_pages(
                 )
 
             draw_head(ax)
+            if not single_map:
+                # EEGLAB pop_headplot.m line 483 turns off grid rotation while the axcopy popup stays rotatable.
+                ax.disable_mouse_rotation()
             redraws[ax] = draw_head
         if single_map:
             fig.subplots_adjust(left=0.02, right=0.98, bottom=0.02, top=0.88)
