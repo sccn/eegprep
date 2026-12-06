@@ -19,6 +19,11 @@ hook, tab completion, command history, and rich interactive inspection. If
 IPython is not installed, the command fails with an install hint instead of
 falling back to a different console.
 
+As you type, the console shows a grey suggestion from your command history,
+for example ``eeglab('redraw')`` after typing ``eeglab(``. Press Tab (or the
+Right arrow) to accept it. When no suggestion is shown, Tab opens the normal
+completion menu.
+
 The console uses Qt file dialogs by default. To use the native file picker
 for **File > Load existing dataset** and other file actions, launch:
 
