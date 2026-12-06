@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The File menu has one BIDS entry, ``File > Import BIDS folder to STUDY``.
+  ``File > Import data > From BIDS folder structure`` and the ``File > BIDS
+  tools`` submenu are removed. ``pop_taskinfo``, ``pop_participantinfo``,
+  ``pop_eventinfo``, and ``validate_bids`` still work from scripts and
+  ``eegprep-console`` after importing them from
+  ``eegprep.plugins.EEG_BIDS.bids_tools``. (#1103)
+
 - In ``Edit > Event values`` and ``Edit > Channel locations``, Return or Enter in the
   event or channel number box shows that event or channel and keeps the window open.
   It used to close the window as if Ok had been pressed. (#725)

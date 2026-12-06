@@ -8,7 +8,7 @@ Usage:
 EEG, com = pop_taskinfo(EEG, TaskName="rest")
 ```
 
-File > BIDS tools opens a dialog for the dataset name, task name, README,
+`pop_taskinfo(EEG, gui=True)` opens a dialog for the dataset name, task name, README,
 task description, instructions, authors, references, Cognitive Atlas and CogPO
 identifiers, institution, cap, reference, ground, montage, amplifier, filters,
 and line frequency. Keyword arguments such as `TaskName="rest"` skip the dialog.

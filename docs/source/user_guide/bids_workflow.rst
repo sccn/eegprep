@@ -315,18 +315,23 @@ Derivative files written as EEGLAB ``.set`` files can be loaded directly with
 GUI and Console Workflow
 ========================
 
-The GUI exposes BIDS import, not export, through the bundled EEG-BIDS plugin
-menus. In a shared session, use:
+The GUI has one BIDS command, ``File > Import BIDS folder to STUDY``. In a
+shared session, use:
 
 .. code-block:: bash
 
    uv run eegprep-console --full
 
-Then choose ``File > Import data > From BIDS folder structure``. Import asks
-for the BIDS options, including which events column becomes the EEG event type,
-and stores a study. To export, call ``pop_exportbids`` from the console.
-File > BIDS tools opens the task, participant, and event metadata dialogs. Successful menu actions update ``EEG``, ``ALLEEG``,
-``CURRENTSET``, ``STUDY``, ``LASTCOM``, and ``ALLCOM`` in the shared session.
+Then choose ``File > Import BIDS folder to STUDY``. Import asks for the BIDS
+options, including which events column becomes the EEG event type, and stores a
+study. The import updates ``EEG``, ``ALLEEG``, ``CURRENTSET``, ``STUDY``,
+``LASTCOM``, and ``ALLCOM`` in the shared session.
+
+Export, metadata editing, and validation run from the console or scripts.
+``pop_exportbids`` is available directly; ``pop_taskinfo``,
+``pop_participantinfo``, ``pop_eventinfo``, and ``validate_bids`` come from
+``eegprep.plugins.EEG_BIDS.bids_tools``. Pass ``gui=True`` to the metadata
+functions to open their dialogs.
 
 Troubleshooting
 ===============

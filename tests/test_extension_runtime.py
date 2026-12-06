@@ -26,6 +26,16 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.menu_spec import menu_enabled
 from eegprep.functions.guifunc.session import EEGPrepSession
 
+BIDS_MENU_ACTIONS = {
+    "pop_importbids",
+    "pop_exportbids",
+    "bids_exporter",
+    "pop_taskinfo",
+    "pop_participantinfo",
+    "pop_eventinfo",
+    "validate_bids",
+}
+
 
 def test_extension_menu_enabled_state_matrix() -> None:
     runtime = _runtime(
@@ -87,12 +97,19 @@ def test_include_plugins_false_hides_bundled_plugins_without_hiding_core_menus()
     assert "From BIDS folder structure" not in [item.label for item in import_functions.children]
 
 
-def test_bids_menus_offer_import_but_no_export() -> None:
-    actions = menu_actions(eeglab_menus(all_menus=True))
+def test_file_menu_exposes_only_import_bids_folder_to_study() -> None:
+    menus = eeglab_menus(all_menus=True)
+    file_menu = _child(menus, "File")
+    pending = list(menus)
+    bids_items = []
+    while pending:
+        item = pending.pop()
+        pending.extend(item.children)
+        if "BIDS" in item.label or item.action in BIDS_MENU_ACTIONS:
+            bids_items.append(item)
 
-    assert "pop_importbids" in actions
-    assert "pop_exportbids" not in actions
-    assert "bids_exporter" not in actions
+    assert [(item.label, item.action) for item in bids_items] == [("Import BIDS folder to STUDY", "pop_importbids")]
+    assert _child(file_menu.children, "Import BIDS folder to STUDY").action == "pop_importbids"
 
 
 def test_missing_extension_menu_path_is_logged_and_skipped(caplog: pytest.LogCaptureFixture) -> None:

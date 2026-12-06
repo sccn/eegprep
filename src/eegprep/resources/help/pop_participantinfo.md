@@ -9,7 +9,7 @@ Usage:
 EEG, com = pop_participantinfo(EEG, participant_id="sub-01")
 ```
 
-File > BIDS tools opens a dialog whose first field is the subject code, then
+`pop_participantinfo(EEG, gui=True)` opens a dialog whose first field is the subject code, then
 Gender, Age, Group, head circumference, and artefact description. The subject
 code is required. Keyword arguments skip the dialog. Values are stored under
 `target["etc"]["bids"]["participant"]`.
