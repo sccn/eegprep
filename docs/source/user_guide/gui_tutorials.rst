@@ -11,7 +11,7 @@ repeatable commands, and save the resulting datasets when review is complete.
 Launch
 ======
 
-Use the full menu set while learning:
+Launch the GUI with the console:
 
 .. code-block:: bash
 

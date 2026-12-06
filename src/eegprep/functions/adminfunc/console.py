@@ -801,7 +801,11 @@ def run_console(
     parser.add_argument(
         "dataset", nargs="?", choices=("cont", "epoch"), help="Load a continuous or epoched sample dataset"
     )
-    parser.add_argument("--full", action="store_true", help="Show legacy/advanced menu items")
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Also show EEGLAB's legacy menu items (option_allmenus), not needed for normal use",
+    )
     parser.add_argument("--no-plugins", action="store_true", help="Hide plugin-contributed menu items")
     parser.add_argument(
         "--window-menu-bar",
