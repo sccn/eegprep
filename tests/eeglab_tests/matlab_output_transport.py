@@ -403,7 +403,8 @@ def _description_column(lines: list[str]) -> np.ndarray:
 
 def _present_descriptions(value: Any) -> Any:
     # eeg_checkset.m builds eventdescription as a 1-by-N cell of char.
-    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+    sequence = isinstance(value, list) or (isinstance(value, np.ndarray) and value.ndim == 1)
+    if sequence and all(isinstance(item, str) for item in value):
         row = np.empty((1, len(value)), dtype=object)
         for index, line in enumerate(value):
             row[0, index] = _matlab_char(line)

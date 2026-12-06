@@ -884,6 +884,52 @@ Tests run automatically on:
 
 Check CI status on GitHub Actions.
 
+Fonts for the GUI geometry tests
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The GUI tests build each dialog with Qt's offscreen platform and assert its
+geometry in pixels: row heights, column edges, and dialog sizes. Those numbers
+depend on the font Qt measures the text with. On Windows the offscreen platform
+reads fonts only from the folder named by ``QT_QPA_FONTDIR`` (or Qt's own
+``lib/fonts``), never from ``C:\Windows\Fonts``. With no folder, Qt draws its
+fallback box glyphs and reports a font size of 0, so a geometry test measures a
+layout that no Windows user sees (issue 863).
+
+The Windows job of ``.github/workflows/test.yml`` therefore copies the four
+Segoe UI files to a temporary folder and sets ``QT_QPA_FONTDIR`` to it. The
+copy is needed because offscreen Qt asks for a family named "Sans Serif", which
+Windows does not have, and then takes the first family of the folder: Arial
+when the folder is the whole ``C:\Windows\Fonts``. With only Segoe UI in the
+folder, dialogs resolve to Segoe UI at 16 pixels, the size the dialog style
+sheet sets on every system.
+``test_windows_ci_measures_dialogs_with_segoe_ui`` in
+``tests/test_guifunc_primitives.py`` runs only on that job and fails if this
+stops being true. Width assertions that are guarded by
+``QFontInfo(font).pixelSize() > 0`` run on the job as well.
+
+Two limits remain. The offscreen platform offers only the Fusion style, so
+control sizes still differ from the native Windows 11 style. The tests of
+``tests/test_gui_geometry.py`` that compare with MATLAB positions stay skipped
+on Windows, because those references were measured on Linux.
+
+To measure dialogs the same way on a Windows machine, run this in PowerShell
+from the repository root. ``GITHUB_ACTIONS`` is set because the font test is
+skipped without it.
+
+.. code-block:: powershell
+
+    $fonts = Join-Path $env:TEMP "eegprep-fonts"
+    New-Item -ItemType Directory -Force $fonts | Out-Null
+    $names = "segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf"
+    $names | ForEach-Object { Copy-Item "C:\Windows\Fonts\$_" $fonts }
+    $env:QT_QPA_PLATFORM = "offscreen"
+    $env:QT_QPA_FONTDIR = $fonts
+    $env:GITHUB_ACTIONS = "true"
+    uv run pytest tests/test_guifunc_primitives.py tests/test_gui_geometry.py
+
+Set ``QT_QPA_FONTDIR`` to ``C:\Windows\Fonts`` instead to see the Arial
+fallback: the font test then fails with ``('Arial', 16)``.
+
 Nightly differential fuzzing
 ----------------------------
 

@@ -125,7 +125,7 @@ gui = [
 ]
 console = [
   "eegprep[gui]",
-  "ipython>=8.0",
+  "ipython>=8.16",
 ]
 docs = [
   "sphinx>=7.0",
@@ -164,7 +164,7 @@ eegprep-validate-extension-catalog = "eegprep.extension_catalog_validation:main"
 dev = [
   # Keep `uv run eegprep-console --full` working from a fresh source checkout.
   # Published installs still keep GUI/console dependencies behind extras.
-  "ipython>=8.0",
+  "ipython>=8.16",
   # Same packages as the eeglab, mne, pybids, picard, and iclabel extras, so the suite can
   # exercise those paths without ``--all-extras``.
   "mne>=1.10.0",

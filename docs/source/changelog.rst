@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- **File > Import BIDS folder to STUDY** is now the only BIDS menu command.
+  BIDS export, metadata editing, and validation are available from Python. (#1103)
+
+- In ``eegprep-console``, ``eeglab('redraw')`` brings the console's own main window to
+  the foreground and restores it after it was closed or minimized, with its datasets,
+  selection, menus, and file dialog settings. It used to open a second window. (#1100)
+
 - ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
   does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
   empty. It used to return two. The main window and ``eegprep-console`` still drop the
@@ -40,8 +47,17 @@ Unreleased
   ``pop_importepoch``, and ``pop_importpres`` no longer fail on a ``.set`` file saved
   with ``EEG.history = []``. (#1097)
 
+- Importing or storing a dataset no longer prints ``eeg_checkset`` warnings about its
+  empty optional fields. ``eeg_checkset`` now raises a ``ValueError`` for ICA channel
+  indices that are fractional, negative, or beyond the last channel of a dataset that
+  holds ICA weights. (#1093)
+
 - The ``File > Import data`` menu item for ``pop_importdata`` is now named
   "From ASCII/float file or array", since it takes any numeric array. (#1076)
+
+- The confirmation of ``Edit > Select epochs or events`` (``pop_selectevent``) offers
+  ``Cancel`` and ``Ok`` again. It offered only ``Cancel``, so a selection made in the
+  window of an epoched dataset could not be applied. (#731)
 
 - ``pop_writeeeg`` writes the epochs of an epoched dataset one after the other, as EEGLAB
   does. It used to interleave their samples. (#951)
