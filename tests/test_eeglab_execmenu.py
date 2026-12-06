@@ -99,10 +99,28 @@ def test_reference_execmenu_original_menu_and_history_workflow(
             eeglab_backend("assignin", "base", "tmpdata", tmpdata, nargout=0)
             for label, function, parameters in calls:
                 eeglab_backend("eeglab_execmenu", label, function, _source_cell(*parameters), nargout=0)
+                if function == "pop_importdata":
+                    eeg = eeglab_backend("evalin", "base", "EEG")
+                    assert np.ravel(eeg["nbchan"]).item() == 10
+                    assert np.ravel(eeg["pnts"]).item() == 1000
+                    assert np.ravel(eeg["srate"]).item() == 100
+                    assert (
+                        np.max(
+                            np.abs(
+                                np.asarray(eeg["data"], dtype=np.float64).ravel(order="F") - tmpdata.ravel(order="F")
+                            )
+                        )
+                        < 1e-6
+                    )
+                elif function == "pop_editset":
+                    assert eeglab_backend("evalin", "base", "EEG.subject") == "test2"
+                elif function == "pop_resample":
+                    assert np.ravel(eeglab_backend("evalin", "base", "EEG.srate")).item() == 64
             savedcom = eeglab_backend("evalin", "base", "ALLCOM")
             for command in reversed(np.asarray(savedcom, dtype=object).ravel().tolist()):
                 # Replay only commands produced by the real menu calls, one at a time.
                 eeglab_backend("evalin", "base", str(command), nargout=0)
+            assert np.ravel(eeglab_backend("evalin", "base", "EEG.srate")).item() == 64
         finally:
             close_reference_gui(eeglab_backend, request)
             eeglab_backend("eegprep_test_base_workspace", "restore", nargout=0)
@@ -123,10 +141,20 @@ def test_reference_execmenu_original_menu_and_history_workflow(
                 elif function == "pop_comments":
                     parameters[0] = ["".join(row).rstrip() for row in parameters[0]]
                 eeglab_backend("eeglab_execmenu", label, function, parameters, session=session, nargout=0)
+                if function == "pop_importdata":
+                    assert session.EEG["nbchan"] == 10
+                    assert session.EEG["pnts"] == 1000
+                    assert session.EEG["srate"] == 100
+                    assert np.max(np.abs(np.asarray(session.EEG["data"], dtype=np.float64) - tmpdata)) < 1e-6
+                elif function == "pop_editset":
+                    assert session.EEG["subject"] == "test2"
+                elif function == "pop_resample":
+                    assert session.EEG["srate"] == 64
             # eegh prepends newest commands; EEGPrepSession appends them.
             savedcom = list(reversed(session.ALLCOM))
             for command in reversed(savedcom):
                 workspace.execute_history_command(command)
+            assert session.EEG["srate"] == 64
         finally:
             workspace.close()
             close_reference_gui(eeglab_backend, request, window=window.window)

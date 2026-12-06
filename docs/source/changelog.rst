@@ -10,6 +10,15 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_biosig`` on discontinuous ``EDF+D`` and ``BDF+D`` recordings drops BioSig's
+  per-record ``0x7ffe`` segment markers and places a ``boundary`` event at each gap
+  of at least one sample, matching ``pop_readedf`` and EEGLAB. (#1130)
+
+- On continuous data, ``pop_select`` with ``nopoint`` or ``rmpoint`` wholly after the
+  last sample leaves the dataset unchanged instead of raising a range error, as in
+  EEGLAB. ``point`` ranges outside the data, ranges wholly before sample 1, and
+  ``time`` or ``notime`` ranges outside the data still raise ``ValueError``. (#1130)
+
 - Left-clicking a scalp map drawn by ``pop_topoplot`` (ERP or ICA component maps,
   including the ``EEG['chanmatrix']`` grid) opens it, with its title, in its own
   560 by 420 pixel window, as in EEGLAB. Blank subplots and the colorbar do nothing,
