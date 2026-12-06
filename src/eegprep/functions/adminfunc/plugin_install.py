@@ -86,7 +86,7 @@ def plugin_install(
 
     Returns:
         The result. ``reason`` is ``installed`` on success, else one of
-        ``incompatible``, ``no_installer``, ``no_connection``, ``not_found``,
+        ``incompatible``, ``not_a_plugin``, ``no_installer``, ``no_connection``, ``not_found``,
         ``conflict``, ``not_writable``, ``changes_eegprep``, ``changes_packages``,
         ``check_failed`` or ``failed``. A plugin that fails its check is removed
         again, or replaced by the version that was installed before.
@@ -94,6 +94,11 @@ def plugin_install(
     if requires_eegprep and not extension_version_satisfies(__version__, requires_eegprep):
         message = f"{pip_name} needs EEGPrep {requires_eegprep}. This is EEGPrep {__version__}."
         return PluginInstallResult(False, "incompatible", message)
+    installed = _environment(python)
+    previous, is_plugin = installed.get(canonicalize_name(pip_name), ["", True])
+    if previous and not is_plugin:
+        message = f"{pip_name} is installed and is not an EEGPrep plugin, so it was left as it is."
+        return PluginInstallResult(False, "not_a_plugin", message)
     installer = _installer(python)
     if installer is None:
         return PluginInstallResult(False, "no_installer", f"Neither pip nor uv is available to install into {python}.")
@@ -105,8 +110,6 @@ def plugin_install(
     planned = _run([*install, "--dry-run"], log)
     if planned.returncode != 0:
         return _failure(planned, log, index_args)
-    installed = _environment(python)
-    previous = installed.get(canonicalize_name(pip_name), [""])[0]
     changed = _changed_packages(planned, installed, pip_name)
     if "eegprep" in changed:
         message = f"Installing {pip_name} would replace EEGPrep itself. Update EEGPrep first."

@@ -147,6 +147,13 @@ def test_only_plugins_can_be_removed(python: str) -> None:
     _run(python, "-c", "import numpy")
 
 
+def test_an_installed_package_that_is_not_a_plugin_is_left_alone(python: str, wheels: Path) -> None:
+    result = plugin_install("numpy", python=python, index_args=_offline(wheels))
+
+    assert (result.ok, result.reason) == (False, "not_a_plugin")
+    _run(python, "-c", "import numpy")
+
+
 class _ListHandler(BaseHTTPRequestHandler):
     def __init__(self, body: bytes, *args, **kwargs) -> None:
         self.body = body
