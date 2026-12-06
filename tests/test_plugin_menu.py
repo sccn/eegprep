@@ -230,7 +230,7 @@ def test_server_list_is_merged_and_each_row_gets_its_actions() -> None:
     assert merge_server_plugins(merged.values(), listed) == list(merged.values())  # merging twice changes nothing
     # the details give the command for an install without the window
     assert "pip install eeglab_plugin_cgxio" in _details_html(merged["cgxio"])
-    assert "pip install --upgrade eeglab_plugin_biopac" in _details_html(merged["biopac"])
+    assert "pip install --upgrade eeglab-plugin-biopac" in _details_html(merged["biopac"])  # the server's spelling
     assert "pip install" not in _details_html(merged["iclabel"])
 
 
