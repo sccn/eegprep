@@ -64,6 +64,7 @@ Group and Plugin Workflows
 
    study_workflows
    plugins
+   plugins
    extensions
    extension_curation
 
