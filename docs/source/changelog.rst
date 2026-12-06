@@ -47,6 +47,23 @@ Unreleased
   plot or the limits box opens it enlarged in its own window, with axis values and
   labels. (#1117)
 
+- ``pop_study`` and ``std_editset`` now match EEGLAB when creating and editing a
+  STUDY: ``remove`` commands are deferred until the end of the command list,
+  ``dipselect``, ``inbrain``, and ``return`` run as commands using the new
+  ``eeg_dipselect`` residual-variance selector (with a warning when ``inbrain`` is
+  requested), ``updatedat='on'`` updates ``ALLEEG`` after the command loop and marks
+  only changed datasets ``saved='no'``, ``rmclust`` defaults to ``'on'``, empty
+  ``name``/``task``/``notes`` leave existing values unchanged without adding a
+  default STUDY name, and ``addchannellabels``, ``savedat``, and ``resave`` work on
+  disk. In the ``pop_study`` window, browsing or entering a file fills the row from
+  its dataset header, ``Select by r.v.`` pre-selects components, ``Ok`` checks that
+  every row has a subject code, ``Delete cluster information`` locks or unlocks row
+  controls when clusters exist, missing channel locations prompt before overwriting
+  datasets, and history emits ``std_editset`` followed by ``std_checkset``. A raw
+  BIDS file without channel labels is labelled from its ``channels.tsv`` (with
+  standard coordinates when the labels match a known montage) and saved under
+  ``derivatives/eeglab``, so the raw file is never overwritten. (#807)
+
 - ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
   does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
   empty. It used to return two. The main window and ``eegprep-console`` still drop the
