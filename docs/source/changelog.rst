@@ -14,7 +14,11 @@ Unreleased
   manifest file, which EEGPrep reads without running the plugin's code. **File >
   Manage EEGPrep extensions** lists the plugins of the plugin server next to the
   installed and the bundled ones, and installs, updates and removes them. An install
-  is checked afterwards and its failures name their cause. ``import eegprep`` gives
+  is checked afterwards and its failures name their cause. A failed update puts the
+  version you had back from a copy of its files. An updated plugin is used at once,
+  and the message asks for a restart when the plugin had already been used in the
+  session. The manager stays open until an install has finished. A plugin's import
+  function adds a dataset and keeps those already loaded. ``import eegprep`` gives
   the functions of installed plugins, and ``eegprep-check-plugin`` checks one. The
   manager window now uses the text size of the other dialogs. The version is 0.6.0,
   which plugins name as their minimum EEGPrep. See :ref:`plugin_manager`.

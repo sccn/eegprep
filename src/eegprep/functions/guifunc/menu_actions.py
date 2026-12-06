@@ -1146,7 +1146,8 @@ class MenuActionDispatcher:
         target = action.load()
         capabilities = tuple(getattr(action, "capabilities", ()) or ())
         result = self._call_extension_target(target, name, parent, capabilities=capabilities)
-        self._apply_extension_result(result)
+        imported = any(capability in capabilities for capability in ("file-import", "imports-eeg"))
+        self._apply_extension_result(result, parent, new=imported)
 
     def _call_extension_target(
         self,
@@ -1232,7 +1233,7 @@ class MenuActionDispatcher:
             )
         return filename
 
-    def _apply_extension_result(self, result: Any) -> None:
+    def _apply_extension_result(self, result: Any, parent: Any | None, *, new: bool = False) -> None:
         # Imported here to break the menu_actions <-> console import cycle; the
         # console owns the canonical pop-result interpretation contract.
         from eegprep.functions.adminfunc.console import _extract_pop_dataset_state, _extract_pop_eeg_and_command
@@ -1246,7 +1247,10 @@ class MenuActionDispatcher:
             return
         eeg_out, command = _extract_pop_eeg_and_command(result)
         if eeg_out is not None:
-            self._store_current_from_gui(eeg_out, command=command)
+            if new and command:
+                self._commit_processed_dataset_from_gui(eeg_out, command=command, parent=parent, new=True)
+            else:
+                self._store_current_from_gui(eeg_out, command=command, new=new)
             self._refresh()
             return
         if command:

@@ -211,7 +211,11 @@ def test_example_file_import_extension_dispatches_without_loaded_dataset(
     assert session.CURRENTSET == [1]
     assert session.EEG["setname"] == "example"
     np.testing.assert_allclose(session.EEG["data"], np.array([[1.0, 2.0], [3.0, 4.0]]))
-    assert session.ALLCOM == [f"EEG = pop_demo_import_csv({str(csv_path)!r}, srate=1);"]
+    # stored as a new dataset, with the same history a built-in importer leaves
+    assert session.ALLCOM == [
+        f"EEG = pop_demo_import_csv({str(csv_path)!r}, srate=1);",
+        "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 0, 'gui', 'off');",
+    ]
 
 
 def test_real_installed_entry_points_are_lazy_resource_safe_and_deterministic(

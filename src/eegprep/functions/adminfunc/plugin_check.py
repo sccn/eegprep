@@ -45,7 +45,8 @@ def plugin_check(pip_name: str, version: str = "") -> PluginCheck:
     if version and installed != version:
         errors.append(f"{pip_name} {installed} is installed, not {version}")
 
-    registry = ExtensionRegistry(include_bundled=False)
+    # The registry of the menus, bundled plugins included: a name one of them has makes the plugin invalid.
+    registry = ExtensionRegistry()
     records = [
         record
         for record in registry.discover()

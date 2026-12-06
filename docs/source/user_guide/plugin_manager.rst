@@ -19,16 +19,31 @@ Open **File > Manage EEGPrep extensions**. The table lists three kinds of plugin
   **Update** installs it.
 - **Not installed** plugins are on the plugin server. **Install** installs one.
 
+The manager cannot be closed while it installs, updates or removes a plugin. It
+asks you to wait, and closes as usual once the operation has finished.
+
 When you close the manager, the menus of the plugins you installed appear, and
-those of the plugins you removed are gone.
+those of the plugins you removed are gone. The ``eegprep-console`` workspace
+follows at the same time: the functions of a new plugin can be typed at once,
+and those of a removed plugin are gone.
+
+After an update, EEGPrep uses the new version the next time one of the plugin's
+functions is called, without a restart. When the plugin had already been used in
+this session, the message also asks you to restart EEGPrep. A restart is the
+only way to be sure that nothing still uses the code loaded before.
 
 An install is checked before and after. Before, EEGPrep refuses a plugin that
 needs another EEGPrep version, and asks you before it changes packages that are
 already installed. After, it checks that the plugin works and removes it again
-if it does not. When an install fails, the message gives the cause: no
+if it does not. When the failed install was an update, the version you had is
+put back instead, from a copy of its files that EEGPrep keeps during the update.
+This also works for a version installed from a local file. The restored version
+is checked too, and the message says plainly if it could not be put back. When
+an install fails, the message gives the cause: no
 connection, package not found, a conflict between packages, or a Python
 environment that cannot be changed. The full output is saved in a log file
-named in the message.
+named in the message. Each operation has its own log, which only you can read,
+and the password of a private package index is left out of it.
 
 Without a connection the manager still opens. It lists the bundled and the
 installed plugins and says that the server cannot be reached.
@@ -59,6 +74,10 @@ The same operations are available as functions:
    result = plugin_install("eeglab_plugin_biopac")
    print(result.message)
    plugin_remove("eeglab_plugin_biopac")
+
+Both functions take the package name alone. The version is the second argument
+of ``plugin_install``. A name that carries a version or an option, such as
+``numpy>=2``, is refused with the reason ``invalid_name`` and nothing is changed.
 
 Using a plugin's functions
 --------------------------
@@ -105,7 +124,8 @@ A plugin is a Python package with a manifest file. Copy
    ``target`` is ``module:function`` and the module must be inside the package.
    ``menu`` and ``label`` are optional: a function without them has no menu
    item. ``kind`` is ``process`` (the default: the function takes the current
-   dataset), ``import`` (EEGPrep asks for a file to open) or ``export``
+   dataset), ``import`` (EEGPrep asks for a file to open and stores the result
+   as a new dataset, so the datasets already loaded are kept) or ``export``
    (EEGPrep asks where to save).
 
 2. One help file per function, ``help/<function>.md``, inside the package.
@@ -148,7 +168,9 @@ Install the plugin and run the check EEGPrep itself runs after an install:
    eegprep-check-plugin eeglab_plugin_biopac
 
 It verifies that the plugin is found, that its manifest is valid, and that every
-function imports and has its help file.
+function imports and has its help file. It also fails a plugin whose name, or
+one of whose functions or menu items, is already used by a plugin bundled with
+EEGPrep, because the menus would leave such a plugin out.
 
 Submitting a plugin
 -------------------

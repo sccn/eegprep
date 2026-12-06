@@ -48,6 +48,7 @@ from eegprep.functions.guifunc.theme import (
 
 logger = logging.getLogger(__name__)
 
+_WAIT_TO_CLOSE = " Wait until it has finished to close this window."
 EXTERNAL_PLUGIN_NOTICE = (
     "EEGPrep discovers installed Python extension packages through entry points. "
     "Install reader adds an optional file reader to this Python environment."
@@ -626,7 +627,19 @@ def _build_plugin_dialog(
     QtGui = importlib.import_module("PySide6.QtGui")
     QtWidgets = importlib.import_module("PySide6.QtWidgets")
 
-    dialog = QtWidgets.QDialog(parent)
+    # The note of the install, update or removal that is running. Empty when none is.
+    changing: list[str] = []
+
+    class ManagerDialog(QtWidgets.QDialog):
+        def reject(self) -> None:
+            # Closing now would rebuild the menus from an environment that is still being changed.
+            if changing:
+                changing[0] = changing[0].removesuffix(_WAIT_TO_CLOSE) + _WAIT_TO_CLOSE
+                action_note.setText(changing[0])
+                return
+            super().reject()
+
+    dialog = ManagerDialog(parent)
     dialog.setObjectName("extension_manager")
     dialog.setWindowTitle("EEGPrep Extension Manager")
     set_window_stylesheet(
@@ -786,7 +799,10 @@ def _build_plugin_dialog(
         for action, button in action_buttons.items():
             button.setEnabled(action in actions and not tasks)
         bundled = bool(plugin) and plugin.get("status") == ExtensionStatus.BUNDLED.value
-        action_note.setText("Bundled with EEGPrep: it is updated with EEGPrep itself." if bundled else "")
+        if changing:
+            action_note.setText(changing[0])
+        else:
+            action_note.setText("Bundled with EEGPrep: it is updated with EEGPrep itself." if bundled else "")
         if plugin is None:
             details.setHtml(_empty_details_html())
             return
@@ -809,10 +825,13 @@ def _build_plugin_dialog(
         update_details()
 
     def collect() -> None:
-        for task in [task for task in tasks if task[0].done()]:
+        finished = [task for task in tasks if task[0].done()]
+        for task in finished:
             tasks.remove(task)
             task[1](task[0])
-        update_details()
+        # Not at every tick: replacing the details clears the text the user has selected there.
+        if finished:
+            update_details()
 
     timer = QtCore.QTimer(dialog)
     timer.timeout.connect(collect)
@@ -833,6 +852,7 @@ def _build_plugin_dialog(
         show_plugins(plugins)
 
     def action_finished(action: str, plugin: dict[str, Any], future: Future) -> None:
+        changing.clear()
         result = future.result()
         if result.reason == "changes_packages":
             question = f"{result.message}\n\nInstall anyway?"
@@ -845,12 +865,10 @@ def _build_plugin_dialog(
         if not result.ok:
             QtWidgets.QMessageBox.warning(dialog, "Plugin manager", result.message)
             return
-        dialog.setProperty("plugins_changed", True)
-        importlib.invalidate_caches()
-        importlib.import_module("eegprep")._plugin_functions.cache_clear()
-        if action != "remove":
-            start(_count_install, lambda _future: None, plugin["server"])
+        importlib.import_module("eegprep")._forget_plugin_code()
         if server_url:
+            if action != "remove":
+                start(_count_install, lambda _future: None, server_url, plugin["server"])
             start(plugin_getweb, server_answered, server_url)
         show_plugins(plugin_menu(show=False))
         QtWidgets.QMessageBox.information(
@@ -858,7 +876,7 @@ def _build_plugin_dialog(
         )
 
     def run_action(action: str, plugin: dict[str, Any], *, allow_changes: bool = False) -> None:
-        action_note.setText(f"{action_buttons[action].text()} {plugin['name']}: working...")
+        changing.append(f"{action_buttons[action].text()} {plugin['name']}: working...")
         start(
             run_plugin_action,
             lambda future: action_finished(action, plugin, future),
@@ -878,10 +896,10 @@ def _build_plugin_dialog(
     return dialog
 
 
-def _count_install(server: dict[str, Any]) -> None:
+def _count_install(server_url: str, server: dict[str, Any]) -> None:
     """Tell the plugin server about one install, as EEGLAB does. A failure here is not the user's concern."""
     query = urllib.parse.urlencode({"plugin": server["plugin"], "version": server["version"]})
-    url = urllib.parse.urljoin(PLUGIN_SERVER_URL, f"plugin_increment.php?{query}")
+    url = urllib.parse.urljoin(server_url, f"plugin_increment.php?{query}")
     try:
         urllib.request.urlopen(url, timeout=5).close()
     except OSError:

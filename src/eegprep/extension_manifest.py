@@ -26,6 +26,7 @@ MANIFEST_KINDS = ("process", "import", "export")
 
 _NAME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 _TARGET_PATTERN = re.compile(r"^([A-Za-z_][\w.]*):([A-Za-z_]\w*)$")
+_MANIFEST_FILE_PATTERN = re.compile(r"\w[\w.-]*\.json")
 
 
 class ManifestError(ValueError):
@@ -61,12 +62,18 @@ class PluginManifest:
     functions: tuple[ManifestFunction, ...]
 
 
-def read_plugin_manifest(package: str, filename: str) -> PluginManifest:
+def read_plugin_manifest(package: str, filename: str | None) -> PluginManifest:
     """Read and validate the manifest ``filename`` of the top-level ``package``.
 
-    The package is located, not imported. Every problem found is reported in one
-    ``ManifestError``.
+    These are the two parts of an ``eeglab.plugins`` entry point, and ``filename``
+    is None when the entry names a module only. The package is located, not
+    imported. Every problem found is reported in one ``ManifestError``.
     """
+    if not filename or not _MANIFEST_FILE_PATTERN.fullmatch(filename):
+        entry = f"{package}:{filename}" if filename else package
+        raise ManifestError(
+            f"Plugin entry point {entry!r} must name a manifest file, written 'package:eeglab_plugin.json'"
+        )
     if "." in package:
         raise ManifestError(f"Plugin manifest package {package!r} must be a top-level package")
     spec = importlib.util.find_spec(package)
@@ -83,6 +90,16 @@ def read_plugin_manifest(package: str, filename: str) -> PluginManifest:
     return parse_plugin_manifest(raw, package=package, root=root)
 
 
+def active_requirements(dist: metadata.Distribution | None) -> list[Requirement]:
+    """Return the requirements of ``dist`` that apply to this Python environment.
+
+    A requirement whose marker does not hold here is left out, and so is one
+    that only applies to an extra.
+    """
+    requirements = [Requirement(text) for text in (dist.requires or [])] if dist is not None else []
+    return [req for req in requirements if req.marker is None or req.marker.evaluate()]
+
+
 def installed_plugin_functions(eegprep_version: str) -> dict[str, tuple[str, str]]:
     """Return ``{function name: (module, attribute)}`` for the installed manifest plugins.
 
@@ -91,7 +108,7 @@ def installed_plugin_functions(eegprep_version: str) -> dict[str, tuple[str, str
     """
     functions: dict[str, tuple[str, str]] = {}
     for entry_point in metadata.entry_points(group=PLUGIN_ENTRY_POINT_GROUP):
-        requirements = [Requirement(text) for text in (entry_point.dist.requires or [])]
+        requirements = active_requirements(entry_point.dist)
         if any(req.name.lower() == "eegprep" and eegprep_version not in req.specifier for req in requirements):
             continue
         try:

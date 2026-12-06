@@ -12,11 +12,15 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any, Callable
 
-from packaging.requirements import Requirement
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import InvalidVersion, Version
 
-from eegprep.extension_manifest import PLUGIN_ENTRY_POINT_GROUP, ManifestError, read_plugin_manifest
+from eegprep.extension_manifest import (
+    PLUGIN_ENTRY_POINT_GROUP,
+    ManifestError,
+    active_requirements,
+    read_plugin_manifest,
+)
 from eegprep.plugins.EEG_BIDS.menu import eeg_bids_import_menu
 from eegprep.plugins.ICLabel.menu import iclabel_menu, viewprops_plot_menus
 from eegprep.plugins.clean_rawdata.menu import clean_rawdata_menu
@@ -520,13 +524,14 @@ class ExtensionRegistry:
         for group in dict.fromkeys((self.entry_point_group, PLUGIN_ENTRY_POINT_GROUP)):
             for entry_point in select_extension_entry_points(self._entry_points_provider, group):
                 if getattr(entry_point, "group", group) == group:
-                    records.append(self._record_from_entry_point(entry_point))
+                    records.append(self._record_from_entry_point(entry_point, group))
         return records
 
-    def _record_from_entry_point(self, entry_point: Any) -> ExtensionRecord:
+    def _record_from_entry_point(self, entry_point: Any, group: str) -> ExtensionRecord:
         entry_point_name = str(getattr(entry_point, "name", "") or "<unknown>")
         package_name = extension_entry_point_package_name(entry_point)
-        if str(getattr(entry_point, "value", "")).endswith(".json"):
+        # An eeglab.plugins entry names a manifest file and is never loaded: discovery runs no plugin code.
+        if group == PLUGIN_ENTRY_POINT_GROUP:
             try:
                 return self._record_from_spec(_spec_from_manifest_entry_point(entry_point, package_name))
             except ManifestError as exc:
@@ -1001,7 +1006,7 @@ def _spec_from_manifest_entry_point(entry_point: Any, package_name: str) -> Exte
     """Build the spec of a plugin declared by a manifest file, without importing the plugin."""
     manifest = read_plugin_manifest(entry_point.module, entry_point.attr)
     dist = getattr(entry_point, "dist", None)
-    requirements = [Requirement(text) for text in (dist.requires or [])] if dist is not None else []
+    requirements = active_requirements(dist)
     eegprep_requires = next((str(req.specifier) for req in requirements if _normalize_name(req.name) == "eegprep"), "")
     targets = {function.name: LazyImport(function.module, function.attr) for function in manifest.functions}
     return ExtensionSpec(
@@ -1014,7 +1019,7 @@ def _spec_from_manifest_entry_point(entry_point: Any, package_name: str) -> Exte
         dependencies=tuple(
             ExtensionDependency(req.name, str(req.specifier))
             for req in requirements
-            if req.marker is None and _normalize_name(req.name) != "eegprep"
+            if _normalize_name(req.name) != "eegprep"
         ),
         menus=tuple(
             ExtensionMenu(path=function.menu, action=function.name, label=function.label)

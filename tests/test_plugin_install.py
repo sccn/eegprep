@@ -8,9 +8,11 @@ from importlib import metadata
 import json
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import threading
+import time
 
 import pytest
 
@@ -18,6 +20,7 @@ from eegprep import __version__
 from eegprep.functions.adminfunc.plugin_check import run_plugin_check
 from eegprep.functions.adminfunc.plugin_getweb import PluginServerError, plugin_getweb
 from eegprep.functions.adminfunc.plugin_install import plugin_install
+from eegprep.functions.adminfunc.plugin_menu import _build_plugin_dialog, _count_install, plugin_menu
 from eegprep.functions.adminfunc.plugin_remove import plugin_remove
 
 REPO = Path(__file__).resolve().parents[1]
@@ -36,17 +39,28 @@ def _build_wheel(source: Path, wheels: Path) -> None:
     _run(UV, "build", "--quiet", "--wheel", "--out-dir", str(wheels), str(source))
 
 
+def _build_variant(tmp_path_factory: pytest.TempPathFactory, wheels: Path, version: str, change) -> None:
+    """Build into ``wheels`` a copy of the example plugin at ``version``, after ``change(package folder)``."""
+    source = tmp_path_factory.mktemp("variant") / PLUGIN
+    shutil.copytree(EXAMPLE, source, ignore=shutil.ignore_patterns("build", "*.egg-info"))
+    change(source / "src" / PLUGIN)
+    pyproject = source / "pyproject.toml"
+    pyproject.write_text(pyproject.read_text().replace('version = "0.1.0"', f'version = "{version}"'))
+    _build_wheel(source, wheels)
+
+
+def _hundredfold_gain(package: Path) -> None:
+    function = package / "pop_example_gain.py"
+    function.write_text(function.read_text().replace("* float(gain)", "* float(gain) * 100"))
+
+
 @pytest.fixture(scope="module")
 def wheels(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A folder used as an offline package index: the example plugin 0.1.0 and a broken 0.2.0."""
+    """A folder used as an offline package index: the example plugin 0.1.0, a broken 0.2.0 and a working 0.3.0."""
     root = tmp_path_factory.mktemp("wheels")
     _build_wheel(EXAMPLE, root)
-    broken = tmp_path_factory.mktemp("broken") / PLUGIN
-    shutil.copytree(EXAMPLE, broken, ignore=shutil.ignore_patterns("build", "*.egg-info"))
-    (broken / "src" / PLUGIN / "help" / "pop_example_gain.md").unlink()
-    pyproject = broken / "pyproject.toml"
-    pyproject.write_text(pyproject.read_text().replace('version = "0.1.0"', 'version = "0.2.0"'))
-    _build_wheel(broken, root)
+    _build_variant(tmp_path_factory, root, "0.2.0", lambda package: (package / "help" / "pop_example_gain.md").unlink())
+    _build_variant(tmp_path_factory, root, "0.3.0", _hundredfold_gain)
     return root
 
 
@@ -113,6 +127,77 @@ def test_a_plugin_that_fails_its_check_is_removed_again(python: str, wheels: Pat
     assert "not installed" in " ".join(run_plugin_check(PLUGIN, python=python).errors)
 
 
+def test_a_failed_update_puts_the_working_version_back(python: str, wheels: Path) -> None:
+    assert plugin_install(PLUGIN, "0.1.0", python=python, index_args=_offline(wheels)).ok
+
+    result = plugin_install(PLUGIN, "0.2.0", python=python, index_args=_offline(wheels))
+
+    assert (result.ok, result.reason) == (False, "check_failed")
+    assert "0.1.0 was put back" in result.message
+    assert run_plugin_check(PLUGIN, "0.1.0", python=python).ok
+    assert plugin_remove(PLUGIN, python=python).ok
+
+
+def test_a_failed_update_puts_back_a_version_the_index_does_not_have(python: str, wheels: Path, tmp_path) -> None:
+    # version 0.1.0 came from a local wheel: the index used for the update only has the broken 0.2.0
+    (broken,) = wheels.glob("*-0.2.0-*.whl")
+    shutil.copy(broken, tmp_path)
+    assert plugin_install(PLUGIN, "0.1.0", python=python, index_args=_offline(wheels)).ok
+
+    result = plugin_install(PLUGIN, "0.2.0", python=python, index_args=_offline(tmp_path))
+
+    assert (result.ok, result.reason) == (False, "check_failed")
+    assert "0.1.0 was put back" in result.message
+    assert run_plugin_check(PLUGIN, "0.1.0", python=python).ok
+    assert plugin_remove(PLUGIN, python=python).ok
+
+
+def test_a_version_that_could_not_be_put_back_is_not_reported_as_put_back(python: str, wheels: Path) -> None:
+    assert plugin_install(PLUGIN, "0.1.0", python=python, index_args=_offline(wheels)).ok
+    # the installed version no longer lists its manifest among its files, so the manifest is not kept for the update
+    find_site = f"import importlib.metadata as m; print(m.distribution('{PLUGIN}').locate_file(''))"
+    site = subprocess.run([python, "-c", find_site], capture_output=True, text=True, check=True).stdout.strip()
+    record = Path(site) / f"{PLUGIN}-0.1.0.dist-info" / "RECORD"
+    record.write_text("".join(line for line in record.read_text().splitlines(True) if "eeglab_plugin.json" not in line))
+
+    result = plugin_install(PLUGIN, "0.2.0", python=python, index_args=_offline(wheels))
+
+    assert (result.ok, result.reason) == (False, "check_failed")
+    assert "0.1.0 could not be put back" in result.message and result.log in result.message
+    assert not run_plugin_check(PLUGIN, python=python).ok
+    assert plugin_remove(PLUGIN, python=python).ok
+
+
+def test_the_running_session_uses_the_plugin_code_that_is_installed_now(python: str, wheels: Path) -> None:
+    # EEGPrep itself installs, updates and removes: the script runs in the environment it changes
+    script = f"""
+import sys
+import numpy as np
+import eegprep
+from eegprep.functions.adminfunc.plugin_install import plugin_install
+from eegprep.functions.adminfunc.plugin_remove import plugin_remove
+
+index = {_offline(wheels)!r}
+EEG = {{"data": np.ones((1, 2))}}
+installed = plugin_install("{PLUGIN}", "0.1.0", index_args=index)
+assert installed.ok and "Restart" not in installed.message, installed.message
+assert eegprep.pop_example_gain(EEG, 2)["data"][0, 0] == 2
+
+updated = plugin_install("{PLUGIN}", "0.3.0", index_args=index)
+assert updated.ok, updated.message
+assert eegprep.pop_example_gain(EEG, 2)["data"][0, 0] == 200, "the function of version 0.1.0 still runs"
+assert "Restart EEGPrep" in updated.message, updated.message
+
+removed = plugin_remove("{PLUGIN}")
+assert removed.ok and "Restart EEGPrep" in removed.message, removed.message
+assert not hasattr(eegprep, "pop_example_gain"), "the function of the removed plugin can still be called"
+assert "{PLUGIN}" not in sys.modules
+"""
+    done = subprocess.run([python, "-c", script], capture_output=True, text=True)
+
+    assert done.returncode == 0, done.stderr
+
+
 def test_install_failures_say_why(python: str, wheels: Path) -> None:
     missing = plugin_install("eeglab_plugin_does_not_exist", python=python, index_args=_offline(wheels))
     assert (missing.ok, missing.reason) == (False, "not_found")
@@ -128,10 +213,40 @@ def test_install_failures_say_why(python: str, wheels: Path) -> None:
     assert Path(missing.log).is_file()
 
 
+def test_the_log_is_private_and_leaves_out_the_password_of_the_index(python: str) -> None:
+    index = ("--index-url", "http://reader:s3cret@127.0.0.1:9/simple", "--retries", "0", "--timeout", "3")
+
+    first = plugin_install(PLUGIN, "0.1.0", python=python, index_args=index)
+    second = plugin_install(PLUGIN, "0.1.0", python=python, index_args=index)
+
+    text = Path(first.log).read_text()
+    assert "127.0.0.1:9/simple" in text and "s3cret" not in text
+    assert first.log != second.log
+    if sys.platform != "win32":
+        assert stat.S_IMODE(Path(first.log).stat().st_mode) == 0o600
+
+
 def test_only_plugins_can_be_removed(python: str) -> None:
     result = plugin_remove("numpy", python=python)
 
     assert (result.ok, result.reason) == (False, "not_a_plugin")
+    _run(python, "-c", "import numpy")
+
+
+def test_an_installed_package_that_is_not_a_plugin_is_left_alone(python: str, wheels: Path) -> None:
+    result = plugin_install("numpy", python=python, index_args=_offline(wheels))
+
+    assert (result.ok, result.reason) == (False, "not_a_plugin")
+    _run(python, "-c", "import numpy")
+
+
+def test_a_requirement_is_refused_as_a_plugin_name(python: str, wheels: Path) -> None:
+    # pip takes "numpy>=2" for the installed numpy: installing it changes nothing, uninstalling it removes numpy
+    installed = plugin_install("numpy>=2", python=python, index_args=_offline(wheels))
+    removed = plugin_remove("numpy>=2", python=python)
+
+    for result in (installed, removed):
+        assert (result.ok, result.reason, result.log) == (False, "invalid_name", "")
     _run(python, "-c", "import numpy")
 
 
@@ -141,6 +256,7 @@ class _ListHandler(BaseHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def do_GET(self) -> None:
+        self.server.paths.append(self.path)
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -152,6 +268,7 @@ class _ListHandler(BaseHTTPRequestHandler):
 
 def _serve(body: bytes) -> HTTPServer:
     server = HTTPServer(("127.0.0.1", 0), partial(_ListHandler, body))
+    server.paths = []
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
@@ -188,3 +305,52 @@ def test_server_list_errors_are_reported() -> None:
             plugin_getweb(f"http://127.0.0.1:{server.server_port}/list")
     finally:
         server.shutdown()
+
+
+def test_an_install_is_counted_on_the_server_the_list_came_from() -> None:
+    server = _serve(b"")
+    try:
+        _count_install(f"http://127.0.0.1:{server.server_port}/python/list.php", {"plugin": "biopac", "version": "1.1"})
+    finally:
+        server.shutdown()
+
+    assert server.paths == ["/python/plugin_increment.php?plugin=biopac&version=1.1"]
+
+
+def _process_events_until(qt, condition, seconds: float = 120) -> None:
+    deadline = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < deadline, "the dialog did not get there in time"
+        qt.QtWidgets.QApplication.processEvents()
+        time.sleep(0.02)
+
+
+def test_the_manager_stays_open_until_an_install_has_finished(qt_dialogs, python: str, wheels: Path) -> None:
+    qt = qt_dialogs.qt
+    _app = qt.QtWidgets.QApplication.instance() or qt.QtWidgets.QApplication([])
+    listed = [{"plugin": "example", "pypi_name": PLUGIN, "version": "0.1.0", "requires_eegprep": ""}]
+    server = _serve(json.dumps(listed).encode())
+    dialog = _build_plugin_dialog(
+        plugin_menu(show=False),
+        server_url=f"http://127.0.0.1:{server.server_port}/list",
+        install_options={"python": python, "index_args": _offline(wheels)},
+    )
+    dialog.show()
+    table = dialog.findChild(qt.QtWidgets.QTableWidget, "extension_table")
+    try:
+        _process_events_until(qt, lambda: table.findItems("example", qt.QtCore.Qt.MatchFlag.MatchExactly))
+        table.selectRow(table.findItems("example", qt.QtCore.Qt.MatchFlag.MatchExactly)[0].row())
+        dialog.findChild(qt.QtWidgets.QPushButton, "install_plugin").click()
+
+        dialog.close()
+
+        assert dialog.isVisible()
+        assert "wait" in dialog.findChild(qt.QtWidgets.QLabel, "plugin_action_note").text().lower()
+        _process_events_until(qt, lambda: qt_dialogs.messages)
+        assert "is installed" in qt_dialogs.messages[0][1]
+        assert run_plugin_check(PLUGIN, "0.1.0", python=python).ok
+        dialog.close()
+        assert not dialog.isVisible()
+    finally:
+        server.shutdown()
+        plugin_remove(PLUGIN, python=python)

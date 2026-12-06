@@ -14,10 +14,14 @@ print(format_plugin_menu())
 In the GUI, the manager also lists the plugins of the plugin server. Select one
 and choose **Install**, **Update** or **Uninstall**. Bundled plugins have no
 buttons: they are updated with EEGPrep. An install is checked afterwards and a
-plugin that does not work is removed again. A failure message gives its cause
-and names a log file. The menus of installed and removed plugins follow when
-the manager closes. Without a connection, the installed and bundled plugins are
-still listed.
+plugin that does not work is removed again. After a failed update, the version
+you had is put back. A failure message gives its cause and names a log file.
+The manager stays open until an install, update or removal has finished.
+The menus and the console functions of installed and removed plugins follow
+when the manager closes. An updated plugin is used at its new version at once. If
+the plugin had already been used in this session, the message asks you to restart
+EEGPrep, to be sure that nothing still uses the code loaded before. Without a
+connection, the installed and bundled plugins are still listed.
 
 The details of a plugin of the server give the `pip install` command that
 installs it without the window.
