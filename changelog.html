@@ -514,6 +514,9 @@ next console command is recorded, where the <code class="docutils literal notran
 added a second time. (#877)</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Import</span> <span class="pre">data</span></code> menu item for <code class="docutils literal notranslate"><span class="pre">pop_importdata</span></code> is now named
 “From ASCII/float file or array”, since it takes any numeric array. (#1076)</p></li>
+<li><p>The confirmation of <code class="docutils literal notranslate"><span class="pre">Edit</span> <span class="pre">&gt;</span> <span class="pre">Select</span> <span class="pre">epochs</span> <span class="pre">or</span> <span class="pre">events</span></code> (<code class="docutils literal notranslate"><span class="pre">pop_selectevent</span></code>) offers
+<code class="docutils literal notranslate"><span class="pre">Cancel</span></code> and <code class="docutils literal notranslate"><span class="pre">Ok</span></code> again. It offered only <code class="docutils literal notranslate"><span class="pre">Cancel</span></code>, so a selection made in the
+window of an epoched dataset could not be applied. (#731)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_writeeeg</span></code> writes the epochs of an epoched dataset one after the other, as EEGLAB
 does. It used to interleave their samples. (#951)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> and the BioSig import menus work on Windows again. EEGPrep now asks for
