@@ -960,12 +960,14 @@ td {{ padding: 3px 0; vertical-align: top; }}
 
 
 def _manual_install(plugin: dict[str, Any]) -> str:
-    """Return the pip command that installs or updates a plugin of the server without the window."""
-    server = plugin.get("server")
-    if not server:
+    """Return the pip command for what Install or Update would do, or "" when neither is offered.
+
+    The command names the server's version, as the buttons do.
+    """
+    if not plugin_actions(plugin) & {"install", "update"}:
         return ""
-    upgrade = "--upgrade " if plugin.get("installed") else ""
-    return f"pip install {upgrade}{server['pypi_name']}"
+    server = plugin["server"]
+    return f"pip install {server['pypi_name']}=={server['version']}"
 
 
 def _empty_details_html() -> str:

@@ -26,8 +26,9 @@ Unreleased
 - The extension catalog packaged with EEGPrep is removed: the plugin server replaces
   it. ``plugin_menu``, ``plugin_status`` and ``format_plugin_menu`` no longer take
   ``catalog`` or ``catalog_path``, the manager window no longer shows install commands
-  to copy, and the ``eegprep-validate-extension-catalog`` command is gone. See
-  :ref:`plugin_manager`.
+  to copy, and the ``eegprep-validate-extension-catalog`` command is gone. The details
+  of a plugin that the manager can install or update give the ``pip install`` command
+  for the version of the server. See :ref:`plugin_manager`.
 
 - Left-clicking a scalp map drawn by ``pop_topoplot`` (ERP or ICA component maps,
   including the ``EEG['chanmatrix']`` grid) opens it, with its title, in its own

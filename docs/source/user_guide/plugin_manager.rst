@@ -61,6 +61,11 @@ finds it at its next start:
 
    pip install eeglab_plugin_biopac
 
+When the manager offers **Install** or **Update** for a plugin, its details give
+this command with the version of the server, such as
+``pip install eeglab_plugin_biopac==1.1``. A plugin that needs another EEGPrep
+version has no command, as it has no button.
+
 The same operations are available as functions:
 
 .. code-block:: python

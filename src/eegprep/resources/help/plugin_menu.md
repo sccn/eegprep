@@ -23,8 +23,9 @@ the plugin had already been used in this session, the message asks you to restar
 EEGPrep, to be sure that nothing still uses the code loaded before. Without a
 connection, the installed and bundled plugins are still listed.
 
-The details of a plugin of the server give the `pip install` command that
-installs it without the window.
+When **Install** or **Update** is offered for a plugin, its details give the
+`pip install` command that does the same without the window. The command names
+the version of the server.
 
 From a script, use `plugin_getweb()` for the server's list with the status of
 each plugin, and `plugin_install(name)` and `plugin_remove(name)`.
