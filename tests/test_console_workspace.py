@@ -1822,6 +1822,42 @@ def test_run_console_forwards_cli_options_to_gui_launcher():
     assert "EEG" in captured["namespace"]
 
 
+@pytest.mark.gui
+@pytest.mark.parametrize("state", ["background", "minimized", "closed"])
+def test_console_redraw_restores_its_window_and_dataset(state):
+    qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+    qt_test = pytest.importorskip("PySide6.QtTest").QTest
+    session = EEGPrepSession()
+    main = console_module.gui("full", session=session, native_menu_bar=False, native_file_dialogs=True)
+    workspace = EEGPrepConsoleWorkspace(session, window=main)
+    other = qt_widgets.QWidget()
+    try:
+        session.store_current(_demo_eeg("first"), new=True)
+        session.store_current(_demo_eeg("second"), new=True)
+        current = session.EEG
+        if state == "closed":
+            main.window.close()
+        elif state == "minimized":
+            main.window.showMinimized()
+        other.show()
+        other.activateWindow()
+        assert qt_test.qWaitForWindowActive(other)
+
+        for _ in range(2):
+            restored = workspace.namespace["eeglab"]("redraw")
+            assert restored is main
+            assert qt_test.qWaitForWindowActive(main.window)
+            assert main.window.isVisible() and not main.window.isMinimized()
+            assert main.heading.text() == "#2: second"
+            assert workspace.namespace["EEG"] is current
+            assert main.all_menus and not main.window.menuBar().isNativeMenuBar()
+            assert main.dispatcher.native_file_dialogs
+    finally:
+        workspace.close()
+        main.window.close()
+        other.close()
+
+
 def test_ipython_adapter_records_gui_command_as_input_and_advances_prompt():
     shell = _FakeShell()
     workspace = EEGPrepConsoleWorkspace(EEGPrepSession(), exports={})

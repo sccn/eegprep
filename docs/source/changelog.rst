@@ -10,13 +10,20 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
+  does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
+  empty. It used to return two. The main window and ``eegprep-console`` still drop the
+  empty slots at the end of ``ALLEEG``, as EEGLAB does when it redraws its main
+  window, so nothing changes there. (#734)
+
 - In ``Edit > Event values`` and ``Edit > Channel locations``, Return or Enter in the
   event or channel number box shows that event or channel and keeps the window open.
   It used to close the window as if Ok had been pressed. (#725)
 
-- ``pop_loadset`` loads an empty ``history`` as an empty string, so ``pop_chanevent``,
-  ``pop_importepoch``, and ``pop_importpres`` no longer fail on a ``.set`` file saved
-  with ``EEG.history = []``. (#1097)
+- ``pop_clean_rawdata`` and ``clean_artifacts`` no longer stop with "Empty data array
+  encountered" when ``BurstRejection`` is on and ASR leaves no clean stretch to keep.
+  As in EEGLAB, the burst stage then rejects nothing: the recording stays unrepaired, a
+  warning is logged, and ``etc['clean_sample_mask']`` is all false. (#890)
 
 - ``File > Import event info`` renames "From MATLAB array or ASCII file" to
   "From array or ASCII file" and imports console event arrays, event literals,
@@ -28,6 +35,10 @@ Unreleased
   holds a quote, and the semicolon that ends a ``#`` comment. After ``eegh(-1)``, the
   next console command is recorded, where the ``pop_newset`` line before it used to be
   added a second time. (#877)
+
+- ``pop_loadset`` loads an empty ``history`` as an empty string, so ``pop_chanevent``,
+  ``pop_importepoch``, and ``pop_importpres`` no longer fail on a ``.set`` file saved
+  with ``EEG.history = []``. (#1097)
 
 - The ``File > Import data`` menu item for ``pop_importdata`` is now named
   "From ASCII/float file or array", since it takes any numeric array. (#1076)
