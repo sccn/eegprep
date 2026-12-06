@@ -252,7 +252,6 @@ def test_f27_native_dialog_preference_does_not_enter_matlab_history(options):
 @pytest.mark.parametrize(
     "key",
     [
-        "option_saveversion6",
         "option_computeica",
         "option_rememberfolder",
         "option_parallel",
@@ -272,6 +271,29 @@ def test_f89_unavailable_preferences_cannot_be_changed_in_gui(qapp, options, key
             assert control.isChecked() == before
     finally:
         dialog.close()
+
+
+def test_saveversion6_preference_is_enabled_and_updates_options(options, qapp, dialogs):
+    window = build_main_window(include_plugins=False)
+    pending, _ = dialogs
+
+    def edit(dialog):
+        checkbox = dialog.findChild(QCheckBox, "option_saveversion6")
+        assert checkbox is not None
+        assert checkbox.isEnabled()
+        assert checkbox.isChecked()
+        checkbox.click()
+        assert not checkbox.isChecked()
+        accept(dialog)
+
+    pending.append(edit)
+    try:
+        window.dispatcher.dispatch("pop_editoptions", window.window)
+        assert EEG_OPTIONS["option_saveversion6"] == 0
+        assert json.loads(options.read_text())["option_saveversion6"] == 0
+        assert window.session.ALLCOM[-1] == "pop_editoptions('option_saveversion6', 0);"
+    finally:
+        window.window.close()
 
 
 def test_preferences_header_is_followed_by_a_blank_row_and_parallel_is_a_study_option():

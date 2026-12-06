@@ -7,7 +7,15 @@ Usage:
 ```python
 pop_saveset(EEG, "cleaned.set")
 pop_saveset(EEG, "cleaned.set", savemode="twofiles")
+pop_saveset(EEG, "cleaned.set", version="7.3")
 ```
+
+By default, `pop_saveset` follows `EEG_OPTIONS["option_saveversion6"]`:
+`version="6"` (uncompressed MAT5) when `1`, or `version="7.3"` (HDF5) when
+`0`. Pass `version="6"`, `version="7"` (compressed MAT5), or `version="7.3"`
+to override the preference for a single call. Keep the default `"6"` format
+for portable `.set` files when Octave compatibility is needed, as Octave
+cannot be assumed to read MATLAB v7.3 files.
 
 `savemode="twofiles"` writes a `.set` header and an EEGLAB-style `.fdt`
 float32 sidecar. `EEG_OPTIONS["option_savetwofiles"]` is not read.

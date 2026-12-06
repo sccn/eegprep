@@ -378,10 +378,10 @@ EEGLAB File Format Issues
 **Problem**: Cannot read .set files
 
 EEGPrep reads ``.set`` files directly with SciPy (``scipy.io.loadmat``) and
-``h5py`` for newer MATLAB v7.3 files, and writes them with
-``scipy.io.savemat``. These libraries are installed automatically, so a load
-failure is almost always a path or format problem rather than a missing
-dependency.
+``h5py`` for MATLAB v7.3 files, and writes them with ``scipy.io.savemat``
+(MATLAB v6 and v7) or ``h5py`` (MATLAB v7.3). These libraries are installed
+automatically, so a load failure is almost always a path or format problem
+rather than a missing dependency.
 
 **Solution**: Check that the path points at an existing ``.set`` file and that
 any companion ``.fdt`` data file sits next to it:

@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 import scipy.io
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.storage import (
     MemmapData,
     OffloadedData,
@@ -20,6 +21,7 @@ from eegprep.functions.adminfunc.storage import (
     memmap_fdt,
     write_fdt,
 )
+from eegprep.functions.popfunc._mat73 import write_mat73
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 
 
@@ -475,12 +477,15 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     EEG : dict
         EEG data.
     file_name : str, optional
-        File name. EEGLAB-style ``filename``/``filepath``/``savemode`` keyword
-        arguments are also accepted. Any extension is stored as ``.set``.
+        File name. EEGLAB-style ``filename``/``filepath``/``savemode``/``version``
+        keyword arguments are also accepted. Any extension is stored as ``.set``.
         ``savemode="resave"`` requires an existing ``.set`` filename and will
-        not replace a raw source file.
+        not replace a raw source file. ``version`` may be ``"6"`` (uncompressed
+        MAT5), ``"7"`` (compressed MAT5), or ``"7.3"`` (HDF5); when omitted, it
+        follows ``EEG_OPTIONS["option_saveversion6"]`` (``"6"`` when set, ``"7.3"``
+        when ``0``).
     """
-    file_path, savemode = _save_target(EEG, file_name, args, kwargs)
+    file_path, savemode, version = _save_target(EEG, file_name, args, kwargs)
     file_name = os.fspath(file_path)
     save_dir = os.path.dirname(file_name) or '.'
     save_name = os.path.basename(file_name)
@@ -620,12 +625,18 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
             os.makedirs(save_dir)
         if save_two_files:
             write_fdt(data_value, fdt_tmp, EEG)
-        try:
-            scipy.io.savemat(set_tmp, eeglab_dict, appendmat=False)
-        except ValueError as exc:
-            if '31 characters' not in str(exc):
-                raise
-            scipy.io.savemat(set_tmp, eeglab_dict, appendmat=False, long_field_names=True)
+        if version == '7.3':
+            header = dict(eeglab_dict)
+            sample_data = None if save_two_files else header.pop('data')
+            write_mat73(set_tmp, header, data=sample_data)
+        else:
+            savemat_kwargs = {'do_compression': True} if version == '7' else {}
+            try:
+                scipy.io.savemat(set_tmp, eeglab_dict, appendmat=False, **savemat_kwargs)
+            except ValueError as exc:
+                if '31 characters' not in str(exc):
+                    raise
+                scipy.io.savemat(set_tmp, eeglab_dict, appendmat=False, long_field_names=True, **savemat_kwargs)
         if save_two_files:
             with _unlocked_sidecar(data_value, fdt_final):
                 os.replace(fdt_tmp, fdt_final)
@@ -675,6 +686,13 @@ def _save_target(EEG, file_name, args, kwargs):
     savemode = str(options.get('savemode') or '').lower()
     if savemode and savemode not in {'resave', 'onefile', 'twofiles'}:
         raise ValueError("savemode must be 'resave', 'onefile', or 'twofiles'")
+    raw_version = options.get('version')
+    if raw_version in {None, ''}:
+        version = '6' if EEG_OPTIONS['option_saveversion6'] else '7.3'
+    else:
+        version = str(raw_version)
+    if version not in {'6', '7', '7.3'}:
+        raise ValueError("version must be '6', '7', or '7.3'")
     filename = options.get('filename')
     filepath = options.get('filepath')
     if savemode == 'resave' and filename in {None, ''}:
@@ -687,7 +705,7 @@ def _save_target(EEG, file_name, args, kwargs):
                 "and choose a .set file."
             )
         _refuse_raw_bids_resave(target)
-        return target, savemode
+        return target, savemode, version
     if filename in {None, ''}:
         raise ValueError("file_name argument is required")
     path = Path(os.fspath(filename))
@@ -696,7 +714,7 @@ def _save_target(EEG, file_name, args, kwargs):
     target = _as_set_path(path)
     if savemode == 'resave':
         _refuse_raw_bids_resave(target)
-    return target, savemode
+    return target, savemode, version
 
 
 def raw_bids_root(path: Path) -> Path | None:

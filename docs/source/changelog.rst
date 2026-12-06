@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``File > Preferences`` (``pop_editoptions``) enables "Write files in MATLAB v6.5
+  format" (``option_saveversion6``), and ``pop_saveset`` follows it when no explicit
+  ``version`` argument (``"6"``, ``"7"``, or ``"7.3"``) is passed. Unchecking the
+  option or passing ``version="7.3"`` writes an HDF5 ``.set`` file that reloads in
+  EEGPrep and EEGLAB, and ``pop_loadset`` now decodes ``logical`` fields in MATLAB
+  v7.3 files as ``bool`` instead of ``uint8``. (#741)
+
 - ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
   does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
   empty. It used to return two. The main window and ``eegprep-console`` still drop the
