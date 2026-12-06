@@ -119,6 +119,7 @@ def supergui_layout(
     borders: Sequence[float] = BORDERS,
     spacing: Sequence[float] = SPACING,
     minwidth: float = INPUTGUI_MINWIDTH,
+    adjust_button_width: bool = False,
     buttons: Sequence[tuple[int, bool]] = (),
     platform: str = sys.platform,
 ) -> SuperguiLayout:
@@ -132,6 +133,7 @@ def supergui_layout(
         borders: ``[left right top bottom]`` borders in normalized units.
         spacing: ``[horizontal vertical]`` spacing in normalized units.
         minwidth: Smallest figure width in pixels.
+        adjust_button_width: Include pushbutton widths when scaling the figure width (``'adjustbuttonwidth', 'on'``).
         buttons: ``(index, align_left)`` of the Help, Cancel and Ok buttons that ``inputgui`` adds, in row
             order. They get the width of their label, at least 80 pixels, and the figure widens to hold them.
         platform: ``sys.platform`` value that selects the height factor of supergui.m.
@@ -155,6 +157,7 @@ def supergui_layout(
         raise ValueError(f"geometry has {len(geom)} cells for {len(controls)} controls")
 
     # normalized positions in the default figure, and the factors that make every text visible
+    no_width_styles = _NO_WIDTH_STYLES - {"pushbutton"} if adjust_button_width else _NO_WIDTH_STYLES
     positions: list[list[float] | None] = []
     factmultx = factmulty = 0.0
     for cell, control in zip(geom, controls, strict=True):
@@ -171,7 +174,7 @@ def supergui_layout(
         offset = 0.5 if control.vertshift else control.vertexpand - 1
         positions.append([posx, posy - offset * height, width, control.vertexpand * height])
         ratio = control.extent[0] / (width * FIGURE_SIZE[0])
-        if control.style not in _NO_WIDTH_STYLES and control.fit_width and ratio < 3:
+        if control.style not in no_width_styles and control.fit_width and ratio < 3:
             factmultx = max(factmultx, ratio)
         if control.style not in _NO_HEIGHT_STYLES:
             factmulty = max(factmulty, control.extent[1] / (height * FIGURE_SIZE[1]))

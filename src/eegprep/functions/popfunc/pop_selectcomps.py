@@ -44,7 +44,7 @@ def pop_selectcomps(
                 from eegprep.functions.guifunc.questdlg2 import questdlg2
 
                 answer = questdlg2(
-                    f"More than {PLOTS_PER_FIGURE} components so this function will pop-up several windows",
+                    f"More than {PLOTS_PER_FIGURE} components so\nthis function will pop-up several windows",
                     "Confirmation",
                     "Cancel",
                     "OK",

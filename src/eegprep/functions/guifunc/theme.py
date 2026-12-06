@@ -33,7 +33,7 @@ def eeglab_floating_dialog_stylesheet() -> str:
     family = EEGLAB_FONT_FAMILY.get(sys.platform)
     message_box_family = f'font-family: "{family}";' if family else ""
     return f"""
-        QFileDialog, QProgressDialog, QMessageBox {{
+        QFileDialog, QProgressDialog, QMessageBox, QDialog#questdlg2 {{
             background: {EEGLAB_BACKGROUND};
             color: {EEGLAB_TEXT};
         }}
@@ -41,12 +41,15 @@ def eeglab_floating_dialog_stylesheet() -> str:
         QFileDialog QCheckBox,
         QFileDialog QRadioButton,
         QProgressDialog QLabel,
-        QMessageBox QLabel {{
+        QMessageBox QLabel,
+        QDialog#questdlg2 QLabel {{
             background: transparent;
             color: {EEGLAB_TEXT};
         }}
         QMessageBox QLabel,
-        QMessageBox QPushButton {{
+        QMessageBox QPushButton,
+        QDialog#questdlg2 QLabel,
+        QDialog#questdlg2 QPushButton {{
             font-size: 16px;
             font-weight: normal;
             {message_box_family}
@@ -83,11 +86,18 @@ def eeglab_floating_dialog_stylesheet() -> str:
         }}
         QFileDialog QPushButton,
         QProgressDialog QPushButton,
-        QMessageBox QPushButton {{
+        QMessageBox QPushButton,
+        QDialog#questdlg2 QPushButton {{
             background: {EEGLAB_BUTTON_BACKGROUND};
             border: 1px solid {EEGLAB_CONTROL_BORDER};
             color: {EEGLAB_TEXT};
             padding: 2px 10px;
+        }}
+        QDialog#questdlg2 QPushButton {{
+            padding: 0;
+        }}
+        QDialog#questdlg2 QPushButton#questdlg2_default {{
+            font-weight: bold;
         }}
         QFileDialog QPushButton:disabled,
         QProgressDialog QPushButton:disabled {{
