@@ -491,6 +491,11 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>Left-clicking a scalp map drawn by <code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code> (ERP or ICA component maps,
+including the <code class="docutils literal notranslate"><span class="pre">EEG['chanmatrix']</span></code> grid) opens it, with its title, in its own
+560 by 420 pixel window, as in EEGLAB. Blank subplots and the colorbar do nothing,
+and neither does a press made while the figure’s zoom or pan tool is on.
+<code class="docutils literal notranslate"><span class="pre">axcopy</span></code> takes a <code class="docutils literal notranslate"><span class="pre">figsize</span></code> keyword for the size of that window. (#1118)</p></li>
 <li><p>Documented GUI and console launch commands no longer pass <code class="docutils literal notranslate"><span class="pre">--full</span></code>, so the main
 window opens with EEGLAB’s default <code class="docutils literal notranslate"><span class="pre">Edit</span></code>, <code class="docutils literal notranslate"><span class="pre">Tools</span></code>, and <code class="docutils literal notranslate"><span class="pre">Plot</span></code> menus, and
 <code class="docutils literal notranslate"><span class="pre">--full</span></code> remains the way to show the legacy menu items. (#1123)</p></li>
@@ -508,6 +513,14 @@ format” (<code class="docutils literal notranslate"><span class="pre">option_s
 option or passing <code class="docutils literal notranslate"><span class="pre">version=&quot;7.3&quot;</span></code> writes an HDF5 <code class="docutils literal notranslate"><span class="pre">.set</span></code> file that reloads in
 EEGPrep and EEGLAB, and <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> now decodes <code class="docutils literal notranslate"><span class="pre">logical</span></code> fields in MATLAB
 v7.3 files as <code class="docutils literal notranslate"><span class="pre">bool</span></code> instead of <code class="docutils literal notranslate"><span class="pre">uint8</span></code>. (#741)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">plottopo</span></code> (<code class="docutils literal notranslate"><span class="pre">Plot</span> <span class="pre">&gt;</span> <span class="pre">Channel</span> <span class="pre">ERPs</span></code>) channel plots have no axis ticks and draw
+single curves in blue, as EEGLAB does; multi-condition colors from <code class="docutils literal notranslate"><span class="pre">pop_comperp</span></code>
+are unchanged. The limits box is now as tall as one channel plot, has no frame,
+and shows the epoch limits under its two ends (for example “-1000 ms” and
+“+1992 ms”). In the rectangular array (<code class="docutils literal notranslate"><span class="pre">pop_plotdata</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_comperp</span></code>) the box
+has its own margin and no longer covers a channel plot. Left-clicking a channel
+plot or the limits box opens it enlarged in its own window, with axis values and
+labels. (#1117)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_delset</span></code> keeps the emptied slot when the last dataset is deleted, as EEGLAB
 does: <code class="docutils literal notranslate"><span class="pre">pop_delset(ALLEEG,</span> <span class="pre">3)</span></code> on three datasets returns three slots, the last one
 empty. It used to return two. The main window and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> still drop the
