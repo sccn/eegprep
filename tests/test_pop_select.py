@@ -954,5 +954,141 @@ def test_epoch_crop_event_endpoints_and_cached_ica(trials):
     np.testing.assert_array_equal(out["icaact"], expected_ica)
 
 
+EXPECTED_REJECT_KEYS = {
+    "rejjp",
+    "rejjpE",
+    "rejkurt",
+    "rejkurtE",
+    "rejmanual",
+    "rejmanualE",
+    "rejthresh",
+    "rejthreshE",
+    "rejconst",
+    "rejconstE",
+    "rejfreq",
+    "rejfreqE",
+    "icarejjp",
+    "icarejjpE",
+    "icarejkurt",
+    "icarejkurtE",
+    "icarejmanual",
+    "icarejmanualE",
+    "icarejthresh",
+    "icarejthreshE",
+    "icarejconst",
+    "icarejconstE",
+    "icarejfreq",
+    "icarejfreqE",
+    "rejglobal",
+    "rejglobalE",
+    "rejmanualcol",
+    "rejthreshcol",
+    "rejconstcol",
+    "rejjpcol",
+    "rejkurtcol",
+    "rejfreqcol",
+    "disprej",
+    "threshold",
+    "threshentropy",
+    "threshkurtact",
+    "threshkurtdist",
+    "gcompreject",
+}
+
+EXPECTED_STATS_KEYS = {
+    "jp",
+    "jpE",
+    "icajp",
+    "icajpE",
+    "kurt",
+    "kurtE",
+    "icakurt",
+    "icakurtE",
+    "compenta",
+    "compentr",
+    "compkurta",
+    "compkurtr",
+    "compkurtdist",
+}
+
+
+def test_rmchannel_refills_reject_and_stats_fields(tmp_path):
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+
+    out = pop_select(eeg, rmchannel=[31])
+
+    assert set(out["reject"].keys()) == EXPECTED_REJECT_KEYS
+    assert set(out["stats"].keys()) == EXPECTED_STATS_KEYS
+    np.testing.assert_array_equal(out["reject"]["gcompreject"], np.zeros(32))
+
+    saved_path = tmp_path / "removed_chan.set"
+    pop_saveset(out, str(saved_path))
+    reloaded = pop_loadset(str(saved_path))
+
+    assert set(reloaded["reject"].keys()) == EXPECTED_REJECT_KEYS
+    assert set(reloaded["stats"].keys()) == EXPECTED_STATS_KEYS
+    np.testing.assert_array_equal(reloaded["reject"]["gcompreject"], np.zeros(32))
+
+
+def _assert_struct_fields_match_matlab(python_struct: dict, matlab_struct_arr: np.ndarray, label: str) -> None:
+    matlab_names = set(matlab_struct_arr.dtype.names or ())
+    assert set(python_struct.keys()) == matlab_names, f"{label} keys differ: {set(python_struct.keys()) ^ matlab_names}"
+    for field in matlab_struct_arr.dtype.names or ():
+        py_val = python_struct[field]
+        mat_val = matlab_struct_arr[field][0, 0]
+        py_arr = np.asarray(py_val)
+        if mat_val.size == 0:
+            assert py_arr.size == 0, f"{label}.{field}: expected empty, got {py_val!r}"
+        else:
+            np.testing.assert_allclose(
+                np.asarray(py_val, dtype=float).ravel(),
+                np.asarray(mat_val, dtype=float).ravel(),
+                rtol=0,
+                atol=0,
+                err_msg=f"{label}.{field} mismatch",
+            )
+
+
+@pytest.mark.parametrize(
+    "case_name",
+    ["ica_rmchannel", "no_ica_rmchannel", "ica_trial_keep_flags"],
+)
+def test_parity_pop_select_reject_and_stats_match_matlab(case_name, eeglab_matlab_engine, tmp_path):
+    mat_path = tmp_path / f"{case_name}.mat"
+    if case_name == "ica_rmchannel":
+        set_path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+        python_eeg = pop_select(pop_loadset(str(set_path)), rmchannel=[31])
+        matlab_cmd = (
+            f"EEG = pop_loadset('filename', '{_matlab_literal(set_path)}'); EEG = pop_select(EEG, 'rmchannel', 32);"
+        )
+    elif case_name == "no_ica_rmchannel":
+        set_path = SAMPLE_DATASET_PATH
+        python_eeg = pop_select(pop_loadset(str(set_path)), rmchannel=[31])
+        matlab_cmd = (
+            f"EEG = pop_loadset('filename', '{_matlab_literal(set_path)}'); EEG = pop_select(EEG, 'rmchannel', 32);"
+        )
+    else:
+        set_path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+        loaded = pop_loadset(str(set_path))
+        loaded["reject"]["gcompreject"][2] = 1
+        python_eeg = pop_select(loaded, trial=[1, 2, 3])
+        matlab_cmd = (
+            f"EEG = pop_loadset('filename', '{_matlab_literal(set_path)}'); "
+            "EEG.reject.gcompreject(3) = 1; "
+            "EEG = pop_select(EEG, 'trial', [1 2 3]);"
+        )
+
+    eeglab_matlab_engine.eval(
+        f"{matlab_cmd} "
+        "reject = EEG.reject; stats = EEG.stats; "
+        f"save('{_matlab_literal(mat_path)}', 'reject', 'stats', '-v7'); "
+        "clear EEG reject stats;",
+        nargout=0,
+    )
+    saved = scipy.io.loadmat(mat_path, squeeze_me=False)
+    _assert_struct_fields_match_matlab(python_eeg["reject"], saved["reject"], "reject")
+    _assert_struct_fields_match_matlab(python_eeg["stats"], saved["stats"], "stats")
+
+
 if __name__ == '__main__':
     unittest.main()

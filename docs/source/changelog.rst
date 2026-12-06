@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``eeg_checkset`` now populates missing ``EEG['reject']`` and ``EEG['stats']`` fields
+  and resizes ``gcompreject`` to match the ICA component count, as EEGLAB does, so
+  datasets returned by ``pop_select`` and other ``pop_*`` functions keep the full set of
+  rejection and statistics fields. (#1129)
+
 - Documented GUI and console launch commands no longer pass ``--full``, so the main
   window opens with EEGLAB's default ``Edit``, ``Tools``, and ``Plot`` menus, and
   ``--full`` remains the way to show the legacy menu items. (#1123)
