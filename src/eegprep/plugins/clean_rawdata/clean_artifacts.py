@@ -121,7 +121,11 @@ def clean_artifacts(
         all data. Default (-inf, 5.5).
     BurstRejection : bool
         'on' to reject (drop) burst segments instead of reconstructing with ASR,
-        'off' to apply ASR repair. Default 'off'.
+        'off' to apply ASR repair. Default 'off'. When ASR leaves no
+        unchanged stretch longer than five samples, there is no clean data to
+        keep. As in EEGLAB, nothing is rejected then: the recording stays
+        unrepaired, a warning is logged, and ``etc['clean_sample_mask']`` is
+        all false.
     WindowCriterionTolerances : tuple(float, float) or 'off'
         Power Z-score bounds for final window removal. 'off' disables this stage.
         Default (-inf, 7).
@@ -300,11 +304,20 @@ def clean_artifacts(
                     sample_mask[s : e + 1] = False
                 retain_intervals = retain_intervals[~small]
 
-            # Reject bad periods from the ASR-repaired dataset (BUR).
-            EEG = BUR
-            rejected_intervals = mask_to_intervals(sample_mask, value=False)
-            if rejected_intervals.size:
-                EEG = eeg_eegrej(EEG, rejected_intervals)
+            if retain_intervals.size:
+                # Reject bad periods from the ASR-repaired dataset (BUR).
+                EEG = BUR
+                rejected_intervals = mask_to_intervals(sample_mask, value=False)
+                if rejected_intervals.size:
+                    EEG = eeg_eegrej(EEG, rejected_intervals)
+            else:
+                # clean_artifacts.m line 296: pop_select with an empty 'point'
+                # list applies no point restriction, so the unrepaired recording
+                # stays whole under an all-false mask.
+                logger.warning(
+                    'ASR left no unchanged stretch, so burst rejection has no clean data to keep. '
+                    'The recording is left unrepaired and no sample is rejected, as in EEGLAB.'
+                )
 
             EEG['etc']['clean_sample_mask'] = sample_mask
         else:
