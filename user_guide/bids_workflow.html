@@ -837,16 +837,19 @@ expanding to the full dataset.</p>
 </section>
 <section id="gui-and-console-workflow">
 <h2>GUI and Console Workflow<a class="headerlink" href="#gui-and-console-workflow" title="Link to this heading">#</a></h2>
-<p>The GUI exposes BIDS import, not export, through the bundled EEG-BIDS plugin
-menus. In a shared session, use:</p>
+<p>To import a BIDS folder into a shared GUI and console session, start EEGPrep with:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>eegprep-console<span class="w"> </span>--full
 </pre></div>
 </div>
-<p>Then choose <code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Import</span> <span class="pre">data</span> <span class="pre">&gt;</span> <span class="pre">From</span> <span class="pre">BIDS</span> <span class="pre">folder</span> <span class="pre">structure</span></code>. Import asks
-for the BIDS options, including which events column becomes the EEG event type,
-and stores a study. To export, call <code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code> from the console.
-File &gt; BIDS tools opens the task, participant, and event metadata dialogs. Successful menu actions update <code class="docutils literal notranslate"><span class="pre">EEG</span></code>, <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code>,
-<code class="docutils literal notranslate"><span class="pre">CURRENTSET</span></code>, <code class="docutils literal notranslate"><span class="pre">STUDY</span></code>, <code class="docutils literal notranslate"><span class="pre">LASTCOM</span></code>, and <code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code> in the shared session.</p>
+<p>Choose <strong>File &gt; Import BIDS folder to STUDY</strong>, select the folder, and confirm
+the import options, including which events column supplies the EEG event type.
+The resulting STUDY, datasets, selection, and command history are available
+in the console.</p>
+<p>To export BIDS data, call <code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code> from Python or the console.
+For metadata editing and validation, import <code class="docutils literal notranslate"><span class="pre">pop_taskinfo</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_participantinfo</span></code>,
+<code class="docutils literal notranslate"><span class="pre">pop_eventinfo</span></code>, or <code class="docutils literal notranslate"><span class="pre">validate_bids</span></code> from <code class="docutils literal notranslate"><span class="pre">eegprep.plugins.EEG_BIDS.bids_tools</span></code>.
+The three editors open their dialog when called with <code class="docutils literal notranslate"><span class="pre">gui=True</span></code>, for example
+<code class="docutils literal notranslate"><span class="pre">pop_taskinfo(EEG,</span> <span class="pre">gui=True)</span></code>.</p>
 </section>
 <section id="troubleshooting">
 <h2>Troubleshooting<a class="headerlink" href="#troubleshooting" title="Link to this heading">#</a></h2>

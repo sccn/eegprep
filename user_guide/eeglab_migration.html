@@ -1425,10 +1425,12 @@ each colon: <code class="docutils literal notranslate"><span class="pre">[cel#:<
 text, for example <code class="docutils literal notranslate"><span class="pre">[#seg:</span> <span class="pre">15,</span> <span class="pre">subj:</span> <span class="pre">...]</span></code>, keep <code class="docutils literal notranslate"><span class="pre">classid</span></code> empty, and
 include <code class="docutils literal notranslate"><span class="pre">mffkeysbackup</span></code>. Category segments keep the <code class="docutils literal notranslate"><span class="pre">status</span></code> attribute
 from <code class="docutils literal notranslate"><span class="pre">&lt;seg</span> <span class="pre">status=&quot;...&quot;&gt;</span></code>, and track events carry the same field.</p></li>
-<li><p>The File menu has no BIDS export entries: EEGLAB’s File &gt; Export &gt; To BIDS
-folder structure, BIDS tools &gt; BIDS export wizard, and BIDS tools &gt; Export
-STUDY to BIDS folder are absent. <code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code> remains available from
-scripts and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, and so does <code class="docutils literal notranslate"><span class="pre">bids_exporter</span></code> after
+<li><p>The File menu has one BIDS command, <strong>File &gt; Import BIDS folder to STUDY</strong>.
+EEGLAB’s File &gt; Import data &gt; From BIDS folder structure, File &gt; Export &gt; To BIDS
+folder structure, and the File &gt; BIDS tools submenu (export wizard, STUDY export,
+the task, participant, and event info editors, and the validator link) are absent.
+For export, scripts and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> can call <code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code>
+directly and <code class="docutils literal notranslate"><span class="pre">bids_exporter</span></code> after
 <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">eegprep.plugins.EEG_BIDS.bids_tools</span> <span class="pre">import</span> <span class="pre">bids_exporter</span></code>.</p></li>
 <li><p>The BIDS export wizard (<code class="docutils literal notranslate"><span class="pre">bids_exporter(gui=True)</span></code>) opens from an empty
 session: a welcome page, then a file grid with one task per file. The welcome button is <code class="docutils literal notranslate"><span class="pre">Continue</span></code>. The
