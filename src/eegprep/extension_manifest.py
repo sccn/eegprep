@@ -10,11 +10,14 @@ the same file can be checked from a wheel without installing it.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from importlib import metadata
 import importlib.util
 import json
 from pathlib import Path
 import re
 from typing import Any
+
+from packaging.requirements import Requirement
 
 MANIFEST_VERSION = 1
 PLUGIN_ENTRY_POINT_GROUP = "eeglab.plugins"
@@ -78,6 +81,26 @@ def read_plugin_manifest(package: str, filename: str) -> PluginManifest:
     except ValueError as exc:
         raise ManifestError(f"Plugin manifest {package}:{filename} is not valid JSON: {exc}") from exc
     return parse_plugin_manifest(raw, package=package, root=root)
+
+
+def installed_plugin_functions(eegprep_version: str) -> dict[str, tuple[str, str]]:
+    """Return ``{function name: (module, attribute)}`` for the installed manifest plugins.
+
+    A plugin with a broken manifest, or one that does not accept ``eegprep_version``,
+    contributes nothing here; the plugin manager reports why.
+    """
+    functions: dict[str, tuple[str, str]] = {}
+    for entry_point in metadata.entry_points(group=PLUGIN_ENTRY_POINT_GROUP):
+        requirements = [Requirement(text) for text in (entry_point.dist.requires or [])]
+        if any(req.name.lower() == "eegprep" and eegprep_version not in req.specifier for req in requirements):
+            continue
+        try:
+            manifest = read_plugin_manifest(entry_point.module, entry_point.attr)
+        except ManifestError:
+            continue
+        for function in manifest.functions:
+            functions.setdefault(function.name, (function.module, function.attr))
+    return functions
 
 
 def parse_plugin_manifest(raw: Any, *, package: str, root: Path) -> PluginManifest:

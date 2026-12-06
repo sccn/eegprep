@@ -75,10 +75,20 @@ def test_install_check_remove_cycle(python: str, wheels: Path) -> None:
 
     assert installed.ok, installed.message
     assert run_plugin_check(PLUGIN, "0.1.0", python=python).ok
+    # import eegprep gives the plugin's functions, and imports the plugin only when one is used
+    _run(
+        python,
+        "-c",
+        "import sys, eegprep\n"
+        f"assert '{PLUGIN}' not in sys.modules\n"
+        f"assert eegprep.pop_example_gain.__module__ == '{PLUGIN}.pop_example_gain'\n"
+        "from eegprep import pop_example_gain\n",
+    )
 
     removed = plugin_remove(PLUGIN, python=python)
 
     assert removed.ok, removed.message
+    _run(python, "-c", "import eegprep; assert not hasattr(eegprep, 'pop_example_gain')")
     check = run_plugin_check(PLUGIN, python=python)
     assert not check.ok and "not installed" in " ".join(check.errors)
 

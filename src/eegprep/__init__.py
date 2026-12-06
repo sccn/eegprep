@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import importlib
 import logging
 from typing import Any
@@ -598,13 +599,26 @@ _LAZY_EXPORTS = {
 __all__ = ["__version__", *_LAZY_EXPORTS]
 
 
+@functools.cache
+def _plugin_functions() -> dict[str, tuple[str, str]]:
+    """Return ``{name: (module, attribute)}`` for the functions of the installed plugins.
+
+    They are read from the plugins' manifest files: no plugin code and none of the
+    numerical stack is imported.
+    """
+    return importlib.import_module("eegprep.extension_manifest").installed_plugin_functions(__version__)
+
+
 def __getattr__(name: str) -> Any:
-    """Load public EEGPrep exports on first access."""
-    try:
+    """Load public EEGPrep exports and the functions of installed plugins on first access."""
+    if name in _LAZY_EXPORTS:
         module_name, attr_name = _LAZY_EXPORTS[name]
-    except KeyError as exc:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
-    value = getattr(importlib.import_module(module_name), attr_name)
+        value = getattr(importlib.import_module(module_name), attr_name)
+    elif not name.startswith("_") and name in _plugin_functions():
+        module_name, attr_name = _plugin_functions()[name]
+        value = getattr(importlib.import_module(module_name), attr_name)
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     # Cache the resolved export so normal attribute lookup skips __getattr__.
     globals()[name] = value
     return value
