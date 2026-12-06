@@ -1077,8 +1077,7 @@ def _build_plugin_dialog(
         if not result.ok:
             QtWidgets.QMessageBox.warning(dialog, "Plugin manager", result.message)
             return
-        importlib.invalidate_caches()
-        importlib.import_module("eegprep")._plugin_functions.cache_clear()
+        importlib.import_module("eegprep")._forget_plugin_code()
         if server_url:
             if action != "remove":
                 start(_count_install, lambda _future: None, server_url, plugin["server"])

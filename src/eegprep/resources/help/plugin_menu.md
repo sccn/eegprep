@@ -17,8 +17,10 @@ buttons: they are updated with EEGPrep. An install is checked afterwards and a
 plugin that does not work is removed again. After a failed update, the version
 you had is put back. A failure message gives its cause and names a log file.
 The menus and the console functions of installed and removed plugins follow
-when the manager closes. Without a connection, the installed and bundled plugins are
-still listed.
+when the manager closes. An updated plugin is used at its new version at once. If
+the plugin had already been used in this session, the message asks you to restart
+EEGPrep, to be sure that nothing still uses the code loaded before. Without a
+connection, the installed and bundled plugins are still listed.
 
 From a script, use `plugin_getweb()` for the server's list with the status of
 each plugin, and `plugin_install(name)` and `plugin_remove(name)`.

@@ -9,9 +9,11 @@ from packaging.utils import canonicalize_name
 from eegprep.functions.adminfunc.plugin_install import (
     PluginInstallResult,
     _environment,
+    _forget_loaded_plugin,
     _installer,
     _invalid_name,
     _new_log,
+    _plugin_packages,
     _run,
     valid_package_name,
 )
@@ -39,8 +41,10 @@ def plugin_remove(pip_name: str, *, python: str = sys.executable) -> PluginInsta
     installer = _installer(python)
     if installer is None:
         return PluginInstallResult(False, "no_installer", f"Neither pip nor uv is available to change {python}.")
+    packages = _plugin_packages(pip_name, python)
     log = _new_log(pip_name)
     done = _run([*installer.uninstall, pip_name], log)
     if done.returncode != 0 or name in _environment(python):
         return PluginInstallResult(False, "failed", f"{pip_name} could not be removed. Details are in {log}.", str(log))
-    return PluginInstallResult(True, "removed", f"{pip_name} was removed.", str(log))
+    note = _forget_loaded_plugin(packages, python)
+    return PluginInstallResult(True, "removed", f"{pip_name} was removed.{note}", str(log))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from importlib import metadata
 import json
 import os
 from pathlib import Path
@@ -17,8 +18,8 @@ import urllib.request
 
 from packaging.utils import canonicalize_name
 
-from eegprep import __version__
-from eegprep.extensions import extension_version_satisfies
+from eegprep import __version__, _forget_plugin_code
+from eegprep.extensions import EXTENSION_ENTRY_POINT_GROUP, PLUGIN_ENTRY_POINT_GROUP, extension_version_satisfies
 from eegprep.functions.adminfunc.plugin_check import run_plugin_check
 
 PYPI_INDEX_URL = "https://pypi.org/simple/"
@@ -32,6 +33,7 @@ print(json.dumps({d.metadata["Name"]: [d.version, any(e.group in ("eeglab.plugin
 _PACKAGE_NAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?")
 # The user and password of a URL such as https://user:password@host/simple, which the log must not keep.
 _URL_CREDENTIALS = re.compile(r"(?<=://)[^/@\s]+@")
+_RESTART_NOTE = " Restart EEGPrep to be sure that nothing still uses the code loaded before."
 # What pip and uv print for each kind of failure, most specific first.
 _FAILURES = (
     (
@@ -105,7 +107,10 @@ def plugin_install(
         ``invalid_name``, ``incompatible``, ``not_a_plugin``, ``no_installer``, ``no_connection``, ``not_found``,
         ``conflict``, ``not_writable``, ``changes_eegprep``, ``changes_packages``,
         ``check_failed`` or ``failed``. A plugin that fails its check is removed
-        again, or replaced by the version that was installed before.
+        again, or replaced by the version that was installed before. After a
+        change to the running environment, the code this process had loaded from
+        the plugin is forgotten, and the message asks for a restart when there
+        was some.
     """
     if not valid_package_name(pip_name):
         return _invalid_name(pip_name)
@@ -120,6 +125,7 @@ def plugin_install(
     installer = _installer(python)
     if installer is None:
         return PluginInstallResult(False, "no_installer", f"Neither pip nor uv is available to install into {python}.")
+    packages = _plugin_packages(pip_name, python)
     log = _new_log(pip_name)
     target = f"{pip_name}=={version}" if version else pip_name
     install = [*installer.install, *index_args, target]
@@ -146,9 +152,37 @@ def plugin_install(
         else:
             _run([*installer.uninstall, pip_name], log)
             outcome = "it was removed again"
+        _forget_loaded_plugin(packages, python)
         message = f"{pip_name} was installed but does not work, so {outcome}: " + "; ".join(check.errors)
         return PluginInstallResult(False, "check_failed", message, str(log))
-    return PluginInstallResult(True, "installed", f"{pip_name} {check.version} is installed.", str(log))
+    note = _forget_loaded_plugin(packages, python)
+    return PluginInstallResult(True, "installed", f"{pip_name} {check.version} is installed.{note}", str(log))
+
+
+def _plugin_packages(pip_name: str, python: str) -> set[str]:
+    """Return the top-level packages of the plugin ``pip_name`` installed in the running environment.
+
+    Empty when ``python`` is another environment: this process holds none of its code.
+    """
+    if python != sys.executable:
+        return set()
+    try:
+        entry_points = metadata.distribution(pip_name).entry_points
+    except metadata.PackageNotFoundError:
+        return set()
+    groups = (PLUGIN_ENTRY_POINT_GROUP, EXTENSION_ENTRY_POINT_GROUP)
+    return {entry_point.module.split(".")[0] for entry_point in entry_points if entry_point.group in groups}
+
+
+def _forget_loaded_plugin(packages: set[str], python: str) -> str:
+    """Forget the plugin code of this process once ``python``, when it runs it, was changed.
+
+    Returns:
+        The note for the result message when code of ``packages`` had been loaded, else "".
+    """
+    if python != sys.executable:
+        return ""
+    return _RESTART_NOTE if _forget_plugin_code(packages) else ""
 
 
 class _Installer(NamedTuple):

@@ -24,6 +24,11 @@ those of the plugins you removed are gone. The ``eegprep-console`` workspace
 follows at the same time: the functions of a new plugin can be typed at once,
 and those of a removed plugin are gone.
 
+After an update, EEGPrep uses the new version the next time one of the plugin's
+functions is called, without a restart. When the plugin had already been used in
+this session, the message also asks you to restart EEGPrep. A restart is the
+only way to be sure that nothing still uses the code loaded before.
+
 An install is checked before and after. Before, EEGPrep refuses a plugin that
 needs another EEGPrep version, and asks you before it changes packages that are
 already installed. After, it checks that the plugin works and removes it again

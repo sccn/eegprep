@@ -38,17 +38,28 @@ def _build_wheel(source: Path, wheels: Path) -> None:
     _run(UV, "build", "--quiet", "--wheel", "--out-dir", str(wheels), str(source))
 
 
+def _build_variant(tmp_path_factory: pytest.TempPathFactory, wheels: Path, version: str, change) -> None:
+    """Build into ``wheels`` a copy of the example plugin at ``version``, after ``change(package folder)``."""
+    source = tmp_path_factory.mktemp("variant") / PLUGIN
+    shutil.copytree(EXAMPLE, source, ignore=shutil.ignore_patterns("build", "*.egg-info"))
+    change(source / "src" / PLUGIN)
+    pyproject = source / "pyproject.toml"
+    pyproject.write_text(pyproject.read_text().replace('version = "0.1.0"', f'version = "{version}"'))
+    _build_wheel(source, wheels)
+
+
+def _hundredfold_gain(package: Path) -> None:
+    function = package / "pop_example_gain.py"
+    function.write_text(function.read_text().replace("* float(gain)", "* float(gain) * 100"))
+
+
 @pytest.fixture(scope="module")
 def wheels(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A folder used as an offline package index: the example plugin 0.1.0 and a broken 0.2.0."""
+    """A folder used as an offline package index: the example plugin 0.1.0, a broken 0.2.0 and a working 0.3.0."""
     root = tmp_path_factory.mktemp("wheels")
     _build_wheel(EXAMPLE, root)
-    broken = tmp_path_factory.mktemp("broken") / PLUGIN
-    shutil.copytree(EXAMPLE, broken, ignore=shutil.ignore_patterns("build", "*.egg-info"))
-    (broken / "src" / PLUGIN / "help" / "pop_example_gain.md").unlink()
-    pyproject = broken / "pyproject.toml"
-    pyproject.write_text(pyproject.read_text().replace('version = "0.1.0"', 'version = "0.2.0"'))
-    _build_wheel(broken, root)
+    _build_variant(tmp_path_factory, root, "0.2.0", lambda package: (package / "help" / "pop_example_gain.md").unlink())
+    _build_variant(tmp_path_factory, root, "0.3.0", _hundredfold_gain)
     return root
 
 
@@ -124,6 +135,36 @@ def test_a_failed_update_puts_the_working_version_back(python: str, wheels: Path
     assert "0.1.0 was put back" in result.message
     assert run_plugin_check(PLUGIN, "0.1.0", python=python).ok
     assert plugin_remove(PLUGIN, python=python).ok
+
+
+def test_the_running_session_uses_the_plugin_code_that_is_installed_now(python: str, wheels: Path) -> None:
+    # EEGPrep itself installs, updates and removes: the script runs in the environment it changes
+    script = f"""
+import sys
+import numpy as np
+import eegprep
+from eegprep.functions.adminfunc.plugin_install import plugin_install
+from eegprep.functions.adminfunc.plugin_remove import plugin_remove
+
+index = {_offline(wheels)!r}
+EEG = {{"data": np.ones((1, 2))}}
+installed = plugin_install("{PLUGIN}", "0.1.0", index_args=index)
+assert installed.ok and "Restart" not in installed.message, installed.message
+assert eegprep.pop_example_gain(EEG, 2)["data"][0, 0] == 2
+
+updated = plugin_install("{PLUGIN}", "0.3.0", index_args=index)
+assert updated.ok, updated.message
+assert eegprep.pop_example_gain(EEG, 2)["data"][0, 0] == 200, "the function of version 0.1.0 still runs"
+assert "Restart EEGPrep" in updated.message, updated.message
+
+removed = plugin_remove("{PLUGIN}")
+assert removed.ok and "Restart EEGPrep" in removed.message, removed.message
+assert not hasattr(eegprep, "pop_example_gain"), "the function of the removed plugin can still be called"
+assert "{PLUGIN}" not in sys.modules
+"""
+    done = subprocess.run([python, "-c", script], capture_output=True, text=True)
+
+    assert done.returncode == 0, done.stderr
 
 
 def test_install_failures_say_why(python: str, wheels: Path) -> None:
