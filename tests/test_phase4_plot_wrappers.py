@@ -743,6 +743,37 @@ def test_pop_plottopo_scalp_array_places_channels_on_correct_side(sample_epoch):
     plt.close(fig)
 
 
+@pytest.mark.gui
+def test_plottopo_channel_axes_match_eeglab_style(sample_epoch):
+    """Channel axes have no ticks and blue curves, the limits axes is one channel
+    high with frameless "<xmin> ms"/"+<xmax> ms" end labels, and clicks magnify (axcopy)."""
+    eeg = deepcopy(sample_epoch)
+    eeg["data"] = eeg["data"][:2]
+    eeg["nbchan"] = 2
+    eeg["chanlocs"] = [{"labels": "F3", "theta": -45, "radius": 0.5}, {"labels": "F4", "theta": 45, "radius": 0.5}]
+    fig, _command = pop_plottopo(eeg, chans=[1, 2], return_com=True)
+    channel = {axis.get_title(): axis for axis in fig.axes}["F3"]
+    limits = fig.axes[-1]
+    assert channel.get_xticks().size == 0 and channel.get_yticks().size == 0
+    assert channel.lines[0].get_color() == "blue"
+    assert limits.get_position().height == pytest.approx(channel.get_position().height)
+    assert not any(spine.get_visible() for spine in limits.spines.values())
+    assert limits.get_xlabel() == ""
+    texts = {text.get_text() for text in limits.texts}
+    times = eeg["times"]
+    assert {f"{times[0]:.0f} ms", f"{times[-1]:+.0f} ms"} <= texts
+
+    before = set(plt.get_fignums())
+    fig.canvas.draw()
+    x, y = channel.transAxes.transform((0.5, 0.5))
+    fig.canvas.callbacks.process("button_press_event", MouseEvent("button_press_event", fig.canvas, x, y, button=1))
+    created = set(plt.get_fignums()) - before
+    assert len(created) == 1
+    popup = plt.figure(next(iter(created)))
+    np.testing.assert_array_equal(popup.axes[0].lines[0].get_ydata(), channel.lines[0].get_ydata())
+    plt.close("all")
+
+
 def test_plot_channel_location_draws_a_blank_head_without_locations():
     fig, ax = plt.subplots()
     plot_channel_location(ax, [], 1)

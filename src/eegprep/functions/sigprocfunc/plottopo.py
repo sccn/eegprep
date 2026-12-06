@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any
+from functools import partial
+from typing import Any, Callable
 
 import matplotlib.pyplot as plt
 import numpy as np
 
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list, channel_has_coordinates
+from eegprep.functions.sigprocfunc.axcopy import axcopy
 from eegprep.functions.sigprocfunc.topoplot import topo_screen_coords
 
 
@@ -31,7 +33,8 @@ def plottopo(
     Three-dimensional input is averaged over trials by default. Set
     ``singletrials=True`` to overlay every trial in each channel panel.
     ``overlay=True`` keeps the third axis as separate styled traces.
-    Every panel shares one amplitude range, and a calibration bar shows it.
+    Every panel shares one amplitude range, and a calibration bar of one panel's
+    size shows it. Left-clicking a panel enlarges it in a pop-up window (``axcopy``).
     """
     values = np.asarray(data, dtype=float)
     if values.ndim == 3 and not singletrials and not overlay:
@@ -67,25 +70,28 @@ def plottopo(
             )
     rows, cols = _grid_shape(len(indices))
     fig, axes = plt.subplots(rows, cols, squeeze=False, figsize=(cols * 2.1, rows * 1.6))
+    redraws: dict[Any, Callable[[Any], None]] = {}
     for ax, index in zip(axes.ravel(), indices):
         channel_region = None if region_values is None else region_values[int(index)]
-        _plot_trace(
-            ax,
-            x_values,
-            values[index],
-            labels[index],
-            ydir,
-            limits,
+        redraws[ax] = partial(
+            _plot_trace,
+            x_values=x_values,
+            values=values[index],
+            label=labels[index],
+            ydir=ydir,
+            limits=limits,
             styles=styles,
             region=channel_region,
         )
+        redraws[ax](ax)
     for ax in axes.ravel()[len(indices) :]:
         ax.axis("off")
     if title:
         fig.suptitle(title, fontweight="bold")
     fig.tight_layout()
-    _add_scale_bar(fig, x_values, limits, ydir)
+    _add_scale_bar(fig, redraws, x_values, limits, ydir, axes[0, 0].get_position().height)
     _add_legend(fig, styles)
+    axcopy(fig, redraws)
     return fig
 
 
@@ -159,6 +165,7 @@ def _topographic_figure(
     axis_width = min(0.18, max(0.09, 0.72 / np.sqrt(max(len(indices), 1)) / 1.7))
     axis_height = axis_width * 0.78
     scale = 0.62
+    redraws: dict[Any, Callable[[Any], None]] = {}
     for index, (x_pos, y_pos) in zip(indices, positions):
         left = 0.46 + float(x_pos) * scale - axis_width / 2
         bottom = 0.50 + float(y_pos) * scale - axis_height / 2
@@ -166,18 +173,20 @@ def _topographic_figure(
         bottom = float(np.clip(bottom, 0.08, 0.92 - axis_height))
         ax = fig.add_axes([left, bottom, axis_width, axis_height])
         channel_region = None if regions is None else regions[int(index)]
-        _plot_trace(
-            ax,
-            x_values,
-            values[index],
-            labels[index],
-            ydir,
-            limits,
+        redraws[ax] = partial(
+            _plot_trace,
+            x_values=x_values,
+            values=values[index],
+            label=labels[index],
+            ydir=ydir,
+            limits=limits,
             styles=styles,
             region=channel_region,
         )
-    _add_scale_bar(fig, x_values, limits, ydir)
+        redraws[ax](ax)
+    _add_scale_bar(fig, redraws, x_values, limits, ydir, axis_height)
     _add_legend(fig, styles)
+    axcopy(fig, redraws)
     return fig
 
 
@@ -203,7 +212,7 @@ def _plot_trace(
                 plotted["label"] = style["label"]
             ax.plot(x_values, column, **plotted)
     else:
-        ax.plot(x_values, series, color="black", linewidth=0.8)
+        ax.plot(x_values, series, color="blue", linewidth=0.8)
     ax.axhline(0, color="0.75", linewidth=0.6)
     if region is not None:
         _shade_region(ax, x_values, np.asarray(region, dtype=bool).ravel())
@@ -212,7 +221,8 @@ def _plot_trace(
     ax.set_ylim(limits)
     if ydir < 0:
         ax.invert_yaxis()
-    ax.tick_params(labelsize=7)
+    ax.set_xticks([])
+    ax.set_yticks([])
 
 
 def _shade_region(ax: Any, x_values: np.ndarray, region: np.ndarray) -> None:
@@ -234,9 +244,20 @@ def _shade_region(ax: Any, x_values: np.ndarray, region: np.ndarray) -> None:
         ax.axvspan(float(x_values[start]), float(x_values[stop]), color="gold", alpha=0.18, linewidth=0)
 
 
-def _add_scale_bar(fig: Any, x_values: np.ndarray, limits: tuple[float, float], ydir: int) -> None:
-    ax = fig.add_axes([0.84, 0.12, 0.12, 0.28])
-    ax.set_title("")
+def _add_scale_bar(
+    fig: Any,
+    redraws: dict[Any, Callable[[Any], None]],
+    x_values: np.ndarray,
+    limits: tuple[float, float],
+    ydir: int,
+    height: float,
+) -> None:
+    ax = fig.add_axes([0.84, 0.12, 0.12, height])
+    redraws[ax] = partial(_draw_scale_bar, x_values=x_values, limits=limits, ydir=ydir)
+    redraws[ax](ax)
+
+
+def _draw_scale_bar(ax: Any, x_values: np.ndarray, limits: tuple[float, float], ydir: int) -> None:
     xmin = float(x_values[0])
     xmax = float(x_values[-1])
     ymin, ymax = limits
@@ -250,10 +271,11 @@ def _add_scale_bar(fig: Any, x_values: np.ndarray, limits: tuple[float, float], 
     ax.text(origin, ymin, _scale_text(ymin), fontsize=8, ha="right", va="top")
     positive = _scale_text(ymax)
     ax.text(origin, ymax, positive if positive.startswith("-") else f"+{positive}", fontsize=8, ha="right", va="bottom")
-    ax.set_xlabel("Time (ms)", fontsize=8)
-    ax.tick_params(labelleft=False, labelbottom=False, length=0)
-    ax.set_xticks([xmin, xmax])
-    ax.set_xticklabels([_scale_text(xmin), _scale_text(xmax)], fontsize=7)
+    ax.text(xmin, 0, f"{xmin:.0f} ms", fontsize=7, ha="left", va="top")
+    ax.text(xmax, 0, f"{xmax:+.0f} ms", fontsize=7, ha="right", va="top")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.spines[:].set_visible(False)
 
 
 def _add_legend(fig: Any, styles: list[dict[str, Any]] | None) -> None:

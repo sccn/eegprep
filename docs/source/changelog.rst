@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``plottopo`` (``Plot > Channel ERPs``) channel plots have no axis ticks and draw
+  single curves in blue, as EEGLAB does; multi-condition colors from ``pop_comperp``
+  are unchanged. The limits box is now as tall as one channel plot, has no frame,
+  and labels the epoch limits at the ends of its time axis (for example
+  "-1000 ms" and "+2000 ms"). Left-clicking a channel plot or the limits box opens
+  it enlarged in its own window. (#1117)
+
 - ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
   does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
   empty. It used to return two. The main window and ``eegprep-console`` still drop the
