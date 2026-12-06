@@ -214,7 +214,7 @@ def _edit_dataset_pages(study, datasets, renderer):
                 dip_cmds = list(saved.get("_dipselect_commands") or [])
                 dip_cmds.extend(["inbrain", inbrain_opt, "dipselect", rv_value])
                 saved["_dipselect_commands"] = dip_cmds
-                saved["delete_cluster_info"] = True
+                saved["delete_cluster_info"] = _has_clusters(study)
             continue
         if not (forward or back):
             if _has_missing_subject(records, saved):
@@ -263,6 +263,8 @@ def pop_study_dialog_spec(
         else "Edit STUDY set information - pop_study()"
     )
     datasetinfo = _records_override if _records_override is not None else _dialog_datasetinfo(study, clean_alleeg)
+    has_clusters = _has_clusters(study)
+    row_controls_enabled = not has_clusters
     page_rows = range((page - 1) * 10 + 1, page * 10 + 1)
     controls: list[ControlSpec] = [
         ControlSpec(
@@ -328,6 +330,7 @@ def pop_study_dialog_spec(
                     "pushbutton",
                     "...",
                     tag=browse_tag,
+                    enabled=row_controls_enabled,
                     callback=CallbackSpec(
                         "select_file",
                         {
@@ -350,6 +353,7 @@ def pop_study_dialog_spec(
                     "edit",
                     tag=f"dataset_{index}_session",
                     value=_display_optional_number(info.get("session")),
+                    enabled=row_controls_enabled,
                 ),
                 ControlSpec(
                     "edit",
@@ -371,6 +375,7 @@ def pop_study_dialog_spec(
                     format_components_button(component_values) if info else "",
                     tag=components_tag,
                     value=component_values,
+                    enabled=row_controls_enabled,
                     callback=CallbackSpec(
                         "select_study_components",
                         {
@@ -406,6 +411,29 @@ def pop_study_dialog_spec(
                 ),
             )
         )
+    delclust_callback = (
+        CallbackSpec(
+            "toggle_enabled",
+            {
+                "source": "delete_cluster_info",
+                "targets": [
+                    tag
+                    for row in page_rows
+                    for tag in (f"dataset_{row}_browse", f"dataset_{row}_session", f"dataset_{row}_components")
+                ],
+                "readonly_targets": [f"dataset_{row}_filename" for row in page_rows],
+            },
+        )
+        if has_clusters
+        else CallbackSpec(
+            "run_dialog_action",
+            {
+                "button": "delete_cluster_info",
+                "function": "Warning",
+                "action": _reject_delclust_when_no_clusters,
+            },
+        )
+    )
     controls.extend(
         (
             ControlSpec(
@@ -428,7 +456,14 @@ def pop_study_dialog_spec(
             ),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
-            ControlSpec("checkbox", "", tag="delete_cluster_info", value=False, fit_width=False),
+            ControlSpec(
+                "checkbox",
+                "",
+                tag="delete_cluster_info",
+                value=False,
+                fit_width=False,
+                callback=delclust_callback,
+            ),
             ControlSpec(
                 "text",
                 "Delete cluster information (to allow loading new datasets, set new components for clustering, etc.)",
@@ -548,6 +583,19 @@ def _display_optional_number(value: Any) -> str:
     if isinstance(value, list):
         return " ".join(str(item) for item in value)
     return str(value)
+
+
+def _has_clusters(study: dict[str, Any]) -> bool:
+    clusters = study.get("cluster") or []
+    return any(
+        isinstance(cluster, dict) and not str(cluster.get("name") or "").startswith("ParentCluster")
+        for cluster in clusters
+    )
+
+
+def _reject_delclust_when_no_clusters(_values: Any, update: Any) -> None:
+    update({"delete_cluster_info": False})
+    raise ValueError("No cluster present")
 
 
 def _dataset_component_count(datasets: list[dict[str, Any] | None], index: int) -> int:

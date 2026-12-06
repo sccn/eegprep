@@ -379,6 +379,35 @@ def test_pop_study_requires_subject_for_every_dataset_row(qt_dialogs):
     assert study["datasetinfo"][0]["subject"] == "S01"
 
 
+def test_pop_study_delete_cluster_checkbox_toggles_rows_and_warns_without_clusters(qt_dialogs):
+    study, alleeg = _study_inputs()
+    no_clust_widgets = qt_dialogs.build(pop_study_dialog_spec(study, alleeg))
+    assert no_clust_widgets["dataset_1_filename"].isReadOnly() is False
+    assert no_clust_widgets["dataset_1_browse"].isEnabled() is True
+    no_clust_widgets["delete_cluster_info"].click()
+    assert no_clust_widgets["delete_cluster_info"].isChecked() is False
+    assert any("No cluster present" in text for _title, text in qt_dialogs.messages)
+
+    study["cluster"] = [
+        {"name": "ParentCluster", "sets": [[1]], "comps": [1], "child": ["Cls 1"]},
+        {"name": "Cls 1", "sets": [[1]], "comps": [1], "child": []},
+    ]
+    clust_widgets = qt_dialogs.build(pop_study_dialog_spec(study, alleeg))
+    for row in range(1, 11):
+        assert clust_widgets[f"dataset_{row}_filename"].isReadOnly() is True
+        assert clust_widgets[f"dataset_{row}_browse"].isEnabled() is False
+        assert clust_widgets[f"dataset_{row}_session"].isEnabled() is False
+        assert clust_widgets[f"dataset_{row}_components"].isEnabled() is False
+        assert clust_widgets[f"dataset_{row}_subject"].isEnabled() is True
+
+    clust_widgets["delete_cluster_info"].setChecked(True)
+    for row in range(1, 11):
+        assert clust_widgets[f"dataset_{row}_filename"].isReadOnly() is False
+        assert clust_widgets[f"dataset_{row}_browse"].isEnabled() is True
+        assert clust_widgets[f"dataset_{row}_session"].isEnabled() is True
+        assert clust_widgets[f"dataset_{row}_components"].isEnabled() is True
+
+
 def test_pop_study_component_selection_propagates_to_same_recording_rows():
     # EEGLAB pop_study applies a component selection to every dataset with the same
     # subject, session, and run (they share one ICA decomposition).
