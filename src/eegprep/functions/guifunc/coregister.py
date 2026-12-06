@@ -11,7 +11,12 @@ from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 from eegprep.functions.guifunc.pophelp import pophelp
-from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT, set_window_stylesheet
+from eegprep.functions.guifunc.theme import (
+    EEGLAB_BACKGROUND,
+    EEGLAB_TEXT,
+    eeglab_button_state_style,
+    set_window_stylesheet,
+)
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
 from eegprep.functions.sigprocfunc.coregister import (
     ElectrodeSet,
@@ -95,6 +100,11 @@ _PLOT_BG = "#edf5ff"
 _SOURCE_COLOR = "#00a000"
 _REFERENCE_COLOR = "#cc9985"
 _REFERENCE_SUBSETS = ("21 elec (10/20 system)", "86 elec (10/10 system)", "all elec (10/5 system)")
+
+
+def _coloured_button_style(background: str, color: str) -> str:
+    # A button's own style sheet wins over the dialog's, so it carries the pressed look itself.
+    return f"QPushButton {{ background: {background}; color: {color}; }}" + eeglab_button_state_style()
 
 
 def run_coregister_dialog(
@@ -221,6 +231,7 @@ class CoregisterDialog(_BaseDialog):
                 min-height: 22px;
                 padding: 1px 8px;
             }}
+            {eeglab_button_state_style()}
             QLineEdit {{
                 background: white;
                 border: 1px solid #777777;
@@ -251,24 +262,24 @@ class CoregisterDialog(_BaseDialog):
         column = QtWidgets.QVBoxLayout()
         column.setSpacing(2)
         source_labels = QtWidgets.QPushButton("Labels on")
-        source_labels.setStyleSheet(f"background: {_SOURCE_COLOR}; color: white;")
+        source_labels.setStyleSheet(_coloured_button_style(_SOURCE_COLOR, "white"))
         source_labels.clicked.connect(lambda: self._toggle_labels(source_labels, source=True))
         source_labels.setFixedWidth(130)
         column.addWidget(source_labels)
         source_electrodes = QtWidgets.QPushButton("Electrodes")
-        source_electrodes.setStyleSheet(f"background: {_SOURCE_COLOR}; color: white;")
+        source_electrodes.setStyleSheet(_coloured_button_style(_SOURCE_COLOR, "white"))
         source_electrodes.clicked.connect(self._select_source_electrodes)
         source_electrodes.setFixedWidth(130)
         column.addWidget(source_electrodes)
 
         reference_labels = QtWidgets.QPushButton("Labels on")
-        reference_labels.setStyleSheet(f"background: {_REFERENCE_COLOR}; color: black;")
+        reference_labels.setStyleSheet(_coloured_button_style(_REFERENCE_COLOR, "black"))
         reference_labels.setEnabled(self.reference is not None)
         reference_labels.clicked.connect(lambda: self._toggle_labels(reference_labels, source=False))
         reference_labels.setFixedWidth(130)
         column.addWidget(reference_labels)
         reference_electrodes = QtWidgets.QPushButton("Electrodes")
-        reference_electrodes.setStyleSheet(f"background: {_REFERENCE_COLOR}; color: black;")
+        reference_electrodes.setStyleSheet(_coloured_button_style(_REFERENCE_COLOR, "black"))
         reference_electrodes.setEnabled(self.reference is not None)
         reference_electrodes.clicked.connect(self._select_reference_electrodes)
         reference_electrodes.setFixedWidth(130)

@@ -74,7 +74,7 @@ To install eegprep from source for development:
 ``uv sync`` creates the project environment, installs EEGPrep in editable mode,
 and uses ``uv.lock`` for reproducible dependency resolution. The development
 environment includes the GUI and console runtime dependencies, so a fresh
-checkout can immediately launch ``uv run eegprep-console --full``. It also
+checkout can immediately launch ``uv run eegprep-console``. It also
 installs the ``eeglab``, ``mne``, ``pybids``, ``picard``, and ``iclabel``
 packages so the test suite can exercise Octave, MNE conversion, BIDS import,
 Picard ICA, and ICLabel.
@@ -378,10 +378,10 @@ EEGLAB File Format Issues
 **Problem**: Cannot read .set files
 
 EEGPrep reads ``.set`` files directly with SciPy (``scipy.io.loadmat``) and
-``h5py`` for newer MATLAB v7.3 files, and writes them with
-``scipy.io.savemat``. These libraries are installed automatically, so a load
-failure is almost always a path or format problem rather than a missing
-dependency.
+``h5py`` for MATLAB v7.3 files, and writes them with ``scipy.io.savemat``
+(MATLAB v6 and v7) or ``h5py`` (MATLAB v7.3). These libraries are installed
+automatically, so a load failure is almost always a path or format problem
+rather than a missing dependency.
 
 **Solution**: Check that the path points at an existing ``.set`` file and that
 any companion ``.fdt`` data file sits next to it:

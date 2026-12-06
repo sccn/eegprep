@@ -66,6 +66,8 @@ def _read_value(node, field=None):
         rows = np.atleast_2d(raw.T)
         texts = [np.asarray(row, dtype='<u2').tobytes().decode('utf-16-le') for row in rows]
         value = texts[0] if len(texts) == 1 else np.asarray(texts, dtype=object)
+    elif matlab_class == b'logical':
+        value = np.asarray(raw, dtype=bool).T
     elif h5py.check_dtype(ref=node.dtype):
         values = [_read_value(node.file[ref]) if ref else np.empty((0, 0)) for ref in raw.reshape(-1)]
         value = np.empty(raw.size, dtype=object)

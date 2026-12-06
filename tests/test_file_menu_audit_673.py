@@ -346,7 +346,7 @@ def test_pop_saveh_empty_loaded_history_is_dataset_history(tmp_path, suffix):
     eeg["history"] = ""
     pop_saveset(eeg, str(tmp_path / "empty.set"))
     history = pop_loadset(str(tmp_path / "empty.set"))["history"]
-    assert isinstance(history, np.ndarray) and history.size == 0
+    assert history == ""
     command = pop_saveh(history, f"hist{suffix}", tmp_path)
     assert command.startswith("pop_saveh(EEG.history,")
     lines = (tmp_path / f"hist{suffix}").read_text(encoding="utf-8").splitlines()[2:]
@@ -667,7 +667,8 @@ def test_dialog_buttons_grow_past_button_size_when_the_label_is_wider(qapp):
 def _assert_clear_buttons_are_visible(dialog, widgets) -> None:
     from PySide6.QtGui import QFontInfo
 
-    # GitHub's Windows runner resolves no font: Qt then draws 16 pixel boxes and every text is far wider.
+    # Offscreen Qt on Windows resolves no font without QT_QPA_FONTDIR: it then draws 16 pixel boxes and every
+    # text is far wider.
     if QFontInfo(dialog.font()).pixelSize() > 0:
         assert dialog.width() <= 1280
     assert dialog.height() <= 800

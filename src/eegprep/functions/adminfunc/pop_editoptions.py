@@ -20,11 +20,13 @@ because they have no meaning in Python:
 - ``option_allmenus``: EEGPrep has no previous versions whose menus to restore;
   scripts can still set the key.
 
-``option_parallel`` is shown greyed: EEGPrep would use Python multithreading,
-not MATLAB's parallel toolbox, and does not yet. The options left out
-keep their key and default in ``EEG_OPTIONS`` so EEGLAB scripts and saved
-option files still load; ``pop_saveset`` and ``pop_loadset`` do not read
-``option_savetwofiles`` or ``option_memmapdata``.
+``option_saveversion6`` controls the default ``.set`` format in ``pop_saveset``
+(MATLAB v6 when checked, MATLAB v7.3 HDF5 when unchecked). ``option_parallel``
+is shown greyed: EEGPrep would use Python multithreading, not MATLAB's parallel
+toolbox, and does not yet. The options left out keep their key and default in
+``EEG_OPTIONS`` so EEGLAB scripts and saved option files still load;
+``pop_saveset`` and ``pop_loadset`` do not read ``option_savetwofiles`` or
+``option_memmapdata``.
 """
 
 from __future__ import annotations
@@ -54,6 +56,7 @@ _OPTION_LABELS = {
 }
 _SUPPORTED_OPTIONS = {
     "option_storedisk",
+    "option_saveversion6",
     "option_boundary99",
     "option_native_dialogs",
 }

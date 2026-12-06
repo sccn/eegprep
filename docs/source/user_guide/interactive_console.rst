@@ -12,19 +12,24 @@ Launch it with:
 
 .. code-block:: bash
 
-   uv run eegprep-console --full
+   uv run eegprep-console
 
 EEGPrep uses IPython for this console because it provides a mature Qt input
 hook, tab completion, command history, and rich interactive inspection. If
 IPython is not installed, the command fails with an install hint instead of
 falling back to a different console.
 
+As you type, the console shows a grey suggestion from your command history,
+for example ``eeglab('redraw')`` after typing ``eeglab(``. Press Tab (or the
+Right arrow) to accept it. When no suggestion is shown, Tab opens the normal
+completion menu.
+
 The console uses Qt file dialogs by default. To use the native file picker
 for **File > Load existing dataset** and other file actions, launch:
 
 .. code-block:: bash
 
-   uv run eegprep-console --full --native-file-dialogs
+   uv run eegprep-console --native-file-dialogs
 
 On macOS, the native picker opens as a sheet attached to the window that
 requested it. This setting works with either menu bar layout.
