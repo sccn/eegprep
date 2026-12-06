@@ -3,6 +3,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
+from matplotlib.backend_bases import MouseEvent
 from matplotlib.collections import PathCollection
 import numpy as np
 import pytest
@@ -237,6 +238,38 @@ def test_pop_topoplot_component_pages_scale_each_map_to_own_absmax():
     assert not np.allclose(clims[0], clims[1])
     assert len(figures[0].axes) == 3
     plt.close(figures[0])
+
+
+def _left_click(figure, axes):
+    figure.canvas.draw()
+    x, y = axes.transAxes.transform((0.5, 0.5))
+    figure.canvas.callbacks.process(
+        "button_press_event", MouseEvent("button_press_event", figure.canvas, x, y, button=1)
+    )
+
+
+@pytest.mark.parametrize("chanmatrix", [None, np.asarray([[1, 2, 0], [-3, 4, 5]])])
+def test_pop_topoplot_click_enlarges_map_with_title(chanmatrix):
+    eeg = create_test_eeg_with_ica(n_channels=6, n_samples=30, n_components=2)
+    if chanmatrix is not None:
+        eeg["chanmatrix"] = chanmatrix
+    figures = pop_topoplot(eeg, typeplot=0, items=[1, 2], rowcols=[1, 3], electrodes="off")
+    page = figures[0]
+    map_axes, blank_axes, colorbar_axes = page.axes[1], page.axes[2], page.axes[3]
+    before = set(plt.get_fignums())
+
+    _left_click(page, blank_axes)
+    _left_click(page, colorbar_axes)
+    assert set(plt.get_fignums()) == before
+
+    _left_click(page, map_axes)
+    created = set(plt.get_fignums()) - before
+    assert len(created) == 1
+    popup = plt.figure(next(iter(created)))
+    np.testing.assert_allclose(popup.get_size_inches() * popup.dpi, [560, 420])
+    assert popup.axes[0].get_title() == map_axes.get_title()
+    np.testing.assert_array_equal(popup.axes[0].images[0].get_array(), map_axes.images[0].get_array())
+    plt.close("all")
 
 
 def test_pop_topoplot_item_text_parses_eeglab_colon_ranges():

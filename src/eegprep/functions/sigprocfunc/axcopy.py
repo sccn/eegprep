@@ -11,14 +11,20 @@ from matplotlib.figure import Figure
 from eegprep.functions.popfunc.plot_utils import backend_can_display
 
 
-def axcopy(figure: Figure, redraws: dict[Axes, Callable[[Axes], Any]]) -> None:
+def axcopy(
+    figure: Figure,
+    redraws: dict[Axes, Callable[[Axes], Any]],
+    *,
+    figsize: tuple[float, float] = (5, 5),
+) -> None:
     """Enlarge the left-clicked axes into a pop-up window, like EEGLAB ``axcopy``.
 
     ``redraws`` maps each interactive axes to a closure that redraws its content,
     full size, into a fresh axes. matplotlib cannot copy artists between figures
     the way EEGLAB copies graphic objects, so each axes carries a redraw closure
     instead. This is a no-op on non-interactive backends, which deliver no click
-    events; tests exercise it by dispatching a synthetic click.
+    events; tests exercise it by dispatching a synthetic click. ``figsize`` is
+    the pop-up size in inches.
     """
 
     def _on_click(event: Any) -> None:
@@ -27,7 +33,7 @@ def axcopy(figure: Figure, redraws: dict[Axes, Callable[[Axes], Any]]) -> None:
         redraw = redraws.get(event.inaxes)
         if redraw is None:
             return
-        popup = plt.figure(figsize=(5, 5))
+        popup = plt.figure(figsize=figsize)
         redraw(popup.add_axes([0.13, 0.10, 0.80, 0.80]))
         # The GUI/console run with interactive mode off, so display the pop-up
         # explicitly (as show_figures does); a no-op on file-output backends.
