@@ -9,6 +9,7 @@ from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc._matlab_fields import apply_field_rules
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_loadset_h5 import pop_loadset_h5
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -98,6 +99,14 @@ def test_pop_loadset_empty_text_fields_load_as_empty_strings(tmp_path):
     for field in ("setname", "subject", "group", "condition", "comments"):
         assert loaded[field] == ""
     assert session.dataset_summaries() == [(1, "Dataset 1:(no dataset name)", True)]
+
+
+def test_pop_loadset_empty_history_appends_next_command():
+    eeg = pop_loadset("sample_data/eeglab_data_with_ica_tmp.set")
+
+    out, command = pop_chanevent(eeg, 32, "edge", "leading", return_com=True)
+
+    assert out["history"] == command
 
 
 def test_pop_loadset_normalizes_nonempty_icachansind_to_zero_based_integers():

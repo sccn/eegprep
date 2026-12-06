@@ -47,6 +47,10 @@ Unreleased
   next console command is recorded, where the ``pop_newset`` line before it used to be
   added a second time. (#877)
 
+- ``pop_loadset`` loads an empty ``history`` as an empty string, so ``pop_chanevent``,
+  ``pop_importepoch``, and ``pop_importpres`` no longer fail on a ``.set`` file saved
+  with ``EEG.history = []``. (#1097)
+
 - Importing or storing a dataset no longer prints ``eeg_checkset`` warnings about its
   empty optional fields. ``eeg_checkset`` now raises a ``ValueError`` for ICA channel
   indices that are fractional, negative, or beyond the last channel of a dataset that

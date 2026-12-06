@@ -346,7 +346,7 @@ def test_pop_saveh_empty_loaded_history_is_dataset_history(tmp_path, suffix):
     eeg["history"] = ""
     pop_saveset(eeg, str(tmp_path / "empty.set"))
     history = pop_loadset(str(tmp_path / "empty.set"))["history"]
-    assert isinstance(history, np.ndarray) and history.size == 0
+    assert history == ""
     command = pop_saveh(history, f"hist{suffix}", tmp_path)
     assert command.startswith("pop_saveh(EEG.history,")
     lines = (tmp_path / f"hist{suffix}").read_text(encoding="utf-8").splitlines()[2:]
