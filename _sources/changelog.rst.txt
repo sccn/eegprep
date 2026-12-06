@@ -20,6 +20,11 @@ Unreleased
   event or channel number box shows that event or channel and keeps the window open.
   It used to close the window as if Ok had been pressed. (#725)
 
+- ``pop_clean_rawdata`` and ``clean_artifacts`` no longer stop with "Empty data array
+  encountered" when ``BurstRejection`` is on and ASR leaves no clean stretch to keep.
+  As in EEGLAB, the burst stage then rejects nothing: the recording stays unrepaired, a
+  warning is logged, and ``etc['clean_sample_mask']`` is all false. (#890)
+
 - ``File > Import event info`` renames "From MATLAB array or ASCII file" to
   "From array or ASCII file" and imports console event arrays, event literals,
   and NumPy constructors from the dialog while keeping the expression in history.

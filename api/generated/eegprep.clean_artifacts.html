@@ -606,7 +606,11 @@ bad before being removed. Default 0.5.</p>
 all data. Default (-inf, 5.5).</p>
 </dd>
 <dt>BurstRejection<span class="classifier">bool</span></dt><dd><p>‘on’ to reject (drop) burst segments instead of reconstructing with ASR,
-‘off’ to apply ASR repair. Default ‘off’.</p>
+‘off’ to apply ASR repair. Default ‘off’. When ASR leaves no
+unchanged stretch longer than five samples, there is no clean data to
+keep. As in EEGLAB, nothing is rejected then: the recording stays
+unrepaired, a warning is logged, and <code class="docutils literal notranslate"><span class="pre">etc['clean_sample_mask']</span></code> is
+all false.</p>
 </dd>
 <dt>WindowCriterionTolerances<span class="classifier">tuple(float, float) or ‘off’</span></dt><dd><p>Power Z-score bounds for final window removal. ‘off’ disables this stage.
 Default (-inf, 7).</p>
