@@ -10,9 +10,27 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- **File > Import BIDS folder to STUDY** is now the only BIDS menu command.
+  BIDS export, metadata editing, and validation are available from Python. (#1103)
+
+- In ``eegprep-console``, ``eeglab('redraw')`` brings the console's own main window to
+  the foreground and restores it after it was closed or minimized, with its datasets,
+  selection, menus, and file dialog settings. It used to open a second window. (#1100)
+
+- ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
+  does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
+  empty. It used to return two. The main window and ``eegprep-console`` still drop the
+  empty slots at the end of ``ALLEEG``, as EEGLAB does when it redraws its main
+  window, so nothing changes there. (#734)
+
 - In ``Edit > Event values`` and ``Edit > Channel locations``, Return or Enter in the
   event or channel number box shows that event or channel and keeps the window open.
   It used to close the window as if Ok had been pressed. (#725)
+
+- ``pop_clean_rawdata`` and ``clean_artifacts`` no longer stop with "Empty data array
+  encountered" when ``BurstRejection`` is on and ASR leaves no clean stretch to keep.
+  As in EEGLAB, the burst stage then rejects nothing: the recording stays unrepaired, a
+  warning is logged, and ``etc['clean_sample_mask']`` is all false. (#890)
 
 - ``File > Import event info`` renames "From MATLAB array or ASCII file" to
   "From array or ASCII file" and imports console event arrays, event literals,
@@ -29,8 +47,17 @@ Unreleased
   next console command is recorded, where the ``pop_newset`` line before it used to be
   added a second time. (#877)
 
+- Importing or storing a dataset no longer prints ``eeg_checkset`` warnings about its
+  empty optional fields. ``eeg_checkset`` now raises a ``ValueError`` for ICA channel
+  indices that are fractional, negative, or beyond the last channel of a dataset that
+  holds ICA weights. (#1093)
+
 - The ``File > Import data`` menu item for ``pop_importdata`` is now named
   "From ASCII/float file or array", since it takes any numeric array. (#1076)
+
+- The confirmation of ``Edit > Select epochs or events`` (``pop_selectevent``) offers
+  ``Cancel`` and ``Ok`` again. It offered only ``Cancel``, so a selection made in the
+  window of an epoched dataset could not be applied. (#731)
 
 - ``pop_writeeeg`` writes the epochs of an epoched dataset one after the other, as EEGLAB
   does. It used to interleave their samples. (#951)

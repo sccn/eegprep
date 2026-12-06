@@ -19,6 +19,11 @@ hook, tab completion, command history, and rich interactive inspection. If
 IPython is not installed, the command fails with an install hint instead of
 falling back to a different console.
 
+As you type, the console shows a grey suggestion from your command history,
+for example ``eeglab('redraw')`` after typing ``eeglab(``. Press Tab (or the
+Right arrow) to accept it. When no suggestion is shown, Tab opens the normal
+completion menu.
+
 The console uses Qt file dialogs by default. To use the native file picker
 for **File > Load existing dataset** and other file actions, launch:
 
@@ -28,6 +33,11 @@ for **File > Load existing dataset** and other file actions, launch:
 
 On macOS, the native picker opens as a sheet attached to the window that
 requested it. This setting works with either menu bar layout.
+
+Enter ``eeglab('redraw')`` at the console prompt to bring the main window
+to the foreground. If you closed or minimized it, the command restores it.
+Your loaded datasets, current selection, menu layout, and file dialog settings
+stay with the window.
 
 To import an array, enter ``aa = np.zeros((10, 1000))`` at the console prompt.
 Open **File > Import data > From ASCII/float file or array**, enter ``aa``

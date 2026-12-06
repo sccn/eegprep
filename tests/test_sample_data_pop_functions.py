@@ -269,7 +269,7 @@ def test_pop_chanevent_adds_edges_from_sample_channel_without_deleting_channel(s
     assert imported["nbchan"] == sample_eeg["nbchan"]
     assert imported["data"].shape == sample_eeg["data"].shape
     assert len(imported["event"]) > len(sample_eeg["event"])
-    assert imported["urevent"]
+    assert len(imported["urevent"]) > len(sample_eeg["urevent"])
     assert "pop_chanevent" in command
 
 
@@ -286,6 +286,24 @@ def test_pop_chanevent_deleted_channel_is_removed_from_ica_fields(sample_eeg):
     assert imported["nbchan"] == nbchan - 1
     assert imported["icaweights"].shape[1] == nbchan - 1
     assert np.array_equal(imported["icachansind"], np.arange(nbchan - 1))
+
+
+def test_pop_chanevent_deletes_the_event_channel_of_a_dataset_with_ica(sample_eeg_with_ica):
+    imported = pop_chanevent(sample_eeg_with_ica, 32, "edge", "leading", "delevent", "off")
+
+    assert imported["nbchan"] == 31
+    assert len(imported["event"]) > len(sample_eeg_with_ica["event"])
+
+
+def test_pop_reref_can_drop_a_reference_channel_of_a_partial_ica(sample_eeg):
+    # pop_reref.m:433-437 empties the weights and leaves icachansind as it was.
+    sample_eeg["icachansind"] = np.arange(22, 32)
+    sample_eeg["icaweights"] = sample_eeg["icasphere"] = sample_eeg["icawinv"] = np.eye(10)
+
+    rereferenced = pop_reref(sample_eeg, [32])
+
+    assert rereferenced["nbchan"] == 31
+    assert rereferenced["icaweights"].size == 0
 
 
 def test_pop_interp_reconstructs_selected_sample_channel_without_runtime_warnings(sample_eeg):
@@ -886,7 +904,7 @@ def test_eeg_store_retrieve_newset_and_delset_use_sample_dataset_indices(sample_
     assert newset_command == (
         "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'setname', 'Stored sample', 'overwrite', 'on', 'gui', 'off');"
     )
-    assert alleeg == []
+    assert alleeg == [{}]
     assert del_command == "ALLEEG = pop_delset( ALLEEG, [1] );"
 
 

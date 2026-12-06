@@ -16,9 +16,8 @@ def pop_delset(
     """Delete datasets from ``ALLEEG`` and return a history command.
 
     Like EEGLAB, each deleted slot is emptied in place (an empty slot is ``{}``) so
-    the remaining datasets keep their numbers; trailing empty slots are dropped.
-    A structure array keeps its shape, including emptied slots. Indices may be
-    whole-number doubles.
+    the remaining datasets keep their numbers and ``ALLEEG`` keeps its length, even
+    when the last dataset is deleted. Indices may be whole-number doubles.
     """
     delete_indices = matlab_ints(indices)
     if delete_indices is None:
@@ -39,9 +38,5 @@ def pop_delset(
                 f"There are {len(alleeg)} dataset slots. Pass a number from 1 to {len(alleeg)}."
             )
         alleeg[index - 1] = {}
-    structured = isinstance(ALLEEG, np.ndarray) and bool(ALLEEG.dtype.names)
-    if not structured:
-        while alleeg and not alleeg[-1]:
-            alleeg.pop()
     command = f"ALLEEG = pop_delset( ALLEEG, {delete_indices} );"
     return restore_dataset_container(ALLEEG, alleeg), command

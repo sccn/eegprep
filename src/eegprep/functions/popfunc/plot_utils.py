@@ -37,8 +37,9 @@ def show_figures(figures: Any, *, plot: str | bool = "on") -> None:
     if not backend_can_display():
         return
     for figure in _as_figure_list(figures):
-        figure.show()
+        # Reparent before showing: Qt hides a widget whose parent changes.
         _parent_figure_to_active_dialog(figure)
+        figure.show()
 
 
 def _parent_figure_to_active_dialog(figure: Any) -> None:
@@ -56,8 +57,6 @@ def _parent_figure_to_active_dialog(figure: Any) -> None:
     if parent is None or window is None or not hasattr(window, "setParent"):
         return
     window.setParent(parent, QtCore.Qt.WindowType.Window)
-    window.raise_()
-    window.activateWindow()
 
 
 def as_eeg_list(value: Any) -> list[dict[str, Any]]:
