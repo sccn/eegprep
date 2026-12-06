@@ -1281,6 +1281,46 @@ algorithms. <code class="docutils literal notranslate"><span class="pre">savefig
 <li><p>Scheduled nightly runs</p></li>
 </ul>
 <p>Check CI status on GitHub Actions.</p>
+<section id="fonts-for-the-gui-geometry-tests">
+<h4>Fonts for the GUI geometry tests<a class="headerlink" href="#fonts-for-the-gui-geometry-tests" title="Link to this heading">#</a></h4>
+<p>The GUI tests build each dialog with Qt’s offscreen platform and assert its
+geometry in pixels: row heights, column edges, and dialog sizes. Those numbers
+depend on the font Qt measures the text with. On Windows the offscreen platform
+reads fonts only from the folder named by <code class="docutils literal notranslate"><span class="pre">QT_QPA_FONTDIR</span></code> (or Qt’s own
+<code class="docutils literal notranslate"><span class="pre">lib/fonts</span></code>), never from <code class="docutils literal notranslate"><span class="pre">C:\Windows\Fonts</span></code>. With no folder, Qt draws its
+fallback box glyphs and reports a font size of 0, so a geometry test measures a
+layout that no Windows user sees (issue 863).</p>
+<p>The Windows job of <code class="docutils literal notranslate"><span class="pre">.github/workflows/test.yml</span></code> therefore copies the four
+Segoe UI files to a temporary folder and sets <code class="docutils literal notranslate"><span class="pre">QT_QPA_FONTDIR</span></code> to it. The
+copy is needed because offscreen Qt asks for a family named “Sans Serif”, which
+Windows does not have, and then takes the first family of the folder: Arial
+when the folder is the whole <code class="docutils literal notranslate"><span class="pre">C:\Windows\Fonts</span></code>. With only Segoe UI in the
+folder, dialogs resolve to Segoe UI at 16 pixels, the size the dialog style
+sheet sets on every system.
+<code class="docutils literal notranslate"><span class="pre">test_windows_ci_measures_dialogs_with_segoe_ui</span></code> in
+<code class="docutils literal notranslate"><span class="pre">tests/test_guifunc_primitives.py</span></code> runs only on that job and fails if this
+stops being true. Width assertions that are guarded by
+<code class="docutils literal notranslate"><span class="pre">QFontInfo(font).pixelSize()</span> <span class="pre">&gt;</span> <span class="pre">0</span></code> run on the job as well.</p>
+<p>Two limits remain. The offscreen platform offers only the Fusion style, so
+control sizes still differ from the native Windows 11 style. The tests of
+<code class="docutils literal notranslate"><span class="pre">tests/test_gui_geometry.py</span></code> that compare with MATLAB positions stay skipped
+on Windows, because those references were measured on Linux.</p>
+<p>To measure dialogs the same way on a Windows machine, run this in PowerShell
+from the repository root. <code class="docutils literal notranslate"><span class="pre">GITHUB_ACTIONS</span></code> is set because the font test is
+skipped without it.</p>
+<div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="nv">$fonts</span> <span class="p">=</span> <span class="nb">Join-Path</span> <span class="nv">$env:TEMP</span> <span class="s2">&quot;eegprep-fonts&quot;</span>
+<span class="nb">New-Item</span> <span class="n">-ItemType</span> <span class="n">Directory</span> <span class="n">-Force</span> <span class="nv">$fonts</span> <span class="p">|</span> <span class="nb">Out-Null</span>
+<span class="nv">$names</span> <span class="p">=</span> <span class="s2">&quot;segoeui.ttf&quot;</span><span class="p">,</span> <span class="s2">&quot;segoeuib.ttf&quot;</span><span class="p">,</span> <span class="s2">&quot;segoeuii.ttf&quot;</span><span class="p">,</span> <span class="s2">&quot;segoeuiz.ttf&quot;</span>
+<span class="nv">$names</span> <span class="p">|</span> <span class="k">ForEach</span><span class="n">-Object</span> <span class="p">{</span> <span class="nb">Copy-Item</span> <span class="s2">&quot;C:\Windows\Fonts\$_&quot;</span> <span class="nv">$fonts</span> <span class="p">}</span>
+<span class="nv">$env:QT_QPA_PLATFORM</span> <span class="p">=</span> <span class="s2">&quot;offscreen&quot;</span>
+<span class="nv">$env:QT_QPA_FONTDIR</span> <span class="p">=</span> <span class="nv">$fonts</span>
+<span class="nv">$env:GITHUB_ACTIONS</span> <span class="p">=</span> <span class="s2">&quot;true&quot;</span>
+<span class="n">uv</span> <span class="n">run</span> <span class="n">pytest</span> <span class="n">tests</span><span class="p">/</span><span class="n">test_guifunc_primitives</span><span class="p">.</span><span class="n">py</span> <span class="n">tests</span><span class="p">/</span><span class="n">test_gui_geometry</span><span class="p">.</span><span class="n">py</span>
+</pre></div>
+</div>
+<p>Set <code class="docutils literal notranslate"><span class="pre">QT_QPA_FONTDIR</span></code> to <code class="docutils literal notranslate"><span class="pre">C:\Windows\Fonts</span></code> instead to see the Arial
+fallback: the font test then fails with <code class="docutils literal notranslate"><span class="pre">('Arial',</span> <span class="pre">16)</span></code>.</p>
+</section>
 </section>
 <section id="nightly-differential-fuzzing">
 <h3>Nightly differential fuzzing<a class="headerlink" href="#nightly-differential-fuzzing" title="Link to this heading">#</a></h3>
@@ -1940,7 +1980,10 @@ uv<span class="w"> </span>sync<span class="w"> </span>--group<span class="w"> </
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#test-discovery">Test Discovery</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#continuous-integration">Continuous Integration</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#continuous-integration">Continuous Integration</a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#fonts-for-the-gui-geometry-tests">Fonts for the GUI geometry tests</a></li>
+</ul>
+</li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#nightly-differential-fuzzing">Nightly differential fuzzing</a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#baseline-summation-order-roundoff-542">Baseline summation-order roundoff (#542)</a></li>
 </ul>
