@@ -566,6 +566,10 @@ corrected four behaviours that EEGPrep already had, so the two programs now agre
 on them: the time range of <code class="docutils literal notranslate"><span class="pre">pop_interp</span></code> and <code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code>, the frequency bins of
 <code class="docutils literal notranslate"><span class="pre">pop_rejcont</span></code>, the decibels of multitaper spectra in <code class="docutils literal notranslate"><span class="pre">pop_rejspec</span></code>, and the
 double-precision average reference of <code class="docutils literal notranslate"><span class="pre">reref</span></code>. (#875)</p></li>
+<li><p>The reference tests now compare EEGPrep with EEGLAB <code class="docutils literal notranslate"><span class="pre">develop</span></code> of December 3, 2026
+(<code class="docutils literal notranslate"><span class="pre">8d269059</span></code>). No ported test changed its result. EEGLAB’s two changes since the
+previous pin, ranges given in points in <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> and EDF+ annotations in
+<code class="docutils literal notranslate"><span class="pre">biosig2eeglab</span></code>, are not covered by a ported test yet. (#1110)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> reads the channel labels from the EDF, BDF or GDF file instead of
 BioSig’s channel list. On Windows, BioSig can append stray memory to a channel’s
 transducer text, and some imports then failed with a JSON error. (#1068)</p></li>

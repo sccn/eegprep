@@ -617,7 +617,16 @@ current <code class="docutils literal notranslate"><span class="pre">sccn/eeglab
 feature. Provenance decorators identify source scenarios, but do not prove
 behavioral equivalence or MATLAB code coverage.</p>
 <p>Use the reference revisions recorded in <code class="docutils literal notranslate"><span class="pre">tests/eeglab_tests/__init__.py</span></code>.
-Initialize the suite’s EEGLAB submodule and its plugin submodules, download the
+Initialize the suite’s EEGLAB submodule, then move that checkout to
+<code class="docutils literal notranslate"><span class="pre">EEGLAB_TESTS_EEGLAB_COMMIT</span></code>. The EEGLAB pin follows EEGLAB <code class="docutils literal notranslate"><span class="pre">develop</span></code> and can
+be ahead of the commit the suite records for its submodule, and a MATLAB-backed
+run refuses any other EEGLAB commit:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>-C<span class="w"> </span>/path/to/eeglab_tests<span class="w"> </span>submodule<span class="w"> </span>update<span class="w"> </span>--init<span class="w"> </span>eeglab
+git<span class="w"> </span>-C<span class="w"> </span>/path/to/eeglab_tests/eeglab<span class="w"> </span>fetch<span class="w"> </span>origin<span class="w"> </span>&lt;EEGLAB_TESTS_EEGLAB_COMMIT&gt;
+git<span class="w"> </span>-C<span class="w"> </span>/path/to/eeglab_tests/eeglab<span class="w"> </span>checkout<span class="w"> </span>&lt;EEGLAB_TESTS_EEGLAB_COMMIT&gt;
+</pre></div>
+</div>
+<p>Then initialize EEGLAB’s plugin submodules, download the
 required Git LFS datasets, and install MATLAB Engine for the installed MATLAB
 release into the development environment. MATLAB, plugins, and reference data
 are development dependencies only; EEGPrep users do not need them.</p>
