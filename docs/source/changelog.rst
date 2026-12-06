@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- **File > Import BIDS folder to STUDY** is now the only BIDS menu command.
+  BIDS export, metadata editing, and validation are available from Python. (#1103)
+
+- In ``eegprep-console``, ``eeglab('redraw')`` brings the console's own main window to
+  the foreground and restores it after it was closed or minimized, with its datasets,
+  selection, menus, and file dialog settings. It used to open a second window. (#1100)
+
 - ``File > Preferences`` (``pop_editoptions``) enables "Write files in MATLAB v6.5
   format" (``option_saveversion6``), and ``pop_saveset`` follows it when no explicit
   ``version`` argument (``"6"``, ``"7"``, or ``"7.3"``) is passed. Unchecking the

@@ -77,22 +77,32 @@ def test_extension_menu_enabled_state_matrix() -> None:
 def test_include_plugins_false_hides_bundled_plugins_without_hiding_core_menus() -> None:
     menus = eeglab_menus(all_menus=False, include_plugins=False)
     tools = _child(menus, "Tools")
-    file_menu = _child(menus, "File")
-    import_menu = _child(file_menu.children, "Import data")
-    import_functions = _child(import_menu.children, "Using EEGPrep functions and plugins")
 
     assert [menu.label for menu in menus] == ["File", "Edit", "Tools", "Plot", "Study", "Datasets", "Help"]
     assert "Change sampling rate" in [item.label for item in tools.children]
     assert "Reject data using Clean Rawdata and ASR" not in [item.label for item in tools.children]
-    assert "From BIDS folder structure" not in [item.label for item in import_functions.children]
+    assert "pop_importbids" not in menu_actions(menus)
 
 
-def test_bids_menus_offer_import_but_no_export() -> None:
-    actions = menu_actions(eeglab_menus(all_menus=True))
+@pytest.mark.parametrize("all_menus", [False, True])
+def test_file_menu_offers_only_bids_study_import(all_menus) -> None:
+    def bids_items(items, parent=()):
+        for item in items:
+            path = (*parent, item.label)
+            if item.origin == "extension:EEG_BIDS" or "BIDS" in item.label:
+                yield path, item.action
+            yield from bids_items(item.children, path)
 
-    assert "pop_importbids" in actions
-    assert "pop_exportbids" not in actions
-    assert "bids_exporter" not in actions
+    menus = eeglab_menus(all_menus=all_menus)
+    assert list(bids_items(menus)) == [(("File", "Import BIDS folder to STUDY"), "pop_importbids")]
+
+
+@pytest.mark.parametrize("status", ["study", "multiple_datasets"])
+def test_bids_study_import_stays_enabled_with_a_study_or_several_datasets(status) -> None:
+    file_menu = _child(eeglab_menus(all_menus=False), "File")
+    item = _child(file_menu.children, "Import BIDS folder to STUDY")
+
+    assert menu_enabled(item, {status})
 
 
 def test_missing_extension_menu_path_is_logged_and_skipped(caplog: pytest.LogCaptureFixture) -> None:

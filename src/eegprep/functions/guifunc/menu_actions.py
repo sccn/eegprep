@@ -84,7 +84,6 @@ IMPLEMENTED_ACTIONS = {
     "pop_epoch",
     "pop_erpimage",
     "pop_eventstat",
-    "pop_eventinfo",
     "pop_expevents",
     "pop_expica",
     "pop_export",
@@ -145,10 +144,8 @@ IMPLEMENTED_ACTIONS = {
     "pop_studywizard",
     "pop_subcomp",
     "pop_timtopo",
-    "pop_taskinfo",
     "pop_topoplot",
     "pop_viewprops",
-    "pop_participantinfo",
     "pop_mergeset",
     "pop_multifit",
     "pop_newcrossf",
@@ -163,7 +160,6 @@ IMPLEMENTED_ACTIONS = {
     "topoplot",
     "tutorial",
     "updates",
-    "validate_bids",
 }
 
 EEGPREP_REPO_URL = "https://github.com/sccn/eegprep"
@@ -499,9 +495,6 @@ class MenuActionDispatcher:
             return
         if base == "pop_runscript":
             self._run_script(parent)
-            return
-        if base in {"pop_taskinfo", "pop_participantinfo", "pop_eventinfo", "validate_bids"}:
-            self._bids_tool_action(base, parent)
             return
         if base in _SIMPLE_POP_ACTIONS:
             self._run_pop_function(base, parent)
@@ -1134,48 +1127,6 @@ class MenuActionDispatcher:
         if script_eeg is not self.session.EEG:
             state["eeg"] = script_eeg
         self.session.apply_workspace_state(**state)
-        self._refresh()
-
-    def _bids_tool_action(self, action: str, parent: Any | None) -> None:
-        if action == "validate_bids":
-            qt_widgets = _require_qt_widgets()
-            directory = choose_path(
-                qt_widgets,
-                parent,
-                "Validate BIDS dataset",
-                "",
-                mode="directory",
-                native_file_dialogs=self.native_file_dialogs,
-            )
-            if not directory:
-                return
-            from eegprep.plugins.EEG_BIDS.bids_tools import validate_bids
-
-            report = validate_bids(directory)
-            detail = "\n".join(report["errors"][:12])
-            note = str(report.get("note") or "")
-            self._info(
-                parent,
-                f"validate_bids: {len(report['errors'])} errors, {len(report['warnings'])} warnings."
-                + (f"\n{note}" if note else "")
-                + (f"\n{detail}" if detail else ""),
-            )
-            return
-        target = self.session.STUDY if self.session.CURRENTSTUDY == 1 and self.session.STUDY else self.session.EEG
-        if isinstance(target, list):
-            self._warn(parent, "Select one dataset or a study before editing BIDS metadata")
-            return
-        from eegprep.plugins.EEG_BIDS import bids_tools
-
-        datasets = list(self.session.ALLEEG) if self.session.CURRENTSTUDY == 1 and self.session.STUDY else None
-        updated, command = getattr(bids_tools, action)(target, gui=True, datasets=datasets)
-        if not command:
-            return
-        if self.session.CURRENTSTUDY == 1 and self.session.STUDY:
-            self.session.echo_command(command)
-            self.session.set_study(updated, command=command)
-        else:
-            self._store_current_from_gui(updated, command=command)
         self._refresh()
 
     def _show_extension_manager(self, parent: Any | None) -> None:
@@ -2044,26 +1995,6 @@ class MenuActionDispatcher:
         result, ok = qt_widgets.QInputDialog.getDouble(parent, title, label, value, 0.0)
         return float(result) if ok else None
 
-    def _ask_metadata(self, parent: Any | None, action: str) -> dict[str, str] | None:
-        qt_widgets = _require_qt_widgets()
-        text, ok = qt_widgets.QInputDialog.getMultiLineText(
-            parent,
-            "BIDS metadata",
-            "Enter one key=value pair per line",
-            _default_bids_metadata(action),
-        )
-        if not ok:
-            return None
-        metadata = {}
-        for line in text.splitlines():
-            if not line.strip():
-                continue
-            if "=" not in line:
-                raise ValueError("BIDS metadata lines must use key=value syntax")
-            key, value = line.split("=", 1)
-            metadata[key.strip()] = value.strip()
-        return metadata
-
     def _refresh(self) -> None:
         if self.refresh is not None:
             self.refresh()
@@ -2161,14 +2092,6 @@ def _export_filter(action: str) -> str:
     if action == "pop_expevents":
         return "Text tables (*.tsv *.txt);;All files (*)"
     return "Text files (*.txt *.tsv *.csv);;All files (*)"
-
-
-def _default_bids_metadata(action: str) -> str:
-    if action == "pop_taskinfo":
-        return "TaskName=eeg"
-    if action == "pop_participantinfo":
-        return "participant_id=sub-01"
-    return "trial_type=event"
 
 
 def _icacomp_from_variant(variant: str) -> int:
