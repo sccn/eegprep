@@ -14,9 +14,12 @@ Dataset indices are EEGLAB-style 1-based values.
 Deleting empties the dataset's slot in place instead of shifting the later
 datasets down, so the remaining dataset numbers stay valid in the Datasets menu,
 in `CURRENTSET`, and in recorded history commands. Deleting dataset 2 of three
-leaves datasets 1 and 3, and an empty slot at 2. Trailing empty slots are
-dropped, and the next dataset you create fills the lowest empty slot. Asking for
-a dataset number that does not exist raises an error.
+leaves datasets 1 and 3, and an empty slot at 2. Deleting the last dataset
+leaves an empty slot at the end too: the list that `pop_delset` returns keeps
+its length, as in EEGLAB. The main window and `eegprep-console` then drop the
+empty slots at the end of `ALLEEG`, as EEGLAB does when it redraws its main
+window. The next dataset you create fills the lowest empty slot. Asking for a
+dataset number that does not exist raises an error.
 
 The main-window "Clear dataset(s)" and "Delete dataset(s) from memory" actions
 ask which datasets to delete before changing anything. The dialog title is
