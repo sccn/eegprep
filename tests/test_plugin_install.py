@@ -1,0 +1,177 @@
+"""Install, check and remove a plugin in a real throwaway environment, and read the plugin server's list."""
+
+from __future__ import annotations
+
+from functools import partial
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from importlib import metadata
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import threading
+
+import pytest
+
+from eegprep import __version__
+from eegprep.functions.adminfunc.plugin_check import run_plugin_check
+from eegprep.functions.adminfunc.plugin_getweb import PluginServerError, plugin_getweb
+from eegprep.functions.adminfunc.plugin_install import plugin_install
+from eegprep.functions.adminfunc.plugin_remove import plugin_remove
+
+REPO = Path(__file__).resolve().parents[1]
+EXAMPLE = REPO / "examples" / "extensions" / "eeglab_plugin_example"
+PLUGIN = "eeglab_plugin_example"
+UV = shutil.which("uv")
+
+pytestmark = [pytest.mark.slow, pytest.mark.skipif(UV is None, reason="uv builds the test environment")]
+
+
+def _run(*command: str) -> None:
+    subprocess.run(command, check=True, capture_output=True, text=True)
+
+
+def _build_wheel(source: Path, wheels: Path) -> None:
+    _run(UV, "build", "--quiet", "--wheel", "--out-dir", str(wheels), str(source))
+
+
+@pytest.fixture(scope="module")
+def wheels(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A folder used as an offline package index: the example plugin 0.1.0 and a broken 0.2.0."""
+    root = tmp_path_factory.mktemp("wheels")
+    _build_wheel(EXAMPLE, root)
+    broken = tmp_path_factory.mktemp("broken") / PLUGIN
+    shutil.copytree(EXAMPLE, broken, ignore=shutil.ignore_patterns("build", "*.egg-info"))
+    (broken / "src" / PLUGIN / "help" / "pop_example_gain.md").unlink()
+    pyproject = broken / "pyproject.toml"
+    pyproject.write_text(pyproject.read_text().replace('version = "0.1.0"', 'version = "0.2.0"'))
+    _build_wheel(broken, root)
+    return root
+
+
+def _environment(tmp_path_factory: pytest.TempPathFactory, *, pip: bool) -> str:
+    root = tmp_path_factory.mktemp("env")
+    _run(UV, "venv", "--quiet", "--python", sys.executable, *(["--seed"] if pip else []), str(root))
+    python = str(root / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python"))
+    _run(UV, "pip", "install", "--quiet", "--python", python, "-e", str(REPO))
+    return python
+
+
+@pytest.fixture(scope="module")
+def python(tmp_path_factory: pytest.TempPathFactory) -> str:
+    """The interpreter of a fresh environment that has EEGPrep and pip."""
+    return _environment(tmp_path_factory, pip=True)
+
+
+def _offline(wheels: Path) -> tuple[str, ...]:
+    return ("--no-index", "--find-links", str(wheels))
+
+
+def test_install_check_remove_cycle(python: str, wheels: Path) -> None:
+    assert not run_plugin_check(PLUGIN, python=python).ok
+
+    installed = plugin_install(PLUGIN, "0.1.0", python=python, index_args=_offline(wheels))
+
+    assert installed.ok, installed.message
+    assert run_plugin_check(PLUGIN, "0.1.0", python=python).ok
+
+    removed = plugin_remove(PLUGIN, python=python)
+
+    assert removed.ok, removed.message
+    check = run_plugin_check(PLUGIN, python=python)
+    assert not check.ok and "not installed" in " ".join(check.errors)
+
+
+def test_install_with_uv_when_the_environment_has_no_pip(tmp_path_factory, wheels: Path) -> None:
+    python = _environment(tmp_path_factory, pip=False)
+
+    installed = plugin_install(PLUGIN, "0.1.0", python=python, index_args=_offline(wheels))
+
+    assert installed.ok, installed.message
+    assert plugin_remove(PLUGIN, python=python).ok
+
+
+def test_a_plugin_that_fails_its_check_is_removed_again(python: str, wheels: Path) -> None:
+    result = plugin_install(PLUGIN, "0.2.0", python=python, index_args=_offline(wheels))
+
+    assert (result.ok, result.reason) == (False, "check_failed")
+    assert "help/pop_example_gain.md" in result.message
+    assert "not installed" in " ".join(run_plugin_check(PLUGIN, python=python).errors)
+
+
+def test_install_failures_say_why(python: str, wheels: Path) -> None:
+    missing = plugin_install("eeglab_plugin_does_not_exist", python=python, index_args=_offline(wheels))
+    assert (missing.ok, missing.reason) == (False, "not_found")
+
+    # nothing listens on port 9 of this machine: a real refused connection
+    unreachable = ("--index-url", "http://127.0.0.1:9/simple", "--retries", "0", "--timeout", "3")
+    offline = plugin_install(PLUGIN, "0.1.0", python=python, index_args=unreachable)
+    assert (offline.ok, offline.reason) == (False, "no_connection")
+
+    old = plugin_install(PLUGIN, "0.1.0", requires_eegprep=">=99", python=python, index_args=_offline(wheels))
+    assert (old.ok, old.reason) == (False, "incompatible")
+    assert __version__ in old.message
+    assert Path(missing.log).is_file()
+
+
+def test_only_plugins_can_be_removed(python: str) -> None:
+    result = plugin_remove("numpy", python=python)
+
+    assert (result.ok, result.reason) == (False, "not_a_plugin")
+    _run(python, "-c", "import numpy")
+
+
+class _ListHandler(BaseHTTPRequestHandler):
+    def __init__(self, body: bytes, *args, **kwargs) -> None:
+        self.body = body
+        super().__init__(*args, **kwargs)
+
+    def do_GET(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(self.body)
+
+    def log_message(self, format: str, *args) -> None:
+        pass
+
+
+def _serve(body: bytes) -> HTTPServer:
+    server = HTTPServer(("127.0.0.1", 0), partial(_ListHandler, body))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def test_server_list_gets_the_installed_status_of_each_plugin() -> None:
+    numpy_version = metadata.version("numpy")
+    listed = [
+        {"plugin": "same", "pypi_name": "numpy", "version": numpy_version, "requires_eegprep": ""},
+        {"plugin": "newer", "pypi_name": "numpy", "version": "999.0", "requires_eegprep": ""},
+        {"plugin": "absent", "pypi_name": PLUGIN, "version": "0.1.0", "requires_eegprep": ">=0.5"},
+        {"plugin": "future", "pypi_name": PLUGIN, "version": "0.1.0", "requires_eegprep": ">=99"},
+    ]
+    server = _serve(json.dumps(listed).encode())
+    try:
+        plugins = plugin_getweb(f"http://127.0.0.1:{server.server_port}/list")
+    finally:
+        server.shutdown()
+
+    assert [(p["plugin"], p["status"], p["installed"]) for p in plugins] == [
+        ("same", "installed", numpy_version),
+        ("newer", "update", numpy_version),
+        ("absent", "notinstalled", ""),
+        ("future", "incompatible", ""),
+    ]
+
+
+def test_server_list_errors_are_reported() -> None:
+    with pytest.raises(PluginServerError, match="reach"):
+        plugin_getweb("http://127.0.0.1:9/list", timeout=3)
+
+    server = _serve(b"<html>maintenance</html>")
+    try:
+        with pytest.raises(PluginServerError, match="answer"):
+            plugin_getweb(f"http://127.0.0.1:{server.server_port}/list")
+    finally:
+        server.shutdown()

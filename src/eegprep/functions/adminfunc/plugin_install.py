@@ -1,0 +1,189 @@
+"""Install a plugin package and check it afterwards (EEGLAB's plugin_install.m)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from typing import NamedTuple
+import urllib.error
+import urllib.request
+
+from packaging.utils import canonicalize_name
+
+from eegprep import __version__
+from eegprep.extensions import extension_version_satisfies
+from eegprep.functions.adminfunc.plugin_check import run_plugin_check
+
+PYPI_INDEX_URL = "https://pypi.org/simple/"
+# Printed by the installed packages of an environment: name, version, and whether it declares a plugin.
+_ENVIRONMENT_SCRIPT = """
+import importlib.metadata as m, json
+print(json.dumps({d.metadata["Name"]: [d.version, any(e.group in ("eeglab.plugins", "eegprep.extensions")
+      for e in d.entry_points)] for d in m.distributions() if d.metadata["Name"]}))
+"""
+# What pip and uv print for each kind of failure, most specific first.
+_FAILURES = (
+    (
+        "no_connection",
+        r"connection|connect error|name resolution|name or service not known|nodename nor servname"
+        r"|network is unreachable|timed out|dns error|error sending request",
+        "The package server cannot be reached. Check the internet connection and try again.",
+    ),
+    (
+        "not_found",
+        r"no matching distribution|could not find a version|was not found in the package registry"
+        r"|no version of|there is no version",
+        "The package or this version of it was not found.",
+    ),
+    (
+        "conflict",
+        r"resolutionimpossible|conflicting dependencies|no solution found|unsatisfiable",
+        "The plugin needs packages that conflict with those installed.",
+    ),
+    (
+        "not_writable",
+        r"permission denied|externally-managed-environment|read-only file system",
+        "This Python environment cannot be changed (no permission to write to it).",
+    ),
+)
+
+
+@dataclass(frozen=True)
+class PluginInstallResult:
+    """Outcome of installing or removing a plugin: ``reason`` names it, ``message`` is for the user."""
+
+    ok: bool
+    reason: str
+    message: str
+    log: str = ""
+
+
+def plugin_install(
+    pip_name: str,
+    version: str = "",
+    *,
+    requires_eegprep: str = "",
+    python: str = sys.executable,
+    index_args: tuple[str, ...] = (),
+    allow_changes: bool = False,
+) -> PluginInstallResult:
+    """Install the plugin package ``pip_name`` into the environment of ``python`` and check it.
+
+    Args:
+        pip_name: Package name, such as ``eeglab_plugin_biopac``.
+        version: Version to install. The latest when empty.
+        requires_eegprep: EEGPrep versions the plugin accepts, as the server lists
+            them. Checked before anything is downloaded.
+        python: Interpreter of the environment to install into.
+        index_args: Extra arguments for pip or uv that choose the package index.
+        allow_changes: Install even when packages already installed would change.
+
+    Returns:
+        The result. ``reason`` is ``installed`` on success, else one of
+        ``incompatible``, ``no_installer``, ``no_connection``, ``not_found``,
+        ``conflict``, ``not_writable``, ``changes_eegprep``, ``changes_packages``,
+        ``check_failed`` or ``failed``. A plugin that fails its check is removed again.
+    """
+    if requires_eegprep and not extension_version_satisfies(__version__, requires_eegprep):
+        message = f"{pip_name} needs EEGPrep {requires_eegprep}. This is EEGPrep {__version__}."
+        return PluginInstallResult(False, "incompatible", message)
+    installer = _installer(python)
+    if installer is None:
+        return PluginInstallResult(False, "no_installer", f"Neither pip nor uv is available to install into {python}.")
+    log = Path(tempfile.gettempdir()) / f"eegprep-plugin-{canonicalize_name(pip_name)}.log"
+    log.write_text("")
+    target = f"{pip_name}=={version}" if version else pip_name
+    install = [*installer.install, *index_args, target]
+
+    planned = _run([*install, "--dry-run"], log)
+    if planned.returncode != 0:
+        return _failure(planned, log, index_args)
+    changed = _changed_packages(planned, _environment(python), pip_name)
+    if "eegprep" in changed:
+        message = f"Installing {pip_name} would replace EEGPrep itself. Update EEGPrep first."
+        return PluginInstallResult(False, "changes_eegprep", message, str(log))
+    if changed and not allow_changes:
+        message = f"Installing {pip_name} would change packages already installed: {', '.join(sorted(changed))}."
+        return PluginInstallResult(False, "changes_packages", message, str(log))
+
+    done = _run(install, log)
+    if done.returncode != 0:
+        return _failure(done, log, index_args)
+    check = run_plugin_check(pip_name, version, python=python)
+    if not check.ok:
+        _run([*installer.uninstall, pip_name], log)
+        message = f"{pip_name} was installed but does not work, so it was removed again: " + "; ".join(check.errors)
+        return PluginInstallResult(False, "check_failed", message, str(log))
+    return PluginInstallResult(True, "installed", f"{pip_name} {check.version} is installed.", str(log))
+
+
+class _Installer(NamedTuple):
+    """The start of the install and uninstall commands of pip, or of uv where pip is absent."""
+
+    install: list[str]
+    uninstall: list[str]
+
+
+def _installer(python: str) -> _Installer | None:
+    if subprocess.run([python, "-m", "pip", "--version"], capture_output=True).returncode == 0:
+        pip = [python, "-m", "pip"]
+        return _Installer([*pip, "install"], [*pip, "uninstall", "--yes"])
+    uv = shutil.which("uv")
+    if uv is None:
+        return None
+    return _Installer([uv, "pip", "install", "--python", python], [uv, "pip", "uninstall", "--python", python])
+
+
+def _run(command: list[str], log: Path) -> subprocess.CompletedProcess[str]:
+    done = subprocess.run(command, capture_output=True, text=True)
+    with log.open("a") as handle:
+        handle.write(f"$ {' '.join(command)}\n{done.stdout}{done.stderr}\n")
+    return done
+
+
+def _environment(python: str) -> dict[str, list]:
+    """Return ``{canonical name: [version, is a plugin]}`` for the packages installed for ``python``."""
+    done = subprocess.run([python, "-c", _ENVIRONMENT_SCRIPT], capture_output=True, text=True, check=True)
+    return {canonicalize_name(name): info for name, info in json.loads(done.stdout).items()}
+
+
+def _changed_packages(planned: subprocess.CompletedProcess[str], installed: dict[str, list], pip_name: str) -> set[str]:
+    """Return the installed packages, other than the plugin, that a dry run says would be replaced."""
+    names = re.findall(r"^\s*[-~] ([A-Za-z0-9_.-]+)==", planned.stderr, flags=re.MULTILINE)  # uv
+    found = re.search(r"Would install (.+)", planned.stdout)  # pip: "Would install name-1.0 other-2.0"
+    if found:
+        names += [item.rsplit("-", 1)[0] for item in found.group(1).split()]
+    return {canonicalize_name(name) for name in names} & set(installed) - {canonicalize_name(pip_name)}
+
+
+def _index_reachable(index_args: tuple[str, ...]) -> bool:
+    """Return whether the package index answers. pip reports an unreachable index as a missing package."""
+    if "--no-index" in index_args:
+        return True
+    url = index_args[index_args.index("--index-url") + 1] if "--index-url" in index_args else PYPI_INDEX_URL
+    try:
+        urllib.request.urlopen(url, timeout=5).close()
+    except urllib.error.HTTPError:
+        return True
+    except (urllib.error.URLError, OSError):
+        return False
+    return True
+
+
+def _failure(
+    done: subprocess.CompletedProcess[str], log: Path, index_args: tuple[str, ...] = ()
+) -> PluginInstallResult:
+    output = f"{done.stdout}\n{done.stderr}"
+    for reason, pattern, message in _FAILURES:
+        if reason == "no_connection" and not _index_reachable(index_args):
+            return PluginInstallResult(False, reason, f"{message} Details are in {log}.", str(log))
+        if re.search(pattern, output, flags=re.IGNORECASE):
+            return PluginInstallResult(False, reason, f"{message} Details are in {log}.", str(log))
+    last = (output.strip().splitlines() or ["no output"])[-1]
+    return PluginInstallResult(False, "failed", f"The install failed: {last} Details are in {log}.", str(log))
