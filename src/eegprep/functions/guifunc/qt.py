@@ -2251,7 +2251,7 @@ def _select_color(parent: Any, params: Mapping[str, Any]) -> None:
         return
     color = dialog.currentColor()
     params["eeg"].setdefault("reject", {})[params["field"]] = [color.redF(), color.greenF(), color.blueF()]
-    parent.setStyleSheet(f"background-color: {color.name()};")
+    parent.setStyleSheet(f"QPushButton {{ background-color: {color.name()}; }}" + eeglab_button_state_style())
 
 
 def _open_rejection_browser(parent: Any, widgets: Mapping[str, Any], params: Mapping[str, Any]) -> None:

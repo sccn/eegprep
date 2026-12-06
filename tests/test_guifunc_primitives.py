@@ -535,6 +535,36 @@ def test_pushbutton_looks_pressed_while_held_down(qt_dialogs):
     assert button.grab().toImage().pixelColor(*beside_the_text).name() != resting
 
 
+def test_colour_button_looks_pressed_after_a_colour_is_picked(qt_dialogs):
+    """The button's own style sheet wins over the dialog's, so it must carry the pressed look itself."""
+    spec = DialogSpec(
+        title="colour",
+        controls=(
+            ControlSpec(
+                "pushbutton",
+                tag="butmanual",
+                callback=CallbackSpec(
+                    "select_color",
+                    params={"button": "butmanual", "eeg": {}, "field": "rejmanualcol", "default": [1.0, 0.6, 0.6]},
+                ),
+            ),
+        ),
+        geometry=((1,),),
+        function_name="colour",
+        eeglab_source="",
+    )
+    button = qt_dialogs.build(spec)["butmanual"]
+    qt_dialogs.dialogs[-1].show()
+    widgets = qt_dialogs.qt.QtWidgets
+    qt_dialogs.qt.QtCore.QTimer.singleShot(0, lambda: widgets.QApplication.activeModalWidget().accept())
+    button.click()
+    beside_the_text = (4, button.height() // 2)
+    picked = button.grab().toImage().pixelColor(*beside_the_text).name()
+    assert picked == "#ff9999"
+    button.setDown(True)
+    assert button.grab().toImage().pixelColor(*beside_the_text).name() != picked
+
+
 def test_every_pushbutton_style_sheet_has_a_pressed_state():
     """A style sheet that colors QPushButton turns off Qt's native button drawing, pressed look included."""
     package = Path(__file__).resolve().parents[1] / "src" / "eegprep"
@@ -546,3 +576,16 @@ def test_every_pushbutton_style_sheet_has_a_pressed_state():
         and "eeglab_button_state_style" not in text
     ]
     assert missing == []
+
+
+def test_no_widget_gets_a_bare_background_style_sheet():
+    """A widget's own ``background: ...;`` without a selector also applies while a button is held down."""
+    package = Path(__file__).resolve().parents[1] / "src" / "eegprep"
+    bare = [
+        f"{path.relative_to(package)}:{number}"
+        for path in package.rglob("*.py")
+        if path.relative_to(package).parts[0] != "eeglab"
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1)
+        if re.search(r"setStyleSheet\(\s*f?[\"']\s*background", line)
+    ]
+    assert bare == []
