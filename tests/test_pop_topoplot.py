@@ -3,7 +3,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
-from matplotlib.backend_bases import MouseEvent
+from matplotlib.backend_bases import MouseEvent, NavigationToolbar2
 from matplotlib.collections import PathCollection
 import numpy as np
 import pytest
@@ -261,6 +261,13 @@ def test_pop_topoplot_click_enlarges_map_with_title(chanmatrix):
     _left_click(page, blank_axes)
     _left_click(page, colorbar_axes)
     assert set(plt.get_fignums()) == before
+
+    # A press made while the toolbar's zoom tool is on belongs to that tool.
+    toolbar = NavigationToolbar2(page.canvas)
+    toolbar.zoom()
+    _left_click(page, map_axes)
+    assert set(plt.get_fignums()) == before
+    toolbar.zoom()
 
     _left_click(page, map_axes)
     created = set(plt.get_fignums()) - before

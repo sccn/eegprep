@@ -30,6 +30,10 @@ def axcopy(
     def _on_click(event: Any) -> None:
         if event.button != 1 or event.inaxes is None:
             return
+        # A press made while the toolbar's zoom or pan tool is on belongs to that tool, as in MATLAB.
+        toolbar = event.canvas.toolbar
+        if toolbar is not None and toolbar.mode:
+            return
         redraw = redraws.get(event.inaxes)
         if redraw is None:
             return
