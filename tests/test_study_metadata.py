@@ -155,6 +155,42 @@ def test_std_editset_dipselect_inbrain_and_return_commands(caplog):
     assert early["datasetinfo"][0]["subject"] == "S01"
 
 
+def test_std_editset_updates_alleeg_and_saved_flag_only_for_changed_fields(tmp_path):
+    d1 = _eeg("one", subject="S01", condition="target", session=1, run=1, group="g1")
+    d2 = _eeg("two", subject="S02", condition="standard", session=1, run=1, group="g1")
+    d1["saved"] = "yes"
+    d2["saved"] = "yes"
+    study, alleeg = pop_study(None, [d1, d2], name="SavedFlags")
+    alleeg[0]["saved"] = "yes"
+    alleeg[1]["saved"] = "yes"
+
+    edited, edited_alleeg = std_editset(
+        study,
+        alleeg,
+        commands=["index", 1, "condition", "oddball", "comps", [1, 2], "site", "UCSD"],
+        updatedat="on",
+    )
+
+    assert edited["datasetinfo"][0]["condition"] == "oddball"
+    assert edited["datasetinfo"][0]["comps"] == [1, 2]
+    assert edited["datasetinfo"][0]["site"] == "UCSD"
+    assert edited_alleeg[0]["condition"] == "oddball"
+    assert edited_alleeg[0]["saved"] == "no"
+    assert "comps" not in edited_alleeg[0]
+    assert "site" not in edited_alleeg[0]
+    assert edited_alleeg[1]["saved"] == "yes"
+
+    path = tmp_path / "loaded.set"
+    pop_saveset(d1, str(path))
+    _loaded_study, loaded_alleeg = std_editset(
+        None,
+        [],
+        commands=["index", 1, "load", str(path)],
+        updatedat="on",
+    )
+    assert loaded_alleeg[0]["saved"] == "yes"
+
+
 def test_std_makedesign_selects_1_based_design_and_validates_variables():
     study, alleeg = pop_study(
         None,

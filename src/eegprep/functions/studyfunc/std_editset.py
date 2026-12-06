@@ -11,9 +11,13 @@ from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_num
 from eegprep.functions.popfunc.eeg_dipselect import _dipole_models, eeg_dipselect
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.studyfunc._study_utils import (
+    _alleeg_slots,
+    _datasetinfo_list,
+    _empty_value,
+    _normalize_optional_number,
     build_python_call,
+    ensure_study,
     parse_optional_int_text,
-    sync_study_datasets,
 )
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_findsameica import std_findsameica
@@ -37,8 +41,7 @@ def std_editset(
     **kwargs: Any,
 ) -> Any:
     """Modify STUDY metadata and datasetinfo entries."""
-    study, datasets = sync_study_datasets(STUDY, ALLEEG)
-    datasets = [deepcopy(eeg) for eeg in datasets]
+    study, datasets = _initial_study_datasets(STUDY, ALLEEG)
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     name = options.pop("name", name)
     task = options.pop("task", task)
@@ -75,19 +78,55 @@ def std_editset(
         flat.extend(["dipselect", 0.15])
 
     if flat:
-        datasets, stopped = _apply_commands(
-            study,
-            datasets,
-            flat,
-            inbrain=inbrain,
-            update_datasets=updatedat == "on",
-        )
+        datasets, stopped = _apply_commands(study, datasets, flat, inbrain=inbrain)
         if stopped:
             command = _history_command(study, commands=commands)
             return (study, datasets, command) if return_com else (study, datasets)
+    if updatedat == "on":
+        _update_alleeg_from_datasetinfo(datasets, study.get("datasetinfo") or [])
     study, datasets = std_checkset(study, datasets)
     command = _history_command(study, commands=commands)
     return (study, datasets, command) if return_com else (study, datasets)
+
+
+def _initial_study_datasets(STUDY: Any, ALLEEG: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    study = ensure_study(STUDY)
+    slots = _alleeg_slots(ALLEEG)
+    existing = _datasetinfo_list(study.get("datasetinfo"))
+    if len(existing) == len(slots) and not all(slots):
+        existing = [info for info, slot in zip(existing, slots) if slot]
+    datasets = [deepcopy(slot) for slot in slots if slot]
+    if existing:
+        while len(existing) < len(datasets):
+            existing.append(_raw_datasetinfo_from_eeg(datasets[len(existing)]))
+        study["datasetinfo"] = existing
+    else:
+        study["datasetinfo"] = [_raw_datasetinfo_from_eeg(eeg) for eeg in datasets]
+    return study, datasets
+
+
+def _raw_datasetinfo_from_eeg(eeg: dict[str, Any]) -> dict[str, Any]:
+    raw_name = str(eeg.get("filename") or "")
+    raw_dir = str(eeg.get("filepath") or "")
+    if raw_name:
+        full = Path(raw_dir) / raw_name if raw_dir else Path(raw_name)
+        filepath = "" if str(full.parent) == "." else str(full.parent)
+        filename = full.name
+    else:
+        filepath = raw_dir
+        filename = ""
+    record: dict[str, Any] = {
+        "filepath": filepath,
+        "filename": filename,
+        "subject": "" if _empty_value(eeg.get("subject")) else str(eeg.get("subject")),
+        "session": _normalize_optional_number(eeg.get("session")),
+        "run": _normalize_optional_number(eeg.get("run")),
+        "condition": "" if _empty_value(eeg.get("condition")) else str(eeg.get("condition")),
+        "group": "" if _empty_value(eeg.get("group")) else str(eeg.get("group")),
+    }
+    if "task" in eeg and eeg.get("task") is not None:
+        record["task"] = "" if _empty_value(eeg.get("task")) else str(eeg.get("task"))
+    return record
 
 
 def _apply_commands(
@@ -96,7 +135,6 @@ def _apply_commands(
     flat: list[Any],
     *,
     inbrain: str = "off",
-    update_datasets: bool,
 ) -> tuple[list[dict[str, Any]], bool]:
     current_index = 1
     inbrain_mode = inbrain
@@ -104,12 +142,15 @@ def _apply_commands(
     datasets: list[dict[str, Any] | None] = list(datasets_in)
     info: list[dict[str, Any] | None] = list(study.get("datasetinfo") or [])
     while len(info) < len(datasets):
-        info.append({})
+        eeg_item = datasets[len(info)]
+        info.append(_raw_datasetinfo_from_eeg(eeg_item) if eeg_item is not None else None)
     loaded = [identity for identity in (_recording_identity(eeg) for eeg in datasets if eeg is not None) if identity]
     index = 0
     stopped = False
+    standard_fields = {"subject", "comps", "condition", "group", "session", "run", "task"}
     while index < len(flat):
-        key = str(flat[index]).lower()
+        raw_key = str(flat[index])
+        key = raw_key.lower()
         value = flat[index + 1] if index + 1 < len(flat) else None
         if key == "index":
             current_index = int(value)
@@ -163,10 +204,8 @@ def _apply_commands(
         else:
             if current_index < 1 or current_index > len(info) or info[current_index - 1] is None:
                 raise ValueError("command index is outside STUDY.datasetinfo")
-            normalized = _metadata_value(key, value)
-            info[current_index - 1][key] = normalized
-            if update_datasets and current_index <= len(datasets) and datasets[current_index - 1] is not None:
-                datasets[current_index - 1][key] = normalized
+            target_key = key if key in standard_fields else _clean_custom_key(raw_key)
+            info[current_index - 1][target_key] = _metadata_value(target_key, value)
         index += 2
     kept_datasets = []
     kept_info = []
@@ -177,6 +216,37 @@ def _apply_commands(
         kept_info.append(record or {})
     study["datasetinfo"] = kept_info
     return kept_datasets, stopped
+
+
+def _clean_custom_key(raw: str) -> str:
+    cleaned = raw
+    for ch in (" ", ",", ".", "-"):
+        cleaned = cleaned.replace(ch, "")
+    return cleaned
+
+
+def _text_field(value: Any) -> str:
+    return "" if _empty_value(value) else str(value)
+
+
+def _update_alleeg_from_datasetinfo(datasets: list[dict[str, Any]], info: list[dict[str, Any]]) -> None:
+    has_task = any("task" in record for record in info)
+    for eeg, record in zip(datasets, info):
+        for field in ("subject", "condition", "group"):
+            target = _text_field(record.get(field))
+            if _text_field(eeg.get(field)).lower() != target.lower():
+                eeg[field] = target
+                eeg["saved"] = "no"
+        for field in ("session", "run"):
+            target_num = _normalize_optional_number(record.get(field))
+            if _normalize_optional_number(eeg.get(field)) != target_num:
+                eeg[field] = target_num
+                eeg["saved"] = "no"
+        if has_task:
+            target_task = _text_field(record.get("task"))
+            if "task" not in eeg or _text_field(eeg.get("task")).lower() != target_task.lower():
+                eeg["task"] = target_task
+                eeg["saved"] = "no"
 
 
 def _place_dataset(
@@ -190,8 +260,11 @@ def _place_dataset(
     while len(datasets) < index:
         datasets.append(None)
         info.append(None)
+    eeg["saved"] = "yes"
     datasets[index - 1] = eeg
-    info[index - 1] = {}
+    record = _raw_datasetinfo_from_eeg(eeg)
+    record["index"] = index
+    info[index - 1] = record
 
 
 def _recording_identity(eeg: dict[str, Any]) -> str:
