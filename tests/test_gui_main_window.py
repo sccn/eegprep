@@ -223,6 +223,19 @@ class EEGPrepSessionTests(unittest.TestCase):
         self.assertEqual(session.CURRENTSET, [2])  # new datasets fill the lowest empty slot
         self.assertEqual(session.ALLEEG[1]["setname"], "fourth")
 
+    def test_session_delete_of_the_last_dataset_drops_its_slot(self):
+        session = EEGPrepSession()
+        for name in ("first", "second", "third"):
+            eeg = _demo_eeg()
+            eeg["setname"] = name
+            session.store_current(eeg, new=True)
+
+        session.delete_indices([3])
+
+        # eeglab.m:382-385 (redraw) removes the empty datasets at the end of ALLEEG.
+        self.assertEqual([eeg["setname"] for eeg in session.ALLEEG], ["first", "second"])
+        self.assertEqual(session.CURRENTSET, [2])
+
     def test_session_study_action_keeps_the_selected_dataset(self):
         from eegprep.functions.studyfunc.pop_study import pop_study
 
