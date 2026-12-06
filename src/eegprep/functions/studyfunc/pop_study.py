@@ -11,6 +11,8 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.studyfunc._study_utils import (
+    _alleeg_slots,
+    _datasetinfo_list,
     as_alleeg_list,
     build_matlab_call,
     ensure_study,
@@ -94,12 +96,21 @@ def pop_study(
     return (study, datasets, command) if return_com else (study, datasets)
 
 
+def _dialog_datasetinfo(study: dict[str, Any], ALLEEG: Any) -> list[dict[str, Any]]:
+    existing = _datasetinfo_list(study.get("datasetinfo"))
+    if existing:
+        slots = _alleeg_slots(ALLEEG)
+        if len(existing) == len(slots) and not all(slots):
+            existing = [info for info, slot in zip(existing, slots) if slot]
+        return existing
+    return [dict(_raw_datasetinfo_from_eeg(eeg), comps=[]) for eeg in as_alleeg_list(ALLEEG)]
+
+
 def _edit_dataset_pages(study, datasets, renderer):
     page = 1
     saved = {}
     page_datasets: list[dict[str, Any] | None] = [deepcopy(eeg) for eeg in datasets]
-    checked, _ = std_checkset(study, datasets)
-    records: list[dict[str, Any]] = list(checked["datasetinfo"])
+    records: list[dict[str, Any]] = _dialog_datasetinfo(study, datasets)
     while True:
         spec = pop_study_dialog_spec(study, page_datasets, page=page, _records_override=records)
         controls = tuple(
@@ -220,14 +231,14 @@ def pop_study_dialog_spec(
     """Return the EEGLAB-like STUDY metadata dialog spec."""
     study = ensure_study(STUDY)
     clean_alleeg = [eeg for eeg in (ALLEEG or []) if eeg] if isinstance(ALLEEG, list) else ALLEEG
-    checked, datasets = std_checkset(study, clean_alleeg)
+    datasets = as_alleeg_list(clean_alleeg)
     slot_datasets: list[dict[str, Any] | None] = list(ALLEEG) if isinstance(ALLEEG, list) else list(datasets)
     title = (
         "Create a new STUDY set -- pop_study()"
         if not STUDY or not STUDY.get("datasetinfo")
         else "Edit STUDY set information - pop_study()"
     )
-    datasetinfo = _records_override if _records_override is not None else (checked.get("datasetinfo") or [])
+    datasetinfo = _records_override if _records_override is not None else _dialog_datasetinfo(study, clean_alleeg)
     page_rows = range((page - 1) * 10 + 1, page * 10 + 1)
     controls: list[ControlSpec] = [
         ControlSpec(
@@ -239,13 +250,13 @@ def pop_study_dialog_spec(
         ),
         ControlSpec("spacer"),
         ControlSpec("text", "STUDY set name:"),
-        ControlSpec("edit", tag="name", value=str(checked.get("name") or "")),
+        ControlSpec("edit", tag="name", value=str(study.get("name") or "")),
         ControlSpec("spacer"),
         ControlSpec("text", "STUDY set task name:"),
-        ControlSpec("edit", tag="task", value=str(checked.get("task") or "")),
+        ControlSpec("edit", tag="task", value=str(study.get("task") or "")),
         ControlSpec("spacer"),
         ControlSpec("text", "STUDY set notes:"),
-        ControlSpec("edit", tag="notes", value=str(checked.get("notes") or "")),
+        ControlSpec("edit", tag="notes", value=str(study.get("notes") or "")),
         ControlSpec("spacer"),
         ControlSpec("spacer"),
         ControlSpec("text", "dataset filename"),

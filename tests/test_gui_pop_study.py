@@ -338,6 +338,21 @@ def test_pop_study_select_by_rv_updates_component_buttons_and_commands(qt_dialog
     assert "'inbrain', 'off', 'dipselect', 0.15" in command
 
 
+def test_pop_study_dialog_spec_reads_new_study_rows_from_alleeg_without_defaults():
+    eeg = create_test_eeg(n_channels=4, n_samples=10)
+    eeg.update({"setname": "raw", "subject": "", "filename": "raw.set", "icaweights": np.eye(4), "icasphere": np.eye(4)})
+
+    new_controls = controls_by_tag(pop_study_dialog_spec(None, [eeg]))
+    assert new_controls["dataset_1_subject"].value == ""
+    assert new_controls["dataset_1_components"].string == "All comp."
+    assert new_controls["dataset_1_components"].value == []
+
+    existing = {"datasetinfo": [{"filename": "raw.set", "filepath": "", "subject": "S99", "comps": [1, 2]}]}
+    existing_controls = controls_by_tag(pop_study_dialog_spec(existing, [eeg]))
+    assert existing_controls["dataset_1_subject"].value == "S99"
+    assert existing_controls["dataset_1_components"].string == "Comp.: 1 2"
+
+
 def test_pop_study_component_selection_propagates_to_same_recording_rows():
     # EEGLAB pop_study applies a component selection to every dataset with the same
     # subject, session, and run (they share one ICA decomposition).
