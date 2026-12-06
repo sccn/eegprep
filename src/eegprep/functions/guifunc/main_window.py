@@ -113,6 +113,20 @@ class EEGPrepMainWindow:
         self._queue_application_branding()
         return self
 
+    def bring_to_front(self) -> None:
+        """Restore the window and give it focus when redraw is requested from the console."""
+        if self.window.isMinimized():
+            self.window.setWindowState(self.window.windowState() & ~self._qt_core.Qt.WindowState.WindowMinimized)
+        self.show()
+        if self.app.platformName() == "cocoa":
+            # Qt can focus the window within EEGPrep while the terminal remains the active macOS app.
+            runtime = _macos_objc_runtime()
+            if runtime is not None:
+                _objc_msg_send(runtime, None, ctypes.c_bool)(
+                    _macos_shared_application(runtime), _objc_selector(runtime, "activateIgnoringOtherApps:"), True
+                )
+        self.window.activateWindow()
+
     def exec(self) -> int:
         """Show the window and run the Qt event loop."""
         self.show()
@@ -435,16 +449,22 @@ def build_main_window(
     )
 
 
-def open_main_window() -> EEGPrepMainWindow | None:
-    """The EEGPrep main window on screen, if any: the ``findobj('tag', 'EEGLAB')`` of eeglab.m."""
+def open_main_window(session: EEGPrepSession | None = None) -> EEGPrepMainWindow | None:
+    """Find a visible main window, or a closed window retained by the requested session."""
     _qt_core, _qt_gui, qt_widgets = _require_qt()
     app = qt_widgets.QApplication.instance()
     if app is None:
         return None
+    closed = None
     for widget in app.topLevelWidgets():
-        if widget.objectName() == APP_NAME and widget.isVisible():
-            return getattr(widget, "eegprep_main_window", None)
-    return None
+        window = getattr(widget, "eegprep_main_window", None)
+        if window is None or (session is not None and window.session is not session):
+            continue
+        if widget.isVisible():
+            return window
+        if session is not None:
+            closed = window
+    return closed
 
 
 def _summary_for_session(session: EEGPrepSession) -> tuple[str, str, list[tuple[str, str]]]:
@@ -708,12 +728,15 @@ def _macos_application_menu_title() -> str | None:
     return None if text is None else text.decode()
 
 
-def _macos_application_menu_item(runtime: tuple[Any, Any, Any]) -> Any:
-    ctypes, _objc, _foundation = runtime
-    app = _objc_msg_send(runtime, ctypes.c_void_p)(
+def _macos_shared_application(runtime: tuple[Any, Any, Any]) -> Any:
+    return _objc_msg_send(runtime, ctypes.c_void_p)(
         _objc_class(runtime, "NSApplication"),
         _objc_selector(runtime, "sharedApplication"),
     )
+
+
+def _macos_application_menu_item(runtime: tuple[Any, Any, Any]) -> Any:
+    app = _macos_shared_application(runtime)
     menu = _objc_msg_send(runtime, ctypes.c_void_p)(app, _objc_selector(runtime, "mainMenu"))
     if not menu:
         return None
