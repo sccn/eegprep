@@ -36,6 +36,10 @@ Unreleased
   "From array or ASCII file" and imports console event arrays, event literals,
   and NumPy constructors from the dialog while keeping the expression in history.
 
+- ``pop_chanevent`` removes the event channel with ``pop_select``, as EEGLAB does, so the
+  ICA weights, sphere, and ``icachansind`` of the dataset still match the remaining
+  channels. (#1096)
+
 - ``File > History scripts`` keeps more of the Python typed in the console when it
   writes a ``.py`` file: an escaped quote as in ``'don\'t'``, the escapes of a line with
   a dictionary such as ``EEG.update({'notes': 'a\nb'})``, a triple-quoted string that

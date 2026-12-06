@@ -511,6 +511,9 @@ warning is logged, and <code class="docutils literal notranslate"><span class="p
 <li><p><code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Import</span> <span class="pre">event</span> <span class="pre">info</span></code> renames “From MATLAB array or ASCII file” to
 “From array or ASCII file” and imports console event arrays, event literals,
 and NumPy constructors from the dialog while keeping the expression in history.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_chanevent</span></code> removes the event channel with <code class="docutils literal notranslate"><span class="pre">pop_select</span></code>, as EEGLAB does, so the
+ICA weights, sphere, and <code class="docutils literal notranslate"><span class="pre">icachansind</span></code> of the dataset still match the remaining
+channels. (#1096)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">History</span> <span class="pre">scripts</span></code> keeps more of the Python typed in the console when it
 writes a <code class="docutils literal notranslate"><span class="pre">.py</span></code> file: an escaped quote as in <code class="docutils literal notranslate"><span class="pre">'don\'t'</span></code>, the escapes of a line with
 a dictionary such as <code class="docutils literal notranslate"><span class="pre">EEG.update({'notes':</span> <span class="pre">'a\nb'})</span></code>, a triple-quoted string that
