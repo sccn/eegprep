@@ -668,8 +668,12 @@ jobs:
           git -C eeglab_tests submodule set-url eeglab https://github.com/sccn/eeglab.git
           git -C eeglab_tests submodule sync -- eeglab
           git -C eeglab_tests submodule update --init --depth 1 -- eeglab
+          # The EEGLAB pin follows EEGLAB develop and can be ahead of the commit
+          # the suite records for its submodule.
+          git -C eeglab_tests/eeglab fetch --depth 1 origin "$EEGLAB_COMMIT"
+          git -C eeglab_tests/eeglab checkout --detach FETCH_HEAD
           if [[ "$(git -C eeglab_tests/eeglab rev-parse HEAD)" != "$EEGLAB_COMMIT" ]]; then
-            echo "::error title=EEGLAB pin mismatch::suite submodule is not $EEGLAB_COMMIT"
+            echo "::error title=EEGLAB pin mismatch::suite EEGLAB checkout is not $EEGLAB_COMMIT"
             exit 1
           fi
           git -C eeglab_tests lfs install --local

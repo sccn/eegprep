@@ -564,7 +564,7 @@ def test_limo_integration_native_overlay_applies_only_approved_repairs(request, 
     assert sha256(before).hexdigest() == LIMO_INTEGRATION_SHA256
 
 
-@eeglab_test(LIMO_WRAPPER, "test_preprocessing")
+@eeglab_test(LIMO_WRAPPER, "limo_test1")
 @pytest.mark.slow
 @pytest.mark.gui
 def test_reference_limo_preprocessing_and_statistics(
@@ -891,7 +891,7 @@ def test_reference_limo_preprocessing_and_statistics(
     call("limo_eeg", 5.0, limo_file, nargout=0)
 
 
-@eeglab_test(LIMO_WRAPPER, "test_integration")
+@eeglab_test(LIMO_WRAPPER, "limo_test2")
 @pytest.mark.slow
 @pytest.mark.gui
 def test_reference_limo_integration(eeglab_backend, limo_source_directory, eeglab_suite_root, request, monkeypatch):
