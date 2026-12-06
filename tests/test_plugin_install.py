@@ -227,8 +227,9 @@ def test_the_log_is_private_and_leaves_out_the_password_of_the_index(python: str
 
 
 def test_a_failed_install_from_an_index_with_a_password_says_why(python: str) -> None:
-    # nothing listens on port 9, and the address carries credentials, with and without a port
-    for index in ("http://user:secret@127.0.0.1:9/simple", "http://user:secret@127.0.0.1/simple"):
+    # The address carries credentials, with and without a port. Nothing listens on port 9, and a name
+    # under .invalid never resolves (a runner can have a web server on port 80 of 127.0.0.1).
+    for index in ("http://user:secret@127.0.0.1:9/simple", "http://user:secret@plugin-index.invalid/simple"):
         result = plugin_install(
             PLUGIN, "0.1.0", python=python, index_args=("--index-url", index, "--retries", "0", "--timeout", "3")
         )
