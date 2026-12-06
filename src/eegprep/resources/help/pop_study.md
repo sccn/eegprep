@@ -1,7 +1,7 @@
 # POP_STUDY - Create or edit a STUDY
 
-`pop_study` creates or edits an EEGPrep STUDY structure from datasets already
-loaded in `ALLEEG`.
+`pop_study` creates a new STUDY or edits an existing STUDY from loaded `ALLEEG`
+datasets or `.set` files selected in the dialog.
 
 Usage:
 
@@ -16,20 +16,32 @@ STUDY, ALLEEG, com = pop_study(
 )
 ```
 
-The STUDY records each dataset's file path, subject, condition, group,
-session, run, component list, and available trial metadata. Dataset numbers in
-the STUDY are 1-based to match EEGLAB. The GUI edits metadata for already
-loaded datasets; use `pop_studywizard` to browse for dataset files before
-creating a STUDY.
+All `std_editset` options (`commands`, `updatedat`, `savedat`, `resave`,
+`filename`, `filepath`, `addchannellabels`, `rmclust`, and `inbrain`) are
+accepted in script calls.
 
-Each dataset row has an `All comp.` button that opens the component selector
-for that dataset (the dataset needs an ICA decomposition). The selection is
-applied to every dataset with the same subject, session, and run, because those
-datasets share one ICA decomposition; an empty selection means all components.
+In the dialog, browsing or entering a `.set` file loads its header and fills
+subject, session, run, condition, and group with `All comp.` selected. Every
+dataset row with a filename requires a subject code on `Ok`. Use `<` and `>` to
+browse ten datasets per page, and `Clear` to remove a row on `Ok`. `Cancel`
+discards edits across all pages.
+
+`Select by r.v.` opens the dipole residual-variance pre-selection dialog and
+updates component selections across ICA groups via `eeg_dipselect` (in-brain
+filtering is not implemented yet and falls back to residual variance with a
+warning). Each row's component button opens a component list for datasets with
+an ICA decomposition and applies the selection to rows sharing the same
+subject, session, and run.
+
+When component clusters exist, `Delete cluster information` must be checked
+before editing filenames, sessions, or component selections. If any dataset
+lacks channel locations, `pop_study` asks whether to generate numeric channel
+labels (`1`, `2`, ...) and resave the datasets. Raw BIDS `.set` files outside
+`derivatives/` that lack channel labels cannot be used directly in a STUDY
+because `pop_saveset` refuses to overwrite raw BIDS files; save derivatives
+first or provide channel labels in the BIDS dataset.
 
 On the main window, creating or editing a STUDY sets `CURRENTSTUDY` to 1 and
 keeps `STUDY`, `ALLEEG`, and the `eegprep-console` workspace synchronized.
 
-See also: POP_STUDYWIZARD, POP_STUDYERP, POP_STUDYDESIGN, POP_SAVESTUDY
-
-Use the arrow buttons to browse ten datasets at a time. Clear removes the row when you select Ok. Cancel discards all edits.
+See also: STD_EDITSET, EEG_DIPSELECT, POP_STUDYWIZARD, POP_STUDYERP, POP_STUDYDESIGN, POP_SAVESTUDY

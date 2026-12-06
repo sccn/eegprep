@@ -102,6 +102,7 @@ _LAZY_EXPORTS = {
     "eeg_compare": ("eegprep.functions.popfunc.eeg_compare", "eeg_compare"),
     "eeg_context": ("eegprep.functions.popfunc.eeg_context", "eeg_context"),
     "eeg_decodechan": ("eegprep.functions.popfunc.eeg_decodechan", "eeg_decodechan"),
+    "eeg_dipselect": ("eegprep.functions.popfunc.eeg_dipselect", "eeg_dipselect"),
     "eeg_eeg2mne": ("eegprep.functions.miscfunc.eeg_eeg2mne", "eeg_eeg2mne"),
     "eeg_eegrej": ("eegprep.functions.popfunc.eeg_eegrej", "eeg_eegrej"),
     "eeg_emptyset": ("eegprep.functions.popfunc.eeg_emptyset", "eeg_emptyset"),
