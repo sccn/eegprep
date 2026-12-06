@@ -21,11 +21,24 @@ Unreleased
   the foreground and restores it after it was closed or minimized, with its datasets,
   selection, menus, and file dialog settings. It used to open a second window. (#1100)
 
+- ``File > Preferences`` (``pop_editoptions``) enables "Write files in MATLAB v6.5
+  format" (``option_saveversion6``), and ``pop_saveset`` follows it when no explicit
+  ``version`` argument (``"6"``, ``"7"``, or ``"7.3"``) is passed. Unchecking the
+  option or passing ``version="7.3"`` writes an HDF5 ``.set`` file that reloads in
+  EEGPrep and EEGLAB, and ``pop_loadset`` now decodes ``logical`` fields in MATLAB
+  v7.3 files as ``bool`` instead of ``uint8``. (#741)
+
 - ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
   does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
   empty. It used to return two. The main window and ``eegprep-console`` still drop the
   empty slots at the end of ``ALLEEG``, as EEGLAB does when it redraws its main
   window, so nothing changes there. (#734)
+
+- ``pop_headplot`` with several heads draws its colorbar beside the last plotted head,
+  with that head's height, as EEGLAB does. It used to span the right column and cover
+  heads there. Left-clicking a head opens it alone in its own rotatable figure. Heads
+  in a multi-head figure no longer rotate by dragging, while the clicked copy does.
+  (#1121)
 
 - In ``Edit > Event values`` and ``Edit > Channel locations``, Return or Enter in the
   event or channel number box shows that event or channel and keeps the window open.
@@ -62,6 +75,12 @@ Unreleased
 
 - The ``File > Import data`` menu item for ``pop_importdata`` is now named
   "From ASCII/float file or array", since it takes any numeric array. (#1076)
+
+- Question boxes (``questdlg2``) now use the EEGLAB blue background, dialog font,
+  ``supergui`` row and equal width button layout, and button label casing, while
+  ``errordlg2`` and warning or info message boxes share the EEGLAB blue background and
+  dialog font. The ``Edit > Select epochs or events`` (``pop_selectevent``) confirmation
+  also uses EEGLAB's ``Confirmation`` title and epoch count wording. (#1107)
 
 - The confirmation of ``Edit > Select epochs or events`` (``pop_selectevent``) offers
   ``Cancel`` and ``Ok`` again. It offered only ``Cancel``, so a selection made in the

@@ -571,22 +571,27 @@ storage, compatibility, and GUI behavior that really is global.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">option_storedisk</span></code></p></td>
 <td><p>Keep saved non-current <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> datasets on disk to reduce memory use.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">option_boundary99</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">option_saveversion6</span></code></p></td>
+<td><p>Write <code class="docutils literal notranslate"><span class="pre">.set</span></code> files in MATLAB v6 format (<code class="docutils literal notranslate"><span class="pre">1</span></code>, the default) or MATLAB
+v7.3 HDF5 format (<code class="docutils literal notranslate"><span class="pre">0</span></code>) when <code class="docutils literal notranslate"><span class="pre">pop_saveset</span></code> is called without an
+explicit <code class="docutils literal notranslate"><span class="pre">version</span></code> argument.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">option_boundary99</span></code></p></td>
 <td><p>Treat numeric <code class="docutils literal notranslate"><span class="pre">-99</span></code> events as boundary events for ERPLAB-style data.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">option_computeica</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">option_computeica</span></code></p></td>
 <td><p>Precompute ICA activations where supported.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">option_native_dialogs</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">option_native_dialogs</span></code></p></td>
 <td><p>Use native OS file panels (<code class="docutils literal notranslate"><span class="pre">1</span></code>, the default) or Qt file dialogs
 (<code class="docutils literal notranslate"><span class="pre">0</span></code>) for the current process. <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> overrides this with
 Qt dialogs unless launched with <code class="docutils literal notranslate"><span class="pre">--native-file-dialogs</span></code>. On macOS the
 native panel opens as a sheet attached to the requesting window.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">option_scaleicarms</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">option_scaleicarms</span></code></p></td>
 <td><p>Scale ICA component activations to RMS microvolt during checkset paths.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">option_cachesize</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">option_cachesize</span></code></p></td>
 <td><p>STUDY cache size in MB for implemented STUDY measure workflows.</p></td>
 </tr>
 </tbody>
@@ -621,7 +626,8 @@ loads the file. Constructing windows or workspaces directly, or opening a GUI
 with an existing session, preserves scripted in-process options. The console’s
 <code class="docutils literal notranslate"><span class="pre">gui()</span></code> and <code class="docutils literal notranslate"><span class="pre">eeglab()</span></code> commands automatically use its existing session.</p>
 <p>The dialog follows the memory-options layout and exposes working controls for
-storing inactive datasets on disk, boundary events, and native file dialogs.</p>
+storing inactive datasets on disk, writing files in MATLAB v6.5 format,
+boundary events, and native file dialogs.</p>
 <p>Preferences leaves out the EEGLAB options that have no meaning in Python:
 two-file saving (EEGPrep saves a dataset in one file), the switch for saving
 fields as individual variables (always on), memory-mapped arrays, single
@@ -635,10 +641,10 @@ longer read <code class="docutils literal notranslate"><span class="pre">option_
 <code class="docutils literal notranslate"><span class="pre">.set</span></code> header plus <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> sidecar, pass <code class="docutils literal notranslate"><span class="pre">savemode=&quot;twofiles&quot;</span></code>. To
 memory-map a sidecar, pass <code class="docutils literal notranslate"><span class="pre">memmap=True</span></code> to <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code>.</p>
 <p>Some preferences are visible but disabled because their global switches are
-not connected to EEGPrep workflows: STUDY parallel processing (off by default;
-EEGPrep would use Python multithreading, not MATLAB’s parallel toolbox), ICA
-precomputation, remembered folders, startup update checks, STUDY cache size,
-and the MATLAB save version. Their registry values are retained for scripts,
+not connected to EEGPrep workflows: STUDY parallel processing (off by default,
+as EEGPrep would use Python multithreading rather than MATLAB’s parallel
+toolbox), ICA precomputation, remembered folders, startup update checks, and
+STUDY cache size. Their registry values are retained for scripts,
 but changing those values does not change runtime behavior. Use explicit
 processing arguments where available and Help &gt; Check for EEGPrep updates for
 a manual update check.</p>

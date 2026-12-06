@@ -838,10 +838,10 @@ uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </s
 <h3>EEGLAB File Format Issues<a class="headerlink" href="#eeglab-file-format-issues" title="Link to this heading">#</a></h3>
 <p><strong>Problem</strong>: Cannot read .set files</p>
 <p>EEGPrep reads <code class="docutils literal notranslate"><span class="pre">.set</span></code> files directly with SciPy (<code class="docutils literal notranslate"><span class="pre">scipy.io.loadmat</span></code>) and
-<code class="docutils literal notranslate"><span class="pre">h5py</span></code> for newer MATLAB v7.3 files, and writes them with
-<code class="docutils literal notranslate"><span class="pre">scipy.io.savemat</span></code>. These libraries are installed automatically, so a load
-failure is almost always a path or format problem rather than a missing
-dependency.</p>
+<code class="docutils literal notranslate"><span class="pre">h5py</span></code> for MATLAB v7.3 files, and writes them with <code class="docutils literal notranslate"><span class="pre">scipy.io.savemat</span></code>
+(MATLAB v6 and v7) or <code class="docutils literal notranslate"><span class="pre">h5py</span></code> (MATLAB v7.3). These libraries are installed
+automatically, so a load failure is almost always a path or format problem
+rather than a missing dependency.</p>
 <p><strong>Solution</strong>: Check that the path points at an existing <code class="docutils literal notranslate"><span class="pre">.set</span></code> file and that
 any companion <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> data file sits next to it:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>

@@ -499,11 +499,22 @@ BIDS export, metadata editing, and validation are available from Python. (#1103)
 <li><p>In <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, <code class="docutils literal notranslate"><span class="pre">eeglab('redraw')</span></code> brings the console’s own main window to
 the foreground and restores it after it was closed or minimized, with its datasets,
 selection, menus, and file dialog settings. It used to open a second window. (#1100)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Preferences</span></code> (<code class="docutils literal notranslate"><span class="pre">pop_editoptions</span></code>) enables “Write files in MATLAB v6.5
+format” (<code class="docutils literal notranslate"><span class="pre">option_saveversion6</span></code>), and <code class="docutils literal notranslate"><span class="pre">pop_saveset</span></code> follows it when no explicit
+<code class="docutils literal notranslate"><span class="pre">version</span></code> argument (<code class="docutils literal notranslate"><span class="pre">&quot;6&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;7&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;7.3&quot;</span></code>) is passed. Unchecking the
+option or passing <code class="docutils literal notranslate"><span class="pre">version=&quot;7.3&quot;</span></code> writes an HDF5 <code class="docutils literal notranslate"><span class="pre">.set</span></code> file that reloads in
+EEGPrep and EEGLAB, and <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> now decodes <code class="docutils literal notranslate"><span class="pre">logical</span></code> fields in MATLAB
+v7.3 files as <code class="docutils literal notranslate"><span class="pre">bool</span></code> instead of <code class="docutils literal notranslate"><span class="pre">uint8</span></code>. (#741)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_delset</span></code> keeps the emptied slot when the last dataset is deleted, as EEGLAB
 does: <code class="docutils literal notranslate"><span class="pre">pop_delset(ALLEEG,</span> <span class="pre">3)</span></code> on three datasets returns three slots, the last one
 empty. It used to return two. The main window and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> still drop the
 empty slots at the end of <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code>, as EEGLAB does when it redraws its main
 window, so nothing changes there. (#734)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_headplot</span></code> with several heads draws its colorbar beside the last plotted head,
+with that head’s height, as EEGLAB does. It used to span the right column and cover
+heads there. Left-clicking a head opens it alone in its own rotatable figure. Heads
+in a multi-head figure no longer rotate by dragging, while the clicked copy does.
+(#1121)</p></li>
 <li><p>In <code class="docutils literal notranslate"><span class="pre">Edit</span> <span class="pre">&gt;</span> <span class="pre">Event</span> <span class="pre">values</span></code> and <code class="docutils literal notranslate"><span class="pre">Edit</span> <span class="pre">&gt;</span> <span class="pre">Channel</span> <span class="pre">locations</span></code>, Return or Enter in the
 event or channel number box shows that event or channel and keeps the window open.
 It used to close the window as if Ok had been pressed. (#725)</p></li>
@@ -532,6 +543,11 @@ indices that are fractional, negative, or beyond the last channel of a dataset t
 holds ICA weights. (#1093)</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Import</span> <span class="pre">data</span></code> menu item for <code class="docutils literal notranslate"><span class="pre">pop_importdata</span></code> is now named
 “From ASCII/float file or array”, since it takes any numeric array. (#1076)</p></li>
+<li><p>Question boxes (<code class="docutils literal notranslate"><span class="pre">questdlg2</span></code>) now use the EEGLAB blue background, dialog font,
+<code class="docutils literal notranslate"><span class="pre">supergui</span></code> row and equal width button layout, and button label casing, while
+<code class="docutils literal notranslate"><span class="pre">errordlg2</span></code> and warning or info message boxes share the EEGLAB blue background and
+dialog font. The <code class="docutils literal notranslate"><span class="pre">Edit</span> <span class="pre">&gt;</span> <span class="pre">Select</span> <span class="pre">epochs</span> <span class="pre">or</span> <span class="pre">events</span></code> (<code class="docutils literal notranslate"><span class="pre">pop_selectevent</span></code>) confirmation
+also uses EEGLAB’s <code class="docutils literal notranslate"><span class="pre">Confirmation</span></code> title and epoch count wording. (#1107)</p></li>
 <li><p>The confirmation of <code class="docutils literal notranslate"><span class="pre">Edit</span> <span class="pre">&gt;</span> <span class="pre">Select</span> <span class="pre">epochs</span> <span class="pre">or</span> <span class="pre">events</span></code> (<code class="docutils literal notranslate"><span class="pre">pop_selectevent</span></code>) offers
 <code class="docutils literal notranslate"><span class="pre">Cancel</span></code> and <code class="docutils literal notranslate"><span class="pre">Ok</span></code> again. It offered only <code class="docutils literal notranslate"><span class="pre">Cancel</span></code>, so a selection made in the
 window of an epoched dataset could not be applied. (#731)</p></li>
