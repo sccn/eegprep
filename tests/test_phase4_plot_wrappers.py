@@ -48,6 +48,7 @@ from eegprep.functions.popfunc.pop_timtopo import pop_timtopo
 from eegprep.functions.popfunc.pop_topoplot import pop_topoplot
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.axcopy import axcopy
+from eegprep.functions.sigprocfunc.plottopo import plottopo
 from eegprep.functions.sigprocfunc.topoplot import plot_channel_location, topoplot
 from eegprep.functions.sigprocfunc.coregister import (
     ElectrodeSet,
@@ -842,6 +843,57 @@ def test_pop_plottopo_scalp_array_places_channels_on_correct_side(sample_epoch):
     # F4 (right, +theta) sits right of F3 (left, -theta); Fz (front) above Pz (back).
     assert axes_by_label["F4"].get_position().x0 > axes_by_label["F3"].get_position().x0
     assert axes_by_label["Fz"].get_position().y0 > axes_by_label["Pz"].get_position().y0
+    plt.close(fig)
+
+
+@pytest.mark.gui
+def test_plottopo_channel_axes_match_eeglab_style(sample_epoch):
+    """Channel axes have no ticks and blue curves, the limits axes is one channel
+    high with frameless "<xmin> ms"/"+<xmax> ms" end labels, and clicks magnify (axcopy)."""
+    eeg = deepcopy(sample_epoch)
+    eeg["data"] = eeg["data"][:2]
+    eeg["nbchan"] = 2
+    eeg["chanlocs"] = [{"labels": "F3", "theta": -45, "radius": 0.5}, {"labels": "F4", "theta": 45, "radius": 0.5}]
+    fig, _command = pop_plottopo(eeg, chans=[1, 2], return_com=True)
+    channel = {axis.get_title(): axis for axis in fig.axes}["F3"]
+    limits = fig.axes[-1]
+    assert channel.get_xticks().size == 0 and channel.get_yticks().size == 0
+    assert channel.lines[0].get_color() == "blue"
+    assert limits.get_position().height == pytest.approx(channel.get_position().height)
+    assert not any(spine.get_visible() for spine in limits.spines.values())
+    assert limits.get_xlabel() == ""
+    times = eeg["times"]
+    fig.canvas.draw()
+    start, stop = (text for text in limits.texts if text.get_text().endswith(" ms"))
+    assert (start.get_text(), stop.get_text()) == (f"{times[0]:.0f} ms", f"{times[-1]:+.0f} ms")
+    assert not start.get_window_extent().overlaps(stop.get_window_extent())
+
+    before = set(plt.get_fignums())
+    x, y = channel.transAxes.transform((0.5, 0.5))
+    fig.canvas.callbacks.process("button_press_event", MouseEvent("button_press_event", fig.canvas, x, y, button=1))
+    created = set(plt.get_fignums()) - before
+    assert len(created) == 1
+    popup = plt.figure(next(iter(created)))
+    np.testing.assert_array_equal(popup.axes[0].lines[0].get_ydata(), channel.lines[0].get_ydata())
+    # plottopo.m line 766: the enlarged axes has its axis on and labeled.
+    assert popup.axes[0].get_xticks().size and popup.axes[0].get_yticks().size
+    assert popup.axes[0].get_xlabel() == "Time (ms)"
+    plt.close("all")
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("count", [1, 2, 9, 32])
+def test_plottopo_rect_limits_box_stays_clear_of_channel_panels(sample_epoch, count):
+    data = np.asarray(sample_epoch["data"], dtype=float)[:count]
+    fig = plottopo(data, times=sample_epoch["times"], rect=True)
+    fig.canvas.draw()
+    *panels, limits = (axis for axis in fig.axes if axis.axison)
+    box = limits.get_tightbbox()
+    assert not any(panel.get_window_extent().overlaps(box) for panel in panels)
+    assert fig.bbox.x0 <= box.x0 and box.x1 <= fig.bbox.x1 and fig.bbox.y0 <= box.y0
+    assert limits.get_position().height == pytest.approx(panels[0].get_position().height)
+    start, stop = (text for text in limits.texts if text.get_text().endswith(" ms"))
+    assert not start.get_window_extent().overlaps(stop.get_window_extent())
     plt.close(fig)
 
 

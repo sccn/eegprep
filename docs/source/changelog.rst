@@ -28,6 +28,15 @@ Unreleased
   EEGPrep and EEGLAB, and ``pop_loadset`` now decodes ``logical`` fields in MATLAB
   v7.3 files as ``bool`` instead of ``uint8``. (#741)
 
+- ``plottopo`` (``Plot > Channel ERPs``) channel plots have no axis ticks and draw
+  single curves in blue, as EEGLAB does; multi-condition colors from ``pop_comperp``
+  are unchanged. The limits box is now as tall as one channel plot, has no frame,
+  and shows the epoch limits under its two ends (for example "-1000 ms" and
+  "+1992 ms"). In the rectangular array (``pop_plotdata``, ``pop_comperp``) the box
+  has its own margin and no longer covers a channel plot. Left-clicking a channel
+  plot or the limits box opens it enlarged in its own window, with axis values and
+  labels. (#1117)
+
 - ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
   does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
   empty. It used to return two. The main window and ``eegprep-console`` still drop the
