@@ -419,6 +419,47 @@ def test_pop_study_dialog_title_and_header_for_new_and_existing_study():
     assert edit_spec.controls[0].string == "Edit STUDY set information - remember to save changes"
 
 
+def test_pop_study_gui_prompts_when_channel_locations_are_missing(tmp_path, monkeypatch):
+    import eegprep.functions.studyfunc.pop_study as pop_study_mod
+    from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+    eeg = create_test_eeg(n_channels=3, n_samples=10)
+    eeg["chanlocs"] = []
+    eeg.update({"setname": "nolocs", "subject": "S01"})
+    eeg = pop_saveset(eeg, str(tmp_path / "nolocs.set"))
+
+    prompts = []
+    monkeypatch.setattr(
+        pop_study_mod,
+        "questdlg2",
+        lambda prompt, title, *buttons, **_kw: (prompts.append((title, buttons)), "No, abort")[1],
+        raising=False,
+    )
+    aborted_study, _aborted_alleeg, aborted_com = pop_study(
+        None,
+        [eeg],
+        gui=True,
+        renderer=_Renderer({"dataset_1_subject": "S01"}),
+        return_com=True,
+    )
+    assert prompts == [("Dataset format problem", ("Yes", "No, abort", "Yes"))]
+    assert aborted_com == ""
+    assert aborted_study["datasetinfo"] == []
+
+    monkeypatch.setattr(pop_study_mod, "questdlg2", lambda *_a, **_kw: "Yes")
+    created, created_alleeg, created_com = pop_study(
+        None,
+        [eeg],
+        gui=True,
+        renderer=_Renderer({"dataset_1_subject": "S01"}),
+        return_com=True,
+    )
+    assert [loc["labels"] for loc in created_alleeg[0]["chanlocs"]] == ["1", "2", "3"]
+    assert "'addchannellabels', 'on'" in created_com
+    assert "'savedat', 'on'" in created_com
+    assert len(created["datasetinfo"]) == 1
+
+
 def test_pop_study_component_selection_propagates_to_same_recording_rows():
     # EEGLAB pop_study applies a component selection to every dataset with the same
     # subject, session, and run (they share one ICA decomposition).

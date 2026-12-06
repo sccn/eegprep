@@ -7,7 +7,9 @@ from dataclasses import replace
 from typing import Any
 
 from eegprep.functions.guifunc.inputgui import inputgui
+from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.studyfunc._study_utils import (
@@ -23,6 +25,14 @@ from eegprep.functions.studyfunc._study_utils import (
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import _raw_datasetinfo_from_eeg, std_editset
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+
+
+_MISSING_CHANLOCS_PROMPT = (
+    "Some datasets do not have channel labels. Do you wish to generate\n"
+    'channel labels automatically for all datasets ("1" for channel 1,\n'
+    '"2" for channel 2, ...). Datasets will be overwritten on disk.\n'
+    "If you abort, the STUDY will not be created."
+)
 
 
 def pop_study(
@@ -55,11 +65,25 @@ def pop_study(
     use_gui = is_on(gui) if gui is not None else False
     study = ensure_study(STUDY)
     rmclust_opt = ("on" if is_on(rmclust) else "off") if rmclust is not None else "on"
+    extra_edit_kwargs: dict[str, Any] = {}
 
     if use_gui:
         result = _edit_dataset_pages(study, datasets, renderer)
         if result is None:
             return (study, datasets, "") if return_com else (study, datasets)
+        page_datasets = result.pop("_page_datasets", datasets)
+        active_eegs = [
+            eeg
+            for idx, eeg in enumerate(page_datasets, start=1)
+            if eeg is not None
+            and not (f"dataset_{idx}_filename" in result and not str(result.get(f"dataset_{idx}_filename") or "").strip())
+        ]
+        if active_eegs and any(not chanlocs_as_list(eeg.get("chanlocs")) for eeg in active_eegs):
+            answer = questdlg2(_MISSING_CHANLOCS_PROMPT, "Dataset format problem", "Yes", "No, abort", "Yes")
+            if str(answer).lower() != "yes":
+                return (study, datasets, "") if return_com else (study, datasets)
+            extra_edit_kwargs["addchannellabels"] = "on"
+            extra_edit_kwargs["savedat"] = "on"
         name = result.get("name", study.get("name", ""))
         task = result.get("task", study.get("task", ""))
         notes = result.get("notes", study.get("notes", ""))
@@ -76,6 +100,7 @@ def pop_study(
         commands=commands,
         rmclust=rmclust_opt,
         return_com=True,
+        **extra_edit_kwargs,
     )
     if design:
         study, _design_command = std_makedesign(study, datasets, 1, name=design, return_com=True)
@@ -92,6 +117,7 @@ def pop_study(
         commands=matlab_flat_commands(commands) if commands else None,
         updatedat="on",
         rmclust=rmclust_opt if rmclust_opt == "on" else None,
+        **extra_edit_kwargs,
     )
     return (study, datasets, command) if return_com else (study, datasets)
 
@@ -220,6 +246,7 @@ def _edit_dataset_pages(study, datasets, renderer):
             if _has_missing_subject(records, saved):
                 _show_warning("Error", "All datasets must have a subject name or code", renderer)
                 continue
+            saved["_page_datasets"] = page_datasets
             return saved
         page = max(1, page + (1 if forward else -1))
 
