@@ -898,7 +898,7 @@ def _details_html(plugin: dict[str, Any]) -> str:
     rows = [
         ("State", plugin.get("state_label", "")),
         ("Version", plugin.get("version") or plugin.get("catalog_version") or ""),
-        ("Catalog version", plugin.get("catalog_version", "")),
+        ("Server version", plugin.get("catalog_version", "")),
         ("Package", plugin.get("package_name", "")),
         ("Maintainer", plugin.get("maintainer", "")),
         ("Source", plugin.get("source_detail", "")),

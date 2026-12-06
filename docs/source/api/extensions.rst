@@ -93,7 +93,6 @@ API Reference
    :toctree: generated/
 
    eegprep.EXTENSION_COMPATIBILITY_POLICY
-   eegprep.EXTENSION_CURATION_POLICY_URL
    eegprep.EXTENSION_NAMING_PREFIX
    eegprep.EXTENSION_TRUST_MESSAGE
    eegprep.ExtensionSpec

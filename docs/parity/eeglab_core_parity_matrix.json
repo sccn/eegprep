@@ -607,10 +607,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_askinstall.m",
       "eeglab_name": "plugin_askinstall",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_install.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_install.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -620,10 +620,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_extract.m",
       "eeglab_name": "plugin_extract",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_install.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_install.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -633,10 +633,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_getweb.m",
       "eeglab_name": "plugin_getweb",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_getweb.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_getweb.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -646,10 +646,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_install.m",
       "eeglab_name": "plugin_install",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_install.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_install.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -672,10 +672,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_movepath.m",
       "eeglab_name": "plugin_movepath",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_install.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_install.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -685,10 +685,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_remove.m",
       "eeglab_name": "plugin_remove",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_remove.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_remove.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -698,10 +698,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_search.m",
       "eeglab_name": "plugin_search",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_getweb.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_getweb.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -711,10 +711,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_status.m",
       "eeglab_name": "plugin_status",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_menu.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_menu.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -724,10 +724,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_uifilter.m",
       "eeglab_name": "plugin_uifilter",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_menu.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_menu.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -737,10 +737,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_uiupdate.m",
       "eeglab_name": "plugin_uiupdate",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_menu.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_menu.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -750,10 +750,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_urlread.m",
       "eeglab_name": "plugin_urlread",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_getweb.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_getweb.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -763,10 +763,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_urlreadwrite.m",
       "eeglab_name": "plugin_urlreadwrite",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_getweb.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_getweb.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -776,10 +776,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_urlsize.m",
       "eeglab_name": "plugin_urlsize",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_getweb.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_getweb.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
@@ -789,10 +789,10 @@
     {
       "eeglab_path": "functions/adminfunc/plugin_urlwrite.m",
       "eeglab_name": "plugin_urlwrite",
-      "eegprep_equivalent": "src/eegprep/extension_catalog.py",
+      "eegprep_equivalent": "src/eegprep/functions/adminfunc/plugin_install.py",
       "gap_category": "1_long_tail_helper_coverage",
       "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/extension_catalog.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/adminfunc/plugin_install.py; a separate same-name Python file would add duplicate MATLAB structure.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
