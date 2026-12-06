@@ -2,8 +2,10 @@
 
 `pop_editoptions` updates EEGPrep's EEGLAB-style option registry.
 
-File > Preferences controls disk storage of inactive datasets, numerical
-boundary events, and native file dialogs.
+File > Preferences controls disk storage of inactive datasets, the default
+MATLAB `.set` file format (`option_saveversion6`: MATLAB v6 when checked,
+MATLAB v7.3 HDF5 when unchecked; keep MATLAB v6 checked for portable files
+that Octave can read), numerical boundary events, and native file dialogs.
 
 These EEGLAB options have no meaning in Python and are not in the window:
 
@@ -23,9 +25,9 @@ saved option files still load. `pop_saveset` and `pop_loadset` do not read
 the two-file or memory-map keys.
 
 The greyed preferences have no effect in EEGPrep: STUDY parallel processing
-(off; EEGPrep would use Python multithreading, not MATLAB's parallel toolbox),
-ICA caching, remembered folders, startup update checks, STUDY cache size, and
-the MATLAB save version. Their registry values remain available to scripts but
+(off, since EEGPrep would use Python multithreading rather than MATLAB's
+parallel toolbox), ICA caching, remembered folders, startup update checks,
+and STUDY cache size. Their registry values remain available to scripts but
 do not change these workflows. Use explicit function arguments where
 available. Use Help > Check for EEGPrep updates to check manually.
 

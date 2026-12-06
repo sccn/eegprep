@@ -51,8 +51,15 @@ possible. Save as also preserves a loaded dataset's two-file layout, naming
 both files after the new target. Use ``savemode="onefile"`` to embed samples
 explicitly. New datasets are saved in one file.
 
-MATLAB v7.3 datasets load through the same API, preserving complete Unicode
-labels and event types, nested metadata, and empty events. Companion references
+``pop_saveset`` writes MATLAB v6 ``.set`` files by default
+(``EEG_OPTIONS["option_saveversion6"] == 1``) and writes MATLAB v7.3 (HDF5)
+files when ``option_saveversion6`` is ``0`` or ``version="7.3"`` is passed
+(``version="7"`` writes compressed MAT5). MATLAB v7.3 datasets save and load
+through the same API, preserving complete Unicode
+labels and event types, logical masks, nested metadata, and empty events. Keep
+MATLAB v6 when Octave needs to read the saved file. MATLAB v7.3 files are
+larger and slower to write when a dataset has many events because HDF5 stores
+each event field as its own object. Companion references
 in the header must be bare filenames without directories, drives, or path
 separators. The named files must sit beside the header, but may be symlinks
 to data elsewhere, as in DataLad/git-annex OpenNeuro checkouts. Keep the

@@ -256,13 +256,13 @@ def _confirm_epoch_selection(original: dict[str, Any], output: dict[str, Any]) -
     kept = int(output.get("trials", 0) or 0)
     removed = int(original.get("trials", 0) or 0) - kept
     answer = questdlg2(
-        f"pop_selectevent: keep {kept} epochs and delete {removed} epochs?",
-        "pop_selectevent",
+        f"Warning: keep {kept} epochs (delete {removed} unreferenced epochs)",
+        "Confirmation",
         "Cancel",
         "Ok",
         "Ok",
     )
-    return answer == "Ok"
+    return answer.lower() == "ok"
 
 
 def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> dict[str, Any] | None:

@@ -609,7 +609,11 @@ def _pop_select_apply(EEG, **kwargs):
         else:
             removedchans = list(removedchans) if removedchans else []
         removed = np.setdiff1d(np.arange(nbchan), chan_idx)
-        removedchans.extend(copy.deepcopy(chanlocs[int(index)]) for index in removed.tolist())
+        # pop_select.m lines 648-658 stop storing removed channels at the first one
+        # without a location, as with EGI event rows appended after the chanlocs
+        if removed.size and removed[-1] >= len(chanlocs):
+            logger.info("There was an issue storing removed channels in pop_select")
+        removedchans.extend(copy.deepcopy(chanlocs[int(index)]) for index in removed.tolist() if index < len(chanlocs))
         chaninfo["removedchans"] = removedchans
         EEG["chaninfo"] = chaninfo
         EEG['chanlocs'] = [chanlocs[i] for i in chan_idx.tolist()]

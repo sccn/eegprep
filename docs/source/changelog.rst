@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Documented GUI and console launch commands no longer pass ``--full``, so the main
+  window opens with EEGLAB's default ``Edit``, ``Tools``, and ``Plot`` menus, and
+  ``--full`` remains the way to show the legacy menu items. (#1123)
+
 - **File > Import BIDS folder to STUDY** is now the only BIDS menu command.
   BIDS export, metadata editing, and validation are available from Python. (#1103)
 
@@ -21,11 +25,24 @@ Unreleased
   sampling rate`` are on the console when the ``pop_newset`` window opens. They used to
   appear only after Ok was pressed in that window. (#1112)
 
+- ``File > Preferences`` (``pop_editoptions``) enables "Write files in MATLAB v6.5
+  format" (``option_saveversion6``), and ``pop_saveset`` follows it when no explicit
+  ``version`` argument (``"6"``, ``"7"``, or ``"7.3"``) is passed. Unchecking the
+  option or passing ``version="7.3"`` writes an HDF5 ``.set`` file that reloads in
+  EEGPrep and EEGLAB, and ``pop_loadset`` now decodes ``logical`` fields in MATLAB
+  v7.3 files as ``bool`` instead of ``uint8``. (#741)
+
 - ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
   does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
   empty. It used to return two. The main window and ``eegprep-console`` still drop the
   empty slots at the end of ``ALLEEG``, as EEGLAB does when it redraws its main
   window, so nothing changes there. (#734)
+
+- ``pop_headplot`` with several heads draws its colorbar beside the last plotted head,
+  with that head's height, as EEGLAB does. It used to span the right column and cover
+  heads there. Left-clicking a head opens it alone in its own rotatable figure. Heads
+  in a multi-head figure no longer rotate by dragging, while the clicked copy does.
+  (#1121)
 
 - In ``Edit > Event values`` and ``Edit > Channel locations``, Return or Enter in the
   event or channel number box shows that event or channel and keeps the window open.
@@ -36,9 +53,16 @@ Unreleased
   As in EEGLAB, the burst stage then rejects nothing: the recording stays unrepaired, a
   warning is logged, and ``etc['clean_sample_mask']`` is all false. (#890)
 
+- Buttons in EEGPrep dialogs now look pressed while the mouse is down, as in EEGLAB,
+  and show a blue border when reached with the keyboard. (#1115)
+
 - ``File > Import event info`` renames "From MATLAB array or ASCII file" to
   "From array or ASCII file" and imports console event arrays, event literals,
   and NumPy constructors from the dialog while keeping the expression in history.
+
+- ``pop_chanevent`` removes the event channel with ``pop_select``, as EEGLAB does, so the
+  ICA weights, sphere, and ``icachansind`` of the dataset still match the remaining
+  channels. (#1096)
 
 - ``File > History scripts`` keeps more of the Python typed in the console when it
   writes a ``.py`` file: an escaped quote as in ``'don\'t'``, the escapes of a line with
@@ -47,8 +71,23 @@ Unreleased
   next console command is recorded, where the ``pop_newset`` line before it used to be
   added a second time. (#877)
 
+- ``pop_loadset`` loads an empty ``history`` as an empty string, so ``pop_chanevent``,
+  ``pop_importepoch``, and ``pop_importpres`` no longer fail on a ``.set`` file saved
+  with ``EEG.history = []``. (#1097)
+
+- Importing or storing a dataset no longer prints ``eeg_checkset`` warnings about its
+  empty optional fields. ``eeg_checkset`` now raises a ``ValueError`` for ICA channel
+  indices that are fractional, negative, or beyond the last channel of a dataset that
+  holds ICA weights. (#1093)
+
 - The ``File > Import data`` menu item for ``pop_importdata`` is now named
   "From ASCII/float file or array", since it takes any numeric array. (#1076)
+
+- Question boxes (``questdlg2``) now use the EEGLAB blue background, dialog font,
+  ``supergui`` row and equal width button layout, and button label casing, while
+  ``errordlg2`` and warning or info message boxes share the EEGLAB blue background and
+  dialog font. The ``Edit > Select epochs or events`` (``pop_selectevent``) confirmation
+  also uses EEGLAB's ``Confirmation`` title and epoch count wording. (#1107)
 
 - The confirmation of ``Edit > Select epochs or events`` (``pop_selectevent``) offers
   ``Cancel`` and ``Ok`` again. It offered only ``Cancel``, so a selection made in the

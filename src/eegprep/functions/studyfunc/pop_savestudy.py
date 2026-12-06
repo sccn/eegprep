@@ -12,6 +12,7 @@ import scipy.io
 
 from eegprep.functions.adminfunc.storage import OffloadedData
 from eegprep.functions.popfunc._file_io import write_json
+from eegprep.functions.popfunc._mat73 import _mat73_header
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -135,15 +136,6 @@ def _mat5_too_large(exc: BaseException) -> bool:
 class _Mat73Writer:
     def __init__(self) -> None:
         self.count = 0
-
-
-def _mat73_header() -> bytes:
-    """128-byte MATLAB v7.3 header: description, subsystem offset, version, endian.
-
-    v7.3 is version ``0x0200``. Little-endian bytes 124-125 are ``00 02``.
-    """
-    text = b"MATLAB 7.3 MAT-file, Platform: eegprep, Created by pop_savestudy"
-    return text[:116].ljust(116, b" ") + (0).to_bytes(8, "little") + (0x0200).to_bytes(2, "little") + b"IM"
 
 
 def _write_study_v73(path: Path, study: Any) -> None:

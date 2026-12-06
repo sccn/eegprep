@@ -1310,6 +1310,28 @@ def test_coregister_fields_and_writeback_use_four_significant_digits(qapp, monke
         dialog.close()
 
 
+def test_coregister_coloured_buttons_look_pressed_while_held_down(qapp):
+    from PySide6.QtWidgets import QPushButton
+
+    from eegprep.functions.guifunc.coregister import CoregisterDialog
+
+    locs = [{"labels": "Fz", "X": 0.0, "Y": 80.0, "Z": 10.0}, {"labels": "Cz", "X": 0.0, "Y": 0.0, "Z": 90.0}]
+    dialog = CoregisterDialog(locs, locs, chaninfo=None, meshfile=None, transform=None, parent=None, title="coregister")
+    try:
+        dialog.show()
+        coloured = [
+            button for button in dialog.findChildren(QPushButton) if button.text() in ("Labels on", "Electrodes")
+        ]
+        assert len(coloured) == 4
+        for button in coloured:
+            beside_the_text = (4, button.height() // 2)
+            resting = button.grab().toImage().pixelColor(*beside_the_text).name()
+            button.setDown(True)
+            assert button.grab().toImage().pixelColor(*beside_the_text).name() != resting
+    finally:
+        dialog.close()
+
+
 def test_headless_coregister_resolves_a_stored_dipfit_template():
     from eegprep.functions.sigprocfunc.coregister import _resolve_coregistration_file
 

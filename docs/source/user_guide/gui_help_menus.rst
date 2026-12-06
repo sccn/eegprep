@@ -9,14 +9,14 @@ Python implementations at runtime. Launch it with:
 
 .. code-block:: bash
 
-   uv run eegprep-gui --full
+   uv run eegprep-gui
 
 Use ``eegprep-console`` when you want the same GUI session and an interactive
 Python workspace:
 
 .. code-block:: bash
 
-   uv run eegprep-console --full
+   uv run eegprep-console
 
 Menu State
 ==========

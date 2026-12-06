@@ -12,7 +12,7 @@ people coming from EEGLAB.
 Workspace Names
 ===============
 
-``eegprep-console --full`` opens a Qt GUI and an IPython console against one
+``eegprep-console`` opens a Qt GUI and an IPython console against one
 shared ``EEGPrepSession``. The console starts with familiar workspace names:
 
 .. list-table::

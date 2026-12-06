@@ -62,6 +62,14 @@ SAMPLE_DATA_MISSING_MESSAGE = (
 WORKSPACE_NAMES = ("EEG", "ALLEEG", "CURRENTSET", "ALLCOM", "LASTCOM", "STUDY", "CURRENTSTUDY")
 POP_RESULT_PREVIEW_LIMIT = 96
 ANSI_CLEAR_LINE = "\r\x1b[2K"
+# Tab accepts the grey history suggestion; without one (or with the completion
+# menu open) Tab keeps IPython's default completion behavior.
+TAB_ACCEPTS_SUGGESTION_SHORTCUT = {
+    "new_keys": ["tab"],
+    "command": "IPython:auto_suggest.accept",
+    "create": True,
+    "new_filter": "has_suggestion & ~has_completions & focused_insert",
+}
 _EEG_CORE_FIELDS = ("nbchan", "srate", "pnts", "trials")
 _ACTIVE_TERMINAL_BUFFER = contextvars.ContextVar("_ACTIVE_TERMINAL_BUFFER", default=None)
 _MATLAB_MULTI_ASSIGN_PATTERN = re.compile(r"^\s*\[([A-Za-z_][A-Za-z0-9_]*(?:\s+[A-Za-z_][A-Za-z0-9_]*)+)\]\s*=")
@@ -804,7 +812,11 @@ def run_console(
     parser.add_argument(
         "dataset", nargs="?", choices=("cont", "epoch"), help="Load a continuous or epoched sample dataset"
     )
-    parser.add_argument("--full", action="store_true", help="Show legacy/advanced menu items")
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Also show EEGLAB's legacy menu items (option_allmenus), not needed for normal use",
+    )
     parser.add_argument("--no-plugins", action="store_true", help="Hide plugin-contributed menu items")
     parser.add_argument(
         "--window-menu-bar",
@@ -877,7 +889,9 @@ def _ipython_shell_factory(namespace: dict[str, Any], banner: str) -> Any:
             "IPython is required for eegprep-console. Install it with "
             "`pip install eegprep[console]` or `uv sync --extra console`."
         ) from exc
-    return module.InteractiveShellEmbed(user_ns=namespace, banner1=banner, exit_msg="Leaving EEGPrep console.")
+    shell = module.InteractiveShellEmbed(user_ns=namespace, banner1=banner, exit_msg="Leaving EEGPrep console.")
+    shell.shortcuts = [TAB_ACCEPTS_SUGGESTION_SHORTCUT]
+    return shell
 
 
 class _IPythonShellAdapter:

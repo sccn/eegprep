@@ -69,7 +69,7 @@ Launch the shared GUI/console session:
 
 .. code-block:: bash
 
-   uv run eegprep-console --full
+   uv run eegprep-console
 
 Then:
 
