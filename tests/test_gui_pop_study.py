@@ -353,6 +353,32 @@ def test_pop_study_dialog_spec_reads_new_study_rows_from_alleeg_without_defaults
     assert existing_controls["dataset_1_components"].string == "Comp.: 1 2"
 
 
+def test_pop_study_requires_subject_for_every_dataset_row(qt_dialogs):
+    eeg = create_test_eeg(n_channels=2, n_samples=10)
+    eeg.update({"setname": "one", "subject": "", "filename": "one.set"})
+
+    class MissingSubjectThenFix:
+        def __init__(self):
+            self.opens = 0
+
+        def run(self, spec, initial_values=None):
+            self.opens += 1
+            widgets = qt_dialogs.build(spec, initial_values)
+            if self.opens == 1:
+                widgets["name"].setText("KeptName")
+            else:
+                assert widgets["name"].text() == "KeptName"
+                widgets["dataset_1_subject"].setText("S01")
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    renderer = MissingSubjectThenFix()
+    study, _alleeg = pop_study(None, [eeg], gui=True, renderer=renderer)
+    assert renderer.opens == 2
+    assert ("Error", "All datasets must have a subject name or code") in qt_dialogs.messages
+    assert study["name"] == "KeptName"
+    assert study["datasetinfo"][0]["subject"] == "S01"
+
+
 def test_pop_study_component_selection_propagates_to_same_recording_rows():
     # EEGLAB pop_study applies a component selection to every dataset with the same
     # subject, session, and run (they share one ICA decomposition).

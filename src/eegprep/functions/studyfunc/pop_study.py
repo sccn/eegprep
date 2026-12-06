@@ -217,8 +217,32 @@ def _edit_dataset_pages(study, datasets, renderer):
                 saved["delete_cluster_info"] = True
             continue
         if not (forward or back):
+            if _has_missing_subject(records, saved):
+                _show_warning("Error", "All datasets must have a subject name or code", renderer)
+                continue
             return saved
         page = max(1, page + (1 if forward else -1))
+
+
+def _has_missing_subject(records: list[dict[str, Any]], saved: dict[str, Any]) -> bool:
+    total = max(len(records), _study_row_count(records, saved))
+    for row_idx in range(1, total + 1):
+        base_info = records[row_idx - 1] if row_idx <= len(records) else {}
+        filename = str(saved.get(f"dataset_{row_idx}_filename", _display_path(base_info)) or "").strip()
+        subject = str(saved.get(f"dataset_{row_idx}_subject", base_info.get("subject") or "") or "").strip()
+        if filename and not subject:
+            return True
+    return False
+
+
+def _show_warning(title: str, message: str, renderer: Any) -> None:
+    if renderer is not None and hasattr(renderer, "messages"):
+        renderer.messages.append((title, message))
+        return
+    from eegprep.functions.guifunc.qt import _require_qt
+
+    _qt_core, qt_widgets = _require_qt()
+    qt_widgets.QMessageBox.warning(None, title, message)
 
 
 def pop_study_dialog_spec(
