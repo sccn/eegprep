@@ -1,0 +1,14 @@
+{
+  "manifest_version": 1,
+  "name": "example",
+  "display_name": "Example plugin",
+  "description": "Multiply the data by a gain.",
+  "functions": [
+    {
+      "name": "pop_example_gain",
+      "target": "eeglab_plugin_example.pop_example_gain:pop_example_gain",
+      "menu": ["Tools", "Example plugin"],
+      "label": "Apply gain"
+    }
+  ]
+}
