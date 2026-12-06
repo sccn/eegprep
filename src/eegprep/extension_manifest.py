@@ -26,6 +26,7 @@ MANIFEST_KINDS = ("process", "import", "export")
 
 _NAME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 _TARGET_PATTERN = re.compile(r"^([A-Za-z_][\w.]*):([A-Za-z_]\w*)$")
+_MANIFEST_FILE_PATTERN = re.compile(r"\w[\w.-]*\.json")
 
 
 class ManifestError(ValueError):
@@ -61,12 +62,18 @@ class PluginManifest:
     functions: tuple[ManifestFunction, ...]
 
 
-def read_plugin_manifest(package: str, filename: str) -> PluginManifest:
+def read_plugin_manifest(package: str, filename: str | None) -> PluginManifest:
     """Read and validate the manifest ``filename`` of the top-level ``package``.
 
-    The package is located, not imported. Every problem found is reported in one
-    ``ManifestError``.
+    These are the two parts of an ``eeglab.plugins`` entry point, and ``filename``
+    is None when the entry names a module only. The package is located, not
+    imported. Every problem found is reported in one ``ManifestError``.
     """
+    if not filename or not _MANIFEST_FILE_PATTERN.fullmatch(filename):
+        entry = f"{package}:{filename}" if filename else package
+        raise ManifestError(
+            f"Plugin entry point {entry!r} must name a manifest file, written 'package:eeglab_plugin.json'"
+        )
     if "." in package:
         raise ManifestError(f"Plugin manifest package {package!r} must be a top-level package")
     spec = importlib.util.find_spec(package)

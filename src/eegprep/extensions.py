@@ -521,13 +521,14 @@ class ExtensionRegistry:
         for group in dict.fromkeys((self.entry_point_group, PLUGIN_ENTRY_POINT_GROUP)):
             for entry_point in select_extension_entry_points(self._entry_points_provider, group):
                 if getattr(entry_point, "group", group) == group:
-                    records.append(self._record_from_entry_point(entry_point))
+                    records.append(self._record_from_entry_point(entry_point, group))
         return records
 
-    def _record_from_entry_point(self, entry_point: Any) -> ExtensionRecord:
+    def _record_from_entry_point(self, entry_point: Any, group: str) -> ExtensionRecord:
         entry_point_name = str(getattr(entry_point, "name", "") or "<unknown>")
         package_name = extension_entry_point_package_name(entry_point)
-        if str(getattr(entry_point, "value", "")).endswith(".json"):
+        # An eeglab.plugins entry names a manifest file and is never loaded: discovery runs no plugin code.
+        if group == PLUGIN_ENTRY_POINT_GROUP:
             try:
                 return self._record_from_spec(_spec_from_manifest_entry_point(entry_point, package_name))
             except ManifestError as exc:

@@ -11,6 +11,8 @@ import sys
 import numpy as np
 import pytest
 
+from eegprep import __version__
+from eegprep.extension_manifest import installed_plugin_functions
 from eegprep.extension_runtime import ExtensionRuntime
 from eegprep.extensions import PLUGIN_ENTRY_POINT_GROUP, ExtensionRegistry, ExtensionStatus
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
@@ -20,11 +22,13 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "extensions" / "eeg
 PACKAGE = "eeglab_plugin_example"
 
 
-def _registry(src: Path, monkeypatch: pytest.MonkeyPatch) -> ExtensionRegistry:
+def _registry(
+    src: Path, monkeypatch: pytest.MonkeyPatch, value: str = f"{PACKAGE}:eeglab_plugin.json"
+) -> ExtensionRegistry:
     monkeypatch.syspath_prepend(str(src))
     for name in [name for name in sys.modules if name.split(".")[0] == PACKAGE]:
         monkeypatch.delitem(sys.modules, name)
-    entry_point = metadata.EntryPoint("example", f"{PACKAGE}:eeglab_plugin.json", PLUGIN_ENTRY_POINT_GROUP)
+    entry_point = metadata.EntryPoint("example", value, PLUGIN_ENTRY_POINT_GROUP)
     return ExtensionRegistry(
         include_bundled=False,
         entry_points_provider=lambda group: (entry_point,) if group == PLUGIN_ENTRY_POINT_GROUP else (),
@@ -70,6 +74,27 @@ def test_broken_manifest_is_reported_not_loaded(change, message, tmp_path, monke
 
     assert record.status == ExtensionStatus.INVALID_SPEC
     assert message in " ".join(record.errors)
+    assert PACKAGE not in sys.modules
+
+
+@pytest.mark.parametrize(
+    "value", [PACKAGE, f"{PACKAGE}:pop_example_gain", f"{PACKAGE}.pop_example_gain:pop_example_gain"]
+)
+def test_an_entry_that_names_code_instead_of_a_manifest_file_runs_no_plugin_code(value, tmp_path, monkeypatch) -> None:
+    (record,) = _registry(EXAMPLE, monkeypatch, value).discover()
+
+    assert record.status == ExtensionStatus.INVALID_SPEC
+    assert "eeglab_plugin.json" in " ".join(record.errors)
+    assert PACKAGE not in sys.modules
+
+    # the same entry as an installer writes it: import eegprep must not fail on it, nor import the plugin
+    dist_info = tmp_path / f"{PACKAGE}-0.1.0.dist-info"
+    dist_info.mkdir()
+    (dist_info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {PACKAGE}\nVersion: 0.1.0\n")
+    (dist_info / "entry_points.txt").write_text(f"[{PLUGIN_ENTRY_POINT_GROUP}]\nexample = {value}\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    assert "pop_example_gain" not in installed_plugin_functions(__version__)
     assert PACKAGE not in sys.modules
 
 
