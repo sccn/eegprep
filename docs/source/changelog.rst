@@ -25,6 +25,9 @@ Unreleased
   As in EEGLAB, the burst stage then rejects nothing: the recording stays unrepaired, a
   warning is logged, and ``etc['clean_sample_mask']`` is all false. (#890)
 
+- Buttons in EEGPrep dialogs now look pressed while the mouse is down, as in EEGLAB,
+  and show a blue border when reached with the keyboard. (#1115)
+
 - ``File > Import event info`` renames "From MATLAB array or ASCII file" to
   "From array or ASCII file" and imports console event arrays, event literals,
   and NumPy constructors from the dialog while keeping the expression in history.

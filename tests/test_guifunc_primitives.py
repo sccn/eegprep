@@ -17,11 +17,18 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.guifunc.theme import (
     EEGLAB_CONTROL_BACKGROUND,
     EEGLAB_CONTROL_DISABLED_BACKGROUND,
+    EEGLAB_FOCUS_BORDER,
     EEGLAB_ROW_HEIGHT,
     EEGLAB_ROW_SCALE,
+    eeglab_button_state_style,
 )
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.gui import close_reference_gui
+
+try:
+    from PySide6.QtTest import QTest
+except ImportError:
+    QTest = None
 
 
 SUPERGUI_WRAPPER = "unittesting_guifunc/supergui/guifunc_supergui_wrapperTest.m"
@@ -519,6 +526,10 @@ def test_window_without_a_height_is_as_high_as_its_rows(qt_dialogs):
     assert [tops[1] - tops[0], tops[2] - tops[1]] == [2 * row, row]  # the checkbox row is as high as the edit row
 
 
+def _top_edge_color(button) -> str:
+    return button.grab().toImage().pixelColor(button.width() // 2, 0).name()
+
+
 def test_pushbutton_looks_pressed_while_held_down(qt_dialogs):
     spec = DialogSpec(
         title="press",
@@ -533,6 +544,67 @@ def test_pushbutton_looks_pressed_while_held_down(qt_dialogs):
     resting = button.grab().toImage().pixelColor(*beside_the_text).name()
     button.setDown(True)
     assert button.grab().toImage().pixelColor(*beside_the_text).name() != resting
+
+
+def test_default_button_has_no_focus_border_when_a_dialog_opens(qt_dialogs):
+    spec = DialogSpec(
+        title="open",
+        controls=(ControlSpec("pushbutton", "Browse", tag="browse"),),
+        geometry=((1,),),
+        function_name="open",
+        eeglab_source="",
+    )
+    qt_dialogs.build(spec)
+    dialog = qt_dialogs.dialogs[-1]
+    dialog.show()
+    dialog.activateWindow()
+    assert QTest is not None
+    assert QTest.qWaitForWindowActive(dialog)
+    qt_widgets = qt_dialogs.qt.QtWidgets
+    ok = dialog.findChild(qt_widgets.QPushButton, "ok")
+    cancel = dialog.findChild(qt_widgets.QPushButton, "cancel")
+    assert ok.hasFocus()
+    assert _top_edge_color(ok) == _top_edge_color(cancel)
+
+
+def test_pushbutton_shows_a_focus_border_only_after_keyboard_focus(qt_dialogs):
+    spec = DialogSpec(
+        title="focus",
+        controls=(
+            ControlSpec("pushbutton", "First", tag="first"),
+            ControlSpec("pushbutton", "Colour", tag="colour"),
+        ),
+        geometry=((1, 1),),
+        function_name="focus",
+        eeglab_source="",
+    )
+    widgets = qt_dialogs.build(spec)
+    widgets["colour"].setStyleSheet("QPushButton { background-color: #ff9999; }" + eeglab_button_state_style())
+    dialog = qt_dialogs.dialogs[-1]
+    dialog.show()
+    dialog.activateWindow()
+    assert QTest is not None
+    assert QTest.qWaitForWindowActive(dialog)
+    qt_core = qt_dialogs.qt.QtCore
+    qt_widgets = qt_dialogs.qt.QtWidgets
+    app = qt_widgets.QApplication.instance()
+    buttons = dialog.findChildren(qt_widgets.QPushButton)
+    reached = set()
+    for _ in range(len(buttons)):
+        QTest.keyClick(app.focusWidget(), qt_core.Qt.Key.Key_Tab)
+        focused = app.focusWidget()
+        assert focused in buttons
+        reached.add(focused)
+        assert _top_edge_color(focused) == EEGLAB_FOCUS_BORDER
+        assert [button for button in buttons if _top_edge_color(button) == EEGLAB_FOCUS_BORDER] == [focused]
+    assert reached == set(buttons)
+    QTest.mouseClick(widgets["first"], qt_core.Qt.MouseButton.LeftButton)
+    assert [button for button in buttons if _top_edge_color(button) == EEGLAB_FOCUS_BORDER] == []
+    QTest.keyClick(app.focusWidget(), qt_core.Qt.Key.Key_Tab)
+    focused = app.focusWidget()
+    assert _top_edge_color(focused) == EEGLAB_FOCUS_BORDER
+    focused.setDown(True)
+    assert _top_edge_color(focused) != EEGLAB_FOCUS_BORDER
 
 
 def test_colour_button_looks_pressed_after_a_colour_is_picked(qt_dialogs):

@@ -5,6 +5,12 @@ from __future__ import annotations
 import sys
 from typing import Any
 
+try:  # pragma: no cover - depends on optional GUI dependency
+    from PySide6 import QtCore, QtWidgets
+except ImportError:  # pragma: no cover - depends on optional GUI dependency
+    QtCore = None
+    QtWidgets = None
+
 
 EEGLAB_BACKGROUND = "#a8c2ff"
 EEGLAB_TEXT = "#000066"
@@ -18,6 +24,8 @@ EEGLAB_PROGRESS_CHUNK = "#0078d7"
 EEGLAB_BUTTON_PRESSED_BACKGROUND = "#b4b4b4"
 EEGLAB_BUTTON_PRESSED_BORDER = "#404040"
 EEGLAB_FOCUS_BORDER = "#0078d7"
+KEYBOARD_FOCUS_PROPERTY = "keyboardFocus"
+_KEYBOARD_FOCUS_TRACKED_PROPERTY = "eegprepKeyboardFocusTracked"
 # A checked box on Windows 11 as MATLAB draws it: a white mark on this blue.
 EEGLAB_WINDOWS_CHECKED_FILL = "#005fb8"
 EEGLAB_WINDOWS_CHECKED_MARK = "#ffffff"
@@ -32,13 +40,13 @@ EEGLAB_ROW_HEIGHT = dict.fromkeys(("linux", "darwin", "win32"), round(28 * EEGLA
 
 
 def eeglab_button_state_style(*selectors: str) -> str:
-    """Return focus and pressed rules for styled push buttons, ``QPushButton`` by default.
+    """Return keyboard focus and pressed rules for styled push buttons, ``QPushButton`` by default.
 
     A style sheet that colors a ``QPushButton`` turns off Qt's native button drawing, so the button no longer
     looks pressed while the mouse is down (MATLAB's buttons do) unless the style sheet says how.
     """
     selectors = selectors or ("QPushButton",)
-    focus = ", ".join(f"{selector}:focus" for selector in selectors)
+    focus = ", ".join(f'{selector}[{KEYBOARD_FOCUS_PROPERTY}="true"]' for selector in selectors)
     pressed = ", ".join(f"{selector}:pressed" for selector in selectors)
     return f"""
         {focus} {{
@@ -49,6 +57,29 @@ def eeglab_button_state_style(*selectors: str) -> str:
             border: 1px inset {EEGLAB_BUTTON_PRESSED_BORDER};
         }}
         """
+
+
+def _mark_keyboard_focus(old: Any, now: Any) -> None:
+    if QtCore is None or QtWidgets is None:
+        return
+    for widget, focused in ((old, False), (now, True)):
+        if not isinstance(widget, QtWidgets.QPushButton):
+            continue
+        shown = focused and widget.window().testAttribute(QtCore.Qt.WidgetAttribute.WA_KeyboardFocusChange)
+        if bool(widget.property(KEYBOARD_FOCUS_PROPERTY)) != shown:
+            widget.setProperty(KEYBOARD_FOCUS_PROPERTY, shown)
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+
+
+def _track_keyboard_focus() -> None:
+    if QtWidgets is None:
+        return
+    app = QtWidgets.QApplication.instance()
+    if not isinstance(app, QtWidgets.QApplication) or bool(app.property(_KEYBOARD_FOCUS_TRACKED_PROPERTY)):
+        return
+    app.setProperty(_KEYBOARD_FOCUS_TRACKED_PROPERTY, True)
+    app.focusChanged.connect(_mark_keyboard_focus)
 
 
 def eeglab_floating_dialog_stylesheet() -> str:
@@ -139,6 +170,7 @@ def set_window_stylesheet(window: Any, stylesheet: str) -> None:
     """
     window.setStyleSheet(stylesheet)
     window.ensurePolished()
+    _track_keyboard_focus()
 
 
 def append_eeglab_floating_dialog_style(widget: Any) -> None:
