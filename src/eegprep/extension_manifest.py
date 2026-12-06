@@ -91,7 +91,8 @@ def installed_plugin_functions(eegprep_version: str) -> dict[str, tuple[str, str
     """
     functions: dict[str, tuple[str, str]] = {}
     for entry_point in metadata.entry_points(group=PLUGIN_ENTRY_POINT_GROUP):
-        requirements = [Requirement(text) for text in (entry_point.dist.requires or [])]
+        dist = entry_point.dist
+        requirements = [Requirement(text) for text in (dist.requires or [])] if dist is not None else []
         if any(req.name.lower() == "eegprep" and eegprep_version not in req.specifier for req in requirements):
             continue
         try:
