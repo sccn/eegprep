@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- **File > Import BIDS folder to STUDY** is now the only BIDS menu command.
+  BIDS export, metadata editing, and validation are available from Python. (#1103)
+
+- In ``eegprep-console``, ``eeglab('redraw')`` brings the console's own main window to
+  the foreground and restores it after it was closed or minimized, with its datasets,
+  selection, menus, and file dialog settings. It used to open a second window. (#1100)
+
 - ``plottopo`` (``Plot > Channel ERPs``) channel plots have no axis ticks and draw
   single curves in blue, as EEGLAB does; multi-condition colors from ``pop_comperp``
   are unchanged. The limits box is now as tall as one channel plot, has no frame,
