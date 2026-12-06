@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import replace
+import logging
 from typing import Any
 
 from eegprep.functions.guifunc.inputgui import inputgui
@@ -13,6 +14,7 @@ from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.studyfunc._study_utils import (
+    MatlabLiteral,
     _alleeg_slots,
     _datasetinfo_list,
     as_alleeg_list,
@@ -25,6 +27,9 @@ from eegprep.functions.studyfunc._study_utils import (
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import _raw_datasetinfo_from_eeg, std_editset
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+
+logger = logging.getLogger(__name__)
+_CONFLICT_EVENT_FIELDS = ("condition", "group", "subject", "session", "run")
 
 
 _MISSING_CHANLOCS_PROMPT = (
@@ -52,6 +57,7 @@ def pop_study(
 ) -> Any:
     """Create or edit a STUDY structure from loaded EEG datasets."""
     datasets = as_alleeg_list(ALLEEG)
+    alleeg_was_empty = not datasets
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     gui = options.pop("gui", gui)
     name = options.pop("name", name)
@@ -60,66 +66,135 @@ def pop_study(
     design = options.pop("design", design)
     commands = options.pop("commands", commands)
     rmclust = options.pop("rmclust", rmclust)
-    if options:
-        raise ValueError(f"Unknown pop_study option(s): {', '.join(sorted(options))}")
     use_gui = is_on(gui) if gui is not None else False
     study = ensure_study(STUDY)
-    rmclust_opt = ("on" if is_on(rmclust) else "off") if rmclust is not None else "on"
-    extra_edit_kwargs: dict[str, Any] = {}
 
-    if use_gui:
-        result = _edit_dataset_pages(study, datasets, renderer)
-        if result is None:
+    if not use_gui:
+        rmclust_script = ("on" if is_on(rmclust) else "off") if rmclust is not None else "on"
+        study, datasets, _edit_command = std_editset(
+            STUDY,
+            ALLEEG,
+            name=name,
+            task=task,
+            notes=notes,
+            commands=commands,
+            rmclust=rmclust_script,
+            return_com=True,
+            **options,
+        )
+        if not datasets:
+            raise ValueError("pop_study requires at least one loaded dataset")
+        if design:
+            study, _design_command = std_makedesign(study, datasets, 1, name=design, return_com=True)
+        command = build_matlab_call(
+            ("STUDY", "ALLEEG"),
+            "std_editset",
+            "STUDY",
+            "ALLEEG",
+            name=name,
+            task=task,
+            notes=notes,
+            commands=matlab_flat_commands(commands) if commands else None,
+            updatedat=options.get("updatedat", "on"),
+            rmclust="on" if rmclust is not None and is_on(rmclust) else None,
+        )
+        return (study, datasets, command) if return_com else (study, datasets)
+
+    if options:
+        raise ValueError(f"Unknown pop_study option(s): {', '.join(sorted(options))}")
+
+    _warn_event_field_conflicts(datasets)
+    result = _edit_dataset_pages(study, datasets, renderer)
+    if result is None:
+        return (study, datasets, "") if return_com else (study, datasets)
+
+    page_datasets = result.pop("_page_datasets", datasets)
+    active_eegs = [
+        eeg
+        for idx, eeg in enumerate(page_datasets, start=1)
+        if eeg is not None
+        and not (f"dataset_{idx}_filename" in result and not str(result.get(f"dataset_{idx}_filename") or "").strip())
+    ]
+    extra_edit_kwargs: dict[str, Any] = {}
+    if active_eegs and any(not chanlocs_as_list(eeg.get("chanlocs")) for eeg in active_eegs):
+        answer = questdlg2(_MISSING_CHANLOCS_PROMPT, "Dataset format problem", "Yes", "No, abort", "Yes")
+        if str(answer).lower() != "yes":
             return (study, datasets, "") if return_com else (study, datasets)
-        page_datasets = result.pop("_page_datasets", datasets)
-        active_eegs = [
-            eeg
-            for idx, eeg in enumerate(page_datasets, start=1)
-            if eeg is not None
-            and not (f"dataset_{idx}_filename" in result and not str(result.get(f"dataset_{idx}_filename") or "").strip())
-        ]
-        if active_eegs and any(not chanlocs_as_list(eeg.get("chanlocs")) for eeg in active_eegs):
-            answer = questdlg2(_MISSING_CHANLOCS_PROMPT, "Dataset format problem", "Yes", "No, abort", "Yes")
-            if str(answer).lower() != "yes":
-                return (study, datasets, "") if return_com else (study, datasets)
-            extra_edit_kwargs["addchannellabels"] = "on"
-            extra_edit_kwargs["savedat"] = "on"
-        name = result.get("name", study.get("name", ""))
-        task = result.get("task", study.get("task", ""))
-        notes = result.get("notes", study.get("notes", ""))
-        rmclust_opt = "on" if bool(result.get("delete_cluster_info")) else "off"
-        commands = _dataset_row_commands(datasets, result)
-    if not datasets:
-        raise ValueError("pop_study requires at least one loaded dataset")
+        extra_edit_kwargs["addchannellabels"] = "on"
+        extra_edit_kwargs["savedat"] = "on"
+
+    orig_name = str(study.get("name") or "")
+    orig_task = str(study.get("task") or "")
+    orig_notes = str(study.get("notes") or "")
+    gui_name = str(result.get("name", orig_name) or "")
+    gui_task = str(result.get("task", orig_task) or "")
+    gui_notes = str(result.get("notes", orig_notes) or "")
+    changed_name = gui_name if gui_name.lower() != orig_name.lower() else None
+    changed_task = gui_task if gui_task.lower() != orig_task.lower() else None
+    changed_notes = gui_notes if gui_notes.lower() != orig_notes.lower() else None
+
+    commands = _dataset_row_commands(study, datasets, result)
+    rmclust_opt = "on" if (bool(result.get("delete_cluster_info")) or bool(commands)) else "off"
+
     study, datasets, _edit_command = std_editset(
-        study,
+        STUDY,
         ALLEEG,
-        name=name,
-        task=task,
-        notes=notes,
+        name=changed_name,
+        task=changed_task,
+        notes=changed_notes,
         commands=commands,
+        updatedat="on",
         rmclust=rmclust_opt,
         return_com=True,
         **extra_edit_kwargs,
     )
+    if not datasets:
+        raise ValueError("pop_study requires at least one loaded dataset")
     if design:
         study, _design_command = std_makedesign(study, datasets, 1, name=design, return_com=True)
     else:
         study, datasets = std_checkset(study, datasets)
+    _warn_missing_session_one(study)
+
+    alleeg_arg: Any = MatlabLiteral("[]") if alleeg_was_empty else "ALLEEG"
     command = build_matlab_call(
         ("STUDY", "ALLEEG"),
         "std_editset",
         "STUDY",
-        "ALLEEG",
-        name=study.get("name", ""),
-        task=study.get("task", "") or None,
-        notes=study.get("notes", "") or None,
+        alleeg_arg,
+        name=changed_name,
+        task=changed_task,
+        notes=changed_notes,
         commands=matlab_flat_commands(commands) if commands else None,
         updatedat="on",
-        rmclust=rmclust_opt if rmclust_opt == "on" else None,
+        rmclust=rmclust_opt,
         **extra_edit_kwargs,
     )
+    command += "\n" + build_matlab_call(("STUDY", "ALLEEG"), "std_checkset", "STUDY", "ALLEEG")
     return (study, datasets, command) if return_com else (study, datasets)
+
+
+def _warn_event_field_conflicts(datasets: list[dict[str, Any]]) -> None:
+    for field in _CONFLICT_EVENT_FIELDS:
+        if any(
+            isinstance(ev, dict) and field in ev
+            for eeg in datasets
+            for ev in (eeg.get("event") if isinstance(eeg.get("event"), (list, tuple)) else ())
+        ):
+            logger.warning(
+                'Rename field "%s" in datasets\' event structure as it conflicts with the STUDY field bearing the same name',
+                field,
+            )
+
+
+def _warn_missing_session_one(study: dict[str, Any]) -> None:
+    sessions: list[int] = []
+    for info in study.get("datasetinfo") or []:
+        if not isinstance(info, dict):
+            continue
+        sessions.extend(parse_numeric_sequence(info.get("session"), dtype=int))
+    if sessions and 1 not in sessions:
+        logger.warning("Sessions are usually numbered starting at 1; Do not use session to store custom information")
 
 
 def _dialog_datasetinfo(study: dict[str, Any], ALLEEG: Any) -> list[dict[str, Any]]:
@@ -195,6 +270,9 @@ def _edit_dataset_pages(study, datasets, renderer):
                 row_info = _raw_datasetinfo_from_eeg(loaded_eeg)
                 row_info["comps"] = []
                 records[row - 1] = row_info
+                loaded_headers = dict(saved.get("_loaded_headers") or {})
+                loaded_headers[row] = deepcopy(row_info)
+                saved["_loaded_headers"] = loaded_headers
                 saved[f"dataset_{row}_filename"] = _display_path(row_info) or filepath_text
                 saved[f"dataset_{row}_subject"] = str(row_info.get("subject") or "")
                 saved[f"dataset_{row}_session"] = _display_optional_number(row_info.get("session"))
@@ -545,38 +623,47 @@ def pop_study_dipselect_dialog_spec() -> DialogSpec:
     )
 
 
-def _dataset_row_commands(datasets: list[dict[str, Any]], result: dict[str, Any]) -> list[Any]:
+def _dataset_row_commands(study: dict[str, Any], datasets: list[dict[str, Any]], result: dict[str, Any]) -> list[Any]:
     commands: list[Any] = []
     removed = []
+    initial_records = _dialog_datasetinfo(study, datasets)
+    loaded_headers: dict[int, dict[str, Any]] = result.get("_loaded_headers") or {}
     rv_comps: dict[int, list[int]] = result.get("_rv_comps") or {}
-    row_count = _study_row_count(datasets, result)
+    row_count = _study_row_count(initial_records, result)
     for index in range(1, row_count + 1):
         prefix = f"dataset_{index}_"
-        filename = str(result.get(f"{prefix}filename") or "").strip()
-        existing_path = _display_path(datasets[index - 1]) if index <= len(datasets) else ""
-        has_existing = index <= len(datasets)
+        has_existing = index <= len(initial_records)
+        existing_path = _display_path(initial_records[index - 1]) if has_existing else ""
+        filename = (
+            str(result.get(f"{prefix}filename") or "").strip() if f"{prefix}filename" in result else existing_path
+        )
         if has_existing and existing_path and f"{prefix}filename" in result and not filename:
             removed.append(index)
             continue
         has_new_file = bool(filename) and filename != existing_path
         if not has_existing and not has_new_file:
             continue
-        commands.extend(["index", index])
+        base = (loaded_headers.get(index) or {}) if has_new_file else (initial_records[index - 1] if has_existing else {})
+        row_cmds: list[Any] = []
         if has_new_file:
-            commands.extend(["load", filename])
-        if f"{prefix}subject" in result:
-            commands.extend(["subject", str(result.get(f"{prefix}subject") or "")])
-        if f"{prefix}condition" in result:
-            commands.extend(["condition", str(result.get(f"{prefix}condition") or "")])
-        if f"{prefix}group" in result:
-            commands.extend(["group", str(result.get(f"{prefix}group") or "")])
-        if f"{prefix}session" in result:
-            commands.extend(["session", parse_optional_int_text(result.get(f"{prefix}session"))])
-        if f"{prefix}run" in result:
-            commands.extend(["run", parse_optional_int_text(result.get(f"{prefix}run"))])
+            row_cmds.extend(["load", filename])
+        for field in ("subject", "condition", "group"):
+            if f"{prefix}{field}" in result:
+                val = str(result.get(f"{prefix}{field}") or "")
+                if val != str(base.get(field) or ""):
+                    row_cmds.extend([field, val])
+        for field in ("session", "run"):
+            if f"{prefix}{field}" in result:
+                val_num = parse_optional_int_text(result.get(f"{prefix}{field}"))
+                if val_num != parse_optional_int_text(base.get(field)):
+                    row_cmds.extend([field, val_num])
         components = result.get(f"{prefix}components")
-        if isinstance(components, list) and (index not in rv_comps or components != rv_comps[index]):
-            commands.extend(["comps", components])
+        if isinstance(components, list):
+            base_comps = rv_comps[index] if index in rv_comps else parse_numeric_sequence(base.get("comps"), dtype=int)
+            if components != base_comps:
+                row_cmds.extend(["comps", components])
+        if row_cmds:
+            commands.extend(["index", index, *row_cmds])
     commands.extend(result.get("_dipselect_commands") or [])
     for index in removed:
         commands.extend(["remove", index])

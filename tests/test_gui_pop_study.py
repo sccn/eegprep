@@ -32,6 +32,7 @@ from eegprep.functions.studyfunc.pop_studydesign import (
     studydesign_editor_state,
     studydesign_factor_lines,
 )
+from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
@@ -95,7 +96,7 @@ def test_pop_study_gui_updates_metadata_and_returns_python_history():
     assert "'commands'" in command
     python_command = _console_python_command(command)
     ast.parse(python_command)
-    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_editset": std_editset}
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_editset": std_editset, "std_checkset": std_checkset}
     exec(python_command, namespace)
     assert namespace["STUDY"]["datasetinfo"][0]["subject"] == "S02"
     assert namespace["ALLEEG"][0]["condition"] == "standard"
@@ -458,6 +459,74 @@ def test_pop_study_gui_prompts_when_channel_locations_are_missing(tmp_path, monk
     assert "'addchannellabels', 'on'" in created_com
     assert "'savedat', 'on'" in created_com
     assert len(created["datasetinfo"]) == 1
+
+
+def test_pop_study_history_warnings_and_empty_alleeg_load(tmp_path, qt_dialogs, monkeypatch, caplog):
+    from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+    study, alleeg = _study_inputs()
+    study["cluster"] = [
+        {"name": "ParentCluster", "sets": [[1]], "comps": [1], "child": ["Cls 1"]},
+        {"name": "Cls 1", "sets": [[1]], "comps": [1], "child": []},
+    ]
+    renamed, _alleeg, name_only_com = pop_study(
+        study,
+        alleeg,
+        gui=True,
+        renderer=_Renderer({"name": "RenamedOnly", "task": "", "notes": "", "dataset_1_subject": "S01"}),
+        return_com=True,
+    )
+    lines = name_only_com.splitlines()
+    assert len(lines) == 2
+    assert "'name', 'RenamedOnly'" in lines[0]
+    assert "'task'" not in lines[0]
+    assert "'notes'" not in lines[0]
+    assert "'commands'" not in lines[0]
+    assert "'updatedat', 'on'" in lines[0]
+    assert "'rmclust', 'off'" in lines[0]
+    assert lines[1] == "[STUDY ALLEEG] = std_checkset(STUDY, ALLEEG);"
+    assert [c["name"] for c in renamed["cluster"]] == ["ParentCluster", "Cls 1"]
+    converted = _console_python_command(name_only_com)
+    ast.parse(converted)
+    ns = {"STUDY": copy.deepcopy(study), "ALLEEG": copy.deepcopy(alleeg), "std_editset": std_editset, "std_checkset": std_checkset}
+    exec(converted, ns)
+    assert ns["STUDY"]["name"] == "RenamedOnly"
+
+    eeg_warn = create_test_eeg(n_channels=2, n_samples=10)
+    eeg_warn["event"] = [{"type": "stim", "latency": 1, "duration": 0, "condition": "conflict"}]
+    eeg_warn.update({"setname": "warnset", "subject": "S05", "session": 2})
+    saved_path = tmp_path / "warnset.set"
+    pop_saveset(eeg_warn, str(saved_path))
+    monkeypatch.setattr(qt_dialogs.qt, "choose_path", lambda *_a, **_kw: str(saved_path))
+
+    caplog.clear()
+    pop_study(
+        None,
+        [eeg_warn],
+        gui=True,
+        renderer=_Renderer({"dataset_1_subject": "S05", "dataset_1_session": "2"}),
+    )
+    messages = [rec.message for rec in caplog.records]
+    assert any('Rename field "condition"' in msg for msg in messages)
+    assert any("Sessions are usually numbered starting at 1" in msg for msg in messages)
+
+    class LoadIntoEmptyAlleeg:
+        def __init__(self):
+            self.opens = 0
+
+        def run(self, spec, initial_values=None):
+            self.opens += 1
+            widgets = qt_dialogs.build(spec, initial_values)
+            if self.opens == 1:
+                widgets["dataset_1_browse"].click()
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    empty_study, loaded_alleeg, empty_com = pop_study(
+        None, [], gui=True, renderer=LoadIntoEmptyAlleeg(), return_com=True
+    )
+    assert len(loaded_alleeg) == 1
+    assert empty_study["datasetinfo"][0]["subject"] == "S05"
+    assert "std_editset(STUDY, []" in empty_com
 
 
 def test_pop_study_component_selection_propagates_to_same_recording_rows():
