@@ -12,11 +12,15 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any, Callable
 
-from packaging.requirements import Requirement
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import InvalidVersion, Version
 
-from eegprep.extension_manifest import PLUGIN_ENTRY_POINT_GROUP, ManifestError, read_plugin_manifest
+from eegprep.extension_manifest import (
+    PLUGIN_ENTRY_POINT_GROUP,
+    ManifestError,
+    active_requirements,
+    read_plugin_manifest,
+)
 from eegprep.plugins.EEG_BIDS.menu import eeg_bids_import_menu
 from eegprep.plugins.ICLabel.menu import iclabel_menu, viewprops_plot_menus
 from eegprep.plugins.clean_rawdata.menu import clean_rawdata_menu
@@ -1003,7 +1007,7 @@ def _spec_from_manifest_entry_point(entry_point: Any, package_name: str) -> Exte
     """Build the spec of a plugin declared by a manifest file, without importing the plugin."""
     manifest = read_plugin_manifest(entry_point.module, entry_point.attr)
     dist = getattr(entry_point, "dist", None)
-    requirements = [Requirement(text) for text in (dist.requires or [])] if dist is not None else []
+    requirements = active_requirements(dist)
     eegprep_requires = next((str(req.specifier) for req in requirements if _normalize_name(req.name) == "eegprep"), "")
     targets = {function.name: LazyImport(function.module, function.attr) for function in manifest.functions}
     return ExtensionSpec(
@@ -1016,7 +1020,7 @@ def _spec_from_manifest_entry_point(entry_point: Any, package_name: str) -> Exte
         dependencies=tuple(
             ExtensionDependency(req.name, str(req.specifier))
             for req in requirements
-            if req.marker is None and _normalize_name(req.name) != "eegprep"
+            if _normalize_name(req.name) != "eegprep"
         ),
         menus=tuple(
             ExtensionMenu(path=function.menu, action=function.name, label=function.label)

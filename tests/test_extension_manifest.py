@@ -88,14 +88,48 @@ def test_an_entry_that_names_code_instead_of_a_manifest_file_runs_no_plugin_code
     assert PACKAGE not in sys.modules
 
     # the same entry as an installer writes it: import eegprep must not fail on it, nor import the plugin
-    dist_info = tmp_path / f"{PACKAGE}-0.1.0.dist-info"
-    dist_info.mkdir()
-    (dist_info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {PACKAGE}\nVersion: 0.1.0\n")
-    (dist_info / "entry_points.txt").write_text(f"[{PLUGIN_ENTRY_POINT_GROUP}]\nexample = {value}\n")
-    monkeypatch.syspath_prepend(str(tmp_path))
+    _write_metadata(tmp_path, monkeypatch, value=value)
 
     assert "pop_example_gain" not in installed_plugin_functions(__version__)
     assert PACKAGE not in sys.modules
+
+
+def _write_metadata(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, *, value: str = f"{PACKAGE}:eeglab_plugin.json", requires=()
+) -> None:
+    """Write what an installer leaves beside the package: its name, requirements and entry point."""
+    dist_info = folder / f"{PACKAGE}-0.1.0.dist-info"
+    dist_info.mkdir()
+    lines = ["Metadata-Version: 2.1", f"Name: {PACKAGE}", "Version: 0.1.0", *(f"Requires-Dist: {r}" for r in requires)]
+    (dist_info / "METADATA").write_text("\n".join(lines) + "\n")
+    (dist_info / "entry_points.txt").write_text(f"[{PLUGIN_ENTRY_POINT_GROUP}]\nexample = {value}\n")
+    monkeypatch.syspath_prepend(str(folder))
+
+
+def _installed_record(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, requires: tuple[str, ...]):
+    monkeypatch.syspath_prepend(str(EXAMPLE))
+    _write_metadata(tmp_path, monkeypatch, requires=requires)
+    (record,) = [r for r in ExtensionRegistry(include_bundled=False).discover() if r.package_name == PACKAGE]
+    return record
+
+
+def test_a_requirement_of_an_extra_does_not_hide_the_plugin(tmp_path, monkeypatch) -> None:
+    record = _installed_record(tmp_path, monkeypatch, ('eegprep>=99; extra == "future"', "eegprep>=0.5"))
+
+    assert record.status == ExtensionStatus.INSTALLED, record.errors
+    assert "pop_example_gain" in installed_plugin_functions(__version__)
+
+
+@pytest.mark.parametrize(
+    ("platform", "status"),
+    [(sys.platform, ExtensionStatus.MISSING_DEPENDENCY), ("another_system", ExtensionStatus.INSTALLED)],
+)
+def test_a_dependency_with_a_condition_counts_where_the_condition_holds(
+    platform, status, tmp_path, monkeypatch
+) -> None:
+    requires = (f'eegprep_no_such_package; sys_platform == "{platform}"',)
+
+    assert _installed_record(tmp_path, monkeypatch, requires).status == status
 
 
 _IMPORT_FUNCTION = """
