@@ -568,6 +568,23 @@ metadata and shapes.</p>
 <span class="n">STUDY</span><span class="p">,</span> <span class="n">ALLEEG</span><span class="p">,</span> <span class="n">com</span> <span class="o">=</span> <span class="n">pop_study</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">ALLEEG</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">&quot;My study&quot;</span><span class="p">,</span> <span class="n">return_com</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </pre></div>
 </div>
+<p>In the <code class="docutils literal notranslate"><span class="pre">pop_study</span></code> dialog (<code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Create</span> <span class="pre">study</span> <span class="pre">&gt;</span> <span class="pre">Using</span> <span class="pre">all</span> <span class="pre">loaded</span> <span class="pre">datasets</span></code>
+and <code class="docutils literal notranslate"><span class="pre">Study</span> <span class="pre">&gt;</span> <span class="pre">Edit</span> <span class="pre">study</span> <span class="pre">info</span></code>), browsing for a <code class="docutils literal notranslate"><span class="pre">.set</span></code> file loads its header
+and populates subject, session, run, condition, and group immediately. Use
+<strong>Select by r.v.</strong> (or <code class="docutils literal notranslate"><span class="pre">eeg_dipselect</span></code> and the <code class="docutils literal notranslate"><span class="pre">dipselect</span></code> command in
+<code class="docutils literal notranslate"><span class="pre">std_editset</span></code>) to pre-select ICA components whose dipole residual variance is
+below a percentage threshold; in-brain volume filtering is not implemented yet
+and falls back to residual variance with a warning. Editing metadata with
+<code class="docutils literal notranslate"><span class="pre">updatedat=&quot;on&quot;</span></code> copies changed <code class="docutils literal notranslate"><span class="pre">subject</span></code>, <code class="docutils literal notranslate"><span class="pre">condition</span></code>, <code class="docutils literal notranslate"><span class="pre">session</span></code>,
+<code class="docutils literal notranslate"><span class="pre">run</span></code>, <code class="docutils literal notranslate"><span class="pre">group</span></code>, and <code class="docutils literal notranslate"><span class="pre">task</span></code> fields back to <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> and marks only
+modified datasets <code class="docutils literal notranslate"><span class="pre">saved=&quot;no&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">rmclust</span></code> defaults to <code class="docutils literal notranslate"><span class="pre">&quot;on&quot;</span></code> in
+<code class="docutils literal notranslate"><span class="pre">std_editset</span></code>, and datasets without channel locations can have numeric labels
+generated and resaved via <code class="docutils literal notranslate"><span class="pre">addchannellabels=&quot;on&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">savedat=&quot;on&quot;</span></code>. A raw
+BIDS file outside <code class="docutils literal notranslate"><span class="pre">derivatives/</span></code> is never overwritten: when every dataset of the
+STUDY has a <code class="docutils literal notranslate"><span class="pre">channels.tsv</span></code> that lists all its channels, the labels come from there, standard
+coordinates are added when the labels match a known montage, and the dataset is
+saved under <code class="docutils literal notranslate"><span class="pre">derivatives/eeglab</span></code> at the same relative path, where the STUDY and
+<code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> then point.</p>
 <p>Create a simple ERP STUDY:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">eegprep</span><span class="w"> </span><span class="kn">import</span> <span class="n">pop_studyerp</span>
 

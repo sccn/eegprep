@@ -491,6 +491,11 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>Left-clicking a scalp map drawn by <code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code> (ERP or ICA component maps,
+including the <code class="docutils literal notranslate"><span class="pre">EEG['chanmatrix']</span></code> grid) opens it, with its title, in its own
+560 by 420 pixel window, as in EEGLAB. Blank subplots and the colorbar do nothing,
+and neither does a press made while the figure’s zoom or pan tool is on.
+<code class="docutils literal notranslate"><span class="pre">axcopy</span></code> takes a <code class="docutils literal notranslate"><span class="pre">figsize</span></code> keyword for the size of that window. (#1118)</p></li>
 <li><p>Documented GUI and console launch commands no longer pass <code class="docutils literal notranslate"><span class="pre">--full</span></code>, so the main
 window opens with EEGLAB’s default <code class="docutils literal notranslate"><span class="pre">Edit</span></code>, <code class="docutils literal notranslate"><span class="pre">Tools</span></code>, and <code class="docutils literal notranslate"><span class="pre">Plot</span></code> menus, and
 <code class="docutils literal notranslate"><span class="pre">--full</span></code> remains the way to show the legacy menu items. (#1123)</p></li>
@@ -516,6 +521,22 @@ and shows the epoch limits under its two ends (for example “-1000 ms” and
 has its own margin and no longer covers a channel plot. Left-clicking a channel
 plot or the limits box opens it enlarged in its own window, with axis values and
 labels. (#1117)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_study</span></code> and <code class="docutils literal notranslate"><span class="pre">std_editset</span></code> now match EEGLAB when creating and editing a
+STUDY: <code class="docutils literal notranslate"><span class="pre">remove</span></code> commands are deferred until the end of the command list,
+<code class="docutils literal notranslate"><span class="pre">dipselect</span></code>, <code class="docutils literal notranslate"><span class="pre">inbrain</span></code>, and <code class="docutils literal notranslate"><span class="pre">return</span></code> run as commands using the new
+<code class="docutils literal notranslate"><span class="pre">eeg_dipselect</span></code> residual-variance selector (with a warning when <code class="docutils literal notranslate"><span class="pre">inbrain</span></code> is
+requested), <code class="docutils literal notranslate"><span class="pre">updatedat='on'</span></code> updates <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> after the command loop and marks
+only changed datasets <code class="docutils literal notranslate"><span class="pre">saved='no'</span></code>, <code class="docutils literal notranslate"><span class="pre">rmclust</span></code> defaults to <code class="docutils literal notranslate"><span class="pre">'on'</span></code>, empty
+<code class="docutils literal notranslate"><span class="pre">name</span></code>/<code class="docutils literal notranslate"><span class="pre">task</span></code>/<code class="docutils literal notranslate"><span class="pre">notes</span></code> leave existing values unchanged without adding a
+default STUDY name, and <code class="docutils literal notranslate"><span class="pre">addchannellabels</span></code>, <code class="docutils literal notranslate"><span class="pre">savedat</span></code>, and <code class="docutils literal notranslate"><span class="pre">resave</span></code> work on
+disk. In the <code class="docutils literal notranslate"><span class="pre">pop_study</span></code> window, browsing or entering a file fills the row from
+its dataset header, <code class="docutils literal notranslate"><span class="pre">Select</span> <span class="pre">by</span> <span class="pre">r.v.</span></code> pre-selects components, <code class="docutils literal notranslate"><span class="pre">Ok</span></code> checks that
+every row has a subject code, <code class="docutils literal notranslate"><span class="pre">Delete</span> <span class="pre">cluster</span> <span class="pre">information</span></code> locks or unlocks row
+controls when clusters exist, missing channel locations prompt before overwriting
+datasets, and history emits <code class="docutils literal notranslate"><span class="pre">std_editset</span></code> followed by <code class="docutils literal notranslate"><span class="pre">std_checkset</span></code>. A raw
+BIDS file without channel labels is labelled from its <code class="docutils literal notranslate"><span class="pre">channels.tsv</span></code> (with
+standard coordinates when the labels match a known montage) and saved under
+<code class="docutils literal notranslate"><span class="pre">derivatives/eeglab</span></code>, so the raw file is never overwritten. (#807)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_delset</span></code> keeps the emptied slot when the last dataset is deleted, as EEGLAB
 does: <code class="docutils literal notranslate"><span class="pre">pop_delset(ALLEEG,</span> <span class="pre">3)</span></code> on three datasets returns three slots, the last one
 empty. It used to return two. The main window and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> still drop the
