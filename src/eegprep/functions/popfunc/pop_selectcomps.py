@@ -8,6 +8,7 @@ import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.guifunc.theme import eeglab_button_state_style
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc._rejection import component_rejection_flags, copy_eeg, one_based_indices
 from eegprep.functions.popfunc.pop_topoplot import pop_topoplot
@@ -151,7 +152,8 @@ def _run_component_page(EEG, page, flags, app, qt_core, qt_gui, qt_widgets) -> b
     buttons: dict[int, Any] = {}
 
     def paint(button: Any, rejected: bool) -> None:
-        button.setStyleSheet("background-color: #f6c1c1;" if rejected else "background-color: #d9ead3;")
+        color = "#f6c1c1" if rejected else "#d9ead3"
+        button.setStyleSheet(f"QPushButton {{ background-color: {color}; }}" + eeglab_button_state_style())
 
     def open_component(component: int) -> None:
         _show_component_property(EEG, component, flags, buttons, dialog, qt_core, qt_widgets, paint)
