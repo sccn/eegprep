@@ -14,6 +14,7 @@ from eegprep.functions.adminfunc.eeg_store import eeg_store
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.adminfunc.pop_editoptions import pop_editoptions
 from eegprep.functions.miscfunc.misc import finite_matmul
+from eegprep.functions.popfunc._file_io import events_to_records
 from eegprep.functions.popfunc.pop_adjustevents import pop_adjustevents
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
@@ -57,7 +58,7 @@ from eegprep.plugins.clean_rawdata.clean_asr import clean_asr
 from eegprep.plugins.clean_rawdata.clean_channels import clean_channels
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
 from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
-from tests.eeglab_tests import assert_matlab_near, eeglab_test
+from tests.eeglab_tests import assert_matlab_equal, assert_matlab_near, eeglab_test
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 
 
@@ -183,6 +184,57 @@ def test_reference_select_point_range_ending_one_sample_before_the_end(eeglab_ba
         # a range that ends at the last sample keeps it
         selected = eeglab_backend("pop_select", eeg, "point", np.array([[2.0, n]]))
         np.testing.assert_array_equal(np.ravel(selected["data"]), np.arange(1, n))
+
+
+def _select_event_float(value) -> float:
+    if isinstance(value, np.ndarray):
+        value = value.reshape(-1)[0]
+    return float(value)
+
+
+@eeglab_test("unittesting_popfunc/pop_select/popfunc_pop_select_wrapperTest.m", "test_pass_point2lat")
+def test_pass_point2lat(eeglab_backend):
+    for srate in (300.0, 1024.0, 2048.0, 30000.0):
+        for n in (10, 37):
+            eeg = eeglab_backend("eeg_emptyset")
+            eeg["data"] = np.arange(n, dtype=float).reshape(1, n)
+            eeg["srate"] = srate
+            eeg = eeglab_backend("eeg_checkset", eeg)
+
+            for first in (1, 2, 3):
+                out = eeglab_backend("pop_select", eeg, "point", np.array([[float(first), float(n - 1)]]))
+                assert_matlab_equal(out["data"], np.arange(first - 1, n - 1, dtype=float).reshape(1, -1))
+
+            out = eeglab_backend("pop_select", eeg, "point", np.array([[3, n - 1]], dtype=np.int32))
+            assert_matlab_equal(out["data"], np.arange(2, n - 1, dtype=float).reshape(1, -1))
+            events = events_to_records(out["event"])
+            assert len(events) == 2
+            assert [_select_event_float(ev["latency"]) for ev in events] == [0.5, n - 2.5]
+            assert [_select_event_float(ev["duration"]) for ev in events] == [2.0, 1.0]
+
+            out = eeglab_backend("pop_select", eeg, "point", np.array([[3.0, float(n)]]))
+            assert_matlab_equal(out["data"], np.arange(2, n, dtype=float).reshape(1, -1))
+            events = events_to_records(out["event"])
+            assert len(events) == 1
+            assert _select_event_float(events[0]["latency"]) == 0.5
+            assert _select_event_float(events[0]["duration"]) == 2.0
+
+            for key in ("nopoint", "rmpoint"):
+                out = eeglab_backend("pop_select", eeg, key, np.array([[float(n), float(n)]]))
+                assert_matlab_equal(out["data"], np.arange(0, n - 1, dtype=float).reshape(1, -1))
+
+            out = eeglab_backend("pop_select", eeg, "nopoint", np.array([[float(n + 1), float(n + 1)]]))
+            assert_matlab_equal(out["data"], np.arange(0, n, dtype=float).reshape(1, -1))
+
+            eeg2 = copy.deepcopy(eeg)
+            eeg2["event"] = np.array([[("a", 2.0)]], dtype=[("type", object), ("latency", object)])
+            eeg2 = eeglab_backend("eeg_checkset", eeg2, "eventconsistency")
+            out = eeglab_backend("pop_select", eeg2, "nopoint", np.array([[2.0, 4.0]]))
+            assert_matlab_equal(out["data"], np.r_[0, np.arange(4, n)].astype(float).reshape(1, -1))
+            events = events_to_records(out["event"])
+            assert len(events) == 1
+            assert _select_event_float(events[0]["latency"]) == 1.5
+            assert _select_event_float(events[0]["duration"]) == 3.0
 
 
 def test_pop_select_current_suite_combines_time_trial_and_channel_selection():

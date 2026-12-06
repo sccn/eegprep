@@ -348,6 +348,8 @@ def _pop_select_apply(EEG, **kwargs):
         # and the last sample was kept (pop_select.m, same branch).
         if nopoint_mat.size:
             point_mat = np.empty((0, 2))
+            if pnts >= 1:
+                nopoint_mat = nopoint_mat[np.minimum(nopoint_mat[:, 0], nopoint_mat[:, 1]) <= pnts]
         _reject_disjoint_point(point_mat, pnts)
         _reject_disjoint_point(nopoint_mat, pnts)
         point_mat = _clip_time_matrix(point_mat, 1.0, float(pnts))
