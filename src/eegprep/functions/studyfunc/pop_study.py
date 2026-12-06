@@ -588,7 +588,6 @@ def pop_study_dialog_spec(
         help_text="pop_study",
         layout="supergui",
         known_differences=(
-            "EEGPrep Phase 5a edits loaded dataset metadata; dataset browsing is provided by pop_studywizard.",
             "The component button column is wider and the filename column narrower than EEGLAB's, "
             "so three-digit component labels are not cut.",
             "In-brain dipole selection is not implemented yet; dipole selection uses residual variance only.",
