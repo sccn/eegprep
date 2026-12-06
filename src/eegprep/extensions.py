@@ -776,8 +776,8 @@ def check_extension_compatibility(
 ) -> ExtensionValidationResult:
     """Check extension API, EEGPrep version, and dependency compatibility.
 
-    This is the compatibility-policy entry point for catalog validation,
-    author tests, and manager status messaging. It does not verify packaged
+    This is the compatibility-policy entry point for author tests and
+    manager status messaging. It does not verify packaged
     resources, so callers can run it before installing optional help or data
     files into a test fixture.
     """

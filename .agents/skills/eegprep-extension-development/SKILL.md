@@ -1,6 +1,6 @@
 ---
 name: eegprep-extension-development
-description: Build EEGPrep external extension packages with SDK registration, declarative menus, pop_* console/history behavior, packaged help/data, distribution choices, tests, GUI visual parity, and catalog-readiness. Use when Codex or a researcher needs to create, port, review, package, or submit an EEGPrep extension outside the core package.
+description: Build EEGPrep external extension packages with SDK registration, declarative menus, pop_* console/history behavior, packaged help/data, distribution choices, tests, GUI visual parity, and readiness for the plugin server. Use when Codex or a researcher needs to create, port, review, package, or submit an EEGPrep extension outside the core package.
 ---
 
 # EEGPrep Extension Development
@@ -31,9 +31,9 @@ Define:
 
 - Distribution path: local/private editable, GitHub-only, PyPI, or private
   package index.
-- Trust posture: experimental, private lab use, public uncurated, or catalog
-  submission. Curated means catalog-reviewed and mechanically validated, not
-  scientific endorsement.
+- Trust posture: experimental, private lab use, public, or submission to the
+  plugin server. A plugin listed on the server was installed, checked and
+  reviewed by an administrator. This is not scientific endorsement.
 - Contributions: actions, menus, `pop_*` functions, help resources, package
   data, console aliases, optional dependencies, and large model files.
 - EEGPrep version contract through `eegprep_requires` and extension API version.
@@ -160,9 +160,10 @@ imports, docs, packaging, or public APIs.
 EEGPrep does not host extension zips, install arbitrary archives, or treat
 curation as scientific endorsement.
 
-## Catalog Submission
+## Plugin Server Submission
 
-Before proposing curation, verify:
+Before submitting to the plugin server (see
+`docs/source/user_guide/plugin_manager.rst`), verify:
 
 - The package installs from a standard path and the entry point returns a valid
   `ExtensionSpec`.
@@ -170,5 +171,4 @@ Before proposing curation, verify:
 - Menus, help, package data, `pop_*` history, and console behavior are covered.
 - Optional dependencies and large files are documented and do not block startup.
 - Experimental status is explicit in docs and metadata.
-- Governance/catalog checks pass when the extension is intended for catalog
-  submission.
+- `eegprep-check-plugin` passes on the installed package.

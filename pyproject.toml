@@ -158,7 +158,6 @@ all = [
 eegprep = "eegprep.cli.main:main"
 eegprep-gui = "eegprep.functions.adminfunc.eeglab:main"
 eegprep-console = "eegprep.functions.adminfunc.console:main"
-eegprep-validate-extension-catalog = "eegprep.extension_catalog_validation:main"
 eegprep-check-plugin = "eegprep.functions.adminfunc.plugin_check:main"
 
 [dependency-groups]
@@ -300,7 +299,6 @@ exclude = ["eegprep.eeglab*"]
 "eegprep" = [
   "resources/**/*.elc",
   "resources/**/*.elp",
-  "resources/**/*.json",
   "resources/**/*.locs",
   "resources/**/*.m",
   "resources/**/*.mat",

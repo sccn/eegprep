@@ -19,6 +19,12 @@ Unreleased
   manager window now uses the text size of the other dialogs. The version is 0.6.0,
   which plugins name as their minimum EEGPrep. See :ref:`plugin_manager`.
 
+- The extension catalog packaged with EEGPrep is removed: the plugin server replaces
+  it. ``plugin_menu``, ``plugin_status`` and ``format_plugin_menu`` no longer take
+  ``catalog`` or ``catalog_path``, the manager window no longer shows install commands
+  to copy, and the ``eegprep-validate-extension-catalog`` command is gone. See
+  :ref:`plugin_manager`.
+
 - Left-clicking a scalp map drawn by ``pop_topoplot`` (ERP or ICA component maps,
   including the ``EEG['chanmatrix']`` grid) opens it, with its title, in its own
   560 by 420 pixel window, as in EEGLAB. Blank subplots and the colorbar do nothing,

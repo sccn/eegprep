@@ -5,22 +5,13 @@ from __future__ import annotations
 import os
 import sys
 from importlib.metadata import PackageNotFoundError, version
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from eegprep.extensions import ExtensionRecord, ExtensionSourceType, ExtensionSpec, ExtensionStatus
-from eegprep.extension_catalog import (
-    INSTALL_TRUST_WARNING,
-    CATALOG_KIND_MANAGER,
-    ExtensionCatalog,
-    ExtensionCatalogEntry,
-    load_extension_catalog,
-)
 from eegprep.functions.adminfunc.plugin_menu import (
     _build_plugin_dialog,
-    _command_text,
     bundled_plugins,
     format_plugin_menu,
     merge_server_plugins,
@@ -84,37 +75,7 @@ def test_file_menu_plugin_action_uses_bundled_inventory_headlessly() -> None:
     ]
 
 
-def test_catalog_only_extension_gets_safe_install_guidance() -> None:
-    catalog = _catalog(
-        ExtensionCatalogEntry(
-            name="asr_tools",
-            display_name="ASR Tools",
-            version="1.2.0",
-            package_name="eegprep-ext-asr-tools",
-            description="Additional ASR reports.",
-            maintainer="SCCN",
-            docs_url="https://example.org/asr-tools",
-            capabilities=("artifact", "report"),
-        )
-    )
-
-    plugins = plugin_menu(registry=_registry(), catalog=catalog, include_bundled=False, show=False)
-
-    assert len(plugins) == 1
-    plugin = plugins[0]
-    assert plugin["status"] == "curated"
-    assert plugin["installed"] is False
-    assert plugin["catalog_status"] == "catalog_only"
-    assert plugin["install_commands"]["uv"] == "uv add eegprep-ext-asr-tools"
-    assert plugin["install_commands"]["pip"] == "pip install eegprep-ext-asr-tools"
-    assert plugin["trust_warning"] == INSTALL_TRUST_WARNING
-    status, names, structs = plugin_status("asr", registry=_registry(), catalog=catalog, include_bundled=False)
-    assert status == [0]
-    assert names == ["asr_tools"]
-    assert structs[0]["install_commands"]["uv"] == "uv add eegprep-ext-asr-tools"
-
-
-def test_installed_only_private_extension_stays_visible_without_catalog() -> None:
+def test_installed_only_private_extension_stays_visible() -> None:
     record = _record(
         "private_lab_extension",
         package_name="/Users/lab/src/private_lab_extension",
@@ -125,127 +86,12 @@ def test_installed_only_private_extension_stays_visible_without_catalog() -> Non
         },
     )
 
-    plugin = plugin_menu(registry=_registry(record), catalog=_catalog(), include_bundled=False, show=False)[0]
+    plugin = plugin_menu(registry=_registry(record), include_bundled=False, show=False)[0]
 
     assert plugin["status"] == "installed"
     assert plugin["installed"] is True
     assert plugin["active"] is True
-    assert plugin["curated"] is False
-    assert plugin["catalog_status"] == "not_curated"
     assert plugin["install_commands"] == {}
-    assert "not in the curated catalog" in plugin["install_guidance"]
-
-
-def test_installed_plus_catalog_entry_merges_metadata_and_update_guidance() -> None:
-    record = _record(
-        "erp_reports",
-        package_name="eegprep-ext-erp-reports",
-        spec_kwargs={
-            "display_name": "ERP Reports",
-            "version": "1.0.0",
-            "description": "Installed description.",
-            "capabilities": ("erp",),
-        },
-    )
-    catalog = _catalog(
-        ExtensionCatalogEntry(
-            name="erp_reports",
-            display_name="ERP Reports",
-            version="1.1.0",
-            package_name="eegprep-ext-erp-reports",
-            maintainer="SCCN",
-            docs_url="https://example.org/erp-reports",
-            capabilities=("report",),
-        )
-    )
-
-    plugin = plugin_menu(registry=_registry(record), catalog=catalog, include_bundled=False, show=False)[0]
-
-    assert plugin["status"] == "installed"
-    assert plugin["catalog_status"] == "curated"
-    assert plugin["version"] == "1.0.0"
-    assert plugin["catalog_version"] == "1.1.0"
-    assert plugin["update_available"] is True
-    assert plugin["maintainer"] == "SCCN"
-    assert plugin["docs_url"] == "https://example.org/erp-reports"
-    assert plugin["capabilities"] == ("erp", "report")
-    assert plugin["update_commands"]["pip"] == "pip install --upgrade eegprep-ext-erp-reports"
-
-
-def test_update_available_uses_version_order_not_raw_difference() -> None:
-    older_catalog = _catalog(
-        ExtensionCatalogEntry(
-            name="versioned_extension",
-            version="1.9.0",
-            package_name="eegprep-ext-versioned",
-        )
-    )
-    newer_catalog = _catalog(
-        ExtensionCatalogEntry(
-            name="versioned_extension",
-            version="1.10.0",
-            package_name="eegprep-ext-versioned",
-        )
-    )
-    equal_catalog = _catalog(
-        ExtensionCatalogEntry(
-            name="versioned_extension",
-            version="1.10.0",
-            package_name="eegprep-ext-versioned",
-        )
-    )
-
-    installed_newer = _record(
-        "versioned_extension",
-        package_name="eegprep-ext-versioned",
-        spec_kwargs={"version": "1.10.0"},
-    )
-    installed_older = _record(
-        "versioned_extension",
-        package_name="eegprep-ext-versioned",
-        spec_kwargs={"version": "1.9.0"},
-    )
-
-    downgrade_plugin = plugin_menu(
-        registry=_registry(installed_newer), catalog=older_catalog, include_bundled=False, show=False
-    )[0]
-    update_plugin = plugin_menu(
-        registry=_registry(installed_older), catalog=newer_catalog, include_bundled=False, show=False
-    )[0]
-    equal_plugin = plugin_menu(
-        registry=_registry(installed_newer), catalog=equal_catalog, include_bundled=False, show=False
-    )[0]
-
-    assert downgrade_plugin["update_available"] is False
-    assert "Update" not in _command_text(downgrade_plugin)
-    assert update_plugin["update_available"] is True
-    assert "Update" in _command_text(update_plugin)
-    assert equal_plugin["update_available"] is False
-
-
-def test_problem_states_do_not_show_update_commands_before_errors_are_resolved() -> None:
-    record = _record(
-        "incompatible_extension",
-        status=ExtensionStatus.INCOMPATIBLE,
-        package_name="eegprep-ext-incompatible",
-        errors=("Extension requires EEGPrep >=999.0; current version is 0.2.23",),
-        spec_kwargs={"version": "1.0.0"},
-    )
-    catalog = _catalog(
-        ExtensionCatalogEntry(
-            name="incompatible_extension",
-            version="2.0.0",
-            package_name="eegprep-ext-incompatible",
-        )
-    )
-
-    plugin = plugin_menu(registry=_registry(record), catalog=catalog, include_bundled=False, show=False)[0]
-    text = format_plugin_menu(registry=_registry(record), catalog=catalog, include_bundled=False)
-
-    assert plugin["update_available"] is True
-    assert plugin["active"] is False
-    assert "Update" not in _command_text(plugin)
-    assert "  Update:" not in text
 
 
 def test_problem_registry_states_are_reported_headlessly() -> None:
@@ -272,28 +118,15 @@ def test_problem_registry_states_are_reported_headlessly() -> None:
             errors=("Entry point 'failed' failed to import: boom",),
         ),
     )
-    catalog = _catalog(
-        ExtensionCatalogEntry(
-            name="failed_extension",
-            display_name="Failed Extension",
-            version="0.1.0",
-            package_name="eegprep-ext-failed",
-            description="Catalog metadata remains visible.",
-        )
-    )
 
-    plugins = plugin_menu(registry=_registry(*records), catalog=catalog, include_bundled=False, show=False)
+    plugins = plugin_menu(registry=_registry(*records), include_bundled=False, show=False)
     by_plugin = {plugin["plugin"]: plugin for plugin in plugins}
 
     assert by_plugin["disabled_extension"]["state_label"] == "Disabled"
     assert by_plugin["incompatible_extension"]["state_label"] == "Incompatible"
     assert by_plugin["missing_dependency_extension"]["state_label"] == "Missing dependency"
     assert by_plugin["failed_extension"]["state_label"] == "Failed"
-    assert by_plugin["failed_extension"]["description"] == "Catalog metadata remains visible."
-    assert by_plugin["failed_extension"]["install_commands"]["uv"] == "uv add eegprep-ext-failed"
-    status, names, _structs = plugin_status(
-        "extension", registry=_registry(*records), catalog=catalog, include_bundled=False
-    )
+    status, names, _structs = plugin_status("extension", registry=_registry(*records), include_bundled=False)
     assert names == [
         "disabled_extension",
         "incompatible_extension",
@@ -303,172 +136,26 @@ def test_problem_registry_states_are_reported_headlessly() -> None:
     assert status == [0, 0, 0, 0]
 
 
-def test_catalog_metadata_conflicts_are_preserved() -> None:
-    record = _record(
-        "conflicting_extension",
-        package_name="eegprep-ext-installed",
-        spec_kwargs={
-            "display_name": "Installed Name",
-            "docs_url": "https://installed.example/docs",
-        },
-    )
-    catalog = _catalog(
-        ExtensionCatalogEntry(
-            name="conflicting_extension",
-            display_name="Catalog Name",
-            package_name="eegprep-ext-catalog",
-            docs_url="https://catalog.example/docs",
-        )
-    )
-
-    plugin = plugin_menu(registry=_registry(record), catalog=catalog, include_bundled=False, show=False)[0]
-
-    assert plugin["catalog_status"] == "conflict"
-    assert len(plugin["catalog_conflicts"]) == 3
-    assert "eegprep-ext-catalog" in plugin["catalog_conflicts"][0]
-    assert "Review details before updating" in plugin["install_guidance"]
-
-
-def test_catalog_unavailable_path_does_not_hide_installed_extensions() -> None:
-    record = _record("installed_extension", package_name="eegprep-ext-installed")
-    catalog = ExtensionCatalog(source="/tmp/missing-catalog.json", errors=("catalog unavailable",))
-
-    plugin = plugin_menu(registry=_registry(record), catalog=catalog, include_bundled=False, show=False)[0]
-    text = format_plugin_menu(registry=_registry(record), catalog=catalog, include_bundled=False)
-
-    assert plugin["catalog_status"] == "catalog_unavailable"
-    assert plugin["catalog_errors"] == ("catalog unavailable",)
-    assert "Catalog warning: catalog unavailable" in text
-    assert "installed_extension" in text
-
-
-def test_local_catalog_json_supports_git_and_rejects_archives(tmp_path: Path) -> None:
-    catalog_path = tmp_path / "catalog.json"
-    catalog_path.write_text(
-        """
-        {
-          "catalog_kind": "extension_manager",
-          "schema_version": 1,
-          "extensions": [
-            {
-              "name": "git_extension",
-              "display_name": "Git Extension",
-              "package_name": "eegprep-ext-git",
-              "version": "0.3.0",
-              "source": {"type": "git", "url": "https://github.com/sccn/eegprep-ext-git.git"},
-              "docs_url": "https://example.org/git-extension",
-              "capabilities": ["qa"]
-            },
-            {
-              "name": "zip_extension",
-              "package_name": "eegprep-ext-zip",
-              "source": {"type": "git", "url": "https://example.org/ext.zip"}
-            }
-          ]
-        }
-        """,
-        encoding="utf-8",
-    )
-
-    catalog = load_extension_catalog(catalog_path)
-
-    assert [entry.name for entry in catalog.entries] == ["git_extension"]
-    assert "not an archive" in catalog.errors[0]
-    assert plugin_menu(registry=_registry(), catalog=catalog, include_bundled=False, show=False)[0][
-        "install_commands"
-    ] == {
-        "uv": "uv add git+https://github.com/sccn/eegprep-ext-git.git",
-        "pip": "pip install git+https://github.com/sccn/eegprep-ext-git.git",
-    }
-
-
-def test_environment_catalog_path_is_used(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    catalog_path = tmp_path / "catalog.json"
-    catalog_path.write_text(
-        (
-            '{"catalog_kind": "extension_manager", "schema_version": 1, '
-            '"extensions": [{"name": "env_extension", "package_name": "eegprep-ext-env"}]}'
-        ),
-        encoding="utf-8",
-    )
-    monkeypatch.setenv("EEGPREP_EXTENSION_CATALOG", str(catalog_path))
-
-    plugins = plugin_menu(registry=_registry(), include_bundled=False, show=False)
-
-    assert [plugin["plugin"] for plugin in plugins] == ["env_extension"]
-    assert plugins[0]["install_commands"]["uv"] == "uv add eegprep-ext-env"
-
-
-def test_extension_manager_catalog_rejects_curation_schema_and_unsafe_urls(tmp_path: Path) -> None:
-    curation_path = tmp_path / "curation.json"
-    curation_path.write_text(
-        (
-            '{"catalog_kind": "extension_curation", "schema_version": 1, '
-            '"extensions": [{"id": "curated_ext", "extension_name": "curated_ext", '
-            '"entry_point": "curated", "package_name": "eegprep-ext-curated"}]}'
-        ),
-        encoding="utf-8",
-    )
-    unsafe_path = tmp_path / "unsafe.json"
-    unsafe_path.write_text(
-        (
-            '{"catalog_kind": "extension_manager", "schema_version": 1, '
-            '"extensions": [{"name": "unsafe_extension", "package_name": "eegprep-ext-unsafe", '
-            '"docs_url": "javascript:alert(1)", '
-            '"source": {"type": "pypi", "url": "https://pypi.org/project/eegprep-ext-unsafe/"}}]}'
-        ),
-        encoding="utf-8",
-    )
-
-    curation_catalog = load_extension_catalog(curation_path)
-    unsafe_catalog = load_extension_catalog(unsafe_path)
-
-    assert curation_catalog.entries == ()
-    assert f"catalog_kind must be {CATALOG_KIND_MANAGER!r}" in curation_catalog.errors[0]
-    assert unsafe_catalog.entries == ()
-    assert "docs_url must be an https:// or http:// URL" in unsafe_catalog.errors[0]
-
-
-def test_gui_extension_manager_dialog_renders_details_and_commands() -> None:
+def test_gui_extension_manager_dialog_renders_details() -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     qt_widgets = pytest.importorskip("PySide6.QtWidgets")
     app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
-    catalog = _catalog(
-        ExtensionCatalogEntry(
-            name="catalog_extension",
-            display_name="Catalog Extension",
-            package_name="eegprep-ext-catalog",
-            description="Catalog-only EEGPrep tooling.",
-            maintainer="SCCN",
-            docs_url="https://example.org/catalog-extension",
-            capabilities=("visual",),
-        )
+    record = _record(
+        "lab_tools",
+        spec_kwargs={"display_name": "Lab Tools", "description": "Local lab QA tools.", "maintainer": "SCCN"},
     )
-    plugins = plugin_menu(registry=_registry(), catalog=catalog, include_bundled=False, show=False)
-    catalog_info = {
-        "catalog_source": catalog.source,
-        "catalog_available": catalog.available,
-        "catalog_entry_count": len(catalog.entries),
-        "catalog_errors": catalog.errors,
-    }
+    plugins = plugin_menu(registry=_registry(record), include_bundled=False, show=False)
 
-    dialog = _build_plugin_dialog(plugins, catalog_info=catalog_info)
+    dialog = _build_plugin_dialog(plugins)
     app.processEvents()
     table = dialog.findChild(qt_widgets.QTableWidget, "extension_table")
     details = dialog.findChild(qt_widgets.QTextBrowser, "extension_details")
-    commands = dialog.findChild(qt_widgets.QPlainTextEdit, "extension_install_commands")
-    copy_button = dialog.findChild(qt_widgets.QPushButton, "copy_extension_commands")
 
     assert table is not None
     assert details is not None
-    assert commands is not None
-    assert copy_button is not None
     assert table.rowCount() == 1
-    assert "Catalog Extension" in details.toPlainText()
-    assert "Catalog-only EEGPrep tooling." in details.toPlainText()
-    assert "uv add eegprep-ext-catalog" in commands.toPlainText()
-    copy_button.click()
-    assert "uv add eegprep-ext-catalog" in qt_widgets.QApplication.clipboard().text()
+    assert "Lab Tools" in details.toPlainText()
+    assert "Local lab QA tools." in details.toPlainText()
     dialog.close()
 
 
@@ -476,9 +163,9 @@ def test_gui_extension_manager_uses_eeglab_background() -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     qt_widgets = pytest.importorskip("PySide6.QtWidgets")
     app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
-    plugins = plugin_menu(registry=_registry(), catalog=_catalog(), include_bundled=False, show=False)
+    plugins = plugin_menu(registry=_registry(), include_bundled=False, show=False)
 
-    dialog = _build_plugin_dialog(plugins, catalog_info={"catalog_source": "test catalog"})
+    dialog = _build_plugin_dialog(plugins)
     dialog.show()
     app.processEvents()
     margin_pixel = dialog.grab().toImage().pixelColor(2, 2)
@@ -492,11 +179,9 @@ def test_gui_extension_manager_uses_the_font_size_of_the_other_dialogs() -> None
     qt_gui = pytest.importorskip("PySide6.QtGui")
     qt_widgets = pytest.importorskip("PySide6.QtWidgets")
     app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
-    plugins = plugin_menu(
-        registry=_registry(_record("lab_tools")), catalog=_catalog(), include_bundled=False, show=False
-    )
+    plugins = plugin_menu(registry=_registry(_record("lab_tools")), include_bundled=False, show=False)
 
-    dialog = _build_plugin_dialog(plugins, catalog_info={"catalog_source": "test catalog"})
+    dialog = _build_plugin_dialog(plugins)
     dialog.show()
     app.processEvents()
 
@@ -516,7 +201,6 @@ def test_server_list_is_merged_and_each_row_gets_its_actions() -> None:
             _record("biopac", package_name="eeglab_plugin_biopac", spec_kwargs={"version": "1.1"}),
             _record("lab_tools", package_name="lab-tools", spec_kwargs={"version": "0.3"}),
         ),
-        catalog=_catalog(),
         include_bundled=False,
         show=False,
     )
@@ -555,10 +239,6 @@ class _Registry:
 
 def _registry(*records: ExtensionRecord) -> _Registry:
     return _Registry(*records)
-
-
-def _catalog(*entries: ExtensionCatalogEntry) -> ExtensionCatalog:
-    return ExtensionCatalog(entries=tuple(entries), source="test catalog")
 
 
 def _record(
@@ -657,7 +337,6 @@ def test_mne_io_row_is_installed_when_mne_imports_and_offers_missing_readers(qt_
     plugins = plugin_menu(show=False)
     reader = next(p for p in plugins if p.get("reader_module") == "mne")
     assert reader["installed"] and reader["state_label"] == "Partly installed"
-    assert "antio" in _command_text(reader)
     assert '"antio' in format_plugin_menu(plugins)
 
     dialog = _build_plugin_dialog(plugins)
@@ -671,8 +350,8 @@ def test_gui_extension_manager_message_boxes_use_eeglab_background() -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     qt_widgets = pytest.importorskip("PySide6.QtWidgets")
     app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
-    plugins = plugin_menu(registry=_registry(), catalog=_catalog(), include_bundled=False, show=False)
-    dialog = _build_plugin_dialog(plugins, catalog_info={"catalog_source": "test catalog"})
+    plugins = plugin_menu(registry=_registry(), include_bundled=False, show=False)
+    dialog = _build_plugin_dialog(plugins)
 
     box = qt_widgets.QMessageBox(qt_widgets.QMessageBox.Icon.Warning, "Install BioSig", "Failed.", parent=dialog)
     box.show()
