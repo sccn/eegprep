@@ -296,7 +296,7 @@ def _edit_dataset_pages(study, datasets, renderer):
                 loaded_eeg = pop_loadset(filepath_text, loadmode="info")
             except (OSError, ValueError) as exc:
                 _show_warning("Error", str(exc), renderer)
-                saved[f"dataset_{row}_filename"] = ""
+                saved[f"dataset_{row}_filename"] = previous_rows[row]["filename"]
                 load_failed = True
                 continue
             while len(page_datasets) < row:
@@ -325,8 +325,7 @@ def _edit_dataset_pages(study, datasets, renderer):
                 tag = f"dataset_{row}_{field}"
                 if row in browsed_rows or str(saved.get(tag) or "") == previous_rows[row][field]:
                     saved[tag] = header_val
-            if row in browsed_rows or not saved.get(f"dataset_{row}_components"):
-                saved[f"dataset_{row}_components"] = []
+            saved[f"dataset_{row}_components"] = []
         if load_failed or browsed_rows:
             continue
         if select_by_rv:
@@ -709,7 +708,12 @@ def _dataset_row_commands(study: dict[str, Any], datasets: list[dict[str, Any]],
                 if val_num != parse_optional_int_text(base.get(field)):
                     row_cmds.extend([field, val_num])
         components = result.get(f"{prefix}components")
-        if isinstance(components, list):
+        if dipselect_commands and (has_new_file or index in loaded_headers) and index not in rv_comps:
+            shown_comps = (
+                components if isinstance(components, list) else parse_numeric_sequence(base.get("comps"), dtype=int)
+            )
+            post_dipselect_comps.extend(["index", index, "comps", shown_comps])
+        elif isinstance(components, list):
             base_comps = rv_comps[index] if index in rv_comps else parse_numeric_sequence(base.get("comps"), dtype=int)
             if components != base_comps:
                 if dipselect_commands:
@@ -753,7 +757,7 @@ def _display_optional_number(value: Any) -> str:
 def _has_clusters(study: dict[str, Any]) -> bool:
     clusters = study.get("cluster") or []
     return any(
-        isinstance(cluster, dict) and not str(cluster.get("name") or "").startswith("ParentCluster")
+        isinstance(cluster, dict) and not str(cluster.get("name") or "").lower().startswith("parentcluster")
         for cluster in clusters
     )
 

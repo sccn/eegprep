@@ -99,7 +99,7 @@ def _effective_comps(raw_comps: Any, n_ica: int) -> list[int]:
 
 def _non_parent_cluster_count(study: dict[str, Any]) -> int:
     clusters = _struct_rows(study.get("cluster"))
-    return sum(1 for c in clusters if not str(c.get("name") or "").startswith("ParentCluster"))
+    return sum(1 for c in clusters if not str(c.get("name") or "").lower().startswith("parentcluster"))
 
 
 def _canonical_state(
