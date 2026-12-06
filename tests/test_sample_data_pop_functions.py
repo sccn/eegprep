@@ -273,6 +273,21 @@ def test_pop_chanevent_adds_edges_from_sample_channel_without_deleting_channel(s
     assert "pop_chanevent" in command
 
 
+def test_pop_chanevent_deleted_channel_is_removed_from_ica_fields(sample_eeg):
+    eeg = copy.deepcopy(sample_eeg)
+    nbchan = int(eeg["nbchan"])
+    eeg["icaweights"] = np.random.default_rng(0).standard_normal((nbchan, nbchan))
+    eeg["icasphere"] = np.eye(nbchan)
+    eeg["icawinv"] = np.linalg.pinv(eeg["icaweights"])
+    eeg["icachansind"] = np.arange(nbchan)
+
+    imported = pop_chanevent(eeg, nbchan, "oper", "X>0", "edge", "leading", "delevent", "off")
+
+    assert imported["nbchan"] == nbchan - 1
+    assert imported["icaweights"].shape[1] == nbchan - 1
+    assert np.array_equal(imported["icachansind"], np.arange(nbchan - 1))
+
+
 def test_pop_chanevent_deletes_the_event_channel_of_a_dataset_with_ica(sample_eeg_with_ica):
     imported = pop_chanevent(sample_eeg_with_ica, 32, "edge", "leading", "delevent", "off")
 
