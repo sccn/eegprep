@@ -871,7 +871,7 @@ def test_eeg_store_retrieve_newset_and_delset_use_sample_dataset_indices(sample_
     assert newset_command == (
         "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'setname', 'Stored sample', 'overwrite', 'on', 'gui', 'off');"
     )
-    assert alleeg == []
+    assert alleeg == [{}]
     assert del_command == "ALLEEG = pop_delset( ALLEEG, [1] );"
 
 

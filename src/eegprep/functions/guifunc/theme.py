@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 
@@ -29,17 +30,26 @@ EEGLAB_ROW_HEIGHT = dict.fromkeys(("linux", "darwin", "win32"), round(28 * EEGLA
 
 def eeglab_floating_dialog_stylesheet() -> str:
     """Return styles for child dialogs that must stay legible in dark mode."""
+    family = EEGLAB_FONT_FAMILY.get(sys.platform)
+    message_box_family = f'font-family: "{family}";' if family else ""
     return f"""
-        QFileDialog, QProgressDialog {{
+        QFileDialog, QProgressDialog, QMessageBox {{
             background: {EEGLAB_BACKGROUND};
             color: {EEGLAB_TEXT};
         }}
         QFileDialog QLabel,
         QFileDialog QCheckBox,
         QFileDialog QRadioButton,
-        QProgressDialog QLabel {{
+        QProgressDialog QLabel,
+        QMessageBox QLabel {{
             background: transparent;
             color: {EEGLAB_TEXT};
+        }}
+        QMessageBox QLabel,
+        QMessageBox QPushButton {{
+            font-size: 16px;
+            font-weight: normal;
+            {message_box_family}
         }}
         QFileDialog QLabel:disabled,
         QFileDialog QCheckBox:disabled,
@@ -72,7 +82,8 @@ def eeglab_floating_dialog_stylesheet() -> str:
             color: {EEGLAB_DISABLED_TEXT};
         }}
         QFileDialog QPushButton,
-        QProgressDialog QPushButton {{
+        QProgressDialog QPushButton,
+        QMessageBox QPushButton {{
             background: {EEGLAB_BUTTON_BACKGROUND};
             border: 1px solid {EEGLAB_CONTROL_BORDER};
             color: {EEGLAB_TEXT};

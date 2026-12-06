@@ -29,6 +29,11 @@ for **File > Load existing dataset** and other file actions, launch:
 On macOS, the native picker opens as a sheet attached to the window that
 requested it. This setting works with either menu bar layout.
 
+Enter ``eeglab('redraw')`` at the console prompt to bring the main window
+to the foreground. If you closed or minimized it, the command restores it.
+Your loaded datasets, current selection, menu layout, and file dialog settings
+stay with the window.
+
 To import an array, enter ``aa = np.zeros((10, 1000))`` at the console prompt.
 Open **File > Import data > From ASCII/float file or array**, enter ``aa``
 in **Data file/array**, and press **Ok**. This creates a dataset with ten
