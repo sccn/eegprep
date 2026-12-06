@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- In ``eegprep-console``, the messages of a menu function such as ``Tools > Change
+  sampling rate`` are on the console when the ``pop_newset`` window opens. They used to
+  appear only after Ok was pressed in that window. (#1112)
+
 - ``pop_delset`` keeps the emptied slot when the last dataset is deleted, as EEGLAB
   does: ``pop_delset(ALLEEG, 3)`` on three datasets returns three slots, the last one
   empty. It used to return two. The main window and ``eegprep-console`` still drop the

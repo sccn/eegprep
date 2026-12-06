@@ -1103,6 +1103,8 @@ def test_gui_action_output_reaches_terminal_before_pop_newset_dialog():
     )
     real_pop_resample = pop_resample_module.pop_resample
     output_when_dialog_opens: list[str] = []
+    # prompt_toolkit runs these only once the menu callback has returned, so after the dialog has closed
+    deferred_writes = []
 
     def newset_dialog(alleeg, eeg, currentset, **options):
         output_when_dialog_opens.append(output.getvalue())
@@ -1120,10 +1122,12 @@ def test_gui_action_output_reaches_terminal_before_pop_newset_dialog():
             mock.patch.object(
                 console_module.importlib,
                 "import_module",
-                return_value=SimpleNamespace(run_in_terminal=lambda callback: callback()),
+                return_value=SimpleNamespace(run_in_terminal=deferred_writes.append),
             ),
         ):
             MenuActionDispatcher(session).dispatch_gui("pop_resample", parent=object())
+            for write in deferred_writes:
+                write()
     finally:
         restore()
         workspace.close()

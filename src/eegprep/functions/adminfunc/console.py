@@ -756,7 +756,7 @@ class EEGPrepConsoleWorkspace:
                 self._terminal_buffer_token = _ACTIVE_TERMINAL_BUFFER.set(self._terminal_buffer)
             return
         if event == "flush":
-            self._finish_gui_action_output()
+            self._release_gui_action_output()
             return
         if event == "end":
             self._gui_action_depth = max(0, self._gui_action_depth - 1)
