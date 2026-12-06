@@ -10,6 +10,7 @@ def eeg_bids_import_menu() -> MenuItemSpec:
     return menu_item(
         "Import BIDS folder to STUDY",
         action="pop_importbids",
+        userdata="startup:on;study:on",
         separator=True,
         origin="plugin:eeg_bids",
     )

@@ -97,6 +97,14 @@ def test_file_menu_offers_only_bids_study_import(all_menus) -> None:
     assert list(bids_items(menus)) == [(("File", "Import BIDS folder to STUDY"), "pop_importbids")]
 
 
+@pytest.mark.parametrize("status", ["study", "multiple_datasets"])
+def test_bids_study_import_stays_enabled_with_a_study_or_several_datasets(status) -> None:
+    file_menu = _child(eeglab_menus(all_menus=False), "File")
+    item = _child(file_menu.children, "Import BIDS folder to STUDY")
+
+    assert menu_enabled(item, {status})
+
+
 def test_missing_extension_menu_path_is_logged_and_skipped(caplog: pytest.LogCaptureFixture) -> None:
     runtime = _runtime(
         ExtensionSpec(
