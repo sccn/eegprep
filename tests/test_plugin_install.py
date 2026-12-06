@@ -137,6 +137,36 @@ def test_a_failed_update_puts_the_working_version_back(python: str, wheels: Path
     assert plugin_remove(PLUGIN, python=python).ok
 
 
+def test_a_failed_update_puts_back_a_version_the_index_does_not_have(python: str, wheels: Path, tmp_path) -> None:
+    # version 0.1.0 came from a local wheel: the index used for the update only has the broken 0.2.0
+    (broken,) = wheels.glob("*-0.2.0-*.whl")
+    shutil.copy(broken, tmp_path)
+    assert plugin_install(PLUGIN, "0.1.0", python=python, index_args=_offline(wheels)).ok
+
+    result = plugin_install(PLUGIN, "0.2.0", python=python, index_args=_offline(tmp_path))
+
+    assert (result.ok, result.reason) == (False, "check_failed")
+    assert "0.1.0 was put back" in result.message
+    assert run_plugin_check(PLUGIN, "0.1.0", python=python).ok
+    assert plugin_remove(PLUGIN, python=python).ok
+
+
+def test_a_version_that_could_not_be_put_back_is_not_reported_as_put_back(python: str, wheels: Path) -> None:
+    assert plugin_install(PLUGIN, "0.1.0", python=python, index_args=_offline(wheels)).ok
+    # the installed version no longer lists its manifest among its files, so the manifest is not kept for the update
+    find_site = f"import importlib.metadata as m; print(m.distribution('{PLUGIN}').locate_file(''))"
+    site = subprocess.run([python, "-c", find_site], capture_output=True, text=True, check=True).stdout.strip()
+    record = Path(site) / f"{PLUGIN}-0.1.0.dist-info" / "RECORD"
+    record.write_text("".join(line for line in record.read_text().splitlines(True) if "eeglab_plugin.json" not in line))
+
+    result = plugin_install(PLUGIN, "0.2.0", python=python, index_args=_offline(wheels))
+
+    assert (result.ok, result.reason) == (False, "check_failed")
+    assert "0.1.0 could not be put back" in result.message and result.log in result.message
+    assert not run_plugin_check(PLUGIN, python=python).ok
+    assert plugin_remove(PLUGIN, python=python).ok
+
+
 def test_the_running_session_uses_the_plugin_code_that_is_installed_now(python: str, wheels: Path) -> None:
     # EEGPrep itself installs, updates and removes: the script runs in the environment it changes
     script = f"""

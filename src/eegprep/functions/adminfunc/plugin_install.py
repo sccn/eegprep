@@ -29,6 +29,12 @@ import importlib.metadata as m, json
 print(json.dumps({d.metadata["Name"]: [d.version, any(e.group in ("eeglab.plugins", "eegprep.extensions")
       for e in d.entry_points)] for d in m.distributions() if d.metadata["Name"]}))
 """
+# Printed by the environment of a package: where each file of its RECORD is on disk.
+_FILES_SCRIPT = """
+import importlib.metadata as m, json, sys
+d = m.distribution(sys.argv[1])
+print(json.dumps([str(d.locate_file(f)) for f in d.files or []]))
+"""
 # A bare distribution name. A requirement such as "numpy>=2" names an installed package to pip.
 _PACKAGE_NAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?")
 # The user and password of a URL such as https://user:password@host/simple, which the log must not keep.
@@ -107,7 +113,8 @@ def plugin_install(
         ``invalid_name``, ``incompatible``, ``not_a_plugin``, ``no_installer``, ``no_connection``, ``not_found``,
         ``conflict``, ``not_writable``, ``changes_eegprep``, ``changes_packages``,
         ``check_failed`` or ``failed``. A plugin that fails its check is removed
-        again, or replaced by the version that was installed before. After a
+        again. When it replaced another version, the files of that version are
+        put back and checked, and the message says whether this worked. After a
         change to the running environment, the code this process had loaded from
         the plugin is forgotten, and the message asks for a restart when there
         was some.
@@ -141,22 +148,46 @@ def plugin_install(
         message = f"Installing {pip_name} would change packages already installed: {', '.join(sorted(changed))}."
         return PluginInstallResult(False, "changes_packages", message, str(log))
 
-    done = _run(install, log)
-    if done.returncode != 0:
-        return _failure(done, log, index_args)
-    check = run_plugin_check(pip_name, version, python=python)
-    if not check.ok:
-        restore = [*installer.install, *index_args, f"{pip_name}=={previous}"]
-        if previous and previous != check.version and _run(restore, log).returncode == 0:
-            outcome = f"version {previous} was put back"
-        else:
-            _run([*installer.uninstall, pip_name], log)
-            outcome = "it was removed again"
-        _forget_loaded_plugin(packages, python)
-        message = f"{pip_name} was installed but does not work, so {outcome}: " + "; ".join(check.errors)
-        return PluginInstallResult(False, "check_failed", message, str(log))
-    note = _forget_loaded_plugin(packages, python)
-    return PluginInstallResult(True, "installed", f"{pip_name} {check.version} is installed.{note}", str(log))
+    with tempfile.TemporaryDirectory(prefix="eegprep-plugin-") as backup:
+        # The index may not have the installed version (a local wheel, an editable install): its files are kept.
+        saved = _save_installed_files(pip_name, python, Path(backup)) if previous else []
+        done = _run(install, log)
+        if done.returncode != 0:
+            return _failure(done, log, index_args)
+        check = run_plugin_check(pip_name, version, python=python)
+        if check.ok:
+            note = _forget_loaded_plugin(packages, python)
+            return PluginInstallResult(True, "installed", f"{pip_name} {check.version} is installed.{note}", str(log))
+        _run([*installer.uninstall, pip_name], log)
+        outcome = ", so it was removed again"
+        if previous and previous != check.version:
+            outcome = _put_back(saved, pip_name, previous, python, log)
+    _forget_loaded_plugin(packages, python)
+    message = f"{pip_name} was installed but does not work{outcome}: " + "; ".join(check.errors)
+    return PluginInstallResult(False, "check_failed", message, str(log))
+
+
+def _save_installed_files(pip_name: str, python: str, backup: Path) -> list[tuple[Path, Path]]:
+    """Copy the files of the installed ``pip_name`` into ``backup`` and return ``(copy, original)`` pairs."""
+    done = subprocess.run([python, "-c", _FILES_SCRIPT, pip_name], capture_output=True, text=True, check=True)
+    saved = []
+    for index, original in enumerate(map(Path, json.loads(done.stdout))):
+        if original.is_file():
+            saved.append((Path(shutil.copy2(original, backup / str(index))), original))
+    return saved
+
+
+def _put_back(saved: list[tuple[Path, Path]], pip_name: str, previous: str, python: str, log: Path) -> str:
+    """Copy the saved files of version ``previous`` back, check it, and return what to tell the user."""
+    for copy, original in saved:
+        original.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(copy, original)
+    restored = run_plugin_check(pip_name, previous, python=python)
+    if restored.ok:
+        return f", so version {previous} was put back"
+    with log.open("a") as handle:
+        handle.write(f"Version {previous} was not put back: {'; '.join(restored.errors)}\n")
+    return f" and version {previous} could not be put back (details are in {log})"
 
 
 def _plugin_packages(pip_name: str, python: str) -> set[str]:

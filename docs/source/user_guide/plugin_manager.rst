@@ -33,7 +33,10 @@ An install is checked before and after. Before, EEGPrep refuses a plugin that
 needs another EEGPrep version, and asks you before it changes packages that are
 already installed. After, it checks that the plugin works and removes it again
 if it does not. When the failed install was an update, the version you had is
-put back instead. When an install fails, the message gives the cause: no
+put back instead, from a copy of its files that EEGPrep keeps during the update.
+This also works for a version installed from a local file. The restored version
+is checked too, and the message says plainly if it could not be put back. When
+an install fails, the message gives the cause: no
 connection, package not found, a conflict between packages, or a Python
 environment that cannot be changed. The full output is saved in a log file
 named in the message. Each operation has its own log, which only you can read,
