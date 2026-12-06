@@ -383,6 +383,32 @@ def test_pop_headplot_component_colorbar_labels_and_blank_slot_clicks(tmp_path):
         plt.close("all")
 
 
+@pytest.mark.gui
+def test_pop_headplot_popup_keeps_multi_head_settings_when_last_page_has_one_head(sample_eeg, tmp_path):
+    setup = {
+        "splinefile": str(tmp_path / "multipage.spl"),
+        "transform": [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100],
+    }
+    try:
+        first_page, _second_page = pop_headplot(
+            deepcopy(sample_eeg), typeplot=1, items=[0, 100, 200, 300, 400], rowcols=[2, 2], setup=setup
+        )
+        heads = [ax for ax in first_page.axes if ax.name == "3d"]
+        first_page.canvas.draw()
+        x, y = heads[1].transAxes.transform((0.5, 0.5))
+        before = set(plt.get_fignums())
+        first_page.canvas.callbacks.process(
+            "button_press_event", MouseEvent("button_press_event", first_page.canvas, x, y, button=1)
+        )
+
+        (popup_number,) = set(plt.get_fignums()) - before
+        popup = plt.figure(popup_number)
+        assert [ax.name for ax in popup.axes] == ["3d"]
+        assert popup.axes[0].get_title() == "100 ms"
+    finally:
+        plt.close("all")
+
+
 def test_pop_headplot_setup_reuses_existing_spline_file(sample_eeg, tmp_path):
     eeg = deepcopy(sample_eeg)
     splinefile = tmp_path / "existing.spl"

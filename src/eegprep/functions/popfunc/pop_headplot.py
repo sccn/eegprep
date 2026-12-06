@@ -569,7 +569,7 @@ def _plot_pages(
                 ax.set_axis_off()
                 continue
 
-            def draw_head(target, values=values, label=page_labels[offset]):
+            def draw_head(target, values=values, label=page_labels[offset], single_map=single_map):
                 headplot(
                     values,
                     splinefile,
