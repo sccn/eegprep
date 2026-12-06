@@ -15,6 +15,7 @@ from unittest import mock
 import numpy as np
 import pytest
 
+from eegprep.functions.adminfunc.eeglab import eeglab
 from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
 from eegprep.functions.guifunc.menu_actions import (
     IMPLEMENTED_ACTIONS,
@@ -1492,6 +1493,44 @@ def qt_widgets():
     widgets = pytest.importorskip("PySide6.QtWidgets")
     widgets.QApplication.instance() or widgets.QApplication([])
     return widgets
+
+
+# eeglab.m (sccn/eeglab d558d701c) Plot menu with option_allmenus = 0, lines 882-922.
+EEGLAB_DEFAULT_PLOT_MENU = [
+    "Channel locations",
+    "Channel data (scroll)",
+    "Channel spectra and maps",
+    "Channel properties",
+    "Channel ERP image",
+    "Channel ERPs",
+    "ERP map series",
+    "Channel time-frequency",
+    "Component activations (scroll)",
+    "Component spectra and maps",
+    "Component maps",
+    "Component properties",
+    "Component ERP image",
+    "Component ERPs",
+    "Component time-frequency",
+]
+
+
+def test_default_main_window_shows_eeglab_default_menus(qt_widgets):
+    window = eeglab(session=EEGPrepSession(), show=False, include_plugins=False)
+    menus = {action.text(): action.menu() for action in window.window.menuBar().actions()}
+    labels = {
+        name: [action.text() for action in menus[name].actions() if not action.isSeparator()]
+        for name in ("Edit", "Tools", "Plot")
+    }
+    window.window.close()
+
+    assert labels["Plot"] == EEGLAB_DEFAULT_PLOT_MENU
+    assert not {"Event fields", "Adjust event latencies"} & set(labels["Edit"])
+    assert not {
+        "Automatic channel rejection",
+        "Automatic continuous rejection",
+        "Automatic epoch rejection",
+    } & set(labels["Tools"])
 
 
 @pytest.fixture
