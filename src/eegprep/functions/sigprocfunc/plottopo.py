@@ -38,8 +38,8 @@ def plottopo(
     Three-dimensional input is averaged over trials by default. Set
     ``singletrials=True`` to overlay every trial in each channel panel.
     ``overlay=True`` keeps the third axis as separate styled traces.
-    Every panel shares one amplitude range, and a calibration bar of one panel's
-    size shows it. Left-clicking a panel enlarges it in a pop-up window (``axcopy``).
+    Every panel shares one amplitude range, and a limits box as tall as one panel
+    shows it. Left-clicking a panel enlarges it in a pop-up window (``axcopy``).
     """
     values = np.asarray(data, dtype=float)
     if values.ndim == 3 and not singletrials and not overlay:
