@@ -68,6 +68,11 @@ Browser Modes
      - ``Tools > Reject data using ICA > Reject by inspection``
      - ``pop_eegplot(EEG, 0)`` (options dialog first)
 
+``Tools > Reject data epochs > Reject by inspection`` and
+``Tools > Reject data using ICA > Reject by inspection`` are legacy menu items
+that appear when EEGPrep is started with ``--full`` or when
+``option_allmenus = 1``.
+
 Marks And Rejection
 ===================
 

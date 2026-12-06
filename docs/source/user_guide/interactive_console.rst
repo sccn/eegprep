@@ -12,7 +12,7 @@ Launch it with:
 
 .. code-block:: bash
 
-   uv run eegprep-console --full
+   uv run eegprep-console
 
 EEGPrep uses IPython for this console because it provides a mature Qt input
 hook, tab completion, command history, and rich interactive inspection. If
@@ -29,7 +29,7 @@ for **File > Load existing dataset** and other file actions, launch:
 
 .. code-block:: bash
 
-   uv run eegprep-console --full --native-file-dialogs
+   uv run eegprep-console --native-file-dialogs
 
 On macOS, the native picker opens as a sheet attached to the window that
 requested it. This setting works with either menu bar layout.

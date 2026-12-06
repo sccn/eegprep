@@ -74,7 +74,7 @@ To install eegprep from source for development:
 ``uv sync`` creates the project environment, installs EEGPrep in editable mode,
 and uses ``uv.lock`` for reproducible dependency resolution. The development
 environment includes the GUI and console runtime dependencies, so a fresh
-checkout can immediately launch ``uv run eegprep-console --full``. It also
+checkout can immediately launch ``uv run eegprep-console``. It also
 installs the ``eeglab``, ``mne``, ``pybids``, ``picard``, and ``iclabel``
 packages so the test suite can exercise Octave, MNE conversion, BIDS import,
 Picard ICA, and ICLabel.

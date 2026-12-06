@@ -162,7 +162,7 @@ eegprep-validate-extension-catalog = "eegprep.extension_catalog_validation:main"
 
 [dependency-groups]
 dev = [
-  # Keep `uv run eegprep-console --full` working from a fresh source checkout.
+  # Keep `uv run eegprep-console` working from a fresh source checkout.
   # Published installs still keep GUI/console dependencies behind extras.
   "ipython>=8.16",
   # Same packages as the eeglab, mne, pybids, picard, and iclabel extras, so the suite can
