@@ -96,8 +96,8 @@ def _run_gui(EEG: dict | list[dict], renderer: Any | None = None) -> dict[str, A
         answer = questdlg2(
             f"Components [{listed}] flagged for rejection.\n"
             "Do you want to remove these components?\n\n"
-            "Note: we recommend removing components in STUDY instead "
-            '(in the STUDY channel pre-computing interface, select '
+            "Note: we recommend removing components in STUDY instead\n"
+            "(in the STUDY channel pre-computing interface, select\n"
             '"Remove ICA artifactual components pre-tagged in each dataset")',
             "Remove components from data",
             "Cancel",
