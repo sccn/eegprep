@@ -86,6 +86,11 @@ def pop_study(
             raise ValueError("pop_study requires at least one loaded dataset")
         if design:
             study, _design_command = std_makedesign(study, datasets, 1, name=design, return_com=True)
+        extra_hist = {
+            key: (str(val).lower() if key in {"savedat", "resave", "addchannellabels", "inbrain"} else val)
+            for key, val in options.items()
+            if key != "updatedat"
+        }
         command = build_matlab_call(
             ("STUDY", "ALLEEG"),
             "std_editset",
@@ -95,8 +100,9 @@ def pop_study(
             task=task,
             notes=notes,
             commands=matlab_flat_commands(commands) if commands else None,
-            updatedat=options.get("updatedat", "on"),
-            rmclust="on" if rmclust is not None and is_on(rmclust) else None,
+            updatedat=str(options.get("updatedat", "on")).lower(),
+            rmclust=rmclust_script if rmclust is not None else None,
+            **extra_hist,
         )
         return (study, datasets, command) if return_com else (study, datasets)
 
@@ -207,10 +213,22 @@ def _dialog_datasetinfo(study: dict[str, Any], ALLEEG: Any) -> list[dict[str, An
     return [dict(_raw_datasetinfo_from_eeg(eeg), comps=[]) for eeg in as_alleeg_list(ALLEEG)]
 
 
+def _shown_row_values(row: int, records: list[dict[str, Any]], saved: dict[str, Any]) -> dict[str, str]:
+    info = records[row - 1] if row <= len(records) else {}
+    return {
+        "filename": str(saved.get(f"dataset_{row}_filename", _display_path(info)) or "").strip(),
+        "subject": str(saved.get(f"dataset_{row}_subject", info.get("subject") or "") or ""),
+        "session": str(saved.get(f"dataset_{row}_session", _display_optional_number(info.get("session"))) or ""),
+        "run": str(saved.get(f"dataset_{row}_run", _display_optional_number(info.get("run"))) or ""),
+        "condition": str(saved.get(f"dataset_{row}_condition", info.get("condition") or "") or ""),
+        "group": str(saved.get(f"dataset_{row}_group", info.get("group") or "") or ""),
+    }
+
+
 def _edit_dataset_pages(study, datasets, renderer):
     page = 1
     saved = {}
-    page_datasets: list[dict[str, Any] | None] = [deepcopy(eeg) for eeg in datasets]
+    page_datasets: list[dict[str, Any] | None] = list(datasets)
     records: list[dict[str, Any]] = _dialog_datasetinfo(study, datasets)
     while True:
         spec = pop_study_dialog_spec(study, page_datasets, page=page, _records_override=records)
@@ -229,7 +247,8 @@ def _edit_dataset_pages(study, datasets, renderer):
         back = bool(result.pop("prev_page", False))
         select_by_rv = bool(result.pop("select_by_rv", False))
         max_row = max(len(records), page * 10, _study_row_count(datasets, result))
-        browsed_rows = [row for row in range(1, max_row + 1) if result.pop(f"dataset_{row}_browse", False)]
+        browsed_rows = {row for row in range(1, max_row + 1) if result.pop(f"dataset_{row}_browse", False)}
+        previous_rows = {row: _shown_row_values(row, records, saved) for row in range(1, max_row + 1)}
         result.pop("page", None)
         # A single ICA decomposition can be shared by recordings on different pages.
         for index in range((page - 1) * 10 + 1, min(page * 10, len(records)) + 1):
@@ -258,30 +277,57 @@ def _edit_dataset_pages(study, datasets, renderer):
                     if recording_key(other) == key:
                         saved[f"dataset_{other}_components"] = selected
         saved.update(result)
-        if browsed_rows:
-            for row in browsed_rows:
-                filepath_text = str(saved.get(f"dataset_{row}_filename") or "").strip()
-                if not filepath_text:
-                    continue
+        rows_to_load = [
+            row
+            for row in range(1, max_row + 1)
+            if row in browsed_rows
+            or (
+                f"dataset_{row}_filename" in result
+                and bool(str(result.get(f"dataset_{row}_filename") or "").strip())
+                and str(result.get(f"dataset_{row}_filename") or "").strip() != previous_rows[row]["filename"]
+            )
+        ]
+        load_failed = False
+        for row in rows_to_load:
+            filepath_text = str(saved.get(f"dataset_{row}_filename") or "").strip()
+            if not filepath_text:
+                continue
+            try:
                 loaded_eeg = pop_loadset(filepath_text, loadmode="info")
-                while len(page_datasets) < row:
-                    page_datasets.append(None)
-                while len(records) < row:
-                    records.append({})
-                page_datasets[row - 1] = loaded_eeg
-                row_info = _raw_datasetinfo_from_eeg(loaded_eeg)
-                row_info["comps"] = []
-                records[row - 1] = row_info
-                loaded_headers = dict(saved.get("_loaded_headers") or {})
-                loaded_headers[row] = deepcopy(row_info)
-                saved["_loaded_headers"] = loaded_headers
-                saved[f"dataset_{row}_filename"] = _display_path(row_info) or filepath_text
-                saved[f"dataset_{row}_subject"] = str(row_info.get("subject") or "")
-                saved[f"dataset_{row}_session"] = _display_optional_number(row_info.get("session"))
-                saved[f"dataset_{row}_run"] = _display_optional_number(row_info.get("run"))
-                saved[f"dataset_{row}_condition"] = str(row_info.get("condition") or "")
-                saved[f"dataset_{row}_group"] = str(row_info.get("group") or "")
+            except (OSError, ValueError) as exc:
+                _show_warning("Error", str(exc), renderer)
+                saved[f"dataset_{row}_filename"] = ""
+                load_failed = True
+                continue
+            while len(page_datasets) < row:
+                page_datasets.append(None)
+            while len(records) < row:
+                records.append({})
+            page_datasets[row - 1] = loaded_eeg
+            row_info = _raw_datasetinfo_from_eeg(loaded_eeg)
+            row_info["comps"] = []
+            records[row - 1] = row_info
+            loaded_headers = dict(saved.get("_loaded_headers") or {})
+            loaded_headers[row] = deepcopy(row_info)
+            saved["_loaded_headers"] = loaded_headers
+            rv_comps = dict(saved.get("_rv_comps") or {})
+            rv_comps.pop(row, None)
+            saved["_rv_comps"] = rv_comps
+            saved[f"dataset_{row}_filename"] = _display_path(row_info) or filepath_text
+            header_strings = {
+                "subject": str(row_info.get("subject") or ""),
+                "session": _display_optional_number(row_info.get("session")),
+                "run": _display_optional_number(row_info.get("run")),
+                "condition": str(row_info.get("condition") or ""),
+                "group": str(row_info.get("group") or ""),
+            }
+            for field, header_val in header_strings.items():
+                tag = f"dataset_{row}_{field}"
+                if row in browsed_rows or str(saved.get(tag) or "") == previous_rows[row][field]:
+                    saved[tag] = header_val
+            if row in browsed_rows or not saved.get(f"dataset_{row}_components"):
                 saved[f"dataset_{row}_components"] = []
+        if load_failed or browsed_rows:
             continue
         if select_by_rv:
             rv_result = inputgui(pop_study_dipselect_dialog_spec(), renderer=renderer)
@@ -298,7 +344,7 @@ def _edit_dataset_pages(study, datasets, renderer):
                     fname = str(saved.get(f"dataset_{row_idx}_filename", _display_path(base_info)) or "").strip()
                     if not fname and f"dataset_{row_idx}_filename" in saved:
                         continue
-                    eeg_copy = deepcopy(eeg_slot)
+                    eeg_copy = dict(eeg_slot)
                     subj = str(saved.get(f"dataset_{row_idx}_subject", base_info.get("subject") or ""))
                     eeg_copy["subject"] = subj
                     active_rows.append(row_idx)
@@ -626,6 +672,8 @@ def pop_study_dipselect_dialog_spec() -> DialogSpec:
 
 def _dataset_row_commands(study: dict[str, Any], datasets: list[dict[str, Any]], result: dict[str, Any]) -> list[Any]:
     commands: list[Any] = []
+    dipselect_commands = list(result.get("_dipselect_commands") or [])
+    post_dipselect_comps: list[Any] = []
     removed = []
     initial_records = _dialog_datasetinfo(study, datasets)
     loaded_headers: dict[int, dict[str, Any]] = result.get("_loaded_headers") or {}
@@ -664,10 +712,14 @@ def _dataset_row_commands(study: dict[str, Any], datasets: list[dict[str, Any]],
         if isinstance(components, list):
             base_comps = rv_comps[index] if index in rv_comps else parse_numeric_sequence(base.get("comps"), dtype=int)
             if components != base_comps:
-                row_cmds.extend(["comps", components])
+                if dipselect_commands:
+                    post_dipselect_comps.extend(["index", index, "comps", components])
+                else:
+                    row_cmds.extend(["comps", components])
         if row_cmds:
             commands.extend(["index", index, *row_cmds])
-    commands.extend(result.get("_dipselect_commands") or [])
+    commands.extend(dipselect_commands)
+    commands.extend(post_dipselect_comps)
     for index in removed:
         commands.extend(["remove", index])
     return commands
