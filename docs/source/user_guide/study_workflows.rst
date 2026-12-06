@@ -57,7 +57,10 @@ and falls back to residual variance with a warning. Editing metadata with
 ``run``, ``group``, and ``task`` fields back to ``ALLEEG`` and marks only
 modified datasets ``saved="no"``. ``rmclust`` defaults to ``"on"`` in
 ``std_editset``, and datasets without channel locations can have numeric labels
-generated and resaved via ``addchannellabels="on"`` and ``savedat="on"``.
+generated and resaved via ``addchannellabels="on"`` and ``savedat="on"`` (raw
+BIDS ``.set`` files outside ``derivatives/`` without channel labels cannot be
+resaved in place by ``pop_saveset`` and must be saved under ``derivatives/``
+first).
 
 Create a simple ERP STUDY:
 

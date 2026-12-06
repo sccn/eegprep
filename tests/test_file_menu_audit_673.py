@@ -1464,7 +1464,7 @@ def test_quit_yes_leaves_a_raw_bids_dataset_unchanged(tmp_path):
 @pytest.fixture
 def raw_bids_set(tmp_path):
     eeg = _continuous()
-    eeg.update(setname="Raw recording", subject="01")
+    eeg.update(setname="Raw recording", subject="01", chanlocs=[{"labels": "Cz"}])
     root = Path(pop_exportbids([eeg], tmp_path / "bids", task="rest"))
     return next(root.rglob("*_eeg.set"))
 
@@ -1478,6 +1478,7 @@ def test_save_study_resaves_only_the_modified_derivative(tmp_path, raw_bids_set,
     modified = raw_bids_set.stat().st_mtime_ns
     derivative_path = tmp_path / "bids" / "derivatives" / "eeglab" / "edited.set"
     derivative = _continuous()
+    derivative["chanlocs"] = [{"labels": "Cz"}]
     pop_saveset(derivative, derivative_path)
     derivative.update(comments="edited derivative", saved="no")
     study, alleeg = pop_study(None, [raw, derivative], name="Mixed study")
@@ -1515,6 +1516,20 @@ def test_pop_savestudy_refuses_to_resave_a_raw_bids_dataset(tmp_path, raw_bids_s
         )
     assert raw_bids_set.read_bytes() == before
     assert raw_bids_set.stat().st_mtime_ns == modified
+
+
+def test_pop_study_refuses_raw_bids_dataset_without_channel_labels(tmp_path):
+    eeg = _continuous()
+    eeg.update(setname="Raw without labels", subject="01")
+    root = Path(pop_exportbids([eeg], tmp_path / "bids", task="rest"))
+    raw_path = next(root.rglob("*_eeg.set"))
+    raw = pop_loadset(raw_path)
+    before = raw_path.read_bytes()
+    modified = raw_path.stat().st_mtime_ns
+    with pytest.raises(ValueError, match="pop_saveset: refusing to overwrite raw BIDS file"):
+        pop_study(None, [raw], name="Raw no labels")
+    assert raw_path.read_bytes() == before
+    assert raw_path.stat().st_mtime_ns == modified
 
 
 def test_resave_keeps_a_live_memmap_view(tmp_path):

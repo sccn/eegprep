@@ -36,7 +36,10 @@ subject, session, and run.
 When component clusters exist, `Delete cluster information` must be checked
 before editing filenames, sessions, or component selections. If any dataset
 lacks channel locations, `pop_study` asks whether to generate numeric channel
-labels (`1`, `2`, ...) and resave the datasets.
+labels (`1`, `2`, ...) and resave the datasets. Raw BIDS `.set` files outside
+`derivatives/` that lack channel labels cannot be used directly in a STUDY
+because `pop_saveset` refuses to overwrite raw BIDS files; save derivatives
+first or provide channel labels in the BIDS dataset.
 
 On the main window, creating or editing a STUDY sets `CURRENTSTUDY` to 1 and
 keeps `STUDY`, `ALLEEG`, and the `eegprep-console` workspace synchronized.
