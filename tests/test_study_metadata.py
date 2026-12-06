@@ -190,6 +190,24 @@ def test_std_editset_updates_alleeg_and_saved_flag_only_for_changed_fields(tmp_p
     )
     assert loaded_alleeg[0]["saved"] == "yes"
 
+    empty1 = _eeg("empty1", subject="")
+    empty2 = _eeg("empty2", subject="")
+    empty1["saved"] = "yes"
+    empty2["saved"] = "yes"
+    default_study, default_alleeg = std_editset(None, [empty1, empty2], name="x")
+    renamed_study, renamed_alleeg = std_editset(default_study, default_alleeg, name="y")
+    assert renamed_study["name"] == "y"
+    assert [eeg["subject"] for eeg in renamed_alleeg] == ["", ""]
+    assert [eeg["saved"] for eeg in renamed_alleeg] == ["yes", "yes"]
+
+    _explicit_study, explicit_alleeg = std_editset(
+        renamed_study,
+        renamed_alleeg,
+        commands=["index", 1, "subject", "S1"],
+    )
+    assert [eeg["subject"] for eeg in explicit_alleeg] == ["S1", ""]
+    assert [eeg["saved"] for eeg in explicit_alleeg] == ["no", "yes"]
+
 
 def test_std_editset_and_pop_study_keep_empty_and_existing_study_text():
     unnamed, alleeg = pop_study(None, [_eeg("one", subject="S01")])

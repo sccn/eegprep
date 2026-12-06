@@ -100,8 +100,9 @@ def std_editset(
     if inbrain == "on" and not any(str(flat[i]).lower() == "dipselect" for i in range(0, len(flat), 2)):
         flat.extend(["dipselect", 0.15])
 
+    subject_updated = [False] * len(datasets)
     if flat:
-        datasets, stopped = _apply_commands(study, datasets, flat, inbrain=inbrain)
+        datasets, subject_updated, stopped = _apply_commands(study, datasets, flat, inbrain=inbrain)
         if stopped:
             command = _history_command(study, commands=commands)
             return (study, datasets, command) if return_com else (study, datasets)
@@ -119,7 +120,7 @@ def std_editset(
         savedat = "on"
 
     if updatedat == "on":
-        _update_alleeg_from_datasetinfo(datasets, study.get("datasetinfo") or [])
+        _update_alleeg_from_datasetinfo(datasets, study.get("datasetinfo") or [], subject_updated)
 
     if savedat == "on":
         for idx, eeg in enumerate(datasets):
@@ -201,7 +202,7 @@ def _apply_commands(
     flat: list[Any],
     *,
     inbrain: str = "off",
-) -> tuple[list[dict[str, Any]], bool]:
+) -> tuple[list[dict[str, Any]], list[bool], bool]:
     current_index = 1
     inbrain_mode = inbrain
     warned_inbrain = False
@@ -210,6 +211,7 @@ def _apply_commands(
     while len(info) < len(datasets):
         eeg_item = datasets[len(info)]
         info.append(_raw_datasetinfo_from_eeg(eeg_item) if eeg_item is not None else None)
+    subject_updated = [False] * len(datasets)
     loaded = [identity for identity in (_recording_identity(eeg) for eeg in datasets if eeg is not None) if identity]
     index = 0
     stopped = False
@@ -267,6 +269,9 @@ def _apply_commands(
             loaded.append(identity)
             eeg = pop_loadset(_scalar_str(value))
             _place_dataset(datasets, info, current_index, eeg)
+            while len(subject_updated) < len(datasets):
+                subject_updated.append(False)
+            subject_updated[current_index - 1] = False
         elif key == "remove":
             remove_index = _scalar_int(value)
             if remove_index < 1 or remove_index > len(datasets):
@@ -279,16 +284,20 @@ def _apply_commands(
                 raise ValueError("command index is outside STUDY.datasetinfo")
             target_key = key if key in standard_fields else _clean_custom_key(raw_key)
             info[current_index - 1][target_key] = _metadata_value(target_key, value)
+            if target_key == "subject":
+                subject_updated[current_index - 1] = True
         index += 2
     kept_datasets = []
     kept_info = []
-    for dataset, record in zip(datasets, info):
+    kept_subject_updated = []
+    for dataset, record, subj_set in zip(datasets, info, subject_updated):
         if dataset is None:
             continue
         kept_datasets.append(dataset)
         kept_info.append(record or {})
+        kept_subject_updated.append(subj_set)
     study["datasetinfo"] = kept_info
-    return kept_datasets, stopped
+    return kept_datasets, kept_subject_updated, stopped
 
 
 def _clean_custom_key(raw: str) -> str:
@@ -302,10 +311,24 @@ def _text_field(value: Any) -> str:
     return "" if _empty_value(value) else str(value)
 
 
-def _update_alleeg_from_datasetinfo(datasets: list[dict[str, Any]], info: list[dict[str, Any]]) -> None:
+def _update_alleeg_from_datasetinfo(
+    datasets: list[dict[str, Any]],
+    info: list[dict[str, Any]],
+    subject_updated: list[bool],
+) -> None:
     has_task = any("task" in record for record in info)
-    for eeg, record in zip(datasets, info):
-        for field in ("subject", "condition", "group"):
+    for pos, (eeg, record, subj_set) in enumerate(zip(datasets, info, subject_updated), start=1):
+        eeg_subject = _text_field(eeg.get("subject"))
+        target_subject = _text_field(record.get("subject"))
+        record_idx = record.get("index") or pos
+        # std_checkset populates S<index> when EEG.subject is empty; keep ALLEEG untouched unless set explicitly.
+        is_generated_subject = (
+            not eeg_subject and not subj_set and target_subject in {f"S{record_idx}", f"S{pos}"}
+        )
+        if not is_generated_subject and eeg_subject.lower() != target_subject.lower():
+            eeg["subject"] = target_subject
+            eeg["saved"] = "no"
+        for field in ("condition", "group"):
             target = _text_field(record.get(field))
             if _text_field(eeg.get(field)).lower() != target.lower():
                 eeg[field] = target
