@@ -165,8 +165,22 @@ curation as scientific endorsement.
 Before submitting to the plugin server (see
 `docs/source/user_guide/plugin_manager.rst`), verify:
 
-- The package installs from a standard path and the entry point returns a valid
-  `ExtensionSpec`.
+- The package installs from a standard path and declares its plugin with a
+  manifest entry point, as `examples/extensions/eeglab_plugin_example` does. The
+  entry point is in the group `eeglab.plugins` and names the manifest file,
+  written `package:eeglab_plugin.json`:
+
+  ```toml
+  [project.entry-points."eeglab.plugins"]
+  foo = "eeglab_plugin_foo:eeglab_plugin.json"
+  ```
+
+  It names a data file, not a function: EEGPrep reads it without running the
+  plugin's code. The callable that returns an `ExtensionSpec` belongs to the
+  `eegprep.extensions` group of "Register Through the SDK" above. Do not replace
+  a manifest entry point with one.
+- The manifest lists every function with its `target`, and the package holds one
+  help file per function, `help/<function>.md`.
 - The extension passes validation in a clean environment.
 - Menus, help, package data, `pop_*` history, and console behavior are covered.
 - Optional dependencies and large files are documented and do not block startup.
