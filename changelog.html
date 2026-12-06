@@ -517,6 +517,10 @@ a dictionary such as <code class="docutils literal notranslate"><span class="pre
 holds a quote, and the semicolon that ends a <code class="docutils literal notranslate"><span class="pre">#</span></code> comment. After <code class="docutils literal notranslate"><span class="pre">eegh(-1)</span></code>, the
 next console command is recorded, where the <code class="docutils literal notranslate"><span class="pre">pop_newset</span></code> line before it used to be
 added a second time. (#877)</p></li>
+<li><p>Importing or storing a dataset no longer prints <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> warnings about its
+empty optional fields. <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> now raises a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for ICA channel
+indices that are fractional, negative, or beyond the last channel of a dataset that
+holds ICA weights. (#1093)</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Import</span> <span class="pre">data</span></code> menu item for <code class="docutils literal notranslate"><span class="pre">pop_importdata</span></code> is now named
 “From ASCII/float file or array”, since it takes any numeric array. (#1076)</p></li>
 <li><p>The confirmation of <code class="docutils literal notranslate"><span class="pre">Edit</span> <span class="pre">&gt;</span> <span class="pre">Select</span> <span class="pre">epochs</span> <span class="pre">or</span> <span class="pre">events</span></code> (<code class="docutils literal notranslate"><span class="pre">pop_selectevent</span></code>) offers

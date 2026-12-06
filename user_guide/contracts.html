@@ -544,6 +544,18 @@ first.</p>
 <code class="docutils literal notranslate"><span class="pre">EEGPrepSession</span></code> storage helper before other code relies on shape or type
 invariants. If you build a dataset dictionary by hand, pass it through
 <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> before handing it to other functions.</p>
+<p>You can supply lists or NumPy arrays for original event and channel records
+(<code class="docutils literal notranslate"><span class="pre">urevent</span></code>, <code class="docutils literal notranslate"><span class="pre">urchanlocs</span></code>), event and epoch descriptions, spectral caches
+(<code class="docutils literal notranslate"><span class="pre">specdata</span></code>, <code class="docutils literal notranslate"><span class="pre">specicaact</span></code>), and ICA channel indices. The checked dataset
+stores these sequences as arrays. A multiline description keeps its place as
+one entry. Missing <code class="docutils literal notranslate"><span class="pre">session</span></code> and <code class="docutils literal notranslate"><span class="pre">run</span></code> labels become empty strings in Python
+and are saved as MATLAB <code class="docutils literal notranslate"><span class="pre">[]</span></code>. Text labels such as <code class="docutils literal notranslate"><span class="pre">&quot;01&quot;</span></code> keep their spelling.</p>
+<p><code class="docutils literal notranslate"><span class="pre">icachansind</span></code> contains integer indices from zero through <code class="docutils literal notranslate"><span class="pre">nbchan</span> <span class="pre">-</span> <span class="pre">1</span></code>.
+An empty list becomes an empty integer array. Fractional, nonfinite, or
+negative values raise a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. An index above <code class="docutils literal notranslate"><span class="pre">nbchan</span> <span class="pre">-</span> <span class="pre">1</span></code> raises
+while the dataset holds ICA weights. After the weights are removed, for
+example when re-referencing drops a channel of a partial decomposition, the
+old indices may remain and are ignored, as in EEGLAB.</p>
 <p>Channel locations can be normalized independently with
 <code class="docutils literal notranslate"><span class="pre">eeg_checkchanlocs</span></code>. It fills the standard location fields, converts
 compatible coordinate systems, moves fiducials and <code class="docutils literal notranslate"><span class="pre">IGNORE</span></code> entries to
