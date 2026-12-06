@@ -504,6 +504,9 @@ class EEGPrepConsoleWorkspace:
             self.pull_from_session()
             return
         self._restore_imported_wrappers(source)
+        namespace_eeg = self.namespace.get("EEG")
+        if isinstance(namespace_eeg, ConsolePopResult):
+            self.namespace["EEG"] = namespace_eeg.eeg
         if self._pop_updated_session:
             self._pop_updated_session = False
             if self._pop_needs_source_history:
