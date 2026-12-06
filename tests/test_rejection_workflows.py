@@ -981,6 +981,7 @@ def test_subcomp_lists_flagged_components_and_offers_erp_and_trial_plots():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
     from PySide6.QtCore import QTimer
+    from PySide6.QtGui import QFontInfo
     from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
     QApplication.instance() or QApplication([])
@@ -995,7 +996,9 @@ def test_subcomp_lists_flagged_components_and_offers_erp_and_trial_plots():
             return
         rows = [item.text() for item in dialog.findChildren(QLabel)]
         buttons = [button.text() for button in dialog.findChildren(QPushButton)]
-        prompts.append((rows, buttons, dialog.width()))
+        # Without fonts (the Windows CI job) Qt draws the box font and the width means nothing.
+        width = dialog.width() if QFontInfo(dialog.font()).pixelSize() > 0 else None
+        prompts.append((rows, buttons, width))
         for label in ("Yes", "Accept"):
             button = next((item for item in dialog.findChildren(QPushButton) if item.text() == label), None)
             if button is not None:
@@ -1015,7 +1018,7 @@ def test_subcomp_lists_flagged_components_and_offers_erp_and_trial_plots():
         "(in the STUDY channel pre-computing interface, select",
         '"Remove ICA artifactual components pre-tagged in each dataset")',
     ]
-    assert any(rows == expected_flagged_rows and width < 900 for rows, _buttons, width in prompts)
+    assert any(rows == expected_flagged_rows and (width is None or width < 900) for rows, _buttons, width in prompts)
     assert any(
         buttons[:4] == ["Cancel", "Plot ERPs", "Plot single trials", "Accept"] for _rows, buttons, _width in prompts
     )
