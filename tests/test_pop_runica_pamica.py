@@ -51,6 +51,7 @@ RESULT_KEYS = {
     "stop_reason",
     "did_converge",
     "final_ll",
+    "ll_history",
     "best_ll",
     "best_iter",
     "rejection_passes",
@@ -179,8 +180,9 @@ def test_run_record_names_the_run_and_replays_it():
     assert np.array_equal(model.get_unmixing_matrix(), result["etc"]["icaweights_beforerms"])
     assert np.array_equal(model.get_sphere(), result["icasphere"])
     assert model.final_ll_ == record["final_ll"]
-    assert len(model.ll_history_) == record["iterations"]
-    assert max(model.ll_history_) == record["best_ll"]
+    assert np.array_equal(record["ll_history"], model.ll_history_)
+    assert len(record["ll_history"]) == record["iterations"]
+    assert record["ll_history"][record["best_iter"]] == record["best_ll"]
 
 
 def test_the_record_names_the_pamica_pipeline_and_is_enough_to_reproduce_the_run():
@@ -475,6 +477,7 @@ def test_a_saved_rejection_record_loads_its_counts_as_scalars(tmp_path):
         assert np.ndim(loaded[name]) == 0
         assert loaded[name] == result["etc"]["pamica"][name]
     assert "good_idx" not in loaded
+    assert np.array_equal(loaded["ll_history"], result["etc"]["pamica"]["ll_history"])
 
 
 def test_a_fit_that_stops_on_max_iter_has_not_converged():
