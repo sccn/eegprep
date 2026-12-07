@@ -27,6 +27,7 @@ from eegprep.extensions import (
     ExtensionRegistry,
     ExtensionSourceType,
     ExtensionStatus,
+    compare_extension_versions,
     extension_status_is_active,
     extension_status_is_installed,
 )

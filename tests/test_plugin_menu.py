@@ -283,7 +283,7 @@ def test_rows_follow_an_update_and_a_removal_before_the_server_list_is_read_agai
     ]  # fmt: skip
 
     def biopac_row(*records: ExtensionRecord) -> dict[str, Any]:
-        rows = plugin_menu(registry=_registry(*records), catalog=_catalog(), include_bundled=False, show=False)
+        rows = plugin_menu(registry=_registry(*records), include_bundled=False, show=False)
         return {plugin["plugin"]: plugin for plugin in merge_server_plugins(rows, listed)}["biopac"]
 
     updated = biopac_row(_record("biopac", package_name="eeglab_plugin_biopac", spec_kwargs={"version": "1.2"}))
