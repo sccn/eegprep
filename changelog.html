@@ -491,6 +491,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_pamica</span></code> keeps the log-likelihood of every iteration in
+<code class="docutils literal notranslate"><span class="pre">EEG['etc']['pamica']['ll_history']</span></code>, so you can tell whether a fit that stopped
+at <code class="docutils literal notranslate"><span class="pre">max_iter</span></code> was still improving without refitting. (#1137)</p></li>
 <li><p>Left-clicking a scalp map drawn by <code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code> (ERP or ICA component maps,
 including the <code class="docutils literal notranslate"><span class="pre">EEG['chanmatrix']</span></code> grid) opens it, with its title, in its own
 560 by 420 pixel window, as in EEGLAB. Blank subplots and the colorbar do nothing,

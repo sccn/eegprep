@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``eeg_pamica`` keeps the log-likelihood of every iteration in
+  ``EEG['etc']['pamica']['ll_history']``, so you can tell whether a fit that stopped
+  at ``max_iter`` was still improving without refitting. (#1137)
+
 - Left-clicking a scalp map drawn by ``pop_topoplot`` (ERP or ICA component maps,
   including the ``EEG['chanmatrix']`` grid) opens it, with its title, in its own
   560 by 420 pixel window, as in EEGLAB. Blank subplots and the colorbar do nothing,
