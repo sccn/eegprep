@@ -46,6 +46,24 @@ Create a STUDY from loaded datasets:
 
    STUDY, ALLEEG, com = pop_study(None, ALLEEG, name="My study", return_com=True)
 
+In the ``pop_study`` dialog (``File > Create study > Using all loaded datasets``
+and ``Study > Edit study info``), browsing for a ``.set`` file loads its header
+and populates subject, session, run, condition, and group immediately. Use
+**Select by r.v.** (or ``eeg_dipselect`` and the ``dipselect`` command in
+``std_editset``) to pre-select ICA components whose dipole residual variance is
+below a percentage threshold; in-brain volume filtering is not implemented yet
+and falls back to residual variance with a warning. Editing metadata with
+``updatedat="on"`` copies changed ``subject``, ``condition``, ``session``,
+``run``, ``group``, and ``task`` fields back to ``ALLEEG`` and marks only
+modified datasets ``saved="no"``. ``rmclust`` defaults to ``"on"`` in
+``std_editset``, and datasets without channel locations can have numeric labels
+generated and resaved via ``addchannellabels="on"`` and ``savedat="on"``. A raw
+BIDS file outside ``derivatives/`` is never overwritten: when every dataset of the
+STUDY has a ``channels.tsv`` that lists all its channels, the labels come from there, standard
+coordinates are added when the labels match a known montage, and the dataset is
+saved under ``derivatives/eeglab`` at the same relative path, where the STUDY and
+``ALLEEG`` then point.
+
 Create a simple ERP STUDY:
 
 .. code-block:: python

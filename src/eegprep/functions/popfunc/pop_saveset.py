@@ -724,8 +724,9 @@ def _save_target(EEG, file_name, args, kwargs):
 
 def raw_bids_root(path: Path) -> Path | None:
     """Return the BIDS root when ``path`` is a raw file outside ``derivatives/``."""
+    # Resolve the folder only: a DataLad/git-annex file is a symlink whose target may lie outside the dataset.
     try:
-        resolved = path.resolve()
+        resolved = path.parent.resolve() / path.name
     except OSError:
         resolved = path
     for parent in (resolved.parent, *resolved.parent.parents):

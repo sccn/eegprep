@@ -93,6 +93,186 @@ def test_std_editset_accepts_nested_command_groups_and_list_values():
         std_editset(study, alleeg, commands=["index", 1, "subject"])
 
 
+def test_std_editset_defers_remove_until_end_of_commands():
+    study, alleeg = pop_study(
+        None,
+        [_eeg("one", subject="S01"), _eeg("two", subject="S02"), _eeg("three", subject="S03")],
+        name="Three",
+    )
+
+    edited, edited_alleeg = std_editset(study, alleeg, commands=[["remove", 1], ["remove", 2]])
+
+    assert [info["subject"] for info in edited["datasetinfo"]] == ["S03"]
+    assert [eeg["setname"] for eeg in edited_alleeg] == ["three"]
+
+
+def test_std_editset_dipselect_inbrain_and_return_commands(caplog):
+    from eegprep.functions.popfunc.eeg_dipselect import eeg_dipselect
+
+    weights = np.eye(3)
+    sphere = np.eye(3)
+    s1_a = _eeg("s1_a", subject="S01", condition="a")
+    s1_a.update({"icaweights": weights, "icasphere": sphere})
+    s1_b = _eeg("s1_b", subject="S01", condition="b")
+    s1_b.update(
+        {
+            "icaweights": weights.copy(),
+            "icasphere": sphere.copy(),
+            "dipfit": {"model": [{"rv": 0.05}, {"rv": 0.25}, {"rv": 0.12}]},
+        }
+    )
+    s2 = _eeg("s2", subject="S02", condition="a")
+    s2.update({"icaweights": weights.copy(), "icasphere": sphere.copy()})
+
+    assert eeg_dipselect(s1_b, 15, "rv") == [1, 3]
+    with pytest.raises(ValueError):
+        eeg_dipselect(s1_b, 120, "rv")
+
+    study, alleeg = pop_study(None, [s1_a, s1_b, s2], name="Dipoles")
+    study["cluster"].append({"name": "Cls 1", "sets": [[1]], "comps": [1]})
+
+    selected, _alleeg = std_editset(study, alleeg, commands=["dipselect", 0.15])
+    assert selected["datasetinfo"][0]["comps"] == [1, 3]
+    assert selected["datasetinfo"][1]["comps"] == [1, 3]
+    assert selected["datasetinfo"][2]["comps"] == [1, 2, 3]
+    assert "dipselect" not in selected["datasetinfo"][0]
+    assert len(selected["cluster"]) <= 1
+
+    all_comps, _alleeg = std_editset(selected, alleeg, commands=["dipselect", 1])
+    assert all_comps["datasetinfo"][0]["comps"] == [1, 2, 3]
+
+    caplog.clear()
+    inbrain_study, _alleeg = std_editset(study, alleeg, inbrain="on")
+    assert inbrain_study["datasetinfo"][0]["comps"] == [1, 3]
+    assert any("brain" in record.message.lower() for record in caplog.records)
+
+    early, _alleeg = std_editset(
+        study,
+        alleeg,
+        commands=["inbrain", "off", "dipselect", 0.10, "return", "index", 1, "subject", "IGNORED"],
+    )
+    assert early["datasetinfo"][0]["comps"] == [1]
+    assert early["datasetinfo"][0]["subject"] == "S01"
+
+
+def test_std_editset_updates_alleeg_and_saved_flag_only_for_changed_fields(tmp_path):
+    d1 = _eeg("one", subject="S01", condition="target", session=1, run=1, group="g1")
+    d2 = _eeg("two", subject="S02", condition="standard", session=1, run=1, group="g1")
+    d1["saved"] = "yes"
+    d2["saved"] = "yes"
+    study, alleeg = pop_study(None, [d1, d2], name="SavedFlags")
+    alleeg[0]["saved"] = "yes"
+    alleeg[1]["saved"] = "yes"
+
+    edited, edited_alleeg = std_editset(
+        study,
+        alleeg,
+        commands=["index", 1, "condition", "oddball", "comps", [1, 2], "site", "UCSD"],
+        updatedat="on",
+    )
+
+    assert edited["datasetinfo"][0]["condition"] == "oddball"
+    assert edited["datasetinfo"][0]["comps"] == [1, 2]
+    assert edited["datasetinfo"][0]["site"] == "UCSD"
+    assert edited_alleeg[0]["condition"] == "oddball"
+    assert edited_alleeg[0]["saved"] == "no"
+    assert "comps" not in edited_alleeg[0]
+    assert "site" not in edited_alleeg[0]
+    assert edited_alleeg[1]["saved"] == "yes"
+
+    path = tmp_path / "loaded.set"
+    pop_saveset(d1, str(path))
+    _loaded_study, loaded_alleeg = std_editset(
+        None,
+        [],
+        commands=["index", 1, "load", str(path)],
+        updatedat="on",
+    )
+    assert loaded_alleeg[0]["saved"] == "yes"
+
+    empty1 = _eeg("empty1", subject="")
+    empty2 = _eeg("empty2", subject="")
+    empty1["saved"] = "yes"
+    empty2["saved"] = "yes"
+    default_study, default_alleeg = std_editset(None, [empty1, empty2], name="x")
+    renamed_study, renamed_alleeg = std_editset(default_study, default_alleeg, name="y")
+    assert renamed_study["name"] == "y"
+    assert [eeg["subject"] for eeg in renamed_alleeg] == ["", ""]
+    assert [eeg["saved"] for eeg in renamed_alleeg] == ["yes", "yes"]
+
+    _explicit_study, explicit_alleeg = std_editset(
+        renamed_study,
+        renamed_alleeg,
+        commands=["index", 1, "subject", "S1"],
+    )
+    assert [eeg["subject"] for eeg in explicit_alleeg] == ["S1", ""]
+    assert [eeg["saved"] for eeg in explicit_alleeg] == ["no", "yes"]
+
+
+def test_std_editset_and_pop_study_keep_empty_and_existing_study_text():
+    unnamed, alleeg = pop_study(None, [_eeg("one", subject="S01")])
+    assert unnamed["name"] == ""
+
+    named, alleeg = std_editset(unnamed, alleeg, name="MyStudy", task="Oddball", notes="Initial notes")
+    kept, _alleeg = std_editset(named, alleeg, name="", task="", notes="")
+    assert (kept["name"], kept["task"], kept["notes"]) == ("MyStudy", "Oddball", "Initial notes")
+
+
+def test_std_editset_rmclust_and_nonempty_commands_clear_clusters():
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01")], name="Clusters")
+    study["cluster"] = [
+        {"name": "ParentCluster", "sets": [[1]], "comps": [1], "child": ["Cls 1"]},
+        {"name": "Cls 1", "sets": [[1]], "comps": [1], "child": []},
+    ]
+    study["cache"] = [{"cached": 1}]
+    study["changrp"] = [{"name": "Ch1", "channels": ["Ch1"]}]
+
+    cleared_by_default, _alleeg = std_editset(study, alleeg, name="Renamed")
+    assert [c["name"] for c in cleared_by_default["cluster"]] == ["ParentCluster"]
+    assert cleared_by_default["cache"] == []
+    assert len(cleared_by_default["changrp"]) == 1
+
+    kept, _alleeg = std_editset(study, alleeg, name="Kept", rmclust="off")
+    assert [c["name"] for c in kept["cluster"]] == ["ParentCluster", "Cls 1"]
+    assert kept["cache"] == [{"cached": 1}]
+    assert len(kept["changrp"]) == 1
+
+    cleared_by_cmd, _alleeg = std_editset(study, alleeg, commands=["index", 1, "condition", "new"], rmclust="off")
+    assert [c["name"] for c in cleared_by_cmd["cluster"]] == ["ParentCluster"]
+    assert cleared_by_cmd["changrp"] == []
+    assert cleared_by_cmd["cache"] == [{"cached": 1}]
+
+
+def test_std_editset_channel_locations_savedat_and_resave(tmp_path):
+    from eegprep.functions.popfunc.pop_loadset import pop_loadset
+
+    has_locs = _eeg("has", subject="S01")
+    no_locs = _eeg("none", subject="S02")
+    no_locs["chanlocs"] = []
+    with pytest.raises(ValueError, match="Some datasets have channel locations"):
+        std_editset(None, [has_locs, no_locs])
+
+    d1 = _eeg("d1", subject="S01")
+    d2 = _eeg("d2", subject="S02")
+    d1["chanlocs"] = []
+    d2["chanlocs"] = []
+    p1 = tmp_path / "d1.set"
+    p2 = tmp_path / "d2.set"
+    d1 = pop_saveset(d1, str(p1))
+    d2 = pop_saveset(d2, str(p2))
+
+    saved_study, saved_alleeg = std_editset(None, [d1, d2], name="AutoLabels", filename="auto.study", filepath=tmp_path)
+    assert [loc["labels"] for loc in saved_alleeg[0]["chanlocs"]] == ["1", "2", "3", "4"]
+    assert saved_alleeg[0]["saved"] == "yes"
+    reloaded_d1 = pop_loadset(str(p1))
+    assert [loc["labels"] for loc in reloaded_d1["chanlocs"]] == ["1", "2", "3", "4"]
+    assert (tmp_path / "auto.study").is_file()
+
+    std_editset(saved_study, saved_alleeg, name="UpdatedName", resave="on")
+    reloaded_study, _ = pop_loadstudy("auto.study", filepath=tmp_path, load_datasets="off")
+    assert reloaded_study["name"] == "UpdatedName"
+
+
 def test_std_makedesign_selects_1_based_design_and_validates_variables():
     study, alleeg = pop_study(
         None,
