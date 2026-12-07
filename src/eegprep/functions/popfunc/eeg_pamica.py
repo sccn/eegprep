@@ -114,6 +114,8 @@ def eeg_pamica(
     iterate. The record names that iterate ``returned_iter`` (a 0-based index into the likelihood
     history, the same indexing ``best_iter`` uses when rejection is off) and omits ``best_iter`` and
     ``best_ll``, which would otherwise name the maximum of likelihoods that are not comparable.
+    ``ll_history`` holds the log-likelihood of every iteration, one float64 per iteration, so the
+    gain per iteration at the end of a fit that stopped on ``max_iter`` can be read without refitting.
 
     Parameters
     ----------
@@ -225,6 +227,7 @@ def eeg_pamica(
         'stop_reason': stop_reason,
         'did_converge': stop_reason != 'max_iter',
         'final_ll': float(model.final_ll_),
+        'll_history': history,
         'rejection_passes': int(backend.numrej),
         'n_good_samples': n_good_samples,
         'n_rejected_samples': n_samples - n_good_samples,
