@@ -23,6 +23,10 @@ Unreleased
   manager window now uses the text size of the other dialogs. The version is 0.6.0,
   which plugins name as their minimum EEGPrep. See :ref:`plugin_manager`.
 
+- ``eeg_pamica`` keeps the log-likelihood of every iteration in
+  ``EEG['etc']['pamica']['ll_history']``, so you can tell whether a fit that stopped
+  at ``max_iter`` was still improving without refitting. (#1137)
+
 - Left-clicking a scalp map drawn by ``pop_topoplot`` (ERP or ICA component maps,
   including the ``EEG['chanmatrix']`` grid) opens it, with its title, in its own
   560 by 420 pixel window, as in EEGLAB. Blank subplots and the colorbar do nothing,
@@ -32,6 +36,11 @@ Unreleased
 - Documented GUI and console launch commands no longer pass ``--full``, so the main
   window opens with EEGLAB's default ``Edit``, ``Tools``, and ``Plot`` menus, and
   ``--full`` remains the way to show the legacy menu items. (#1123)
+
+- ``eeg_checkset`` now populates missing ``EEG['reject']`` and ``EEG['stats']`` fields
+  and resizes ``gcompreject`` to match the ICA component count, as EEGLAB does, so
+  datasets returned by ``pop_select`` and other ``pop_*`` functions keep the full set of
+  rejection and statistics fields. (#1129)
 
 - **File > Import BIDS folder to STUDY** is now the only BIDS menu command.
   BIDS export, metadata editing, and validation are available from Python. (#1103)

@@ -66,6 +66,7 @@ Pass ``pcakeep`` to keep fewer components than channels.
 ``pop_runica`` sorts components by variance by default, as it does for the other engines; ``reorder="off"`` keeps pAMICA's order, which ``eeg_pamica`` called directly keeps by default.
 ``EEG["etc"]["pamica"]`` records the pamica and torch versions, the pamica ``backend`` class and ``pipeline`` that produced the decomposition, the device, the seed, the settings used, the rank that ran, the iteration count, the stop reason, and ``did_converge``.
 ``did_converge`` is false when pAMICA used all ``max_iter`` iterations without meeting a convergence check.
+``ll_history`` is the log-likelihood of every iteration, indexed from 0, so you can check whether a fit that ended on ``max_iter`` was still improving, for example with ``np.diff(ll_history[-100:]).mean()``, without refitting.
 ``do_reject`` stays off unless you turn it on. Turning it on uses ``maxrej=3``, ``rejsig=3.0``, ``rejstart=2`` and ``rejint=3``.
 EEGLAB calls the pass limit ``numrej``; pass that name or ``maxrej``. If both are passed and the values differ, ``eeg_pamica`` raises and tells you to pass only one.
 ``rejstart`` and ``rejint`` count iterations from 1, as Fortran AMICA does: the first pass follows iteration ``rejstart``, then every ``rejint`` iterations, and ``maxrej`` is the most passes allowed.
