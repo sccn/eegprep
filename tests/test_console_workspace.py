@@ -27,11 +27,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from prompt_toolkit import PromptSession
+from prompt_toolkit.application import create_app_session
 from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
 from prompt_toolkit.completion import WordCompleter
+from prompt_toolkit.data_structures import Size
 from prompt_toolkit.history import InMemoryHistory
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
+from prompt_toolkit.output.color_depth import ColorDepth
+from prompt_toolkit.output.vt100 import Vt100_Output
 
 from eegprep.functions.popfunc.pop_reref import pop_reref
 
@@ -903,7 +907,7 @@ def test_console_eegh_clear_and_remove_notify_session_listeners():
     workspace.close()
 
 
-def test_typed_command_logs_and_warnings_reach_stream_immediately():
+def test_typed_command_logs_and_warnings_reach_stream_immediately(tmp_path):
     pytest.importorskip("prompt_toolkit")
     logger = logging.getLogger("eegprep.tests.console_typed")
     logger.setLevel(logging.INFO)
@@ -911,18 +915,93 @@ def test_typed_command_logs_and_warnings_reach_stream_immediately():
     output = io.StringIO()
     handler = logging.StreamHandler(output)
     handler.setFormatter(logging.Formatter("INFO (%(name)s) %(message)s"))
+    log_path = tmp_path / "typed.log"
+    file_handler = logging.FileHandler(log_path, encoding="utf-8")
+    file_handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
     logger.addHandler(handler)
+    logger.addHandler(file_handler)
     restore = console_module._install_prompt_safe_logging()
     try:
         logger.info("typed command log")
+        logger.info("second typed log")
         assert "INFO (eegprep.tests.console_typed) typed command log" in output.getvalue()
         with mock.patch.object(console_module.sys, "stderr", output):
             warnings.warn("typed command warning", UserWarning, stacklevel=1)
         assert "UserWarning: typed command warning" in output.getvalue()
     finally:
         restore()
+        logger.removeHandler(file_handler)
+        file_handler.close()
         logger.removeHandler(handler)
         logger.propagate = True
+
+    assert log_path.read_text(encoding="utf-8") == "INFO typed command log\nINFO second typed log\n"
+
+
+def test_terminal_write_repaints_prompt_outside_gui_action_and_after_worker_action():
+    eeg_session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(eeg_session, exports={})
+
+    async def wait_until(predicate):
+        for _ in range(50):
+            if predicate():
+                return
+            await asyncio.sleep(0.01)
+        raise AssertionError("timed out waiting for prompt output")
+
+    async def run_prompt():
+        raw_stream = io.StringIO()
+        output = Vt100_Output(
+            raw_stream,
+            lambda: Size(rows=24, columns=80),
+            term="xterm",
+            default_color_depth=ColorDepth.DEPTH_1_BIT,
+            enable_cpr=False,
+        )
+        with create_pipe_input() as pipe_input, create_app_session(input=pipe_input, output=output):
+            prompt_session = PromptSession(input=pipe_input, output=output)
+            prompt_task = asyncio.create_task(prompt_session.prompt_async("In [1]: "))
+            await wait_until(lambda: "In [1]:" in raw_stream.getvalue())
+            pipe_input.send_text("draft_cmd")
+            await wait_until(lambda: "draft_cmd" in raw_stream.getvalue())
+
+            main_mark = len(raw_stream.getvalue())
+            console_module._terminal_write("PLAIN-LOG\n", stream=raw_stream)
+            console_module._terminal_write("PLAIN-WARN\n", stream=raw_stream)
+            await asyncio.sleep(0.05)
+            after_main_writes = raw_stream.getvalue()[main_mark:]
+
+            worker_mark = len(raw_stream.getvalue())
+            with eeg_session.gui_action("outer"):
+                with eeg_session.gui_action("inner"):
+                    worker = threading.Thread(
+                        target=lambda: console_module._terminal_write("WORKER-LOG\n", stream=raw_stream)
+                    )
+                    worker.start()
+                    worker.join()
+                await asyncio.sleep(0.05)
+                after_inner_action = raw_stream.getvalue()[worker_mark:]
+            await asyncio.sleep(0.05)
+            after_outer_action = raw_stream.getvalue()[worker_mark:]
+
+            prompt_session.app.exit(result=prompt_session.default_buffer.text)
+            typed = await prompt_task
+        return typed, after_main_writes, after_inner_action, after_outer_action
+
+    try:
+        typed, after_main_writes, after_inner_action, after_outer_action = asyncio.run(run_prompt())
+    finally:
+        workspace.close()
+
+    assert typed == "draft_cmd"
+    assert "PLAIN-LOG\n" in after_main_writes
+    assert "PLAIN-WARN\n" in after_main_writes
+    assert after_main_writes.count("In [1]: draft_cmd") == 1
+    assert after_main_writes.index("PLAIN-WARN\n") < after_main_writes.index("In [1]: draft_cmd")
+    assert "WORKER-LOG\n" in after_inner_action
+    assert "In [1]: draft_cmd" not in after_inner_action
+    assert after_outer_action.count("In [1]: draft_cmd") == 1
+    assert after_outer_action.index("WORKER-LOG\n") < after_outer_action.index("In [1]: draft_cmd")
 
 
 def test_terminal_write_bypasses_prompt_toolkit_stdout_proxy():
@@ -1057,7 +1136,7 @@ def test_gui_action_streams_late_created_logger_handlers_chronologically_around_
     )
 
 
-def test_gui_action_releases_store_current_output_at_end_without_command_echo():
+def test_gui_action_writes_store_current_output_without_command_echo():
     session = EEGPrepSession()
     stream = io.StringIO()
     workspace = EEGPrepConsoleWorkspace(

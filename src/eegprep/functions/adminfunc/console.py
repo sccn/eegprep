@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import ast
+import asyncio
 import importlib
 import inspect
 import logging
 import re
 import sys
+import threading
 import warnings
 from collections.abc import Callable, Iterator, Mapping
 from functools import partial
@@ -88,6 +90,7 @@ _BROWSER_ACCEPT_POP_FUNCTIONS = {
     "pop_rejspec",
     "pop_rejtrend",
 }
+_PENDING_PROMPT_REDRAW: asyncio.Future[Any] | None = None
 
 
 class ConsolePopResult:
@@ -1682,7 +1685,7 @@ def _install_prompt_safe_logging() -> Callable[[], None]:
     patched: list[tuple[logging.StreamHandler[Any], Any]] = []
     for logger in _logging_tree():
         for handler in logger.handlers:
-            if not isinstance(handler, logging.StreamHandler):
+            if not isinstance(handler, logging.StreamHandler) or isinstance(handler, logging.FileHandler):
                 continue
             original_stream = handler.stream
             if (
@@ -1763,6 +1766,8 @@ def _logging_tree() -> list[logging.Logger]:
 def _terminal_write(message: str, *, stream: Any | None = None) -> None:
     output = _terminal_stream(stream or sys.stdout)
     _write_terminal_direct(message, output)
+    if threading.current_thread() is threading.main_thread():
+        _redraw_prompt()
 
 
 def _terminal_stream(stream: Any) -> Any:
@@ -1777,13 +1782,22 @@ def _terminal_stream(stream: Any) -> Any:
 
 
 def _redraw_prompt() -> None:
+    global _PENDING_PROMPT_REDRAW
+    if (
+        _PENDING_PROMPT_REDRAW is not None
+        and not _PENDING_PROMPT_REDRAW.done()
+        and not _PENDING_PROMPT_REDRAW.get_loop().is_closed()
+    ):
+        return
     try:
         app_module = importlib.import_module("prompt_toolkit.application")
     except ImportError:
         return
     app = app_module.get_app_or_none()
     if app is not None and app.is_running:
-        app_module.run_in_terminal(lambda: None)
+        future = app_module.run_in_terminal(lambda: None)
+        if isinstance(future, asyncio.Future):
+            _PENDING_PROMPT_REDRAW = future
 
 
 def _write_terminal_direct(message: str, output: Any) -> None:
