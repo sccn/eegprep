@@ -1765,8 +1765,12 @@ def _logging_tree() -> list[logging.Logger]:
 
 def _terminal_write(message: str, *, stream: Any | None = None) -> None:
     output = _terminal_stream(stream or sys.stdout)
+    on_main_thread = threading.current_thread() is threading.main_thread()
+    app = _running_prompt_app() if on_main_thread else None
+    if app is not None:
+        app.renderer.erase()
     _write_terminal_direct(message, output)
-    if threading.current_thread() is threading.main_thread():
+    if on_main_thread:
         _redraw_prompt()
 
 
@@ -1781,6 +1785,17 @@ def _terminal_stream(stream: Any) -> Any:
     return stream
 
 
+def _running_prompt_app() -> Any | None:
+    try:
+        app_module = importlib.import_module("prompt_toolkit.application")
+    except ImportError:
+        return None
+    app = app_module.get_app_or_none()
+    if app is not None and app.is_running:
+        return app
+    return None
+
+
 def _redraw_prompt() -> None:
     global _PENDING_PROMPT_REDRAW
     if (
@@ -1789,15 +1804,12 @@ def _redraw_prompt() -> None:
         and not _PENDING_PROMPT_REDRAW.get_loop().is_closed()
     ):
         return
-    try:
-        app_module = importlib.import_module("prompt_toolkit.application")
-    except ImportError:
+    if _running_prompt_app() is None:
         return
-    app = app_module.get_app_or_none()
-    if app is not None and app.is_running:
-        future = app_module.run_in_terminal(lambda: None)
-        if isinstance(future, asyncio.Future):
-            _PENDING_PROMPT_REDRAW = future
+    app_module = importlib.import_module("prompt_toolkit.application")
+    future = app_module.run_in_terminal(lambda: None)
+    if isinstance(future, asyncio.Future):
+        _PENDING_PROMPT_REDRAW = future
 
 
 def _write_terminal_direct(message: str, output: Any) -> None:

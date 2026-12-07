@@ -8,6 +8,7 @@ import importlib
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1002,6 +1003,53 @@ def test_terminal_write_repaints_prompt_outside_gui_action_and_after_worker_acti
     assert "In [1]: draft_cmd" not in after_inner_action
     assert after_outer_action.count("In [1]: draft_cmd") == 1
     assert after_outer_action.index("WORKER-LOG\n") < after_outer_action.index("In [1]: draft_cmd")
+
+
+def test_terminal_write_erases_multiline_prompt_before_repaint():
+    async def wait_until(predicate):
+        for _ in range(50):
+            if predicate():
+                return
+            await asyncio.sleep(0.01)
+        raise AssertionError("timed out waiting for prompt output")
+
+    async def run_prompt():
+        raw_stream = io.StringIO()
+        output = Vt100_Output(
+            raw_stream,
+            lambda: Size(rows=24, columns=80),
+            term="xterm",
+            default_color_depth=ColorDepth.DEPTH_1_BIT,
+            enable_cpr=False,
+        )
+        with create_pipe_input() as pipe_input, create_app_session(input=pipe_input, output=output):
+            prompt_session = PromptSession(input=pipe_input, output=output, multiline=True)
+            prompt_task = asyncio.create_task(prompt_session.prompt_async("In [1]: "))
+            await wait_until(lambda: "In [1]:" in raw_stream.getvalue())
+            pipe_input.send_text("for i in x:\n    y")
+            await wait_until(lambda: "    y" in raw_stream.getvalue())
+
+            mark = len(raw_stream.getvalue())
+            console_module._terminal_write("PLAIN-1\n", stream=raw_stream)
+            console_module._terminal_write("PLAIN-LAST\n", stream=raw_stream)
+            await asyncio.sleep(0.05)
+            tail = raw_stream.getvalue()[mark:]
+
+            prompt_session.app.exit(result=prompt_session.default_buffer.text)
+            typed = await prompt_task
+        return typed, tail
+
+    typed, tail = asyncio.run(run_prompt())
+
+    assert typed == "for i in x:\n    y"
+    assert "PLAIN-1\n" in tail
+    assert "PLAIN-LAST\n" in tail
+    assert tail.index("PLAIN-1\n") < tail.index("PLAIN-LAST\n")
+    after_last = tail[tail.index("PLAIN-LAST\n") :]
+    assert re.search(r"\x1b\[\d*A", after_last) is None
+    assert re.search(r"\x1b\[\d*A", tail[: tail.index("PLAIN-1\n")]) is not None
+    assert "for i in x:" in after_last
+    assert "    y" in after_last
 
 
 def test_terminal_write_bypasses_prompt_toolkit_stdout_proxy():
