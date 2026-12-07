@@ -939,16 +939,39 @@ def test_typed_command_logs_and_warnings_reach_stream_immediately(tmp_path):
     assert log_path.read_text(encoding="utf-8") == "INFO typed command log\nINFO second typed log\n"
 
 
+async def _wait_for_prompt_state(
+    predicate,
+    *,
+    raw_stream: io.StringIO,
+    prompt_session: PromptSession,
+    prompt_task: asyncio.Task[str],
+) -> None:
+    # Sleep past Windows 15.625 ms event-loop clock resolution so prompt_toolkit's
+    # max_postpone_time=0.01 redraw callback sees an empty _ready queue and runs.
+    for _ in range(40):
+        if predicate():
+            return
+        if prompt_task.done():
+            break
+        await asyncio.sleep(0.05)
+    if predicate():
+        return
+    task_done = prompt_task.done()
+    task_error = (
+        "cancelled" if task_done and prompt_task.cancelled() else (prompt_task.exception() if task_done else None)
+    )
+    raise AssertionError(
+        "timed out waiting for prompt output: "
+        f"buffer={prompt_session.default_buffer.text!r}, "
+        f"task_done={task_done}, "
+        f"task_exception={task_error!r}, "
+        f"stream_tail={raw_stream.getvalue()[-200:]!r}"
+    )
+
+
 def test_terminal_write_repaints_prompt_outside_gui_action_and_after_worker_action():
     eeg_session = EEGPrepSession()
     workspace = EEGPrepConsoleWorkspace(eeg_session, exports={})
-
-    async def wait_until(predicate):
-        for _ in range(50):
-            if predicate():
-                return
-            await asyncio.sleep(0.01)
-        raise AssertionError("timed out waiting for prompt output")
 
     async def run_prompt():
         raw_stream = io.StringIO()
@@ -962,14 +985,26 @@ def test_terminal_write_repaints_prompt_outside_gui_action_and_after_worker_acti
         with create_pipe_input() as pipe_input, create_app_session(input=pipe_input, output=output):
             prompt_session = PromptSession(input=pipe_input, output=output)
             prompt_task = asyncio.create_task(prompt_session.prompt_async("In [1]: "))
+
+            async def wait_until(predicate):
+                await _wait_for_prompt_state(
+                    predicate,
+                    raw_stream=raw_stream,
+                    prompt_session=prompt_session,
+                    prompt_task=prompt_task,
+                )
+
             await wait_until(lambda: "In [1]:" in raw_stream.getvalue())
             pipe_input.send_text("draft_cmd")
-            await wait_until(lambda: "draft_cmd" in raw_stream.getvalue())
+            await wait_until(
+                lambda: prompt_session.default_buffer.text == "draft_cmd" and "draft_cmd" in raw_stream.getvalue()
+            )
 
             main_mark = len(raw_stream.getvalue())
             console_module._terminal_write("PLAIN-LOG\n", stream=raw_stream)
             console_module._terminal_write("PLAIN-WARN\n", stream=raw_stream)
-            await asyncio.sleep(0.05)
+            await wait_until(lambda: "In [1]: draft_cmd" in raw_stream.getvalue()[main_mark:])
+            await asyncio.sleep(0)
             after_main_writes = raw_stream.getvalue()[main_mark:]
 
             worker_mark = len(raw_stream.getvalue())
@@ -982,7 +1017,8 @@ def test_terminal_write_repaints_prompt_outside_gui_action_and_after_worker_acti
                     worker.join()
                 await asyncio.sleep(0.05)
                 after_inner_action = raw_stream.getvalue()[worker_mark:]
-            await asyncio.sleep(0.05)
+            await wait_until(lambda: "In [1]: draft_cmd" in raw_stream.getvalue()[worker_mark:])
+            await asyncio.sleep(0)
             after_outer_action = raw_stream.getvalue()[worker_mark:]
 
             prompt_session.app.exit(result=prompt_session.default_buffer.text)
@@ -1006,13 +1042,6 @@ def test_terminal_write_repaints_prompt_outside_gui_action_and_after_worker_acti
 
 
 def test_terminal_write_erases_multiline_prompt_before_repaint():
-    async def wait_until(predicate):
-        for _ in range(50):
-            if predicate():
-                return
-            await asyncio.sleep(0.01)
-        raise AssertionError("timed out waiting for prompt output")
-
     async def run_prompt():
         raw_stream = io.StringIO()
         output = Vt100_Output(
@@ -1025,14 +1054,26 @@ def test_terminal_write_erases_multiline_prompt_before_repaint():
         with create_pipe_input() as pipe_input, create_app_session(input=pipe_input, output=output):
             prompt_session = PromptSession(input=pipe_input, output=output, multiline=True)
             prompt_task = asyncio.create_task(prompt_session.prompt_async("In [1]: "))
+
+            async def wait_until(predicate):
+                await _wait_for_prompt_state(
+                    predicate,
+                    raw_stream=raw_stream,
+                    prompt_session=prompt_session,
+                    prompt_task=prompt_task,
+                )
+
             await wait_until(lambda: "In [1]:" in raw_stream.getvalue())
             pipe_input.send_text("for i in x:\n    y")
-            await wait_until(lambda: "    y" in raw_stream.getvalue())
+            await wait_until(
+                lambda: prompt_session.default_buffer.text == "for i in x:\n    y" and "    y" in raw_stream.getvalue()
+            )
 
             mark = len(raw_stream.getvalue())
             console_module._terminal_write("PLAIN-1\n", stream=raw_stream)
             console_module._terminal_write("PLAIN-LAST\n", stream=raw_stream)
-            await asyncio.sleep(0.05)
+            await wait_until(lambda: "    y" in raw_stream.getvalue()[mark:])
+            await asyncio.sleep(0)
             tail = raw_stream.getvalue()[mark:]
 
             prompt_session.app.exit(result=prompt_session.default_buffer.text)
