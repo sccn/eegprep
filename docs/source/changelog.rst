@@ -15,7 +15,7 @@ Unreleased
   and as EEGLAB's ``eeg_checkset`` does with ``option_scaleicarms`` on.
   ``pop_runica`` with ``runamica15`` or ``pamica`` therefore hands ICLabel components
   at the same scale as the other algorithms, which changes ICLabel labels for those
-  fits. The unscaled weights are kept in ``EEG['etc']['icaweights_beforerms']``. (#1140)
+  fits. On the returned dataset, the unscaled weights are in ``EEG['etc']['icaweights_beforerms']``. (#1140)
 
 - ``eeg_pamica`` keeps the log-likelihood of every iteration in
   ``EEG['etc']['pamica']['ll_history']``, so you can tell whether a fit that stopped

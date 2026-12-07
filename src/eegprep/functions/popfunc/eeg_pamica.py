@@ -103,11 +103,13 @@ def eeg_pamica(
     Fortran AMICA does: the first pass follows iteration ``rejstart``, then every ``rejint``
     iterations, and ``maxrej`` is the most passes allowed.
 
-    ``icaweights @ icasphere`` is the unmixing pAMICA applies, from the channels to the components.
-    pAMICA subtracts the channel mean before sphering and EEGLAB's activations do not, so
-    ``icaact`` differs from pAMICA's ``transform`` by one constant per component. ``icasphere`` is
-    the identity when ``do_sphere=False``. Components stay in pAMICA's order unless ``sortcomps``
-    asks for descending activation variance.
+    On the returned dataset, ``EEG['etc']['icaweights_beforerms'] @ EEG['icasphere']`` gives the
+    pAMICA unmixing in the selected component order and sign convention. pAMICA centers each channel
+    before applying the unmixing. EEGPrep applies it to uncentered data and scales the activations
+    to RMS microvolts. After saving and reloading, ``eeg_checkset`` can replace the backup with the
+    scaled weights. To recover the original fit, replay it from ``EEG['etc']['pamica']``.
+    ``icasphere`` is the identity when ``do_sphere=False``. Components stay in pAMICA's order unless
+    ``sortcomps`` asks for descending activation variance.
 
     The record stores the rejection settings that ran (``do_reject``, ``rejsig``, ``rejstart``,
     ``rejint``, ``maxrej``). EEGLAB's ``numrej`` is ``maxrej`` here, the number of passes allowed,
