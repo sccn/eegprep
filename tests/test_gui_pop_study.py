@@ -10,6 +10,7 @@ import scipy.io
 
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_addindepvar import (
     apply_addindepvar_combine,
     pop_addindepvar,
@@ -32,6 +33,7 @@ from eegprep.functions.studyfunc.pop_studydesign import (
     studydesign_editor_state,
     studydesign_factor_lines,
 )
+from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
@@ -95,7 +97,7 @@ def test_pop_study_gui_updates_metadata_and_returns_python_history():
     assert "'commands'" in command
     python_command = _console_python_command(command)
     ast.parse(python_command)
-    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_editset": std_editset}
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_editset": std_editset, "std_checkset": std_checkset}
     exec(python_command, namespace)
     assert namespace["STUDY"]["datasetinfo"][0]["subject"] == "S02"
     assert namespace["ALLEEG"][0]["condition"] == "standard"
@@ -225,6 +227,574 @@ def test_pop_study_gui_clear_resets_components_to_all():
     assert edited["datasetinfo"][0]["comps"] == []
     assert "'comps', []" in command
     ast.parse(_console_python_command(command))
+
+
+def test_pop_study_browse_loads_dataset_header_and_fills_row(tmp_path, qt_dialogs, monkeypatch):
+    from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+    eeg = create_test_eeg(n_channels=2, n_samples=10)
+    eeg.update(
+        {
+            "setname": "sub07",
+            "subject": "S07",
+            "session": 2,
+            "run": 3,
+            "condition": "oddball",
+            "group": "patient",
+            "icaweights": np.eye(2),
+            "icasphere": np.eye(2),
+        }
+    )
+    set_path = tmp_path / "sub07.set"
+    pop_saveset(eeg, str(set_path))
+    initial = create_test_eeg(n_channels=2, n_samples=10)
+    initial.update({"setname": "initial", "subject": "S01", "filename": "initial.set"})
+    monkeypatch.setattr(qt_dialogs.qt, "choose_path", lambda *_a, **_kw: str(set_path))
+
+    class BrowseThenAccept:
+        def __init__(self):
+            self.opens = 0
+
+        def run(self, spec, initial_values=None):
+            self.opens += 1
+            widgets = qt_dialogs.build(spec, initial_values)
+            if self.opens == 1:
+                assert widgets["dataset_1_subject"].text() == "S01"
+                widgets["name"].setText("Loaded Study")
+                widgets["dataset_1_browse"].click()
+            else:
+                assert widgets["name"].text() == "Loaded Study"
+                assert widgets["dataset_1_subject"].text() == "S07"
+                assert widgets["dataset_1_session"].text() == "2"
+                assert widgets["dataset_1_run"].text() == "3"
+                assert widgets["dataset_1_condition"].text() == "oddball"
+                assert widgets["dataset_1_group"].text() == "patient"
+                assert widgets["dataset_1_components"].text() == "All comp."
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    renderer = BrowseThenAccept()
+    study, alleeg, command = pop_study(None, [initial], gui=True, renderer=renderer, return_com=True)
+    assert renderer.opens == 2
+    assert study["name"] == "Loaded Study"
+    assert study["datasetinfo"][0]["subject"] == "S07"
+    assert "'load'" in command
+
+
+def test_pop_study_select_by_rv_updates_component_buttons_and_commands(tmp_path, qt_dialogs):
+    d1 = create_test_eeg(n_channels=3, n_samples=10)
+    d1.update(
+        {
+            "setname": "d1",
+            "subject": "S01",
+            "filename": "d1.set",
+            "icaweights": np.eye(3),
+            "icasphere": np.eye(3),
+            "dipfit": {"model": [{"rv": 0.04}, {"rv": 0.22}, {"rv": 0.11}]},
+        }
+    )
+    d2 = create_test_eeg(n_channels=3, n_samples=10)
+    d2.update(
+        {
+            "setname": "d2",
+            "subject": "S02",
+            "filename": "d2.set",
+            "icaweights": np.eye(3),
+            "icasphere": np.eye(3),
+            "dipfit": {"model": [{"rv": 0.30}, {"rv": 0.08}, {"rv": 0.50}]},
+        }
+    )
+    d3 = create_test_eeg(n_channels=3, n_samples=10)
+    d3.update(
+        {
+            "setname": "d3",
+            "subject": "S03",
+            "icaweights": np.eye(3),
+            "icasphere": np.eye(3),
+            "dipfit": {"model": [{"rv": 0.01}, {"rv": 0.90}, {"rv": 0.90}]},
+        }
+    )
+    d3_path = tmp_path / "d3.set"
+    pop_saveset(d3, str(d3_path))
+    study, alleeg = pop_study(None, [d1, d2], name="RVStudy")
+    study["cluster"] = [
+        {"name": "ParentCluster", "sets": [[1]], "comps": [1], "child": ["Cls 1"]},
+        {"name": "Cls 1", "sets": [[1]], "comps": [1], "child": []},
+    ]
+
+    class SelectByRvFlow:
+        def __init__(self):
+            self.titles = []
+
+        def run(self, spec, initial_values=None):
+            self.titles.append(spec.title)
+            widgets = qt_dialogs.build(spec, initial_values)
+            if len(self.titles) == 1:
+                widgets["select_by_rv"].click()
+            elif len(self.titles) == 2:
+                assert spec.title == "pop_study():  Pre-select components"
+                assert "Enter maximum residual (topo map - dipole proj.) var. (in %)" in spec.controls[0].string
+                assert "NOTE: This will delete any existing component clusters!" in spec.controls[0].string
+                assert widgets["rv"].text() == "15"
+                assert widgets["inbrain"].isChecked() is True
+                widgets["inbrain"].setChecked(False)
+            elif len(self.titles) == 3:
+                assert widgets["dataset_1_components"].text() == "Comp.: 1 3"
+                assert widgets["dataset_2_components"].text() == "Comp.: 2"
+                assert widgets["delete_cluster_info"].isChecked() is True
+                qt_dialogs.qt.QtDialogRenderer._apply_study_component_selection(
+                    widgets,
+                    controls_by_tag(spec)["dataset_2_components"].callback.params,
+                    [3],
+                )
+                widgets["dataset_3_filename"].setText(str(d3_path))
+                widgets["dataset_3_filename"].returnPressed.emit()
+            else:
+                assert widgets["dataset_2_components"].text() == "Comp.: 3"
+                assert widgets["dataset_3_components"].text() == "All comp."
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    flow = SelectByRvFlow()
+    edited, _alleeg, command = pop_study(study, alleeg, gui=True, renderer=flow, return_com=True)
+    assert len(flow.titles) == 4
+    assert edited["datasetinfo"][0]["comps"] == [1, 3]
+    assert edited["datasetinfo"][1]["comps"] == [3]
+    assert edited["datasetinfo"][2]["comps"] == [1, 2, 3]
+    assert [c["name"] for c in edited["cluster"]] == ["ParentCluster"]
+    assert "'inbrain', 'off', 'dipselect', 0.15" in command
+    assert command.index("'dipselect'") < command.index("'comps', [3]")
+    assert command.index("'dipselect'") < command.index("'comps', []")
+    ns = {
+        "STUDY": copy.deepcopy(study),
+        "ALLEEG": copy.deepcopy(alleeg),
+        "std_editset": std_editset,
+        "std_checkset": std_checkset,
+    }
+    exec(_console_python_command(command), ns)
+    assert ns["STUDY"]["datasetinfo"][2]["comps"] == [1, 2, 3]
+
+
+def test_pop_study_dialog_spec_reads_new_study_rows_from_alleeg_without_defaults():
+    eeg = create_test_eeg(n_channels=4, n_samples=10)
+    eeg.update(
+        {"setname": "raw", "subject": "", "filename": "raw.set", "icaweights": np.eye(4), "icasphere": np.eye(4)}
+    )
+
+    new_controls = controls_by_tag(pop_study_dialog_spec(None, [eeg]))
+    assert new_controls["dataset_1_subject"].value == ""
+    assert new_controls["dataset_1_components"].string == "All comp."
+    assert new_controls["dataset_1_components"].value == []
+
+    existing = {"datasetinfo": [{"filename": "raw.set", "filepath": "", "subject": "S99", "comps": [1, 2]}]}
+    existing_controls = controls_by_tag(pop_study_dialog_spec(existing, [eeg]))
+    assert existing_controls["dataset_1_subject"].value == "S99"
+    assert existing_controls["dataset_1_components"].string == "Comp.: 1 2"
+
+
+def test_pop_study_requires_subject_for_every_dataset_row(qt_dialogs):
+    eeg = create_test_eeg(n_channels=2, n_samples=10)
+    eeg.update({"setname": "one", "subject": "", "filename": "one.set"})
+
+    class MissingSubjectThenFix:
+        def __init__(self):
+            self.opens = 0
+
+        def run(self, spec, initial_values=None):
+            self.opens += 1
+            widgets = qt_dialogs.build(spec, initial_values)
+            if self.opens == 1:
+                widgets["name"].setText("KeptName")
+            else:
+                assert widgets["name"].text() == "KeptName"
+                widgets["dataset_1_subject"].setText("S01")
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    renderer = MissingSubjectThenFix()
+    study, _alleeg = pop_study(None, [eeg], gui=True, renderer=renderer)
+    assert renderer.opens == 2
+    assert ("Error", "All datasets must have a subject name or code") in qt_dialogs.messages
+    assert study["name"] == "KeptName"
+    assert study["datasetinfo"][0]["subject"] == "S01"
+
+
+def test_pop_study_delete_cluster_checkbox_toggles_rows_and_warns_without_clusters(qt_dialogs):
+    study, alleeg = _study_inputs()
+    no_clust_widgets = qt_dialogs.build(pop_study_dialog_spec(study, alleeg))
+    assert no_clust_widgets["dataset_1_filename"].isReadOnly() is False
+    assert no_clust_widgets["dataset_1_browse"].isEnabled() is True
+    no_clust_widgets["delete_cluster_info"].click()
+    assert no_clust_widgets["delete_cluster_info"].isChecked() is False
+    assert any("No cluster present" in text for _title, text in qt_dialogs.messages)
+
+    matlab_parent_study = dict(study, cluster=[{"name": "Parentcluster 1", "sets": [[1]], "comps": [1], "child": []}])
+    matlab_parent_widgets = qt_dialogs.build(pop_study_dialog_spec(matlab_parent_study, alleeg))
+    assert matlab_parent_widgets["dataset_1_filename"].isReadOnly() is False
+    assert matlab_parent_widgets["dataset_1_browse"].isEnabled() is True
+
+    study["cluster"] = [
+        {"name": "ParentCluster", "sets": [[1]], "comps": [1], "child": ["Cls 1"]},
+        {"name": "Cls 1", "sets": [[1]], "comps": [1], "child": []},
+    ]
+    clust_widgets = qt_dialogs.build(pop_study_dialog_spec(study, alleeg))
+    for row in range(1, 11):
+        assert clust_widgets[f"dataset_{row}_filename"].isReadOnly() is True
+        assert clust_widgets[f"dataset_{row}_browse"].isEnabled() is False
+        assert clust_widgets[f"dataset_{row}_session"].isEnabled() is False
+        assert clust_widgets[f"dataset_{row}_components"].isEnabled() is False
+        assert clust_widgets[f"dataset_{row}_subject"].isEnabled() is True
+
+    clust_widgets["delete_cluster_info"].setChecked(True)
+    for row in range(1, 11):
+        assert clust_widgets[f"dataset_{row}_filename"].isReadOnly() is False
+        assert clust_widgets[f"dataset_{row}_browse"].isEnabled() is True
+        assert clust_widgets[f"dataset_{row}_session"].isEnabled() is True
+        assert clust_widgets[f"dataset_{row}_components"].isEnabled() is True
+
+
+def test_pop_study_dialog_title_and_header_for_new_and_existing_study():
+    study, alleeg = _study_inputs()
+    new_spec = pop_study_dialog_spec(None, alleeg)
+    edit_spec = pop_study_dialog_spec(study, alleeg)
+
+    assert new_spec.title == "Create a new STUDY set -- pop_study()"
+    assert edit_spec.title == "Create a new STUDY set -- pop_study()"
+    assert new_spec.controls[0].string == "Create a new STUDY set"
+    assert edit_spec.controls[0].string == "Edit STUDY set information - remember to save changes"
+
+
+def test_pop_study_gui_prompts_when_channel_locations_are_missing(tmp_path, monkeypatch):
+    import eegprep.functions.studyfunc.pop_study as pop_study_mod
+    from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+    eeg = create_test_eeg(n_channels=3, n_samples=10)
+    eeg["chanlocs"] = []
+    eeg.update({"setname": "nolocs", "subject": "S01"})
+    eeg = pop_saveset(eeg, str(tmp_path / "nolocs.set"))
+
+    prompts = []
+    monkeypatch.setattr(
+        pop_study_mod,
+        "questdlg2",
+        lambda prompt, title, *buttons, **_kw: (prompts.append((title, buttons)), "No, abort")[1],
+        raising=False,
+    )
+    aborted_study, _aborted_alleeg, aborted_com = pop_study(
+        None,
+        [eeg],
+        gui=True,
+        renderer=_Renderer({"dataset_1_subject": "S01"}),
+        return_com=True,
+    )
+    assert prompts == [("Dataset format problem", ("Yes", "No, abort", "Yes"))]
+    assert aborted_com == ""
+    assert aborted_study["datasetinfo"] == []
+
+    monkeypatch.setattr(pop_study_mod, "questdlg2", lambda *_a, **_kw: "Yes")
+    created, created_alleeg, created_com = pop_study(
+        None,
+        [eeg],
+        gui=True,
+        renderer=_Renderer({"dataset_1_subject": "S01"}),
+        return_com=True,
+    )
+    assert [loc["labels"] for loc in created_alleeg[0]["chanlocs"]] == ["1", "2", "3"]
+    assert "'addchannellabels', 'on'" in created_com
+    assert "'savedat', 'on'" in created_com
+    assert len(created["datasetinfo"]) == 1
+
+
+def test_pop_study_history_warnings_and_empty_alleeg_load(tmp_path, qt_dialogs, monkeypatch, caplog):
+    from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+    study, alleeg = _study_inputs()
+    study["cluster"] = [
+        {"name": "ParentCluster", "sets": [[1]], "comps": [1], "child": ["Cls 1"]},
+        {"name": "Cls 1", "sets": [[1]], "comps": [1], "child": []},
+    ]
+    renamed, _alleeg, name_only_com = pop_study(
+        study,
+        alleeg,
+        gui=True,
+        renderer=_Renderer({"name": "RenamedOnly", "task": "", "notes": "", "dataset_1_subject": "S01"}),
+        return_com=True,
+    )
+    lines = name_only_com.splitlines()
+    assert len(lines) == 2
+    assert "'name', 'RenamedOnly'" in lines[0]
+    assert "'task'" not in lines[0]
+    assert "'notes'" not in lines[0]
+    assert "'commands'" not in lines[0]
+    assert "'updatedat', 'on'" in lines[0]
+    assert "'rmclust', 'off'" in lines[0]
+    assert lines[1] == "[STUDY ALLEEG] = std_checkset(STUDY, ALLEEG);"
+    assert [c["name"] for c in renamed["cluster"]] == ["ParentCluster", "Cls 1"]
+    converted = _console_python_command(name_only_com)
+    ast.parse(converted)
+    ns = {
+        "STUDY": copy.deepcopy(study),
+        "ALLEEG": copy.deepcopy(alleeg),
+        "std_editset": std_editset,
+        "std_checkset": std_checkset,
+    }
+    exec(converted, ns)
+    assert ns["STUDY"]["name"] == "RenamedOnly"
+
+    eeg_warn = create_test_eeg(n_channels=2, n_samples=10)
+    eeg_warn["event"] = [{"type": "stim", "latency": 1, "duration": 0, "condition": "conflict"}]
+    eeg_warn.update({"setname": "warnset", "subject": "S05", "session": 2})
+    saved_path = tmp_path / "warnset.set"
+    pop_saveset(eeg_warn, str(saved_path))
+    monkeypatch.setattr(qt_dialogs.qt, "choose_path", lambda *_a, **_kw: str(saved_path))
+
+    caplog.clear()
+    pop_study(
+        None,
+        [eeg_warn],
+        gui=True,
+        renderer=_Renderer({"dataset_1_subject": "S05", "dataset_1_session": "2"}),
+    )
+    messages = [rec.message for rec in caplog.records]
+    assert any('Rename field "condition"' in msg for msg in messages)
+    assert any("Sessions are usually numbered starting at 1" in msg for msg in messages)
+
+    class LoadIntoEmptyAlleeg:
+        def __init__(self):
+            self.opens = 0
+
+        def run(self, spec, initial_values=None):
+            self.opens += 1
+            widgets = qt_dialogs.build(spec, initial_values)
+            if self.opens == 1:
+                widgets["dataset_1_browse"].click()
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    empty_study, loaded_alleeg, empty_com = pop_study(
+        None, [], gui=True, renderer=LoadIntoEmptyAlleeg(), return_com=True
+    )
+    assert len(loaded_alleeg) == 1
+    assert empty_study["datasetinfo"][0]["subject"] == "S05"
+    assert "std_editset(STUDY, []" in empty_com
+
+
+def test_pop_study_typed_filename_loads_header_on_ok(tmp_path, qt_dialogs):
+    eeg = create_test_eeg(n_channels=2, n_samples=10)
+    eeg.update(
+        {
+            "setname": "sub08",
+            "subject": "S08",
+            "session": 1,
+            "condition": "rare",
+            "group": "ctrl",
+        }
+    )
+    set_path = tmp_path / "sub08.set"
+    pop_saveset(eeg, str(set_path))
+    initial = create_test_eeg(n_channels=2, n_samples=10)
+    initial.update({"setname": "initial", "subject": "S01", "filename": "initial.set"})
+
+    class TypePathThenOk:
+        def __init__(self):
+            self.opens = 0
+
+        def run(self, spec, initial_values=None):
+            self.opens += 1
+            if self.opens > 3:
+                return None
+            widgets = qt_dialogs.build(spec, initial_values)
+            widgets["dataset_2_filename"].setText(str(set_path))
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    renderer = TypePathThenOk()
+    study, alleeg, command = pop_study(None, [initial], gui=True, renderer=renderer, return_com=True)
+    assert renderer.opens == 1
+    assert qt_dialogs.messages == []
+    assert len(alleeg) == 2
+    assert study["datasetinfo"][1]["subject"] == "S08"
+    assert study["datasetinfo"][1]["condition"] == "rare"
+    assert "'load'" in command
+
+    three_comp_1 = create_test_eeg(n_channels=3, n_samples=10)
+    three_comp_1.update(
+        {
+            "setname": "three1",
+            "subject": "S01",
+            "filename": "three1.set",
+            "icaweights": np.eye(3),
+            "icasphere": np.eye(3),
+        }
+    )
+    three_comp_2 = create_test_eeg(n_channels=3, n_samples=10)
+    three_comp_2.update(
+        {
+            "setname": "three2",
+            "subject": "S02",
+            "filename": "three2.set",
+            "icaweights": np.eye(3),
+            "icasphere": np.eye(3),
+        }
+    )
+    existing_study, existing_alleeg = pop_study(None, [three_comp_1, three_comp_2], name="CompStudy")
+    two_comp = create_test_eeg(n_channels=3, n_samples=10)
+    two_comp.update(
+        {
+            "setname": "sub09",
+            "subject": "S09",
+            "condition": "novel",
+            "icaweights": np.zeros((2, 3)),
+            "icasphere": np.eye(3),
+        }
+    )
+    two_comp["icaweights"][0, 0] = 1.0
+    two_comp["icaweights"][1, 1] = 1.0
+    two_comp_path = tmp_path / "sub09_2comp.set"
+    pop_saveset(two_comp, str(two_comp_path))
+
+    class ReplaceExistingRowThenOk:
+        def __init__(self):
+            self.opens = 0
+
+        def run(self, spec, initial_values=None):
+            self.opens += 1
+            if self.opens > 3:
+                return None
+            widgets = qt_dialogs.build(spec, initial_values)
+            assert widgets["dataset_2_components"].text() == "Comp.: 1 2 3"
+            widgets["dataset_2_filename"].setText(str(two_comp_path))
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    replace_renderer = ReplaceExistingRowThenOk()
+    replaced_study, replaced_alleeg, replace_com = pop_study(
+        existing_study,
+        existing_alleeg,
+        gui=True,
+        renderer=replace_renderer,
+        return_com=True,
+    )
+    assert replace_renderer.opens == 1
+    assert len(replaced_alleeg) == 2
+    assert replaced_study["datasetinfo"][1]["subject"] == "S09"
+    assert replaced_study["datasetinfo"][1]["comps"] == [1, 2]
+    assert "'comps'" not in replace_com
+
+
+def test_pop_study_invalid_typed_filename_warns_clears_row_and_keeps_edits(tmp_path, qt_dialogs):
+    initial = create_test_eeg(n_channels=2, n_samples=10)
+    initial.update({"setname": "initial", "subject": "S01", "filename": "initial.set"})
+    bad_path = tmp_path / "nonexistent_typo.set"
+
+    class BadPathThenOk:
+        def __init__(self):
+            self.opens = 0
+
+        def run(self, spec, initial_values=None):
+            self.opens += 1
+            if self.opens > 3:
+                return None
+            widgets = qt_dialogs.build(spec, initial_values)
+            if self.opens == 1:
+                widgets["name"].setText("Preserved Study")
+                widgets["dataset_2_filename"].setText(str(bad_path))
+                widgets["dataset_2_filename"].returnPressed.emit()
+            else:
+                assert widgets["name"].text() == "Preserved Study"
+                assert widgets["dataset_2_filename"].text() == ""
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    renderer = BadPathThenOk()
+    study, alleeg = pop_study(None, [initial], gui=True, renderer=renderer)
+    assert renderer.opens == 2
+    assert any("nonexistent_typo.set" in msg for _title, msg in qt_dialogs.messages)
+    assert study["name"] == "Preserved Study"
+    assert len(alleeg) == 1
+
+    qt_dialogs.messages.clear()
+    second = create_test_eeg(n_channels=2, n_samples=10)
+    second.update({"setname": "second", "subject": "S02", "filename": "second.set"})
+    two_study, two_alleeg = pop_study(None, [initial, second], name="TwoSetStudy")
+
+    class BadPathOverExistingRowThenOk:
+        def __init__(self):
+            self.opens = 0
+
+        def run(self, spec, initial_values=None):
+            self.opens += 1
+            if self.opens > 3:
+                return None
+            widgets = qt_dialogs.build(spec, initial_values)
+            if self.opens == 1:
+                widgets["dataset_2_filename"].setText(str(bad_path))
+                widgets["dataset_2_filename"].returnPressed.emit()
+            else:
+                assert widgets["dataset_2_filename"].text() == "second.set"
+                assert widgets["dataset_2_subject"].text() == "S02"
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    existing_renderer = BadPathOverExistingRowThenOk()
+    kept_study, kept_alleeg, kept_com = pop_study(
+        two_study,
+        two_alleeg,
+        gui=True,
+        renderer=existing_renderer,
+        return_com=True,
+    )
+    assert existing_renderer.opens == 2
+    assert any("nonexistent_typo.set" in msg for _title, msg in qt_dialogs.messages)
+    assert len(kept_study["datasetinfo"]) == 2
+    assert len(kept_alleeg) == 2
+    assert [row["subject"] for row in kept_study["datasetinfo"]] == ["S01", "S02"]
+    assert "'remove'" not in kept_com
+
+
+def test_pop_study_script_history_preserves_rmclust_off_and_options(tmp_path):
+    study, alleeg = _study_inputs()
+    study["cluster"] = [
+        {"name": "ParentCluster", "sets": [[1]], "comps": [1], "child": ["Cls 1"]},
+        {"name": "Cls 1", "sets": [[1]], "comps": [1], "child": []},
+    ]
+    kept, _kept_alleeg, com = pop_study(study, alleeg, name="y", rmclust="off", return_com=True)
+    assert [c["name"] for c in kept["cluster"]] == ["ParentCluster", "Cls 1"]
+    assert "'rmclust', 'off'" in com
+    ns = {
+        "STUDY": copy.deepcopy(study),
+        "ALLEEG": copy.deepcopy(alleeg),
+        "std_editset": std_editset,
+    }
+    exec(_console_python_command(com), ns)
+    assert [c["name"] for c in ns["STUDY"]["cluster"]] == ["ParentCluster", "Cls 1"]
+
+    set_path = tmp_path / "opt.set"
+    saved_eeg = pop_saveset(copy.deepcopy(alleeg[0]), str(set_path))
+    _opt_study, _opt_alleeg, opt_com = pop_study(
+        None,
+        [saved_eeg],
+        name="Opts",
+        savedat="on",
+        resave="off",
+        filename="opts.study",
+        filepath=tmp_path,
+        addchannellabels="on",
+        inbrain="off",
+        return_com=True,
+    )
+    for expected in (
+        "'savedat', 'on'",
+        "'resave', 'off'",
+        "'filename', 'opts.study'",
+        "'filepath'",
+        "'addchannellabels', 'on'",
+        "'inbrain', 'off'",
+    ):
+        assert expected in opt_com
+
+
+def test_pop_study_open_and_cancel_does_not_deepcopy_datasets():
+    class _NoDeepCopy:
+        def __deepcopy__(self, _memo):
+            raise AssertionError("pop_study window copied dataset before submit")
+
+    eeg = create_test_eeg(n_channels=2, n_samples=10)
+    eeg.update({"setname": "nocopy", "subject": "S01", "filename": "nocopy.set", "_sentinel": _NoDeepCopy()})
+    _study, returned_alleeg = pop_study(None, [eeg], gui=True, renderer=_Renderer(None))
+    assert len(returned_alleeg) == 1
 
 
 def test_pop_study_component_selection_propagates_to_same_recording_rows():
