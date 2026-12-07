@@ -26,6 +26,47 @@ option_scaleicarms = True
 # Context variable for strict mode (default True)
 _strict_mode_var = contextvars.ContextVar('strict_mode', default=True)
 
+_REJECT_MARK_FIELDS = (
+    'rejjp',
+    'rejkurt',
+    'rejmanual',
+    'rejthresh',
+    'rejconst',
+    'rejfreq',
+    'icarejjp',
+    'icarejkurt',
+    'icarejmanual',
+    'icarejthresh',
+    'icarejconst',
+    'icarejfreq',
+)
+_REJECT_COLOR_DEFAULTS = (
+    ('rejmanualcol', (1.0, 1.0, 0.783)),
+    ('rejthreshcol', (0.8487, 1.0, 0.5008)),
+    ('rejconstcol', (0.6940, 1.0, 0.7008)),
+    ('rejjpcol', (1.0, 0.6991, 0.7537)),
+    ('rejkurtcol', (0.6880, 0.7042, 1.0)),
+    ('rejfreqcol', (0.9596, 0.7193, 1.0)),
+)
+_REJECT_THRESHOLD_DEFAULT = (0.8, 0.8, 0.8)
+_REJECT_SCALAR_THRESHOLDS = ('threshentropy', 'threshkurtact', 'threshkurtdist')
+_REJECT_SCALAR_THRESHOLD_DEFAULT = 600.0
+_STATS_EMPTY_FIELDS = (
+    'jp',
+    'jpE',
+    'icajp',
+    'icajpE',
+    'kurt',
+    'kurtE',
+    'icakurt',
+    'icakurtE',
+    'compenta',
+    'compentr',
+    'compkurta',
+    'compkurtr',
+    'compkurtdist',
+)
+
 
 class DummyException(Exception):
     """Exception that should never be raised, used to disable exception handling in strict mode."""
@@ -337,6 +378,63 @@ def _array_is_empty(value) -> bool:
     return value is None or np.asarray(value).size == 0
 
 
+def _matlab_length(value) -> int:
+    if value is None:
+        return 0
+    array = np.asarray(value)
+    if array.size == 0:
+        return 0
+    return max(array.shape) if array.ndim else 1
+
+
+def _fill_reject_stats_defaults(EEG) -> None:
+    """Populate missing ``reject`` and ``stats`` fields (``eeg_checkset.m`` lines 1285-1350)."""
+    raw_reject = EEG.get('reject')
+    reject = {} if not isinstance(raw_reject, dict) and _array_is_empty(raw_reject) else dict(raw_reject)
+    raw_stats = EEG.get('stats')
+    stats = {} if not isinstance(raw_stats, dict) and _array_is_empty(raw_stats) else dict(raw_stats)
+
+    for name in _REJECT_MARK_FIELDS:
+        elec_field = f'{name}E'
+        if elec_field not in reject:
+            reject[elec_field] = np.array([])
+        if name not in reject:
+            reject[name] = np.array([])
+        elif not _array_is_empty(reject[name]) and _array_is_empty(reject[elec_field]):
+            # eeg_checkset.m:1300 checks strcmp(name, 'ica'), which is never true for listf.
+            reject[elec_field] = np.zeros((EEG['nbchan'], _matlab_length(reject[name])))
+
+    if 'rejglobal' not in reject:
+        reject['rejglobal'] = np.array([])
+    if 'rejglobalE' not in reject:
+        reject['rejglobalE'] = np.array([])
+
+    for field, rgb in _REJECT_COLOR_DEFAULTS:
+        if field not in reject:
+            reject[field] = np.array(rgb, dtype=float)
+    if 'disprej' not in reject:
+        reject['disprej'] = np.array([], dtype=object)
+
+    for field in _STATS_EMPTY_FIELDS:
+        if field not in stats:
+            stats[field] = np.array([])
+
+    if 'threshold' not in reject:
+        reject['threshold'] = np.array(_REJECT_THRESHOLD_DEFAULT, dtype=float)
+    for field in _REJECT_SCALAR_THRESHOLDS:
+        if field not in reject:
+            reject[field] = _REJECT_SCALAR_THRESHOLD_DEFAULT
+    if 'gcompreject' not in reject:
+        reject['gcompreject'] = np.array([])
+    weights = EEG.get('icaweights')
+    ncomp = 0 if _array_is_empty(weights) else np.asarray(weights).shape[0]
+    if _matlab_length(reject['gcompreject']) != ncomp:
+        reject['gcompreject'] = np.zeros(ncomp)
+
+    EEG['reject'] = reject
+    EEG['stats'] = stats
+
+
 def _normalize_optional_fields(EEG):
     for field in ('session', 'run'):
         value = EEG.get(field)
@@ -529,9 +627,6 @@ def eeg_checkset(EEG, *checks, load_data=True):
         EEG['chaninfo'] = {}
 
     _normalise_empty_dipfit_transform(EEG)
-
-    if 'reject' not in EEG:
-        EEG['reject'] = {}
 
     if 'data' in EEG and isinstance(EEG['data'], str) and load_data:
         file_name = EEG['filepath'] + os.sep + EEG['data']
@@ -738,6 +833,8 @@ def eeg_checkset(EEG, *checks, load_data=True):
             logger.info('eeg_checkset: xmax adjusted to match pnts, xmin, and srate')
         if EEG['pnts'] > 0:
             EEG['times'] = linspace(EEG['xmin'] * 1000, EEG['xmax'] * 1000, EEG['pnts'])
+
+    _fill_reject_stats_defaults(EEG)
 
     expected_types = {
         'setname': str,

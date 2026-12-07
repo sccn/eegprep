@@ -20,6 +20,11 @@ Unreleased
   window opens with EEGLAB's default ``Edit``, ``Tools``, and ``Plot`` menus, and
   ``--full`` remains the way to show the legacy menu items. (#1123)
 
+- ``eeg_checkset`` now populates missing ``EEG['reject']`` and ``EEG['stats']`` fields
+  and resizes ``gcompreject`` to match the ICA component count, as EEGLAB does, so
+  datasets returned by ``pop_select`` and other ``pop_*`` functions keep the full set of
+  rejection and statistics fields. (#1129)
+
 - **File > Import BIDS folder to STUDY** is now the only BIDS menu command.
   BIDS export, metadata editing, and validation are available from Python. (#1103)
 
