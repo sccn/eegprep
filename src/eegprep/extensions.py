@@ -1034,7 +1034,9 @@ def _spec_from_manifest_entry_point(entry_point: Any, package_name: str) -> Exte
             for function in manifest.functions
         ),
         pop_functions=tuple(
-            ExtensionPopFunction(function.name, targets[function.name]) for function in manifest.functions
+            ExtensionPopFunction(function.name, targets[function.name])
+            for function in manifest.functions
+            if function.name.startswith("pop_")
         ),
         help_resources=tuple(
             ExtensionResource(manifest.package, function.help_path, root=str(manifest.root))

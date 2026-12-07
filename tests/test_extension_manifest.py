@@ -82,6 +82,22 @@ def test_broken_manifest_is_reported_not_loaded(change, message, tmp_path, monke
     assert PACKAGE not in sys.modules
 
 
+def test_a_function_without_the_pop_prefix_is_accepted_next_to_its_pop_function(tmp_path, monkeypatch) -> None:
+    shutil.copytree(EXAMPLE / PACKAGE, tmp_path / PACKAGE)
+    manifest_file = tmp_path / PACKAGE / "eeglab_plugin.json"
+    manifest = json.loads(manifest_file.read_text())
+    manifest["functions"].append({"name": "example_gain", "target": f"{PACKAGE}.pop_example_gain:pop_example_gain"})
+    manifest_file.write_text(json.dumps(manifest))
+    (tmp_path / PACKAGE / "help" / "example_gain.md").write_text("EXAMPLE_GAIN - multiply the data by a gain.\n")
+
+    (record,) = _registry(tmp_path, monkeypatch).discover()
+
+    assert record.status == ExtensionStatus.INSTALLED, record.errors
+    assert [function.name for function in record.spec.pop_functions] == ["pop_example_gain"]
+    assert [action.name for action in record.spec.actions] == ["pop_example_gain", "example_gain"]
+    assert [menu.action for menu in record.spec.menus] == ["pop_example_gain"]
+
+
 @pytest.mark.parametrize(
     "value", [PACKAGE, f"{PACKAGE}:pop_example_gain", f"{PACKAGE}.pop_example_gain:pop_example_gain"]
 )
