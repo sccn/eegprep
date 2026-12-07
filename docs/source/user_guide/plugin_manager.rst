@@ -185,8 +185,13 @@ https://sccn.ucsd.edu/eeglab/plugin_uploader/python/upload_form.php. The package
 is checked at once, without being installed, and the form tells you what to
 correct if it does not pass. It is then installed and checked on Linux, Windows
 and macOS, and an administrator reviews it. Once approved, it is in the plugin
-manager of every EEGPrep. A new version is submitted with the quick form or the
-API described there.
+manager of every EEGPrep.
+
+A new version needs no submission. Once a day, the catalog reads the latest
+version of each plugin on PyPI and publishes it when it passes the same check.
+The quick form and the API described on that page remain for a version that
+needs release notes or the critical flag, or that cannot wait for the daily
+run. A pre-release is never picked up by itself.
 
 The same repository can hold the MATLAB plugin for EEGLAB and the Python plugin
 for EEGPrep: the MATLAB files stay at the root and the Python package is a
