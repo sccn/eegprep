@@ -10,7 +10,12 @@ from threadpoolctl import ThreadpoolController, threadpool_info, threadpool_limi
 from eegprep.extras import install_command
 from ..miscfunc.misc import finite_matmul
 from ..sigprocfunc.runamica import _AMICA_DEFAULTS
-from ._ica_utils import finalize_ica_fields, flatten_ica_data, reshape_ica_activations
+from ._ica_utils import (
+    finalize_ica_fields,
+    flatten_ica_data,
+    reshape_ica_activations,
+    scale_ica_to_rms_microvolt,
+)
 
 #: eegprep ``runamica15`` parameter, as ``_AMICA_DEFAULTS`` spells it, to pAMICA's name for it.
 _PAMICA_NAMES = {
@@ -237,7 +242,7 @@ def eeg_pamica(
         record['best_iter'] = best_iter
     EEG['etc']['pamica'] = record
 
-    return finalize_ica_fields(EEG, sortcomps=sortcomps, posact=posact)
+    return scale_ica_to_rms_microvolt(finalize_ica_fields(EEG, sortcomps=sortcomps, posact=posact))
 
 
 def _apply_numrej_alias(options):

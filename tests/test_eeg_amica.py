@@ -222,6 +222,17 @@ class TestEegAmicaRegressions(unittest.TestCase):
         ix = np.argmax(np.abs(icaact2d), axis=1)
         self.assertTrue(np.all(icaact2d[np.arange(icaact2d.shape[0]), ix] >= 0))
 
+    def test_eeg_amica_scales_mixing_columns_to_unit_rms(self):
+        eeg = _continuous_eeg()
+        captured = {}
+        with mock.patch.object(eeg_amica_module, 'runamica', _fake_runamica_factory(captured)):
+            out = eeg_amica(eeg)
+
+        # EEGLAB's eeg_checkset scales every decomposition this way when option_scaleicarms is on.
+        np.testing.assert_allclose(np.sqrt(np.mean(out['icawinv'] ** 2, axis=0)), 1.0)
+        np.testing.assert_allclose(out['icawinv'] @ out['icaact'], eeg['data'])
+        np.testing.assert_array_equal(out['etc']['icaweights_beforerms'], _AMICA_WEIGHTS)
+
     def test_load_amica_model_does_not_mutate_caller(self):
         eeg = _continuous_eeg()
         captured = {}
