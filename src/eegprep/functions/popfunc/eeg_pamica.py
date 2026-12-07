@@ -10,7 +10,12 @@ from threadpoolctl import ThreadpoolController, threadpool_info, threadpool_limi
 from eegprep.extras import install_command
 from ..miscfunc.misc import finite_matmul
 from ..sigprocfunc.runamica import _AMICA_DEFAULTS
-from ._ica_utils import finalize_ica_fields, flatten_ica_data, reshape_ica_activations
+from ._ica_utils import (
+    finalize_ica_fields,
+    flatten_ica_data,
+    reshape_ica_activations,
+    scale_ica_to_rms_microvolt,
+)
 
 #: eegprep ``runamica15`` parameter, as ``_AMICA_DEFAULTS`` spells it, to pAMICA's name for it.
 _PAMICA_NAMES = {
@@ -98,11 +103,14 @@ def eeg_pamica(
     Fortran AMICA does: the first pass follows iteration ``rejstart``, then every ``rejint``
     iterations, and ``maxrej`` is the most passes allowed.
 
-    ``icaweights @ icasphere`` is the unmixing pAMICA applies, from the channels to the components.
-    pAMICA subtracts the channel mean before sphering and EEGLAB's activations do not, so
-    ``icaact`` differs from pAMICA's ``transform`` by one constant per component. ``icasphere`` is
-    the identity when ``do_sphere=False``. Components stay in pAMICA's order unless ``sortcomps``
-    asks for descending activation variance.
+    ``EEG['etc']['icaweights_beforerms'] @ icasphere`` is the unmixing pAMICA applies, from the
+    channels to the components. pAMICA subtracts the channel mean before sphering and EEGLAB's
+    activations do not, so the activations of that unmixing differ from pAMICA's ``transform`` by
+    one constant per component. ``icasphere`` is the identity when ``do_sphere=False``. Components
+    stay in pAMICA's order unless ``sortcomps`` asks for descending activation variance. Each
+    component is then scaled so its ``icawinv`` column has an RMS of 1, as ``eeg_runica`` and
+    ``eeg_picard`` do, which scales ``icaweights`` and ``icaact`` and leaves every back-projection
+    unchanged.
 
     The record stores the rejection settings that ran (``do_reject``, ``rejsig``, ``rejstart``,
     ``rejint``, ``maxrej``). EEGLAB's ``numrej`` is ``maxrej`` here, the number of passes allowed,
@@ -237,7 +245,7 @@ def eeg_pamica(
         record['best_iter'] = best_iter
     EEG['etc']['pamica'] = record
 
-    return finalize_ica_fields(EEG, sortcomps=sortcomps, posact=posact)
+    return scale_ica_to_rms_microvolt(finalize_ica_fields(EEG, sortcomps=sortcomps, posact=posact))
 
 
 def _apply_numrej_alias(options):

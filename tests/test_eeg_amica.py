@@ -12,6 +12,8 @@ from unittest import mock
 
 import numpy as np
 
+from eegprep import eeg_mir, eeg_pvaf
+from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.miscfunc.pinv import pinv
 from eegprep.functions.popfunc import eeg_amica as eeg_amica_module
 from eegprep.functions.popfunc.eeg_amica import eeg_amica, load_amica_model
@@ -108,6 +110,36 @@ class TestEegAmicaReconstruction(unittest.TestCase):
         np.testing.assert_allclose(
             reconstructed, data, atol=0.01, err_msg="ICA reconstruction should approximate original data"
         )
+
+
+@unittest.skipUnless(is_amica_available(), "AMICA binary not functional on this platform")
+class TestEegAmicaRmsScaling(unittest.TestCase):
+    """eeg_amica scales components to RMS microvolt, as eeg_runica and eeg_picard do."""
+
+    def test_mixing_columns_have_rms_one_and_the_scale_moves_no_projection(self):
+        EEG = _make_test_eeg(n_channels=4, n_samples=2000, n_trials=1)
+        result = eeg_amica(EEG, max_iter=150, max_threads=2)
+
+        mods = result['etc']['amica']
+        unscaled = dict(EEG)
+        unscaled['icaweights'] = mods['W'][:, :, 0]
+        unscaled['icasphere'] = mods['S'][: mods['num_pcs'], :]
+        unmixing = finite_matmul(unscaled['icaweights'], unscaled['icasphere'])
+        unscaled['icawinv'] = pinv(unmixing)
+        unscaled['icaact'] = finite_matmul(unmixing, EEG['data'])
+        unscaled['icachansind'] = np.arange(EEG['nbchan'])
+        np.testing.assert_allclose(np.sqrt(np.mean(result['icawinv'] ** 2, axis=0)), 1.0, rtol=0, atol=1e-10)
+        np.testing.assert_allclose(
+            finite_matmul(result['icawinv'], result['icaact']),
+            finite_matmul(unscaled['icawinv'], unscaled['icaact']),
+            rtol=0,
+            atol=1e-9,
+        )
+        for scaled_value, unscaled_value in zip(eeg_pvaf(result)[:2], eeg_pvaf(unscaled)[:2]):
+            np.testing.assert_allclose(scaled_value, unscaled_value, rtol=1e-9)
+        np.testing.assert_allclose(eeg_mir(result), eeg_mir(unscaled), rtol=1e-9)
+        reloaded = load_amica_model(result, mods, model_num=0)
+        np.testing.assert_allclose(reloaded['icaweights'], result['icaweights'], rtol=1e-12)
 
 
 def _eeglab_flattened(data):
