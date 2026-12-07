@@ -499,6 +499,10 @@ and neither does a press made while the figure’s zoom or pan tool is on.
 <li><p>Documented GUI and console launch commands no longer pass <code class="docutils literal notranslate"><span class="pre">--full</span></code>, so the main
 window opens with EEGLAB’s default <code class="docutils literal notranslate"><span class="pre">Edit</span></code>, <code class="docutils literal notranslate"><span class="pre">Tools</span></code>, and <code class="docutils literal notranslate"><span class="pre">Plot</span></code> menus, and
 <code class="docutils literal notranslate"><span class="pre">--full</span></code> remains the way to show the legacy menu items. (#1123)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> now populates missing <code class="docutils literal notranslate"><span class="pre">EEG['reject']</span></code> and <code class="docutils literal notranslate"><span class="pre">EEG['stats']</span></code> fields
+and resizes <code class="docutils literal notranslate"><span class="pre">gcompreject</span></code> to match the ICA component count, as EEGLAB does, so
+datasets returned by <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> and other <code class="docutils literal notranslate"><span class="pre">pop_*</span></code> functions keep the full set of
+rejection and statistics fields. (#1129)</p></li>
 <li><p><strong>File &gt; Import BIDS folder to STUDY</strong> is now the only BIDS menu command.
 BIDS export, metadata editing, and validation are available from Python. (#1103)</p></li>
 <li><p>In <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, <code class="docutils literal notranslate"><span class="pre">eeglab('redraw')</span></code> brings the console’s own main window to
