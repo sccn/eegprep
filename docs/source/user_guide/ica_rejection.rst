@@ -62,7 +62,7 @@ A setting you do not pass takes eegprep's ``runamica15`` default, such as ``lrat
 These defaults follow eegprep's own table (``_AMICA_DEFAULTS``), which differs from EEGLAB's ``runamica15.m`` in places.
 The exception is ``block_size``, which is pAMICA's own 131072, because the 128 of ``runamica15`` is the block each thread of the Fortran program processes.
 Pass ``pcakeep`` to keep fewer components than channels.
-``icaweights @ icasphere`` is the unmixing pAMICA applies.
+``EEG["etc"]["icaweights_beforerms"] @ icasphere`` is the unmixing pAMICA applies; ``icaweights`` holds it scaled to RMS microvolt, as described below.
 ``pop_runica`` sorts components by variance by default, as it does for the other engines; ``reorder="off"`` keeps pAMICA's order, which ``eeg_pamica`` called directly keeps by default.
 ``EEG["etc"]["pamica"]`` records the pamica and torch versions, the pamica ``backend`` class and ``pipeline`` that produced the decomposition, the device, the seed, the settings used, the rank that ran, the iteration count, the stop reason, and ``did_converge``.
 ``did_converge`` is false when pAMICA used all ``max_iter`` iterations without meeting a convergence check.
@@ -120,12 +120,13 @@ An explicit ``w_init`` matrix takes precedence over the seed. Passing
 ``random_state=None`` explicitly uses NumPy's global random state, as in
 Python Picard. Different starts can converge to equivalent ICA solutions.
 
-``eeg_picard`` and ``eeg_runica`` then scale each component so the RMS of its
-mixing column is 1, matching EEGLAB ``eeg_checkset`` with
-``option_scaleicarms`` on. The unscaled weights and sphere are stored in
-``EEG["etc"]["icaweights_beforerms"]`` and
+``eeg_picard``, ``eeg_runica``, ``eeg_amica`` and ``eeg_pamica`` scale each
+component so the RMS of its mixing column is 1, matching EEGLAB
+``eeg_checkset`` with ``option_scaleicarms`` on. The unscaled weights and
+sphere are stored in ``EEG["etc"]["icaweights_beforerms"]`` and
 ``EEG["etc"]["icasphere_beforerms"]``. ICLabel uses those scaled activations
 and topographies, so label probabilities change if the scale is skipped.
+The scale leaves ``icawinv @ icaact``, ``eeg_pvaf`` and ``eeg_mir`` unchanged.
 
 ICLabel Workflow
 ================

@@ -10,6 +10,16 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``eeg_amica`` and ``eeg_pamica``, and so ``pop_runica`` with ``icatype='runamica15'``
+  or ``'pamica'``, now scale each component so its ``icawinv`` column has an RMS of 1,
+  as ``eeg_runica`` and ``eeg_picard`` already did and as EEGLAB's ``eeg_checkset``
+  does with ``option_scaleicarms`` on. ``load_amica_model`` returns the same scale.
+  ``icaweights`` and ``icaact`` change scale; ``icawinv @ icaact``, ``eeg_pvaf`` and
+  ``eeg_mir`` do not. ICLabel's power-spectrum feature depends on the activation scale,
+  so ICLabel can label some AMICA and pAMICA components differently than before.
+  The unscaled weights and sphere are kept in ``EEG['etc']['icaweights_beforerms']``
+  and ``EEG['etc']['icasphere_beforerms']``. (#1140)
+
 - Left-clicking a scalp map drawn by ``pop_topoplot`` (ERP or ICA component maps,
   including the ``EEG['chanmatrix']`` grid) opens it, with its title, in its own
   560 by 420 pixel window, as in EEGLAB. Blank subplots and the colorbar do nothing,
