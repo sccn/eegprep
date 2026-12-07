@@ -382,5 +382,85 @@ def test_normalize_icachansind_rejects_fractional_indices():
         normalize_icachansind([1.0, 2.5], matlab_one_based=True)
 
 
+def test_checkset_preserves_matching_gcompreject_and_resizes_mismatched():
+    for flags in (
+        np.array([0, 0, 1, 0], dtype=int),
+        np.array([False, False, True, False], dtype=bool),
+        np.array([[0.0, 0.0, 1.0, 0.0]], dtype=float),
+        [0, 0, 1, 0],
+    ):
+        eeg = create_minimal_eeg()
+        eeg.update(
+            nbchan=4,
+            data=np.zeros((4, 1000)),
+            icaweights=np.eye(4),
+            icasphere=np.eye(4),
+            icawinv=np.eye(4),
+            icachansind=np.arange(4),
+            reject={'gcompreject': flags.copy() if isinstance(flags, np.ndarray) else list(flags)},
+        )
+        checked = eeg_checkset(eeg_checkset(eeg))
+        stored = checked['reject']['gcompreject']
+        if isinstance(flags, np.ndarray):
+            assert isinstance(stored, np.ndarray)
+            assert stored.shape == flags.shape
+            assert stored.dtype == flags.dtype
+            np.testing.assert_array_equal(stored, flags)
+        else:
+            assert stored == flags
+
+    wrong_len = create_minimal_eeg()
+    wrong_len.update(
+        nbchan=4,
+        data=np.zeros((4, 1000)),
+        icaweights=np.eye(4),
+        icasphere=np.eye(4),
+        icawinv=np.eye(4),
+        icachansind=np.arange(4),
+        reject={'gcompreject': np.array([1, 0])},
+    )
+    resized = eeg_checkset(wrong_len)
+    assert resized['reject']['gcompreject'].shape == (4,)
+    np.testing.assert_array_equal(resized['reject']['gcompreject'], np.zeros(4))
+
+    no_ica = create_minimal_eeg()
+    no_ica['reject'] = {'gcompreject': np.zeros((1, 0))}
+    checked_no_ica = eeg_checkset(no_ica)
+    assert checked_no_ica['reject']['gcompreject'].size == 0
+
+
+def test_checkset_fills_electrode_marks_preserves_custom_colors_and_copies_dicts():
+    eeg = create_minimal_eeg()
+    custom_col = np.array([0.1, 0.2, 0.3])
+    eeg['reject'] = {
+        'rejthresh': np.array([1, 0, 1, 0, 1]),
+        'rejthreshE': np.array([]),
+        'icarejthresh': np.array([1, 1, 0, 0, 1]),
+        'rejmanualcol': custom_col,
+        'rejmanualwinrej': np.ones((1, 5)),
+    }
+    eeg['stats'] = {'jp': np.array([1.5, 2.5])}
+
+    shallow_copy = dict(eeg)
+    checked = eeg_checkset(shallow_copy)
+
+    assert checked['reject']['rejthreshE'].shape == (32, 5)
+    np.testing.assert_array_equal(checked['reject']['rejthreshE'], np.zeros((32, 5)))
+    assert checked['reject']['icarejthreshE'].shape == (32, 5)
+    np.testing.assert_array_equal(checked['reject']['icarejthreshE'], np.zeros((32, 5)))
+    np.testing.assert_array_equal(checked['reject']['rejmanualcol'], custom_col)
+    assert 'rejmanualwinrej' in checked['reject']
+    np.testing.assert_array_equal(checked['stats']['jp'], np.array([1.5, 2.5]))
+
+    assert set(eeg['reject'].keys()) == {
+        'rejthresh',
+        'rejthreshE',
+        'icarejthresh',
+        'rejmanualcol',
+        'rejmanualwinrej',
+    }
+    assert set(eeg['stats'].keys()) == {'jp'}
+
+
 if __name__ == '__main__':
     unittest.main()
