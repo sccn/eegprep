@@ -107,7 +107,8 @@ def eeg_pamica(
     pAMICA unmixing in the selected component order and sign convention. pAMICA centers each channel
     before applying the unmixing. EEGPrep applies it to uncentered data and scales the activations
     to RMS microvolts. After saving and reloading, ``eeg_checkset`` can replace the backup with the
-    scaled weights. To recover the original fit, replay it from ``EEG['etc']['pamica']``.
+    scaled weights. To recover the original fit, replay it from ``EEG['etc']['pamica']``. Restore the
+    integer and Boolean settings to their Python types and an empty ``pcakeep`` to ``None``.
     ``icasphere`` is the identity when ``do_sphere=False``. Components stay in pAMICA's order unless
     ``sortcomps`` asks for descending activation variance.
 

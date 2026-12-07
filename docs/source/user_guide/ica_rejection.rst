@@ -64,6 +64,7 @@ The exception is ``block_size``, which is pAMICA's own 131072, because the 128 o
 Pass ``pcakeep`` to keep fewer components than channels.
 On the returned dataset, ``EEG['etc']['icaweights_beforerms'] @ EEG['icasphere']`` gives pAMICA's unmixing in the selected component order and sign convention.
 After ``pop_saveset`` and ``pop_loadset``, ``eeg_checkset`` can replace the backup with the already scaled weights. To recover the original fit, replay it using the input data and the settings in ``EEG['etc']['pamica']``.
+When reading settings from a saved file, convert integer settings such as ``newt_start`` to ``int``, flags to ``bool``, and an empty ``pcakeep`` to ``None`` before passing them to pAMICA.
 ``pop_runica`` sorts components by variance by default, as it does for the other engines; ``reorder="off"`` keeps pAMICA's order, which ``eeg_pamica`` called directly keeps by default.
 ``EEG["etc"]["pamica"]`` records the pamica and torch versions, the pamica ``backend`` class and ``pipeline`` that produced the decomposition, the device, the seed, the settings used, the rank that ran, the iteration count, the stop reason, and ``did_converge``.
 ``did_converge`` is false when pAMICA used all ``max_iter`` iterations without meeting a convergence check.
