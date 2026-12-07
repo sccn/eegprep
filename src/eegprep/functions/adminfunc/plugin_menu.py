@@ -33,6 +33,7 @@ from eegprep.extensions import (
 from eegprep.functions.adminfunc.plugin_getweb import (
     PLUGIN_SERVER_URL,
     STATUS_INCOMPATIBLE,
+    STATUS_INSTALLED,
     STATUS_NOT_INSTALLED,
     STATUS_UPDATE,
     PluginServerError,
@@ -383,13 +384,15 @@ def merge_server_plugins(plugins: Sequence[dict[str, Any]], listed: Sequence[dic
 
     A listed plugin that is installed keeps its row and gains ``server`` (the
     server's entry). One that is not installed gets a new row. ``listed`` is what
-    ``plugin_getweb`` returns.
+    ``plugin_getweb`` returns. Its ``status`` is set again from ``plugins``, because
+    the list can be older than an install, an update or a removal made since.
     """
     merged = [dict(plugin) for plugin in plugins]
     by_package = {canonicalize_name(plugin["package_name"]): plugin for plugin in merged if plugin.get("package_name")}
     for entry in listed:
         key = canonicalize_name(entry["pypi_name"])
         row = by_package.get(key)
+        entry = dict(entry, status=_listed_status(entry, row))
         if row is None:
             requires = entry.get("requires_eegprep", "")
             label = f"Needs EEGPrep {requires}" if entry["status"] == STATUS_INCOMPATIBLE else "Not installed"
@@ -409,10 +412,19 @@ def merge_server_plugins(plugins: Sequence[dict[str, Any]], listed: Sequence[dic
             )
             by_package[key] = row
             merged.append(row)
-        row["server"] = dict(entry)
-        if entry["status"] == STATUS_UPDATE and row.get("installed"):
+        row["server"] = entry
+        if entry["status"] == STATUS_UPDATE:
             row.update(state_label="Update available", update_available=True, catalog_version=entry["version"])
     return merged
+
+
+def _listed_status(entry: dict[str, Any], row: dict[str, Any] | None) -> str:
+    if entry["status"] == STATUS_INCOMPATIBLE:
+        return STATUS_INCOMPATIBLE
+    if row is None or not row.get("installed"):
+        return STATUS_NOT_INSTALLED
+    newer = compare_extension_versions(str(entry["version"]), str(row.get("version") or "")) > 0
+    return STATUS_UPDATE if newer else STATUS_INSTALLED
 
 
 def plugin_actions(plugin: dict[str, Any]) -> set[str]:
@@ -623,6 +635,7 @@ def _build_plugin_dialog(
     merged into the table. ``install_options`` are passed to ``plugin_install``.
     """
     plugins = list(plugins)
+    local_plugins = list(plugins)
     install_options = dict(install_options or {})
     QtCore = importlib.import_module("PySide6.QtCore")
     QtGui = importlib.import_module("PySide6.QtGui")
@@ -839,8 +852,8 @@ def _build_plugin_dialog(
     timer.start(100)
     dialog.finished.connect(lambda _result: executor.shutdown(wait=False, cancel_futures=True))
 
-    def show_plugins(rows: list[dict[str, Any]]) -> None:
-        plugins[:] = merge_server_plugins(rows, server_list)
+    def show_plugins() -> None:
+        plugins[:] = merge_server_plugins(local_plugins, server_list)
         fill_table()
 
     def server_answered(future: Future) -> None:
@@ -850,7 +863,7 @@ def _build_plugin_dialog(
             server_notice.setText(f"{exc} Only installed and bundled plugins are listed.")
             return
         server_notice.setText(f"The plugin server lists {len(server_list)} plugin(s).")
-        show_plugins(plugins)
+        show_plugins()
 
     def action_finished(action: str, plugin: dict[str, Any], future: Future) -> None:
         changing.clear()
@@ -871,7 +884,8 @@ def _build_plugin_dialog(
             if action != "remove":
                 start(_count_install, lambda _future: None, server_url, plugin["server"])
             start(plugin_getweb, server_answered, server_url)
-        show_plugins(plugin_menu(show=False))
+        local_plugins[:] = plugin_menu(show=False)
+        show_plugins()
         QtWidgets.QMessageBox.information(
             dialog, "Plugin manager", f"{result.message}\n\nMenus are updated when this window closes."
         )

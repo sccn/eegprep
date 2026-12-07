@@ -275,6 +275,24 @@ def test_details_give_no_command_when_the_server_text_is_not_a_name_and_a_versio
     assert "pip install" not in _details_html(row)
 
 
+def test_rows_follow_an_update_and_a_removal_before_the_server_list_is_read_again() -> None:
+    # what the server answered while biopac 1.1 was installed
+    listed = [
+        {"plugin": "biopac", "pypi_name": "eeglab-plugin-biopac", "version": "1.2", "status": "update",
+         "installed": "1.1", "description": "", "webdoc": "", "requires_eegprep": ">=0.5"},
+    ]  # fmt: skip
+
+    def biopac_row(*records: ExtensionRecord) -> dict[str, Any]:
+        rows = plugin_menu(registry=_registry(*records), catalog=_catalog(), include_bundled=False, show=False)
+        return {plugin["plugin"]: plugin for plugin in merge_server_plugins(rows, listed)}["biopac"]
+
+    updated = biopac_row(_record("biopac", package_name="eeglab_plugin_biopac", spec_kwargs={"version": "1.2"}))
+    removed = biopac_row()
+
+    assert (updated["state_label"], plugin_actions(updated)) == ("Installed", {"remove"})
+    assert (removed["state_label"], plugin_actions(removed)) == ("Not installed", {"install"})
+
+
 class _Registry:
     def __init__(self, *records: ExtensionRecord) -> None:
         self.records = tuple(records)
