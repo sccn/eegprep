@@ -495,6 +495,12 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 assignments of a <code class="docutils literal notranslate"><span class="pre">pop_*</span></code> call that returns the dataset with no history command
 keep <code class="docutils literal notranslate"><span class="pre">EEG</span></code> the current dataset. They used to stop with a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, both
 when typed and when replayed from <code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code>. (#1133)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_amica</span></code>, <code class="docutils literal notranslate"><span class="pre">eeg_pamica</span></code>, and <code class="docutils literal notranslate"><span class="pre">load_amica_model</span></code> now scale each component so
+its mixing column has an RMS of 1, as <code class="docutils literal notranslate"><span class="pre">eeg_runica</span></code> and <code class="docutils literal notranslate"><span class="pre">eeg_picard</span></code> already did
+and as EEGLAB’s <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> does with <code class="docutils literal notranslate"><span class="pre">option_scaleicarms</span></code> on.
+<code class="docutils literal notranslate"><span class="pre">pop_runica</span></code> with <code class="docutils literal notranslate"><span class="pre">runamica15</span></code> or <code class="docutils literal notranslate"><span class="pre">pamica</span></code> therefore hands ICLabel components
+at the same scale as the other algorithms, which changes ICLabel labels for those
+fits. On the returned dataset, the unscaled weights are in <code class="docutils literal notranslate"><span class="pre">EEG['etc']['icaweights_beforerms']</span></code>. (#1140)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_pamica</span></code> keeps the log-likelihood of every iteration in
 <code class="docutils literal notranslate"><span class="pre">EEG['etc']['pamica']['ll_history']</span></code>, so you can tell whether a fit that stopped
 at <code class="docutils literal notranslate"><span class="pre">max_iter</span></code> was still improving without refitting. (#1137)</p></li>
