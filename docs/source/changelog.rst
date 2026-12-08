@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- In ``eegprep-console``, ``EEG = pop_saveset(EEG, 'file.set')`` and other
+  assignments of a ``pop_*`` call that returns the dataset with no history command
+  keep ``EEG`` the current dataset. They used to stop with a ``ValueError``, both
+  when typed and when replayed from ``ALLCOM``. (#1133)
+
 - ``eeg_amica``, ``eeg_pamica``, and ``load_amica_model`` now scale each component so
   its mixing column has an RMS of 1, as ``eeg_runica`` and ``eeg_picard`` already did
   and as EEGLAB's ``eeg_checkset`` does with ``option_scaleicarms`` on.
