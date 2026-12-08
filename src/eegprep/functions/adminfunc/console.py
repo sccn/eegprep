@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
-import contextvars
+import asyncio
 import importlib
 import inspect
 import logging
@@ -71,7 +71,6 @@ TAB_ACCEPTS_SUGGESTION_SHORTCUT = {
     "new_filter": "has_suggestion & ~has_completions & focused_insert",
 }
 _EEG_CORE_FIELDS = ("nbchan", "srate", "pnts", "trials")
-_ACTIVE_TERMINAL_BUFFER = contextvars.ContextVar("_ACTIVE_TERMINAL_BUFFER", default=None)
 _MATLAB_MULTI_ASSIGN_PATTERN = re.compile(r"^\s*\[([A-Za-z_][A-Za-z0-9_]*(?:\s+[A-Za-z_][A-Za-z0-9_]*)+)\]\s*=")
 _TUPLE_ASSIGNMENT_TARGET_PATTERN = re.compile(
     r"(^|;\s*)\(([A-Za-z_][A-Za-z0-9_]*(?:,\s*[A-Za-z_][A-Za-z0-9_]*)+)\)\s*="
@@ -91,6 +90,7 @@ _BROWSER_ACCEPT_POP_FUNCTIONS = {
     "pop_rejspec",
     "pop_rejtrend",
 }
+_PENDING_PROMPT_REDRAW: asyncio.Future[Any] | None = None
 
 
 class ConsolePopResult:
@@ -468,8 +468,6 @@ class EEGPrepConsoleWorkspace:
         self._pop_needs_source_history = False
         self._replaying_history = False
         self._gui_action_depth = 0
-        self._terminal_buffer: _TerminalOutputBuffer | None = None
-        self._terminal_buffer_token: contextvars.Token | None = None
         self._bind_base_namespace()
         self._bind_exports(exports)
         self._bind_extension_exports()
@@ -485,7 +483,6 @@ class EEGPrepConsoleWorkspace:
         self.session.remove_change_listener(self._session_changed)
         self.session.remove_command_echo_listener(self._echo_session_command)
         self.session.remove_gui_action_listener(self._gui_action_event)
-        self._finish_gui_action_output()
 
     def pull_from_session(self) -> None:
         """Mirror session state into the console namespace."""
@@ -775,37 +772,16 @@ class EEGPrepConsoleWorkspace:
     def _echo_session_command(self, command: str) -> None:
         if self.command_echo is not None:
             self.command_echo(command)
-        self._release_gui_action_output()
 
     def _gui_action_event(self, event: str, _action: str) -> None:
         if event == "begin":
             self._gui_action_depth += 1
-            if self._gui_action_depth == 1:
-                self._terminal_buffer = _TerminalOutputBuffer()
-                self._terminal_buffer_token = _ACTIVE_TERMINAL_BUFFER.set(self._terminal_buffer)
-            return
-        if event == "flush":
-            self._release_gui_action_output()
             return
         if event == "end":
             self._gui_action_depth = max(0, self._gui_action_depth - 1)
             if self._gui_action_depth == 0:
-                self._finish_gui_action_output()
+                _redraw_prompt()
                 self._follow_window_extensions()
-
-    def _release_gui_action_output(self) -> None:
-        if self._terminal_buffer is not None:
-            self._terminal_buffer.release(sync=True)
-
-    def _finish_gui_action_output(self) -> None:
-        buffer = self._terminal_buffer
-        token = self._terminal_buffer_token
-        self._terminal_buffer = None
-        self._terminal_buffer_token = None
-        if token is not None and _active_terminal_buffer() is buffer:
-            _ACTIVE_TERMINAL_BUFFER.reset(token)
-        if buffer is not None:
-            buffer.release(sync=False)
 
 
 def _sample_recording(filename: str) -> Path | None:
@@ -952,7 +928,7 @@ class _IPythonShellAdapter:
         if history_manager is not None:
             history_manager.store_inputs(line_number, console_command, console_command)
         self.shell.execution_count = line_number + 1
-        _terminal_write(_format_ipython_input(console_command, line_number), stream=sys.stderr, sync=True)
+        _terminal_write(_format_ipython_input(console_command, line_number), stream=sys.stderr)
 
 
 def _console_banner() -> str:
@@ -1731,7 +1707,7 @@ def _install_prompt_safe_logging() -> Callable[[], None]:
     patched: list[tuple[logging.StreamHandler[Any], Any]] = []
     for logger in _logging_tree():
         for handler in logger.handlers:
-            if not isinstance(handler, logging.StreamHandler):
+            if not isinstance(handler, logging.StreamHandler) or isinstance(handler, logging.FileHandler):
                 continue
             original_stream = handler.stream
             if (
@@ -1809,32 +1785,53 @@ def _logging_tree() -> list[logging.Logger]:
     return loggers
 
 
-def _terminal_write(message: str, *, stream: Any | None = None, sync: bool = False) -> None:
-    output = stream or sys.stdout
-    buffer = _active_terminal_buffer()
-    if not sync and buffer is not None:
-        if buffer.write(message, output):
-            return
-        _terminal_write(message, stream=output, sync=True)
-        return
-    if sync:
-        # GUI previews have to appear before warnings raised by the same Qt callback.
-        _write_terminal_direct(message, output)
-        return
-    if threading.current_thread() is not threading.main_thread():
-        _write_terminal_direct(message, output)
-        return
+def _terminal_write(message: str, *, stream: Any | None = None) -> None:
+    output = _terminal_stream(stream or sys.stdout)
+    on_main_thread = threading.current_thread() is threading.main_thread()
+    app = _running_prompt_app() if on_main_thread else None
+    if app is not None:
+        app.renderer.erase()
+    _write_terminal_direct(message, output)
+    if on_main_thread:
+        _redraw_prompt()
+
+
+def _terminal_stream(stream: Any) -> Any:
     try:
-        run_module = importlib.import_module("prompt_toolkit.application.run_in_terminal")
+        patch_stdout = importlib.import_module("prompt_toolkit.patch_stdout")
     except ImportError:
-        _write_terminal_direct(message, output)
+        return stream
+    if isinstance(stream, patch_stdout.StdoutProxy):
+        original = stream.original_stdout
+        return stream if original is None else original
+    return stream
+
+
+def _running_prompt_app() -> Any | None:
+    try:
+        app_module = importlib.import_module("prompt_toolkit.application")
+    except ImportError:
+        return None
+    app = app_module.get_app_or_none()
+    if app is not None and app.is_running:
+        return app
+    return None
+
+
+def _redraw_prompt() -> None:
+    global _PENDING_PROMPT_REDRAW
+    if (
+        _PENDING_PROMPT_REDRAW is not None
+        and not _PENDING_PROMPT_REDRAW.done()
+        and not _PENDING_PROMPT_REDRAW.get_loop().is_closed()
+    ):
         return
-
-    def write_message() -> None:
-        output.write(message)
-        output.flush()
-
-    run_module.run_in_terminal(write_message)
+    if _running_prompt_app() is None:
+        return
+    app_module = importlib.import_module("prompt_toolkit.application")
+    future = app_module.run_in_terminal(lambda: None)
+    if isinstance(future, asyncio.Future):
+        _PENDING_PROMPT_REDRAW = future
 
 
 def _write_terminal_direct(message: str, output: Any) -> None:
@@ -1845,30 +1842,6 @@ def _write_terminal_direct(message: str, output: Any) -> None:
 
 def _is_tty(stream: Any) -> bool:
     return bool(getattr(stream, "isatty", lambda: False)())
-
-
-class _TerminalOutputBuffer:
-    def __init__(self) -> None:
-        self.messages: list[tuple[str, Any]] = []
-        self.released = False
-
-    def write(self, message: str, stream: Any) -> bool:
-        if self.released:
-            return False
-        self.messages.append((message, stream))
-        return True
-
-    def release(self, *, sync: bool) -> None:
-        if self.released:
-            return
-        self.released = True
-        for message, stream in self.messages:
-            _terminal_write(message, stream=stream, sync=sync)
-        self.messages.clear()
-
-
-def _active_terminal_buffer() -> _TerminalOutputBuffer | None:
-    return _ACTIVE_TERMINAL_BUFFER.get()
 
 
 def _safe_after_execute(

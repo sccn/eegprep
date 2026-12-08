@@ -61,9 +61,11 @@ Unreleased
   the foreground and restores it after it was closed or minimized, with its datasets,
   selection, menus, and file dialog settings. It used to open a second window. (#1100)
 
-- In ``eegprep-console``, the messages of a menu function such as ``Tools > Change
-  sampling rate`` are on the console when the ``pop_newset`` window opens. They used to
-  appear only after Ok was pressed in that window. (#1112)
+- In ``eegprep-console``, log messages and warnings from menu functions (such as
+  ``Tools > Change sampling rate``) and from typed commands now print as they are
+  produced, and each GUI command is echoed when its function returns. Menu messages
+  used to wait until the function or the ``pop_newset`` window finished, and log
+  messages and warnings from typed commands were dropped. (#1112)
 
 - ``File > Preferences`` (``pop_editoptions``) enables "Write files in MATLAB v6.5
   format" (``option_saveversion6``), and ``pop_saveset`` follows it when no explicit

@@ -83,10 +83,11 @@ dataset or keep the result as a new one. Actions that only update metadata,
 marks, history, ICA fields, or STUDY state may store directly, matching
 EEGLAB's callback behavior.
 
-``eegprep-console`` and the GUI share one session. GUI command echoes show
-replayable Python input before progress messages or warnings from the same
-action. ``eegh`` presents history newest-first like EEGLAB, while
-``EEGPrepSession.ALLCOM`` stays chronological internally.
+``eegprep-console`` and the GUI share one session. Progress messages and
+warnings are printed as they are produced, and each GUI command is echoed as
+replayable Python input when its function returns. ``eegh`` presents history
+newest-first like EEGLAB, while ``EEGPrepSession.ALLCOM`` stays chronological
+internally.
 ``eegh(n)`` for a positive ``n`` runs that history entry in the console and
 records the same command once. ``disp`` is available there for history
 commands that only display a value.
