@@ -586,7 +586,12 @@ tutorial <code class="docutils literal notranslate"><span class="pre">eeglab_dat
 <code class="docutils literal notranslate"><span class="pre">xmax=0.4921875</span></code>. A time range that does not overlap the data raises
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> from <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> and leaves the caller’s dataset unchanged.
 EEGLAB clips that range and continues. A range that only partly overlaps is
-still clipped to the data. A <code class="docutils literal notranslate"><span class="pre">point</span></code> range includes both
+still clipped to the data. On continuous data, a removal range (<code class="docutils literal notranslate"><span class="pre">nopoint</span></code>,
+<code class="docutils literal notranslate"><span class="pre">rmpoint</span></code>, <code class="docutils literal notranslate"><span class="pre">notime</span></code> or <code class="docutils literal notranslate"><span class="pre">rmtime</span></code>) that starts after the last sample leaves
+the dataset unchanged and logs a warning. This matches EEGLAB after sccn/eeglab issue 1012,
+which removed the whole-second check that raised <code class="docutils literal notranslate"><span class="pre">Time/point</span> <span class="pre">range</span> <span class="pre">exceed</span> <span class="pre">upper</span>
+<span class="pre">data</span> <span class="pre">limits</span></code> only when the range started in a later whole second than
+<code class="docutils literal notranslate"><span class="pre">xmax</span></code>. A <code class="docutils literal notranslate"><span class="pre">point</span></code> range includes both
 named samples. <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> with <code class="docutils literal notranslate"><span class="pre">point=[1,</span> <span class="pre">384]</span></code> on the tutorial epochs file
 therefore keeps all 384 points. Passing those same points through <code class="docutils literal notranslate"><span class="pre">epoch.m</span></code>
 would drop the last one.</p>

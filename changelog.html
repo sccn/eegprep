@@ -522,6 +522,14 @@ fits. On the returned dataset, the unscaled weights are in <code class="docutils
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_pamica</span></code> keeps the log-likelihood of every iteration in
 <code class="docutils literal notranslate"><span class="pre">EEG['etc']['pamica']['ll_history']</span></code>, so you can tell whether a fit that stopped
 at <code class="docutils literal notranslate"><span class="pre">max_iter</span></code> was still improving without refitting. (#1137)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> on discontinuous <code class="docutils literal notranslate"><span class="pre">EDF+D</span></code> and <code class="docutils literal notranslate"><span class="pre">BDF+D</span></code> recordings drops BioSig’s
+per-record <code class="docutils literal notranslate"><span class="pre">0x7ffe</span></code> segment markers and places a <code class="docutils literal notranslate"><span class="pre">boundary</span></code> event at each gap
+of at least one sample, matching <code class="docutils literal notranslate"><span class="pre">pop_readedf</span></code> and EEGLAB. (#1130)</p></li>
+<li><p>On continuous data, <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> with a removal range (<code class="docutils literal notranslate"><span class="pre">nopoint</span></code>, <code class="docutils literal notranslate"><span class="pre">rmpoint</span></code>,
+<code class="docutils literal notranslate"><span class="pre">notime</span></code> or <code class="docutils literal notranslate"><span class="pre">rmtime</span></code>) that starts after the last sample leaves the dataset
+unchanged and logs a warning instead of raising a range error. This matches EEGLAB after sccn/eeglab
+issue 1012. <code class="docutils literal notranslate"><span class="pre">point</span></code> and <code class="docutils literal notranslate"><span class="pre">time</span></code> ranges outside the data and removal ranges wholly
+before the first sample still raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. (#1130)</p></li>
 <li><p>Left-clicking a scalp map drawn by <code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code> (ERP or ICA component maps,
 including the <code class="docutils literal notranslate"><span class="pre">EEG['chanmatrix']</span></code> grid) opens it, with its title, in its own
 560 by 420 pixel window, as in EEGLAB. Blank subplots and the colorbar do nothing,
