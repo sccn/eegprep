@@ -10,19 +10,35 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Plugins. A plugin is a Python package that declares its functions and menus in a
+  manifest file, which EEGPrep reads without running the plugin's code. **File >
+  Manage EEGPrep extensions** lists the plugins of the plugin server next to the
+  installed and the bundled ones, and installs, updates and removes them. An install
+  is checked afterwards and its failures name their cause. A failed update puts the
+  version you had back from a copy of its files. An updated plugin is used at once,
+  and the message asks for a restart when the plugin had already been used in the
+  session. The manager stays open until an install has finished. A plugin's import
+  function adds a dataset and keeps those already loaded. ``import eegprep`` gives
+  the functions of installed plugins, and ``eegprep-check-plugin`` checks one. The
+  manager window now uses the text size of the other dialogs. The version is 0.6.0,
+  which plugins name as their minimum EEGPrep. See :ref:`plugin_manager`.
+
 - Repeated ``eeg_checkset`` calls (such as storing or saving a dataset) no longer
   rescale the ICA weights to RMS microvolt or overwrite
   ``EEG['etc']['icaweights_beforerms']``. As in EEGLAB, ``eeg_checkset`` now scales
   the weights only when ``EEG['icaact']`` is empty or does not match the component
   and sample counts, so a dataset built in memory with ``icaact`` already populated
-  and unscaled weights is left unscaled unless ``icaact`` is cleared first. Removing
-  channels after ICA with ``pop_select`` (or callers such as ``pop_rejchan`` and
-  ``pop_chanevent``) also keeps ``icaact`` and no longer rescales the sliced
-  ``icawinv`` and recomputed ``icaweights``, matching EEGLAB (on
-  ``sample_data/eeglab_data_epochs_ica.set`` with ``nochannel=[0, 1, 2]``,
-  ``icaweights`` and ``icawinv`` move by 12.4% and 9.5% relative to previous EEGPrep
-  releases to match MATLAB within 4.0e-15, leaving mixing column RMS between 0.58 and
-  1.05 until the dataset is saved and reloaded). (#1143)
+  and unscaled weights is left unscaled unless ``icaact`` is cleared first.
+  ``eeg_mne2eeg_epochs`` now returns ``icaweights`` already scaled so each mixing
+  column has an RMS of 1, with the unscaled MNE weights in
+  ``EEG['etc']['icaweights_beforerms']``. Removing channels after ICA with
+  ``pop_select`` (or callers such as ``pop_rejchan`` and ``pop_chanevent``) also
+  keeps ``icaact`` and no longer rescales the sliced ``icawinv`` and recomputed
+  ``icaweights``, matching EEGLAB (on ``sample_data/eeglab_data_epochs_ica.set``
+  with ``nochannel=[0, 1, 2]``, ``icaweights`` and ``icawinv`` move by 12.4% and
+  9.5% relative to previous EEGPrep releases to match MATLAB within 4.0e-15, leaving
+  mixing column RMS between 0.58 and 1.05 until the dataset is saved and reloaded).
+  (#1143)
 
 - In ``eegprep-console``, ``EEG = pop_saveset(EEG, 'file.set')`` and other
   assignments of a ``pop_*`` call that returns the dataset with no history command

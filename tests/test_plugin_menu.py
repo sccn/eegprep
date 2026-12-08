@@ -23,6 +23,8 @@ from eegprep.functions.adminfunc.plugin_menu import (
     _command_text,
     bundled_plugins,
     format_plugin_menu,
+    merge_server_plugins,
+    plugin_actions,
     ensure_reader_installed,
     plugin_menu,
     plugin_status,
@@ -483,6 +485,102 @@ def test_gui_extension_manager_uses_eeglab_background() -> None:
 
     assert margin_pixel.name() == EEGLAB_BACKGROUND
     dialog.close()
+
+
+def test_gui_extension_manager_uses_the_font_size_of_the_other_dialogs() -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    qt_gui = pytest.importorskip("PySide6.QtGui")
+    qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+    app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+    plugins = plugin_menu(
+        registry=_registry(_record("lab_tools")), catalog=_catalog(), include_bundled=False, show=False
+    )
+
+    dialog = _build_plugin_dialog(plugins, catalog_info={"catalog_source": "test catalog"})
+    dialog.show()
+    app.processEvents()
+
+    # _apply_eeglab_style gives every EEGPrep dialog 16 pixel text
+    for kind in (qt_widgets.QTableWidget, qt_widgets.QTextBrowser, qt_widgets.QPushButton):
+        for widget in dialog.findChildren(kind):
+            assert qt_gui.QFontInfo(widget.font()).pixelSize() == 16, widget.objectName()
+    subtitle = dialog.findChild(qt_widgets.QLabel, "extension_manager_subtitle")
+    assert qt_gui.QFontInfo(subtitle.font()).pixelSize() == 16
+    dialog.close()
+
+
+def test_gui_extension_manager_keeps_the_text_selected_in_the_details() -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    qt_test = pytest.importorskip("PySide6.QtTest")
+    qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+    app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+    plugins = plugin_menu(
+        registry=_registry(_record("lab_tools")), catalog=_catalog(), include_bundled=False, show=False
+    )
+    dialog = _build_plugin_dialog(plugins, catalog_info={"catalog_source": "test catalog"})
+    dialog.show()
+    app.processEvents()
+    details = dialog.findChild(qt_widgets.QTextBrowser, "extension_details")
+
+    details.selectAll()
+    qt_test.QTest.qWait(350)  # several ticks of the dialog's 100 ms timer
+
+    assert details.textCursor().selectedText()
+    dialog.close()
+
+
+def test_server_list_is_merged_and_each_row_gets_its_actions() -> None:
+    plugins = plugin_menu(
+        registry=_registry(
+            _record("iclabel", status=ExtensionStatus.BUNDLED, source_type=ExtensionSourceType.BUNDLED),
+            _record("biopac", package_name="eeglab_plugin_biopac", spec_kwargs={"version": "1.1"}),
+            _record("lab_tools", package_name="lab-tools", spec_kwargs={"version": "0.3"}),
+        ),
+        catalog=_catalog(),
+        include_bundled=False,
+        show=False,
+    )
+    listed = [
+        {"plugin": "biopac", "pypi_name": "eeglab-plugin-biopac", "version": "1.2", "status": "update",
+         "installed": "1.1", "description": "Import BIOPAC files.", "webdoc": "https://example.org/biopac",
+         "requires_eegprep": ">=0.5"},
+        {"plugin": "cgxio", "pypi_name": "eeglab_plugin_cgxio", "version": "1.0", "status": "notinstalled",
+         "installed": "", "description": "CGX files.", "webdoc": "", "requires_eegprep": ">=0.5"},
+        {"plugin": "future", "pypi_name": "eeglab_plugin_future", "version": "2.0", "status": "incompatible",
+         "installed": "", "description": "", "webdoc": "", "requires_eegprep": ">=99"},
+    ]  # fmt: skip
+
+    merged = {plugin["plugin"]: plugin for plugin in merge_server_plugins(plugins, listed)}
+
+    assert list(merged) == ["iclabel", "biopac", "lab_tools", "cgxio", "future"]
+    assert plugin_actions(merged["iclabel"]) == set()  # bundled: updated with EEGPrep
+    assert (merged["biopac"]["state_label"], plugin_actions(merged["biopac"])) == (
+        "Update available",
+        {"update", "remove"},
+    )
+    assert plugin_actions(merged["lab_tools"]) == {"remove"}  # installed by hand, not on the server
+    assert (merged["cgxio"]["state_label"], merged["cgxio"]["version"]) == ("Not installed", "1.0")
+    assert plugin_actions(merged["cgxio"]) == {"install"}
+    assert "99" in merged["future"]["state_label"] and plugin_actions(merged["future"]) == set()
+    assert merge_server_plugins(merged.values(), listed) == list(merged.values())  # merging twice changes nothing
+
+
+def test_rows_follow_an_update_and_a_removal_before_the_server_list_is_read_again() -> None:
+    # what the server answered while biopac 1.1 was installed
+    listed = [
+        {"plugin": "biopac", "pypi_name": "eeglab-plugin-biopac", "version": "1.2", "status": "update",
+         "installed": "1.1", "description": "", "webdoc": "", "requires_eegprep": ">=0.5"},
+    ]  # fmt: skip
+
+    def biopac_row(*records: ExtensionRecord) -> dict[str, Any]:
+        rows = plugin_menu(registry=_registry(*records), catalog=_catalog(), include_bundled=False, show=False)
+        return {plugin["plugin"]: plugin for plugin in merge_server_plugins(rows, listed)}["biopac"]
+
+    updated = biopac_row(_record("biopac", package_name="eeglab_plugin_biopac", spec_kwargs={"version": "1.2"}))
+    removed = biopac_row()
+
+    assert (updated["state_label"], plugin_actions(updated)) == ("Installed", {"remove"})
+    assert (removed["state_label"], plugin_actions(removed)) == ("Not installed", {"install"})
 
 
 class _Registry:
