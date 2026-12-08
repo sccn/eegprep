@@ -3,7 +3,12 @@
 import copy
 
 import numpy as np
-from ._ica_utils import finalize_ica_fields, flatten_ica_data, reshape_ica_activations
+from ._ica_utils import (
+    finalize_ica_fields,
+    flatten_ica_data,
+    reshape_ica_activations,
+    scale_ica_to_rms_microvolt,
+)
 from ..sigprocfunc.runamica import runamica
 
 
@@ -26,7 +31,9 @@ def eeg_amica(
     AMICA fits one or more ICA models with generalized Gaussian mixture source
     distributions via an external Fortran binary. Standard ICA fields are
     populated from model 0. The full multi-model output is stored in
-    EEG['etc']['amica'].
+    EEG['etc']['amica']. With RMS scaling enabled, each mixing column has unit
+    RMS and EEG['etc']['icaweights_beforerms'] holds the pre-scaling weights
+    on the returned dataset.
 
     EEGPrep wheels do not ship AMICA binaries. Provide the executable with the
     amica_binary argument, the AMICA_BINARY environment variable, or PATH.
@@ -94,7 +101,7 @@ def eeg_amica(
         EEG['etc'] = {}
     EEG['etc']['amica'] = mods
 
-    return finalize_ica_fields(EEG, sortcomps=sortcomps, posact=posact)
+    return scale_ica_to_rms_microvolt(finalize_ica_fields(EEG, sortcomps=sortcomps, posact=posact))
 
 
 def load_amica_model(EEG, mods, model_num=0):
@@ -102,7 +109,7 @@ def load_amica_model(EEG, mods, model_num=0):
 
     When AMICA is run with num_models > 1, this function loads a specific
     model's weights into the standard ICA fields (icaweights, icasphere,
-    icawinv, icaact).
+    icawinv, icaact) with the same RMS scaling as eeg_amica.
 
     Parameters
     ----------
@@ -134,4 +141,4 @@ def load_amica_model(EEG, mods, model_num=0):
     EEG['icaact'] = (EEG['icaweights'] @ EEG['icasphere']) @ data
     EEG['icaact'] = reshape_ica_activations(EEG['icaact'], EEG['pnts'], EEG['trials'])
 
-    return finalize_ica_fields(EEG)
+    return scale_ica_to_rms_microvolt(finalize_ica_fields(EEG))

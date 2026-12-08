@@ -15,6 +15,13 @@ Unreleased
   keep ``EEG`` the current dataset. They used to stop with a ``ValueError``, both
   when typed and when replayed from ``ALLCOM``. (#1133)
 
+- ``eeg_amica``, ``eeg_pamica``, and ``load_amica_model`` now scale each component so
+  its mixing column has an RMS of 1, as ``eeg_runica`` and ``eeg_picard`` already did
+  and as EEGLAB's ``eeg_checkset`` does with ``option_scaleicarms`` on.
+  ``pop_runica`` with ``runamica15`` or ``pamica`` therefore hands ICLabel components
+  at the same scale as the other algorithms, which changes ICLabel labels for those
+  fits. On the returned dataset, the unscaled weights are in ``EEG['etc']['icaweights_beforerms']``. (#1140)
+
 - ``eeg_pamica`` keeps the log-likelihood of every iteration in
   ``EEG['etc']['pamica']['ll_history']``, so you can tell whether a fit that stopped
   at ``max_iter`` was still improving without refitting. (#1137)
