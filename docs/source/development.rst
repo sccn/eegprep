@@ -90,14 +90,12 @@ Ports of the upstream MATLAB tests use only the current
 `sccn/eeglab_tests <https://github.com/sccn/eeglab_tests>`_ repository. The
 older ``sccn/eeglab-testcases`` repository is stale and must not be used.
 EEGPrep currently pins ``eeglab_tests`` commit
-``e1d11804e86a1a66ab64146c43fe99684d59a22f`` and the EEGLAB submodule commit
+``0cd5ed4e615baac94aded2113eaf8fd0701b3e61`` and the EEGLAB submodule commit
 ``35712da9e89616b890a51d6026078029045bc760``.
-The EEGLAB revision includes the merged continuous-data removal fix in sccn/eeglab#1013.
-The test-suite revision is the existing test head of sccn/eeglab_tests#22.
-Update it to the merged test-suite commit before merging this change.
-The EEGLAB pin follows the latest EEGLAB
-``develop`` and can be ahead of the commit the suite records for its own ``eeglab``
-submodule, so the workflows check out the EEGLAB pin inside the suite checkout.
+That suite commit is the head of ``master`` on December 8, 2026, and holds the tests
+that are ported. The EEGLAB pin follows the latest EEGLAB ``develop``, here its head on
+December 8, 2026, and can be ahead of the commit the suite records for its own ``eeglab``
+submodule. The workflows check out the EEGLAB pin inside the suite checkout.
 The vendored ``src/eegprep/eeglab`` submodule is pinned to the same EEGLAB commit.
 The reference workflow runs MATLAB on that submodule, and ``tests/conftest.py`` refuses a MATLAB-backed run on any other commit.
 A repin therefore moves the submodule together with the pins in ``tests/eeglab_tests/__init__.py`` and ``tools/eeglab_test_port_audit.py``.
@@ -141,7 +139,7 @@ commit and run the source-driven audit:
 .. code-block:: bash
 
     git clone https://github.com/sccn/eeglab_tests.git /tmp/eeglab_tests
-    git -C /tmp/eeglab_tests checkout e1d11804e86a1a66ab64146c43fe99684d59a22f
+    git -C /tmp/eeglab_tests checkout 0cd5ed4e615baac94aded2113eaf8fd0701b3e61
     git -C /tmp/eeglab_tests submodule update --init eeglab
     git -C /tmp/eeglab_tests/eeglab fetch origin 35712da9e89616b890a51d6026078029045bc760
     git -C /tmp/eeglab_tests/eeglab checkout 35712da9e89616b890a51d6026078029045bc760
