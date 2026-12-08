@@ -236,6 +236,54 @@ def test_pass_point2lat(eeglab_backend):
             assert _select_event_float(events[0]["latency"]) == 1.5
             assert _select_event_float(events[0]["duration"]) == 3.0
 
+    # Removal ranges after the end of continuous data longer than 1 s remove
+    # nothing, whatever whole second follows xmax (sccn/eeglab issue 1012). The
+    # upstream warning check reads MATLAB's lastwarn, so it stays in test_pop_select.py.
+    eegs = {}
+    for n in (1000, 1050):
+        eeg = eeglab_backend("eeg_emptyset")
+        eeg["data"] = np.arange(n, dtype=float).reshape(1, n)
+        eeg["srate"] = 100.0
+        eegs[n] = eeglab_backend("eeg_checkset", eeg)
+
+    def _unchanged(n, *args):
+        out = eeglab_backend("pop_select", eegs[n], *args)
+        assert_matlab_equal(out["data"], np.arange(n, dtype=float).reshape(1, -1))
+        assert len(events_to_records(out["event"])) == 0
+        assert float(out["xmax"]) == float(eegs[n]["xmax"])
+
+    def _kept(n, kept, *args):
+        out = eeglab_backend("pop_select", eegs[n], *args)
+        assert_matlab_equal(out["data"], np.asarray(kept, dtype=float).reshape(1, -1))
+
+    for key in ("nopoint", "rmpoint"):
+        _unchanged(1000, key, np.array([[1001.0, 1001.0]]))
+    for row in ([1051, 1051], [1100, 1100], [1101, 1101]):
+        _unchanged(1050, "nopoint", np.array([row], dtype=float))
+    for row in ([10.495, 10.6], [10.5, 10.6], [11, 12]):
+        _unchanged(1050, "notime", np.array([row], dtype=float))
+    _unchanged(1050, "rmtime", np.array([[11.0, 12.0]]))
+    _unchanged(1000, "notime", np.array([[10.0, 10.5]]))
+
+    _kept(1000, np.arange(10, 1000), "nopoint", np.array([[1.0, 10.0], [1001.0, 1005.0]]))
+    _kept(1000, np.arange(10, 1000), "nopoint", np.array([[1001.0, 1005.0], [1.0, 10.0]]))
+    _kept(1050, np.arange(10, 1050), "nopoint", np.array([[1051.0, 1055.0], [1.0, 10.0]]))
+    _kept(1050, np.arange(10, 1050), "notime", np.array([[10.5, 10.6], [0.0, 0.09]]))
+    _unchanged(1050, "nopoint", np.array([[1051.0, 1055.0], [1101.0, 1105.0]]))
+
+    _kept(1050, np.arange(0, 1039), "nopoint", np.array([[1040.0, 1060.0]]))
+    _kept(1050, np.arange(0, 1049), "nopoint", np.array([[1050.0, 1050.0]]))
+    with pytest.raises(Exception, match="exceed lower data limits|does not overlap"):
+        eeglab_backend("pop_select", eegs[1050], "nopoint", np.array([[-5.0, 0.0]]))
+
+    epoched = eeglab_backend("eeg_emptyset")
+    epoched["data"] = np.zeros((1, 100, 3))
+    epoched["srate"] = 100.0
+    epoched = eeglab_backend("eeg_checkset", epoched)
+    for key, row in (("notime", [1.5, 2.0]), ("nopoint", [101.0, 110.0])):
+        with pytest.raises(Exception, match="Wrong notime range|does not overlap"):
+            eeglab_backend("pop_select", epoched, key, np.array([row]))
+
 
 def test_pop_select_current_suite_combines_time_trial_and_channel_selection():
     eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")

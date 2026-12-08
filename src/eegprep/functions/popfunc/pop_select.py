@@ -63,20 +63,19 @@ def _reject_disjoint_point(mat: np.ndarray, pnts: int) -> None:
 
 
 def _drop_removal_ranges_after_end(mat: np.ndarray, end: float, unit: str) -> np.ndarray:
-    """Drop removal ranges that start after the last sample, with a warning.
+    """Drop continuous-data removal ranges that start after the last sample.
 
-    Matches EEGLAB after sccn/eeglab#1012, which removed the whole-second
-    upper check of pop_select.m so that the result no longer depends on
-    where a whole second falls after xmax.
+    Matches EEGLAB after sccn/eeglab#1012, which replaced the whole-second
+    upper check of pop_select.m with this test on the start of each range.
     """
     if mat.size == 0:
         return mat
-    after = np.minimum(mat[:, 0], mat[:, 1]) > end
-    for lo, hi in np.sort(mat[after], axis=1):
+    after = mat[:, 0] > end
+    for start, stop in mat[after]:
         logger.warning(
-            "pop_select: removal range [%g %g]%s is after the end of the data (%g%s), nothing removed there",
-            lo,
-            hi,
+            "pop_select: removal range [%g %g]%s starts after the end of the data (%g%s), nothing removed for it",
+            start,
+            stop,
             unit,
             end,
             unit,
@@ -379,7 +378,7 @@ def _pop_select_apply(EEG, **kwargs):
         time_mat = np.empty((0, 2))
         notime_mat = np.empty((0, 2))
 
-    if pnts >= 1:
+    if not epoched and pnts >= 1:
         notime_mat = _drop_removal_ranges_after_end(notime_mat, xmax, " s")
     _reject_disjoint_time(time_mat, xmin, xmax)
     _reject_disjoint_time(notime_mat, xmin, xmax)

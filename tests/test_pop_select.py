@@ -264,6 +264,12 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
             with self.subTest(**kwargs):
                 with self.assertRaisesRegex(ValueError, 'does not overlap'):
                     pop_select(copy.deepcopy(EEG), **kwargs)
+        # EEGLAB still raises "Wrong notime range" for epoched data (sccn/eeglab#1012).
+        epoched = eeg_from_data(np.zeros((1, 100, 3)), srate=100, xmin=0)
+        for kwargs in ({'notime': [1.5, 2]}, {'nopoint': [101, 110]}):
+            with self.subTest(epoched=True, **kwargs):
+                with self.assertRaises(ValueError):
+                    pop_select(copy.deepcopy(epoched), **kwargs)
 
 
 class TestPopSelectFunctional(unittest.TestCase):
