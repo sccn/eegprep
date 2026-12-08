@@ -23,6 +23,11 @@ Unreleased
   manager window now uses the text size of the other dialogs. The version is 0.6.0,
   which plugins name as their minimum EEGPrep. See :ref:`plugin_manager`.
 
+- In ``eegprep-console``, ``EEG = pop_saveset(EEG, 'file.set')`` and other
+  assignments of a ``pop_*`` call that returns the dataset with no history command
+  keep ``EEG`` the current dataset. They used to stop with a ``ValueError``, both
+  when typed and when replayed from ``ALLCOM``. (#1133)
+
 - ``eeg_pamica`` keeps the log-likelihood of every iteration in
   ``EEG['etc']['pamica']['ll_history']``, so you can tell whether a fit that stopped
   at ``max_iter`` was still improving without refitting. (#1137)
