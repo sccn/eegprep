@@ -240,7 +240,7 @@ def test_pass_point2lat(eeglab_backend):
     # nothing, whatever whole second follows xmax (sccn/eeglab issue 1012). The
     # upstream warning check reads MATLAB's lastwarn, so it stays in test_pop_select.py.
     eegs = {}
-    for n in (1000, 1050):
+    for n in (1000, 1050, 2500):
         eeg = eeglab_backend("eeg_emptyset")
         eeg["data"] = np.arange(n, dtype=float).reshape(1, n)
         eeg["srate"] = 100.0
@@ -272,7 +272,11 @@ def test_pass_point2lat(eeglab_backend):
     _unchanged(1050, "nopoint", np.array([[1051.0, 1055.0], [1101.0, 1105.0]]))
 
     _kept(1050, np.arange(0, 1039), "nopoint", np.array([[1040.0, 1060.0]]))
+    _kept(1050, np.arange(10, 1039), "nopoint", np.array([[1040.0, 1200.0], [1.0, 10.0]]))
     _kept(1050, np.arange(0, 1049), "nopoint", np.array([[1050.0, 1050.0]]))
+    # 2499 * (1 / 100) is one ulp above xmax = 24.99, still the last sample.
+    last = 2499 * (1 / 100)
+    _kept(2500, np.arange(0, 2499), "notime", np.array([[last, last]]))
     with pytest.raises(Exception, match="exceed lower data limits|does not overlap"):
         eeglab_backend("pop_select", eegs[1050], "nopoint", np.array([[-5.0, 0.0]]))
 

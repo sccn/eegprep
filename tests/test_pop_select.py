@@ -258,6 +258,17 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
                 self.assertLess(expected['pnts'], 1000)
                 np.testing.assert_array_equal(EEG_out['data'], expected['data'])
 
+    def test_range_starting_on_last_sample_removes_it_without_warning(self):
+        # 2499 * (1 / 100) lands one ulp above xmax = 2499 / 100: still the last
+        # sample, within the eeg_lat2point round-off tolerance (sccn/eeglab#1012).
+        last = 2499 * (1 / 100)
+        for pnts, kwargs in ((2500, {'notime': [last, last]}), (1050, {'nopoint': [1050, 1050]})):
+            EEG = eeg_from_data(np.arange(pnts, dtype=float).reshape(1, -1), srate=100, xmin=0)
+            with self.subTest(pnts=pnts, **kwargs):
+                with self.assertNoLogs('eegprep.functions.popfunc.pop_select', 'WARNING'):
+                    EEG_out = pop_select(copy.deepcopy(EEG), **kwargs)
+                np.testing.assert_array_equal(EEG_out['data'], EEG['data'][:, :-1])
+
     def test_selection_and_before_start_ranges_outside_data_still_raise(self):
         EEG = eeg_from_data(np.arange(1000, dtype=float).reshape(1, -1), srate=100, xmin=0)
         for kwargs in ({'point': [1001, 1001]}, {'time': [10.5, 10.6]}, {'notime': [-2, -1]}):
