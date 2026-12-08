@@ -18,9 +18,9 @@ Unreleased
   per-record ``0x7ffe`` segment markers and places a ``boundary`` event at each gap
   of at least one sample, matching ``pop_readedf`` and EEGLAB. (#1130)
 
-- ``pop_select`` with a removal range (``nopoint``, ``rmpoint``, ``notime`` or
-  ``rmtime``) wholly after the last sample leaves the dataset unchanged and logs a
-  warning instead of raising a range error. This matches EEGLAB after sccn/eeglab
+- On continuous data, ``pop_select`` with a removal range (``nopoint``, ``rmpoint``,
+  ``notime`` or ``rmtime``) that starts after the last sample leaves the dataset
+  unchanged and logs a warning instead of raising a range error. This matches EEGLAB after sccn/eeglab
   issue 1012. ``point`` and ``time`` ranges outside the data and removal ranges wholly
   before the first sample still raise ``ValueError``. (#1130)
 
