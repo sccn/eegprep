@@ -23,6 +23,13 @@ Unreleased
   manager window now uses the text size of the other dialogs. The version is 0.6.0,
   which plugins name as their minimum EEGPrep. See :ref:`plugin_manager`.
 
+- The extension catalog packaged with EEGPrep is removed: the plugin server replaces
+  it. ``plugin_menu``, ``plugin_status`` and ``format_plugin_menu`` no longer take
+  ``catalog`` or ``catalog_path``, the manager window no longer shows install commands
+  to copy, and the ``eegprep-validate-extension-catalog`` command is gone. The details
+  of a plugin that the manager can install or update give the ``pip install`` command
+  for the version of the server. See :ref:`plugin_manager`.
+
 - In ``eegprep-console``, ``EEG = pop_saveset(EEG, 'file.set')`` and other
   assignments of a ``pop_*`` call that returns the dataset with no history command
   keep ``EEG`` the current dataset. They used to stop with a ``ValueError``, both

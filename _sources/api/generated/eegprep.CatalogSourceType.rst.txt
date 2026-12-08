@@ -1,9 +1,0 @@
-﻿CatalogSourceType
-=================
-
-.. currentmodule:: eegprep
-
-.. autoclass:: CatalogSourceType
-   :members:
-   :inherited-members:
-   :show-inheritance:

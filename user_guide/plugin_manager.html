@@ -470,9 +470,6 @@
 
 
 
-
-
-<li class="toctree-l1"><a class="reference internal" href="extension_curation.html">Extension Curation and Catalog Policy</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="gui_help_menus.html">GUI and Help Menus</a></li>
@@ -582,6 +579,10 @@ finds it at its next start:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>eeglab_plugin_biopac
 </pre></div>
 </div>
+<p>When the manager offers <strong>Install</strong> or <strong>Update</strong> for a plugin, its details give
+this command with the version of the server, such as
+<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">eeglab_plugin_biopac==1.1</span></code>. A plugin that needs another EEGPrep
+version has no command, as it has no button.</p>
 <p>The same operations are available as functions:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">eegprep.functions.adminfunc.plugin_getweb</span><span class="w"> </span><span class="kn">import</span> <span class="n">plugin_getweb</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">eegprep.functions.adminfunc.plugin_install</span><span class="w"> </span><span class="kn">import</span> <span class="n">plugin_install</span>

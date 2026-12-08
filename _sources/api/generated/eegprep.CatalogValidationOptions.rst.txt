@@ -1,9 +1,0 @@
-﻿CatalogValidationOptions
-========================
-
-.. currentmodule:: eegprep
-
-.. autoclass:: CatalogValidationOptions
-   :members:
-   :inherited-members:
-   :show-inheritance:

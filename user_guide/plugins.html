@@ -470,9 +470,6 @@
 
 
 
-
-
-<li class="toctree-l1"><a class="reference internal" href="extension_curation.html">Extension Curation and Catalog Policy</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="gui_help_menus.html">GUI and Help Menus</a></li>
@@ -597,8 +594,8 @@ and explicit limits for unavailable external backends.</p></td>
 <span class="nb">print</span><span class="p">(</span><span class="n">eegprep</span><span class="o">.</span><span class="n">format_plugin_menu</span><span class="p">())</span>
 </pre></div>
 </div>
-<p>The Extension Manager dialog uses the same metadata and adds curated catalog
-records when available.</p>
+<p>The Extension Manager dialog uses the same metadata and adds the plugins of the
+plugin server (see <a class="reference internal" href="plugin_manager.html#plugin-manager"><span class="std std-ref">Installing and Writing Plugins</span></a>).</p>
 </section>
 <section id="clean-rawdata-and-asr">
 <h2>clean_rawdata and ASR<a class="headerlink" href="#clean-rawdata-and-asr" title="Link to this heading">#</a></h2>
@@ -890,11 +887,10 @@ implemented.</p>
 <h2>External Extensions<a class="headerlink" href="#external-extensions" title="Link to this heading">#</a></h2>
 <p>External EEGPrep extensions are Python packages, not MATLAB plugin folders.
 They declare an <code class="docutils literal notranslate"><span class="pre">eegprep.extensions</span></code> entry point and return an
-<code class="docutils literal notranslate"><span class="pre">ExtensionSpec</span></code>. The Extension Manager shows installed and curated extension
-metadata but does not install, update, remove, unzip, or execute package-manager
-commands for the user.</p>
-<p>Continue with <a class="reference internal" href="extensions.html#extensions"><span class="std std-ref">External Extensions</span></a> for package authoring and <a class="reference internal" href="extension_curation.html#extension-curation"><span class="std std-ref">Extension Curation and Catalog Policy</span></a>
-for catalog/trust policy.</p>
+<code class="docutils literal notranslate"><span class="pre">ExtensionSpec</span></code>. The Extension Manager lists the installed ones. It also
+installs, updates and removes the plugins of the plugin server.</p>
+<p>Continue with <a class="reference internal" href="extensions.html#extensions"><span class="std std-ref">External Extensions</span></a> for package authoring and <a class="reference internal" href="plugin_manager.html#plugin-manager"><span class="std std-ref">Installing and Writing Plugins</span></a>
+for finding and installing plugins.</p>
 </section>
 </section>
 

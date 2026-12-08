@@ -20,10 +20,9 @@ from Python:
    plugins = eegprep.plugin_menu(show=False)
    print(eegprep.format_plugin_menu())
 
-The Extension Manager separates installed runtime state from curated catalog
-metadata. Installed state comes from the local Python environment. Catalog
-entries are metadata-only records that point to a package name, repository,
-documentation URL, maintainer, and capabilities. The manager also lists the
+The Extension Manager lists the extensions installed in the local Python
+environment and the plugins of the plugin server, which it can install (see
+:ref:`plugin_manager`). The manager also lists the
 BioSig and MNE-IO readers and can install their Python packages. MNE-IO reads
 Partly installed when MNE imports but some of its optional readers are missing;
 its import menu already works in that state.
@@ -32,8 +31,8 @@ Installing Extensions
 =====================
 
 Install EEGPrep first, then add extension packages to the same project or
-virtual environment. For catalog extensions, copy the install command from
-the manager and run it in that environment.
+virtual environment. To find and install a plugin of the plugin server from
+the manager, see :ref:`plugin_manager`.
 
 Local or private editable extension
 -----------------------------------
@@ -267,8 +266,7 @@ without ``optional=True`` so missing packages appear as
 
 Large model files need an explicit distribution choice. Prefer package extras,
 an institution-controlled package index, or an explicit first-run download
-implemented by the extension. Do not imply that a curated catalog entry hosts
-or downloads large model artifacts for EEGPrep.
+implemented by the extension.
 
 Trust Levels and States
 =======================
@@ -278,10 +276,9 @@ maintainer, source repository, documentation, and your lab's software policy
 before running any install command. Treat private package indexes and editable
 local paths with the same care as public packages.
 
-The Extension Manager may show installed packages that are not in the curated
-catalog. Those are not automatically unsafe, but they are outside EEGPrep's
-catalog metadata. Manage them through the package source you used to install
-them.
+The Extension Manager may show installed packages that are not on the plugin
+server. Those are not automatically unsafe. Manage them through the package
+source you used to install them.
 
 The Extension Manager and registry use these user-facing meanings:
 
@@ -289,16 +286,9 @@ Bundled/Core
   Ships with EEGPrep and is covered by the EEGPrep CI and release process.
   Registry value: ``bundled``.
 
-Curated
-  Appears in an EEGPrep catalog that has been reviewed for metadata quality,
-  package-format requirements, and mechanical validation. Curated does not mean
-  SCCN, EEGLAB, or EEGPrep scientifically endorses the method, results, claims,
-  or clinical suitability. Registry value: ``curated``.
-
 Installed
   Present in the user's Python environment and discovered through
-  ``eegprep.extensions``. Installed does not imply catalog review. Registry
-  value: ``installed``.
+  ``eegprep.extensions``. Registry value: ``installed``.
 
 Disabled
   Present but intentionally turned off by the user or configuration. Disabled
@@ -314,75 +304,12 @@ Failed or incompatible
 
 The important combinations are:
 
-* Curated but not installed: visible as reviewed catalog metadata only; it does
-  not run until the user installs the package.
-* Installed but not curated: usable if valid, but not reviewed by the catalog.
-* Curated and installed: both reviewed in the catalog and present locally.
 * Installed then broken after an EEGPrep update: visible as incompatible or
   failed, with errors preserved so the user can update or disable it.
-* Experimental: can be installed or curated as experimental, but the docs and
+* Experimental: can be installed as experimental, but the docs and
   UI must not imply scientific endorsement.
 
-Catalog Schema
-==============
-
-EEGPrep ships a packaged ``resources/extension_catalog.json`` file and can load
-a local JSON catalog for tests or future download integration. Set
-``EEGPREP_EXTENSION_CATALOG`` or pass ``catalog_path=`` to ``plugin_menu``.
-Catalog loading is local-file-only; it does not fetch URLs. This Extension
-Manager catalog uses ``catalog_kind: "extension_manager"``; public curation
-submissions use the separate ``extension_curation`` format described below.
-
-Minimal catalog:
-
-.. code-block:: json
-
-   {
-     "catalog_kind": "extension_manager",
-     "schema_version": 1,
-     "extensions": [
-       {
-         "name": "example_extension",
-         "display_name": "Example Extension",
-         "version": "1.0.0",
-         "package_name": "eegprep-ext-example",
-         "description": "Example EEGPrep extension metadata.",
-         "maintainer": "Example Lab",
-         "docs_url": "https://example.org/eegprep-ext-example",
-         "source": {
-           "type": "pypi",
-           "url": "https://pypi.org/project/eegprep-ext-example/"
-         },
-         "repository_url": "https://github.com/example/eegprep-ext-example",
-         "capabilities": ["preprocessing", "reporting"],
-         "eegprep_requires": ">=0.2.23"
-       }
-     ]
-   }
-
-Supported ``source.type`` values are ``pypi``, ``git``, ``local``, and
-``private``. Source URLs must point to package metadata, documentation, local
-paths, or repositories, not zip archives or wheel files. The catalog is a guide
-for users and tests; installed extension compatibility is still determined by
-the extension registry.
-
-Catalog Submission Checks
-=========================
-
-Catalog submission and governance automation are maintained separately from
-runtime extension loading. Before submitting an extension for curation, check
-that:
-
-* The package installs from a normal Python distribution path.
-* The entry point returns a valid ``ExtensionSpec``.
-* ``validate_extension_spec`` passes in a clean environment.
-* Menus and ``pop_*`` functions are declarative and use ``LazyImport`` targets.
-* Help and package data are included in the built wheel or source distribution.
-* GUI extensions pass the relevant visual parity and user-flow checks.
-* The README or package metadata states whether the method is experimental.
-* Large files, optional dependencies, and private indexes are documented.
-* No runtime code imports from the vendored EEGLAB reference checkout.
-
+To check a plugin and submit it to the plugin server, see :ref:`plugin_manager`.
 See :ref:`api_extensions` for the SDK API reference.
 
 Optional file readers

@@ -1,9 +1,0 @@
-﻿ExtensionCatalog
-================
-
-.. currentmodule:: eegprep
-
-.. autoclass:: ExtensionCatalog
-   :members:
-   :inherited-members:
-   :show-inheritance:

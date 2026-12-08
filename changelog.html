@@ -503,6 +503,12 @@ function adds a dataset and keeps those already loaded. <code class="docutils li
 the functions of installed plugins, and <code class="docutils literal notranslate"><span class="pre">eegprep-check-plugin</span></code> checks one. The
 manager window now uses the text size of the other dialogs. The version is 0.6.0,
 which plugins name as their minimum EEGPrep. See <a class="reference internal" href="user_guide/plugin_manager.html#plugin-manager"><span class="std std-ref">Installing and Writing Plugins</span></a>.</p></li>
+<li><p>The extension catalog packaged with EEGPrep is removed: the plugin server replaces
+it. <code class="docutils literal notranslate"><span class="pre">plugin_menu</span></code>, <code class="docutils literal notranslate"><span class="pre">plugin_status</span></code> and <code class="docutils literal notranslate"><span class="pre">format_plugin_menu</span></code> no longer take
+<code class="docutils literal notranslate"><span class="pre">catalog</span></code> or <code class="docutils literal notranslate"><span class="pre">catalog_path</span></code>, the manager window no longer shows install commands
+to copy, and the <code class="docutils literal notranslate"><span class="pre">eegprep-validate-extension-catalog</span></code> command is gone. The details
+of a plugin that the manager can install or update give the <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span></code> command
+for the version of the server. See <a class="reference internal" href="user_guide/plugin_manager.html#plugin-manager"><span class="std std-ref">Installing and Writing Plugins</span></a>.</p></li>
 <li><p>In <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, <code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">=</span> <span class="pre">pop_saveset(EEG,</span> <span class="pre">'file.set')</span></code> and other
 assignments of a <code class="docutils literal notranslate"><span class="pre">pop_*</span></code> call that returns the dataset with no history command
 keep <code class="docutils literal notranslate"><span class="pre">EEG</span></code> the current dataset. They used to stop with a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, both
