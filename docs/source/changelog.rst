@@ -46,6 +46,16 @@ Unreleased
   ``EEG['etc']['pamica']['ll_history']``, so you can tell whether a fit that stopped
   at ``max_iter`` was still improving without refitting. (#1137)
 
+- ``pop_biosig`` on discontinuous ``EDF+D`` and ``BDF+D`` recordings drops BioSig's
+  per-record ``0x7ffe`` segment markers and places a ``boundary`` event at each gap
+  of at least one sample, matching ``pop_readedf`` and EEGLAB. (#1130)
+
+- On continuous data, ``pop_select`` with a removal range (``nopoint``, ``rmpoint``,
+  ``notime`` or ``rmtime``) that starts after the last sample leaves the dataset
+  unchanged and logs a warning instead of raising a range error. This matches EEGLAB after sccn/eeglab
+  issue 1012. ``point`` and ``time`` ranges outside the data and removal ranges wholly
+  before the first sample still raise ``ValueError``. (#1130)
+
 - Left-clicking a scalp map drawn by ``pop_topoplot`` (ERP or ICA component maps,
   including the ``EEG['chanmatrix']`` grid) opens it, with its title, in its own
   560 by 420 pixel window, as in EEGLAB. Blank subplots and the colorbar do nothing,

@@ -62,6 +62,26 @@ def _reject_disjoint_point(mat: np.ndarray, pnts: int) -> None:
             )
 
 
+def _drop_removal_ranges_after_end(mat: np.ndarray, after: np.ndarray, end: float, unit: str) -> np.ndarray:
+    """Drop the continuous-data removal ranges flagged as starting after the last sample.
+
+    Matches EEGLAB after sccn/eeglab#1012, which replaced the whole-second
+    upper check of pop_select.m with a test on the start of each range.
+    """
+    if mat.size == 0:
+        return mat
+    for start, stop in mat[after]:
+        logger.warning(
+            "pop_select: removal range [%g %g]%s starts after the end of the data (%g%s), nothing removed for it",
+            start,
+            stop,
+            unit,
+            end,
+            unit,
+        )
+    return mat[~after]
+
+
 def _clip_time_matrix(mat: np.ndarray, xmin: float, xmax: float) -> np.ndarray:
     if mat.size == 0:
         return mat
@@ -348,6 +368,8 @@ def _pop_select_apply(EEG, **kwargs):
         # and the last sample was kept (pop_select.m, same branch).
         if nopoint_mat.size:
             point_mat = np.empty((0, 2))
+            if pnts >= 1:
+                nopoint_mat = _drop_removal_ranges_after_end(nopoint_mat, nopoint_mat[:, 0] > pnts, float(pnts), "")
         _reject_disjoint_point(point_mat, pnts)
         _reject_disjoint_point(nopoint_mat, pnts)
         point_mat = _clip_time_matrix(point_mat, 1.0, float(pnts))
@@ -355,6 +377,13 @@ def _pop_select_apply(EEG, **kwargs):
         time_mat = np.empty((0, 2))
         notime_mat = np.empty((0, 2))
 
+    if not epoched and pnts >= 1 and notime_mat.size:
+        # Same round-off tolerance as eeg_lat2point (pop_select.m after
+        # sccn/eeglab#1012): 2499 * (1 / 100) is one ulp above xmax = 24.99 but
+        # still starts on the last sample, which it removes once clamped to xmax.
+        tol = min(16.0 * float(np.spacing(max(float(pnts), abs(xmin) * srate, abs(xmax) * srate))), 0.5)
+        after = (notime_mat[:, 0] - xmin) * srate + 1.0 > pnts + tol
+        notime_mat = np.minimum(_drop_removal_ranges_after_end(notime_mat, after, xmax, " s"), xmax)
     _reject_disjoint_time(time_mat, xmin, xmax)
     _reject_disjoint_time(notime_mat, xmin, xmax)
     time_mat = _clip_time_matrix(time_mat, xmin, xmax)

@@ -226,6 +226,62 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'does not overlap'):
                         pop_select(EEG, point=[n + 5, n + 10])
 
+    def test_removal_ranges_past_end_remove_nothing_and_warn(self):
+        # EEGLAB 8d269059 (pop_select.m lines 371 to 373) raised only once the range
+        # started in a later whole second than xmax. sccn/eeglab#1012 makes every
+        # removal range wholly after the end remove nothing, with a warning.
+        cases = [
+            (1000, {'nopoint': [1001, 1001]}),
+            (1000, {'rmpoint': [1100, 1100]}),
+            (1050, {'nopoint': [1101, 1101]}),
+            (1000, {'notime': [10.0, 10.5]}),
+            (1050, {'notime': [10.5, 10.6]}),
+            (1050, {'rmtime': [11.0, 11.1]}),
+        ]
+        for pnts, kwargs in cases:
+            EEG = eeg_from_data(np.arange(pnts, dtype=float).reshape(1, -1), srate=100, xmin=0)
+            with self.subTest(pnts=pnts, **kwargs):
+                with self.assertLogs('eegprep.functions.popfunc.pop_select', 'WARNING') as logs:
+                    EEG_out = pop_select(copy.deepcopy(EEG), **kwargs)
+                self._check(EEG_out, pnts, [])
+                np.testing.assert_array_equal(EEG_out['data'], EEG['data'])
+                self.assertIn('after the end of the data', logs.output[0])
+
+    def test_past_end_removal_range_is_dropped_next_to_a_valid_one(self):
+        EEG = eeg_from_data(np.arange(1000, dtype=float).reshape(1, -1), srate=100, xmin=0)
+        for key, valid, past in (('nopoint', [1, 10], [1001, 1001]), ('notime', [0, 0.095], [10.5, 10.6])):
+            with self.subTest(key=key):
+                expected = pop_select(copy.deepcopy(EEG), **{key: valid})
+                with self.assertLogs('eegprep.functions.popfunc.pop_select', 'WARNING'):
+                    EEG_out = pop_select(copy.deepcopy(EEG), **{key: [valid, past]})
+                self._check(EEG_out, expected['pnts'], _boundary_events(expected))
+                self.assertLess(expected['pnts'], 1000)
+                np.testing.assert_array_equal(EEG_out['data'], expected['data'])
+
+    def test_range_starting_on_last_sample_removes_it_without_warning(self):
+        # 2499 * (1 / 100) lands one ulp above xmax = 2499 / 100: still the last
+        # sample, within the eeg_lat2point round-off tolerance (sccn/eeglab#1012).
+        last = 2499 * (1 / 100)
+        for pnts, kwargs in ((2500, {'notime': [last, last]}), (1050, {'nopoint': [1050, 1050]})):
+            EEG = eeg_from_data(np.arange(pnts, dtype=float).reshape(1, -1), srate=100, xmin=0)
+            with self.subTest(pnts=pnts, **kwargs):
+                with self.assertNoLogs('eegprep.functions.popfunc.pop_select', 'WARNING'):
+                    EEG_out = pop_select(copy.deepcopy(EEG), **kwargs)
+                np.testing.assert_array_equal(EEG_out['data'], EEG['data'][:, :-1])
+
+    def test_selection_and_before_start_ranges_outside_data_still_raise(self):
+        EEG = eeg_from_data(np.arange(1000, dtype=float).reshape(1, -1), srate=100, xmin=0)
+        for kwargs in ({'point': [1001, 1001]}, {'time': [10.5, 10.6]}, {'notime': [-2, -1]}):
+            with self.subTest(**kwargs):
+                with self.assertRaisesRegex(ValueError, 'does not overlap'):
+                    pop_select(copy.deepcopy(EEG), **kwargs)
+        # EEGLAB still raises "Wrong notime range" for epoched data (sccn/eeglab#1012).
+        epoched = eeg_from_data(np.zeros((1, 100, 3)), srate=100, xmin=0)
+        for kwargs in ({'notime': [1.5, 2]}, {'nopoint': [101, 110]}):
+            with self.subTest(epoched=True, **kwargs):
+                with self.assertRaises(ValueError):
+                    pop_select(copy.deepcopy(epoched), **kwargs)
+
 
 class TestPopSelectFunctional(unittest.TestCase):
     def setUp(self):

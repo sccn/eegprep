@@ -450,6 +450,11 @@ def test_irls_maximum_preserves_matlab_nan_and_first_index_semantics(values, max
     assert position == index
 
 
+@pytest.mark.xfail(
+    strict=True,
+    raises=ValueError,
+    reason="sccn/eegprep#1130: LIMO suite sources were rewritten upstream and return with the LIMO test update",
+)
 def test_limo_preprocessing_native_overlay_preserves_paths_and_explicit_file_choice(request, tmp_path):
     if not (request.config.getoption("--eeglab-suite-root") or request.config.getoption("--eeglab-root")):
         pytest.skip("LIMO overlay verification requires the optional pinned EEGLAB tests checkout")
@@ -496,6 +501,11 @@ def test_limo_preprocessing_native_overlay_preserves_paths_and_explicit_file_cho
     assert sha256(before).hexdigest() == LIMO_PREPROCESSING_SHA256
 
 
+@pytest.mark.xfail(
+    strict=True,
+    raises=ValueError,
+    reason="sccn/eegprep#1130: LIMO suite sources were rewritten upstream and return with the LIMO test update",
+)
 def test_limo_integration_native_overlay_applies_only_approved_repairs(request, tmp_path):
     if not (request.config.getoption("--eeglab-suite-root") or request.config.getoption("--eeglab-root")):
         pytest.skip("LIMO overlay verification requires the optional pinned EEGLAB tests checkout")
@@ -564,7 +574,7 @@ def test_limo_integration_native_overlay_applies_only_approved_repairs(request, 
     assert sha256(before).hexdigest() == LIMO_INTEGRATION_SHA256
 
 
-@eeglab_test(LIMO_WRAPPER, "limo_test1")
+@eeglab_test(LIMO_WRAPPER, "test_preprocessing")
 @pytest.mark.slow
 @pytest.mark.gui
 def test_reference_limo_preprocessing_and_statistics(
@@ -891,7 +901,7 @@ def test_reference_limo_preprocessing_and_statistics(
     call("limo_eeg", 5.0, limo_file, nargout=0)
 
 
-@eeglab_test(LIMO_WRAPPER, "limo_test2")
+@eeglab_test(LIMO_WRAPPER, "test_integration")
 @pytest.mark.slow
 @pytest.mark.gui
 def test_reference_limo_integration(eeglab_backend, limo_source_directory, eeglab_suite_root, request, monkeypatch):

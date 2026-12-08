@@ -79,6 +79,133 @@ def _last_channel_events(values: np.ndarray) -> list[dict[str, Any]]:
     return events
 
 
+def _open_edf_bdf(
+    path: Path, *, warn: bool = True
+) -> tuple[bytes, list[list[str]], np.ndarray, int, np.ndarray, np.ndarray]:
+    with path.open("rb") as stream:
+        fixed = stream.read(256)
+        bdf = fixed[:8] == b"\xffBIOSEMI"
+        if len(fixed) != 256 or not (bdf or fixed[:8].strip() == b"0"):
+            raise ValueError(f"{path} is not an EDF or BDF file")
+        count = int(fixed[252:256])
+        raw = stream.read(256 * count)
+        # BIOSIG sopen.m: the data start at the header length the file gives (bytes 185 to 192), and at
+        # 256 * (signals + 1) only when that field is empty.
+        header_field = fixed[184:192].strip(b"\x00 ")
+        header_bytes = int(header_field) if header_field else 256 * (count + 1)
+        if warn and header_bytes != 256 * (count + 1):
+            logger.warning(
+                "%s gives a header of %d bytes and its %d signals need %d. The data are read from byte %d, as in EEGLAB.",
+                path,
+                header_bytes,
+                count,
+                256 * (count + 1),
+                header_bytes,
+            )
+        stream.seek(header_bytes)
+        records = np.frombuffer(stream.read(), dtype=np.uint8)
+    columns, offset = [], 0
+    for width in _SIGNAL_FIELD_WIDTHS:
+        columns.append(
+            [raw[offset + i * width : offset + (i + 1) * width].decode("latin-1").strip() for i in range(count)]
+        )
+        offset += width * count
+    per_record = np.array(columns[8], dtype=int)
+    sample_bytes = 3 if bdf else 2
+    record_bytes = int(per_record.sum()) * sample_bytes
+    announced = int(fixed[236:244])
+    # A header written before the recording ended announces -1 records. EEGLAB also reads every record when it announces 0.
+    record_count = records.size // record_bytes if record_bytes else 0
+    if 0 < announced < record_count:
+        record_count = announced
+    elif warn and announced > record_count:
+        logger.warning(
+            "%s announces %d data records and holds %d complete ones. These are read.", path, announced, record_count
+        )
+    if not record_count:
+        raise ValueError(f"{path} holds no complete data record")
+    records = records[: record_count * record_bytes].reshape(record_count, record_bytes)
+    starts = np.concatenate(([0], np.cumsum(per_record)[:-1])) * sample_bytes
+    return fixed, columns, per_record, sample_bytes, records, starts
+
+
+def _record_gaps(
+    fixed: bytes,
+    labels: list[str],
+    per_record: np.ndarray,
+    sample_bytes: int,
+    records: np.ndarray,
+    starts: np.ndarray,
+    record_seconds: float,
+    stride: int,
+    rate: float,
+    *,
+    first: int = 0,
+    points: int | None = None,
+) -> tuple[np.ndarray, list[tuple[float, float]]]:
+    annotation_label = "BDF Annotations" if sample_bytes == 3 else "EDF Annotations"
+    annotation = labels.index(annotation_label) if annotation_label in labels else None
+    onsets = np.zeros(1)
+    if annotation is not None:
+        stamps = records[:, starts[annotation] : starts[annotation] + per_record[annotation] * sample_bytes]
+        onsets = _record_onsets(stamps, record_seconds)
+    if annotation is None or fixed[192:197] not in {b"EDF+D", b"BDF+D"}:
+        return onsets, []
+    # Seconds missing between the end of each record and the start of the next one in the file.
+    missing = np.diff(onsets) - record_seconds
+    breaks = np.flatnonzero(np.abs(missing) * rate > _GAP_SAMPLES)
+    limit = records.shape[0] * stride - first if points is None else points
+    gaps = []
+    for record in breaks:
+        # Half a sample before the first sample of the next record. No missing time to give when records overlap.
+        latency = float((record + 1) * stride + 0.5 - first)
+        if 1 < latency < limit:
+            duration = float(missing[record] * rate) if missing[record] > 0 else float("nan")
+            gaps.append((latency, duration))
+    return onsets, gaps
+
+
+def _add_gap_boundaries(events: list[dict[str, Any]], gaps: list[tuple[float, float]]) -> None:
+    if not gaps:
+        return
+    # The type eeg_boundarytype gives from the first event in time, as in EEGLAB. It is text when any type is.
+    text = any(isinstance(event["type"], str) for event in events)
+    boundary = "boundary" if text else eeg_boundarytype(events)
+    for latency, duration in gaps:
+        events.append({"type": boundary, "latency": latency, "duration": duration})
+    if isinstance(boundary, str):
+        # As eeg_checkset in EEGLAB: types that mix numbers and text all become text. A text boundary after
+        # numeric triggers would not be found, since eeg_findboundaries reads the type of the first event.
+        for event in events:
+            if not isinstance(event["type"], str):
+                event["type"] = str(event["type"])
+    events.sort(key=lambda event: event["latency"])
+
+
+def add_edfplusd_boundaries(
+    path: Path, stride: int, rate: float, events: list[dict[str, Any]], *, first: int = 0, points: int | None = None
+) -> None:
+    """Append EEGLAB gap boundaries from an EDF+D or BDF+D recording."""
+    fixed, columns, per_record, sample_bytes, records, starts = _open_edf_bdf(path, warn=False)
+    record_seconds = float(fixed[244:252])
+    if record_seconds <= 0:
+        return
+    _onsets, gaps = _record_gaps(
+        fixed,
+        columns[0],
+        per_record,
+        sample_bytes,
+        records,
+        starts,
+        record_seconds,
+        stride,
+        rate,
+        first=first,
+        points=points,
+    )
+    _add_gap_boundaries(events, gaps)
+
+
 def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[str, Any], str]:
     """Return an EEG dictionary and the name of the reader that produced it.
 
@@ -118,55 +245,14 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
     if importevent not in {"on", "off"}:
         raise ValueError(f"importevent must be 'on' or 'off', not {importevent!r}")
     path = Path(filename)
-    with path.open("rb") as stream:
-        fixed = stream.read(256)
-        bdf = fixed[:8] == b"\xffBIOSEMI"
-        if len(fixed) != 256 or not (bdf or fixed[:8].strip() == b"0"):
-            raise ValueError(f"{path} is not an EDF or BDF file")
-        count = int(fixed[252:256])
-        raw = stream.read(256 * count)
-        # BIOSIG sopen.m: the data start at the header length the file gives (bytes 185 to 192), and at
-        # 256 * (signals + 1) only when that field is empty.
-        header_field = fixed[184:192].strip(b"\x00 ")
-        header_bytes = int(header_field) if header_field else 256 * (count + 1)
-        if header_bytes != 256 * (count + 1):
-            logger.warning(
-                "%s gives a header of %d bytes and its %d signals need %d. The data are read from byte %d, as in EEGLAB.",
-                path,
-                header_bytes,
-                count,
-                256 * (count + 1),
-                header_bytes,
-            )
-        stream.seek(header_bytes)
-        records = np.frombuffer(stream.read(), dtype=np.uint8)
-    columns, offset = [], 0
-    for width in _SIGNAL_FIELD_WIDTHS:
-        columns.append(
-            [raw[offset + i * width : offset + (i + 1) * width].decode("latin-1").strip() for i in range(count)]
-        )
-        offset += width * count
+    fixed, columns, per_record, sample_bytes, records, starts = _open_edf_bdf(path)
     labels = columns[0]
     phys_min, phys_max, dig_min, dig_max = (np.array(column, dtype=float) for column in columns[3:7])
-    per_record = np.array(columns[8], dtype=int)
-    kind, sample_bytes = ("BDF", 3) if bdf else ("EDF", 2)
-    record_bytes = int(per_record.sum()) * sample_bytes
-    announced = int(fixed[236:244])
-    # A header written before the recording ended announces -1 records. EEGLAB also reads every record when it announces 0.
-    record_count = records.size // record_bytes if record_bytes else 0
-    if 0 < announced < record_count:
-        record_count = announced
-    elif announced > record_count:
-        logger.warning(
-            "%s announces %d data records and holds %d complete ones. These are read.", path, announced, record_count
-        )
-    if not record_count:
-        raise ValueError(f"{path} holds no complete data record")
-    records = records[: record_count * record_bytes].reshape(record_count, record_bytes)
-    starts = np.concatenate(([0], np.cumsum(per_record)[:-1])) * sample_bytes
+    kind = "BDF" if sample_bytes == 3 else "EDF"
+    record_count = records.shape[0]
 
     annotation_label = f"{kind} Annotations"
-    status = labels.index(_STATUS_LABEL) if bdf and _STATUS_LABEL in labels else None
+    status = labels.index(_STATUS_LABEL) if sample_bytes == 3 and _STATUS_LABEL in labels else None
     signals = [i for i, label in enumerate(labels) if label != annotation_label and i != status]
     if not signals:
         raise ValueError(f"{path} has no signal channel")
@@ -187,28 +273,20 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
         )
     rate = stride / record_seconds
     points = record_count * stride
-    annotation = labels.index(annotation_label) if annotation_label in labels else None
-    onsets = np.zeros(1)
-    if annotation is not None:
-        stamps = records[:, starts[annotation] : starts[annotation] + per_record[annotation] * sample_bytes]
-        onsets = _record_onsets(stamps, record_seconds)
+    onsets, gap_rows = _record_gaps(
+        fixed, labels, per_record, sample_bytes, records, starts, record_seconds, stride, rate, points=points
+    )
     # Time stamps in increasing order, with the record of each one, for files whose records are not in order.
     order = np.argsort(onsets, kind="stable")
     ordered = onsets[order]
-    gaps = 0
-    breaks = missing = np.zeros(0)
-    if fixed[192:197] in {b"EDF+D", b"BDF+D"}:
-        # Seconds missing between the end of each record and the start of the next one in the file.
-        missing = np.diff(onsets) - record_seconds
-        breaks = np.flatnonzero(np.abs(missing) * rate > _GAP_SAMPLES)
-        gaps = breaks.size
-        if gaps:
-            logger.warning(
-                "%s has %d gaps between its data records. The records are joined as in EEGLAB, "
-                "with a boundary event at each gap.",
-                path,
-                gaps,
-            )
+    gaps = len(gap_rows)
+    if gaps:
+        logger.warning(
+            "%s has %d gaps between its data records. The records are joined as in EEGLAB, "
+            "with a boundary event at each gap.",
+            path,
+            gaps,
+        )
 
     data = np.empty((len(signals), points), dtype=np.float32)
     for row, i in enumerate(signals):
@@ -264,21 +342,7 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
     # Stable sort: triggers come before annotations at the same sample, ties keep the order of the file, and a
     # boundary comes last at its latency, as when eeg_insertbound adds it and eeg_checkset sorts the events.
     events.sort(key=lambda event: event["latency"])
-    if breaks.size:
-        # The type eeg_boundarytype gives from the first event in time, as in EEGLAB. It is text when any type is.
-        text = any(isinstance(event["type"], str) for event in events)
-        boundary = "boundary" if text else eeg_boundarytype(events)
-        for record in breaks:
-            # Half a sample before the first sample of the next record. No missing time to give when records overlap.
-            duration = float(missing[record] * rate) if missing[record] > 0 else float("nan")
-            events.append({"type": boundary, "latency": float((record + 1) * stride + 0.5), "duration": duration})
-        if isinstance(boundary, str):
-            # As eeg_checkset in EEGLAB: types that mix numbers and text all become text. A text boundary after
-            # numeric triggers would not be found, since eeg_findboundaries reads the type of the first event.
-            for event in events:
-                if not isinstance(event["type"], str):
-                    event["type"] = str(event["type"])
-        events.sort(key=lambda event: event["latency"])
+    _add_gap_boundaries(events, gap_rows)
 
     chanlocs, _, _ = eeg_checkchanlocs([{"labels": labels[i], "type": "EEG"} for i in signals])
     eeg = eeg_from_data(
