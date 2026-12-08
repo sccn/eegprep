@@ -46,7 +46,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=55c26ed414f5f8a31ebb" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=55c26ed414f5f8a31ebb" />
 
-    <script src="_static/documentation_options.js?v=1dd76d02"></script>
+    <script src="_static/documentation_options.js?v=8fa8b3e9"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/sg-tags.js?v=d80f6fa4"></script>
@@ -67,7 +67,7 @@
     <link rel="prev" title="Releasing" href="releasing.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.5.0" />
+  <meta name="docsearch:version" content="0.6.0" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -491,6 +491,18 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>Plugins. A plugin is a Python package that declares its functions and menus in a
+manifest file, which EEGPrep reads without running the plugin’s code. <strong>File &gt;
+Manage EEGPrep extensions</strong> lists the plugins of the plugin server next to the
+installed and the bundled ones, and installs, updates and removes them. An install
+is checked afterwards and its failures name their cause. A failed update puts the
+version you had back from a copy of its files. An updated plugin is used at once,
+and the message asks for a restart when the plugin had already been used in the
+session. The manager stays open until an install has finished. A plugin’s import
+function adds a dataset and keeps those already loaded. <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">eegprep</span></code> gives
+the functions of installed plugins, and <code class="docutils literal notranslate"><span class="pre">eegprep-check-plugin</span></code> checks one. The
+manager window now uses the text size of the other dialogs. The version is 0.6.0,
+which plugins name as their minimum EEGPrep. See <a class="reference internal" href="user_guide/plugin_manager.html#plugin-manager"><span class="std std-ref">Installing and Writing Plugins</span></a>.</p></li>
 <li><p>In <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, <code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">=</span> <span class="pre">pop_saveset(EEG,</span> <span class="pre">'file.set')</span></code> and other
 assignments of a <code class="docutils literal notranslate"><span class="pre">pop_*</span></code> call that returns the dataset with no history command
 keep <code class="docutils literal notranslate"><span class="pre">EEG</span></code> the current dataset. They used to stop with a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, both
