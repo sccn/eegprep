@@ -655,8 +655,7 @@ def eeg_checkset(EEG, *checks, load_data=True):
         _array_is_empty(icaact)
         or _array_is_empty(EEG.get('icaweights'))
         or not hasattr(EEG.get('data'), 'shape')
-        or icaact.shape[0] != EEG['icaweights'].shape[0]
-        or icaact.shape[1] != EEG['data'].shape[1]
+        or np.shape(icaact)[:2] != (np.shape(EEG['icaweights'])[0], EEG['data'].shape[1])
     )
 
     # Scale ICA components to RMS microvolt (matches MATLAB's option_scaleicarms)

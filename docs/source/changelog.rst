@@ -15,7 +15,14 @@ Unreleased
   ``EEG['etc']['icaweights_beforerms']``. As in EEGLAB, ``eeg_checkset`` now scales
   the weights only when ``EEG['icaact']`` is empty or does not match the component
   and sample counts, so a dataset built in memory with ``icaact`` already populated
-  and unscaled weights is left unscaled unless ``icaact`` is cleared first. (#1143)
+  and unscaled weights is left unscaled unless ``icaact`` is cleared first. Removing
+  channels after ICA with ``pop_select`` (or callers such as ``pop_rejchan`` and
+  ``pop_chanevent``) also keeps ``icaact`` and no longer rescales the sliced
+  ``icawinv`` and recomputed ``icaweights``, matching EEGLAB (on
+  ``sample_data/eeglab_data_epochs_ica.set`` with ``nochannel=[0, 1, 2]``,
+  ``icaweights`` and ``icawinv`` move by 12.4% and 9.5% relative to previous EEGPrep
+  releases to match MATLAB within 4.0e-15, leaving mixing column RMS between 0.58 and
+  1.05 until the dataset is saved and reloaded). (#1143)
 
 - In ``eegprep-console``, ``EEG = pop_saveset(EEG, 'file.set')`` and other
   assignments of a ``pop_*`` call that returns the dataset with no history command

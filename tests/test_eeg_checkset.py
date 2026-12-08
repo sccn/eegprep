@@ -498,5 +498,17 @@ def test_checkset_scales_again_when_activations_are_missing_or_missized(mode):
     assert checked['icaact'].shape[:2] == (n_components, pnts)
 
 
+def test_checkset_accepts_nested_list_icaact():
+    eeg = pop_loadset('sample_data/eeglab_data_epochs_ica.set')
+    icaweights = eeg['icaweights'].copy()
+    expected_icaact = eeg['icaact'].copy()
+    eeg['icaact'] = eeg['icaact'].tolist()
+
+    checked = eeg_checkset(eeg)
+
+    assert np.array_equal(checked['icaweights'], icaweights)
+    assert np.array_equal(checked['icaact'], expected_icaact)
+
+
 if __name__ == '__main__':
     unittest.main()

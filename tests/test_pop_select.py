@@ -10,6 +10,7 @@ import scipy.io
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
+from eegprep.functions.miscfunc.pinv import pinv
 from eegprep.functions.popfunc._file_io import eeg_from_data
 from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -1088,6 +1089,19 @@ def test_parity_pop_select_reject_and_stats_match_matlab(case_name, eeglab_matla
     saved = scipy.io.loadmat(mat_path, squeeze_me=False)
     _assert_struct_fields_match_matlab(python_eeg["reject"], saved["reject"], "reject")
     _assert_struct_fields_match_matlab(python_eeg["stats"], saved["stats"], "stats")
+
+
+def test_pop_select_nochannel_keeps_unrescaled_sliced_icawinv():
+    set_path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    loaded = pop_loadset(str(set_path))
+    expected_icawinv = loaded["icawinv"][3:].copy()
+    with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        expected_icaweights = pinv(expected_icawinv)
+
+    selected = pop_select(loaded, nochannel=[0, 1, 2])
+
+    np.testing.assert_array_equal(selected["icawinv"], expected_icawinv)
+    np.testing.assert_allclose(selected["icaweights"], expected_icaweights, rtol=1e-12, atol=0.0)
 
 
 if __name__ == '__main__':
