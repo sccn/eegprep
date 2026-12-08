@@ -1947,6 +1947,49 @@ def test_extension_pop_namespace_updates_session_and_remains_console_local(
     assert session.ALLCOM == ["EEG = pop_console_ext(EEG, gain=3.0);"]
 
 
+@pytest.mark.gui
+def test_plugin_installed_or_removed_in_the_manager_reaches_the_console(tmp_path, monkeypatch):
+    pytest.importorskip("PySide6.QtWidgets")
+    package = "eeglab_plugin_example"
+    session = EEGPrepSession()
+    session.store_current(_demo_eeg(), new=True)
+    main = console_module.gui("full", session=session, native_menu_bar=False, native_file_dialogs=True)
+    workspace = EEGPrepConsoleWorkspace(session, window=main, extension_runtime=main.extension_runtime)
+    try:
+        assert "pop_example_gain" not in workspace.namespace
+
+        # what an installer leaves in site-packages: the package and its metadata
+        example = Path(__file__).resolve().parents[1] / "examples" / "extensions" / package / "src" / package
+        shutil.copytree(example, tmp_path / package)
+        dist_info = tmp_path / f"{package}-0.1.0.dist-info"
+        dist_info.mkdir()
+        (dist_info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {package}\nVersion: 0.1.0\n")
+        (dist_info / "entry_points.txt").write_text(f"[eeglab.plugins]\nexample = {package}:eeglab_plugin.json\n")
+        monkeypatch.syspath_prepend(str(tmp_path))
+        with session.gui_action("plugin_menu"):  # the manager closes and the plugins are discovered again
+            main.reload_extensions()
+
+        workspace.namespace["pop_example_gain"](workspace.namespace["EEG"], 3)
+        workspace.after_execute("pop_example_gain(EEG, 3)")
+        np.testing.assert_allclose(session.EEG["data"], np.array([[3.0, 6.0], [9.0, 12.0]]))
+        assert session.ALLCOM == ["EEG = pop_example_gain(EEG, 3);"]
+
+        shutil.rmtree(dist_info)
+        shutil.rmtree(tmp_path / package)
+        importlib.invalidate_caches()
+        with session.gui_action("plugin_menu"):
+            main.reload_extensions()
+
+        assert "pop_example_gain" not in workspace.namespace
+        with pytest.raises(AttributeError):
+            workspace.namespace["eegprep"].pop_example_gain(session.EEG, 3)
+    finally:
+        workspace.close()
+        main.window.close()
+        for name in [name for name in sys.modules if name.split(".")[0] == package]:
+            del sys.modules[name]
+
+
 def test_assignment_style_pop_call_does_not_duplicate_history():
     session = EEGPrepSession()
     session.store_current(_demo_eeg(), new=True)
@@ -2643,3 +2686,35 @@ def test_installed_wheels_open_both_sample_recordings_from_eegprep_sample_data(t
     assert loaded["cont"]["shape"] == [32, 30504]
     assert loaded["epoch"]["shape"] == [32, 384, 80]
     assert all("eegprep_sample_data" in item["command"] for item in loaded.values()), loaded
+
+
+def test_history_replay_of_eeg_assignment_from_pop_without_history_command_keeps_eeg(tmp_path):
+    from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+    session = EEGPrepSession()
+    eeg = _demo_eeg()
+    eeg["times"] = np.arange(eeg["pnts"], dtype=float)
+    session.store_current(eeg, new=True)
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_saveset": pop_saveset})
+    save_file = os.fspath(tmp_path / "test.set")
+    command = f"EEG = pop_saveset(EEG, {save_file!r})"
+    session.add_history(command)
+
+    workspace.execute_history_command(command)
+
+    assert workspace.namespace["EEG"] is session.EEG
+    assert session.EEG["filename"] == "test.set"
+    assert session.EEG["saved"] == "yes" and session.ALLEEG[0]["saved"] == "yes"
+    assert session.ALLCOM == [command]
+
+
+def test_eeg_assignment_from_deferred_browser_pop_records_nothing_until_accept():
+    session = EEGPrepSession()
+    session.store_current(_demo_eeg(), new=True, mark_saved=True)
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_rejcont": _fake_pop_rejcont_browser})
+
+    _run_console(workspace, "EEG = pop_rejcont(EEG)")
+
+    assert workspace.namespace["EEG"] is session.EEG
+    assert session.ALLCOM == [] and session.LASTCOM == ""
+    assert session.EEG["saved"] == "yes"

@@ -462,6 +462,7 @@ class EEGPrepConsoleWorkspace:
         self.session.console_namespace = self.namespace
         self._eegprep_proxy = ConsoleEEGPrepModule(self)
         self._wrapped_pop_exports: dict[str, ConsolePopFunction] = {}
+        self._extension_pop_names: set[str] = set()
         self._syncing = False
         self._pop_updated_session = False
         self._pop_needs_source_history = False
@@ -501,6 +502,9 @@ class EEGPrepConsoleWorkspace:
             self.pull_from_session()
             return
         self._restore_imported_wrappers(source)
+        namespace_eeg = self.namespace.get("EEG")
+        if isinstance(namespace_eeg, ConsolePopResult):
+            self.namespace["EEG"] = namespace_eeg.eeg
         if self._pop_updated_session:
             self._pop_updated_session = False
             if self._pop_needs_source_history:
@@ -512,6 +516,10 @@ class EEGPrepConsoleWorkspace:
             return
 
         targets = _workspace_assignment_targets(source)
+        if isinstance(namespace_eeg, ConsolePopResult) and not namespace_eeg.updated:
+            # The call left the current EEG as it was (pop_saveset, a cancelled dialog, a deferred
+            # browser): storing it would mark it unsaved and record a command that did nothing.
+            targets.discard("EEG")
         history_command = "" if self._replaying_history else self._history_command_for_source(source, targets)
         eeg_changed = self._namespace_eeg_changed(targets)
         eeg = self.namespace.get("EEG") if eeg_changed else None
@@ -663,7 +671,20 @@ class EEGPrepConsoleWorkspace:
                 continue
             wrapped = ConsolePopFunction(name, self, resolver=resolver)
             self._wrapped_pop_exports[name] = wrapped
+            self._extension_pop_names.add(name)
             self.namespace[name] = wrapped
+
+    def _follow_window_extensions(self) -> None:
+        """Take the plugins of the window once its manager has installed or removed one."""
+        runtime = getattr(self.window, "extension_runtime", None)
+        if runtime is None or runtime is self.extension_runtime:
+            return
+        for name in self._extension_pop_names:
+            if self.namespace.get(name) is self._wrapped_pop_exports.pop(name):
+                del self.namespace[name]
+        self._extension_pop_names.clear()
+        self.extension_runtime = runtime
+        self._bind_extension_exports()
 
     def pop_wrapper(self, name: str) -> ConsolePopFunction:
         """Return the console-aware wrapper for a public ``pop_*`` function."""
@@ -760,6 +781,7 @@ class EEGPrepConsoleWorkspace:
             self._gui_action_depth = max(0, self._gui_action_depth - 1)
             if self._gui_action_depth == 0:
                 _redraw_prompt()
+                self._follow_window_extensions()
 
 
 def _sample_recording(filename: str) -> Path | None:

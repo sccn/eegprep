@@ -10,7 +10,12 @@ from threadpoolctl import ThreadpoolController, threadpool_info, threadpool_limi
 from eegprep.extras import install_command
 from ..miscfunc.misc import finite_matmul
 from ..sigprocfunc.runamica import _AMICA_DEFAULTS
-from ._ica_utils import finalize_ica_fields, flatten_ica_data, reshape_ica_activations
+from ._ica_utils import (
+    finalize_ica_fields,
+    flatten_ica_data,
+    reshape_ica_activations,
+    scale_ica_to_rms_microvolt,
+)
 
 #: eegprep ``runamica15`` parameter, as ``_AMICA_DEFAULTS`` spells it, to pAMICA's name for it.
 _PAMICA_NAMES = {
@@ -98,11 +103,14 @@ def eeg_pamica(
     Fortran AMICA does: the first pass follows iteration ``rejstart``, then every ``rejint``
     iterations, and ``maxrej`` is the most passes allowed.
 
-    ``icaweights @ icasphere`` is the unmixing pAMICA applies, from the channels to the components.
-    pAMICA subtracts the channel mean before sphering and EEGLAB's activations do not, so
-    ``icaact`` differs from pAMICA's ``transform`` by one constant per component. ``icasphere`` is
-    the identity when ``do_sphere=False``. Components stay in pAMICA's order unless ``sortcomps``
-    asks for descending activation variance.
+    On the returned dataset, ``EEG['etc']['icaweights_beforerms'] @ EEG['icasphere']`` gives the
+    pAMICA unmixing in the selected component order and sign convention. pAMICA centers each channel
+    before applying the unmixing. EEGPrep applies it to uncentered data and scales the activations
+    to RMS microvolts. After saving and reloading, ``eeg_checkset`` can replace the backup with the
+    scaled weights. To recover the original fit, replay it from ``EEG['etc']['pamica']``. Restore the
+    integer and Boolean settings to their Python types and an empty ``pcakeep`` to ``None``.
+    ``icasphere`` is the identity when ``do_sphere=False``. Components stay in pAMICA's order unless
+    ``sortcomps`` asks for descending activation variance.
 
     The record stores the rejection settings that ran (``do_reject``, ``rejsig``, ``rejstart``,
     ``rejint``, ``maxrej``). EEGLAB's ``numrej`` is ``maxrej`` here, the number of passes allowed,
@@ -114,6 +122,8 @@ def eeg_pamica(
     iterate. The record names that iterate ``returned_iter`` (a 0-based index into the likelihood
     history, the same indexing ``best_iter`` uses when rejection is off) and omits ``best_iter`` and
     ``best_ll``, which would otherwise name the maximum of likelihoods that are not comparable.
+    ``ll_history`` holds the log-likelihood of every iteration, one float64 per iteration, so the
+    gain per iteration at the end of a fit that stopped on ``max_iter`` can be read without refitting.
 
     Parameters
     ----------
@@ -225,6 +235,7 @@ def eeg_pamica(
         'stop_reason': stop_reason,
         'did_converge': stop_reason != 'max_iter',
         'final_ll': float(model.final_ll_),
+        'll_history': history,
         'rejection_passes': int(backend.numrej),
         'n_good_samples': n_good_samples,
         'n_rejected_samples': n_samples - n_good_samples,
@@ -237,7 +248,7 @@ def eeg_pamica(
         record['best_iter'] = best_iter
     EEG['etc']['pamica'] = record
 
-    return finalize_ica_fields(EEG, sortcomps=sortcomps, posact=posact)
+    return scale_ica_to_rms_microvolt(finalize_ica_fields(EEG, sortcomps=sortcomps, posact=posact))
 
 
 def _apply_numrej_alias(options):

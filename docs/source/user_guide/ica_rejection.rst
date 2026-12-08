@@ -62,10 +62,13 @@ A setting you do not pass takes eegprep's ``runamica15`` default, such as ``lrat
 These defaults follow eegprep's own table (``_AMICA_DEFAULTS``), which differs from EEGLAB's ``runamica15.m`` in places.
 The exception is ``block_size``, which is pAMICA's own 131072, because the 128 of ``runamica15`` is the block each thread of the Fortran program processes.
 Pass ``pcakeep`` to keep fewer components than channels.
-``icaweights @ icasphere`` is the unmixing pAMICA applies.
+On the returned dataset, ``EEG['etc']['icaweights_beforerms'] @ EEG['icasphere']`` gives pAMICA's unmixing in the selected component order and sign convention.
+After ``pop_saveset`` and ``pop_loadset``, ``eeg_checkset`` can replace the backup with the already scaled weights. To recover the original fit, replay it using the input data and the settings in ``EEG['etc']['pamica']``.
+When reading settings from a saved file, convert integer settings such as ``newt_start`` to ``int``, flags to ``bool``, and an empty ``pcakeep`` to ``None`` before passing them to pAMICA.
 ``pop_runica`` sorts components by variance by default, as it does for the other engines; ``reorder="off"`` keeps pAMICA's order, which ``eeg_pamica`` called directly keeps by default.
 ``EEG["etc"]["pamica"]`` records the pamica and torch versions, the pamica ``backend`` class and ``pipeline`` that produced the decomposition, the device, the seed, the settings used, the rank that ran, the iteration count, the stop reason, and ``did_converge``.
 ``did_converge`` is false when pAMICA used all ``max_iter`` iterations without meeting a convergence check.
+``ll_history`` is the log-likelihood of every iteration, indexed from 0, so you can check whether a fit that ended on ``max_iter`` was still improving, for example with ``np.diff(ll_history[-100:]).mean()``, without refitting.
 ``do_reject`` stays off unless you turn it on. Turning it on uses ``maxrej=3``, ``rejsig=3.0``, ``rejstart=2`` and ``rejint=3``.
 EEGLAB calls the pass limit ``numrej``; pass that name or ``maxrej``. If both are passed and the values differ, ``eeg_pamica`` raises and tells you to pass only one.
 ``rejstart`` and ``rejint`` count iterations from 1, as Fortran AMICA does: the first pass follows iteration ``rejstart``, then every ``rejint`` iterations, and ``maxrej`` is the most passes allowed.
@@ -120,9 +123,9 @@ An explicit ``w_init`` matrix takes precedence over the seed. Passing
 ``random_state=None`` explicitly uses NumPy's global random state, as in
 Python Picard. Different starts can converge to equivalent ICA solutions.
 
-``eeg_picard`` and ``eeg_runica`` then scale each component so the RMS of its
+``eeg_picard``, ``eeg_runica``, ``eeg_amica``, and ``eeg_pamica`` then scale each component so the RMS of its
 mixing column is 1, matching EEGLAB ``eeg_checkset`` with
-``option_scaleicarms`` on. The unscaled weights and sphere are stored in
+``option_scaleicarms`` on. On the returned dataset, the unscaled weights and sphere are stored in
 ``EEG["etc"]["icaweights_beforerms"]`` and
 ``EEG["etc"]["icasphere_beforerms"]``. ICLabel uses those scaled activations
 and topographies, so label probabilities change if the scale is skipped.

@@ -9,11 +9,18 @@ import re
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from importlib import metadata
+from pathlib import Path
 from typing import Any, Callable
 
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import InvalidVersion, Version
 
+from eegprep.extension_manifest import (
+    PLUGIN_ENTRY_POINT_GROUP,
+    ManifestError,
+    active_requirements,
+    read_plugin_manifest,
+)
 from eegprep.plugins.EEG_BIDS.menu import eeg_bids_import_menu
 from eegprep.plugins.ICLabel.menu import iclabel_menu, viewprops_plot_menus
 from eegprep.plugins.clean_rawdata.menu import clean_rawdata_menu
@@ -110,25 +117,32 @@ class ExtensionResource:
 
     package: str
     path: str
+    # Package folder of a manifest plugin: the file is read there, without importing the package.
+    root: str = ""
+
+    def _file(self) -> Any:
+        if self.root:
+            return Path(self.root, self.path)
+        return resources.files(self.package).joinpath(self.path)
 
     def exists(self) -> bool:
         """Return whether the packaged resource exists."""
         try:
-            return resources.files(self.package).joinpath(self.path).is_file()
+            return self._file().is_file()
         except Exception:
             return False
 
     def read_text(self, encoding: str = "utf-8") -> str:
         """Read this resource as text."""
         try:
-            return resources.files(self.package).joinpath(self.path).read_text(encoding=encoding)
+            return self._file().read_text(encoding=encoding)
         except Exception as exc:
             raise FileNotFoundError(f"Extension resource {self.package}:{self.path} is not available") from exc
 
     def read_bytes(self) -> bytes:
         """Read this resource as bytes."""
         try:
-            return resources.files(self.package).joinpath(self.path).read_bytes()
+            return self._file().read_bytes()
         except Exception as exc:
             raise FileNotFoundError(f"Extension resource {self.package}:{self.path} is not available") from exc
 
@@ -508,13 +522,29 @@ class ExtensionRegistry:
 
     def _entry_point_records(self) -> list[ExtensionRecord]:
         records = []
-        for entry_point in select_extension_entry_points(self._entry_points_provider, self.entry_point_group):
-            records.append(self._record_from_entry_point(entry_point))
+        for group in dict.fromkeys((self.entry_point_group, PLUGIN_ENTRY_POINT_GROUP)):
+            for entry_point in select_extension_entry_points(self._entry_points_provider, group):
+                if getattr(entry_point, "group", group) == group:
+                    records.append(self._record_from_entry_point(entry_point, group))
         return records
 
-    def _record_from_entry_point(self, entry_point: Any) -> ExtensionRecord:
+    def _record_from_entry_point(self, entry_point: Any, group: str) -> ExtensionRecord:
         entry_point_name = str(getattr(entry_point, "name", "") or "<unknown>")
         package_name = extension_entry_point_package_name(entry_point)
+        # An eeglab.plugins entry names a manifest file and is never loaded: discovery runs no plugin code.
+        if group == PLUGIN_ENTRY_POINT_GROUP:
+            try:
+                return self._record_from_spec(_spec_from_manifest_entry_point(entry_point, package_name))
+            except ManifestError as exc:
+                return ExtensionRecord(
+                    name=entry_point_name,
+                    status=ExtensionStatus.INVALID_SPEC,
+                    source_type=ExtensionSourceType.INSTALLED,
+                    package_name=package_name,
+                    entry_point_name=entry_point_name,
+                    enabled=True,
+                    errors=(str(exc),),
+                )
         try:
             loaded = entry_point.load()
         except Exception as exc:
@@ -968,6 +998,52 @@ def _coerce_source_type(source_type: ExtensionSourceType | str) -> ExtensionSour
         return ExtensionSourceType(source_type)
     except ValueError:
         return ExtensionSourceType.UNKNOWN
+
+
+_MANIFEST_KIND_CAPABILITIES = {"process": (), "import": ("file-import",), "export": ("file-export",)}
+
+
+def _spec_from_manifest_entry_point(entry_point: Any, package_name: str) -> ExtensionSpec:
+    """Build the spec of a plugin declared by a manifest file, without importing the plugin."""
+    manifest = read_plugin_manifest(entry_point.module, entry_point.attr)
+    dist = getattr(entry_point, "dist", None)
+    requirements = active_requirements(dist)
+    eegprep_requires = next((str(req.specifier) for req in requirements if _normalize_name(req.name) == "eegprep"), "")
+    targets = {function.name: LazyImport(function.module, function.attr) for function in manifest.functions}
+    return ExtensionSpec(
+        name=manifest.name,
+        display_name=manifest.display_name,
+        version=dist.version if dist is not None else "",
+        package_name=package_name,
+        entry_point_name=str(entry_point.name),
+        description=manifest.description,
+        dependencies=tuple(
+            ExtensionDependency(req.name, str(req.specifier))
+            for req in requirements
+            if _normalize_name(req.name) != "eegprep"
+        ),
+        menus=tuple(
+            ExtensionMenu(path=function.menu, action=function.name, label=function.label)
+            for function in manifest.functions
+            if function.menu
+        ),
+        actions=tuple(
+            ExtensionAction(
+                function.name, targets[function.name], capabilities=_MANIFEST_KIND_CAPABILITIES[function.kind]
+            )
+            for function in manifest.functions
+        ),
+        pop_functions=tuple(
+            ExtensionPopFunction(function.name, targets[function.name])
+            for function in manifest.functions
+            if function.name.startswith("pop_")
+        ),
+        help_resources=tuple(
+            ExtensionResource(manifest.package, function.help_path, root=str(manifest.root))
+            for function in manifest.functions
+        ),
+        eegprep_requires=eegprep_requires,
+    )
 
 
 def extension_entry_point_package_name(entry_point: Any) -> str:
