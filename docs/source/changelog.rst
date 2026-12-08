@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Repeated ``eeg_checkset`` calls (such as storing or saving a dataset) no longer
+  rescale the ICA weights to RMS microvolt or overwrite
+  ``EEG['etc']['icaweights_beforerms']``. As in EEGLAB, ``eeg_checkset`` now scales
+  the weights only when ``EEG['icaact']`` is empty or does not match the component
+  and sample counts, so a dataset built in memory with ``icaact`` already populated
+  and unscaled weights is left unscaled unless ``icaact`` is cleared first. (#1143)
+
 - In ``eegprep-console``, ``EEG = pop_saveset(EEG, 'file.set')`` and other
   assignments of a ``pop_*`` call that returns the dataset with no history command
   keep ``EEG`` the current dataset. They used to stop with a ``ValueError``, both
