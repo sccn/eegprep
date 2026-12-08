@@ -533,9 +533,11 @@ BIDS export, metadata editing, and validation are available from Python. (#1103)
 <li><p>In <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, <code class="docutils literal notranslate"><span class="pre">eeglab('redraw')</span></code> brings the console’s own main window to
 the foreground and restores it after it was closed or minimized, with its datasets,
 selection, menus, and file dialog settings. It used to open a second window. (#1100)</p></li>
-<li><p>In <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, the messages of a menu function such as <code class="docutils literal notranslate"><span class="pre">Tools</span> <span class="pre">&gt;</span> <span class="pre">Change</span>
-<span class="pre">sampling</span> <span class="pre">rate</span></code> are on the console when the <code class="docutils literal notranslate"><span class="pre">pop_newset</span></code> window opens. They used to
-appear only after Ok was pressed in that window. (#1112)</p></li>
+<li><p>In <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, log messages and warnings from menu functions (such as
+<code class="docutils literal notranslate"><span class="pre">Tools</span> <span class="pre">&gt;</span> <span class="pre">Change</span> <span class="pre">sampling</span> <span class="pre">rate</span></code>) and from typed commands now print as they are
+produced, and each GUI command is echoed when its function returns. Menu messages
+used to wait until the function or the <code class="docutils literal notranslate"><span class="pre">pop_newset</span></code> window finished, and log
+messages and warnings from typed commands were dropped. (#1112)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Preferences</span></code> (<code class="docutils literal notranslate"><span class="pre">pop_editoptions</span></code>) enables “Write files in MATLAB v6.5
 format” (<code class="docutils literal notranslate"><span class="pre">option_saveversion6</span></code>), and <code class="docutils literal notranslate"><span class="pre">pop_saveset</span></code> follows it when no explicit
 <code class="docutils literal notranslate"><span class="pre">version</span></code> argument (<code class="docutils literal notranslate"><span class="pre">&quot;6&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;7&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;7.3&quot;</span></code>) is passed. Unchecking the

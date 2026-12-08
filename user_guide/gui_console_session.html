@@ -674,18 +674,11 @@ the console cannot see.</p>
 <p>Wrap menu operations in <code class="docutils literal notranslate"><span class="pre">session.gui_action(action)</span></code> so errors can identify
 the active function through <code class="docutils literal notranslate"><span class="pre">active_gui_action()</span></code> and console output stays
 associated with the operation. The context restores the previous action when
-the operation exits, including on errors. Before a menu action opens the
-<code class="docutils literal notranslate"><span class="pre">pop_newset</span></code> dialog to name the new dataset, call
-<code class="docutils literal notranslate"><span class="pre">session.flush_gui_action_output()</span></code>: the console prints the messages of the
-processing function right away instead of after the dialog closes, and their
-commands are echoed after them.</p>
+the operation exits, including on errors.</p>
 <p>Long-running GUI actions use the same session boundary. For example,
 GUI-launched ICA opens the EEGLAB-like <code class="docutils literal notranslate"><span class="pre">pop_runica</span></code> options dialog on the main
 thread, runs the ICA computation behind a progress dialog, then stores the
-updated dataset and history only after the worker finishes successfully. While
-the worker is running, progress messages are buffered safely for
-<code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> so the replayable command remains visible before related
-output.</p>
+updated dataset and history only after the worker finishes successfully.</p>
 <p><code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> wraps registered <code class="docutils literal notranslate"><span class="pre">pop_*</span></code> functions. When a bare call such
 as <code class="docutils literal notranslate"><span class="pre">pop_resample(EEG,</span> <span class="pre">64)</span></code> returns a dataset and command string, the wrapper
 stores the returned dataset, updates <code class="docutils literal notranslate"><span class="pre">LASTCOM</span></code> and <code class="docutils literal notranslate"><span class="pre">ALLCOM</span></code>, and tells the
