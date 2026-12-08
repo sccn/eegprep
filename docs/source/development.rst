@@ -90,11 +90,12 @@ Ports of the upstream MATLAB tests use only the current
 `sccn/eeglab_tests <https://github.com/sccn/eeglab_tests>`_ repository. The
 older ``sccn/eeglab-testcases`` repository is stale and must not be used.
 EEGPrep currently pins ``eeglab_tests`` commit
-``3dd4c734180730475f81499d0f64a613700dd82f`` and the EEGLAB submodule commit
-``8d269059ba5626f2d79ea78f630c8f9764fbb5e2``.
-That suite commit is the head of ``master`` on December 2, 2026, and holds the tests
-that are ported. Its own ``eeglab`` submodule is now at that EEGLAB pin, the head of
-EEGLAB ``develop`` on December 3, 2026. The EEGLAB pin follows the latest EEGLAB
+``709ceff5d5f0276e7adb255be4e0f02577b73561`` and the EEGLAB submodule commit
+``5b3067a22d1e35454103b5dfed32db0109b861bc``.
+These are the heads of the sccn/eeglab issue 1012 pull requests (``pop_select``
+removal ranges after the end of the data), one commit each on top of
+``eeglab_tests`` ``master`` and EEGLAB ``develop``. They move to the merged commits
+before this pin change is merged. The EEGLAB pin follows the latest EEGLAB
 ``develop`` and can be ahead of the commit the suite records for its own ``eeglab``
 submodule, so the workflows check out the EEGLAB pin inside the suite checkout.
 The vendored ``src/eegprep/eeglab`` submodule is pinned to the same EEGLAB commit.
@@ -140,10 +141,10 @@ commit and run the source-driven audit:
 .. code-block:: bash
 
     git clone https://github.com/sccn/eeglab_tests.git /tmp/eeglab_tests
-    git -C /tmp/eeglab_tests checkout 3dd4c734180730475f81499d0f64a613700dd82f
+    git -C /tmp/eeglab_tests checkout 709ceff5d5f0276e7adb255be4e0f02577b73561
     git -C /tmp/eeglab_tests submodule update --init eeglab
-    git -C /tmp/eeglab_tests/eeglab fetch origin 8d269059ba5626f2d79ea78f630c8f9764fbb5e2
-    git -C /tmp/eeglab_tests/eeglab checkout 8d269059ba5626f2d79ea78f630c8f9764fbb5e2
+    git -C /tmp/eeglab_tests/eeglab fetch origin 5b3067a22d1e35454103b5dfed32db0109b861bc
+    git -C /tmp/eeglab_tests/eeglab checkout 5b3067a22d1e35454103b5dfed32db0109b861bc
     uv run python -m tools.eeglab_test_port_audit /tmp/eeglab_tests
 
 The command discovers wrapper and regression methods directly from MATLAB,
