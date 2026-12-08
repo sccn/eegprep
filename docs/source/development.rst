@@ -90,10 +90,10 @@ Ports of the upstream MATLAB tests use only the current
 `sccn/eeglab_tests <https://github.com/sccn/eeglab_tests>`_ repository. The
 older ``sccn/eeglab-testcases`` repository is stale and must not be used.
 EEGPrep currently pins ``eeglab_tests`` commit
-``709ceff5d5f0276e7adb255be4e0f02577b73561`` and the EEGLAB submodule commit
-``5b3067a22d1e35454103b5dfed32db0109b861bc``.
+``e1d11804e86a1a66ab64146c43fe99684d59a22f`` and the EEGLAB submodule commit
+``30868eef8fd2772b2af2a9ea32aebf0bb2639bca``.
 These are the heads of the sccn/eeglab issue 1012 pull requests (``pop_select``
-removal ranges after the end of the data), one commit each on top of
+removal ranges after the end of the data), branched from
 ``eeglab_tests`` ``master`` and EEGLAB ``develop``. They move to the merged commits
 before this pin change is merged. The EEGLAB pin follows the latest EEGLAB
 ``develop`` and can be ahead of the commit the suite records for its own ``eeglab``
@@ -141,10 +141,10 @@ commit and run the source-driven audit:
 .. code-block:: bash
 
     git clone https://github.com/sccn/eeglab_tests.git /tmp/eeglab_tests
-    git -C /tmp/eeglab_tests checkout 709ceff5d5f0276e7adb255be4e0f02577b73561
+    git -C /tmp/eeglab_tests checkout e1d11804e86a1a66ab64146c43fe99684d59a22f
     git -C /tmp/eeglab_tests submodule update --init eeglab
-    git -C /tmp/eeglab_tests/eeglab fetch origin 5b3067a22d1e35454103b5dfed32db0109b861bc
-    git -C /tmp/eeglab_tests/eeglab checkout 5b3067a22d1e35454103b5dfed32db0109b861bc
+    git -C /tmp/eeglab_tests/eeglab fetch origin 30868eef8fd2772b2af2a9ea32aebf0bb2639bca
+    git -C /tmp/eeglab_tests/eeglab checkout 30868eef8fd2772b2af2a9ea32aebf0bb2639bca
     uv run python -m tools.eeglab_test_port_audit /tmp/eeglab_tests
 
 The command discovers wrapper and regression methods directly from MATLAB,
