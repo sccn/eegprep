@@ -35,8 +35,9 @@ The smaller packages show focused variants:
 - `eegprep_ext_plot_browser`: plot/browser-style action with a callback boundary
 - `eegprep_ext_optional_dependency`: optional dependency plus packaged model/data file
 
-Private extensions do not need catalog submission. Keep the package in a private repository or
-install it from a local path, and use the same entry-point registration contract.
+Private extensions do not need to be submitted to the plugin server. Keep the package in a
+private repository or install it from a local path, and use the same entry-point registration
+contract.
 
 Installed-extension GUI insertion is active through the extension runtime. Use
 `ExtensionMenu` entries for declarative placement under existing EEGPrep

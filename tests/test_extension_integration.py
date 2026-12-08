@@ -15,7 +15,6 @@ from unittest import mock
 import numpy as np
 import pytest
 
-from eegprep.extension_catalog import load_extension_catalog
 from eegprep.extension_runtime import ExtensionRuntime
 from eegprep.extension_testing import ExtensionTestHarness
 from eegprep.extensions import EXTENSION_ENTRY_POINT_GROUP, ExtensionRegistry, ExtensionStatus
@@ -128,30 +127,6 @@ def test_installed_extension_works_across_registry_manager_gui_help_and_console(
         },
         monkeypatch,
     )
-    catalog_path = tmp_path / "catalog.json"
-    catalog_path.write_text(
-        """
-        {
-          "catalog_kind": "extension_manager",
-          "schema_version": 1,
-          "extensions": [
-            {
-              "name": "lab_gain_extension",
-              "display_name": "Lab Gain Extension",
-              "version": "0.1.0",
-              "package_name": "eegprep-ext-lab-gain",
-              "description": "Curated lab gain extension metadata.",
-              "maintainer": "Example Lab",
-              "docs_url": "https://example.org/eegprep-ext-lab-gain",
-              "source": {"type": "pypi", "url": "https://pypi.org/project/eegprep-ext-lab-gain/"},
-              "capabilities": ["signal-transform", "history", "menu"],
-              "eegprep_requires": ">=0.2"
-            }
-          ]
-        }
-        """,
-        encoding="utf-8",
-    )
     entry_point = _FakeEntryPoint(
         "lab_gain",
         f"{package}.registration:register",
@@ -177,13 +152,10 @@ def test_installed_extension_works_across_registry_manager_gui_help_and_console(
     lab_menu = _child(tools_menu.children, "Lab extensions")
     assert _child(lab_menu.children, "Apply lab gain").action == "pop_lab_gain"
 
-    catalog = load_extension_catalog(catalog_path)
-    plugins = plugin_menu(registry=registry, catalog=catalog, include_bundled=False, show=False)
+    plugins = plugin_menu(registry=registry, include_bundled=False, show=False)
     assert len(plugins) == 1
     assert plugins[0]["plugin"] == "lab_gain_extension"
     assert plugins[0]["package_name"] == distribution_name
-    assert plugins[0]["catalog_status"] == "curated"
-    assert plugins[0]["catalog_conflicts"] == ()
 
     help_text, source_path = pophelp_text("pop_lab_gain", extension_runtime=runtime)
     assert "POP_LAB_GAIN" in help_text

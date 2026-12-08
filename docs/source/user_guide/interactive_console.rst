@@ -267,7 +267,5 @@ Headless scripts can use the same public API without opening Qt:
    plugins = eegprep.plugin_menu(session=session, show=False)
    eegprep.plugin_status("ICLabel", exactmatch=True)
 
-The inventory combines installed registry records with curated catalog metadata
-when available. Install and update guidance is displayed as copyable package
-manager commands; EEGPrep does not execute those commands or manage extension
-package installation for you.
+The inventory lists the bundled and the installed plugins. To find and install
+the plugins of the plugin server, see :ref:`plugin_manager`.
