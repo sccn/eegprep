@@ -5,13 +5,13 @@ Usage:
 
 Common options:
   'time'       - time range to retain, in seconds.
-  'rmtime'     - time range to remove, in seconds.
+  'rmtime'     - time range to remove, in seconds. A range wholly after
+                 the last sample removes nothing and prints a warning. This
+                 matches EEGLAB after sccn/eeglab issue 1012.
   'point'      - sample range to retain.
-  'rmpoint'    - sample range to remove. On continuous data, a range wholly
-                 past the last sample removes nothing. EEGLAB raises
-                 "Time/point range exceed upper data limits" when the range
-                 starts in a later whole second than xmax (pop_select.m
-                 lines 369-373).
+  'rmpoint'    - sample range to remove. A range wholly after the last
+                 sample removes nothing and prints a warning. This matches
+                 EEGLAB after sccn/eeglab issue 1012.
   'trial'      - epoch indices to retain. With sorttrial off, a repeated
                  index is kept at its first position. trial [5 4 3 2 1 5]
                  stays [5 4 3 2 1]. EEGLAB unique_bc keeps the last copy,
