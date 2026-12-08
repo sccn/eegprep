@@ -462,6 +462,7 @@ class EEGPrepConsoleWorkspace:
         self.session.console_namespace = self.namespace
         self._eegprep_proxy = ConsoleEEGPrepModule(self)
         self._wrapped_pop_exports: dict[str, ConsolePopFunction] = {}
+        self._extension_pop_names: set[str] = set()
         self._syncing = False
         self._pop_updated_session = False
         self._pop_needs_source_history = False
@@ -673,7 +674,20 @@ class EEGPrepConsoleWorkspace:
                 continue
             wrapped = ConsolePopFunction(name, self, resolver=resolver)
             self._wrapped_pop_exports[name] = wrapped
+            self._extension_pop_names.add(name)
             self.namespace[name] = wrapped
+
+    def _follow_window_extensions(self) -> None:
+        """Take the plugins of the window once its manager has installed or removed one."""
+        runtime = getattr(self.window, "extension_runtime", None)
+        if runtime is None or runtime is self.extension_runtime:
+            return
+        for name in self._extension_pop_names:
+            if self.namespace.get(name) is self._wrapped_pop_exports.pop(name):
+                del self.namespace[name]
+        self._extension_pop_names.clear()
+        self.extension_runtime = runtime
+        self._bind_extension_exports()
 
     def pop_wrapper(self, name: str) -> ConsolePopFunction:
         """Return the console-aware wrapper for a public ``pop_*`` function."""
@@ -777,6 +791,7 @@ class EEGPrepConsoleWorkspace:
             self._gui_action_depth = max(0, self._gui_action_depth - 1)
             if self._gui_action_depth == 0:
                 self._finish_gui_action_output()
+                self._follow_window_extensions()
 
     def _release_gui_action_output(self) -> None:
         if self._terminal_buffer is not None:

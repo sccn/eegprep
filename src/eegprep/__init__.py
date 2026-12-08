@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import functools
 import importlib
 import logging
+import sys
 from typing import Any
 
 from .functions.adminfunc.logs import setup_logging
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 setup_logging(logging.WARNING)
 
@@ -598,13 +600,52 @@ _LAZY_EXPORTS = {
 __all__ = ["__version__", *_LAZY_EXPORTS]
 
 
+@functools.cache
+def _plugin_functions() -> dict[str, tuple[str, str]]:
+    """Return ``{name: (module, attribute)}`` for the functions of the installed plugins.
+
+    They are read from the plugins' manifest files: no plugin code and none of the
+    numerical stack is imported.
+    """
+    return importlib.import_module("eegprep.extension_manifest").installed_plugin_functions(__version__)
+
+
+# Names in this module's globals that were resolved from plugins.
+_plugin_exports: set[str] = set()
+
+
+def _forget_plugin_code(packages: tuple[str, ...] | set[str] = ()) -> bool:
+    """Forget what this process loaded from plugins, after one was installed, updated or removed.
+
+    The plugin functions cached on ``eegprep`` and the modules of the top-level
+    ``packages`` are dropped, so the next use imports what is installed now.
+
+    Returns:
+        Whether a module of ``packages`` had been imported. Objects created from
+        it may still be in use: only a restart removes them for certain.
+    """
+    for name in _plugin_exports:
+        globals().pop(name, None)
+    _plugin_exports.clear()
+    _plugin_functions.cache_clear()
+    importlib.invalidate_caches()
+    loaded = [name for name in sys.modules if name.split(".")[0] in packages]
+    for name in loaded:
+        del sys.modules[name]
+    return bool(loaded)
+
+
 def __getattr__(name: str) -> Any:
-    """Load public EEGPrep exports on first access."""
-    try:
+    """Load public EEGPrep exports and the functions of installed plugins on first access."""
+    if name in _LAZY_EXPORTS:
         module_name, attr_name = _LAZY_EXPORTS[name]
-    except KeyError as exc:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
-    value = getattr(importlib.import_module(module_name), attr_name)
+        value = getattr(importlib.import_module(module_name), attr_name)
+    elif not name.startswith("_") and name in _plugin_functions():
+        module_name, attr_name = _plugin_functions()[name]
+        value = getattr(importlib.import_module(module_name), attr_name)
+        _plugin_exports.add(name)
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     # Cache the resolved export so normal attribute lookup skips __getattr__.
     globals()[name] = value
     return value

@@ -100,6 +100,7 @@ class EEGPrepMainWindow:
             refresh=self.refresh,
             native_file_dialogs=native_file_dialogs,
             extension_runtime=self.extension_runtime,
+            reload_extensions=self.reload_extensions,
         )
         self._async_menu_tasks: set[asyncio.Task[None]] = set()
         self._menu_refs: list[Any] = []
@@ -131,6 +132,11 @@ class EEGPrepMainWindow:
         """Show the window and run the Qt event loop."""
         self.show()
         return self.app.exec()
+
+    def reload_extensions(self) -> ExtensionRuntime:
+        """Discover the installed plugins again, after one was installed or removed."""
+        self.extension_runtime = ExtensionRuntime.discover(include_plugins=self.include_plugins)
+        return self.extension_runtime
 
     def refresh(self) -> None:
         """Refresh menus and summary text from session state."""

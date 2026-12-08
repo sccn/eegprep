@@ -159,6 +159,7 @@ eegprep = "eegprep.cli.main:main"
 eegprep-gui = "eegprep.functions.adminfunc.eeglab:main"
 eegprep-console = "eegprep.functions.adminfunc.console:main"
 eegprep-validate-extension-catalog = "eegprep.extension_catalog_validation:main"
+eegprep-check-plugin = "eegprep.functions.adminfunc.plugin_check:main"
 
 [dependency-groups]
 dev = [
