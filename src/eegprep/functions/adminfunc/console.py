@@ -252,6 +252,10 @@ class ConsolePopFunction(LazyWorkspaceExport):
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         function = self.resolve()
+        # The call refreshes the namespace from the session, which would discard a STUDY or
+        # CURRENTSTUDY assigned earlier in the same command, such as "CURRENTSTUDY = 0;" in a
+        # Datasets menu history command.
+        self.bridge._push_study_assignments()
         if inspect.iscoroutinefunction(function):
             # Capture the selection now, not when the coroutine starts, so changes made
             # between the call and its first await also invalidate the result.
@@ -496,6 +500,24 @@ class EEGPrepConsoleWorkspace:
         self.namespace["STUDY"] = self.session.STUDY
         self.namespace["CURRENTSTUDY"] = self.session.CURRENTSTUDY
 
+    def _push_study_assignments(self) -> None:
+        """Apply console-assigned ``STUDY`` and ``CURRENTSTUDY`` values to the session."""
+        changes: dict[str, Any] = {}
+        study = self.namespace.get("STUDY", self.session.STUDY)
+        if study is not self.session.STUDY and not isinstance(study, ConsoleStudyResult):
+            changes["study"] = study
+        currentstudy = self.namespace.get("CURRENTSTUDY", self.session.CURRENTSTUDY)
+        if currentstudy != self.session.CURRENTSTUDY:
+            changes["currentstudy"] = currentstudy
+        if not changes:
+            return
+        # Keep the namespace as it is: other names assigned in the same command are synced later.
+        self._syncing = True
+        try:
+            self.session.apply_workspace_state(**changes)
+        finally:
+            self._syncing = False
+
     def after_execute(self, source: str, *, success: bool = True) -> None:
         """Push console-side workspace edits back into the session."""
         if not success:
@@ -512,6 +534,7 @@ class EEGPrepConsoleWorkspace:
                 command = source.strip()
                 if command and not self._replaying_history:
                     self.session.add_history(command)
+            self._push_study_assignments()
             self.pull_from_session()
             return
 
