@@ -198,8 +198,6 @@ class EEGBrowserWindow(_QMainWindow):
             self.controls.hide()
             self.menuBar().hide()
             return
-        self.channel_slider.show()
-        self.scale_indicator.show()
         self.controls.show()
         self.menuBar().show()
         axes_geometry = _rect_from_normalized(_AXES_POSITION, width, height)
