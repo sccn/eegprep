@@ -14,24 +14,18 @@ import threading
 import warnings
 from collections.abc import Callable, Iterator, Mapping
 from functools import partial
-from pathlib import Path
 from types import CodeType
 from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-try:
-    import eegprep_sample_data
-except ImportError:  # The full extra installs it; a plain pip install eegprep does not.
-    eegprep_sample_data = None
-
 import eegprep
 from eegprep.functions.adminfunc.eegh import eegh, eegh_find
 from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.matlab_inputs import scalar_index
 from eegprep.extension_runtime import ExtensionRuntime
-from eegprep.functions.adminfunc.eeglab import gui
+from eegprep.functions.adminfunc.eeglab import SAMPLE_RECORDINGS, gui, load_sample_dataset
 from eegprep.functions.adminfunc.pop_editoptions import load_eegprep_options
 from eegprep.functions.guifunc.session import (
     DatasetStateToken,
@@ -40,25 +34,10 @@ from eegprep.functions.guifunc.session import (
     normalize_dataset_indices,
 )
 from eegprep.functions.popfunc.pop_eegplot import eegplot_accept_creates_dataset
-from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newset import pop_newset
 from eegprep.functions.miscfunc.value_parsing import parse_numeric_sequence
 
 
-logger = logging.getLogger(__name__)
-
-# The eegprep wheel leaves the sample recordings out to remain small. A source checkout has them in
-# sample_data, and an installed EEGPrep gets them from the eegprep-sample-data package.
-SAMPLE_DATA_DIR = Path(__file__).resolve().parents[4] / "sample_data"
-SAMPLE_DATA_MISSING_MESSAGE = (
-    "eegprep-console {mode}: the sample recording {filename} is not installed, so the console starts without "
-    'a dataset. Install the sample recordings with `pip install "eegprep[full]"`, or alone with '
-    "`pip install eegprep-sample-data`. Or run "
-    "`git clone https://github.com/sccn/eegprep` and then, in the new eegprep folder, "
-    "`uv run eegprep-console {mode}`. You can also download {filename} and its .fdt file from "
-    "https://github.com/sccn/eegprep/tree/develop/sample_data and open the .set file with "
-    "File > Load existing dataset."
-)
 WORKSPACE_NAMES = ("EEG", "ALLEEG", "CURRENTSET", "ALLCOM", "LASTCOM", "STUDY", "CURRENTSTUDY")
 POP_RESULT_PREVIEW_LIMIT = 96
 ANSI_CLEAR_LINE = "\r\x1b[2K"
@@ -784,21 +763,6 @@ class EEGPrepConsoleWorkspace:
                 self._follow_window_extensions()
 
 
-def _sample_recording(filename: str) -> Path | None:
-    """Return the sample recording from the source checkout, else from eegprep-sample-data, else None."""
-    folders = []
-    # src/eegprep beside sample_data marks a source checkout, not an unrelated folder near an installed package.
-    if (SAMPLE_DATA_DIR.parent / "src" / "eegprep").is_dir():
-        folders.append(SAMPLE_DATA_DIR)
-    if eegprep_sample_data is not None:
-        folders.append(eegprep_sample_data.path())
-    for folder in folders:
-        sample = folder / filename
-        if sample.is_file() and sample.with_suffix(".fdt").is_file():
-            return sample
-    return None
-
-
 def run_console(
     argv: list[str] | None = None,
     *,
@@ -808,7 +772,7 @@ def run_console(
     """Launch the EEGPrep GUI plus an IPython workspace console."""
     parser = argparse.ArgumentParser(description="Launch the EEGPrep GUI with a synchronized Python console.")
     parser.add_argument(
-        "dataset", nargs="?", choices=("cont", "epoch"), help="Load a continuous or epoched sample dataset"
+        "dataset", nargs="?", choices=tuple(SAMPLE_RECORDINGS), help="Load a continuous or epoched sample dataset"
     )
     parser.add_argument(
         "--full",
@@ -831,14 +795,7 @@ def run_console(
     load_eegprep_options()
     session = EEGPrepSession()
     if args.dataset:
-        filename = "eeglab_data.set" if args.dataset == "cont" else "eeglab_data_epochs_ica.set"
-        sample = _sample_recording(filename)
-        if sample is None:
-            logger.warning(SAMPLE_DATA_MISSING_MESSAGE.format(mode=args.dataset, filename=filename))
-        else:
-            session.store_current(
-                pop_loadset(sample), new=True, command=f"EEG = pop_loadset({str(sample)!r});", mark_saved=True
-            )
+        load_sample_dataset(session, args.dataset)
     try:
         window = gui_launcher(
             "full" if args.full else None,
