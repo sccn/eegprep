@@ -595,6 +595,9 @@ installs them alone, so <code class="docutils literal notranslate"><span class="
 work from an installed EEGPrep too. The console looks in the source checkout
 first, then in that package. When neither has them, the console starts
 without a dataset and prints how to get them.</p>
+<p>At the console prompt, <code class="docutils literal notranslate"><span class="pre">eeglab('cont')</span></code> and <code class="docutils literal notranslate"><span class="pre">eeglab('epoch')</span></code> start over
+with a sample recording. They clear every loaded dataset and any STUDY, load
+the recording as dataset 1, and show it in the open main window.</p>
 <p>You can also start the console without an argument and load the tutorial
 dataset from the GUI with <code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Load</span> <span class="pre">existing</span> <span class="pre">dataset</span></code>. Select
 <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data.set</span></code>. Then inspect the shared state:</p>

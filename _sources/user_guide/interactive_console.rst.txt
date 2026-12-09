@@ -85,6 +85,10 @@ work from an installed EEGPrep too. The console looks in the source checkout
 first, then in that package. When neither has them, the console starts
 without a dataset and prints how to get them.
 
+At the console prompt, ``eeglab('cont')`` and ``eeglab('epoch')`` start over
+with a sample recording. They clear every loaded dataset and any STUDY, load
+the recording as dataset 1, and show it in the open main window.
+
 You can also start the console without an argument and load the tutorial
 dataset from the GUI with ``File > Load existing dataset``. Select
 ``sample_data/eeglab_data.set``. Then inspect the shared state:
