@@ -1416,10 +1416,14 @@ class QtMainWindowTests(unittest.TestCase):
                     "Select the study set": True,
                 },
             )
-            MenuActionDispatcher(session).dispatch("retrieve_dataset:2")
+            window.dispatcher.dispatch("retrieve_dataset:2")
             checks = datasets_menu_checks()
             self.assertTrue(checks["Dataset 2:second"])
             self.assertFalse(checks["Select the study set"])
+            window.dispatcher.dispatch("select_study_set")
+            checks = datasets_menu_checks()
+            self.assertFalse(checks["Dataset 2:second"])
+            self.assertTrue(checks["Select the study set"])
         finally:
             window.window.close()
 
