@@ -703,6 +703,37 @@ def test_console_pop_study_result_updates_shared_study_workspace():
     assert len(result) == 2
 
 
+def test_console_replay_of_select_study_set_restores_study_mode():
+    session = EEGPrepSession()
+    session.store_current(_demo_eeg("first"), new=True)
+    session.store_current(_demo_eeg("second"), new=True)
+    session.STUDY = {"name": "study", "datasetinfo": [], "design": []}
+    refreshed: list[tuple[int, set[str]]] = []
+    workspace = EEGPrepConsoleWorkspace(
+        session, refresh=lambda: refreshed.append((session.CURRENTSTUDY, session.menu_statuses()))
+    )
+    dispatcher = MenuActionDispatcher(session)
+    dispatcher.dispatch("select_study_set")
+    select_study_command = session.LASTCOM
+    dispatcher.dispatch("retrieve_dataset:2")
+    retrieve_command = session.LASTCOM
+    assert session.CURRENTSTUDY == 0
+
+    workspace.execute_history_command(select_study_command)
+
+    # The main window repaints only on refresh, so the last one must see study mode.
+    assert refreshed[-1] == (1, {"study"})
+    assert session.CURRENTSTUDY == 1
+    assert session.CURRENTSET == [1, 2]
+    assert workspace.namespace["CURRENTSTUDY"] == 1
+
+    workspace.execute_history_command(retrieve_command)
+
+    assert session.CURRENTSTUDY == 0
+    assert session.CURRENTSET == [2]
+    workspace.close()
+
+
 def test_console_pop_savestudy_updates_study_datasets_and_history(tmp_path):
     session = EEGPrepSession()
     session.store_current(_demo_eeg(), new=True)

@@ -16,7 +16,12 @@ from eegprep.functions.adminfunc.eegh import eegh
 from eegprep.functions.adminfunc.eeg_retrieve import eeg_retrieve
 from eegprep.functions.adminfunc.eeg_store import eeg_store
 from eegprep.functions.adminfunc.pop_delset import pop_delset
-from eegprep.functions.adminfunc.storage import MemmapData, offload_storedisk_datasets
+from eegprep.functions.adminfunc.storage import (
+    MemmapData,
+    OffloadedData,
+    dataset_with_loaded_data,
+    offload_storedisk_datasets,
+)
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 
 
@@ -490,14 +495,15 @@ class EEGPrepSession:
         self.notify_changed()
         return stored_index
 
-    def retrieve(self, indices: int | list[int]) -> dict[str, Any] | list[dict[str, Any]]:
+    def retrieve(self, indices: int | list[int], *, notify: bool = True) -> dict[str, Any] | list[dict[str, Any]]:
         """Select dataset(s) from ALLEEG using 1-based indices."""
         selection = normalize_dataset_indices(indices, allow_empty=False)
         use_vector = isinstance(indices, (list, tuple)) or (isinstance(indices, np.ndarray) and indices.ndim > 0)
         eeg, self.ALLEEG, current = eeg_retrieve(self.ALLEEG, selection if use_vector else selection[0])
         self.EEG = eeg
         self.CURRENTSET = normalize_dataset_indices(current, allow_empty=False)
-        self.notify_changed()
+        if notify:
+            self.notify_changed()
         return eeg
 
     def apply_workspace_state(
@@ -615,11 +621,15 @@ class EEGPrepSession:
             previous_eeg = self.EEG
             previous_selection = list(self.CURRENTSET)
             self.ALLEEG = alleeg
-            # STUDY functions return a compacted ALLEEG, so follow the selected datasets
-            # rather than reusing their old numbers.
-            self.CURRENTSET = follow_dataset_selection(self.ALLEEG, previous_eeg, previous_selection)
-            if not self.CURRENTSET and self.ALLEEG:
-                self.CURRENTSET = [index for index, dataset in enumerate(self.ALLEEG, start=1) if dataset][:1]
+            loaded = [index for index, dataset in enumerate(self.ALLEEG, start=1) if dataset]
+            if study:
+                # EEGLAB eeglab.m e_load_study: EEG = ALLEEG; CURRENTSET = [1:length(EEG)].
+                self.CURRENTSET = loaded
+            else:
+                self.CURRENTSET = follow_dataset_selection(self.ALLEEG, previous_eeg, previous_selection) or loaded[:1]
+            for index in self.CURRENTSET:
+                if isinstance(self.ALLEEG[index - 1].get("data"), OffloadedData):
+                    self.ALLEEG[index - 1] = dataset_with_loaded_data(self.ALLEEG[index - 1])
             if self.CURRENTSET:
                 selected = [self.ALLEEG[index - 1] for index in self.CURRENTSET]
                 self.EEG = selected if len(selected) > 1 else selected[0]
@@ -652,10 +662,12 @@ class EEGPrepSession:
             if 1 <= index <= len(self.ALLEEG):
                 self.ALLEEG[index - 1] = eeg
 
-    def select_study(self, *, command: str = "CURRENTSTUDY = 1") -> None:
-        """Select the current STUDY set in the shared workspace."""
+    def select_study(self, indices: list[int], *, command: str) -> None:
+        """Select the current STUDY set and its datasets in the shared workspace."""
         if not self.STUDY:
             raise ValueError("No current STUDY")
+        if indices:
+            self.retrieve(indices if len(indices) > 1 else indices[0], notify=False)
         self.CURRENTSTUDY = 1
         self.add_history(command)
 

@@ -238,7 +238,7 @@ class EEGPrepSessionTests(unittest.TestCase):
         self.assertEqual([eeg["setname"] for eeg in session.ALLEEG], ["first", "second"])
         self.assertEqual(session.CURRENTSET, [2])
 
-    def test_session_study_action_keeps_the_selected_dataset(self):
+    def test_session_study_selects_all_datasets(self):
         from eegprep.functions.studyfunc.pop_study import pop_study
 
         session = EEGPrepSession()
@@ -254,11 +254,47 @@ class EEGPrepSessionTests(unittest.TestCase):
         study, alleeg = pop_study(None, session.ALLEEG, name="Gaps")
         session.set_study(study, alleeg)
 
-        # A STUDY needs contiguous numbers, so the workspace compacts, but the
-        # selection follows the dataset it was on rather than its old number.
+        # EEGLAB eeglab.m e_load_study: EEG = ALLEEG; CURRENTSET = [1:length(EEG)].
         self.assertEqual([eeg["setname"] for eeg in session.ALLEEG], ["first", "third"])
-        self.assertEqual(session.EEG["setname"], "third")
-        self.assertEqual(session.CURRENTSET, [2])
+        self.assertEqual([eeg["setname"] for eeg in session.EEG], ["first", "third"])
+        self.assertEqual(session.CURRENTSET, [1, 2])
+
+    def test_session_study_loads_offloaded_datasets_for_multi_dataset_processing(self):
+        from eegprep.functions.popfunc.pop_loadset import pop_loadset
+        from eegprep.functions.popfunc.pop_resample import pop_resample
+        from eegprep.functions.popfunc.pop_saveset import pop_saveset
+        from eegprep.functions.studyfunc.pop_study import pop_study
+
+        old_options = dict(EEG_OPTIONS)
+        try:
+            EEG_OPTIONS["option_storedisk"] = 1
+            session = EEGPrepSession()
+            with tempfile.TemporaryDirectory() as tmp:
+                for index, name in enumerate(("first", "second"), start=1):
+                    eeg = _demo_eeg()
+                    eeg["setname"] = name
+                    path = Path(tmp) / f"{name}.set"
+                    pop_saveset(eeg, str(path), savemode="twofiles")
+                    session.store_current(pop_loadset(str(path)), new=True)
+
+                study, alleeg = pop_study(
+                    None,
+                    session.ALLEEG,
+                    name="Offloaded",
+                    commands=[["index", 1, "subject", "S01", "condition", "rest"], ["index", 2, "subject", "S02"]],
+                )
+                session.set_study(study, alleeg)
+                resampled = pop_resample(session.EEG, 50)
+
+            self.assertEqual(session.CURRENTSET, [1, 2])
+            # STUDY edits that were not saved to disk must survive loading the offloaded data.
+            self.assertEqual([eeg["subject"] for eeg in session.ALLEEG], ["S01", "S02"])
+            self.assertEqual([eeg["subject"] for eeg in session.EEG], ["S01", "S02"])
+            self.assertEqual(session.ALLEEG[0]["condition"], "rest")
+            self.assertEqual([eeg["srate"] for eeg in resampled], [50, 50])
+        finally:
+            EEG_OPTIONS.clear()
+            EEG_OPTIONS.update(old_options)
 
     def test_session_summary_handles_a_deleted_slot_in_study_mode(self):
         from eegprep.functions.guifunc.main_window import _summary_for_session
@@ -372,8 +408,31 @@ class MenuActionDispatcherTests(unittest.TestCase):
     def test_select_study_set_menu_action_restores_study_mode(self):
         session = EEGPrepSession()
         session.store_current(_demo_eeg(), new=True)
+        session.store_current(_demo_eeg(), new=True)
         session.STUDY = {"name": "study", "datasetinfo": [], "design": []}
         session.CURRENTSTUDY = 0
+        echoed = []
+        session.add_command_echo_listener(echoed.append)
+        notified = []
+        session.add_change_listener(lambda changed: notified.append((changed.CURRENTSTUDY, list(changed.CURRENTSET))))
+        dispatcher = MenuActionDispatcher(session)
+
+        dispatcher.dispatch("select_study_set")
+
+        command = (
+            "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 2, 'retrieve', [1 2], 'study', 1);CURRENTSTUDY = 1;"
+        )
+        self.assertEqual(session.CURRENTSTUDY, 1)
+        self.assertEqual(session.CURRENTSET, [1, 2])
+        self.assertEqual(len(session.EEG), 2)
+        self.assertEqual(echoed, [command])
+        self.assertEqual(session.ALLCOM[-1], command)
+        self.assertEqual(session.menu_statuses(), {"study"})
+        self.assertEqual(notified, [(1, [1, 2])])
+
+    def test_select_study_set_menu_action_without_loaded_datasets(self):
+        session = EEGPrepSession()
+        session.STUDY = {"name": "study", "datasetinfo": [], "design": []}
         echoed = []
         session.add_command_echo_listener(echoed.append)
         dispatcher = MenuActionDispatcher(session)
@@ -381,9 +440,9 @@ class MenuActionDispatcherTests(unittest.TestCase):
         dispatcher.dispatch("select_study_set")
 
         self.assertEqual(session.CURRENTSTUDY, 1)
-        self.assertEqual(echoed, ["CURRENTSTUDY = 1"])
-        self.assertEqual(session.ALLCOM[-1], "CURRENTSTUDY = 1")
-        self.assertEqual(session.menu_statuses(), {"study"})
+        self.assertEqual(session.CURRENTSET, [])
+        self.assertEqual(echoed, ["CURRENTSTUDY = 1;"])
+        self.assertEqual(session.ALLCOM, ["CURRENTSTUDY = 1;"])
 
     def test_pop_eegplot_menu_variants_use_eeglab_parity_arguments(self):
         session = EEGPrepSession()
