@@ -10,7 +10,8 @@ import pyedflib
 import pytest
 from pyedflib import highlevel
 
-from eegprep.functions.popfunc._file_io import eeg_from_data
+from eegprep.functions.popfunc._file_io import eeg_from_data, events_to_records
+from eegprep.functions.popfunc.eeg_findboundaries import eeg_findboundaries
 from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from eegprep.functions.popfunc.pop_fileio import _read_recording
 from eegprep.functions.sigprocfunc.writegdf import writegdf
@@ -18,7 +19,7 @@ from eegprep.functions.popfunc.pop_chancoresp import pop_chancoresp
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
 from eegprep.functions.popfunc.pop_importpres import pop_importpres
 from eegprep.functions.popfunc.pop_snapread import pop_snapread
-from tests.eeglab_tests import assert_matlab_near, eeglab_test
+from tests.eeglab_tests import assert_matlab_equal, assert_matlab_near, eeglab_test
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 
 
@@ -659,6 +660,121 @@ def test_upstream_pop_biosig_last_channel_rule(eeglab_backend, request, eeglab_s
     status = eeglab_backend("pop_biosig", str(recordings / "jo1_3.bdf"))
     assert np.ravel(status["nbchan"]).item() == 256
     assert np.size(status["event"]) == 120
+
+
+def _biosig_event_text(value) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8")
+    if isinstance(value, np.ndarray):
+        value = value.reshape(-1)[0]
+    return str(value)
+
+
+def _biosig_event_float(value) -> float:
+    if isinstance(value, np.ndarray):
+        value = value.reshape(-1)[0]
+    return float(value)
+
+
+def _biosig_boundary_indices(eeglab_backend, request, eeg: dict) -> list[int]:
+    if request.config.getoption("--eeglab-backend") == "matlab":
+        found = eeglab_backend("eeg_findboundaries", eeg)
+        return [int(index) - 1 for index in np.asarray(found, dtype=int).ravel()]
+    return list(eeg_findboundaries(EEG=eeg))
+
+
+def _check_edfplusd_data(eeg: dict, ramp: np.ndarray) -> None:
+    assert np.ravel(eeg["trials"]).item() == 1
+    assert np.ravel(eeg["srate"]).item() == 50
+    first_channel = np.asarray(eeg["data"][0], dtype=np.float64).reshape(1, -1)
+    assert_matlab_equal(first_channel, np.asarray(ramp, dtype=np.float64).reshape(1, -1))
+
+
+def _check_edfplusd_boundaries(eeglab_backend, request, eeg: dict, expected: np.ndarray) -> None:
+    events = events_to_records(eeg["event"])
+    indices = _biosig_boundary_indices(eeglab_backend, request, eeg)
+    if indices:
+        found = np.array(
+            [[_biosig_event_float(events[i]["latency"]), _biosig_event_float(events[i]["duration"])] for i in indices],
+            dtype=float,
+        )
+    else:
+        found = np.zeros((0, 2), dtype=float)
+    assert found.shape == expected.shape, f"{found} != {expected}"
+    assert bool(np.all(np.abs(found - expected) <= 1e-9)), f"{found} != {expected}"
+
+
+@eeglab_test(f"{BINARY_SUITE}/pop_biosig/binary_pop_biosig_wrapperTest.m", "test_pass_edfplusd_boundaries")
+def test_pass_edfplusd_boundaries(eeglab_backend, request, eeglab_suite_root, tmp_path):
+    if request.config.getoption("--eeglab-backend") == "matlab":
+        skip_without_matlab_plugin(request.getfixturevalue("eeglab_matlab_engine"), "sopen", "Biosig")
+    folder = eeglab_suite_root / "unittesting_binary/pop_biosig"
+    filename = folder / "edf_plus_d_gaps.edf"
+    expected = np.array([[100.5, 50.0], [200.5, 12.5], [350.5, 100.0]])
+
+    eeg = eeglab_backend("pop_biosig", str(filename))
+    _check_edfplusd_data(eeg, np.arange(1, 401, dtype=float))
+    _check_edfplusd_boundaries(eeglab_backend, request, eeg, expected)
+
+    bdf = eeglab_backend("pop_biosig", str(folder / "bdf_plus_d_gaps.bdf"))
+    _check_edfplusd_data(bdf, np.arange(1, 401, dtype=float))
+    _check_edfplusd_boundaries(eeglab_backend, request, bdf, expected)
+
+    subrange = eeglab_backend("pop_biosig", str(filename), "blockrange", np.array([[1.0, 6.0]]))
+    _check_edfplusd_data(subrange, np.arange(51, 301, dtype=float))
+    _check_edfplusd_boundaries(eeglab_backend, request, subrange, np.array([[50.5, 50.0], [150.5, 12.5]]))
+
+    payload = filename.read_bytes()
+    assert payload.count(b"+10.25") == 1
+    for suffix, last_start, last_bound in (
+        ("short", b"+8.265", np.zeros((0, 2), dtype=float)),
+        ("gap", b"+8.270", np.array([[350.5, 1.0]])),
+    ):
+        rewritten = tmp_path / f"edf_plus_d_{suffix}.edf"
+        rewritten.write_bytes(payload.replace(b"+10.25", last_start))
+        updated = eeglab_backend("pop_biosig", str(rewritten))
+        _check_edfplusd_boundaries(eeglab_backend, request, updated, np.vstack([expected[:2], last_bound]))
+
+    continuous = eeglab_backend("pop_biosig", str(eeglab_suite_root / "unittesting_binary/testfiles/EDF+/S001R01.edf"))
+    assert _biosig_boundary_indices(eeglab_backend, request, continuous) == []
+
+
+def _check_edfplus_events(
+    eeglab_backend, request, eeg: dict, types: list[str], latencies: list[float], durations: list[float]
+) -> None:
+    events = events_to_records(eeg["event"])
+    boundaries = set(_biosig_boundary_indices(eeglab_backend, request, eeg))
+    kept = [event for index, event in enumerate(events) if index not in boundaries]
+    assert len(kept) == len(types), f"{kept!r} != {types!r}"
+    if not types:
+        return
+    assert [_biosig_event_text(event["type"]) for event in kept] == types
+    found_lat = np.array([_biosig_event_float(event["latency"]) for event in kept], dtype=float)
+    found_dur = np.array([_biosig_event_float(event["duration"]) for event in kept], dtype=float)
+    assert bool(np.all(np.abs(found_lat - np.asarray(latencies, dtype=float)) <= 1e-9)), f"{found_lat} != {latencies}"
+    assert bool(np.all(np.abs(found_dur - np.asarray(durations, dtype=float)) <= 1e-9)), f"{found_dur} != {durations}"
+
+
+@eeglab_test(f"{BINARY_SUITE}/pop_biosig/binary_pop_biosig_wrapperTest.m", "test_pass_edfplus_annotations")
+def test_pass_edfplus_annotations(eeglab_backend, request, eeglab_suite_root):
+    if request.config.getoption("--eeglab-backend") == "matlab":
+        skip_without_matlab_plugin(request.getfixturevalue("eeglab_matlab_engine"), "sopen", "Biosig")
+    folder = eeglab_suite_root / "unittesting_binary/pop_biosig"
+    chinese = chr(20208) + chr(21351)
+    utf8_file = str(folder / "test_utf8_annotations.edf")
+
+    eeg = eeglab_backend("pop_biosig", utf8_file)
+    _check_edfplus_events(eeglab_backend, request, eeg, ["RECORD START", chinese], [1.0, 401.0], [0.0, 100.0])
+
+    subrange = eeglab_backend("pop_biosig", utf8_file, "blockrange", np.array([[1.0, 5.0]]))
+    _check_edfplus_events(eeglab_backend, request, subrange, [chinese], [201.0], [100.0])
+
+    without_annot = eeglab_backend("pop_biosig", utf8_file, "importannot", "off")
+    _check_edfplus_events(eeglab_backend, request, without_annot, [], [], [])
+
+    for name in ("edf_plus_d_gaps.edf", "bdf_plus_d_gaps.bdf"):
+        gapped = eeglab_backend("pop_biosig", str(folder / name))
+        _check_edfplus_events(eeglab_backend, request, gapped, ["stim", "resp"], [126.0, 226.0], [0.0, 10.0])
 
 
 @eeglab_test(f"{BINARY_SUITE}/pop_importpres/binary_pop_importpres_wrapperTest.m", "test_test_pop_importpres")

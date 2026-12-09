@@ -722,13 +722,6 @@ def test_dataset_history_dialog_starts_in_the_dataset_folder(tmp_path):
     assert captured["directory"] == str(tmp_path / "eegprephist.m")
 
 
-def test_empty_extension_catalog_explains_pip_packages():
-    from eegprep.functions.adminfunc.plugin_menu import _catalog_notice
-
-    notice = _catalog_notice({"catalog_source": "extension_catalog.json", "catalog_entry_count": 0})
-    assert "pip packages" in notice
-
-
 @pytest.mark.gui
 @pytest.mark.modal_dialogs
 def test_participant_table_dialog_stores_each_row(qapp):

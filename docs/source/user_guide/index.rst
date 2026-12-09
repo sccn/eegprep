@@ -66,7 +66,6 @@ Group and Plugin Workflows
    plugins
    plugin_manager
    extensions
-   extension_curation
 
 Admin, Help, and Development
 ============================

@@ -30,7 +30,6 @@ from eegprep.plugins.firfilt.menu import firfilt_filter_items
 EXTENSION_API_VERSION = "1"
 EXTENSION_ENTRY_POINT_GROUP = "eegprep.extensions"
 EXTENSION_NAMING_PREFIX = "eegprep-ext-"
-EXTENSION_CURATION_POLICY_URL = "user_guide/extension_curation.html"
 EXTENSION_TRUST_MESSAGE = (
     "EEGPrep extensions are Python packages. Installing a package can run package build hooks, "
     "and importing or activating an extension executes third-party Python code."
@@ -781,8 +780,8 @@ def check_extension_compatibility(
 ) -> ExtensionValidationResult:
     """Check extension API, EEGPrep version, and dependency compatibility.
 
-    This is the compatibility-policy entry point for catalog validation,
-    author tests, and manager status messaging. It does not verify packaged
+    This is the compatibility-policy entry point for author tests and
+    manager status messaging. It does not verify packaged
     resources, so callers can run it before installing optional help or data
     files into a test fixture.
     """
@@ -1163,7 +1162,6 @@ __all__ = [
     "EXTENSION_API_VERSION",
     "EXTENSION_ACTIVE_STATUSES",
     "EXTENSION_COMPATIBILITY_POLICY",
-    "EXTENSION_CURATION_POLICY_URL",
     "EXTENSION_ENTRY_POINT_GROUP",
     "EXTENSION_INSTALLED_STATUSES",
     "EXTENSION_NAMING_PREFIX",

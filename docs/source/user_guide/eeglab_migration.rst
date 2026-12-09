@@ -53,7 +53,12 @@ tutorial ``eeglab_data_epochs_ica.set``, epochs ``[1, 3, 5, 7, 9]`` and time
 ``xmax=0.4921875``. A time range that does not overlap the data raises
 ``ValueError`` from ``pop_select`` and leaves the caller's dataset unchanged.
 EEGLAB clips that range and continues. A range that only partly overlaps is
-still clipped to the data. A ``point`` range includes both
+still clipped to the data. On continuous data, a removal range (``nopoint``,
+``rmpoint``, ``notime`` or ``rmtime``) that starts after the last sample leaves
+the dataset unchanged and logs a warning. This matches EEGLAB after sccn/eeglab issue 1012,
+which removed the whole-second check that raised ``Time/point range exceed upper
+data limits`` only when the range started in a later whole second than
+``xmax``. A ``point`` range includes both
 named samples. ``pop_select`` with ``point=[1, 384]`` on the tutorial epochs file
 therefore keeps all 384 points. Passing those same points through ``epoch.m``
 would drop the last one.

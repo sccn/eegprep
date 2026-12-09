@@ -40,6 +40,13 @@ Unreleased
   mixing column RMS between 0.58 and 1.05 until the dataset is saved and reloaded).
   (#1143)
 
+- The extension catalog packaged with EEGPrep is removed: the plugin server replaces
+  it. ``plugin_menu``, ``plugin_status`` and ``format_plugin_menu`` no longer take
+  ``catalog`` or ``catalog_path``, the manager window no longer shows install commands
+  to copy, and the ``eegprep-validate-extension-catalog`` command is gone. The details
+  of a plugin that the manager can install or update give the ``pip install`` command
+  for the version of the server. See :ref:`plugin_manager`.
+
 - In ``eegprep-console``, ``EEG = pop_saveset(EEG, 'file.set')`` and other
   assignments of a ``pop_*`` call that returns the dataset with no history command
   keep ``EEG`` the current dataset. They used to stop with a ``ValueError``, both
@@ -55,6 +62,16 @@ Unreleased
 - ``eeg_pamica`` keeps the log-likelihood of every iteration in
   ``EEG['etc']['pamica']['ll_history']``, so you can tell whether a fit that stopped
   at ``max_iter`` was still improving without refitting. (#1137)
+
+- ``pop_biosig`` on discontinuous ``EDF+D`` and ``BDF+D`` recordings drops BioSig's
+  per-record ``0x7ffe`` segment markers and places a ``boundary`` event at each gap
+  of at least one sample, matching ``pop_readedf`` and EEGLAB. (#1130)
+
+- On continuous data, ``pop_select`` with a removal range (``nopoint``, ``rmpoint``,
+  ``notime`` or ``rmtime``) that starts after the last sample leaves the dataset
+  unchanged and logs a warning instead of raising a range error. This matches EEGLAB after sccn/eeglab
+  issue 1012. ``point`` and ``time`` ranges outside the data and removal ranges wholly
+  before the first sample still raise ``ValueError``. (#1130)
 
 - Left-clicking a scalp map drawn by ``pop_topoplot`` (ERP or ICA component maps,
   including the ``EEG['chanmatrix']`` grid) opens it, with its title, in its own
@@ -78,9 +95,11 @@ Unreleased
   the foreground and restores it after it was closed or minimized, with its datasets,
   selection, menus, and file dialog settings. It used to open a second window. (#1100)
 
-- In ``eegprep-console``, the messages of a menu function such as ``Tools > Change
-  sampling rate`` are on the console when the ``pop_newset`` window opens. They used to
-  appear only after Ok was pressed in that window. (#1112)
+- In ``eegprep-console``, log messages and warnings from menu functions (such as
+  ``Tools > Change sampling rate``) and from typed commands now print as they are
+  produced, and each GUI command is echoed when its function returns. Menu messages
+  used to wait until the function or the ``pop_newset`` window finished, and log
+  messages and warnings from typed commands were dropped. (#1112)
 
 - ``File > Preferences`` (``pop_editoptions``) enables "Write files in MATLAB v6.5
   format" (``option_saveversion6``), and ``pop_saveset`` follows it when no explicit

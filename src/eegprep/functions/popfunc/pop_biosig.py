@@ -117,9 +117,12 @@ def pop_biosig(
     if channels and any(index < 1 or index > len(labels) for index in channels):
         raise ValueError("channels must be 1-based indices into the recording")
     selected = [index - 1 for index in channels] if channels else list(range(len(labels)))
+    discontinuous = bool(header.get("discontinuous"))
     events = []
     if import_annotations and (kind != "GDF" or import_events):
         for event in header.get("EVENT", []):
+            if discontinuous and int(event["TYP"], 16) == _EPOCH_START:
+                continue
             index = round(event["POS"] * rate)
             if first <= index < last and (status_index is None or "TimeStamp" in event):
                 events.append(
@@ -140,6 +143,10 @@ def pop_biosig(
         if not keep_status:
             selected = [index - int(index > status_index) for index in selected if index != status_index]
             labels.pop(status_index)
+    if discontinuous and not blockepoch:
+        from eegprep.plugins.EEG_BIDS.edf_bdf import add_edfplusd_boundaries
+
+        add_edfplusd_boundaries(path, int(header["SamplesPerRecords"]), rate, events, first=first, points=last - first)
     if not selected:
         raise ValueError("No signal channels remain after removing the BioSemi Status channel")
     if selected != list(range(data.shape[0])):
@@ -407,8 +414,9 @@ def _parse_header(text: str, path: Path) -> dict[str, Any]:
     with path.open("rb") as stream:
         # EDF, BDF and GDF store one 16-byte label per channel after their 256-byte fixed header.
         # GDF writers pad it with NUL bytes, where libbiosig ends the string.
-        stream.seek(256)
+        fixed = stream.read(256)
         fields = [stream.read(_LABEL_BYTES).split(b"\0", 1)[0] for _ in range(count)]
+    header["discontinuous"] = header["TYPE"] in {"EDF", "BDF"} and fixed[192:197] in {b"EDF+D", b"BDF+D"}
     header["CHANNEL"] = [
         {"ChannelNumber": index + 1, "Label": field.decode("utf-8", "replace").strip()}
         for index, field in enumerate(fields)
