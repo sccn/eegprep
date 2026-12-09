@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt
 from matplotlib.backend_bases import MouseEvent
 from matplotlib.collections import PathCollection
 from matplotlib.figure import Figure
+from mpl_toolkits.mplot3d import proj3d
 import numpy as np
 import pytest
 import scipy.io
@@ -58,6 +59,8 @@ from eegprep.functions.sigprocfunc.coregister import (
 )
 from eegprep.plugins.dipfit._coordinates import warp_apply, warp_optim
 from eegprep.functions.sigprocfunc.headplot import (
+    default_headplot_mesh_transform,
+    headplot,
     headplot_setup,
     load_headplot_spline,
     _interpolate_values,
@@ -408,6 +411,34 @@ def test_pop_headplot_popup_keeps_multi_head_settings_when_last_page_has_one_hea
         assert popup.axes[0].get_title() == "100 ms"
     finally:
         plt.close("all")
+
+
+@pytest.mark.parametrize(("view", "shown", "hidden"), [("front", "FPz", "Oz"), ("back", "Oz", "FPz")])
+def test_headplot_draws_only_electrodes_facing_the_camera(sample_eeg, tmp_path, view, shown, hidden):
+    splinefile = tmp_path / "facing.spl"
+    transform = default_headplot_mesh_transform(chaninfo=sample_eeg["chaninfo"])
+    headplot_setup(sample_eeg["chanlocs"], splinefile, chaninfo=sample_eeg["chaninfo"], transform=transform)
+    spline = load_headplot_spline(splinefile)
+    figure = headplot(np.zeros(len(spline.electrode_names)), splinefile, view=view, maplimits=[-1, 1])
+    try:
+        ax = figure.axes[0]
+        figure.canvas.draw()
+        image = np.asarray(figure.canvas.buffer_rgba())[..., :3].astype(int)
+
+        def electrode_pixel(name):
+            point = spline.new_electrodes[spline.electrode_names.index(name)]
+            x, y, _ = proj3d.proj_transform(*point, ax.get_proj())
+            column, row = ax.transData.transform((x, y))
+            return column, image[image.shape[0] - int(round(row)), int(round(column))]
+
+        # EEGLAB view 'front' is MATLAB view(-180, 30): the nose faces the camera.
+        center = ax.transAxes.transform((0.5, 0.5))[0]
+        shown_column, shown_rgb = electrode_pixel(shown)
+        assert abs(shown_column - center) < 0.05 * figure.bbox.width
+        assert shown_rgb.max() < 80
+        assert electrode_pixel(hidden)[1].max() > 80
+    finally:
+        plt.close(figure)
 
 
 def test_pop_headplot_setup_reuses_existing_spline_file(sample_eeg, tmp_path):

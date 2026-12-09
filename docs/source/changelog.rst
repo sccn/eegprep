@@ -10,6 +10,12 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``headplot`` and ``pop_headplot`` 3-D heads show the electrodes on the side of
+  the head that faces you, and hide the ones behind it, also while you rotate a
+  head. Before, the head hid every electrode or showed all of them through the
+  scalp. The ``view`` option now gives the same camera angle as EEGLAB: ``'front'``
+  faces the nose, and the default ``[143 18]`` shows the front-right of the head.
+
 - Plugins. A plugin is a Python package that declares its functions and menus in a
   manifest file, which EEGPrep reads without running the plugin's code. **File >
   Manage EEGPrep extensions** lists the plugins of the plugin server next to the
