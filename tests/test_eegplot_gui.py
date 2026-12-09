@@ -65,6 +65,18 @@ def test_gui_navigation_buttons_and_position_field_update_visible_window(qapp) -
     window.close()
 
 
+def test_gui_channel_slider_hidden_on_first_show_when_all_channels_fit(qapp) -> None:
+    from eegprep.functions.guifunc.eegbrowser import EEGBrowserWindow
+
+    model = build_eegplot_model(np.zeros((4, 100)), srate=10, winlength=2, spacing=1)
+    window = EEGBrowserWindow(model)
+    window.show()
+    qapp.processEvents()
+
+    assert not window.channel_slider.isVisible()
+    window.close()
+
+
 def test_gui_large_continuous_data_decimates_visible_traces(qapp) -> None:
     from eegprep.functions.guifunc.eegbrowser import EEGBrowserWindow
 
