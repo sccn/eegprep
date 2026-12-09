@@ -352,6 +352,12 @@ The GUI and ``eegprep-console`` share ``STUDY`` and ``CURRENTSTUDY`` through
 ``CURRENTSTUDY`` to ``1``. Retrieving a dataset from the Datasets menu returns
 ``CURRENTSTUDY`` to ``0`` and records that transition in history.
 
+While the STUDY is selected, every STUDY dataset is selected too: ``EEG`` holds
+all of them and ``CURRENTSET`` lists all their indices. Creating, loading, or
+importing a STUDY selects them, and so does **Datasets > Select the study
+set**. Processing menus such as **Tools > Change sampling rate** then apply to
+every dataset, as in EEGLAB.
+
 Integration Notes
 =================
 
