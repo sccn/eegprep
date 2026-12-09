@@ -991,12 +991,13 @@ def offload_storedisk_datasets(alleeg: list[dict[str, Any]], current_indices: se
 
 
 def dataset_with_loaded_data(eeg: dict[str, Any]) -> dict[str, Any]:
-    """Return a loaded copy of an offloaded dataset, or a deep copy otherwise."""
+    """Return a deep copy of a dataset with offloaded sample data loaded from its ``.set`` file."""
     data = eeg.get("data")
+    loaded = deepcopy(eeg)
     if not isinstance(data, OffloadedData):
-        return deepcopy(eeg)
+        return loaded
     from eegprep.functions.popfunc.pop_loadset import pop_loadset
 
-    loaded = pop_loadset(str(data.set_path))
-    loaded["saved"] = str(eeg.get("saved") or "yes")
+    # EEGLAB eeg_retrieve.m: eeg_checkset(EEG, 'loaddata') loads only EEG.data, keeping in-memory fields.
+    loaded["data"] = pop_loadset(str(data.set_path))["data"]
     return loaded

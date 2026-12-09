@@ -273,16 +273,24 @@ class EEGPrepSessionTests(unittest.TestCase):
                 for index, name in enumerate(("first", "second"), start=1):
                     eeg = _demo_eeg()
                     eeg["setname"] = name
-                    eeg["subject"] = f"S0{index}"
                     path = Path(tmp) / f"{name}.set"
                     pop_saveset(eeg, str(path), savemode="twofiles")
                     session.store_current(pop_loadset(str(path)), new=True)
 
-                study, alleeg = pop_study(None, session.ALLEEG, name="Offloaded")
+                study, alleeg = pop_study(
+                    None,
+                    session.ALLEEG,
+                    name="Offloaded",
+                    commands=[["index", 1, "subject", "S01", "condition", "rest"], ["index", 2, "subject", "S02"]],
+                )
                 session.set_study(study, alleeg)
                 resampled = pop_resample(session.EEG, 50)
 
             self.assertEqual(session.CURRENTSET, [1, 2])
+            # STUDY edits that were not saved to disk must survive loading the offloaded data.
+            self.assertEqual([eeg["subject"] for eeg in session.ALLEEG], ["S01", "S02"])
+            self.assertEqual([eeg["subject"] for eeg in session.EEG], ["S01", "S02"])
+            self.assertEqual(session.ALLEEG[0]["condition"], "rest")
             self.assertEqual([eeg["srate"] for eeg in resampled], [50, 50])
         finally:
             EEG_OPTIONS.clear()

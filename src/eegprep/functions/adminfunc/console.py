@@ -500,8 +500,8 @@ class EEGPrepConsoleWorkspace:
         self.namespace["STUDY"] = self.session.STUDY
         self.namespace["CURRENTSTUDY"] = self.session.CURRENTSTUDY
 
-    def _push_study_assignments(self) -> None:
-        """Apply console-assigned ``STUDY`` and ``CURRENTSTUDY`` values to the session."""
+    def _push_study_assignments(self) -> bool:
+        """Apply console-assigned ``STUDY`` and ``CURRENTSTUDY`` values to the session, return whether any changed."""
         changes: dict[str, Any] = {}
         study = self.namespace.get("STUDY", self.session.STUDY)
         if study is not self.session.STUDY and not isinstance(study, ConsoleStudyResult):
@@ -510,13 +510,14 @@ class EEGPrepConsoleWorkspace:
         if currentstudy != self.session.CURRENTSTUDY:
             changes["currentstudy"] = currentstudy
         if not changes:
-            return
+            return False
         # Keep the namespace as it is: other names assigned in the same command are synced later.
         self._syncing = True
         try:
             self.session.apply_workspace_state(**changes)
         finally:
             self._syncing = False
+        return True
 
     def after_execute(self, source: str, *, success: bool = True) -> None:
         """Push console-side workspace edits back into the session."""
@@ -534,8 +535,10 @@ class EEGPrepConsoleWorkspace:
                 command = source.strip()
                 if command and not self._replaying_history:
                     self.session.add_history(command)
-            self._push_study_assignments()
+            study_changed = self._push_study_assignments()
             self.pull_from_session()
+            if study_changed:
+                self._refresh()
             return
 
         targets = _workspace_assignment_targets(source)
