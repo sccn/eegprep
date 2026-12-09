@@ -503,6 +503,22 @@ function adds a dataset and keeps those already loaded. <code class="docutils li
 the functions of installed plugins, and <code class="docutils literal notranslate"><span class="pre">eegprep-check-plugin</span></code> checks one. The
 manager window now uses the text size of the other dialogs. The version is 0.6.0,
 which plugins name as their minimum EEGPrep. See <a class="reference internal" href="user_guide/plugin_manager.html#plugin-manager"><span class="std std-ref">Installing and Writing Plugins</span></a>.</p></li>
+<li><p>Repeated <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> calls (such as storing or saving a dataset) no longer
+rescale the ICA weights to RMS microvolt or overwrite
+<code class="docutils literal notranslate"><span class="pre">EEG['etc']['icaweights_beforerms']</span></code>. As in EEGLAB, <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> now scales
+the weights only when <code class="docutils literal notranslate"><span class="pre">EEG['icaact']</span></code> is empty or does not match the component
+and sample counts, so a dataset built in memory with <code class="docutils literal notranslate"><span class="pre">icaact</span></code> already populated
+and unscaled weights is left unscaled unless <code class="docutils literal notranslate"><span class="pre">icaact</span></code> is cleared first.
+<code class="docutils literal notranslate"><span class="pre">eeg_mne2eeg_epochs</span></code> now returns <code class="docutils literal notranslate"><span class="pre">icaweights</span></code> already scaled so each mixing
+column has an RMS of 1, with the unscaled MNE weights in
+<code class="docutils literal notranslate"><span class="pre">EEG['etc']['icaweights_beforerms']</span></code>. Removing channels after ICA with
+<code class="docutils literal notranslate"><span class="pre">pop_select</span></code> (or callers such as <code class="docutils literal notranslate"><span class="pre">pop_rejchan</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_chanevent</span></code>) also
+keeps <code class="docutils literal notranslate"><span class="pre">icaact</span></code> and no longer rescales the sliced <code class="docutils literal notranslate"><span class="pre">icawinv</span></code> and recomputed
+<code class="docutils literal notranslate"><span class="pre">icaweights</span></code>, matching EEGLAB (on <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data_epochs_ica.set</span></code>
+with <code class="docutils literal notranslate"><span class="pre">nochannel=[0,</span> <span class="pre">1,</span> <span class="pre">2]</span></code>, <code class="docutils literal notranslate"><span class="pre">icaweights</span></code> and <code class="docutils literal notranslate"><span class="pre">icawinv</span></code> move by 12.4% and
+9.5% relative to previous EEGPrep releases to match MATLAB within 4.0e-15, leaving
+mixing column RMS between 0.58 and 1.05 until the dataset is saved and reloaded).
+(#1143)</p></li>
 <li><p>The extension catalog packaged with EEGPrep is removed: the plugin server replaces
 it. <code class="docutils literal notranslate"><span class="pre">plugin_menu</span></code>, <code class="docutils literal notranslate"><span class="pre">plugin_status</span></code> and <code class="docutils literal notranslate"><span class="pre">format_plugin_menu</span></code> no longer take
 <code class="docutils literal notranslate"><span class="pre">catalog</span></code> or <code class="docutils literal notranslate"><span class="pre">catalog_path</span></code>, the manager window no longer shows install commands
