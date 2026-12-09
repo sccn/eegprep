@@ -259,6 +259,35 @@ class EEGPrepSessionTests(unittest.TestCase):
         self.assertEqual([eeg["setname"] for eeg in session.EEG], ["first", "third"])
         self.assertEqual(session.CURRENTSET, [1, 2])
 
+    def test_session_study_loads_offloaded_datasets_for_multi_dataset_processing(self):
+        from eegprep.functions.popfunc.pop_loadset import pop_loadset
+        from eegprep.functions.popfunc.pop_resample import pop_resample
+        from eegprep.functions.popfunc.pop_saveset import pop_saveset
+        from eegprep.functions.studyfunc.pop_study import pop_study
+
+        old_options = dict(EEG_OPTIONS)
+        try:
+            EEG_OPTIONS["option_storedisk"] = 1
+            session = EEGPrepSession()
+            with tempfile.TemporaryDirectory() as tmp:
+                for index, name in enumerate(("first", "second"), start=1):
+                    eeg = _demo_eeg()
+                    eeg["setname"] = name
+                    eeg["subject"] = f"S0{index}"
+                    path = Path(tmp) / f"{name}.set"
+                    pop_saveset(eeg, str(path), savemode="twofiles")
+                    session.store_current(pop_loadset(str(path)), new=True)
+
+                study, alleeg = pop_study(None, session.ALLEEG, name="Offloaded")
+                session.set_study(study, alleeg)
+                resampled = pop_resample(session.EEG, 50)
+
+            self.assertEqual(session.CURRENTSET, [1, 2])
+            self.assertEqual([eeg["srate"] for eeg in resampled], [50, 50])
+        finally:
+            EEG_OPTIONS.clear()
+            EEG_OPTIONS.update(old_options)
+
     def test_session_summary_handles_a_deleted_slot_in_study_mode(self):
         from eegprep.functions.guifunc.main_window import _summary_for_session
 

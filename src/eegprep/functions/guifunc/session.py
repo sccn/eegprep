@@ -16,7 +16,12 @@ from eegprep.functions.adminfunc.eegh import eegh
 from eegprep.functions.adminfunc.eeg_retrieve import eeg_retrieve
 from eegprep.functions.adminfunc.eeg_store import eeg_store
 from eegprep.functions.adminfunc.pop_delset import pop_delset
-from eegprep.functions.adminfunc.storage import MemmapData, offload_storedisk_datasets
+from eegprep.functions.adminfunc.storage import (
+    MemmapData,
+    OffloadedData,
+    dataset_with_loaded_data,
+    offload_storedisk_datasets,
+)
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 
 
@@ -621,6 +626,9 @@ class EEGPrepSession:
                 self.CURRENTSET = loaded
             else:
                 self.CURRENTSET = follow_dataset_selection(self.ALLEEG, previous_eeg, previous_selection) or loaded[:1]
+            for index in self.CURRENTSET:
+                if isinstance(self.ALLEEG[index - 1].get("data"), OffloadedData):
+                    self.ALLEEG[index - 1] = dataset_with_loaded_data(self.ALLEEG[index - 1])
             if self.CURRENTSET:
                 selected = [self.ALLEEG[index - 1] for index in self.CURRENTSET]
                 self.EEG = selected if len(selected) > 1 else selected[0]
