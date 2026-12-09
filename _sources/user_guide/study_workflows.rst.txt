@@ -354,6 +354,12 @@ set**. Retrieving a dataset from the Datasets menu returns ``CURRENTSTUDY`` to
 ``0`` and records that transition in history; **Select the study set** switches
 back to the STUDY.
 
+While the STUDY is selected, every STUDY dataset is selected too: ``EEG`` holds
+all of them and ``CURRENTSET`` lists all their indices. Creating, loading, or
+importing a STUDY selects them, and so does **Datasets > Select the study
+set**. Processing menus such as **Tools > Change sampling rate** then apply to
+every dataset, as in EEGLAB.
+
 Integration Notes
 =================
 

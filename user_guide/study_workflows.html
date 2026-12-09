@@ -835,6 +835,11 @@ clearly rather than producing placeholder source-localization outputs.</p>
 set</strong>. Retrieving a dataset from the Datasets menu returns <code class="docutils literal notranslate"><span class="pre">CURRENTSTUDY</span></code> to
 <code class="docutils literal notranslate"><span class="pre">0</span></code> and records that transition in history; <strong>Select the study set</strong> switches
 back to the STUDY.</p>
+<p>While the STUDY is selected, every STUDY dataset is selected too: <code class="docutils literal notranslate"><span class="pre">EEG</span></code> holds
+all of them and <code class="docutils literal notranslate"><span class="pre">CURRENTSET</span></code> lists all their indices. Creating, loading, or
+importing a STUDY selects them, and so does <strong>Datasets &gt; Select the study
+set</strong>. Processing menus such as <strong>Tools &gt; Change sampling rate</strong> then apply to
+every dataset, as in EEGLAB.</p>
 </section>
 <section id="integration-notes">
 <h2>Integration Notes<a class="headerlink" href="#integration-notes" title="Link to this heading">#</a></h2>
