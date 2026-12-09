@@ -405,6 +405,8 @@ class MenuActionDispatcherTests(unittest.TestCase):
         session.CURRENTSTUDY = 0
         echoed = []
         session.add_command_echo_listener(echoed.append)
+        notified = []
+        session.add_change_listener(lambda changed: notified.append((changed.CURRENTSTUDY, list(changed.CURRENTSET))))
         dispatcher = MenuActionDispatcher(session)
 
         dispatcher.dispatch("select_study_set")
@@ -418,6 +420,21 @@ class MenuActionDispatcherTests(unittest.TestCase):
         self.assertEqual(echoed, [command])
         self.assertEqual(session.ALLCOM[-1], command)
         self.assertEqual(session.menu_statuses(), {"study"})
+        self.assertEqual(notified, [(1, [1, 2])])
+
+    def test_select_study_set_menu_action_without_loaded_datasets(self):
+        session = EEGPrepSession()
+        session.STUDY = {"name": "study", "datasetinfo": [], "design": []}
+        echoed = []
+        session.add_command_echo_listener(echoed.append)
+        dispatcher = MenuActionDispatcher(session)
+
+        dispatcher.dispatch("select_study_set")
+
+        self.assertEqual(session.CURRENTSTUDY, 1)
+        self.assertEqual(session.CURRENTSET, [])
+        self.assertEqual(echoed, ["CURRENTSTUDY = 1;"])
+        self.assertEqual(session.ALLCOM, ["CURRENTSTUDY = 1;"])
 
     def test_pop_eegplot_menu_variants_use_eeglab_parity_arguments(self):
         session = EEGPrepSession()

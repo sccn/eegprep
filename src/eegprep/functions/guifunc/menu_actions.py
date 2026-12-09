@@ -1658,11 +1658,13 @@ class MenuActionDispatcher:
             return
         # EEGLAB eeglab.m "Select the study set" retrieves every STUDY dataset.
         indices = [index for index, eeg in enumerate(self.session.ALLEEG, start=1) if eeg]
-        previous = format_history_value(self.session.current_set_value())
-        command = (
-            f"[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, {previous}, "
-            f"'retrieve', {format_history_value(indices)}, 'study', 1);CURRENTSTUDY = 1;"
-        )
+        command = "CURRENTSTUDY = 1;"
+        if indices:
+            previous = format_history_value(self.session.current_set_value())
+            command = (
+                f"[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, {previous}, "
+                f"'retrieve', {format_history_value(indices)}, 'study', 1);{command}"
+            )
         self.session.echo_command(command)
         self.session.select_study(indices, command=command)
         self._refresh()

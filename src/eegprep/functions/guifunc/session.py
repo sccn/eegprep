@@ -495,14 +495,15 @@ class EEGPrepSession:
         self.notify_changed()
         return stored_index
 
-    def retrieve(self, indices: int | list[int]) -> dict[str, Any] | list[dict[str, Any]]:
+    def retrieve(self, indices: int | list[int], *, notify: bool = True) -> dict[str, Any] | list[dict[str, Any]]:
         """Select dataset(s) from ALLEEG using 1-based indices."""
         selection = normalize_dataset_indices(indices, allow_empty=False)
         use_vector = isinstance(indices, (list, tuple)) or (isinstance(indices, np.ndarray) and indices.ndim > 0)
         eeg, self.ALLEEG, current = eeg_retrieve(self.ALLEEG, selection if use_vector else selection[0])
         self.EEG = eeg
         self.CURRENTSET = normalize_dataset_indices(current, allow_empty=False)
-        self.notify_changed()
+        if notify:
+            self.notify_changed()
         return eeg
 
     def apply_workspace_state(
@@ -665,7 +666,8 @@ class EEGPrepSession:
         """Select the current STUDY set and its datasets in the shared workspace."""
         if not self.STUDY:
             raise ValueError("No current STUDY")
-        self.retrieve(indices if len(indices) > 1 else indices[0])
+        if indices:
+            self.retrieve(indices if len(indices) > 1 else indices[0], notify=False)
         self.CURRENTSTUDY = 1
         self.add_history(command)
 
