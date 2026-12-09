@@ -831,8 +831,10 @@ clearly rather than producing placeholder source-localization outputs.</p>
 <h2>Session Synchronization<a class="headerlink" href="#session-synchronization" title="Link to this heading">#</a></h2>
 <p>The GUI and <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> share <code class="docutils literal notranslate"><span class="pre">STUDY</span></code> and <code class="docutils literal notranslate"><span class="pre">CURRENTSTUDY</span></code> through
 <code class="docutils literal notranslate"><span class="pre">EEGPrepSession</span></code>. Creating or loading a STUDY from the GUI sets
-<code class="docutils literal notranslate"><span class="pre">CURRENTSTUDY</span></code> to <code class="docutils literal notranslate"><span class="pre">1</span></code>. Retrieving a dataset from the Datasets menu returns
-<code class="docutils literal notranslate"><span class="pre">CURRENTSTUDY</span></code> to <code class="docutils literal notranslate"><span class="pre">0</span></code> and records that transition in history.</p>
+<code class="docutils literal notranslate"><span class="pre">CURRENTSTUDY</span></code> to <code class="docutils literal notranslate"><span class="pre">1</span></code>, and the Datasets menu checks <strong>Select the study
+set</strong>. Retrieving a dataset from the Datasets menu returns <code class="docutils literal notranslate"><span class="pre">CURRENTSTUDY</span></code> to
+<code class="docutils literal notranslate"><span class="pre">0</span></code> and records that transition in history; <strong>Select the study set</strong> switches
+back to the STUDY.</p>
 </section>
 <section id="integration-notes">
 <h2>Integration Notes<a class="headerlink" href="#integration-notes" title="Link to this heading">#</a></h2>
