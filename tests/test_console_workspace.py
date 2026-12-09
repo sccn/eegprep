@@ -50,6 +50,7 @@ from eegprep.extensions import (
     LazyImport,
 )
 from eegprep.functions.adminfunc import console as console_module
+from eegprep.functions.adminfunc import eeglab as eeglab_module
 from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
@@ -2188,6 +2189,28 @@ def test_console_redraw_restores_its_window_and_dataset(state):
         other.close()
 
 
+@pytest.mark.gui
+@pytest.mark.parametrize(("mode", "shape"), [("cont", (32, 30504)), ("epoch", (32, 384, 80))])
+def test_console_eeglab_sample_mode_replaces_datasets_in_its_window(mode, shape):
+    pytest.importorskip("PySide6.QtWidgets")
+    session = EEGPrepSession()
+    main = console_module.gui(session=session, native_menu_bar=False)
+    workspace = EEGPrepConsoleWorkspace(session, window=main)
+    try:
+        session.store_current(_demo_eeg("first"), new=True)
+        session.store_current(_demo_eeg("second"), new=True)
+
+        assert workspace.namespace["eeglab"](mode) is main
+        assert len(session.ALLEEG) == 1
+        assert workspace.namespace["CURRENTSET"] == 1
+        assert workspace.namespace["EEG"] is session.EEG
+        assert session.EEG["data"].shape == shape
+        assert main.heading.text().startswith("#1: ")
+    finally:
+        workspace.close()
+        main.window.close()
+
+
 def test_ipython_adapter_records_gui_command_as_input_and_advances_prompt():
     shell = _FakeShell()
     workspace = EEGPrepConsoleWorkspace(EEGPrepSession(), exports={})
@@ -2602,19 +2625,19 @@ def test_console_starts_empty_when_sample_data_is_not_installed(layout, tmp_path
     sample_dir = tmp_path / "sample_data"
     if layout != "no_folder":
         sample_dir.mkdir()
-        shutil.copy(console_module.SAMPLE_DATA_DIR / "eeglab_data.set", sample_dir)
+        shutil.copy(eeglab_module.SAMPLE_DATA_DIR / "eeglab_data.set", sample_dir)
     if layout == "folder_outside_checkout":
-        shutil.copy(console_module.SAMPLE_DATA_DIR / "eeglab_data.fdt", sample_dir)
+        shutil.copy(eeglab_module.SAMPLE_DATA_DIR / "eeglab_data.fdt", sample_dir)
     if layout == "checkout_without_fdt":
         (tmp_path / "src" / "eegprep").mkdir(parents=True)
-    monkeypatch.setattr(console_module, "SAMPLE_DATA_DIR", sample_dir)
-    monkeypatch.setattr(console_module, "eegprep_sample_data", None)
+    monkeypatch.setattr(eeglab_module, "SAMPLE_DATA_DIR", sample_dir)
+    monkeypatch.setattr(eeglab_module, "eegprep_sample_data", None)
 
     def shell_factory(namespace, banner):
         namespaces.append(namespace)
         return _FakeShell()
 
-    with caplog.at_level("WARNING", logger=console_module.__name__):
+    with caplog.at_level("WARNING", logger=eeglab_module.__name__):
         status = console_module.run_console(
             ["cont"], shell_factory=shell_factory, gui_launcher=lambda *args, **kwargs: SimpleNamespace()
         )

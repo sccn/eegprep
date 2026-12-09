@@ -3,13 +3,65 @@
 from __future__ import annotations
 
 import argparse
+import logging
+from pathlib import Path
 from typing import Any
+
+try:
+    import eegprep_sample_data
+except ImportError:  # The full extra installs it; a plain pip install eegprep does not.
+    eegprep_sample_data = None
 
 from eegprep.functions.adminfunc.pop_editoptions import load_eegprep_options
 from eegprep.functions.guifunc.main_window import build_main_window, open_main_window
 from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
+
+logger = logging.getLogger(__name__)
 
 _WORKSPACE_NAMES = ("ALLEEG", "EEG", "CURRENTSET", "ALLCOM", "STUDY", "CURRENTSTUDY")
+# The eegprep wheel leaves the sample recordings out to remain small. A source checkout has them in
+# sample_data, and an installed EEGPrep gets them from the eegprep-sample-data package.
+SAMPLE_DATA_DIR = Path(__file__).resolve().parents[4] / "sample_data"
+SAMPLE_RECORDINGS = {"cont": "eeglab_data.set", "epoch": "eeglab_data_epochs_ica.set"}
+SAMPLE_DATA_MISSING_MESSAGE = (
+    "eeglab {mode}: the sample recording {filename} is not installed, so no dataset is loaded. "
+    'Install the sample recordings with `pip install "eegprep[full]"`, or alone with '
+    "`pip install eegprep-sample-data`. Or run "
+    "`git clone https://github.com/sccn/eegprep` and then, in the new eegprep folder, "
+    "`uv run eegprep-console {mode}`. You can also download {filename} and its .fdt file from "
+    "https://github.com/sccn/eegprep/tree/develop/sample_data and open the .set file with "
+    "File > Load existing dataset."
+)
+
+
+def _sample_recording(filename: str) -> Path | None:
+    """Return the sample recording from the source checkout, else from eegprep-sample-data, else None."""
+    folders = []
+    # src/eegprep beside sample_data marks a source checkout, not an unrelated folder near an installed package.
+    if (SAMPLE_DATA_DIR.parent / "src" / "eegprep").is_dir():
+        folders.append(SAMPLE_DATA_DIR)
+    if eegprep_sample_data is not None:
+        folders.append(eegprep_sample_data.path())
+    for folder in folders:
+        sample = folder / filename
+        if sample.is_file() and sample.with_suffix(".fdt").is_file():
+            return sample
+    return None
+
+
+def load_sample_dataset(session: EEGPrepSession, mode: str) -> None:
+    """Clear the session and load the ``"cont"`` or ``"epoch"`` sample recording, as ``eeglab cont`` does."""
+    filename = SAMPLE_RECORDINGS[mode]
+    sample = _sample_recording(filename)
+    if session.ALLEEG or session.STUDY:
+        session.clear_all()
+    if sample is None:
+        logger.warning(SAMPLE_DATA_MISSING_MESSAGE.format(mode=mode, filename=filename))
+        return
+    session.store_current(
+        pop_loadset(sample), new=True, command=f"EEG = pop_loadset({str(sample)!r});", mark_saved=True
+    )
 
 
 def eeglab(
@@ -30,7 +82,9 @@ def eeglab(
         onearg: EEGLAB-like command. ``"nogui"`` returns a session only,
             ``"full"`` enables legacy/advanced menu items, ``"versions"``
             returns the package version string, and ``"redraw"`` restores the
-            session window and refreshes its dataset display.
+            session window and refreshes its dataset display. ``"cont"`` and
+            ``"epoch"`` clear all datasets, load the continuous or epoched
+            sample recording, and show it in the session window.
         session: Optional existing GUI session.
         workspace: Namespace read by ``"redraw"`` for ``ALLEEG``, ``EEG``,
             ``CURRENTSET``, ``ALLCOM``, ``STUDY`` and ``CURRENTSTUDY``, as
@@ -59,8 +113,11 @@ def eeglab(
         return __version__
     if onearg == "nogui":
         return session or EEGPrepSession()
-    window = open_main_window(session) if onearg == "redraw" else None
+    reuse_window = onearg == "redraw" or onearg in SAMPLE_RECORDINGS
+    window = open_main_window(session) if reuse_window else None
     gui_session = window.session if window is not None else session or EEGPrepSession()
+    if onearg in SAMPLE_RECORDINGS:
+        load_sample_dataset(gui_session, onearg)
     if onearg == "redraw" and workspace is not None:
         state = {key.lower(): workspace[key] for key in _WORKSPACE_NAMES if key in workspace}
         gui_session.apply_workspace_state(**state)
@@ -79,7 +136,7 @@ def eeglab(
     else:
         window.refresh()
     if show:
-        if onearg == "redraw":
+        if reuse_window:
             window.bring_to_front()
         else:
             window.show()
