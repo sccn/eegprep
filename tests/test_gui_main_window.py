@@ -1390,6 +1390,39 @@ class QtMainWindowTests(unittest.TestCase):
         self.assertTrue(dataset_actions["Dataset 2:second"].isChecked())
         window.window.close()
 
+    def test_gui_main_window_checks_study_set_instead_of_dataset_in_study_mode(self):
+        pytest.importorskip("PySide6")
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from eegprep.functions.guifunc.main_window import build_main_window
+
+        session = EEGPrepSession()
+        second = _demo_eeg()
+        second["setname"] = "second"
+        session.set_study({"name": "study", "datasetinfo": [], "design": []}, [_demo_eeg(), second])
+        window = build_main_window(session, all_menus=False)
+
+        def datasets_menu_checks():
+            window.app.processEvents()
+            menu = next(action.menu() for action in window.window.menuBar().actions() if action.text() == "Datasets")
+            return {action.text(): action.isChecked() for action in menu.actions() if action.text()}
+
+        try:
+            self.assertEqual(
+                datasets_menu_checks(),
+                {
+                    "Dataset 1:demo": False,
+                    "Dataset 2:second": False,
+                    "Select multiple datasets": False,
+                    "Select the study set": True,
+                },
+            )
+            MenuActionDispatcher(session).dispatch("retrieve_dataset:2")
+            checks = datasets_menu_checks()
+            self.assertTrue(checks["Dataset 2:second"])
+            self.assertFalse(checks["Select the study set"])
+        finally:
+            window.window.close()
+
     def test_gui_main_window_uses_native_menu_request_and_non_native_menu_roles(self):
         pytest.importorskip("PySide6")
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
