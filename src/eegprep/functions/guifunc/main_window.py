@@ -341,24 +341,31 @@ class EEGPrepMainWindow:
         summaries = self.session.dataset_summaries()
         if not summaries:
             return (MenuItemSpec("Select multiple datasets", action="select_multiple_datasets", separator=True),)
+        study_selected = self.session.CURRENTSTUDY == 1 and bool(self.session.STUDY)
         items = [
             MenuItemSpec(
                 label,
                 action=f"retrieve_dataset:{index}",
                 userdata="study:on",
                 enabled=True,
-                checked=_selected,
+                checked=selected and not study_selected,
             )
-            for index, label, _selected in summaries
+            for index, label, selected in summaries
         ]
         items.append(
             MenuItemSpec(
                 "Select multiple datasets", action="select_multiple_datasets", userdata="study:on", separator=True
             )
         )
-        if self.session.CURRENTSTUDY == 1 and self.session.STUDY:
+        if self.session.STUDY:
             items.append(
-                MenuItemSpec("Select the study set", action="select_study_set", userdata="study:on", separator=True)
+                MenuItemSpec(
+                    "Select the study set",
+                    action="select_study_set",
+                    userdata="study:on",
+                    separator=True,
+                    checked=study_selected,
+                )
             )
         return tuple(items)
 

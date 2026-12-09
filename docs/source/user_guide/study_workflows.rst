@@ -349,8 +349,10 @@ Session Synchronization
 
 The GUI and ``eegprep-console`` share ``STUDY`` and ``CURRENTSTUDY`` through
 ``EEGPrepSession``. Creating or loading a STUDY from the GUI sets
-``CURRENTSTUDY`` to ``1``. Retrieving a dataset from the Datasets menu returns
-``CURRENTSTUDY`` to ``0`` and records that transition in history.
+``CURRENTSTUDY`` to ``1``, and the Datasets menu checks **Select the study
+set**. Retrieving a dataset from the Datasets menu returns ``CURRENTSTUDY`` to
+``0`` and records that transition in history; **Select the study set** switches
+back to the STUDY.
 
 Integration Notes
 =================
