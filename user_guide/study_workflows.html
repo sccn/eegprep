@@ -557,6 +557,14 @@ metadata and shapes.</p>
 <span class="n">STUDY</span><span class="p">,</span> <span class="n">ALLEEG</span><span class="p">,</span> <span class="n">com</span> <span class="o">=</span> <span class="n">pop_precomp</span><span class="p">(</span><span class="n">STUDY</span><span class="p">,</span> <span class="n">ALLEEG</span><span class="p">,</span> <span class="s2">&quot;channels&quot;</span><span class="p">,</span> <span class="n">erp</span><span class="o">=</span><span class="s2">&quot;on&quot;</span><span class="p">,</span> <span class="n">return_com</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </pre></div>
 </div>
+<p>While it runs, precomputation logs one line per channel (<code class="docutils literal notranslate"><span class="pre">std_precomp:</span> <span class="pre">channel</span>
+<span class="pre">3/32</span> <span class="pre">(Cz)</span></code>), or for components one line per measure and dataset
+(<code class="docutils literal notranslate"><span class="pre">std_precomp:</span> <span class="pre">component</span> <span class="pre">erp</span> <span class="pre">dataset</span> <span class="pre">2/10</span> <span class="pre">(S02)</span></code>), and a final <code class="docutils literal notranslate"><span class="pre">std_precomp:</span>
+<span class="pre">done</span></code> line. <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> and the terminal that started <code class="docutils literal notranslate"><span class="pre">eegprep-gui</span></code>
+show these messages. In a script, enable them with
+<code class="docutils literal notranslate"><span class="pre">logging.basicConfig(level=logging.INFO,</span> <span class="pre">force=True)</span></code> after <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">eegprep</span></code>
+(<code class="docutils literal notranslate"><span class="pre">force=True</span></code> replaces the warning-level handler that <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">eegprep</span></code>
+installs).</p>
 </section>
 <section id="implemented-workflows">
 <h2>Implemented Workflows<a class="headerlink" href="#implemented-workflows" title="Link to this heading">#</a></h2>

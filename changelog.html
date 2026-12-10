@@ -491,6 +491,10 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_precomp</span></code> log their progress (one line per channel,
+or one line per dataset and measure for components) and a final line when they
+are done. <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> and the terminal that started <code class="docutils literal notranslate"><span class="pre">eegprep-gui</span></code> show
+these lines, so you can see that precomputation is running.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">headplot</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_headplot</span></code> 3-D heads show the electrodes on the side of
 the head that faces you, and hide the ones behind it, also while you rotate a
 head. Before, the head hid every electrode or showed all of them through the

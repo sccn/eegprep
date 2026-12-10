@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
+  or one line per dataset and measure for components) and a final line when they
+  are done. ``eegprep-console`` and the terminal that started ``eegprep-gui`` show
+  these lines, so you can see that precomputation is running.
+
 - ``headplot`` and ``pop_headplot`` 3-D heads show the electrodes on the side of
   the head that faces you, and hide the ones behind it, also while you rotate a
   head. Before, the head hid every electrode or showed all of them through the
