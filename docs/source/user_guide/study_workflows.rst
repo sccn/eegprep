@@ -182,6 +182,12 @@ are available.
 ``std_readdata``/``std_erpplot``/``std_erspplot`` cache contract used by scripts,
 so GUI and console plots slice axes and cached channel groups consistently.
 
+Each enabled plot button in the dialog opens a figure right away on top of the
+dialog and leaves the dialog open so you can inspect several channels or
+measures one after another. **Ok** closes the window and records one
+``pop_chanplot`` history line for each plot you opened, while **Cancel** records
+no history and leaves open figures on screen.
+
 Tutorial-scale workflows
 ------------------------
 

@@ -237,6 +237,10 @@ class ConsolePopFunction(LazyWorkspaceExport):
         # CURRENTSTUDY assigned earlier in the same command, such as "CURRENTSTUDY = 0;" in a
         # Datasets menu history command.
         self.bridge._push_study_assignments()
+        # "STUDY = pop_x(...)" binds STUDY to the compact result until the command ends, so a later
+        # line of the same command, as in the pop_chanplot history of several plots, passes it back.
+        args = tuple(arg.study if isinstance(arg, ConsoleStudyResult) else arg for arg in args)
+        kwargs = {key: value.study if isinstance(value, ConsoleStudyResult) else value for key, value in kwargs.items()}
         if inspect.iscoroutinefunction(function):
             # Capture the selection now, not when the coroutine starts, so changes made
             # between the call and its first await also invalidate the result.
@@ -629,7 +633,8 @@ class EEGPrepConsoleWorkspace:
         study_state = _extract_pop_study_state(result)
         if study_state is not None:
             study, alleeg, command, includes_alleeg = study_state
-            self.session.set_study(study, alleeg, command=command)
+            # eegh(n) records the replayed stack entry once itself (eegh.m:116-117).
+            self.session.set_study(study, alleeg, command="" if self._replaying_history else command)
             self._pop_updated_session = True
             self.pull_from_session()
             self._refresh()
