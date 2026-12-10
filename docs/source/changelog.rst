@@ -21,6 +21,14 @@ Unreleased
   scalp. The ``view`` option now gives the same camera angle as EEGLAB: ``'front'``
   faces the nose, and the default ``[143 18]`` shows the front-right of the head.
 
+- ``pop_precomp`` dialogs react to clicks as in EEGLAB. Checking a measure enables its
+  **...** and **Test** buttons with its parameter box. **...** opens the parameter
+  dialog of the measure, and **Test** plots a trial run on the first dataset. **Ok**
+  now refuses, with a message, what EEGPrep cannot precompute yet (ICA component
+  removal, datasets whose channels differ, spectral methods other than ``'fft'``)
+  instead of ignoring the checked box. A STUDY name that makes the heading longer
+  than 80 characters is cut as in EEGLAB. Computed values do not change. (#973)
+
 - Plugins. A plugin is a Python package that declares its functions and menus in a
   manifest file, which EEGPrep reads without running the plugin's code. **File >
   Manage EEGPrep extensions** lists the plugins of the plugin server next to the
@@ -201,6 +209,11 @@ Unreleased
   ``errordlg2`` and warning or info message boxes share the EEGLAB blue background and
   dialog font. The ``Edit > Select epochs or events`` (``pop_selectevent``) confirmation
   also uses EEGLAB's ``Confirmation`` title and epoch count wording. (#1107)
+
+- The channel plot dialog of a STUDY (``pop_chanplot``) is closer to EEGLAB. The ERSP
+  **Params** button covers the ERSP and ITC rows, the statistics button reads "STATS"
+  over "params", and the design menu is bold. **Sel. all** lists each subject followed
+  by "All", and the subject list shows the subjects of the current design. (#969)
 
 - The confirmation of ``Edit > Select epochs or events`` (``pop_selectevent``) offers
   ``Cancel`` and ``Ok`` again. It offered only ``Cancel``, so a selection made in the

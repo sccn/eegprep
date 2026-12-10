@@ -400,6 +400,7 @@ def _described(control, initial_values=()) -> dict:
         ("xyz -> polar & sph.", "Xyz -> polar & sph."),
         ("OK", "Ok"),
         ("STATS", "STATS"),
+        ("STATS\nparams", "STATS\nparams"),
         ("Opt. head center", "Opt. head center"),
         ("<<", "<<"),
         ("   Event latency  ", "   Event latency  "),

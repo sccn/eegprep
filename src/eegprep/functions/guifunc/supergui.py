@@ -49,9 +49,13 @@ def button_text(text: str) -> str:
     """Label of a pushbutton as supergui.m shows it: a capital first letter, the rest in lower case.
 
     supergui.m lines 387-394 rewrite a label whose first letter is not upper case, or whose second letter
-    is not lower case (``STATS`` excepted); MATLAB's ``&&`` binds tighter than its ``||``.
+    is not lower case (``STATS`` excepted); MATLAB's ``&&`` binds tighter than its ``||``. MATLAB reads a
+    label with line breaks back as a char matrix, one row per line, and indexes it column first, so its
+    second letter is the first letter of the second line.
     """
-    if len(text) > 1 and (text[0].upper() != text[0] or (text[1].lower() != text[1] and text.upper() != "STATS")):
+    lines = text.split("\n")
+    second = lines[1][:1] if len(lines) > 1 else text[1:2]
+    if len(text) > 1 and (text[0].upper() != text[0] or (second.lower() != second and text.upper() != "STATS")):
         text = text.lower()
         return text[0].upper() + text[1:]
     return text

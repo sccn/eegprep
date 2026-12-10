@@ -163,9 +163,20 @@ Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.
 
+Next to each parameter box, **...** opens a small dialog for the parameters of
+that measure and writes the text back into the box. **Test**, for the power
+spectrum and for ERSPs and ITCs, plots the measure for the first dataset over
+its first 20 trials (the spectrum of every channel, or the ERSP of the first
+channel), so you can check the parameters before the full run. **Ok** keeps the dialog open and says why when EEGPrep cannot do
+what is checked: no measure selected, one of the two ICA removal boxes, datasets
+whose channels differ in name or order, a spectral method other than ``'fft'``
+or ``logtrials`` set to ``'on'``, or ERPs, ERSPs or ITCs asked for a dataset
+with a single trial.
+
 In the channel plot dialog each row names one channel across subjects. Select
-several rows or use **Sel. all** to include every channel. The measure buttons
-show which cached results are available.
+several rows or use **Sel. all** to include every channel. The subject list names
+the subjects of the current design. The measure buttons show which cached results
+are available.
 
 ``pop_chanplot`` reads cached channel and component measures through the same
 ``std_readdata``/``std_erpplot``/``std_erspplot`` cache contract used by scripts,
