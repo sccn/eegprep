@@ -662,6 +662,15 @@ EEGLAB sidecar measure files.
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.</p>
+<p>Next to each parameter box, <strong>…</strong> opens a small dialog for the parameters of
+that measure and writes the text back into the box. <strong>Test</strong>, for the power
+spectrum and for ERSPs and ITCs, plots the measure for the first dataset over
+its first 20 trials (the spectrum of every channel, or the ERSP of the first
+channel), so you can check the parameters before the full run. <strong>Ok</strong> keeps the dialog open and says why when EEGPrep cannot do
+what is checked: no measure selected, one of the two ICA removal boxes, datasets
+whose channels differ in name or order, a spectral method other than <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>
+or <code class="docutils literal notranslate"><span class="pre">logtrials</span></code> set to <code class="docutils literal notranslate"><span class="pre">'on'</span></code>, or ERPs, ERSPs or ITCs asked for a dataset
+with a single trial.</p>
 <p>In the channel plot dialog each row names one channel across subjects. Select
 several rows or use <strong>Sel. all</strong> to include every channel. The measure buttons
 show which cached results are available.</p>
