@@ -547,7 +547,9 @@
 <p><code class="docutils literal notranslate"><span class="pre">submit_dialog</span></code> accepts the dialog and records the button pressed, optionally after validation and confirmation.
 <code class="docutils literal notranslate"><span class="pre">run_dialog_action</span></code> calls <code class="docutils literal notranslate"><span class="pre">params['action'](values,</span> <span class="pre">update)</span></code> with the
 tagged form values and an <code class="docutils literal notranslate"><span class="pre">update({tag:</span> <span class="pre">value})</span></code> callback. Actions can
-refresh the form immediately or after a child window accepts changes.</p>
+refresh the form immediately or after a child window accepts changes.
+<code class="docutils literal notranslate"><span class="pre">study_pages</span></code> calls <code class="docutils literal notranslate"><span class="pre">params['turn'](values,</span> <span class="pre">step)</span></code> on page button clicks
+and writes the returned <code class="docutils literal notranslate"><span class="pre">{tag:</span> <span class="pre">{&quot;string&quot;,</span> <span class="pre">&quot;value&quot;,</span> <span class="pre">&quot;count&quot;}}</span></code> entries back.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

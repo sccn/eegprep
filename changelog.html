@@ -502,6 +502,15 @@ prints an IPython tip or the <code class="docutils literal notranslate"><span cl
 or one line per dataset and measure for components) and a final line when they
 are done. <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> and the terminal that started <code class="docutils literal notranslate"><span class="pre">eegprep-gui</span></code> show
 these lines, so you can see that precomputation is running.</p></li>
+<li><p>In <strong>Study &gt; Plot channel measures</strong> (<code class="docutils literal notranslate"><span class="pre">pop_chanplot</span></code>), each plot button now
+opens its figure at once while the dialog stays open, as in EEGLAB, so you can
+open several plots before closing the dialog. <strong>Ok</strong> closes the window and
+records one <code class="docutils literal notranslate"><span class="pre">pop_chanplot</span></code> history line per plot instead of drawing a plot on
+close, and <strong>Cancel</strong> records no history while keeping opened figures on
+screen. With no precomputed measures, all dialog plot buttons stay disabled and
+<strong>Ok</strong> no longer draws an ERP from raw epochs, while script calls such as
+<code class="docutils literal notranslate"><span class="pre">pop_chanplot(STUDY,</span> <span class="pre">ALLEEG,</span> <span class="pre">channels=[1])</span></code> still fall back to the loaded
+epochs. (#1153)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">headplot</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_headplot</span></code> 3-D heads show the electrodes on the side of
 the head that faces you, and hide the ones behind it, also while you rotate a
 head. Before, the head hid every electrode or showed all of them through the
@@ -514,6 +523,9 @@ now refuses, with a message, what EEGPrep cannot precompute yet (ICA component
 removal, datasets whose channels differ, spectral methods other than <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>)
 instead of ignoring the checked box. A STUDY name that makes the heading longer
 than 80 characters is cut as in EEGLAB. Computed values do not change. (#973)</p></li>
+<li><p>The <strong>&lt;</strong> and <strong>&gt;</strong> page buttons of the <code class="docutils literal notranslate"><span class="pre">pop_study</span></code> dialog now change the ten
+rows inside the window. Before, the window closed and opened again at each page
+change. (#1161)</p></li>
 <li><p>Plugins. A plugin is a Python package that declares its functions and menus in a
 manifest file, which EEGPrep reads without running the plugin’s code. <strong>File &gt;
 Manage EEGPrep extensions</strong> lists the plugins of the plugin server next to the
