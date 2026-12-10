@@ -363,6 +363,12 @@ def test_precomp_parameter_button_writes_the_child_dialog_values_back():
     assert child.geometry == ((1,), (1, 0.35), (1, 0.35), (1, 0.35))
     assert parse_plot_options_text(written["ersp_params"]) == {"cycles": [3.0, 0.8], "nfreqs": 50, "ntimesout": 200}
 
+    erp_renderer = _Renderer({"rmbase": "-200 0"})
+    erp_spec = pop_precomp_dialog_spec(study, datasets, "channels", renderer=erp_renderer)
+    _precomp_action(erp_spec, "erp_button")({"erp_params": ""}, written.update)
+    assert controls_by_tag(erp_renderer.spec)["rmbase"].value == ""
+    assert written["erp_params"] == "'rmbase',[-200 0]"
+
     cancelled = pop_precomp_dialog_spec(study, datasets, "channels", renderer=_Renderer(None))
     untouched = {}
     _precomp_action(cancelled, "ersp_button")({"ersp_params": "'nfreqs', 100"}, untouched.update)

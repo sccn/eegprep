@@ -342,7 +342,9 @@ def _edit_parameters(edit_tag: str, renderer: Any, values: dict[str, Any], updat
             controls.append(ControlSpec("popupmenu", "|".join(default), tag=key, value=shown[key], callback=callback))
             geometry.append((1, 0.5))
         else:
-            shown[key] = vararg2str([_matlab_number(current.get(key, default))])
+            number = _matlab_number(current.get(key, default))
+            # MATLAB shows an empty value as an empty box.
+            shown[key] = vararg2str([number]) if np.size(number) else ""
             controls.append(ControlSpec("edit", tag=key, value=shown[key]))
             geometry.append((1, 0.35))
     result = inputgui(
