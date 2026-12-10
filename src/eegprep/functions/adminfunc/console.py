@@ -26,6 +26,7 @@ from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.matlab_inputs import scalar_index
 from eegprep.extension_runtime import ExtensionRuntime
 from eegprep.functions.adminfunc.eeglab import SAMPLE_RECORDINGS, gui, load_sample_dataset
+from eegprep.functions.adminfunc.logs import enable_eegprep_info_logging
 from eegprep.functions.adminfunc.pop_editoptions import load_eegprep_options
 from eegprep.functions.guifunc.session import (
     DatasetStateToken,
@@ -883,7 +884,7 @@ class _IPythonShellAdapter:
     def __call__(self) -> None:
         _make_shell_prompt_dynamic(self.shell)
         restore_logging = _install_prompt_safe_logging()
-        restore_progress_logging = _install_console_progress_logging()
+        restore_progress_logging = enable_eegprep_info_logging()
         # qtagg so figures are driven by the Qt loop; a bare enable_gui("qt")
         # leaves the default backend, which the loop can't drive.
         self.shell.enable_matplotlib("qt")
@@ -1738,24 +1739,6 @@ def _install_prompt_safe_logging() -> Callable[[], None]:
         for handler, original_stream in patched:
             handler.setStream(original_stream)
         warnings.showwarning = original_showwarning
-
-    return restore
-
-
-def _install_console_progress_logging() -> Callable[[], None]:
-    eegprep_logger = logging.getLogger("eegprep")
-    original_level = eegprep_logger.level
-    handler_levels = [(handler, handler.level) for handler in logging.getLogger().handlers]
-    if original_level == logging.NOTSET or original_level > logging.INFO:
-        eegprep_logger.setLevel(logging.INFO)
-    for handler, _level in handler_levels:
-        if handler.level > logging.INFO:
-            handler.setLevel(logging.INFO)
-
-    def restore() -> None:
-        eegprep_logger.setLevel(original_level)
-        for handler, level in handler_levels:
-            handler.setLevel(level)
 
     return restore
 

@@ -3,7 +3,11 @@ from __future__ import annotations
 import ast
 from copy import deepcopy
 import logging
+import os
+from pathlib import Path
 import re
+import subprocess
+import sys
 
 import matplotlib
 
@@ -95,6 +99,80 @@ def test_std_precomp_baseline_and_design_contract(caplog):
     assert study["etc"]["eegprep"]["study_measures"]["design"] == 2
     np.testing.assert_allclose(np.mean(erpdata[:, :2], axis=1), 0.0)
     assert "ignoring EEGLAB-only option(s): interp" in caplog.text
+
+
+def test_std_precomp_logs_progress_and_completion(caplog):
+    study, alleeg = _study_pair()
+    labels = [chan["labels"] for chan in alleeg[0]["chanlocs"]]
+
+    with caplog.at_level(logging.INFO, logger="eegprep.functions.studyfunc.std_precomp"):
+        std_precomp(study, alleeg, "channels", erp="on")
+
+    for position, label in enumerate(labels, start=1):
+        assert f"channel {position}/{len(labels)} ({label})" in caplog.text
+    assert "std_precomp: done" in caplog.text
+
+
+def test_std_precomp_logs_component_progress_per_dataset(caplog):
+    first = create_test_eeg_with_ica(n_channels=5, n_samples=72, n_trials=3, n_components=4)
+    first.update({"setname": "ica1", "subject": "S01", "condition": "target"})
+    second = deepcopy(first)
+    second.update({"setname": "ica2", "subject": "S02", "condition": "standard"})
+    study, alleeg = pop_study(None, [first, second], name="Component progress study")
+
+    with caplog.at_level(logging.INFO, logger="eegprep.functions.studyfunc.std_precomp"):
+        std_precomp(study, alleeg, "components", erp="on", spec="on", scalp="on")
+
+    for measure in ("scalp", "erp", "spec"):
+        for position, setname in enumerate(("ica1", "ica2"), start=1):
+            assert f"std_precomp: component {measure} dataset {position}/2 ({setname})" in caplog.text
+    assert "std_precomp: done" in caplog.text
+
+
+_PRECOMP_SCRIPT = """
+import logging
+import eegprep
+from eegprep.functions.adminfunc import eeglab as eeglab_module
+from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_precomp import std_precomp
+from tests.fixtures import create_test_eeg
+
+def precompute(*args, **kwargs):
+    first = create_test_eeg(n_channels=2, n_samples=32, n_trials=2)
+    first.update({{"setname": "a", "subject": "S01", "condition": "x"}})
+    second = dict(first, setname="b", subject="S02")
+    study, alleeg = pop_study(None, [first, second], name="Progress")
+    std_precomp(study, alleeg, "channels", erp="on")
+
+{run}
+"""
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        # Script recipe from docs/source/user_guide/study_workflows.rst.
+        "logging.basicConfig(level=logging.INFO, force=True)\nprecompute()",
+        # eegprep-gui entry point, with the precompute run in place of the blocking GUI event loop.
+        "eeglab_module.eeglab = precompute\neeglab_module.main([])",
+    ],
+)
+def test_std_precomp_progress_reaches_stderr_after_import(run):
+    repo_root = Path(__file__).resolve().parents[1]
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(repo_root), str(repo_root / "src"), env.get("PYTHONPATH")]))
+    result = subprocess.run(
+        [sys.executable, "-c", _PRECOMP_SCRIPT.format(run=run)],
+        cwd=repo_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=True,
+    )
+
+    assert "std_precomp: channel 1/2" in result.stderr
+    assert "std_precomp: done" in result.stderr
 
 
 def test_component_measure_reads_map_requested_component_ids_to_cached_axis():
