@@ -94,15 +94,16 @@ def pop_chanplot_dialog_spec(STUDY: dict[str, Any], ALLEEG: Any) -> DialogSpec:
         title="View and edit current channels -- pop_chanplot()",
         controls=(
             ControlSpec("text", "Select design:", font_weight="bold"),
-            ControlSpec("popupmenu", "|".join(design_names), tag="design", value=int(STUDY.get("currentdesign") or 1)),
+            ControlSpec(
+                "popupmenu",
+                "|".join(design_names),
+                tag="design",
+                value=int(STUDY.get("currentdesign") or 1),
+                font_weight="bold",
+            ),
             ControlSpec("spacer"),
             ControlSpec("text", "Select channel to plot", font_weight="bold"),
-            ControlSpec(
-                "pushbutton",
-                "Sel. all",
-                tag="select_all_channels",
-                callback=CallbackSpec("select_all_rows", {"source": "select_all_channels", "target": "chan_list"}),
-            ),
+            ControlSpec("pushbutton", "Sel. all", tag="select_all_channels"),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
             ControlSpec("text", "Select subject(s) to plot", font_weight="bold"),
@@ -116,6 +117,7 @@ def pop_chanplot_dialog_spec(STUDY: dict[str, Any], ALLEEG: Any) -> DialogSpec:
                     {
                         "source": "chan_list",
                         "target": "chan_onechan",
+                        "select_all": "select_all_channels",
                         "subjects": subjects,
                         "labels": group_names or labels,
                     },
@@ -138,7 +140,8 @@ def pop_chanplot_dialog_spec(STUDY: dict[str, Any], ALLEEG: Any) -> DialogSpec:
             _params_button("erpimage_params", enabled=False),
             _plot_button("Plot ERPimage(s)", "erpimage", "plot_onechan_erpimage", enabled=False),
             _plot_button("Plot ERSPs", "ersp", "plot_chan_ersp", enabled=available["ersp"]),
-            _params_button("ersp_params", enabled=available["ersp"]),
+            # pop_chanplot.m line 228: this button covers the ERSP row and the ITC row
+            ControlSpec("pushbutton", "Params", tag="ersp_params", enabled=available["ersp"], vertexpand=2.15),
             _plot_button("Plot ERSP(s)", "ersp", "plot_onechan_ersp", enabled=available["ersp"]),
             _plot_button("Plot ITCs", "itc", "plot_chan_itc", enabled=available["itc"]),
             ControlSpec("text", tag="measure_action", visible=False),
@@ -266,7 +269,14 @@ def _design_names(study: dict[str, Any]) -> list[str]:
 
 
 def _subject_options(study: dict[str, Any]) -> list[str]:
-    subjects = [str(value) for value in study.get("subject", []) if str(value)]
+    # pop_chanplot.m lines 379 and 405 list the cases of the current design
+    designs = study.get("design") or []
+    if isinstance(designs, dict):
+        designs = [designs]
+    current = int(study.get("currentdesign") or 1)
+    design = designs[current - 1] if 1 <= current <= len(designs) else {}
+    cases = list((design.get("cases") or {}).get("value") or [])
+    subjects = [str(value) for value in cases or study.get("subject", []) if str(value)]
     return ["All subjects", *subjects] if subjects else ["All subjects"]
 
 
