@@ -38,6 +38,7 @@ from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.output.color_depth import ColorDepth
 from prompt_toolkit.output.vt100 import Vt100_Output
 
+import eegprep
 from eegprep.functions.popfunc.pop_reref import pop_reref
 
 from eegprep.extension_runtime import ExtensionRuntime
@@ -2185,6 +2186,32 @@ def test_run_console_forwards_cli_options_to_gui_launcher():
     assert not plt.isinteractive()
     assert shell.called is True
     assert "EEG" in captured["namespace"]
+
+
+def test_run_console_banner_lists_loaded_plugins_with_versions():
+    external = ExtensionRecord(
+        name="demo_plugin",
+        status=ExtensionStatus.INSTALLED,
+        spec=ExtensionSpec(name="demo_plugin", version="1.2.3"),
+    )
+    runtime = ExtensionRuntime.from_records((*ExtensionRuntime.discover().records, external))
+    captured = {}
+
+    def shell_factory(namespace, banner):
+        captured["banner"] = banner
+        return _FakeShell()
+
+    console_module.run_console(
+        [],
+        shell_factory=shell_factory,
+        gui_launcher=lambda *args, **kwargs: SimpleNamespace(refresh=mock.Mock(), extension_runtime=runtime),
+    )
+
+    banner = captured["banner"]
+    assert f'eegprep: adding "clean_rawdata" v{eegprep.__version__} (bundled)' in banner
+    assert 'eegprep: adding "demo_plugin" v1.2.3' in banner
+    assert "pop_reref" not in banner
+    assert "Tip:" not in console_module._ipython_shell_factory({}, banner).banner
 
 
 @pytest.mark.gui

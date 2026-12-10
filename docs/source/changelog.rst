@@ -14,6 +14,11 @@ Unreleased
   numbered command per line, newest first. Before, it returned one string that
   the console showed with literal ``\n`` separators.
 
+- ``eegprep-console`` lists the plugins it loads at startup, one
+  ``eegprep: adding "<plugin>" v<version>`` line each, for bundled and installed
+  extensions. Bundled plugins show the EEGPrep version. The console no longer
+  prints an IPython tip or the ``pop_reref`` example. (#1170)
+
 - ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
   or one line per dataset and measure for components) and a final line when they
   are done. ``eegprep-console`` and the terminal that started ``eegprep-gui`` show
