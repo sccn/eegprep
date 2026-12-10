@@ -527,7 +527,12 @@ def _precomp_values(spec, **checked):
         ({}, None, "No measure selected: aborting."),
         ({"erp_on": True, "rmica1_on": True}, None, "Removing ICA components"),
         ({"erp_on": True, "rmica2_on": True}, None, "Removing ICA components"),
-        ({"erp_on": True}, "reorder", "cannot interpolate or reorder channels"),
+        (
+            {"erp_on": True},
+            "different_channels",
+            "The datasets do not all have the same channels. "
+            "EEGPrep cannot interpolate channels while precomputing yet.",
+        ),
         ({"spectra_on": True, "spec_params": "'specmode', 'pburg'"}, None, "'pburg' is not available yet"),
         ({"spectra_on": True, "spec_params": "'logtrials', 'on'"}, None, "'logtrials' is not available yet"),
         ({"erp_on": True, "erp_params": "-200 0"}, None, "Plot options must be key/value pairs"),
@@ -538,8 +543,8 @@ def _precomp_values(spec, **checked):
 )
 def test_precomp_dialog_refuses_what_it_cannot_compute(checked, change, message):
     study, datasets = _study_pair()
-    if change == "reorder":
-        datasets[1]["chanlocs"] = datasets[1]["chanlocs"][::-1]
+    if change == "different_channels":
+        datasets[1]["chanlocs"][2]["labels"] = "Ch4"
     if change == "continuous":
         datasets[1]["data"] = datasets[1]["data"][:, :, 0]
         datasets[1]["trials"] = 1
@@ -555,8 +560,74 @@ def test_precomp_dialog_accepts_a_measure_it_can_compute():
     spec.validate(_precomp_values(spec, erp_on=True))
     spec.validate(_precomp_values(spec, spectra_on=True, ersp_on=True))
 
+    reordered = deepcopy(datasets)
+    reordered[1]["chanlocs"] = reordered[1]["chanlocs"][::-1]
+    reordered_spec = pop_precomp_dialog_spec(study, reordered, "channels")
+    reordered_spec.validate(_precomp_values(reordered_spec, erp_on=True))
+
     components = pop_precomp_dialog_spec(study, datasets, "components")
     components.validate(_precomp_values(components, scalp_on=True))
+
+
+def test_std_precomp_matches_channels_by_label_when_dataset_order_differs():
+    ref_study, ref_alleeg = _study_pair()
+    perm_study, perm_alleeg = deepcopy(ref_study), deepcopy(ref_alleeg)
+    perm = [2, 0, 1]
+    perm_alleeg[1]["data"] = perm_alleeg[1]["data"][perm, :, :]
+    perm_alleeg[1]["chanlocs"] = [perm_alleeg[1]["chanlocs"][index] for index in perm]
+
+    ref_study, _ = std_precomp(
+        ref_study,
+        ref_alleeg,
+        "channels",
+        erp="on",
+        spec="on",
+        ersp="on",
+        erspparams={"nfreqs": 4, "timesout": 10},
+    )
+    perm_study, _ = std_precomp(
+        perm_study,
+        perm_alleeg,
+        "channels",
+        erp="on",
+        spec="on",
+        ersp="on",
+        erspparams={"nfreqs": 4, "timesout": 10},
+    )
+
+    ref_groups = {group["name"]: group for group in ref_study["changrp"]}
+    perm_groups = {group["name"]: group for group in perm_study["changrp"]}
+    assert set(perm_groups) == set(ref_groups)
+    for label, ref_group in ref_groups.items():
+        perm_group = perm_groups[label]
+        for field in ("erpdata", "specdata", "erspdata"):
+            np.testing.assert_allclose(perm_group[field], ref_group[field], rtol=0, atol=0)
+
+
+def test_std_precomp_raises_when_channel_label_is_missing_from_a_dataset():
+    study, alleeg = _study_pair()
+    alleeg[1]["chanlocs"][2]["labels"] = "Ch4"
+
+    with pytest.raises(ValueError, match=r"(Ch3.*2|Ch4.*1)") as exc_info:
+        std_precomp(study, alleeg, "channels", erp="on")
+    assert "std_interp" in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    ("labels_by_set", "chanorcomp", "expected"),
+    [
+        ((("Ch1", "Ch2", "Ch2"), ("Ch1", "Ch2", "Ch2")), "channels", r"Duplicate channel.*Ch2 \(datasets 1, 2\)"),
+        ((("Ch1", "Ch2", "Ch3"), ("Ch1", "Ch2", "ch2")), ["Ch1", "Ch2"], r"Duplicate channel.*Ch2 \(dataset 2\)"),
+    ],
+)
+def test_std_precomp_raises_when_dataset_has_duplicate_channel_labels(labels_by_set, chanorcomp, expected):
+    study, alleeg = _study_pair()
+    for eeg, labels in zip(alleeg, labels_by_set):
+        for loc, label in zip(eeg["chanlocs"], labels):
+            loc["labels"] = label
+
+    with pytest.raises(ValueError, match=expected):
+        std_precomp(study, alleeg, chanorcomp, erp="on")
 
 
 def test_precomp_spectrum_test_button_plots_the_spectrum_of_the_real_run():
