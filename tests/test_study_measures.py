@@ -591,6 +591,23 @@ def test_std_precomp_raises_when_channel_label_is_missing_from_a_dataset():
     assert "std_interp" in str(exc_info.value)
 
 
+@pytest.mark.parametrize(
+    ("labels_by_set", "chanorcomp", "expected"),
+    [
+        ((("Ch1", "Ch2", "Ch2"), ("Ch1", "Ch2", "Ch2")), "channels", r"Duplicate channel.*Ch2 \(datasets 1, 2\)"),
+        ((("Ch1", "Ch2", "Ch3"), ("Ch1", "Ch2", "ch2")), ["Ch1", "Ch2"], r"Duplicate channel.*Ch2 \(dataset 2\)"),
+    ],
+)
+def test_std_precomp_raises_when_dataset_has_duplicate_channel_labels(labels_by_set, chanorcomp, expected):
+    study, alleeg = _study_pair()
+    for eeg, labels in zip(alleeg, labels_by_set):
+        for loc, label in zip(eeg["chanlocs"], labels):
+            loc["labels"] = label
+
+    with pytest.raises(ValueError, match=expected):
+        std_precomp(study, alleeg, chanorcomp, erp="on")
+
+
 def test_precomp_spectrum_test_button_plots_the_spectrum_of_the_real_run():
     """pop_precomp.m testspec: one line per channel of the first dataset over its first 20 trials."""
     first = create_test_eeg(n_channels=3, n_samples=64, n_trials=24, srate=128)

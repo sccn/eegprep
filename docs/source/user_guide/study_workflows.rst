@@ -163,9 +163,11 @@ EEGLAB sidecar measure files.
 Channel precomputation matches channels by label across datasets in the merged
 montage order from ``eeg_mergelocs``, and raises an error when a requested
 channel is missing from any dataset (run ``std_interp`` first to add missing
-channels). A study precomputed with an earlier version of EEGPrep whose datasets
-do not share the same channel order must be recomputed with ``recompute='on'``,
-because ``recompute='off'`` keeps the cached values.
+channels) or when a dataset repeats a channel label. A study precomputed with
+an earlier version of EEGPrep whose datasets do not share the same channel order
+must be recomputed with ``recompute='on'``, because ``recompute='off'`` keeps
+the cached values.
+
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.
