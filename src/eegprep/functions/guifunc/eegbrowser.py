@@ -608,8 +608,7 @@ class EEGBrowserWindow(_QMainWindow):
         if self._message_window is not None:
             self._message_window.close()
         message = build_questdlg2(text, "EEGPrep", "OK", "OK", parent=self)
-        if QtCore is not None:
-            message.setWindowModality(QtCore.Qt.WindowModality.NonModal)
+        message.setWindowModality(QtCore.Qt.WindowModality.NonModal)
         message.show()
         self._message_window = message
 

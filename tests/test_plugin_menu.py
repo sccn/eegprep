@@ -11,13 +11,14 @@ import pytest
 
 from eegprep.extensions import ExtensionRecord, ExtensionSourceType, ExtensionSpec, ExtensionStatus
 from eegprep.functions.adminfunc.plugin_menu import (
+    OPTIONAL_READERS,
     _build_plugin_dialog,
     _details_html,
     bundled_plugins,
+    ensure_reader_installed,
     format_plugin_menu,
     merge_server_plugins,
     plugin_actions,
-    ensure_reader_installed,
     plugin_menu,
     plugin_status,
 )
@@ -409,3 +410,43 @@ def test_mne_io_row_is_installed_when_mne_imports_and_offers_missing_readers(qt_
     dialog.findChild(qt_dialogs.qt.QtWidgets.QTableWidget, "extension_table").selectRow(plugins.index(reader))
     assert dialog.findChild(qt_dialogs.qt.QtWidgets.QPushButton, "install_reader").isVisible()
     dialog.close()
+
+
+def test_failed_reader_install_logs_full_output_and_shows_short_warning(qt_dialogs, monkeypatch, tmp_path, caplog):
+    pkg_dir = tmp_path / "broken_reader"
+    pkg_dir.mkdir()
+    (pkg_dir / "pyproject.toml").write_text(
+        '[build-system]\nrequires = []\nbuild-backend = "backend"\nbackend-path = ["."]\n',
+        encoding="utf-8",
+    )
+    (pkg_dir / "backend.py").write_text(
+        "def get_requires_for_build_wheel(*_a, **_k):\n"
+        "    return []\n\n"
+        "def build_wheel(*_a, **_k):\n"
+        '    print("fatal error: missing_header.h file not found")\n'
+        "    for idx in range(8):\n"
+        '        print(f"trailing summary line {idx}")\n'
+        "    raise SystemExit(1)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setitem(
+        OPTIONAL_READERS,
+        "_broken_reader_test",
+        ("BrokenReader", ("--no-index", "--no-build-isolation", "--no-deps", str(pkg_dir))),
+    )
+    qt = qt_dialogs.qt
+    qt.QtWidgets.QApplication.instance() or qt.QtWidgets.QApplication([])
+    qt.QtCore.QTimer.singleShot(
+        0,
+        lambda: questdlg2_button(qt.QtWidgets.QApplication.activeModalWidget(), "Yes").click(),
+    )
+
+    with caplog.at_level("WARNING", logger="eegprep.functions.adminfunc.plugin_menu"):
+        assert not ensure_reader_installed("_broken_reader_test", None, complete=True)
+
+    assert "fatal error: missing_header.h file not found" in caplog.text
+    assert len(qt_dialogs.messages) == 1
+    title, body = qt_dialogs.messages[0]
+    assert title == "BrokenReader installation failed"
+    assert "Installing BrokenReader failed." in body
+    assert "fatal error: missing_header.h file not found" not in body

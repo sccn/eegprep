@@ -173,6 +173,7 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     if process.exitCode() == 0 and _reader_available(module, complete=complete):
         return True
     output = bytes(process.readAllStandardOutput()).decode(errors="replace").strip()
+    logger.warning("%s installation failed:\n%s", name, output or process.errorString())
     tail = "\n".join((output.splitlines() if output else [process.errorString()])[-6:]).strip()
     warndlg2(
         "\n\n".join(filter(None, (f"Installing {name} failed.", _system_library_note(module), tail))),

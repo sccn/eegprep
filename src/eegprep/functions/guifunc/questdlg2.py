@@ -21,7 +21,7 @@ _QUESTDLG2_BORDERS = (0.023, 0.02, 0.08, 0.06)
 _QUESTDLG2_SPACING = (0.0, 0.0)
 _SUPERGUI_MINWIDTH = 10
 # EEGPrep addition: wrap long lines so exception messages cannot exceed supergui's ratio < 3 width limit.
-_QUESTDLG2_WRAP_COLUMNS = 80
+_QUESTDLG2_WRAP_COLUMNS = 100
 _CLICKED_LABEL_PROPERTY = "eegprepClickedLabel"
 
 

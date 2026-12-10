@@ -2031,24 +2031,30 @@ def test_questdlg2_wraps_long_lines_without_collapsing(qt_widgets, kind):
         assert len(prompt) == 300 and " " not in prompt
 
     button_only = build_questdlg2("Ok", "Warning", "OK", "OK")
-    box_80 = build_questdlg2("w" * 80, "Warning", "OK", "OK")
+    box_100 = build_questdlg2("w" * 100, "Warning", "OK", "OK")
+    subcomp_prompt = (
+        "Please confirm your choice. Are you sure you want to remove the selected components from the data?"
+    )
+    subcomp_box = build_questdlg2(subcomp_prompt, "Confirmation", "Cancel", "Ok", "Ok")
     dialog = build_questdlg2(prompt, "Warning", "OK", "OK")
     try:
+        assert [label.text() for label in subcomp_box.findChildren(qt_widgets.QLabel)] == [subcomp_prompt]
         labels = dialog.findChildren(qt_widgets.QLabel)
         button = dialog.findChild(qt_widgets.QPushButton, "questdlg2_default")
         texts = [label.text() for label in labels]
-        assert len(texts) >= 4
-        assert all(0 < len(line) <= 80 for line in texts)
+        assert len(texts) >= 3
+        assert all(0 < len(line) <= 100 for line in texts)
         if kind == "message":
             assert " ".join(texts).split() == prompt.split()
         else:
             assert "".join(texts) == prompt
         assert dialog.width() > button.width()
-        assert button_only.width() < dialog.width() < box_80.width()
+        assert button_only.width() < dialog.width() < box_100.width()
     finally:
         dialog.close()
+        subcomp_box.close()
         button_only.close()
-        box_80.close()
+        box_100.close()
 
 
 @pytest.mark.modal_dialogs

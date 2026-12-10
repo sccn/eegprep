@@ -277,10 +277,10 @@ def qt_dialogs(monkeypatch):
     """
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
-    from eegprep.functions.guifunc import errordlg2 as errordlg2_module
-    from eegprep.functions.guifunc import qt as qt_module
-    from eegprep.functions.guifunc import warndlg2 as warndlg2_module
-    from eegprep.functions.popfunc import pop_chansel as pop_chansel_module
+    errordlg2_module = importlib.import_module("eegprep.functions.guifunc.errordlg2")
+    qt_module = importlib.import_module("eegprep.functions.guifunc.qt")
+    warndlg2_module = importlib.import_module("eegprep.functions.guifunc.warndlg2")
+    pop_chansel_module = importlib.import_module("eegprep.functions.popfunc.pop_chansel")
 
     if qt_module.QtCore is None or qt_module.QtWidgets is None:
         pytest.skip("PySide6 Qt libraries unavailable in this environment")
