@@ -33,8 +33,9 @@ power spectrum and for ERSPs and ITCs, its "Test" button.
 
 - "..." opens a small dialog for the parameters of that measure and writes the
   text back into the box.
-- "Test" plots the measure for the first channel of the first dataset, over its
-  first 20 trials, with the parameters typed in the box. Nothing is stored.
+- "Test" plots the measure for the first dataset, over its first 20 trials,
+  with the parameters typed in the box: the spectrum of every channel (one line
+  each), or the ERSP of the first channel. Nothing is stored.
 
 Parameter keys:
 

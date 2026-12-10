@@ -156,9 +156,9 @@ restrict the calculation to those selected for the study.
 
 Next to each parameter box, **...** opens a small dialog for the parameters of
 that measure and writes the text back into the box. **Test**, for the power
-spectrum and for ERSPs and ITCs, plots the measure for the first channel of the
-first dataset over its first 20 trials, so you can check the parameters before
-the full run. **Ok** keeps the dialog open and says why when EEGPrep cannot do
+spectrum and for ERSPs and ITCs, plots the measure for the first dataset over
+its first 20 trials (the spectrum of every channel, or the ERSP of the first
+channel), so you can check the parameters before the full run. **Ok** keeps the dialog open and says why when EEGPrep cannot do
 what is checked: no measure selected, one of the two ICA removal boxes, datasets
 whose channels differ in name or order, a spectral method other than ``'fft'``
 or ``logtrials`` set to ``'on'``, or ERPs, ERSPs or ITCs asked for a dataset

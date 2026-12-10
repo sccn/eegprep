@@ -452,7 +452,7 @@ def test_precomp_dialog_accepts_a_measure_it_can_compute():
 
 
 def test_precomp_spectrum_test_button_plots_the_spectrum_of_the_real_run():
-    """pop_precomp.m testspec: the first channel of the first dataset over its first 20 trials."""
+    """pop_precomp.m testspec: one line per channel of the first dataset over its first 20 trials."""
     first = create_test_eeg(n_channels=3, n_samples=64, n_trials=24, srate=128)
     first.update({"setname": "one", "subject": "S01", "condition": "target"})
     study, datasets = pop_study(None, [first], name="Spectrum test")
@@ -462,15 +462,18 @@ def test_precomp_spectrum_test_button_plots_the_spectrum_of_the_real_run():
     cut["epoch"] = cut["epoch"][:20]
     cut["event"] = cut["event"][:20]
     reference, cut_datasets = pop_study(None, [cut], name="First 20 trials")
-    reference, _ = std_precomp(reference, cut_datasets, [1], spec="on")
+    reference, _ = std_precomp(reference, cut_datasets, "channels", spec="on")
     spec = pop_precomp_dialog_spec(study, datasets, "channels")
 
     figure = _precomp_action(spec, "spec_test")({"spec_params": "'specmode', 'fft', 'logtrials', 'off'"}, {}.update)
 
     axis = figure.axes[0]
-    (line,) = axis.get_lines()
-    np.testing.assert_allclose(line.get_xdata(), reference["changrp"][0]["specfreqs"])
-    np.testing.assert_allclose(line.get_ydata(), reference["changrp"][0]["specdata"][0])
+    lines = axis.get_lines()
+    assert len(lines) == len(reference["changrp"]) == 3
+    for line, channel in zip(lines, reference["changrp"]):
+        np.testing.assert_allclose(line.get_xdata(), channel["specfreqs"])
+        np.testing.assert_allclose(line.get_ydata(), channel["specdata"][0])
+    line = lines[0]
     assert (axis.get_xlabel(), axis.get_ylabel()) == ("Frequencies (Hz)", "Power")
     assert axis.get_xlim() == (line.get_xdata()[0], line.get_xdata()[-1])
     assert axis.texts[0].get_text().startswith("This is a test plot performed on\nthe first 20 trials of the first")

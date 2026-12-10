@@ -381,11 +381,11 @@ def _first_trials(eeg: dict[str, Any]) -> dict[str, Any]:
 
 
 def _test_spectrum(datasets: list[dict[str, Any]], values: dict[str, Any], _update: Any) -> Any:
-    """Plot the spectrum of the first channel of the first dataset (pop_precomp.m testspec)."""
+    """Plot the spectrum of every channel of the first dataset, one line each (pop_precomp.m testspec)."""
     eeg = _first_trials(datasets[0])
-    power, freqs = _single_trial_spectra(eeg["data"][:1], eeg, parse_plot_options_text(values.get("spec_params")))
+    power, freqs = _single_trial_spectra(eeg["data"], eeg, parse_plot_options_text(values.get("spec_params")))
     figure, axis = plt.subplots()
-    axis.plot(freqs, _power_to_db(np.nanmean(power, axis=-1))[0])
+    axis.plot(freqs, _power_to_db(np.nanmean(power, axis=-1)).T)
     axis.set_xlabel("Frequencies (Hz)")
     axis.set_ylabel("Power")
     axis.set_xlim(freqs[0], freqs[-1])
