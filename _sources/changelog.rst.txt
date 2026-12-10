@@ -205,6 +205,11 @@ Unreleased
   dialog font. The ``Edit > Select epochs or events`` (``pop_selectevent``) confirmation
   also uses EEGLAB's ``Confirmation`` title and epoch count wording. (#1107)
 
+- The channel plot dialog of a STUDY (``pop_chanplot``) is closer to EEGLAB. The ERSP
+  **Params** button covers the ERSP and ITC rows, the statistics button reads "STATS"
+  over "params", and the design menu is bold. **Sel. all** lists each subject followed
+  by "All", and the subject list shows the subjects of the current design. (#969)
+
 - The confirmation of ``Edit > Select epochs or events`` (``pop_selectevent``) offers
   ``Cancel`` and ``Ok`` again. It offered only ``Cancel``, so a selection made in the
   window of an epoched dataset could not be applied. (#731)
