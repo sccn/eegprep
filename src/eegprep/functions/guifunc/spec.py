@@ -42,6 +42,8 @@ class CallbackSpec:
     ``run_dialog_action`` calls ``params['action'](values, update)`` with the
     tagged form values and an ``update({tag: value})`` callback. Actions can
     refresh the form immediately or after a child window accepts changes.
+    ``study_pages`` calls ``params['turn'](values, step)`` on page button clicks
+    and writes the returned ``{tag: {"string", "value", "count"}}`` entries back.
     """
 
     name: str

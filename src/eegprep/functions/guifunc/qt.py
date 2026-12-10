@@ -82,6 +82,7 @@ except ImportError:  # pragma: no cover - depends on optional GUI dependency
 
 _VALUE_PROPERTY = "eegprep_value"
 _MULTI_SELECT_PROPERTY = "eegprep_multiselect"
+_COMPONENT_COUNT_PROPERTY = "eegprep_component_count"
 
 
 def _require_qt() -> tuple[Any, Any]:
@@ -891,6 +892,8 @@ class QtDialogRenderer:
             self._bind_index_navigation(widgets, params, "channel_tag")
         elif callback.name == "studywizard_pages":
             _bind_studywizard_pages(widgets, params)
+        elif callback.name == "study_pages":
+            _bind_study_pages(widgets, params)
         elif callback.name == "clear_widgets":
             source = widgets.get(params["button"])
             if source is not None:
@@ -898,6 +901,7 @@ class QtDialogRenderer:
         elif callback.name == "select_study_components":
             button = widgets.get(params["button"])
             if button is not None:
+                button.setProperty(_COMPONENT_COUNT_PROPERTY, int(params.get("count", 0)))
                 button.clicked.connect(lambda: self._select_study_components(button, widgets, params))
         elif callback.name == "addindepvar_selectfact":
             source = widgets.get("lbfact0")
@@ -2544,7 +2548,7 @@ def _clear_widgets(widgets: Mapping[str, Any], params: Mapping[str, Any]) -> Non
 
 
 def _select_study_components(button: Any, widgets: Mapping[str, Any], params: Mapping[str, Any]) -> None:
-    count = int(params.get("count", 0))
+    count = int(button.property(_COMPONENT_COUNT_PROPERTY) or 0)
     if count <= 0:
         _qt_core, qt_widgets = _require_qt()
         qt_widgets.QMessageBox.warning(button, "Warning", "No components found for this dataset. Run ICA first.")
@@ -2653,6 +2657,21 @@ def _bind_studywizard_pages(widgets: Mapping[str, Any], params: Mapping[str, Any
     widgets["prevpage"].clicked.connect(lambda: move(-1))
     widgets["nextpage"].clicked.connect(lambda: move(1))
     label.window().accepted.connect(submit)
+
+
+def _bind_study_pages(widgets: Mapping[str, Any], params: Mapping[str, Any]) -> None:
+    # pop_study.m:541-549, 603-630: the page buttons redraw the ten rows, the figure stays open
+    def move(step: int) -> None:
+        values = {tag: _read_widget(widget) for tag, widget in widgets.items()}
+        for tag, shown in params["turn"](values, step).items():
+            widget = widgets[tag]
+            widget.setText(shown["string"])
+            if "value" in shown:
+                widget.setProperty(_VALUE_PROPERTY, shown["value"])
+                widget.setProperty(_COMPONENT_COUNT_PROPERTY, shown["count"])
+
+    widgets["prev_page"].clicked.connect(lambda: move(-1))
+    widgets["next_page"].clicked.connect(lambda: move(1))
 
 
 def _read_widget(widget: Any) -> Any:
