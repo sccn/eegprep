@@ -55,6 +55,10 @@ Unreleased
   scalp. The ``view`` option now gives the same camera angle as EEGLAB: ``'front'``
   faces the nose, and the default ``[143 18]`` shows the front-right of the head.
 
+- ``clean_windows``, and with it ``clean_asr`` and ``pop_clean_rawdata``, now drop a
+  final kept sample that stands alone after a rejected last window, as EEGLAB does.
+  The cleaned data can be one sample shorter than before in that case. (#1145)
+
 - ``pop_precomp`` dialogs react to clicks as in EEGLAB. Checking a measure enables its
   **...** and **Test** buttons with its parameter box. **...** opens the parameter
   dialog of the measure, and **Test** plots a trial run on the first dataset. **Ok**
