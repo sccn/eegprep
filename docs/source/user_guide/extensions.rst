@@ -8,7 +8,9 @@ Python package tooling, then start ``eegprep-gui`` or ``eegprep-console`` in
 the same environment. EEGPrep discovers installed extensions through the
 ``eegprep.extensions`` entry-point group and validates their declarative
 ``ExtensionSpec`` records before they contribute menus, actions, help, or
-``pop_*`` functions.
+``pop_*`` functions. At startup, ``eegprep-console`` prints one
+``eegprep: adding "<plugin>" v<version>`` line for each bundled and installed
+extension it loads.
 
 The Extension Manager is available from ``File > Manage EEGPrep extensions`` or
 from Python:

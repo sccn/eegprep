@@ -10,9 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
-- ``clean_windows``, and with it ``clean_asr`` and ``pop_clean_rawdata``, now drop a
-  final kept sample that stands alone after a rejected last window, as EEGLAB does.
-  The cleaned data can be one sample shorter than before in that case. (#1145)
+- ``eegprep-console`` lists the plugins it loads at startup, one
+  ``eegprep: adding "<plugin>" v<version>`` line each, for bundled and installed
+  extensions. Bundled plugins show the EEGPrep version. The console no longer
+  prints an IPython tip or the ``pop_reref`` example. (#1170)
 
 - ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
   or one line per dataset and measure for components) and a final line when they
@@ -24,6 +25,10 @@ Unreleased
   head. Before, the head hid every electrode or showed all of them through the
   scalp. The ``view`` option now gives the same camera angle as EEGLAB: ``'front'``
   faces the nose, and the default ``[143 18]`` shows the front-right of the head.
+
+- ``clean_windows``, and with it ``clean_asr`` and ``pop_clean_rawdata``, now drop a
+  final kept sample that stands alone after a rejected last window, as EEGLAB does.
+  The cleaned data can be one sample shorter than before in that case. (#1145)
 
 - ``pop_precomp`` dialogs react to clicks as in EEGLAB. Checking a measure enables its
   **...** and **Test** buttons with its parameter box. **...** opens the parameter
