@@ -13,10 +13,13 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.guifunc.coregister import run_coregister_dialog
+from eegprep.functions.guifunc.errordlg2 import errordlg2
 from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.listdlg2 import listdlg2
 from eegprep.functions.guifunc.pophelp import pophelp
+from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.guifunc.theme import (
     EEGLAB_BACKGROUND,
     EEGLAB_BUTTON_BACKGROUND,
@@ -815,11 +818,20 @@ class QtDialogRenderer:
                 if "validate" in params:
                     message = params["validate"]()
                     if message:
-                        QtWidgets.QMessageBox.warning(button, button.window().windowTitle(), message)
+                        warndlg2(message, button.window().windowTitle(), parent=button)
                         return
                 if "confirm" in params:
-                    answer = QtWidgets.QMessageBox.question(button, button.window().windowTitle(), params["confirm"])
-                    if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+                    if (
+                        questdlg2(
+                            params["confirm"],
+                            button.window().windowTitle(),
+                            "No",
+                            "Yes",
+                            "Yes",
+                            parent=button,
+                        )
+                        != "Yes"
+                    ):
                         return
                 button.setProperty(_VALUE_PROPERTY, True)
                 button.window().accept()
@@ -959,13 +971,12 @@ class QtDialogRenderer:
                 self._bind_studydesign(widgets, params)
 
     def _run_tf_cycle_calc(self, button: Any, widgets: dict[str, Any], params: Mapping[str, Any]) -> None:
-        _qt_core, qt_widgets = _require_qt()
         fft_widget = widgets.get(str(params.get("fft", "")))
         if self._widget_checked(fft_widget):
-            qt_widgets.QMessageBox.warning(
-                button,
-                "Warning",
+            warndlg2(
                 "Use constant wavelet width rather than FFT flag for STFT analysis with TF cycle calc.",
+                "Warning",
+                parent=button,
             )
             return
         freqs_widget = widgets.get(str(params.get("freqs", "")))
@@ -984,13 +995,13 @@ class QtDialogRenderer:
                 log_spaced=bool(dialog_result.get("spacingcheck", False)),
             )
         except (IndexError, ValueError) as exc:
-            qt_widgets.QMessageBox.warning(button, "Warning", str(exc))
+            warndlg2(str(exc), "Warning", parent=button)
             return
         if result.cycles.size > 1 and result.cycles[1] <= 1:
-            qt_widgets.QMessageBox.warning(
-                button,
-                "Warning",
+            warndlg2(
                 "cycles(2) <= 1. This will give incorrect results in pop_newtimef. Use vector of frequencies.",
+                "Warning",
+                parent=button,
             )
             return
         freqs_widget.setText(_format_numeric_vector(result.widths_table[:, 0]))
@@ -1000,8 +1011,7 @@ class QtDialogRenderer:
         message = apply_addindepvar_combine(widgets, params)
         if not message:
             return
-        _qt_core, qt_widgets = _require_qt()
-        qt_widgets.QMessageBox.warning(button, "Warning", message)
+        warndlg2(message, "Warning", parent=button)
 
     def _bind_studydesign(self, widgets: Mapping[str, Any], state: dict[str, Any]) -> None:
         if state.get("_bound"):
@@ -1013,7 +1023,6 @@ class QtDialogRenderer:
         sync_studydesign_widgets(dict(widgets), state)
 
     def _studydesign_action(self, button: Any, widgets: Mapping[str, Any], params: dict[str, Any], action: str) -> None:
-        _qt_core, qt_widgets = _require_qt()
         warning = None
         changed = True
         if action == "add":
@@ -1035,7 +1044,7 @@ class QtDialogRenderer:
         else:
             return
         if warning:
-            qt_widgets.QMessageBox.warning(button, "Warning", warning)
+            warndlg2(warning, "Warning", parent=button)
             return
         if changed:
             sync_studydesign_widgets(dict(widgets), params)
@@ -1043,11 +1052,10 @@ class QtDialogRenderer:
     def _studydesign_set_subjects(self, edit: Any, widgets: Mapping[str, Any], params: dict[str, Any]) -> None:
         warning = apply_studydesign_set_subjects(params, str(edit.text()))
         if warning:
-            _qt_core, qt_widgets = _require_qt()
             edit.blockSignals(True)
             edit.setText("")
             edit.blockSignals(False)
-            qt_widgets.QMessageBox.warning(edit, "Warning", warning)
+            warndlg2(warning, "Warning", parent=edit)
         sync_studydesign_widgets(dict(widgets), params)
 
     def _studydesign_pick_subjects(self, button: Any, widgets: Mapping[str, Any], params: dict[str, Any]) -> None:
@@ -1074,8 +1082,7 @@ class QtDialogRenderer:
         del button
         warning, variables = run_studydesign_new_variable(params, renderer=self)
         if warning:
-            _qt_core, qt_widgets = _require_qt()
-            qt_widgets.QMessageBox.warning(widgets.get("new_variable"), "Warning", warning)
+            warndlg2(warning, "Warning", parent=widgets.get("new_variable"))
             return
         if not variables:
             return
@@ -1564,18 +1571,17 @@ def _accept_if_valid(dialog: Any, spec: DialogSpec, widgets: dict[str, Any]) -> 
     _commit_index_navigation(widgets)
     message = _validation_message(spec, widgets)
     if message:
-        _qt_core, qt_widgets = _require_qt()
-        qt_widgets.QMessageBox.warning(dialog, "Warning", message)
+        warndlg2(message, "Warning", parent=dialog)
         return
     if spec.validate is not None:
-        _qt_core, qt_widgets = _require_qt()
+        _qt_core, _qt_widgets = _require_qt()
         values = {tag: _read_widget(widget) for tag, widget in widgets.items()}
         try:
             spec.validate(values)
         except ValueError as exc:
             text = str(exc)
             title = f"{spec.function_name or 'dialog'} warning"
-            _qt_core.QTimer.singleShot(0, lambda: qt_widgets.QMessageBox.warning(dialog, title, text))
+            _qt_core.QTimer.singleShot(0, lambda: warndlg2(text, title, parent=dialog))
             return
     dialog.accept()
 
@@ -1748,7 +1754,6 @@ def _widget_text(widget: Any) -> str:
 
 
 def _plot_tf_cycle_calc(button: Any, widgets: dict[str, Any]) -> None:
-    _qt_core, qt_widgets = _require_qt()
     width_index = 0
     width_widget = widgets.get("widthpop")
     if width_widget is not None and _is_combo(width_widget):
@@ -1762,7 +1767,7 @@ def _plot_tf_cycle_calc(button: Any, widgets: dict[str, Any]) -> None:
             plot=True,
         )
     except (IndexError, ValueError) as exc:
-        qt_widgets.QMessageBox.warning(button, "Warning", str(exc))
+        warndlg2(str(exc), "Warning", parent=button)
 
 
 def _estimate_fir_kaiser_beta(button: Any, widgets: dict[str, Any], params: Mapping[str, Any]) -> None:
@@ -1786,7 +1791,7 @@ def _estimate_fir_kaiser_beta(button: Any, widgets: dict[str, Any], params: Mapp
     try:
         beta = kaiserbeta(dev)
     except ValueError as exc:
-        qt_widgets.QMessageBox.warning(button, "Warning", str(exc))
+        warndlg2(str(exc), "Warning", parent=button)
         return
     target.setText(f"{beta:g}")
     if dev_widget is not None and _is_text_widget(dev_widget):
@@ -1794,7 +1799,6 @@ def _estimate_fir_kaiser_beta(button: Any, widgets: dict[str, Any], params: Mapp
 
 
 def _estimate_firws_order(button: Any, widgets: dict[str, Any], params: Mapping[str, Any]) -> None:
-    _qt_core, qt_widgets = _require_qt()
     target = widgets.get(params.get("target", ""))
     if target is None or not _is_text_widget(target):
         return
@@ -1809,7 +1813,7 @@ def _estimate_firws_order(button: Any, widgets: dict[str, Any], params: Mapping[
     try:
         order, out_dev = pop_firwsord(wtype, srate, df, dev, return_dev=True)
     except (TypeError, ValueError) as exc:
-        qt_widgets.QMessageBox.warning(button, "Warning", str(exc))
+        warndlg2(str(exc), "Warning", parent=button)
         return
     if order is None:
         return
@@ -1819,15 +1823,14 @@ def _estimate_firws_order(button: Any, widgets: dict[str, Any], params: Mapping[
 
 
 def _estimate_firpm_order(button: Any, widgets: dict[str, Any], params: Mapping[str, Any]) -> None:
-    _qt_core, qt_widgets = _require_qt()
     fcutoff = _widget_vector(widgets.get(params.get("fcutoff", "")))
     ftrans = _widget_number(widgets.get(params.get("ftrans", "")))
     if not fcutoff or ftrans is None:
-        qt_widgets.QMessageBox.warning(
-            button,
-            "pop_firpm",
+        warndlg2(
             "pop_firpm: cutoff frequencies and transition width are missing. "
             "Enter both in Hz, then click Estimate again.",
+            "pop_firpm",
+            parent=button,
         )
         return
     srate = _widget_number(widgets.get(params.get("srate", "")))
@@ -1841,11 +1844,11 @@ def _estimate_firpm_order(button: Any, widgets: dict[str, Any], params: Mapping[
             edges = edges[1:-1]
         order, wtpass, wtstop = pop_firpmord(edges, amplitudes, fs=srate, gui=True)
     except ValueError as exc:
-        qt_widgets.QMessageBox.warning(
-            button,
-            "pop_firpmord",
+        warndlg2(
             f"pop_firpmord: {exc} Enter numeric passband ripple and "
             "stopband attenuation in dB, and check the cutoff and transition values in Hz.",
+            "pop_firpmord",
+            parent=button,
         )
         return
     if order is None:
@@ -1862,7 +1865,6 @@ def _estimate_firpm_order(button: Any, widgets: dict[str, Any], params: Mapping[
 
 
 def _plot_fir_response(button: Any, widgets: dict[str, Any], params: Mapping[str, Any]) -> None:
-    _qt_core, qt_widgets = _require_qt()
     design = str(params.get("design", "firws"))
     srate = _widget_number(widgets.get(params.get("srate", "")))
     if srate is None:
@@ -1891,7 +1893,7 @@ def _plot_fir_response(button: Any, widgets: dict[str, Any], params: Mapping[str
             )
         plotfresp(b, 1, fs=srate, dir="onepass-zerophase")
     except ValueError as exc:
-        qt_widgets.QMessageBox.warning(button, "Warning", str(exc))
+        warndlg2(str(exc), "Warning", parent=button)
 
 
 def _sync_numeric(source: Any, target: Any, multiplier: float) -> None:
@@ -1909,10 +1911,9 @@ def _sync_numeric(source: Any, target: Any, multiplier: float) -> None:
 def _select_event_types(button: Any, target: Any, params: Mapping[str, Any], widgets: Mapping[str, Any]) -> None:
     """Pick event types: one at a time (appended), or several in a ``pop_chansel`` list."""
     event_types = [str(value) for value in params.get("event_types", ())]
-    _qt_core, qt_widgets = _require_qt()
     if params.get("selectionmode") == "multiple":
         if not event_types:
-            qt_widgets.QMessageBox.critical(button, "Error", str(params.get("no_types_message", "No event types")))
+            errordlg2(str(params.get("no_types_message", "No event types")), "Error", parent=button)
         else:
             # As in EEGLAB, the list opens without a preselection and replaces the typed types.
             _chanlist, selected, _labels = pop_chansel(event_types, parent=button)
@@ -1922,6 +1923,7 @@ def _select_event_types(button: Any, target: Any, params: Mapping[str, Any], wid
         return
     if not event_types:
         return
+    _qt_core, qt_widgets = _require_qt()
     current = target.text().strip()
     value, accepted = qt_widgets.QInputDialog.getItem(
         button,
@@ -1938,9 +1940,8 @@ def _select_event_types(button: Any, target: Any, params: Mapping[str, Any], wid
 def _select_event_field(button: Any, target: Any, params: Mapping[str, Any], widgets: Mapping[str, Any]) -> None:
     """EEGLAB's event-field list (``listdlg2``, single selection)."""
     fields = [str(value) for value in params.get("fields", ())]
-    _qt_core, qt_widgets = _require_qt()
     if not fields:
-        qt_widgets.QMessageBox.critical(button, "Error", "No events")
+        errordlg2("No events", "Error", parent=button)
     else:
         positions, accepted, _text = listdlg2(
             promptstring="Select fields", liststring=fields, selectionmode="single", parent=button
@@ -1953,8 +1954,7 @@ def _select_event_field(button: Any, target: Any, params: Mapping[str, Any], wid
 def _remind_if_empty(button: Any, widgets: Mapping[str, Any], params: Mapping[str, Any]) -> None:
     other = widgets.get(params.get("reminder_source", ""))
     if other is not None and params.get("reminder") and not other.text().strip():
-        _qt_core, qt_widgets = _require_qt()
-        qt_widgets.QMessageBox.warning(button, "Warning", str(params["reminder"]))
+        warndlg2(str(params["reminder"]), "Warning", parent=button)
 
 
 def _mirror_text(source: Any, target: Any) -> None:
@@ -2069,14 +2069,13 @@ def _dipfit_coregister(button: Any, widgets: dict[str, Any], params: Mapping[str
     """Open the co-registration editor and write the 9-parameter warp back."""
     from eegprep.plugins.dipfit._utils import packaged_dipfit_file
 
-    _qt_core, qt_widgets = _require_qt()
     chanfile = widgets[params["chanfile"]].text().strip()
     if not chanfile:
-        qt_widgets.QMessageBox.warning(
-            button,
-            "pop_dipfit_settings",
+        warndlg2(
             "pop_dipfit_settings: the template channel file is empty. "
             "Choose a head model, or enter the landmark file before Co-register.",
+            "pop_dipfit_settings",
+            parent=button,
         )
         return
     current = widgets[params["target"]].text().strip()
@@ -2090,7 +2089,7 @@ def _dipfit_coregister(button: Any, widgets: dict[str, Any], params: Mapping[str
             parent=button,
         )
     except (OSError, ValueError, RuntimeError) as exc:
-        qt_widgets.QMessageBox.warning(button, "pop_dipfit_settings", str(exc))
+        warndlg2(str(exc), "pop_dipfit_settings", parent=button)
         return
     if not fitted:
         return
@@ -2106,8 +2105,7 @@ def _dipfit_nonlinear_action(button: Any, widgets: dict[str, Any], params: Mappi
     try:
         apply_nonlinear_dialog_action(widgets, dict(params))
     except (RuntimeError, ValueError, np.linalg.LinAlgError) as exc:
-        _qt_core, qt_widgets = _require_qt()
-        qt_widgets.QMessageBox.warning(button, "pop_dipfit_nonlinear", str(exc))
+        warndlg2(str(exc), "pop_dipfit_nonlinear", parent=button)
 
 
 def _select_channels(button: Any, target: Any, params: Mapping[str, Any]) -> None:
@@ -2124,11 +2122,11 @@ def _select_channels(button: Any, target: Any, params: Mapping[str, Any]) -> Non
             value = " ".join(str(index) for index in chanlist)
         accepted = bool(value)
     else:
-        _qt_core, qt_widgets = _require_qt()
         no_channels_message = str(params.get("no_channels_message", "")).strip()
         if no_channels_message:
-            qt_widgets.QMessageBox.warning(button, "Warning", no_channels_message)
+            warndlg2(no_channels_message, "Warning", parent=button)
             return
+        _qt_core, qt_widgets = _require_qt()
         value, accepted = qt_widgets.QInputDialog.getText(
             button,
             "Select channel",
@@ -2141,7 +2139,6 @@ def _select_channels(button: Any, target: Any, params: Mapping[str, Any]) -> Non
 
 def _edit_event_structure(button: Any, widgets: dict[str, Any], params: dict[str, Any]) -> None:
     """Insert, append, or delete the event currently shown in pop_editeventvals."""
-    _qt_core, qt_widgets = _require_qt()
     state = _event_edit_state(widgets, params)
     displays = state["field_displays"]
     try:
@@ -2153,11 +2150,11 @@ def _edit_event_structure(button: Any, widgets: dict[str, Any], params: dict[str
     ops = state["structure_ops"]
     if action == "delete":
         if len(displays) <= 1:
-            qt_widgets.QMessageBox.warning(
-                button,
-                "pop_editeventvals",
+            warndlg2(
                 "pop_editeventvals: the last event cannot be deleted. "
                 "Keep at least one event, or remove the dataset's events another way.",
+                "pop_editeventvals",
+                parent=button,
             )
             return
         displays.pop(index)
@@ -2181,16 +2178,16 @@ def _edit_event_structure(button: Any, widgets: dict[str, Any], params: dict[str
 
 def _editset_from_dataset(button: Any, target: Any, params: Mapping[str, Any]) -> None:
     """Write ``ALLEEG(n).field`` for a dataset chosen from the loaded list."""
-    _qt_core, qt_widgets = _require_qt()
     datasets = list(params.get("datasets") or [])
     field = str(params.get("field") or "")
     if not datasets:
-        qt_widgets.QMessageBox.warning(
-            button,
-            "pop_editset",
+        warndlg2(
             "pop_editset: no other dataset is loaded. Load a dataset first, or use Browse to pick a file.",
+            "pop_editset",
+            parent=button,
         )
         return
+    _qt_core, qt_widgets = _require_qt()
     labels = [f"{index}: {dataset.get('setname') or 'dataset'}" for index, dataset in enumerate(datasets, start=1)]
     choice, accepted = qt_widgets.QInputDialog.getItem(button, "From other dataset", "Dataset", labels, 0, False)
     if not accepted or not choice:
@@ -2241,8 +2238,7 @@ def _open_eegplot(parent: Any, params: Mapping[str, Any]) -> None:
             title=f"Scroll channel activities -- eegplot() -- {eeg.get('setname', '')}".rstrip(),
         )
     except (RuntimeError, ValueError) as exc:
-        _qt_core, qt_widgets = _require_qt()
-        qt_widgets.QMessageBox.warning(parent, "Warning", str(exc))
+        warndlg2(str(exc), "Warning", parent=parent)
 
 
 def _run_dialog_action(parent: Any, widgets: Mapping[str, Any], params: Mapping[str, Any]) -> None:
@@ -2259,8 +2255,7 @@ def _run_dialog_action(parent: Any, widgets: Mapping[str, Any], params: Mapping[
     try:
         params["action"]({tag: _read_widget(widget) for tag, widget in widgets.items()}, update)
     except ValueError as exc:
-        _qt_core, qt_widgets = _require_qt()
-        qt_widgets.QMessageBox.warning(parent, params["function"], str(exc))
+        warndlg2(str(exc), params["function"], parent=parent)
 
 
 def _select_color(parent: Any, params: Mapping[str, Any]) -> None:
@@ -2304,8 +2299,7 @@ def _open_rejection_browser(parent: Any, widgets: Mapping[str, Any], params: Map
             command_callback=accept,
         )
     except (RuntimeError, ValueError) as exc:
-        _qt_core, qt_widgets = _require_qt()
-        qt_widgets.QMessageBox.warning(parent, "Warning", str(exc))
+        warndlg2(str(exc), "Warning", parent=parent)
 
 
 def _set_headplot_setup_mode(widgets: Mapping[str, Any], params: Mapping[str, Any], checked: bool) -> None:
@@ -2370,8 +2364,7 @@ def _run_headplot_manual_coreg(parent: Any, widgets: Mapping[str, Any], params: 
             title=str(params.get("title", "Co-registration plot for headplot mesh")),
         )
     except (RuntimeError, OSError, ValueError) as exc:
-        _qt_core, qt_widgets = _require_qt()
-        qt_widgets.QMessageBox.warning(parent, "Warning", str(exc))
+        warndlg2(str(exc), "Warning", parent=parent)
         return
     if transform is not None:
         transform_target.setText(" ".join(f"{value:.6g}" for value in transform))
@@ -2391,8 +2384,7 @@ def _choice_or_text(widget: Any, choices: tuple[str, ...]) -> str:
 
 
 def _show_callback_message(parent: Any, params: Mapping[str, Any]) -> None:
-    _qt_core, qt_widgets = _require_qt()
-    qt_widgets.QMessageBox.information(parent, str(params.get("title", "EEGPrep")), str(params.get("message", "")))
+    warndlg2(str(params.get("message", "")), str(params.get("title", "EEGPrep")), parent=parent)
 
 
 def _edit_text(parent: Any, target: Any, params: Mapping[str, Any]) -> None:
@@ -2453,7 +2445,7 @@ def _select_interp_channels(button: Any, target: Any, params: Mapping[str, Any])
     if not accepted:
         return
     if dataset_index < 1 or dataset_index > len(alleeg) or not alleeg[dataset_index - 1]:  # {} = deleted slot
-        qt_widgets.QMessageBox.warning(button, "Warning", "Wrong index")
+        warndlg2("Wrong index", "Warning", parent=button)
         return
 
     other = alleeg[dataset_index - 1]
@@ -2471,7 +2463,7 @@ def _select_interp_channels(button: Any, target: Any, params: Mapping[str, Any])
         index for index in chanlist if str(other_chanlocs[index - 1].get("labels", "")).lower() not in current_labels
     ]
     if not selected_indices:
-        qt_widgets.QMessageBox.warning(button, "Warning", "No new channels selected")
+        warndlg2("No new channels selected", "Warning", parent=button)
         return
 
     if len(chanlist) == len(other_chanlocs):
@@ -2539,8 +2531,7 @@ def _clear_widgets(widgets: Mapping[str, Any], params: Mapping[str, Any]) -> Non
 def _select_study_components(button: Any, widgets: Mapping[str, Any], params: Mapping[str, Any]) -> None:
     count = int(params.get("count", 0))
     if count <= 0:
-        _qt_core, qt_widgets = _require_qt()
-        qt_widgets.QMessageBox.warning(button, "Warning", "No components found for this dataset. Run ICA first.")
+        warndlg2("No components found for this dataset. Run ICA first.", "Warning", parent=button)
         return
 
     current = button.property(_VALUE_PROPERTY)
