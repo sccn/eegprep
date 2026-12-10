@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``eegprep-console`` lists the plugins it loads at startup, one
+  ``eegprep: adding "<plugin>" v<version>`` line each, for bundled and installed
+  extensions. Bundled plugins show the EEGPrep version. The console no longer
+  prints an IPython tip or the ``pop_reref`` example. (#1170)
+
 - **File > History scripts > Run script** and ``pop_runscript`` now replay ``.m``
   and ``.txt`` session and dataset history scripts alongside ``.py`` exports.
   Translated scripts load EEGPrep functions into the execution namespace and
