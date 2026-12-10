@@ -536,7 +536,9 @@ Python package tooling, then start <code class="docutils literal notranslate"><s
 the same environment. EEGPrep discovers installed extensions through the
 <code class="docutils literal notranslate"><span class="pre">eegprep.extensions</span></code> entry-point group and validates their declarative
 <code class="docutils literal notranslate"><span class="pre">ExtensionSpec</span></code> records before they contribute menus, actions, help, or
-<code class="docutils literal notranslate"><span class="pre">pop_*</span></code> functions.</p>
+<code class="docutils literal notranslate"><span class="pre">pop_*</span></code> functions. At startup, <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> prints one
+<code class="docutils literal notranslate"><span class="pre">eegprep:</span> <span class="pre">adding</span> <span class="pre">&quot;&lt;plugin&gt;&quot;</span> <span class="pre">v&lt;version&gt;</span></code> line for each bundled and installed
+extension it loads.</p>
 <p>The Extension Manager is available from <code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">&gt;</span> <span class="pre">Manage</span> <span class="pre">EEGPrep</span> <span class="pre">extensions</span></code> or
 from Python:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">eegprep</span>
