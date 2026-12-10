@@ -42,12 +42,14 @@ from eegprep.functions.adminfunc.plugin_getweb import (
 )
 from eegprep.functions.adminfunc.plugin_install import PluginInstallResult, plugin_install, valid_package_name
 from eegprep.functions.adminfunc.plugin_remove import plugin_remove
+from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.theme import (
     EEGLAB_BACKGROUND,
     EEGLAB_TEXT,
     eeglab_floating_dialog_stylesheet,
     set_window_stylesheet,
 )
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 
 logger = logging.getLogger(__name__)
 
@@ -121,14 +123,16 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
         return True
     widgets = importlib.import_module("PySide6.QtWidgets")
     core = importlib.import_module("PySide6.QtCore")
-    box = widgets.QMessageBox
     if (
-        box.question(
-            parent,
-            f"Install {name}",
+        questdlg2(
             "\n\n".join(filter(None, (f"Install {target} in this Python environment?", _system_library_note(module)))),
+            f"Install {name}",
+            "No",
+            "Yes",
+            "Yes",
+            parent=parent,
         )
-        != box.StandardButton.Yes
+        != "Yes"
     ):
         return False
     if importlib.util.find_spec("pip") is not None:
@@ -136,7 +140,7 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     elif uv := shutil.which("uv"):
         program, args = uv, ["pip", "install", "--python", sys.executable, *requirements]
     else:
-        box.warning(parent, name, f"Install {target} in {sys.executable} using pip or uv.")
+        warndlg2(f"Install {target} in {sys.executable} using pip or uv.", name, parent=parent)
         return False
 
     progress = widgets.QProgressDialog(f"Installing {name}…", "Cancel", 0, 0, parent)
@@ -159,7 +163,7 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     progress.canceled.connect(process.kill)
     process.start(program, args)
     if not process.waitForStarted():
-        box.warning(parent, name, process.errorString())
+        warndlg2(process.errorString(), name, parent=parent)
         return False
     progress.exec()
     process.waitForFinished()
@@ -168,15 +172,13 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     importlib.invalidate_caches()
     if process.exitCode() == 0 and _reader_available(module, complete=complete):
         return True
-    output = bytes(process.readAllStandardOutput()).decode(errors="replace")
-    failure = box(
-        box.Icon.Warning,
+    output = bytes(process.readAllStandardOutput()).decode(errors="replace").strip()
+    tail = "\n".join((output.splitlines() if output else [process.errorString()])[-6:]).strip()
+    warndlg2(
+        "\n\n".join(filter(None, (f"Installing {name} failed.", _system_library_note(module), tail))),
         f"{name} installation failed",
-        "\n\n".join(filter(None, (f"Installing {name} failed.", _system_library_note(module)))),
         parent=parent,
     )
-    failure.setDetailedText(output[-2500:] or process.errorString())
-    failure.exec()
     return False
 
 
@@ -678,13 +680,6 @@ def _build_plugin_dialog(
             font-size: 20px;
             font-weight: bold;
         }}
-        QMessageBox {{
-            background: {EEGLAB_BACKGROUND};
-        }}
-        QMessageBox QLabel {{
-            background: transparent;
-            color: {EEGLAB_TEXT};
-        }}
         """
         + eeglab_floating_dialog_stylesheet(),
     )
@@ -871,14 +866,11 @@ def _build_plugin_dialog(
         result = future.result()
         if result.reason == "changes_packages":
             question = f"{result.message}\n\nInstall anyway?"
-            if (
-                QtWidgets.QMessageBox.question(dialog, "Install plugin", question)
-                == QtWidgets.QMessageBox.StandardButton.Yes
-            ):
+            if questdlg2(question, "Install plugin", "No", "Yes", "Yes", parent=dialog) == "Yes":
                 run_action(action, plugin, allow_changes=True)
             return
         if not result.ok:
-            QtWidgets.QMessageBox.warning(dialog, "Plugin manager", result.message)
+            warndlg2(result.message, "Plugin manager", parent=dialog)
             return
         importlib.import_module("eegprep")._forget_plugin_code()
         if server_url:
@@ -887,8 +879,10 @@ def _build_plugin_dialog(
             start(plugin_getweb, server_answered, server_url)
         local_plugins[:] = plugin_menu(show=False)
         show_plugins()
-        QtWidgets.QMessageBox.information(
-            dialog, "Plugin manager", f"{result.message}\n\nMenus are updated when this window closes."
+        warndlg2(
+            f"{result.message}\n\nMenus are updated when this window closes.",
+            "Plugin manager",
+            parent=dialog,
         )
 
     def run_action(action: str, plugin: dict[str, Any], *, allow_changes: bool = False) -> None:

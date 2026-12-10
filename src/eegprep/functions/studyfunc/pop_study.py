@@ -10,6 +10,7 @@ from typing import Any
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -391,10 +392,7 @@ def _show_warning(title: str, message: str, renderer: Any) -> None:
     if renderer is not None and hasattr(renderer, "messages"):
         renderer.messages.append((title, message))
         return
-    from eegprep.functions.guifunc.qt import _require_qt
-
-    _qt_core, qt_widgets = _require_qt()
-    qt_widgets.QMessageBox.warning(None, title, message)
+    warndlg2(message, title)
 
 
 def pop_study_dialog_spec(

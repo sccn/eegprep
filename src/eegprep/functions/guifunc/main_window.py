@@ -28,6 +28,7 @@ from eegprep.functions.guifunc.theme import (
     eeglab_floating_dialog_stylesheet,
     set_window_stylesheet,
 )
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 
 try:  # pragma: no cover - optional GUI dependency
     from PySide6 import QtCore, QtGui, QtWidgets
@@ -302,10 +303,10 @@ class EEGPrepMainWindow:
         except RuntimeError:
             # Exceptions cannot propagate out of a Qt slot, so tell the user directly.
             coroutine.close()
-            self._qt_widgets.QMessageBox.warning(
-                self.window,
-                APP_NAME,
+            warndlg2(
                 f"Cannot run {action_id}: it waits for an asynchronous backend, and no asyncio event loop is running.",
+                APP_NAME,
+                parent=self.window,
             )
             return
         task = loop.create_task(coroutine)

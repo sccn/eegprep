@@ -13,6 +13,7 @@ except ImportError:
     QtCore = None
     QtWidgets = None
 
+from eegprep.functions.guifunc.questdlg2 import build_questdlg2
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._rejection import (
     copy_eeg,
@@ -164,17 +165,11 @@ def run_epoched_mark_rejection(
 def show_marked_epochs_notice(parent: Any | None = None) -> None:
     """Show the EEGLAB Update Marks warning from ``eeg_rejmacro.m:119-121``."""
     logger.warning("%s", MARKED_EPOCHS_NOTICE)
-    if QtWidgets is None or QtWidgets.QApplication.instance() is None:
+    if QtCore is None or QtWidgets is None or QtWidgets.QApplication.instance() is None:
         return
     if parent is None:
         parent = _notice_parent()
-    box = QtWidgets.QMessageBox(parent)
-    box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
-    box.setWindowTitle("Warning")
-    box.setText(MARKED_EPOCHS_NOTICE)
-    box.setObjectName("marked_epochs_notice")
-    # QMessageBox is application-modal by default. show() does not run a dialog
-    # loop, so that modality stays active and the next dialog.exec() waits on it.
+    box = build_questdlg2(MARKED_EPOCHS_NOTICE, "Warning", "OK", "OK", parent=parent)
     box.setWindowModality(QtCore.Qt.WindowModality.NonModal)
     if parent is None:
         _notice_boxes.append(box)
