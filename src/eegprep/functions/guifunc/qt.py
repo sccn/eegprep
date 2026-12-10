@@ -695,7 +695,9 @@ class QtDialogRenderer:
             selected = source.currentRow() if isinstance(source, QtWidgets.QListWidget) else source.currentIndex()
 
             def apply_index(index: int, targets: list[Any] = targets, params: Mapping[str, Any] = params) -> None:
-                enabled = index + 1 == int(params["enabled_index"])
+                # "enabled_index": one 1-based row, or a tuple of rows.
+                rows = params["enabled_index"]
+                enabled = index + 1 in (rows if isinstance(rows, tuple) else (int(rows),))
                 self._set_enabled(targets, enabled)
                 if params.get("uncheck") and not enabled:
                     for target in targets:
