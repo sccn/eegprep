@@ -12,6 +12,12 @@ import unittest
 
 import numpy as np
 
+try:
+    from PySide6.QtWidgets import QLabel, QPushButton
+except ImportError:
+    QLabel = None
+    QPushButton = None
+
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins.ICLabel import iclabel_net_onnx
@@ -283,3 +289,17 @@ def opened_dialog_values(spec, initial_values=None):
     """Values of a dialog accepted as it opens: control defaults, then its initial values."""
     defaults = {tag: control.value for tag, control in controls_by_tag(spec).items() if control.style != "pushbutton"}
     return {**defaults, **(initial_values or {})}
+
+
+def questdlg2_text(dialog) -> str:
+    """Return the prompt text of a ``questdlg2`` dialog with whitespace collapsed."""
+    return " ".join(" ".join(label.text() for label in dialog.findChildren(QLabel)).split())
+
+
+def questdlg2_button(dialog, label: str):
+    """Return the button in a ``questdlg2`` dialog matching ``label`` (case-insensitive)."""
+    target = " ".join(label.split()).lower()
+    for button in dialog.findChildren(QPushButton):
+        if button.text().replace("&&", "&").lower() == target:
+            return button
+    raise AssertionError(f"questdlg2 button {label!r} not found")

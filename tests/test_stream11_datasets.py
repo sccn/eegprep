@@ -1,14 +1,13 @@
 """Dataset workflow and MATLAB history regressions from issue #556."""
 
 from copy import deepcopy
-import sys
 
 import numpy as np
 import pytest
 
 try:
     from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QDialogButtonBox, QFileDialog, QLineEdit, QMessageBox, QPushButton
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFileDialog, QLineEdit, QPushButton
     from shiboken6 import Shiboken
 except ImportError:
     pytest.skip("PySide6 is required for GUI workflows", allow_module_level=True)
@@ -19,6 +18,7 @@ from eegprep.functions.guifunc.select_multiple_datasets import select_multiple_d
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc.pop_copyset import pop_copyset
 from eegprep.functions.popfunc.pop_newset import pop_newset
+from tests.fixtures import questdlg2_button, questdlg2_text
 from tests.test_gui_main_window import _demo_eeg
 from tests.test_stream11_menus import qapp as qapp
 
@@ -27,9 +27,9 @@ pytestmark = [pytest.mark.gui, pytest.mark.modal_dialogs]
 
 def _dialog_identity(dialog):
     # A named window stays one window even if Qt hands back a new wrapper.
-    # Pointers distinguish windows that were never given a name.
+    # Pointers distinguish windows that were never given a name or share questdlg2.
     name = str(dialog.objectName() or "")
-    if name:
+    if name and name != "questdlg2":
         return ("name", name)
     return ("ptr", tuple(int(pointer) for pointer in Shiboken.getCppPointer(dialog)))
 
@@ -128,14 +128,13 @@ def test_f90_warning_precedes_multi_processing_and_cancel_preserves_state(qapp, 
     window = build_main_window(session, include_plugins=False)
     pending, seen = dialogs
     before = deepcopy(session.ALLEEG)
-    warning_title = "" if sys.platform == "darwin" else "Multiple dataset warning"
+    warning_title = "Multiple dataset warning"
 
     def warning(dialog):
-        assert isinstance(dialog, QMessageBox)
+        assert isinstance(dialog, QDialog) and dialog.objectName() == "questdlg2"
         assert dialog.windowTitle() == warning_title
-        assert "overwritten" in dialog.text()
-        button = next(button for button in dialog.buttons() if button.text() == ("Proceed" if proceed else "Cancel"))
-        button.click()
+        assert "overwritten" in questdlg2_text(dialog)
+        questdlg2_button(dialog, "Proceed" if proceed else "Cancel").click()
 
     pending.append(warning)
     if proceed:
@@ -326,10 +325,9 @@ def test_quit_requires_explicit_choice_for_unsaved_datasets(qapp, dialogs, disca
     pending, _ = dialogs
 
     def choose(dialog):
-        assert isinstance(dialog, QMessageBox)
-        assert "unsaved" in dialog.text().lower()
-        button = dialog.button(QMessageBox.No if discard else QMessageBox.Cancel)
-        button.click()
+        assert isinstance(dialog, QDialog) and dialog.objectName() == "questdlg2"
+        assert "unsaved" in questdlg2_text(dialog).lower()
+        questdlg2_button(dialog, "No" if discard else "Cancel").click()
 
     pending.append(choose)
     try:

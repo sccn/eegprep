@@ -25,6 +25,7 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND
 from eegprep.extensions import ExtensionRegistry
+from tests.fixtures import questdlg2_button, questdlg2_text
 
 
 def test_bundled_plugins_match_extension_registry_records() -> None:
@@ -356,8 +357,8 @@ def test_builtin_reader_offers_install_and_cancel_preserves_session(qt_dialogs):
 
         def decline():
             prompt = qt.QtWidgets.QApplication.activeModalWidget()
-            prompts.append(prompt.text())
-            prompt.button(qt.QtWidgets.QMessageBox.StandardButton.No).click()
+            prompts.append(questdlg2_text(prompt))
+            questdlg2_button(prompt, "No").click()
 
         qt.QtCore.QTimer.singleShot(0, decline)
         assert not ensure_reader_installed("biosig", dialog, complete=True)
@@ -375,12 +376,12 @@ def test_mne_io_menu_needs_only_mne_and_manager_installs_every_reader(qt_dialogs
             raise PackageNotFoundError(name)
         return version(name)
 
-    def decline(parent, title, prompt):
+    def decline(prompt, title, *_buttons, **_kwargs):
         calls.append((title, prompt))
-        return qt_dialogs.qt.QtWidgets.QMessageBox.StandardButton.No
+        return "No"
 
     monkeypatch.setattr("eegprep.functions.adminfunc.plugin_menu.version", installed_version)
-    monkeypatch.setattr(qt_dialogs.qt.QtWidgets.QMessageBox, "question", decline)
+    monkeypatch.setattr("eegprep.functions.adminfunc.plugin_menu.questdlg2", decline)
     # Import menu (Arno, November 28, 2026): MNE is enough, the other eight packages are not asked for.
     assert ensure_reader_installed("mne", None)
     assert calls == []
@@ -407,20 +408,4 @@ def test_mne_io_row_is_installed_when_mne_imports_and_offers_missing_readers(qt_
     dialog.show()
     dialog.findChild(qt_dialogs.qt.QtWidgets.QTableWidget, "extension_table").selectRow(plugins.index(reader))
     assert dialog.findChild(qt_dialogs.qt.QtWidgets.QPushButton, "install_reader").isVisible()
-    dialog.close()
-
-
-def test_gui_extension_manager_message_boxes_use_eeglab_background() -> None:
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    qt_widgets = pytest.importorskip("PySide6.QtWidgets")
-    app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
-    plugins = plugin_menu(registry=_registry(), include_bundled=False, show=False)
-    dialog = _build_plugin_dialog(plugins)
-
-    box = qt_widgets.QMessageBox(qt_widgets.QMessageBox.Icon.Warning, "Install BioSig", "Failed.", parent=dialog)
-    box.show()
-    app.processEvents()
-
-    assert box.grab().toImage().pixelColor(2, 2).name() == EEGLAB_BACKGROUND
-    box.close()
     dialog.close()
