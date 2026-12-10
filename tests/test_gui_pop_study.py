@@ -166,42 +166,101 @@ def test_loaded_study_pages_keep_unsubmitted_rows_and_cancel(qt_dialogs):
 
         def run(self, spec, initial_values=None):
             widgets = qt_dialogs.build(spec, initial_values)
+            dialog = qt_dialogs.dialogs[-1]
+            dialog.show()
             self.count += 1
             assert len([k for k in widgets if k.endswith("_filename")]) == 10
-            if self.count == 1:
-                assert widgets["page"].text().strip() == "Page 1"
-                assert widgets["dataset_1_components"].text() == "Comp.: 1 2 3"
-                widgets["dataset_1_clear"].click()
-                widgets["dataset_1_filename"].setText("1.set")
-                widgets["dataset_1_subject"].setText("First")
-                widgets["next_page"].click()
-            elif self.count == 2:
-                assert widgets["page"].text().strip() == "Page 2"
-                assert widgets["dataset_11_subject"].text() == "S11"
-                widgets["dataset_11_subject"].setText("Eleventh")
-                widgets["dataset_12_clear"].click()
-                widgets["dataset_12_filename"].setText("12.set")
-                widgets["dataset_12_subject"].setText("S2")
-                if self.cancel:
-                    return None
-                widgets["prev_page"].click()
-            elif self.count == 3:
-                assert widgets["dataset_1_subject"].text() == "First"
-                assert widgets["dataset_1_components"].text() == "All comp."
-                assert widgets["dataset_2_components"].text() == "All comp."
-                widgets["next_page"].click()
-            else:
-                assert widgets["dataset_12_components"].text() == "All comp."
-                assert widgets["dataset_13_components"].text() == ""
+            first_subject = widgets["dataset_1_subject"]
+            assert widgets["page"].text().strip() == "Page 1"
+            assert widgets["dataset_1_number"].text() == "1"
+            assert widgets["dataset_1_components"].text() == "Comp.: 1 2 3"
+            widgets["dataset_1_clear"].click()
+            widgets["dataset_1_filename"].setText("1.set")
+            widgets["dataset_1_subject"].setText("First")
+
+            widgets["next_page"].click()
+            assert dialog.isVisible()
+            assert widgets["dataset_1_subject"] is first_subject
+            assert widgets["page"].text().strip() == "Page 2"
+            assert widgets["dataset_1_number"].text() == "11"
+            assert widgets["dataset_1_subject"].text() == "S11"
+            widgets["dataset_1_subject"].setText("Eleventh")
+            widgets["dataset_2_clear"].click()
+            widgets["dataset_2_filename"].setText("12.set")
+            widgets["dataset_2_subject"].setText("S2")
+            if self.cancel:
+                return None
+
+            widgets["prev_page"].click()
+            assert dialog.isVisible()
+            assert widgets["page"].text().strip() == "Page 1"
+            assert widgets["dataset_1_number"].text() == "1"
+            assert widgets["dataset_1_subject"].text() == "First"
+            assert widgets["dataset_1_components"].text() == "All comp."
+            assert widgets["dataset_2_components"].text() == "All comp."
+
+            widgets["next_page"].click()
+            assert dialog.isVisible()
+            assert widgets["page"].text().strip() == "Page 2"
+            assert widgets["dataset_1_number"].text() == "11"
+            assert widgets["dataset_1_subject"].text() == "Eleventh"
+            assert widgets["dataset_2_components"].text() == "All comp."
+            assert widgets["dataset_3_components"].text() == ""
             return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
 
-    edited, updated, command = pop_study(study, datasets, gui=True, renderer=EditPages(), return_com=True)
+    renderer = EditPages()
+    edited, updated, command = pop_study(study, datasets, gui=True, renderer=renderer, return_com=True)
+    assert renderer.count == 1
     assert len(edited["datasetinfo"]) == len(updated) == 12
     assert [edited["datasetinfo"][i]["subject"] for i in (0, 10)] == ["First", "Eleventh"]
     assert [edited["datasetinfo"][i]["comps"] for i in (0, 1, 11)] == [[], [], []]
     assert "Eleventh" in command
-    _, unchanged, command = pop_study(study, datasets, gui=True, renderer=EditPages(True), return_com=True)
+    cancel_renderer = EditPages(True)
+    _, unchanged, command = pop_study(study, datasets, gui=True, renderer=cancel_renderer, return_com=True)
+    assert cancel_renderer.count == 1
     assert unchanged[0]["subject"] == "S1" and command == ""
+
+
+def test_pop_study_page_turn_updates_component_count(qt_dialogs):
+    _, base = _study_inputs()
+    datasets = [dict(base[0], filename=f"{i}.set", subject=f"S{i}") for i in range(1, 13)]
+    datasets[10] = dict(datasets[10], icaweights=np.eye(2), icasphere=np.eye(2))
+    study, datasets = pop_study(None, datasets)
+
+    class PickPageTwoComponents:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec, initial_values)
+            widgets["next_page"].click()
+            qt_dialogs.answers["listdlg2"] = ([2], 1, "")
+            widgets["dataset_1_components"].click()
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    edited, _updated = pop_study(study, datasets, gui=True, renderer=PickPageTwoComponents())
+    assert qt_dialogs.calls[-1][0] == "listdlg2"
+    assert qt_dialogs.calls[-1][1]["liststring"] == ["IC 1", "IC 2"]
+    assert not any("No components found" in text for _title, text in qt_dialogs.messages)
+    assert edited["datasetinfo"][10]["comps"] == [2]
+    assert edited["datasetinfo"][0]["comps"] == []
+
+
+def test_pop_study_bad_typed_filename_stops_page_change(tmp_path, qt_dialogs):
+    _, base = _study_inputs()
+    datasets = [dict(base[0], filename=f"{i}.set", subject=f"S{i}") for i in range(1, 13)]
+    study, datasets = pop_study(None, datasets)
+
+    class BadTypedOnNextPage:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec, initial_values)
+            widgets["dataset_1_filename"].setText(str(tmp_path / "missing.set"))
+            widgets["next_page"].click()
+            assert len(qt_dialogs.messages) == 1
+            assert widgets["page"].text().strip() == "Page 1"
+            assert widgets["dataset_1_filename"].text() == "1.set"
+            return {k: qt_dialogs.qt._read_widget(w) for k, w in widgets.items()}
+
+    edited, updated = pop_study(study, datasets, gui=True, renderer=BadTypedOnNextPage())
+    assert len(edited["datasetinfo"]) == len(updated) == 12
+    assert edited["datasetinfo"][0]["filename"] == "1.set"
 
 
 def test_pop_study_dialog_spec_handles_numpy_component_lists():

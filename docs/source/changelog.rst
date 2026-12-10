@@ -24,6 +24,10 @@ Unreleased
   instead of ignoring the checked box. A STUDY name that makes the heading longer
   than 80 characters is cut as in EEGLAB. Computed values do not change. (#973)
 
+- The **<** and **>** page buttons of the ``pop_study`` dialog now change the ten
+  rows inside the window. Before, the window closed and opened again at each page
+  change. (#1161)
+
 - Plugins. A plugin is a Python package that declares its functions and menus in a
   manifest file, which EEGPrep reads without running the plugin's code. **File >
   Manage EEGPrep extensions** lists the plugins of the plugin server next to the
