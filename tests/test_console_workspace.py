@@ -877,6 +877,49 @@ def test_eegh_replay_of_display_command_is_appended_once():
     workspace.close()
 
 
+def test_multiline_pop_chanplot_history_replays_and_is_recorded_once():
+    """Two plot buttons of pop_chanplot record one two-line ``STUDY = pop_chanplot(...)`` entry."""
+    from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot
+    from eegprep.functions.studyfunc.pop_study import pop_study
+    from eegprep.functions.studyfunc.std_precomp import std_precomp
+    from tests.fixtures import create_test_eeg
+
+    first = create_test_eeg(n_channels=3, n_samples=64, n_trials=4, srate=128)
+    first.update({"setname": "one", "subject": "S01", "condition": "target"})
+    second = create_test_eeg(n_channels=3, n_samples=64, n_trials=4, srate=128)
+    second.update({"setname": "two", "subject": "S02", "condition": "standard"})
+    study, datasets = pop_study(None, [first, second], name="Console replay study")
+    study, datasets = std_precomp(study, datasets, "channels", spec="on")
+    # The dialog joins the command of each plot button with a newline (pop_chanplot, gui=True).
+    lines = [
+        pop_chanplot(study, datasets, channels=[channel], measure="spec", plot="off", return_com=True)[1]
+        for channel in (1, 2)
+    ]
+    command = "\n".join(lines)
+    session = EEGPrepSession(STUDY=study, ALLEEG=datasets, CURRENTSTUDY=1)
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_chanplot": pop_chanplot})
+    before = set(plt.get_fignums())
+    try:
+        session.set_study(study, command=command)
+
+        # Line 2 receives the STUDY that line 1 assigned, still the compact console result.
+        assert workspace.namespace["eegh"](1) == command
+        assert session.ALLCOM == [command]
+        assert session.STUDY["etc"]["last_chanplot"]["channels"] == [2]
+        assert workspace.namespace["STUDY"] is session.STUDY
+
+        session.STUDY["etc"].pop("last_chanplot")
+        _run_console(workspace, command)
+        assert session.STUDY["etc"]["last_chanplot"]["channels"] == [2]
+        assert workspace.namespace["STUDY"] is session.STUDY
+        # Typed as one console block, each call records its own line.
+        assert session.ALLCOM == [command, *lines]
+    finally:
+        for num in set(plt.get_fignums()) - before:
+            plt.close(num)
+        workspace.close()
+
+
 def test_console_eegh_replays_await_history_entry_as_an_awaitable(sample_ica_eeg):
     session, workspace = _iclabel_console(sample_ica_eeg)
     session.add_history(ICLABEL_ASYNC_COMMAND)
