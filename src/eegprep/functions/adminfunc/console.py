@@ -25,6 +25,7 @@ from eegprep.functions.adminfunc.eegh import eegh, eegh_find
 from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.matlab_inputs import scalar_index
 from eegprep.extension_runtime import ExtensionRuntime
+from eegprep.extensions import ExtensionSourceType
 from eegprep.functions.adminfunc.eeglab import SAMPLE_RECORDINGS, gui, load_sample_dataset
 from eegprep.functions.adminfunc.logs import enable_eegprep_info_logging
 from eegprep.functions.adminfunc.pop_editoptions import load_eegprep_options
@@ -844,7 +845,7 @@ def run_console(
     if extension_runtime is None:
         extension_runtime = ExtensionRuntime.discover(include_plugins=not args.no_plugins)
     workspace = EEGPrepConsoleWorkspace(session, window=window, extension_runtime=extension_runtime)
-    banner = _console_banner()
+    banner = _console_banner(extension_runtime)
     shell = (
         _IPythonShellAdapter(shell_factory(workspace.namespace, banner), workspace)
         if shell_factory is not None
@@ -873,6 +874,7 @@ def _ipython_shell_factory(namespace: dict[str, Any], banner: str) -> Any:
         ) from exc
     shell = module.InteractiveShellEmbed(user_ns=namespace, banner1=banner, exit_msg="Leaving EEGPrep console.")
     shell.shortcuts = [TAB_ACCEPTS_SUGGESTION_SHORTCUT]
+    shell.enable_tip = False
     return shell
 
 
@@ -915,12 +917,20 @@ class _IPythonShellAdapter:
         _terminal_write(_format_ipython_input(console_command, line_number), stream=sys.stderr)
 
 
-def _console_banner() -> str:
-    return (
-        "EEGPrep interactive console\n"
-        "The GUI and these workspace names share one session: EEG, ALLEEG, CURRENTSET, ALLCOM, LASTCOM, STUDY, CURRENTSTUDY.\n"
-        "Call pop_* functions directly, for example: pop_reref(EEG, [])\n"
-    )
+def _console_banner(extension_runtime: ExtensionRuntime) -> str:
+    lines = [
+        "EEGPrep interactive console",
+        "The GUI and these workspace names share one session: EEG, ALLEEG, CURRENTSET, ALLCOM, LASTCOM, STUDY, CURRENTSTUDY.",
+    ]
+    for record in extension_runtime.records:
+        if not record.is_active or record.spec is None:
+            continue
+        # Mirrors EEGLAB's startup 'eeglab: adding "<plugin>" v<version>' lines.
+        if record.source_type == ExtensionSourceType.BUNDLED:
+            lines.append(f'eegprep: adding "{record.name}" v{eegprep.__version__} (bundled)')
+        else:
+            lines.append(f'eegprep: adding "{record.name}" v{record.spec.version}')
+    return "\n".join(lines) + "\n"
 
 
 def _format_ipython_input(command: str, line_number: int) -> str:
