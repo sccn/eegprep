@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import textwrap
 from typing import Any
 
 from eegprep.functions.guifunc.supergui import SuperguiControl, button_text, supergui_layout
@@ -19,14 +20,13 @@ _MAIN_WINDOW_OBJECT_NAME = "EEGPrep"
 _QUESTDLG2_BORDERS = (0.023, 0.02, 0.08, 0.06)
 _QUESTDLG2_SPACING = (0.0, 0.0)
 _SUPERGUI_MINWIDTH = 10
+# EEGPrep addition: wrap long lines so exception messages cannot exceed supergui's ratio < 3 width limit.
+_QUESTDLG2_WRAP_COLUMNS = 80
+_CLICKED_LABEL_PROPERTY = "eegprepClickedLabel"
 
 
-def questdlg2(prompt: str, title: str, *buttons: str, parent: Any | None = None) -> str:
-    """Ask a question and return the clicked button label.
-
-    The last value in ``buttons`` is the default, matching ``questdlg2.m``.
-    Closing the dialog returns an empty string.
-    """
+def build_questdlg2(prompt: str, title: str, *buttons: str, parent: Any | None = None) -> Any:
+    """Build and lay out a ``questdlg2`` dialog without running its modal loop."""
     if len(buttons) < 2:
         raise ValueError("questdlg2 requires button labels and a default")
     labels = buttons[:-1]
@@ -45,12 +45,18 @@ def questdlg2(prompt: str, title: str, *buttons: str, parent: Any | None = None)
     dialog.setObjectName("questdlg2")
     dialog.setWindowTitle(title)
     dialog.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
+    dialog.setProperty(_CLICKED_LABEL_PROPERTY, "")
     set_window_stylesheet(dialog, eeglab_floating_dialog_stylesheet())
 
     trimmed = prompt
     for _ in range(4):
         trimmed = trimmed.removesuffix("\n")
-    lines = trimmed.split("\n")
+    lines: list[str] = []
+    for raw_line in trimmed.split("\n"):
+        if len(raw_line) > _QUESTDLG2_WRAP_COLUMNS:
+            lines.extend(textwrap.wrap(raw_line, _QUESTDLG2_WRAP_COLUMNS) or [""])
+        else:
+            lines.append(raw_line)
 
     widgets: list[Any] = []
     controls: list[SuperguiControl] = []
@@ -65,7 +71,6 @@ def questdlg2(prompt: str, title: str, *buttons: str, parent: Any | None = None)
         controls.append(SuperguiControl("text", _text_extent(message)))
 
     controls.append(SuperguiControl(None))
-    clicked = {"": ""}
     for label in labels:
         shown = " ".join(button_text(label).split()).replace("&", "&&")
         button = QtWidgets.QPushButton(shown, dialog)
@@ -79,7 +84,7 @@ def questdlg2(prompt: str, title: str, *buttons: str, parent: Any | None = None)
         controls.append(SuperguiControl("pushbutton", _text_extent(button)))
 
         def choose(_checked: bool = False, label: str = label) -> None:
-            clicked[""] = label
+            dialog.setProperty(_CLICKED_LABEL_PROPERTY, label)
             dialog.accept()
 
         button.clicked.connect(choose)
@@ -99,11 +104,21 @@ def questdlg2(prompt: str, title: str, *buttons: str, parent: Any | None = None)
     layout.set_figure(figure)
     dialog.resize(layout.sizeHint())
     layout.activate()
+    return dialog
+
+
+def questdlg2(prompt: str, title: str, *buttons: str, parent: Any | None = None) -> str:
+    """Ask a question and return the clicked button label.
+
+    The last value in ``buttons`` is the default, matching ``questdlg2.m``.
+    Closing the dialog returns an empty string.
+    """
+    dialog = build_questdlg2(prompt, title, *buttons, parent=parent)
     try:
         dialog.exec()
+        return str(dialog.property(_CLICKED_LABEL_PROPERTY) or "")
     finally:
         dialog.deleteLater()
-    return clicked[""]
 
 
 def dialog_parent(parent: Any | None) -> Any | None:

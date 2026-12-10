@@ -51,3 +51,4 @@ which sizes rows by their content.
    eegprep.questdlg2
    eegprep.select_multiple_datasets
    eegprep.supergui
+   eegprep.warndlg2

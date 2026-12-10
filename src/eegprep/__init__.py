@@ -575,6 +575,7 @@ _LAZY_EXPORTS = {
     "vectdata": ("eegprep.functions.miscfunc.vectdata", "vectdata"),
     "vis_artifacts": ("eegprep.plugins.clean_rawdata.vis_artifacts", "vis_artifacts"),
     "vis_artifacts_diagnostics": ("eegprep.plugins.clean_rawdata.vis_artifacts", "vis_artifacts_diagnostics"),
+    "warndlg2": ("eegprep.functions.guifunc.warndlg2", "warndlg2"),
     "windows": ("eegprep.plugins.firfilt.windows", "windows"),
     "writegdf": ("eegprep.functions.sigprocfunc.writegdf", "writegdf"),
     "writelocs": ("eegprep.functions.sigprocfunc.writelocs", "writelocs"),

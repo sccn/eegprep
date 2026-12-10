@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Warning, error, information, and question dialogs across the graphical interface now
+  use ``warndlg2``, ``errordlg2``, and ``questdlg2`` with the blue background, button
+  style, and font of the main dialogs instead of platform message boxes. Lines longer
+  than 80 characters wrap automatically. (#1154)
+
 - ``headplot`` and ``pop_headplot`` 3-D heads show the electrodes on the side of
   the head that faces you, and hide the ones behind it, also while you rotate a
   head. Before, the head hid every electrode or showed all of them through the
