@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 try:
-    from PySide6.QtWidgets import QLineEdit, QMessageBox, QTextBrowser
+    from PySide6.QtWidgets import QDialog, QLineEdit, QTextBrowser
 except ImportError:
     pytest.skip("PySide6 is required for GUI workflows", allow_module_level=True)
 
@@ -16,6 +16,7 @@ from eegprep.functions.guifunc.main_window import build_main_window
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.pophelp import pophelp
 from eegprep.functions.guifunc.session import EEGPrepSession
+from tests.fixtures import questdlg2_text
 from tests.test_gui_main_window import _demo_eeg
 from tests.test_stream11_datasets import accept, dialogs as dialogs
 from tests.test_stream11_menus import qapp as qapp
@@ -50,10 +51,11 @@ def test_f64_f81_no_ica_is_reported_before_opening_settings(qapp, dialogs, actio
     pending, seen = dialogs
 
     def error(dialog):
-        assert isinstance(dialog, QMessageBox)
-        assert action.partition(":")[0] in dialog.text()
-        assert "icaweights" in dialog.text()
-        assert "Decompose data by ICA" in dialog.text()
+        assert isinstance(dialog, QDialog) and dialog.objectName() == "questdlg2"
+        text = questdlg2_text(dialog)
+        assert action.partition(":")[0] in text
+        assert "icaweights" in text
+        assert "Decompose data by ICA" in text
         dialog.accept()
 
     pending.append(error)
@@ -97,8 +99,8 @@ def test_editset_sampling_rate_error_keeps_the_dialog_open(qapp, dialogs):
         accept(dialog)
 
     def error(dialog):
-        assert isinstance(dialog, QMessageBox)
-        assert dialog.text() == message
+        assert isinstance(dialog, QDialog) and dialog.objectName() == "questdlg2"
+        assert questdlg2_text(dialog) == message
         parent = dialog.parent()
         assert parent.findChild(QLineEdit, "srate").text() == "abc"
         dialog.accept()
@@ -131,9 +133,9 @@ def test_f47_errors_name_function_and_preserve_source_message(qapp, dialogs, act
         accept(dialog)
 
     def error(dialog):
-        assert isinstance(dialog, QMessageBox)
+        assert isinstance(dialog, QDialog) and dialog.objectName() == "questdlg2"
         expected = message if message.startswith(f"{action}:") else f"{action}: {message}"
-        assert dialog.text() == expected
+        assert questdlg2_text(dialog) == expected
         dialog.accept()
 
     pending.extend([enter, error])
@@ -167,9 +169,10 @@ def test_f97_updates_show_version_result_in_app(qapp, dialogs, monkeypatch, rele
     pending, seen = dialogs
 
     def message(dialog):
-        assert isinstance(dialog, QMessageBox)
-        assert expected in dialog.text()
-        assert "EEGPrep" in dialog.text()
+        assert isinstance(dialog, QDialog) and dialog.objectName() == "questdlg2"
+        text = questdlg2_text(dialog)
+        assert expected in text
+        assert "EEGPrep" in text
         dialog.accept()
 
     pending.append(message)
@@ -189,8 +192,10 @@ def test_f97_update_network_failure_is_actionable(qapp, dialogs, monkeypatch):
     pending, _ = dialogs
 
     def message(dialog):
-        assert "connection" in dialog.text()
-        assert "try again" in dialog.text()
+        assert isinstance(dialog, QDialog) and dialog.objectName() == "questdlg2"
+        text = questdlg2_text(dialog)
+        assert "connection" in text
+        assert "try again" in text
         dialog.accept()
 
     pending.append(message)

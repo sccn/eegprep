@@ -20,6 +20,7 @@ _LAZY_EXPORTS = {
     "pophelp": ("eegprep.functions.guifunc.pophelp", "pophelp"),
     "questdlg2": ("eegprep.functions.guifunc.questdlg2", "questdlg2"),
     "supergui": ("eegprep.functions.guifunc.supergui", "supergui"),
+    "warndlg2": ("eegprep.functions.guifunc.warndlg2", "warndlg2"),
 }
 
 __all__ = list(_LAZY_EXPORTS)

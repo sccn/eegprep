@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- In ``eegprep-console``, ``eegh()`` prints the session history with one
+  numbered command per line, newest first. Before, it returned one string that
+  the console showed with literal ``\n`` separators.
+
 - ``eegprep-console`` lists the plugins it loads at startup, one
   ``eegprep: adding "<plugin>" v<version>`` line each, for bundled and installed
   extensions. Bundled plugins show the EEGPrep version. The console no longer
@@ -25,10 +29,25 @@ Unreleased
   translation, and runtime failures now report the script filename, line number,
   and failing command. (#786)
 
+- Warning, error, information, and question dialogs across the graphical interface now
+  use ``warndlg2``, ``errordlg2``, and ``questdlg2`` with the blue background, button
+  style, and font of the main dialogs instead of platform message boxes. Lines longer
+  than 100 characters wrap automatically. (#1154)
+
 - ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
   or one line per dataset and measure for components) and a final line when they
   are done. ``eegprep-console`` and the terminal that started ``eegprep-gui`` show
   these lines, so you can see that precomputation is running.
+
+- In **Study > Plot channel measures** (``pop_chanplot``), each plot button now
+  opens its figure at once while the dialog stays open, as in EEGLAB, so you can
+  open several plots before closing the dialog. **Ok** closes the window and
+  records one ``pop_chanplot`` history line per plot instead of drawing a plot on
+  close, and **Cancel** records no history while keeping opened figures on
+  screen. With no precomputed measures, all dialog plot buttons stay disabled and
+  **Ok** no longer draws an ERP from raw epochs, while script calls such as
+  ``pop_chanplot(STUDY, ALLEEG, channels=[1])`` still fall back to the loaded
+  epochs. (#1153)
 
 - ``headplot`` and ``pop_headplot`` 3-D heads show the electrodes on the side of
   the head that faces you, and hide the ones behind it, also while you rotate a
@@ -43,6 +62,10 @@ Unreleased
   removal, datasets whose channels differ, spectral methods other than ``'fft'``)
   instead of ignoring the checked box. A STUDY name that makes the heading longer
   than 80 characters is cut as in EEGLAB. Computed values do not change. (#973)
+
+- The **<** and **>** page buttons of the ``pop_study`` dialog now change the ten
+  rows inside the window. Before, the window closed and opened again at each page
+  change. (#1161)
 
 - Plugins. A plugin is a Python package that declares its functions and menus in a
   manifest file, which EEGPrep reads without running the plugin's code. **File >

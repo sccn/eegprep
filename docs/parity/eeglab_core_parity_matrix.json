@@ -924,15 +924,15 @@
     {
       "eeglab_path": "functions/guifunc/errordlg2.m",
       "eeglab_name": "errordlg2",
-      "eegprep_equivalent": "src/eegprep/functions/guifunc/qt.py",
+      "eegprep_equivalent": "src/eegprep/functions/guifunc/errordlg2.py",
       "gap_category": "1_long_tail_helper_coverage",
-      "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/guifunc/qt.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "status": "implemented",
+      "rationale": "EEGPrep has a same-name implementation at src/eegprep/functions/guifunc/errordlg2.py; keep this row as the parity contract.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
       ],
-      "test_notes": "Tests should stay on the EEGPrep equivalent path; add alias tests only if a later phase exposes a same-name compatibility function."
+      "test_notes": "Preserve existing focused tests; add MATLAB parity only when later changes alter behavior or expose option gaps."
     },
     {
       "eeglab_path": "functions/guifunc/finputcheck.m",
@@ -1002,15 +1002,15 @@
     {
       "eeglab_path": "functions/guifunc/questdlg2.m",
       "eeglab_name": "questdlg2",
-      "eegprep_equivalent": "src/eegprep/functions/guifunc/qt.py",
+      "eegprep_equivalent": "src/eegprep/functions/guifunc/questdlg2.py",
       "gap_category": "1_long_tail_helper_coverage",
-      "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/guifunc/qt.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "status": "implemented",
+      "rationale": "EEGPrep has a same-name implementation at src/eegprep/functions/guifunc/questdlg2.py; keep this row as the parity contract.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
       ],
-      "test_notes": "Tests should stay on the EEGPrep equivalent path; add alias tests only if a later phase exposes a same-name compatibility function."
+      "test_notes": "Preserve existing focused tests; add MATLAB parity only when later changes alter behavior or expose option gaps."
     },
     {
       "eeglab_path": "functions/guifunc/supergui.m",
@@ -1028,15 +1028,15 @@
     {
       "eeglab_path": "functions/guifunc/warndlg2.m",
       "eeglab_name": "warndlg2",
-      "eegprep_equivalent": "src/eegprep/functions/guifunc/qt.py",
+      "eegprep_equivalent": "src/eegprep/functions/guifunc/warndlg2.py",
       "gap_category": "1_long_tail_helper_coverage",
-      "status": "consolidated",
-      "rationale": "EEGLAB behavior is covered by src/eegprep/functions/guifunc/qt.py; a separate same-name Python file would add duplicate MATLAB structure.",
+      "status": "implemented",
+      "rationale": "EEGPrep has a same-name implementation at src/eegprep/functions/guifunc/warndlg2.py; keep this row as the parity contract.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "helper"
       ],
-      "test_notes": "Tests should stay on the EEGPrep equivalent path; add alias tests only if a later phase exposes a same-name compatibility function."
+      "test_notes": "Preserve existing focused tests; add MATLAB parity only when later changes alter behavior or expose option gaps."
     },
     {
       "eeglab_path": "functions/miscfunc/abspeak.m",

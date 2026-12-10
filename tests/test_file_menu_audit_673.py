@@ -1309,8 +1309,9 @@ def test_electrode_coordinates_use_six_decimals_including_negative_zero(tmp_path
         assert b"\r" not in path.read_bytes()
 
 
-def test_quit_asks_before_discarding_unsaved_datasets():
-    from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher, _require_qt_widgets
+def test_quit_asks_before_discarding_unsaved_datasets(monkeypatch):
+    import eegprep.functions.guifunc.menu_actions as menu_actions
+    from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
     from eegprep.functions.guifunc.session import EEGPrepSession
 
     session = EEGPrepSession()
@@ -1318,39 +1319,27 @@ def test_quit_asks_before_discarding_unsaved_datasets():
     eeg["saved"] = "no"
     session.ALLEEG = [eeg]
     prompts = []
-
-    class Widgets:
-        class QMessageBox:
-            Yes = 1
-            No = 2
-            Cancel = 3
-
-            @staticmethod
-            def question(_parent, _title, text, *_args, **_kwargs):
-                prompts.append(text)
-                return 3
+    monkeypatch.setattr(
+        menu_actions,
+        "questdlg2",
+        lambda text, *_args, **_kwargs: prompts.append(text) or "Cancel",
+    )
 
     dispatcher = MenuActionDispatcher(session)
     assert dispatcher._last_data_folder == ""
-    original = _require_qt_widgets
-    try:
-        import eegprep.functions.guifunc.menu_actions as menu_actions
+    closed = []
 
-        menu_actions._require_qt_widgets = lambda: Widgets
-        closed = []
+    class Parent:
+        def close(self):
+            closed.append(True)
 
-        class Parent:
-            def close(self):
-                closed.append(True)
-
-        dispatcher.dispatch("quit", Parent())
-    finally:
-        menu_actions._require_qt_widgets = original
+    dispatcher.dispatch("quit", Parent())
     assert prompts == ["Some datasets are unsaved. Save them before quitting?"]
     assert closed == []
 
 
-def test_save_study_keeps_resaved_datasets_in_the_session(tmp_path):
+def test_save_study_keeps_resaved_datasets_in_the_session(tmp_path, monkeypatch):
+    import eegprep.functions.guifunc.menu_actions as menu_actions
     from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
     from eegprep.functions.guifunc.session import EEGPrepSession
 
@@ -1366,36 +1355,21 @@ def test_save_study_keeps_resaved_datasets_in_the_session(tmp_path):
     session.EEG = alleeg[0]
     session.CURRENTSET = [1]
     prompts = []
-
-    class Widgets:
-        class QMessageBox:
-            Yes = 1
-            No = 2
-            Cancel = 3
-
-            @staticmethod
-            def question(*_args, **_kwargs):
-                prompts.append("question")
-                return 1
+    monkeypatch.setattr(menu_actions, "_require_qt_widgets", lambda: object())
+    monkeypatch.setattr(menu_actions, "questdlg2", lambda *_args, **_kwargs: prompts.append("question") or "Yes")
 
     dispatcher = MenuActionDispatcher(session)
-    import eegprep.functions.guifunc.menu_actions as menu_actions
-
-    original = menu_actions._require_qt_widgets
-    menu_actions._require_qt_widgets = lambda: Widgets
-    try:
-        dispatcher.dispatch("pop_savestudy:resave", object())
-        saved = session.ALLEEG[0]
-        assert saved["saved"] == "yes"
-        assert saved["filename"] == "one.set"
-        assert Path(saved["filepath"]) == tmp_path
-        dispatcher.dispatch("pop_savestudy:resave", object())
-    finally:
-        menu_actions._require_qt_widgets = original
+    dispatcher.dispatch("pop_savestudy:resave", object())
+    saved = session.ALLEEG[0]
+    assert saved["saved"] == "yes"
+    assert saved["filename"] == "one.set"
+    assert Path(saved["filepath"]) == tmp_path
+    dispatcher.dispatch("pop_savestudy:resave", object())
     assert prompts == ["question"]
 
 
-def test_quit_yes_leaves_a_raw_bids_dataset_unchanged(tmp_path):
+def test_quit_yes_leaves_a_raw_bids_dataset_unchanged(tmp_path, monkeypatch):
+    import eegprep.functions.guifunc.menu_actions as menu_actions
     from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
     from eegprep.functions.guifunc.session import EEGPrepSession
 
@@ -1415,39 +1389,18 @@ def test_quit_yes_leaves_a_raw_bids_dataset_unchanged(tmp_path):
     session = EEGPrepSession()
     session.ALLEEG = [eeg]
     warnings = []
-
-    class Widgets:
-        class QMessageBox:
-            Yes = 1
-            No = 2
-            Cancel = 3
-
-            @staticmethod
-            def question(*_args, **_kwargs):
-                return 1
-
-            @staticmethod
-            def warning(_parent, _title, text):
-                warnings.append(text)
+    monkeypatch.setattr(menu_actions, "_qt_widgets", lambda: object())
+    monkeypatch.setattr(menu_actions, "questdlg2", lambda *_args, **_kwargs: "Yes")
+    monkeypatch.setattr(menu_actions, "warndlg2", lambda text, *_args, **_kwargs: warnings.append(text))
 
     dispatcher = MenuActionDispatcher(session)
-    import eegprep.functions.guifunc.menu_actions as menu_actions
-
-    original_require = menu_actions._require_qt_widgets
-    original_widgets = menu_actions._qt_widgets
-    menu_actions._require_qt_widgets = lambda: Widgets
-    menu_actions._qt_widgets = lambda: Widgets
     closed = []
 
     class Parent:
         def close(self):
             closed.append(True)
 
-    try:
-        dispatcher.dispatch("quit", Parent())
-    finally:
-        menu_actions._require_qt_widgets = original_require
-        menu_actions._qt_widgets = original_widgets
+    dispatcher.dispatch("quit", Parent())
     assert set_path.read_bytes() == before
     assert set_path.stat().st_mtime_ns == modified
     assert warnings and "refusing to overwrite raw BIDS" in warnings[0]
@@ -1478,8 +1431,10 @@ def test_save_study_resaves_only_the_modified_derivative(tmp_path, raw_bids_set,
     study_path = tmp_path / "mixed.study"
 
     if entry_point == "menu":
-        box = pytest.importorskip("PySide6.QtWidgets").QMessageBox
-        monkeypatch.setattr(box, "question", lambda *_args: box.Yes)
+        import eegprep.functions.guifunc.menu_actions as menu_actions
+
+        pytest.importorskip("PySide6.QtWidgets")
+        monkeypatch.setattr(menu_actions, "questdlg2", lambda *_args, **_kwargs: "Yes")
         study.update(filename=study_path.name, filepath=str(tmp_path))
         session = EEGPrepSession(STUDY=study, ALLEEG=alleeg, CURRENTSTUDY=1)
         MenuActionDispatcher(session).dispatch("pop_savestudy:resave", parent=object())
@@ -2293,7 +2248,8 @@ def test_participantinfo_gui_without_pyside6_names_gui_extra(monkeypatch):
 @pytest.mark.modal_dialogs
 def test_participant_import_columns_strips_csv_headers(qapp, tmp_path, monkeypatch):
     from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
+    from PySide6.QtWidgets import QFileDialog, QPushButton
+    import eegprep.plugins.EEG_BIDS.bids_tools as bids_tools_module
 
     csv_path = tmp_path / "participants.csv"
     csv_path.write_text("participant_id , Handedness \nsub-S01 , left \n", encoding="utf-8")
@@ -2301,7 +2257,7 @@ def test_participant_import_columns_strips_csv_headers(qapp, tmp_path, monkeypat
     eeg["subject"] = "S01"
     warnings: list[str] = []
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args, **_kwargs: (str(csv_path), ""))
-    monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, text: warnings.append(text))
+    monkeypatch.setattr(bids_tools_module, "warndlg2", lambda text, *_args, **_kwargs: warnings.append(text))
 
     def drive():
         dialog = qapp.activeModalWidget()
@@ -2361,7 +2317,8 @@ def test_participant_table_groups_raw_and_prefixed_ids_and_keeps_later_values(qa
 @pytest.mark.modal_dialogs
 def test_participant_import_matches_ids_without_the_sub_prefix(qapp, tmp_path, monkeypatch):
     from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
+    from PySide6.QtWidgets import QFileDialog, QPushButton
+    import eegprep.plugins.EEG_BIDS.bids_tools as bids_tools_module
 
     tsv_path = tmp_path / "participants.tsv"
     tsv_path.write_text("participant_id\tHandedness\nS01\tleft\n", encoding="utf-8")
@@ -2369,7 +2326,7 @@ def test_participant_import_matches_ids_without_the_sub_prefix(qapp, tmp_path, m
     eeg["subject"] = "S01"
     warnings: list[str] = []
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args, **_kwargs: (str(tsv_path), ""))
-    monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, text: warnings.append(text))
+    monkeypatch.setattr(bids_tools_module, "warndlg2", lambda text, *_args, **_kwargs: warnings.append(text))
 
     def drive():
         dialog = qapp.activeModalWidget()

@@ -309,7 +309,7 @@ def test_gui_channel_scroll_skips_instruction_dialog(qapp) -> None:
         if not state["watch"]:
             return
         child = qapp.activeModalWidget()
-        if isinstance(child, qt_widgets.QMessageBox):
+        if child is not None and child.objectName() == "questdlg2":
             state["box"] = True
             child.reject()
             return
@@ -661,9 +661,7 @@ def _drive(app, qt_widgets, actions: list) -> dict:
             QtCore.QTimer.singleShot(10, poll)
             return
         state["tries"] = 0
-        if isinstance(child, qt_widgets.QMessageBox):
-            text = child.text()
-        elif child.objectName() == "questdlg2":
+        if child.objectName() == "questdlg2":
             text = "\n".join(label.text() for label in child.findChildren(qt_widgets.QLabel))
         else:
             label = child.findChild(qt_widgets.QLabel, "questdlg2_prompt")

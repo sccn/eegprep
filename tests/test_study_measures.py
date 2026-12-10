@@ -44,6 +44,28 @@ class _Renderer:
         return self.result
 
 
+def _chanplot_button_renderer(*buttons: str, values: dict | None = None, cancel: bool = False):
+    class _ButtonRenderer:
+        def __init__(self):
+            self.spec = None
+
+        def run(self, spec, initial_values=None):
+            self.spec = spec
+            current = {control.tag: control.value for control in spec.controls if control.tag}
+            if initial_values:
+                current.update(initial_values)
+            if values:
+                current.update(values)
+            controls = controls_by_tag(spec)
+            for tag in buttons:
+                callback = controls[tag].callback
+                assert callback is not None
+                callback.params["action"](current, lambda _values: None)
+            return None if cancel else current
+
+    return _ButtonRenderer()
+
+
 def _study_pair():
     first = create_test_eeg(n_channels=3, n_samples=64, n_trials=4, srate=128)
     first.update({"setname": "one", "subject": "S01", "condition": "target"})
@@ -237,12 +259,12 @@ def test_pop_chanplot_gui_component_mode_uses_cached_measures():
     first.update({"subject": "S01", "condition": "target"})
     study, alleeg = pop_study(None, [first], name="Component study")
     study, alleeg = pop_precomp(study, alleeg, "components", erp="on")
-    renderer = _Renderer({"mode": 4, "channels": "", "components": "1", "measure": 1})
+    renderer = _chanplot_button_renderer("plot_chan_erp")
 
     study, command, figure = pop_chanplot(study, alleeg, gui=True, renderer=renderer, return_com=True)
 
     assert renderer.spec is not None
-    assert study["etc"]["last_chanplot"] == {"measure": "erp", "mode": "components", "components": [1]}
+    assert study["etc"]["last_chanplot"] == {"measure": "erp", "mode": "components", "components": [1, 2]}
     assert "mode='components'" in command
     plt.close(figure)
 
@@ -604,8 +626,9 @@ def test_precomp_heading_is_cut_after_80_characters(chanorcomp, ending):
 
 def test_channel_dialog_second_row_plots_second_channel():
     study, datasets = _study_pair()
+    study, datasets = std_precomp(study, datasets, "channels", erp="on")
     study["design"][0]["cases"]["value"] = ["S02"]
-    renderer = _Renderer({"chan_list": [2]})
+    renderer = _chanplot_button_renderer("plot_chan_erp", values={"chan_list": [2]})
     study, command, figure = pop_chanplot(study, datasets, gui=True, renderer=renderer, plot="off", return_com=True)
     subject_list = next(control for control in renderer.spec.controls if control.tag == "chan_onechan")
     assert subject_list.string == "All subjects|S02 Ch1"
@@ -630,7 +653,7 @@ def test_channel_dialog_subjects_accept_design_cases_as_loaded_from_matlab(cases
 
 
 @pytest.mark.gui
-def test_channel_dialog_subset_changrp_raw_erp_fallback_uses_group_channel(qt_dialogs):
+def test_channel_dialog_subset_changrp_spectra_uses_group_channel(qt_dialogs):
     study, datasets = _study_pair()
     study, datasets = std_precomp(study, datasets, ["Ch3"], spec="on")
 
@@ -638,25 +661,12 @@ def test_channel_dialog_subset_changrp_raw_erp_fallback_uses_group_channel(qt_di
         def run(self, spec, initial_values=None):
             widgets = qt_dialogs.build(spec)
             assert [widgets["chan_list"].item(i).text() for i in range(widgets["chan_list"].count())] == ["All Ch3"]
+            widgets["plot_chan_spectra"].click()
             return {"chan_list": [1]}
 
     study, command, figure = pop_chanplot(study, datasets, gui=True, renderer=Inspect(), plot="off", return_com=True)
     assert study["etc"]["last_chanplot"]["channels"] == [3]
-    assert "channels=[3]" in command
-    plt.close(figure)
-
-
-def test_channel_dialog_subset_changrp_without_inds_resolves_channel_label():
-    study, datasets = _study_pair()
-    study["changrp"] = [{"name": "ch3", "channels": ["Ch3"]}]
-
-    study, command, figure = pop_chanplot(
-        study, datasets, gui=True, renderer=_Renderer({"chan_list": [1]}), plot="off", return_com=True
-    )
-
-    assert study["etc"]["last_chanplot"]["channels"] == [3]
-    assert figure.axes[0].get_legend().get_texts()[0].get_text() == "Ch3"
-    assert "channels=[3]" in command
+    assert "measure='spec'" in command
     plt.close(figure)
 
 
@@ -707,3 +717,69 @@ def test_channel_dialog_select_all_and_spectra_action(qt_dialogs):
     assert "measure='spec'" in command
     assert "channels=[1, 2, 3]" in command
     plt.close(figure)
+
+
+@pytest.mark.gui
+def test_channel_dialog_plots_while_open_and_records_each_command(qt_dialogs):
+    study, datasets = _study_pair()
+    study, datasets = std_precomp(study, datasets, "channels", spec="on")
+    before = list(plt.get_fignums())
+    created_fignums: list[int] = []
+
+    class PlotTwice:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec, initial_values=initial_values)
+            widgets["plot_chan_spectra"].click()
+            after_first = [num for num in plt.get_fignums() if num not in before]
+            assert len(after_first) == 1
+            widgets["chan_list"].clearSelection()
+            widgets["chan_list"].item(1).setSelected(True)
+            widgets["plot_chan_spectra"].click()
+            after_second = [num for num in plt.get_fignums() if num not in before]
+            assert len(after_second) == 2
+            created_fignums.extend(after_second)
+            return {tag: qt_dialogs.qt._read_widget(widget) for tag, widget in widgets.items()}
+
+    try:
+        study, command, figure = pop_chanplot(study, datasets, gui=True, renderer=PlotTwice(), return_com=True)
+        lines = command.splitlines()
+        assert len(lines) == 2
+        assert "channels=[1]" in lines[0]
+        assert "channels=[2]" in lines[1]
+        assert all("measure='spec'" in line for line in lines)
+        assert study["etc"]["last_chanplot"]["channels"] == [2]
+        assert figure.number == created_fignums[1]
+    finally:
+        for num in list(plt.get_fignums()):
+            if num not in before:
+                plt.close(num)
+
+
+def test_channel_dialog_ok_without_plot_and_cancel_after_plot():
+    study, datasets = _study_pair()
+    study, datasets = std_precomp(study, datasets, "channels", spec="on")
+    before = set(plt.get_fignums())
+
+    returned_study, command, figure = pop_chanplot(
+        study, datasets, gui=True, renderer=_chanplot_button_renderer(), return_com=True
+    )
+    assert returned_study is study
+    assert command == ""
+    assert figure is None
+    assert set(plt.get_fignums()) == before
+
+    try:
+        returned_study, command, figure = pop_chanplot(
+            study,
+            datasets,
+            gui=True,
+            renderer=_chanplot_button_renderer("plot_chan_spectra", cancel=True),
+            return_com=True,
+        )
+        assert returned_study is study
+        assert command == ""
+        assert figure is None
+        assert len(set(plt.get_fignums()) - before) == 1
+    finally:
+        for num in set(plt.get_fignums()) - before:
+            plt.close(num)

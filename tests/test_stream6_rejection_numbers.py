@@ -363,14 +363,14 @@ def test_marked_epochs_notice_closes_instead_of_staying_in_the_session_list(monk
 
     rejection.show_marked_epochs_notice()
     app.processEvents()
-    boxes = window.findChildren(QtWidgets.QMessageBox, "marked_epochs_notice")
+    boxes = window.findChildren(QtWidgets.QDialog, "questdlg2")
     assert boxes
     assert boxes[0].parent() is window
     assert boxes[0].windowModality() == QtCore.Qt.WindowModality.NonModal
     assert rejection._notice_boxes == before
     boxes[0].close()
     app.processEvents()
-    assert window.findChildren(QtWidgets.QMessageBox, "marked_epochs_notice") == []
+    assert window.findChildren(QtWidgets.QDialog, "questdlg2") == []
     window.close()
 
     monkeypatch.setattr(rejection, "_notice_parent", lambda: None)
