@@ -531,12 +531,13 @@ def _plot_trace(
         ax.legend(handles, ERP_LEGENDS[traces.shape[0]], fontsize=TICKFONT - 2)
     if not valid:
         return
+    ax.plot(limits[:2], [0, 0], color="k", linewidth=ERPZEROWIDTH)
+    ax.plot([0, 0], [1.1 * limits[2], 1.1 * limits[3]], color="k", linewidth=ERPZEROWIDTH)
+    # set_yticks widens the view to every tick; MATLAB's 'ytick' does not, so the limits go last.
+    ax.set_yticks(ticks if ticks is not None else _trace_ticks(limits[2], limits[3]))
     if limits[1] > limits[0] and limits[3] > limits[2]:
         ax.set_xlim(limits[0], limits[1])
         ax.set_ylim(1.1 * limits[2], 1.1 * limits[3])
-    ax.plot(limits[:2], [0, 0], color="k", linewidth=ERPZEROWIDTH)
-    ax.plot([0, 0], [1.1 * limits[2], 1.1 * limits[3]], color="k", linewidth=ERPZEROWIDTH)
-    ax.set_yticks(ticks if ticks is not None else _trace_ticks(limits[2], limits[3]))
     if grid:
         ax.yaxis.grid(True, linestyle="--")
 

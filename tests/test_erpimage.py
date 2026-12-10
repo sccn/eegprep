@@ -481,6 +481,14 @@ def test_trial_axis_ticks_follow_eeglab_order_of_magnitude() -> None:
     np.testing.assert_array_equal(_image_axis(result).get_yticks(), [10.0, 20.0, 30.0])
 
 
+@pytest.mark.parametrize("options", [{}, {"erp_vltg_ticks": [0, 50, 100]}])
+def test_erp_ticks_do_not_widen_the_eeglab_erp_axis(options) -> None:
+    data, times = _trials()
+    result = erpimage(data + 100, None, times, "", 1, 1, erp=True, **options)
+    erp_ax = result.axhndls[2]
+    assert erp_ax.get_ylim() == pytest.approx((1.1 * result.limits[2], 1.1 * result.limits[3]))
+
+
 def test_trace_ticks_and_hanning_helpers() -> None:
     np.testing.assert_allclose(erpimage_module._trace_ticks(-10.0, 10.0), [-8, -4, 0, 4, 8])
     np.testing.assert_allclose(erpimage_module._trace_ticks(2.0, 10.0), [1.6, 3.6, 5.6, 7.6])
