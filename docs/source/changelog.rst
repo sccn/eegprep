@@ -10,6 +10,16 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``eegprep-console`` lists the plugins it loads at startup, one
+  ``eegprep: adding "<plugin>" v<version>`` line each, for bundled and installed
+  extensions. Bundled plugins show the EEGPrep version. The console no longer
+  prints an IPython tip or the ``pop_reref`` example. (#1170)
+
+- ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
+  or one line per dataset and measure for components) and a final line when they
+  are done. ``eegprep-console`` and the terminal that started ``eegprep-gui`` show
+  these lines, so you can see that precomputation is running.
+
 - In **Study > Plot channel measures** (``pop_chanplot``), each plot button now
   opens its figure at once while the dialog stays open, as in EEGLAB, so you can
   open several plots before closing the dialog. **Ok** closes the window and
@@ -19,11 +29,6 @@ Unreleased
   **Ok** no longer draws an ERP from raw epochs, while script calls such as
   ``pop_chanplot(STUDY, ALLEEG, channels=[1])`` still fall back to the loaded
   epochs. (#1153)
-
-- ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
-  or one line per dataset and measure for components) and a final line when they
-  are done. ``eegprep-console`` and the terminal that started ``eegprep-gui`` show
-  these lines, so you can see that precomputation is running.
 
 - ``headplot`` and ``pop_headplot`` 3-D heads show the electrodes on the side of
   the head that faces you, and hide the ones behind it, also while you rotate a
