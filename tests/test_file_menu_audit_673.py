@@ -2549,6 +2549,47 @@ def test_pop_runscript_from_menu_stores_unstored_eeg_when_alleeg_is_empty(tmp_pa
         window.window.close()
 
 
+def test_pop_runscript_redraw_stores_unstored_eeg_when_alleeg_is_empty(tmp_path, qapp):
+    from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
+    from eegprep.functions.adminfunc.eeglab import eeglab
+    from eegprep.functions.guifunc.main_window import open_main_window
+
+    window = open_main_window() or eeglab(include_plugins=False)
+    workspace = None
+    try:
+        session = window.session
+        session.clear_all()
+        session.clear_history()
+        script = tmp_path / "redraw_unstored.m"
+        script.write_text(
+            "[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;\n"
+            f"EEG = pop_loadset('filename', {format_history_value(SAMPLE.name)}, "
+            f"'filepath', {format_history_value(str(SAMPLE.parent))});\n"
+            "eeglab redraw;\n",
+            encoding="utf-8",
+        )
+        workspace = EEGPrepConsoleWorkspace(session, window=window)
+        pop_runscript(script, {})
+
+        assert len(session.ALLEEG) == 1
+        assert session.CURRENTSET == [1]
+        assert np.array_equal(session.EEG["data"], pop_loadset(str(SAMPLE))["data"])
+        assert workspace.namespace["CURRENTSET"] == 1
+        assert len(workspace.namespace["ALLEEG"]) == 1
+
+        # A redraw workspace with no ALLEEG binding must not replace an already filled session.
+        session.store_current(pop_loadset(str(SAMPLE)), new=True)
+        three_chan = pop_select(session.EEG, channel=[0, 1, 2])
+        eeglab("redraw", session=session, workspace={"EEG": three_chan})
+        assert len(session.ALLEEG) == 2
+        assert session.CURRENTSET == [2]
+        assert session.ALLEEG[1]["nbchan"] == 3
+    finally:
+        if workspace is not None:
+            workspace.close()
+        window.window.close()
+
+
 def test_pop_runscript_replays_dataset_history_m_file_on_loaded_session(tmp_path, qapp):
     from eegprep.functions.adminfunc.eeglab import eeglab
     from eegprep.functions.guifunc.main_window import open_main_window

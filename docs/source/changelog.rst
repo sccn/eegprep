@@ -14,10 +14,11 @@ Unreleased
   and ``.txt`` session and dataset history scripts alongside ``.py`` exports.
   Translated scripts load EEGPrep functions into the execution namespace and
   handle the ``[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;`` start line and
-  ``eeglab redraw;`` footer written by ``pop_saveh``. Running a script from the
-  menu that sets ``EEG`` while leaving ``ALLEEG`` empty stores it as dataset 1
-  with ``CURRENTSET = 1``. Syntax, translation, and runtime failures now report
-  the script filename, line number, and failing command. (#786)
+  ``eeglab redraw;`` footer written by ``pop_saveh``. A redraw line from any
+  caller, or a script run from the menu without one, stores an unstored ``EEG``
+  into an empty ``ALLEEG`` as dataset 1 with ``CURRENTSET = 1``. Syntax,
+  translation, and runtime failures now report the script filename, line number,
+  and failing command. (#786)
 
 - ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
   or one line per dataset and measure for components) and a final line when they
