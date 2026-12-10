@@ -55,7 +55,8 @@ Ok keeps the dialog open and says why when EEGPrep cannot do what is checked:
 - the datasets do not have the same channels in the same order (EEGPrep does
   not interpolate or reorder channels while precomputing yet)
 - the spectral method is not `'fft'`, or `logtrials` is `'on'` (not available
-  yet)
+  yet). "Test" refuses these two as well.
+- the parameter text of a checked measure cannot be read
 - ERPs, ERSPs or ITCs are checked and a dataset has only one trial
 
 ## Differences from EEGLAB

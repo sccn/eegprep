@@ -322,6 +322,9 @@ def _edit_parameters(edit_tag: str, renderer: Any, values: dict[str, Any], updat
     name, choices = _PARAMETER_CHOICES[edit_tag]
     try:
         current = parse_plot_options_text(values.get(edit_tag))
+        for key, _label, default in choices:
+            if not isinstance(default, tuple):
+                _matlab_number(current.get(key, default))
         heading = f"Select parameters for {name}"
     except ValueError:
         current = {}
@@ -383,7 +386,7 @@ def _first_trials(eeg: dict[str, Any]) -> dict[str, Any]:
 def _test_spectrum(datasets: list[dict[str, Any]], values: dict[str, Any], _update: Any) -> Any:
     """Plot the spectrum of every channel of the first dataset, one line each (pop_precomp.m testspec)."""
     eeg = _first_trials(datasets[0])
-    power, freqs = _single_trial_spectra(eeg["data"], eeg, parse_plot_options_text(values.get("spec_params")))
+    power, freqs = _single_trial_spectra(eeg["data"], eeg, _spectrum_params(values.get("spec_params")))
     figure, axis = plt.subplots()
     axis.plot(freqs, _power_to_db(np.nanmean(power, axis=-1)).T)
     axis.set_xlabel("Frequencies (Hz)")
@@ -394,6 +397,17 @@ def _test_spectrum(datasets: list[dict[str, Any]], values: dict[str, Any], _upda
     figure.set_facecolor(icadefs().BACKCOLOR)
     show_figures(figure)
     return figure
+
+
+def _spectrum_params(text: Any) -> dict[str, Any]:
+    """Parse the spectrum options and refuse those ``std_precomp`` does not read."""
+    params = parse_plot_options_text(text)
+    specmode = str(params.get("specmode", "fft")).lower()
+    if specmode != "fft":
+        raise ValueError(f"The spectral method '{specmode}' is not available yet in EEGPrep. Use 'fft'.")
+    if is_on(params.get("logtrials", "off")):
+        raise ValueError("The option 'logtrials' is not available yet in EEGPrep. Set it to 'off'.")
+    return params
 
 
 def _test_ersp(datasets: list[dict[str, Any]], values: dict[str, Any], _update: Any) -> Any:
@@ -432,13 +446,12 @@ def _validate_precomp(datasets: list[dict[str, Any]], is_components: bool, value
             "The datasets do not all have the same channels in the same order. "
             "EEGPrep cannot interpolate or reorder channels while precomputing yet."
         )
+    if erp:
+        parse_plot_options_text(values.get("erp_params"))
     if spec:
-        params = parse_plot_options_text(values.get("spec_params"))
-        specmode = str(params.get("specmode", "fft")).lower()
-        if specmode != "fft":
-            raise ValueError(f"The spectral method '{specmode}' is not available yet in EEGPrep. Use 'fft'.")
-        if is_on(params.get("logtrials", "off")):
-            raise ValueError("The option 'logtrials' is not available yet in EEGPrep. Set it to 'off'.")
+        _spectrum_params(values.get("spec_params"))
+    if ersp or itc:
+        parse_plot_options_text(values.get("ersp_params"))
     if any(int(eeg.get("trials", 1) or 1) == 1 for eeg in datasets):
         if erp:
             raise ValueError("Some datasets have only one trial, cannot compute ERPs")

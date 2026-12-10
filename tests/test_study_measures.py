@@ -387,6 +387,12 @@ def test_precomp_parameter_dialog_ignores_text_it_cannot_parse():
     assert renderer.spec.geometry == ((1,), (1, 0.5), (1, 0.5), (1, 0.5))
     assert written == {"spec_params": "'specmode','fft','logtrials','off','ft_output','pow'"}
 
+    not_a_number = _Renderer({})
+    spec = pop_precomp_dialog_spec(study, datasets, "channels", renderer=not_a_number)
+    _precomp_action(spec, "ersp_button")({"ersp_params": "'nfreqs', abc"}, written.update)
+    assert not_a_number.spec.controls[0].string == "Textbox params ignored (can't parse)"
+    assert written["ersp_params"] == "'cycles',[3 0.8],'nfreqs',100,'ntimesout',200"
+
 
 @pytest.mark.gui
 def test_precomp_spectrum_parameter_dialog_follows_the_method(qt_dialogs):
@@ -424,6 +430,8 @@ def _precomp_values(spec, **checked):
         ({"erp_on": True}, "reorder", "cannot interpolate or reorder channels"),
         ({"spectra_on": True, "spec_params": "'specmode', 'pburg'"}, None, "'pburg' is not available yet"),
         ({"spectra_on": True, "spec_params": "'logtrials', 'on'"}, None, "'logtrials' is not available yet"),
+        ({"erp_on": True, "erp_params": "-200 0"}, None, "Plot options must be key/value pairs"),
+        ({"itc_on": True, "ersp_params": "'cycles', [3 0.8"}, None, "Unbalanced bracket"),
         ({"erp_on": True}, "continuous", "Some datasets have only one trial, cannot compute ERPs"),
         ({"itc_on": True}, "continuous", "Some datasets have only one trial, cannot compute ERSP/ITC"),
     ],
@@ -478,6 +486,10 @@ def test_precomp_spectrum_test_button_plots_the_spectrum_of_the_real_run():
     assert axis.get_xlim() == (line.get_xdata()[0], line.get_xdata()[-1])
     assert axis.texts[0].get_text().startswith("This is a test plot performed on\nthe first 20 trials of the first")
     plt.close(figure)
+
+    for text, message in (("'specmode', 'pburg'", "'pburg' is not available"), ("'logtrials', 'on'", "'logtrials' is not")):
+        with pytest.raises(ValueError, match=message):
+            _precomp_action(spec, "spec_test")({"spec_params": text}, {}.update)
 
 
 def test_precomp_ersp_test_button_plots_an_image_and_refuses_continuous_data():
