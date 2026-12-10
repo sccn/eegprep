@@ -104,6 +104,13 @@ Unreleased
   of a plugin that the manager can install or update give the ``pip install`` command
   for the version of the server. See :ref:`plugin_manager`.
 
+- ``std_precomp`` matches channels across STUDY datasets by label in the merged
+  ``eeg_mergelocs`` montage order instead of by row position, and raises a
+  ``ValueError`` naming any missing or duplicate channel and dataset.
+  ``pop_precomp`` now accepts datasets that store the same channels in different
+  orders. Recompute existing studies whose datasets differed in channel order
+  with ``recompute='on'``. (#1165)
+
 - In ``eegprep-console``, ``EEG = pop_saveset(EEG, 'file.set')`` and other
   assignments of a ``pop_*`` call that returns the dataset with no history command
   keep ``EEG`` the current dataset. They used to stop with a ``ValueError``, both

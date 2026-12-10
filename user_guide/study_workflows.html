@@ -666,8 +666,15 @@ cached arrays. Cached measure fields follow EEGLAB names such as <code class="do
 <code class="docutils literal notranslate"><span class="pre">specdata</span></code>, <code class="docutils literal notranslate"><span class="pre">erspdata</span></code>, and <code class="docutils literal notranslate"><span class="pre">itcdata</span></code>. The selected <code class="docutils literal notranslate"><span class="pre">design</span></code> is recorded
 in each measure group’s metadata. EEGPrep stores dataset-level averages, and
 optionally single-trial values, in the current standalone cache rather than
-EEGLAB sidecar measure files.
-Channel and component precomputation open separate dialogs. Select a measure
+EEGLAB sidecar measure files.</p>
+<p>Channel precomputation matches channels by label across datasets in the merged
+montage order from <code class="docutils literal notranslate"><span class="pre">eeg_mergelocs</span></code>, and raises an error when a requested
+channel is missing from any dataset (run <code class="docutils literal notranslate"><span class="pre">std_interp</span></code> first to add missing
+channels) or when a dataset repeats a channel label. A study precomputed with
+an earlier version of EEGPrep whose datasets do not share the same channel order
+must be recomputed with <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>, because <code class="docutils literal notranslate"><span class="pre">recompute='off'</span></code> keeps
+the cached values.</p>
+<p>Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.</p>
 <p>Next to each parameter box, <strong>…</strong> opens a small dialog for the parameters of
@@ -676,7 +683,7 @@ spectrum and for ERSPs and ITCs, plots the measure for the first dataset over
 its first 20 trials (the spectrum of every channel, or the ERSP of the first
 channel), so you can check the parameters before the full run. <strong>Ok</strong> keeps the dialog open and says why when EEGPrep cannot do
 what is checked: no measure selected, one of the two ICA removal boxes, datasets
-whose channels differ in name or order, a spectral method other than <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>
+that do not have the same channels, a spectral method other than <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>
 or <code class="docutils literal notranslate"><span class="pre">logtrials</span></code> set to <code class="docutils literal notranslate"><span class="pre">'on'</span></code>, or ERPs, ERSPs or ITCs asked for a dataset
 with a single trial.</p>
 <p>In the channel plot dialog each row names one channel across subjects. Select
