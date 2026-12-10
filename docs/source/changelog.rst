@@ -10,6 +10,16 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- In **Study > Plot channel measures** (``pop_chanplot``), each plot button now
+  opens its figure at once while the dialog stays open, as in EEGLAB, so you can
+  open several plots before closing the dialog. **Ok** closes the window and
+  records one ``pop_chanplot`` history line per plot instead of drawing a plot on
+  close, and **Cancel** records no history while keeping opened figures on
+  screen. With no precomputed measures, all dialog plot buttons stay disabled and
+  **Ok** no longer draws an ERP from raw epochs, while script calls such as
+  ``pop_chanplot(STUDY, ALLEEG, channels=[1])`` still fall back to the loaded
+  epochs. (#1153)
+
 - ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
   or one line per dataset and measure for components) and a final line when they
   are done. ``eegprep-console`` and the terminal that started ``eegprep-gui`` show
