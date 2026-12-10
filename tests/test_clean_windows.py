@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
+from tests.fuzz.harness import EEGSpec, FuzzCase, data_sha256, freeze_params, materialize_eeg
 
 
 class TestCleanWindows(unittest.TestCase):
@@ -296,6 +297,52 @@ def test_zero_variance_channel_is_the_highest_score():
     assert not np.any(np.isnan(diag["zscores"]))
     assert not diag["window_flags"].any()
     assert mask.all()
+
+
+def test_lone_trailing_kept_sample_is_dropped_while_mask_keeps_it():
+    """A kept run of only the last sample is excised as EEGLAB's pop_select does.
+
+    Reproduces fuzz seed 20261208 (issue #1145): clean_windows keeps 111 samples
+    in sample_mask and etc['clean_sample_mask'], while the excised dataset drops
+    lone trailing sample 630 and returns 110 samples.
+    """
+    case = FuzzCase(
+        "clean_asr",
+        EEGSpec(
+            channels=tuple(range(4, 17)),
+            start=14934,
+            length=631,
+            decimate=2,
+            nan_channel=-1,
+            nan_start=0,
+            nan_length=0,
+            flat_channel=1,
+        ),
+        freeze_params(
+            {
+                "cutoff": 3.0,
+                "entry": "clean_asr",
+                "ref_maxbadchannels": 0.05,
+                "window_len": None,
+            }
+        ),
+    )
+    eeg = materialize_eeg(case)
+    assert data_sha256(np.asarray(eeg["data"])) == "00403b4c3879f0fa69df2ab2a65a4a9c7242c9503557370e7905aab4cb3e6e2e"
+
+    cleaned, sample_mask = clean_windows(eeg, 0.05, (-3.5, 5.5), 1.0)
+
+    expected_mask = np.zeros(631, dtype=bool)
+    expected_mask[0:44] = True
+    expected_mask[456:522] = True
+    expected_mask[630:631] = True
+    assert int(sample_mask.sum()) == 111
+    np.testing.assert_array_equal(sample_mask, expected_mask)
+    np.testing.assert_array_equal(cleaned["etc"]["clean_sample_mask"], sample_mask)
+
+    assert int(cleaned["pnts"]) == 110
+    expected_data = np.concatenate([eeg["data"][:, 0:44], eeg["data"][:, 456:522]], axis=1)
+    np.testing.assert_array_equal(cleaned["data"], expected_data)
 
 
 if __name__ == '__main__':

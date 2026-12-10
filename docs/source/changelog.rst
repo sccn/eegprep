@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``clean_windows``, and with it ``clean_asr`` and ``pop_clean_rawdata``, now drop a
+  final kept sample that stands alone after a rejected last window, as EEGLAB does.
+  The cleaned data can be one sample shorter than before in that case. (#1145)
+
 - ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
   or one line per dataset and measure for components) and a final line when they
   are done. ``eegprep-console`` and the terminal that started ``eegprep-gui`` show
