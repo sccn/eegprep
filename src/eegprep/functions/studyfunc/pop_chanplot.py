@@ -10,6 +10,7 @@ import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.popfunc.plot_utils import (
     as_eeg_list,
     channel_labels,
@@ -275,8 +276,11 @@ def _subject_options(study: dict[str, Any]) -> list[str]:
         designs = [designs]
     current = int(study.get("currentdesign") or 1)
     design = designs[current - 1] if 1 <= current <= len(designs) else {}
-    cases = list((design.get("cases") or {}).get("value") or [])
-    subjects = [str(value) for value in cases or study.get("subject", []) if str(value)]
+    cases = design.get("cases")
+    values = cases.get("value") if isinstance(cases, dict) else None
+    if is_matlab_empty(values):
+        values = study.get("subject")
+    subjects = [] if is_matlab_empty(values) else [str(value) for value in values if str(value)]
     return ["All subjects", *subjects] if subjects else ["All subjects"]
 
 

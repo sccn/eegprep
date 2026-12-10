@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 import eegprep
-from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot
+from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
 from eegprep.functions.studyfunc.pop_study import pop_study
@@ -324,6 +324,21 @@ def test_channel_dialog_second_row_plots_second_channel():
     assert study["etc"]["last_chanplot"]["channels"] == [2]
     assert "channels=[2]" in command
     plt.close(figure)
+
+
+@pytest.mark.parametrize(
+    ("cases", "listed"),
+    [
+        ({"label": "subject", "value": np.array(["S02", "S01"], dtype=object)}, "All subjects|S02 Ch1|S01 Ch1"),
+        ({"label": "subject", "value": np.empty((0, 0), dtype=object)}, "All subjects|S01 Ch1|S02 Ch1"),
+        (np.empty((0, 0)), "All subjects|S01 Ch1|S02 Ch1"),
+    ],
+)
+def test_channel_dialog_subjects_accept_design_cases_as_loaded_from_matlab(cases, listed):
+    study, datasets = _study_pair()
+    study["design"][0]["cases"] = cases
+    spec = pop_chanplot_dialog_spec(study, datasets)
+    assert next(control for control in spec.controls if control.tag == "chan_onechan").string == listed
 
 
 @pytest.mark.gui
