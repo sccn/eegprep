@@ -15,7 +15,7 @@ except ImportError:  # The full extra installs it; a plain pip install eegprep d
 from eegprep.functions.adminfunc.logs import enable_eegprep_info_logging
 from eegprep.functions.adminfunc.pop_editoptions import load_eegprep_options
 from eegprep.functions.guifunc.main_window import build_main_window, open_main_window
-from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.guifunc.session import EEGPrepSession, has_eeg_data
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 
 logger = logging.getLogger(__name__)
@@ -121,6 +121,10 @@ def eeglab(
         load_sample_dataset(gui_session, onearg)
     if onearg == "redraw" and workspace is not None:
         state = {key.lower(): workspace[key] for key in _WORKSPACE_NAMES if key in workspace}
+        if not state.get("alleeg", gui_session.ALLEEG) and has_eeg_data(state.get("eeg")):
+            # eeglab.m:1522-1523, 1681-1691: redraw stores an unstored EEG into empty ALLEEG and selects set 1.
+            state["alleeg"] = [state["eeg"]]
+            state["currentset"] = 1
         gui_session.apply_workspace_state(**state)
     if window is None:
         if session is None:

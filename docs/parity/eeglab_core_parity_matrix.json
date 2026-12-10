@@ -4690,14 +4690,14 @@
       "eegprep_equivalent": "src/eegprep/functions/popfunc/pop_runscript.py",
       "gap_category": "3_unsupported_options",
       "status": "implemented",
-      "rationale": "Phase 5 documented Python history scripts as the standalone replay contract and classified MATLAB/text history replay as a runtime non-goal.",
+      "rationale": "EEGPrep replays .py, .m, and .txt history scripts saved by pop_saveh in src/eegprep/functions/popfunc/pop_runscript.py, while arbitrary non-history MATLAB control flow is rejected before execution.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "api",
         "console",
         "gui"
       ],
-      "test_notes": "Python history scripts are the supported standalone contract. tests/test_sample_data_pop_functions.py::test_pop_runscript_can_modify_sample_workspace_namespace executes a .py script and asserts the supplied namespace EEG setname becomes 'scripted sample'. tests/test_gui_main_window.py::MenuActionDispatcherTests::test_file_menu_runscript_updates_currentset_from_namespace and MenuActionDispatcherTests::test_file_menu_runscript_clear_currentset_resets_eeg patch pop_runscript, then assert CURRENTSET becomes [2] or [] from the namespace the patched call writes; they do not execute a script file. test_reference_runscript_original_sample_script is a provenance-linked GUI smoke call of the suite .m script. It asserts nothing about the result, stays out of the normal non-GUI CI lane, and does not show that Python replays arbitrary MATLAB scripts."
+      "test_notes": "Covered by tests/test_file_menu_audit_673.py (.m and .py session replay into the shared window and console workspace, unstored EEG storage into ALLEEG slot 1, dataset .m history replay, and syntax/translation/runtime error messages naming filename, line, and source command), tests/test_stream11_datasets.py::test_f28_python_script_updates_shared_gui_and_console, tests/test_sample_data_pop_functions.py::test_pop_runscript_can_modify_sample_workspace_namespace, and tests/test_gui_main_window.py::MenuActionDispatcherTests::test_file_menu_runscript_*."
     },
     {
       "eeglab_path": "functions/popfunc/pop_saveh.m",
