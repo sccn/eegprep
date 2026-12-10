@@ -498,6 +498,15 @@ the console showed with literal <code class="docutils literal notranslate"><span
 <code class="docutils literal notranslate"><span class="pre">eegprep:</span> <span class="pre">adding</span> <span class="pre">&quot;&lt;plugin&gt;&quot;</span> <span class="pre">v&lt;version&gt;</span></code> line each, for bundled and installed
 extensions. Bundled plugins show the EEGPrep version. The console no longer
 prints an IPython tip or the <code class="docutils literal notranslate"><span class="pre">pop_reref</span></code> example. (#1170)</p></li>
+<li><p><strong>File &gt; History scripts &gt; Run script</strong> and <code class="docutils literal notranslate"><span class="pre">pop_runscript</span></code> now replay <code class="docutils literal notranslate"><span class="pre">.m</span></code>
+and <code class="docutils literal notranslate"><span class="pre">.txt</span></code> session and dataset history scripts alongside <code class="docutils literal notranslate"><span class="pre">.py</span></code> exports.
+Translated scripts load EEGPrep functions into the execution namespace and
+handle the <code class="docutils literal notranslate"><span class="pre">[ALLEEG</span> <span class="pre">EEG</span> <span class="pre">CURRENTSET</span> <span class="pre">ALLCOM]</span> <span class="pre">=</span> <span class="pre">eeglab;</span></code> start line and
+<code class="docutils literal notranslate"><span class="pre">eeglab</span> <span class="pre">redraw;</span></code> footer written by <code class="docutils literal notranslate"><span class="pre">pop_saveh</span></code>. A redraw line from any
+caller, or a script run from the menu without one, stores an unstored <code class="docutils literal notranslate"><span class="pre">EEG</span></code>
+into an empty <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> as dataset 1 with <code class="docutils literal notranslate"><span class="pre">CURRENTSET</span> <span class="pre">=</span> <span class="pre">1</span></code>. Syntax,
+translation, and runtime failures now report the script filename, line number,
+and failing command. (#786)</p></li>
 <li><p>Warning, error, information, and question dialogs across the graphical interface now
 use <code class="docutils literal notranslate"><span class="pre">warndlg2</span></code>, <code class="docutils literal notranslate"><span class="pre">errordlg2</span></code>, and <code class="docutils literal notranslate"><span class="pre">questdlg2</span></code> with the blue background, button
 style, and font of the main dialogs instead of platform message boxes. Lines longer

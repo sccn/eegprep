@@ -175,14 +175,15 @@ EEGLAB, load/save commands are not part of it.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 99-103
+.. GENERATED FROM PYTHON SOURCE LINES 99-104
 
 Saving the recorded history
 ---------------------------
-``pop_saveh`` writes the recorded command strings. They are EEGLAB-syntax, so
-treat this file as an audit trail rather than something EEGPrep can re-run.
+``pop_saveh`` writes the recorded command strings in MATLAB syntax for ``.m``
+files (and translates them to Python for ``.py`` files). ``pop_runscript`` can
+replay either saved script.
 
-.. GENERATED FROM PYTHON SOURCE LINES 103-112
+.. GENERATED FROM PYTHON SOURCE LINES 104-113
 
 .. code-block:: Python
 
@@ -216,14 +217,14 @@ treat this file as an audit trail rather than something EEGPrep can re-run.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 113-117
+.. GENERATED FROM PYTHON SOURCE LINES 114-118
 
 The replayable Python script
 ----------------------------
 This is the artifact you keep under version control: the same steps as plain
 Python, with explicit assignment of every return value.
 
-.. GENERATED FROM PYTHON SOURCE LINES 117-130
+.. GENERATED FROM PYTHON SOURCE LINES 118-131
 
 .. code-block:: Python
 
@@ -253,7 +254,7 @@ Python, with explicit assignment of every return value.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 131-136
+.. GENERATED FROM PYTHON SOURCE LINES 132-137
 
 Replay and verify
 -----------------
@@ -261,7 +262,7 @@ Replay and verify
 which is how the GUI's ``File > History scripts > Run script`` feeds results
 back into the shared session.
 
-.. GENERATED FROM PYTHON SOURCE LINES 136-148
+.. GENERATED FROM PYTHON SOURCE LINES 137-149
 
 .. code-block:: Python
 
@@ -299,7 +300,7 @@ back into the shared session.
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.186 seconds)
+   **Total running time of the script:** (0 minutes 0.189 seconds)
 
 
 .. _sphx_glr_download_auto_examples_plot_history_to_script.py:

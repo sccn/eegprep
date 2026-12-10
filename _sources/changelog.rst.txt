@@ -19,6 +19,16 @@ Unreleased
   extensions. Bundled plugins show the EEGPrep version. The console no longer
   prints an IPython tip or the ``pop_reref`` example. (#1170)
 
+- **File > History scripts > Run script** and ``pop_runscript`` now replay ``.m``
+  and ``.txt`` session and dataset history scripts alongside ``.py`` exports.
+  Translated scripts load EEGPrep functions into the execution namespace and
+  handle the ``[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;`` start line and
+  ``eeglab redraw;`` footer written by ``pop_saveh``. A redraw line from any
+  caller, or a script run from the menu without one, stores an unstored ``EEG``
+  into an empty ``ALLEEG`` as dataset 1 with ``CURRENTSET = 1``. Syntax,
+  translation, and runtime failures now report the script filename, line number,
+  and failing command. (#786)
+
 - Warning, error, information, and question dialogs across the graphical interface now
   use ``warndlg2``, ``errordlg2``, and ``questdlg2`` with the blue background, button
   style, and font of the main dialogs instead of platform message boxes. Lines longer
