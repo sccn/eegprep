@@ -491,6 +491,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>In <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, <code class="docutils literal notranslate"><span class="pre">eegh()</span></code> prints the session history with one
+numbered command per line, newest first. Before, it returned one string that
+the console showed with literal <code class="docutils literal notranslate"><span class="pre">\n</span></code> separators.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> lists the plugins it loads at startup, one
 <code class="docutils literal notranslate"><span class="pre">eegprep:</span> <span class="pre">adding</span> <span class="pre">&quot;&lt;plugin&gt;&quot;</span> <span class="pre">v&lt;version&gt;</span></code> line each, for bundled and installed
 extensions. Bundled plugins show the EEGPrep version. The console no longer

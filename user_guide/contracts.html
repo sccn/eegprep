@@ -599,8 +599,8 @@ marks, history, ICA fields, or STUDY state may store directly, matching
 EEGLAB’s callback behavior.</p>
 <p><code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> and the GUI share one session. Progress messages and
 warnings are printed as they are produced, and each GUI command is echoed as
-replayable Python input when its function returns. <code class="docutils literal notranslate"><span class="pre">eegh</span></code> presents history
-newest-first like EEGLAB, while <code class="docutils literal notranslate"><span class="pre">EEGPrepSession.ALLCOM</span></code> stays chronological
+replayable Python input when its function returns. <code class="docutils literal notranslate"><span class="pre">eegh()</span></code> prints history
+newest-first like EEGLAB, one numbered command per line, while <code class="docutils literal notranslate"><span class="pre">EEGPrepSession.ALLCOM</span></code> stays chronological
 internally.
 <code class="docutils literal notranslate"><span class="pre">eegh(n)</span></code> for a positive <code class="docutils literal notranslate"><span class="pre">n</span></code> runs that history entry in the console and
 records the same command once. <code class="docutils literal notranslate"><span class="pre">disp</span></code> is available there for history

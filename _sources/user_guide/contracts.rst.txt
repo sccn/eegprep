@@ -85,8 +85,8 @@ EEGLAB's callback behavior.
 
 ``eegprep-console`` and the GUI share one session. Progress messages and
 warnings are printed as they are produced, and each GUI command is echoed as
-replayable Python input when its function returns. ``eegh`` presents history
-newest-first like EEGLAB, while ``EEGPrepSession.ALLCOM`` stays chronological
+replayable Python input when its function returns. ``eegh()`` prints history
+newest-first like EEGLAB, one numbered command per line, while ``EEGPrepSession.ALLCOM`` stays chronological
 internally.
 ``eegh(n)`` for a positive ``n`` runs that history entry in the console and
 records the same command once. ``disp`` is available there for history
