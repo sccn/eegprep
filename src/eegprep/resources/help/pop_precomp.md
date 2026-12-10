@@ -52,8 +52,8 @@ Ok keeps the dialog open and says why when EEGPrep cannot do what is checked:
 
 - no measure is checked
 - one of the two "Remove ICA" boxes is checked (not available yet)
-- the datasets do not have the same channels in the same order (EEGPrep does
-  not interpolate or reorder channels while precomputing yet)
+- the datasets do not have the same channels (EEGPrep does not interpolate
+  channels while precomputing yet)
 - the spectral method is not `'fft'`, or `logtrials` is `'on'` (not available
   yet). "Test" refuses these two as well.
 - the parameter text of a checked measure cannot be read

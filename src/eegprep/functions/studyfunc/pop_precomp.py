@@ -417,7 +417,7 @@ def _test_ersp(datasets: list[dict[str, Any]], values: dict[str, Any], _update: 
     eeg = _first_trials(datasets[0])
     try:
         params = parse_plot_options_text(values.get("ersp_params"))
-        measures = _channel_time_frequency([eeg], 0, params, savetrials=False)
+        measures = _channel_time_frequency([eeg], [0], params, savetrials=False)
     except (ValueError, TypeError, IndexError) as exc:
         raise ValueError("Error while calling function, check syntax") from exc
     figure = plot_measure_data(
@@ -441,11 +441,13 @@ def _validate_precomp(datasets: list[dict[str, Any]], is_components: bool, value
             "Removing ICA components while precomputing is not available yet in EEGPrep. "
             "Uncheck the two ICA removal boxes."
         )
-    if not is_components and any(channel_labels(eeg) != channel_labels(datasets[0]) for eeg in datasets[1:]):
-        raise ValueError(
-            "The datasets do not all have the same channels in the same order. "
-            "EEGPrep cannot interpolate or reorder channels while precomputing yet."
-        )
+    if not is_components and datasets:
+        first_channels = {label.lower() for label in channel_labels(datasets[0])}
+        if any({label.lower() for label in channel_labels(eeg)} != first_channels for eeg in datasets[1:]):
+            raise ValueError(
+                "The datasets do not all have the same channels. "
+                "EEGPrep cannot interpolate channels while precomputing yet."
+            )
     if erp:
         parse_plot_options_text(values.get("erp_params"))
     if spec:

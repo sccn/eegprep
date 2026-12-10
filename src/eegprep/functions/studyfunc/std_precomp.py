@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.popfunc.eeg_mergelocs import eeg_mergelocs
 from eegprep.functions.popfunc.plot_utils import (
     channel_labels,
     component_activations,
@@ -57,7 +58,10 @@ def std_precomp(
     """Precompute ERP, spectrum, ERSP, and ITC measures for a STUDY.
 
     Measures are stored directly in ``STUDY.changrp`` for channels and in the
-    parent ``STUDY.cluster`` entry for components. ``savetrials='on'`` also
+    parent ``STUDY.cluster`` entry for components. Channels are matched across
+    datasets by label in the merged montage order from ``eeg_mergelocs``, and
+    numeric channel selections use positions starting at 1 in that merged list.
+    ``savetrials='on'`` also
     retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
     and ITC phase. Field names follow EEGLAB's cached-measure names without
     runtime sidecar dependencies.
@@ -164,10 +168,29 @@ def _precompute_channels(
     erspparams: dict[str, Any],
     savetrials: bool,
 ) -> list[dict[str, Any]]:
-    labels = channel_labels(datasets[0])
+    dataset_labels = [channel_labels(eeg) for eeg in datasets]
+    merged_locs, _ = eeg_mergelocs(*([{"labels": label} for label in ds_labels] for ds_labels in dataset_labels))
+    labels = [str(loc["labels"]) for loc in merged_locs]
     selected = _channel_indices(chanorcomp, labels)
-    groups = []
+    lookups = [{label.lower(): row for row, label in enumerate(ds_labels)} for ds_labels in dataset_labels]
+    rows_by_channel: list[list[int]] = []
+    missing: list[str] = []
     for channel_index in selected:
+        label = labels[channel_index]
+        key = label.lower()
+        missing_sets = [str(idx) for idx, lookup in enumerate(lookups, start=1) if key not in lookup]
+        if missing_sets:
+            noun = "dataset" if len(missing_sets) == 1 else "datasets"
+            missing.append(f"{label} ({noun} {', '.join(missing_sets)})")
+        else:
+            rows_by_channel.append([lookup[key] for lookup in lookups])
+    if missing:
+        raise ValueError(
+            f"Channel(s) missing from STUDY datasets: {', '.join(missing)}. "
+            "Run std_interp first or pass a channel list common to all datasets."
+        )
+    groups = []
+    for channel_index, channel_rows in zip(selected, rows_by_channel):
         label = labels[channel_index]
         prior = cached.get(label, {})
         entry: dict[str, Any] = {
@@ -188,7 +211,7 @@ def _precompute_channels(
             if erp_cached:
                 _carry(entry, prior, ("erpdata", "erptimes", "erpdatatrials", "erptrialinfo"))
             else:
-                erpdata, erptimes, erptrials = _channel_erp(datasets, channel_index, erpparams)
+                erpdata, erptimes, erptrials = _channel_erp(datasets, channel_rows, erpparams)
                 entry["erpdata"], entry["erptimes"] = erpdata, erptimes
                 if savetrials:
                     entry["erpdatatrials"] = erptrials
@@ -198,7 +221,7 @@ def _precompute_channels(
             if spec_cached:
                 _carry(entry, prior, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
             else:
-                specdata, specfreqs, spectrials = _channel_spec(datasets, channel_index, specparams)
+                specdata, specfreqs, spectrials = _channel_spec(datasets, channel_rows, specparams)
                 entry["specdata"], entry["specfreqs"] = specdata, specfreqs
                 if savetrials:
                     entry["specdatatrials"] = spectrials
@@ -214,7 +237,7 @@ def _precompute_channels(
             else True
         )
         if ("ersp" in computed and not ersp_cached) or ("itc" in computed and not itc_cached):
-            tf = _channel_time_frequency(datasets, channel_index, erspparams, savetrials=savetrials)
+            tf = _channel_time_frequency(datasets, channel_rows, erspparams, savetrials=savetrials)
         else:
             tf = None
         if "ersp" in computed:
@@ -393,14 +416,14 @@ def _precompute_components(
 
 
 def _channel_erp(
-    datasets: list[dict[str, Any]], channel_index: int, params: dict[str, Any]
+    datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any]
 ) -> tuple[list[list[float]], list[float], list[Any]]:
     times = _shared_times(datasets)
     baseline = params.get("rmbase")
     values = []
     trials = []
-    for eeg in datasets:
-        data = eeg_epoch_data(eeg)[channel_index, :, :]
+    for eeg, row in zip(datasets, channel_rows):
+        data = eeg_epoch_data(eeg)[row, :, :]
         data = _remove_baseline(data, times, baseline)
         values.append(np.nanmean(data, axis=1))
         trials.append(data)
@@ -441,13 +464,13 @@ def _component_erp(
 
 
 def _channel_spec(
-    datasets: list[dict[str, Any]], channel_index: int, params: dict[str, Any]
+    datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any]
 ) -> tuple[list[list[float]], list[float], list[Any]]:
     spectra = []
     trials = []
     freqs = None
-    for eeg in datasets:
-        data = eeg_epoch_data(eeg)[channel_index : channel_index + 1, :, :]
+    for eeg, row in zip(datasets, channel_rows):
+        data = eeg_epoch_data(eeg)[row : row + 1, :, :]
         trial_power, frequency_values = _single_trial_spectra(data, eeg, params)
         freqs = _check_axis(freqs, frequency_values, "spectrum frequencies")
         spectra.append(_power_to_db(np.nanmean(trial_power, axis=-1))[0])
@@ -520,7 +543,7 @@ def _power_to_db(power: np.ndarray) -> np.ndarray:
 
 
 def _channel_time_frequency(
-    datasets: list[dict[str, Any]], channel_index: int, params: dict[str, Any], *, savetrials: bool
+    datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any], *, savetrials: bool
 ) -> dict[str, Any]:
     values = []
     itc_values = []
@@ -529,8 +552,8 @@ def _channel_time_frequency(
     freqs = None
     trial_power = []
     trial_phase = []
-    for eeg in datasets:
-        result = _newtimef(eeg_epoch_data(eeg)[channel_index, :, :], eeg, params)
+    for eeg, row in zip(datasets, channel_rows):
+        result = _newtimef(eeg_epoch_data(eeg)[row, :, :], eeg, params)
         times = _check_axis(times, result.times, "time-frequency times")
         freqs = _check_axis(freqs, result.freqs, "time-frequency frequencies")
         values.append(result.ersp)

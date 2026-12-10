@@ -150,6 +150,13 @@ cached arrays. Cached measure fields follow EEGLAB names such as ``erpdata``,
 in each measure group's metadata. EEGPrep stores dataset-level averages, and
 optionally single-trial values, in the current standalone cache rather than
 EEGLAB sidecar measure files.
+
+Channel precomputation matches channels by label across datasets in the merged
+montage order from ``eeg_mergelocs``, and raises an error when a requested
+channel is missing from any dataset (run ``std_interp`` first to add missing
+channels). A study precomputed with an earlier version of EEGPrep whose datasets
+do not share the same channel order must be recomputed with ``recompute='on'``,
+because ``recompute='off'`` keeps the cached values.
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.
@@ -160,7 +167,7 @@ spectrum and for ERSPs and ITCs, plots the measure for the first dataset over
 its first 20 trials (the spectrum of every channel, or the ERSP of the first
 channel), so you can check the parameters before the full run. **Ok** keeps the dialog open and says why when EEGPrep cannot do
 what is checked: no measure selected, one of the two ICA removal boxes, datasets
-whose channels differ in name or order, a spectral method other than ``'fft'``
+that do not have the same channels, a spectral method other than ``'fft'``
 or ``logtrials`` set to ``'on'``, or ERPs, ERSPs or ITCs asked for a dataset
 with a single trial.
 
