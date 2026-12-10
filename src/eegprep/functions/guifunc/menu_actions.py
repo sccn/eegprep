@@ -1127,6 +1127,10 @@ class MenuActionDispatcher:
             "command": command,
         }
         script_eeg = namespace.get("EEG", self.session.EEG)
+        if not state["alleeg"] and has_eeg_data(script_eeg):
+            # eeglab.m:1524, 1681-1691: redraw stores an unstored EEG into empty ALLEEG and selects set 1.
+            state["alleeg"] = [script_eeg]
+            state["currentset"] = 1
         if script_eeg is not self.session.EEG:
             state["eeg"] = script_eeg
         self.session.apply_workspace_state(**state)

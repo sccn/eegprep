@@ -2461,3 +2461,155 @@ def test_studywizard_blank_later_page_row_omits_default_subject(qt_dialogs):
     assert widgets["subject1"].text() == ""
     assert widgets["file2"].text() == "later.set"
     assert widgets["subject2"].text() == "S12"
+
+
+def _run_script_from_menu(dispatcher: MenuActionDispatcher, path: Path) -> None:
+    class QFileDialog:
+        @staticmethod
+        def getOpenFileName(*_args, **_kwargs):
+            return str(path), ""
+
+    widgets = type("FakeQt", (), {"QFileDialog": QFileDialog})
+    with patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=widgets):
+        dispatcher.dispatch("pop_runscript")
+
+
+@pytest.mark.parametrize("suffix", [".m", ".py"])
+def test_pop_runscript_replays_saved_session_into_window_and_console(tmp_path, suffix, qapp):
+    from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
+    from eegprep.functions.adminfunc.eeglab import eeglab
+    from eegprep.functions.guifunc.main_window import open_main_window
+
+    window = open_main_window() or eeglab(include_plugins=False)
+    workspace = None
+    try:
+        session = window.session
+        session.clear_all()
+        session.clear_history()
+        expected = pop_loadset(str(SAMPLE))
+        load_command = (
+            f"EEG = pop_loadset('filename', {format_history_value(SAMPLE.name)}, "
+            f"'filepath', {format_history_value(str(SAMPLE.parent))});"
+        )
+        window.dispatcher._store_current_from_gui(pop_loadset(str(SAMPLE)), new=True, command=load_command)
+        recorded = list(session.ALLCOM)
+        script = tmp_path / f"session{suffix}"
+        _save_history_from_menu(session, "pop_saveh:session", script)
+
+        session.clear_all()
+        session.clear_history()
+        workspace = EEGPrepConsoleWorkspace(session, window=window)
+        _run_script_from_menu(window.dispatcher, script)
+
+        assert open_main_window() is window
+        assert len(session.ALLEEG) == 1
+        assert session.CURRENTSET == [1]
+        assert np.array_equal(session.EEG["data"], expected["data"])
+        assert workspace.namespace["CURRENTSET"] == 1
+        assert len(workspace.namespace["ALLEEG"]) == 1
+        assert session.ALLCOM[:-1] == recorded
+    finally:
+        if workspace is not None:
+            workspace.close()
+        window.window.close()
+
+
+@pytest.mark.parametrize("suffix", [".py", ".m"])
+def test_pop_runscript_from_menu_stores_unstored_eeg_when_alleeg_is_empty(tmp_path, suffix, qapp):
+    from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
+    from eegprep.functions.adminfunc.eeglab import eeglab
+    from eegprep.functions.guifunc.main_window import open_main_window
+
+    window = open_main_window() or eeglab(include_plugins=False)
+    workspace = None
+    try:
+        session = window.session
+        session.clear_all()
+        session.clear_history()
+        script = tmp_path / f"unstored{suffix}"
+        if suffix == ".py":
+            script.write_text(f"from eegprep import *\nEEG = pop_loadset({str(SAMPLE)!r})\n", encoding="utf-8")
+        else:
+            script.write_text(
+                f"EEG = pop_loadset('filename', {format_history_value(SAMPLE.name)}, "
+                f"'filepath', {format_history_value(str(SAMPLE.parent))});\n",
+                encoding="utf-8",
+            )
+        workspace = EEGPrepConsoleWorkspace(session, window=window)
+        _run_script_from_menu(window.dispatcher, script)
+
+        assert len(session.ALLEEG) == 1
+        assert session.CURRENTSET == [1]
+        assert np.array_equal(session.EEG["data"], pop_loadset(str(SAMPLE))["data"])
+        assert workspace.namespace["CURRENTSET"] == 1
+        assert len(workspace.namespace["ALLEEG"]) == 1
+    finally:
+        if workspace is not None:
+            workspace.close()
+        window.window.close()
+
+
+def test_pop_runscript_replays_dataset_history_m_file_on_loaded_session(tmp_path, qapp):
+    from eegprep.functions.adminfunc.eeglab import eeglab
+    from eegprep.functions.guifunc.main_window import open_main_window
+
+    window = open_main_window() or eeglab(include_plugins=False)
+    try:
+        session = window.session
+        session.clear_all()
+        session.clear_history()
+        load_command = (
+            f"EEG = pop_loadset('filename', {format_history_value(SAMPLE.name)}, "
+            f"'filepath', {format_history_value(str(SAMPLE.parent))});"
+        )
+        window.dispatcher._store_current_from_gui(pop_loadset(str(SAMPLE)), new=True, command=load_command)
+        script = tmp_path / "dataset.m"
+        script.write_text("EEG = pop_select( EEG, 'channel', [1 2 3]);\n", encoding="utf-8")
+        _run_script_from_menu(window.dispatcher, script)
+
+        assert session.EEG["nbchan"] == 3
+        assert session.ALLEEG[0]["nbchan"] == 3
+    finally:
+        window.window.close()
+
+
+def test_pop_runscript_errors_name_file_line_and_command(tmp_path):
+    bad_py = tmp_path / "bad.py"
+    bad_py.write_text("% EEGLAB history file\n", encoding="utf-8")
+    with pytest.raises(ValueError) as syntax_exc:
+        pop_runscript(bad_py, {})
+    assert "bad.py line 1" in str(syntax_exc.value)
+    assert "% EEGLAB history file" in str(syntax_exc.value)
+    assert isinstance(syntax_exc.value.__cause__, SyntaxError)
+
+    multi_m = tmp_path / "multi.m"
+    multi_m.write_text("first bad (\nEEG = 1;\nsecond bad (\n", encoding="utf-8")
+    kept: dict = {}
+    with pytest.raises(ValueError) as unsupported_exc:
+        pop_runscript(multi_m, kept)
+    unsupported_text = str(unsupported_exc.value)
+    assert unsupported_text.startswith("pop_runscript: multi.m line 1")
+    assert "first bad (" in unsupported_text
+    assert "line 3" in unsupported_text
+    assert "second bad (" in unsupported_text
+    assert kept == {}
+
+    failing_m = "EEG = pop_loadset('filename', 'nothere.set');"
+    runtime_m = tmp_path / "runtime.m"
+    runtime_m.write_text(f"% comment\n\n{failing_m}\n", encoding="utf-8")
+    with pytest.raises(RuntimeError) as m_exc:
+        pop_runscript(runtime_m, {})
+    assert m_exc.value.__cause__ is not None
+    assert "runtime.m line 3" in str(m_exc.value)
+    assert failing_m in str(m_exc.value)
+    assert str(m_exc.value.__cause__) in str(m_exc.value)
+
+    failing_py = "EEG = pop_loadset('nothere.set')"
+    runtime_py = tmp_path / "runtime.py"
+    runtime_py.write_text(f"# comment\n\n{failing_py}\n", encoding="utf-8")
+    with pytest.raises(RuntimeError) as py_exc:
+        pop_runscript(runtime_py, {"pop_loadset": pop_loadset})
+    assert py_exc.value.__cause__ is not None
+    assert "runtime.py line 3" in str(py_exc.value)
+    assert failing_py in str(py_exc.value)
+    assert str(py_exc.value.__cause__) in str(py_exc.value)
