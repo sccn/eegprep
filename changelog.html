@@ -529,6 +529,9 @@ the head that faces you, and hide the ones behind it, also while you rotate a
 head. Before, the head hid every electrode or showed all of them through the
 scalp. The <code class="docutils literal notranslate"><span class="pre">view</span></code> option now gives the same camera angle as EEGLAB: <code class="docutils literal notranslate"><span class="pre">'front'</span></code>
 faces the nose, and the default <code class="docutils literal notranslate"><span class="pre">[143</span> <span class="pre">18]</span></code> shows the front-right of the head.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">clean_windows</span></code>, and with it <code class="docutils literal notranslate"><span class="pre">clean_asr</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code>, now drop a
+final kept sample that stands alone after a rejected last window, as EEGLAB does.
+The cleaned data can be one sample shorter than before in that case. (#1145)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_precomp</span></code> dialogs react to clicks as in EEGLAB. Checking a measure enables its
 <strong>…</strong> and <strong>Test</strong> buttons with its parameter box. <strong>…</strong> opens the parameter
 dialog of the measure, and <strong>Test</strong> plots a trial run on the first dataset. <strong>Ok</strong>

@@ -620,7 +620,12 @@ indices and sample offsets are 0-based positions in the input.
 processed in float64 and the returned dataset stores them in the input
 floating-point dtype. The returned dataset’s <code class="docutils literal notranslate"><span class="pre">etc['clean_sample_mask']</span></code>
 marks samples retained after composing with a prior mask of the same
-kept-sample count. The object passed in remains the pre-call recording.</p>
+kept-sample count. A kept run made of only the first sample or only the
+last sample is removed from the returned dataset as EEGLAB’s
+<code class="docutils literal notranslate"><span class="pre">pop_select</span></code> does, while <code class="docutils literal notranslate"><span class="pre">sample_mask</span></code> and <code class="docutils literal notranslate"><span class="pre">etc['clean_sample_mask']</span></code>
+still mark that sample as retained, so the mask can count one more kept
+sample than <code class="docutils literal notranslate"><span class="pre">pnts</span></code> at each edge. The object passed in remains the
+pre-call recording.</p>
 </section>
 <section id="returns">
 <h2>Returns<a class="headerlink" href="#returns" title="Link to this heading">#</a></h2>
