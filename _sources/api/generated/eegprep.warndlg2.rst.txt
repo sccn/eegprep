@@ -1,0 +1,6 @@
+﻿warndlg2
+========
+
+.. currentmodule:: eegprep
+
+.. autofunction:: warndlg2

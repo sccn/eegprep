@@ -498,6 +498,10 @@ the console showed with literal <code class="docutils literal notranslate"><span
 <code class="docutils literal notranslate"><span class="pre">eegprep:</span> <span class="pre">adding</span> <span class="pre">&quot;&lt;plugin&gt;&quot;</span> <span class="pre">v&lt;version&gt;</span></code> line each, for bundled and installed
 extensions. Bundled plugins show the EEGPrep version. The console no longer
 prints an IPython tip or the <code class="docutils literal notranslate"><span class="pre">pop_reref</span></code> example. (#1170)</p></li>
+<li><p>Warning, error, information, and question dialogs across the graphical interface now
+use <code class="docutils literal notranslate"><span class="pre">warndlg2</span></code>, <code class="docutils literal notranslate"><span class="pre">errordlg2</span></code>, and <code class="docutils literal notranslate"><span class="pre">questdlg2</span></code> with the blue background, button
+style, and font of the main dialogs instead of platform message boxes. Lines longer
+than 100 characters wrap automatically. (#1154)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_precomp</span></code> log their progress (one line per channel,
 or one line per dataset and measure for components) and a final line when they
 are done. <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> and the terminal that started <code class="docutils literal notranslate"><span class="pre">eegprep-gui</span></code> show
@@ -523,6 +527,9 @@ now refuses, with a message, what EEGPrep cannot precompute yet (ICA component
 removal, datasets whose channels differ, spectral methods other than <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>)
 instead of ignoring the checked box. A STUDY name that makes the heading longer
 than 80 characters is cut as in EEGLAB. Computed values do not change. (#973)</p></li>
+<li><p>The <strong>&lt;</strong> and <strong>&gt;</strong> page buttons of the <code class="docutils literal notranslate"><span class="pre">pop_study</span></code> dialog now change the ten
+rows inside the window. Before, the window closed and opened again at each page
+change. (#1161)</p></li>
 <li><p>Plugins. A plugin is a Python package that declares its functions and menus in a
 manifest file, which EEGPrep reads without running the plugin’s code. <strong>File &gt;
 Manage EEGPrep extensions</strong> lists the plugins of the plugin server next to the
