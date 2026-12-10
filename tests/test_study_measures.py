@@ -487,7 +487,10 @@ def test_precomp_spectrum_test_button_plots_the_spectrum_of_the_real_run():
     assert axis.texts[0].get_text().startswith("This is a test plot performed on\nthe first 20 trials of the first")
     plt.close(figure)
 
-    for text, message in (("'specmode', 'pburg'", "'pburg' is not available"), ("'logtrials', 'on'", "'logtrials' is not")):
+    for text, message in (
+        ("'specmode', 'pburg'", "'pburg' is not available"),
+        ("'logtrials', 'on'", "'logtrials' is not"),
+    ):
         with pytest.raises(ValueError, match=message):
             _precomp_action(spec, "spec_test")({"spec_params": text}, {}.update)
 
