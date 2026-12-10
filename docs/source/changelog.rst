@@ -16,6 +16,14 @@ Unreleased
   scalp. The ``view`` option now gives the same camera angle as EEGLAB: ``'front'``
   faces the nose, and the default ``[143 18]`` shows the front-right of the head.
 
+- ``pop_precomp`` dialogs react to clicks as in EEGLAB. Checking a measure enables its
+  **...** and **Test** buttons with its parameter box. **...** opens the parameter
+  dialog of the measure, and **Test** plots a trial run on the first dataset. **Ok**
+  now refuses, with a message, what EEGPrep cannot precompute yet (ICA component
+  removal, datasets whose channels differ, spectral methods other than ``'fft'``)
+  instead of ignoring the checked box. A STUDY name that makes the heading longer
+  than 80 characters is cut as in EEGLAB. Computed values do not change. (#973)
+
 - Plugins. A plugin is a Python package that declares its functions and menus in a
   manifest file, which EEGPrep reads without running the plugin's code. **File >
   Manage EEGPrep extensions** lists the plugins of the plugin server next to the
