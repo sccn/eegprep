@@ -15,6 +15,11 @@ Unreleased
   style, and font of the main dialogs instead of platform message boxes. Lines longer
   than 80 characters wrap automatically. (#1154)
 
+- ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
+  or one line per dataset and measure for components) and a final line when they
+  are done. ``eegprep-console`` and the terminal that started ``eegprep-gui`` show
+  these lines, so you can see that precomputation is running.
+
 - ``headplot`` and ``pop_headplot`` 3-D heads show the electrodes on the side of
   the head that faces you, and hide the ones behind it, also while you rotate a
   head. Before, the head hid every electrode or showed all of them through the
@@ -209,6 +214,11 @@ Unreleased
   ``errordlg2`` and warning or info message boxes share the EEGLAB blue background and
   dialog font. The ``Edit > Select epochs or events`` (``pop_selectevent``) confirmation
   also uses EEGLAB's ``Confirmation`` title and epoch count wording. (#1107)
+
+- The channel plot dialog of a STUDY (``pop_chanplot``) is closer to EEGLAB. The ERSP
+  **Params** button covers the ERSP and ITC rows, the statistics button reads "STATS"
+  over "params", and the design menu is bold. **Sel. all** lists each subject followed
+  by "All", and the subject list shows the subjects of the current design. (#969)
 
 - The confirmation of ``Edit > Select epochs or events`` (``pop_selectevent``) offers
   ``Cancel`` and ``Ok`` again. It offered only ``Cancel``, so a selection made in the

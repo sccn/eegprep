@@ -35,6 +35,15 @@ The same workflow in Python can reuse the sample epoched ICA dataset:
    STUDY, ALLEEG, com = pop_study(None, ALLEEG, name="Tutorial study", return_com=True)
    STUDY, ALLEEG, com = pop_precomp(STUDY, ALLEEG, "channels", erp="on", return_com=True)
 
+While it runs, precomputation logs one line per channel (``std_precomp: channel
+3/32 (Cz)``), or for components one line per measure and dataset
+(``std_precomp: component erp dataset 2/10 (S02)``), and a final ``std_precomp:
+done`` line. ``eegprep-console`` and the terminal that started ``eegprep-gui``
+show these messages. In a script, enable them with
+``logging.basicConfig(level=logging.INFO, force=True)`` after ``import eegprep``
+(``force=True`` replaces the warning-level handler that ``import eegprep``
+installs).
+
 Implemented Workflows
 =====================
 
@@ -165,8 +174,9 @@ or ``logtrials`` set to ``'on'``, or ERPs, ERSPs or ITCs asked for a dataset
 with a single trial.
 
 In the channel plot dialog each row names one channel across subjects. Select
-several rows or use **Sel. all** to include every channel. The measure buttons
-show which cached results are available.
+several rows or use **Sel. all** to include every channel. The subject list names
+the subjects of the current design. The measure buttons show which cached results
+are available.
 
 ``pop_chanplot`` reads cached channel and component measures through the same
 ``std_readdata``/``std_erpplot``/``std_erspplot`` cache contract used by scripts,

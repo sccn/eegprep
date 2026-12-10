@@ -3,7 +3,11 @@ from __future__ import annotations
 import ast
 from copy import deepcopy
 import logging
+import os
+from pathlib import Path
 import re
+import subprocess
+import sys
 
 import matplotlib
 
@@ -16,7 +20,7 @@ import pytest
 import eegprep
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
-from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot
+from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
 from eegprep.functions.studyfunc.pop_study import pop_study
@@ -95,6 +99,80 @@ def test_std_precomp_baseline_and_design_contract(caplog):
     assert study["etc"]["eegprep"]["study_measures"]["design"] == 2
     np.testing.assert_allclose(np.mean(erpdata[:, :2], axis=1), 0.0)
     assert "ignoring EEGLAB-only option(s): interp" in caplog.text
+
+
+def test_std_precomp_logs_progress_and_completion(caplog):
+    study, alleeg = _study_pair()
+    labels = [chan["labels"] for chan in alleeg[0]["chanlocs"]]
+
+    with caplog.at_level(logging.INFO, logger="eegprep.functions.studyfunc.std_precomp"):
+        std_precomp(study, alleeg, "channels", erp="on")
+
+    for position, label in enumerate(labels, start=1):
+        assert f"channel {position}/{len(labels)} ({label})" in caplog.text
+    assert "std_precomp: done" in caplog.text
+
+
+def test_std_precomp_logs_component_progress_per_dataset(caplog):
+    first = create_test_eeg_with_ica(n_channels=5, n_samples=72, n_trials=3, n_components=4)
+    first.update({"setname": "ica1", "subject": "S01", "condition": "target"})
+    second = deepcopy(first)
+    second.update({"setname": "ica2", "subject": "S02", "condition": "standard"})
+    study, alleeg = pop_study(None, [first, second], name="Component progress study")
+
+    with caplog.at_level(logging.INFO, logger="eegprep.functions.studyfunc.std_precomp"):
+        std_precomp(study, alleeg, "components", erp="on", spec="on", scalp="on")
+
+    for measure in ("scalp", "erp", "spec"):
+        for position, setname in enumerate(("ica1", "ica2"), start=1):
+            assert f"std_precomp: component {measure} dataset {position}/2 ({setname})" in caplog.text
+    assert "std_precomp: done" in caplog.text
+
+
+_PRECOMP_SCRIPT = """
+import logging
+import eegprep
+from eegprep.functions.adminfunc import eeglab as eeglab_module
+from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_precomp import std_precomp
+from tests.fixtures import create_test_eeg
+
+def precompute(*args, **kwargs):
+    first = create_test_eeg(n_channels=2, n_samples=32, n_trials=2)
+    first.update({{"setname": "a", "subject": "S01", "condition": "x"}})
+    second = dict(first, setname="b", subject="S02")
+    study, alleeg = pop_study(None, [first, second], name="Progress")
+    std_precomp(study, alleeg, "channels", erp="on")
+
+{run}
+"""
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        # Script recipe from docs/source/user_guide/study_workflows.rst.
+        "logging.basicConfig(level=logging.INFO, force=True)\nprecompute()",
+        # eegprep-gui entry point, with the precompute run in place of the blocking GUI event loop.
+        "eeglab_module.eeglab = precompute\neeglab_module.main([])",
+    ],
+)
+def test_std_precomp_progress_reaches_stderr_after_import(run):
+    repo_root = Path(__file__).resolve().parents[1]
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(repo_root), str(repo_root / "src"), env.get("PYTHONPATH")]))
+    result = subprocess.run(
+        [sys.executable, "-c", _PRECOMP_SCRIPT.format(run=run)],
+        cwd=repo_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=True,
+    )
+
+    assert "std_precomp: channel 1/2" in result.stderr
+    assert "std_precomp: done" in result.stderr
 
 
 def test_component_measure_reads_map_requested_component_ids_to_cached_axis():
@@ -526,12 +604,29 @@ def test_precomp_heading_is_cut_after_80_characters(chanorcomp, ending):
 
 def test_channel_dialog_second_row_plots_second_channel():
     study, datasets = _study_pair()
-    study, command, figure = pop_chanplot(
-        study, datasets, gui=True, renderer=_Renderer({"chan_list": [2]}), plot="off", return_com=True
-    )
+    study["design"][0]["cases"]["value"] = ["S02"]
+    renderer = _Renderer({"chan_list": [2]})
+    study, command, figure = pop_chanplot(study, datasets, gui=True, renderer=renderer, plot="off", return_com=True)
+    subject_list = next(control for control in renderer.spec.controls if control.tag == "chan_onechan")
+    assert subject_list.string == "All subjects|S02 Ch1"
     assert study["etc"]["last_chanplot"]["channels"] == [2]
     assert "channels=[2]" in command
     plt.close(figure)
+
+
+@pytest.mark.parametrize(
+    ("cases", "listed"),
+    [
+        ({"label": "subject", "value": np.array(["S02", "S01"], dtype=object)}, "All subjects|S02 Ch1|S01 Ch1"),
+        ({"label": "subject", "value": np.empty((0, 0), dtype=object)}, "All subjects|S01 Ch1|S02 Ch1"),
+        (np.empty((0, 0)), "All subjects|S01 Ch1|S02 Ch1"),
+    ],
+)
+def test_channel_dialog_subjects_accept_design_cases_as_loaded_from_matlab(cases, listed):
+    study, datasets = _study_pair()
+    study["design"][0]["cases"] = cases
+    spec = pop_chanplot_dialog_spec(study, datasets)
+    assert next(control for control in spec.controls if control.tag == "chan_onechan").string == listed
 
 
 @pytest.mark.gui
@@ -580,13 +675,27 @@ def test_channel_dialog_select_all_and_spectra_action(qt_dialogs):
                 "S01 Ch1",
                 "S02 Ch1",
             ]
-            widgets["select_all_channels"].click()
-            assert qt_dialogs.qt._read_widget(widgets["chan_list"]) == [1, 2, 3]
+            assert widgets["stats"].text() == "STATS\nparams"
+            ersp, itc, params = (widgets[tag].geometry() for tag in ("plot_chan_ersp", "plot_chan_itc", "ersp_params"))
+            # 'vertexpand' 2.15 of pop_chanplot.m line 228: 2.15 rows high, down to the ITC row
+            assert abs(params.top() - ersp.top()) <= 1
+            assert abs(params.height() - 2.15 * ersp.height()) <= 1
+            assert params.bottom() >= itc.bottom() - 1
+            assert widgets["design"].font().bold()
+            widgets["chan_list"].item(1).setSelected(True)
             assert [widgets["chan_onechan"].item(i).text() for i in range(widgets["chan_onechan"].count())] == [
                 "All subjects",
                 "S01",
                 "S02",
             ]
+            widgets["select_all_channels"].click()
+            assert qt_dialogs.qt._read_widget(widgets["chan_list"]) == [1, 2, 3]
+            assert [widgets["chan_onechan"].item(i).text() for i in range(widgets["chan_onechan"].count())] == [
+                "All subjects",
+                "S01 All",
+                "S02 All",
+            ]
+            assert qt_dialogs.qt._read_widget(widgets["chan_onechan"]) == [1]
             widgets["plot_chan_spectra"].click()
             return {tag: qt_dialogs.qt._read_widget(widget) for tag, widget in widgets.items()}
 
