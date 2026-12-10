@@ -19,6 +19,11 @@ Unreleased
   extensions. Bundled plugins show the EEGPrep version. The console no longer
   prints an IPython tip or the ``pop_reref`` example. (#1170)
 
+- Warning, error, information, and question dialogs across the graphical interface now
+  use ``warndlg2``, ``errordlg2``, and ``questdlg2`` with the blue background, button
+  style, and font of the main dialogs instead of platform message boxes. Lines longer
+  than 100 characters wrap automatically. (#1154)
+
 - ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
   or one line per dataset and measure for components) and a final line when they
   are done. ``eegprep-console`` and the terminal that started ``eegprep-gui`` show

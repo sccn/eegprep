@@ -82,8 +82,7 @@ def test_rejmenu_supergui_geometry():
 @pytest.mark.gui
 @pytest.mark.parametrize("action,remaining,marked", [("keep", 3, 1), ("clear", 3, 0), ("reject", 2, 0)])
 def test_rejection_menu_final_actions(qt_dialogs, monkeypatch, action, remaining, marked):
-    box = qt_dialogs.qt.QtWidgets.QMessageBox
-    monkeypatch.setattr(box, "question", lambda *_: box.StandardButton.Yes)
+    monkeypatch.setattr(qt_dialogs.qt, "questdlg2", lambda *_args, **_kwargs: "Yes")
     eeg = _epoched_ica_eeg()
 
     class Renderer:
@@ -105,11 +104,14 @@ def test_rejection_menu_final_actions(qt_dialogs, monkeypatch, action, remaining
 
 @pytest.mark.gui
 def test_rejection_menu_reject_validates_marks_before_confirming(qt_dialogs, monkeypatch):
-    box = qt_dialogs.qt.QtWidgets.QMessageBox
     qdialog = qt_dialogs.qt.QtWidgets.QDialog
     questions: list[str] = []
 
-    monkeypatch.setattr(box, "question", lambda _parent, _title, text: questions.append(text) or box.StandardButton.Yes)
+    monkeypatch.setattr(
+        qt_dialogs.qt,
+        "questdlg2",
+        lambda text, *_args, **_kwargs: questions.append(text) or "Yes",
+    )
 
     zero_eeg = _epoched_ica_eeg()
     zero_eeg["reject"] = {}
@@ -132,7 +134,11 @@ def test_rejection_menu_reject_validates_marks_before_confirming(qt_dialogs, mon
     assert qt_dialogs.dialogs[-1].result() != qdialog.Accepted
     assert not qt_dialogs.qt._read_widget(all_widgets["reject"])
 
-    monkeypatch.setattr(box, "question", lambda _parent, _title, text: questions.append(text) or box.StandardButton.No)
+    monkeypatch.setattr(
+        qt_dialogs.qt,
+        "questdlg2",
+        lambda text, *_args, **_kwargs: questions.append(text) or "No",
+    )
     eeg = _epoched_ica_eeg()
 
     class DeclineThenKeep:
@@ -159,7 +165,7 @@ def test_rejection_menu_dispatch_commits_reject_through_pop_newset(
     qt_dialogs, monkeypatch, button, uses_newset, expected_sets, expected_trials
 ):
     qt_widgets = qt_dialogs.qt.QtWidgets
-    monkeypatch.setattr(qt_widgets.QMessageBox, "question", lambda *_: qt_widgets.QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(qt_dialogs.qt, "questdlg2", lambda *_args, **_kwargs: "Yes")
     seen_dialogs: list[str] = []
 
     def scripted_run(self, spec, initial_values=None):

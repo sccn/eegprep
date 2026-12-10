@@ -16,6 +16,7 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
+from tests.fixtures import questdlg2_text
 from tests.test_pop_loadset import _singleton_eeg
 from tests.test_cnt_eeglab_tests import _write_cnt
 from tests.test_egi_raw_eeglab_tests import _write_egi_raw
@@ -267,7 +268,7 @@ def test_importevent_invalid_fields_keep_dialog_open_for_correction(app, tmp_pat
         dialog = app.activeModalWidget()
         if dialog is None:
             return
-        if isinstance(dialog, QtWidgets.QMessageBox):
+        if dialog.objectName() == 'questdlg2':
             dialog.accept()
             return
         fields = dialog.findChild(QtWidgets.QLineEdit, 'fields')
@@ -763,8 +764,8 @@ def test_import_console_event_array_from_menu_and_replay(app, source, fields, ex
         dialog = app.activeModalWidget()
         if dialog is None:
             return
-        if isinstance(dialog, QtWidgets.QMessageBox):
-            errors.append(dialog.text())
+        if dialog.objectName() == 'questdlg2':
+            errors.append(questdlg2_text(dialog))
             dialog.accept()
             return
         if errors:

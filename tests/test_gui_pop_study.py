@@ -1440,9 +1440,7 @@ def test_pop_studydesign_offscreen_buttons_match_std_makedesign(tmp_path):
     _on_modal(
         qt_core,
         qt_widgets,
-        lambda child: (
-            isinstance(child, qt_widgets.QMessageBox) and "first STUDY design" in _dialog_text(child, qt_widgets)
-        ),
+        lambda child: child.objectName() == "questdlg2" and "first STUDY design" in _dialog_text(child, qt_widgets),
         close_warning,
         widgets["delete_design"].click,
     )

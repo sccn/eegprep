@@ -239,24 +239,30 @@ def close_figures():
 
 @pytest.fixture(autouse=True)
 def _no_unanswered_modal_dialogs(request, monkeypatch):
-    """Fail a test that opens a modal Qt dialog nobody answers, instead of hanging the whole run.
+    """Fail a test that opens a stock message box or an unanswered modal Qt dialog.
 
-    Tests answer dialogs through ``qt_dialogs``, or drive real ones and carry the
-    ``modal_dialogs`` marker.
+    Stock ``QMessageBox`` dialogs are refused in every test. Tests answer
+    ``questdlg2`` dialogs through ``qt_dialogs``, or drive real ones and carry
+    the ``modal_dialogs`` marker.
     """
-    if "qt_dialogs" in request.fixturenames or request.node.get_closest_marker("modal_dialogs"):
-        return
     try:
         from PySide6 import QtWidgets
     except ImportError:
+        return
+
+    def refuse_message_box(*_args, **_kwargs):
+        raise RuntimeError("stock QMessageBox is not allowed; use warndlg2, errordlg2, or questdlg2")
+
+    for name in ("warning", "critical", "information", "question", "exec", "open", "show"):
+        monkeypatch.setattr(QtWidgets.QMessageBox, name, refuse_message_box)
+
+    if "qt_dialogs" in request.fixturenames or request.node.get_closest_marker("modal_dialogs"):
         return
 
     def refuse(*_args, **_kwargs):
         raise RuntimeError("a modal Qt dialog opened during a test; answer it with the qt_dialogs fixture")
 
     monkeypatch.setattr(QtWidgets.QDialog, "exec", refuse)
-    for name in ("warning", "critical", "information", "question"):
-        monkeypatch.setattr(QtWidgets.QMessageBox, name, refuse)
 
 
 @pytest.fixture
@@ -271,8 +277,10 @@ def qt_dialogs(monkeypatch):
     """
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
-    from eegprep.functions.guifunc import qt as qt_module
-    from eegprep.functions.popfunc import pop_chansel as pop_chansel_module
+    errordlg2_module = importlib.import_module("eegprep.functions.guifunc.errordlg2")
+    qt_module = importlib.import_module("eegprep.functions.guifunc.qt")
+    warndlg2_module = importlib.import_module("eegprep.functions.guifunc.warndlg2")
+    pop_chansel_module = importlib.import_module("eegprep.functions.popfunc.pop_chansel")
 
     if qt_module.QtCore is None or qt_module.QtWidgets is None:
         pytest.skip("PySide6 Qt libraries unavailable in this environment")
@@ -292,9 +300,12 @@ def qt_dialogs(monkeypatch):
 
         return respond
 
-    box = qt_module.QtWidgets.QMessageBox
-    for name in ("warning", "critical", "information"):
-        monkeypatch.setattr(box, name, lambda _parent, title, text, *_args: state.messages.append((title, text)))
+    def record_message(prompt, title, *_buttons, **_kwargs):
+        state.messages.append((title, prompt))
+        return "OK"
+
+    monkeypatch.setattr(warndlg2_module, "questdlg2", record_message)
+    monkeypatch.setattr(errordlg2_module, "questdlg2", record_message)
     monkeypatch.setattr(qt_module.QtWidgets.QInputDialog, "getItem", answer("item"))
     monkeypatch.setattr(qt_module.QtWidgets.QInputDialog, "getText", answer("text"))
     monkeypatch.setattr(qt_module, "listdlg2", answer("listdlg2"))
