@@ -12,6 +12,7 @@ try:
 except ImportError:  # The full extra installs it; a plain pip install eegprep does not.
     eegprep_sample_data = None
 
+from eegprep.functions.adminfunc.logs import enable_eegprep_info_logging
 from eegprep.functions.adminfunc.pop_editoptions import load_eegprep_options
 from eegprep.functions.guifunc.main_window import build_main_window, open_main_window
 from eegprep.functions.guifunc.session import EEGPrepSession
@@ -190,10 +191,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.nogui:
         eeglab("nogui", show=False)
         return 0
-    eeglab(
-        "full" if args.full else None,
-        block=True,
-        include_plugins=not args.no_plugins,
-        native_menu_bar=False if args.window_menu_bar else None,
-    )
+    # Progress lines such as std_precomp's go to the terminal that started eegprep-gui.
+    restore_logging = enable_eegprep_info_logging()
+    try:
+        eeglab(
+            "full" if args.full else None,
+            block=True,
+            include_plugins=not args.no_plugins,
+            native_menu_bar=False if args.window_menu_bar else None,
+        )
+    finally:
+        restore_logging()
     return 0
