@@ -348,6 +348,8 @@ class ConsoleEegh:
     def __call__(self, command: Any = None, *args: Any) -> Any:
         """Show, search, edit, or replay session history like EEGLAB ``eegh``.
 
+        ``eegh()`` prints the history newest-first, one numbered entry per line.
+
         ``eegh(n)`` with a positive ``n`` replays history entry ``n`` and returns its
         text. An entry with a top-level ``await``, such as
         ``EEG = await pop_iclabel_async(EEG, 'default');``, cannot run synchronously,
@@ -361,7 +363,9 @@ class ConsoleEegh:
         if index is not None and isinstance(command, np.ndarray):
             command = index
         if command is None:
-            return eegh(None, self.bridge.session.ALLCOM)
+            # Like eegh.m called without an output: print the history, one entry per line.
+            print(eegh(None, self.bridge.session.ALLCOM))
+            return None
         if isinstance(command, str) and command.strip().lower() == "find":
             text = "" if not args else str(args[0])
             return eegh_find(self.bridge.session.ALLCOM, text)

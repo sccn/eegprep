@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- In ``eegprep-console``, ``eegh()`` prints the session history with one
+  numbered command per line, newest first. Before, it returned one string that
+  the console showed with literal ``\n`` separators.
+
 - ``eegprep-console`` lists the plugins it loads at startup, one
   ``eegprep: adding "<plugin>" v<version>`` line each, for bundled and installed
   extensions. Bundled plugins show the EEGPrep version. The console no longer
