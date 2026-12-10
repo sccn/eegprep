@@ -413,9 +413,10 @@ class QtDialogRenderer:
                 # MATLAB draws a text from the top of its box
                 widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignTop)
             elif control.style.lower() == "pushbutton":
-                # MATLAB draws the label as HTML, which collapses runs of white space; && keeps Qt from
-                # reading & as a shortcut marker
-                widget.setText(" ".join(button_text(control.string).split()).replace("&", "&&"))
+                # MATLAB draws the label as HTML, which collapses runs of white space inside a line; && keeps
+                # Qt from reading & as a shortcut marker
+                lines = button_text(control.string).split("\n")
+                widget.setText("\n".join(" ".join(line.split()) for line in lines).replace("&", "&&"))
             if control.tag:
                 widgets[control.tag] = widget
             placed.append(widget)
@@ -618,21 +619,27 @@ class QtDialogRenderer:
 
             if source is not None and _qt_isinstance(source, "QListWidget"):
                 source.currentRowChanged.connect(apply_options)
-        elif callback.name == "select_all_rows":
-            widgets[params["source"]].clicked.connect(widgets[params["target"]].selectAll)
         elif callback.name == "study_channel_subjects":
             channel_list = widgets[params["source"]]
             subject_list = widgets[params["target"]]
+            subjects = params["subjects"]
 
-            def refresh_subjects():
-                selected = channel_list.selectedIndexes()
-                subjects = params["subjects"]
-                label = params["labels"][selected[0].row()] if len(selected) == 1 else ""
+            def show_subjects(label):
                 subject_list.clear()
                 subject_list.addItems([subjects[0], *[f"{name} {label}".strip() for name in subjects[1:]]])
                 subject_list.setCurrentRow(0)
 
+            def refresh_subjects():
+                selected = channel_list.selectedIndexes()
+                show_subjects(params["labels"][selected[0].row()] if len(selected) == 1 else "")
+
+            def select_all_channels():
+                # pop_chanplot.m lines 399-409 (sel_all_chans)
+                channel_list.selectAll()
+                show_subjects("All")
+
             channel_list.itemSelectionChanged.connect(refresh_subjects)
+            widgets[params["select_all"]].clicked.connect(select_all_channels)
         elif callback.name == "select_channels":
             button = widgets[params["button"]]
             target = widgets[params["target"]]

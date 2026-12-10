@@ -16,7 +16,7 @@ import pytest
 import eegprep
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
-from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot
+from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
 from eegprep.functions.studyfunc.pop_study import pop_study
@@ -526,12 +526,29 @@ def test_precomp_heading_is_cut_after_80_characters(chanorcomp, ending):
 
 def test_channel_dialog_second_row_plots_second_channel():
     study, datasets = _study_pair()
-    study, command, figure = pop_chanplot(
-        study, datasets, gui=True, renderer=_Renderer({"chan_list": [2]}), plot="off", return_com=True
-    )
+    study["design"][0]["cases"]["value"] = ["S02"]
+    renderer = _Renderer({"chan_list": [2]})
+    study, command, figure = pop_chanplot(study, datasets, gui=True, renderer=renderer, plot="off", return_com=True)
+    subject_list = next(control for control in renderer.spec.controls if control.tag == "chan_onechan")
+    assert subject_list.string == "All subjects|S02 Ch1"
     assert study["etc"]["last_chanplot"]["channels"] == [2]
     assert "channels=[2]" in command
     plt.close(figure)
+
+
+@pytest.mark.parametrize(
+    ("cases", "listed"),
+    [
+        ({"label": "subject", "value": np.array(["S02", "S01"], dtype=object)}, "All subjects|S02 Ch1|S01 Ch1"),
+        ({"label": "subject", "value": np.empty((0, 0), dtype=object)}, "All subjects|S01 Ch1|S02 Ch1"),
+        (np.empty((0, 0)), "All subjects|S01 Ch1|S02 Ch1"),
+    ],
+)
+def test_channel_dialog_subjects_accept_design_cases_as_loaded_from_matlab(cases, listed):
+    study, datasets = _study_pair()
+    study["design"][0]["cases"] = cases
+    spec = pop_chanplot_dialog_spec(study, datasets)
+    assert next(control for control in spec.controls if control.tag == "chan_onechan").string == listed
 
 
 @pytest.mark.gui
@@ -580,13 +597,27 @@ def test_channel_dialog_select_all_and_spectra_action(qt_dialogs):
                 "S01 Ch1",
                 "S02 Ch1",
             ]
-            widgets["select_all_channels"].click()
-            assert qt_dialogs.qt._read_widget(widgets["chan_list"]) == [1, 2, 3]
+            assert widgets["stats"].text() == "STATS\nparams"
+            ersp, itc, params = (widgets[tag].geometry() for tag in ("plot_chan_ersp", "plot_chan_itc", "ersp_params"))
+            # 'vertexpand' 2.15 of pop_chanplot.m line 228: 2.15 rows high, down to the ITC row
+            assert abs(params.top() - ersp.top()) <= 1
+            assert abs(params.height() - 2.15 * ersp.height()) <= 1
+            assert params.bottom() >= itc.bottom() - 1
+            assert widgets["design"].font().bold()
+            widgets["chan_list"].item(1).setSelected(True)
             assert [widgets["chan_onechan"].item(i).text() for i in range(widgets["chan_onechan"].count())] == [
                 "All subjects",
                 "S01",
                 "S02",
             ]
+            widgets["select_all_channels"].click()
+            assert qt_dialogs.qt._read_widget(widgets["chan_list"]) == [1, 2, 3]
+            assert [widgets["chan_onechan"].item(i).text() for i in range(widgets["chan_onechan"].count())] == [
+                "All subjects",
+                "S01 All",
+                "S02 All",
+            ]
+            assert qt_dialogs.qt._read_widget(widgets["chan_onechan"]) == [1]
             widgets["plot_chan_spectra"].click()
             return {tag: qt_dialogs.qt._read_widget(widget) for tag, widget in widgets.items()}
 
