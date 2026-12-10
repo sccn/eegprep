@@ -793,13 +793,16 @@ def test_command_echo_is_separate_from_session_history():
     workspace.close()
 
 
-def test_default_console_eegh_uses_session_history_after_public_exports_bind():
+def test_default_console_eegh_prints_session_history_after_public_exports_bind(capsys):
     session = EEGPrepSession()
     workspace = EEGPrepConsoleWorkspace(session)
     session.add_history("EEG = pop_loadset('sample.set');")
+    session.add_history("EEG = pop_resample(EEG, 64);")
 
-    assert workspace.namespace["eegh"]() == "1. EEG = pop_loadset('sample.set');"
-    assert workspace.namespace["eegprep"].eegh() == "1. EEG = pop_loadset('sample.set');"
+    assert workspace.namespace["eegh"]() is None
+    assert workspace.namespace["eegprep"].eegh() is None
+    expected = "1. EEG = pop_resample(EEG, 64);\n2. EEG = pop_loadset('sample.set');\n"
+    assert capsys.readouterr().out == expected * 2
     workspace.close()
 
 

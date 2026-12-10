@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- In ``eegprep-console``, ``eegh()`` prints the session history with one
+  numbered command per line, newest first. Before, it returned one string that
+  the console showed with literal ``\n`` separators.
+
 - ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
   or one line per dataset and measure for components) and a final line when they
   are done. ``eegprep-console`` and the terminal that started ``eegprep-gui`` show
