@@ -140,6 +140,7 @@ def std_precomp(
         "recompute": "on" if is_on(recompute) else "off",
     }
     study["saved"] = "no"
+    logger.info("std_precomp: done (%s)", ", ".join(computed))
     command = _history_command(
         chanorcomp,
         computed,
@@ -190,8 +191,9 @@ def _precompute_channels(
             "Run std_interp first or pass a channel list common to all datasets."
         )
     groups = []
-    for channel_index, channel_rows in zip(selected, rows_by_channel):
+    for position, (channel_index, channel_rows) in enumerate(zip(selected, rows_by_channel), start=1):
         label = labels[channel_index]
+        logger.info("std_precomp: channel %d/%d (%s)", position, len(selected), label)
         prior = cached.get(label, {})
         entry: dict[str, Any] = {
             "name": label,
@@ -330,6 +332,12 @@ def _precompute_components(
             "components": (selected + 1).tolist(),
         },
     }
+    logger.info(
+        "std_precomp: computing %s for %d components in %d datasets",
+        ", ".join(computed),
+        len(selected),
+        len(datasets),
+    )
     if scalp:
         cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
     if "erp" in computed:
@@ -442,6 +450,7 @@ def _component_erp(
     values = []
     trials = []
     for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
+        _log_component_dataset("erp", dataset_index, datasets)
         maps = np.asarray(eeg.get("icawinv", []), dtype=float)
         dataset_values = []
         dataset_trials = []
@@ -493,6 +502,7 @@ def _component_spec(
     trials: list[list[np.ndarray | None]] = []
     freqs = None
     for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
+        _log_component_dataset("spec", dataset_index, datasets)
         dataset_values = []
         dataset_trials = []
         for component_position, component_index in enumerate(selected):
@@ -591,6 +601,7 @@ def _component_time_frequency(
     trial_power: list[list[np.ndarray | None]] = []
     trial_phase: list[list[np.ndarray | None]] = []
     for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
+        _log_component_dataset("ersp/itc", dataset_index, datasets)
         dataset_ersp = []
         dataset_itc = []
         dataset_powbase = []
@@ -762,6 +773,7 @@ def _component_topographies(
 ) -> list[Any]:
     topographies = []
     for dataset_index, eeg in enumerate(datasets):
+        _log_component_dataset("scalp", dataset_index, datasets)
         maps = np.asarray(eeg.get("icawinv", []), dtype=float)
         if maps.size == 0:
             raise ValueError("scalp component precompute requires EEG.icawinv")
@@ -775,6 +787,16 @@ def _component_topographies(
             dataset_maps.append(maps[:, component_index])
         topographies.append(np.asarray(dataset_maps, dtype=float))
     return np.asarray(topographies, dtype=float).tolist()
+
+
+def _log_component_dataset(measure: str, dataset_index: int, datasets: list[dict[str, Any]]) -> None:
+    logger.info(
+        "std_precomp: component %s dataset %d/%d (%s)",
+        measure,
+        dataset_index + 1,
+        len(datasets),
+        datasets[dataset_index].get("setname") or "",
+    )
 
 
 def _keep_cached(prior: dict[str, Any], data_field: str, force: bool) -> bool:
