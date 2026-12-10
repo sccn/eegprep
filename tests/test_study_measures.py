@@ -94,6 +94,18 @@ def test_std_precomp_baseline_and_design_contract(caplog):
     assert "ignoring EEGLAB-only option(s): interp" in caplog.text
 
 
+def test_std_precomp_logs_progress_and_completion(caplog):
+    study, alleeg = _study_pair()
+    labels = [chan["labels"] for chan in alleeg[0]["chanlocs"]]
+
+    with caplog.at_level(logging.INFO, logger="eegprep.functions.studyfunc.std_precomp"):
+        std_precomp(study, alleeg, "channels", erp="on")
+
+    for position, label in enumerate(labels, start=1):
+        assert f"channel {position}/{len(labels)} ({label})" in caplog.text
+    assert "std_precomp: done" in caplog.text
+
+
 def test_component_measure_reads_map_requested_component_ids_to_cached_axis():
     eeg = create_test_eeg_with_ica(n_channels=5, n_samples=72, n_trials=3, n_components=4)
     eeg.update({"setname": "ica1", "subject": "S01", "condition": "target"})

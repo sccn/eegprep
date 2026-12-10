@@ -35,6 +35,11 @@ The same workflow in Python can reuse the sample epoched ICA dataset:
    STUDY, ALLEEG, com = pop_study(None, ALLEEG, name="Tutorial study", return_com=True)
    STUDY, ALLEEG, com = pop_precomp(STUDY, ALLEEG, "channels", erp="on", return_com=True)
 
+While it runs, precomputation logs one line per channel (``std_precomp: channel
+3/32 (Cz)``), or the list of measures for components, and a final ``std_precomp:
+done`` line. ``eegprep-console`` shows these messages. In a script, enable them
+with ``logging.basicConfig(level=logging.INFO)``.
+
 Implemented Workflows
 =====================
 

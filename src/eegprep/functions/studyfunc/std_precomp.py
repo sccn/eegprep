@@ -136,6 +136,7 @@ def std_precomp(
         "recompute": "on" if is_on(recompute) else "off",
     }
     study["saved"] = "no"
+    logger.info("std_precomp: done (%s)", ", ".join(computed))
     command = _history_command(
         chanorcomp,
         computed,
@@ -167,8 +168,9 @@ def _precompute_channels(
     labels = channel_labels(datasets[0])
     selected = _channel_indices(chanorcomp, labels)
     groups = []
-    for channel_index in selected:
+    for position, channel_index in enumerate(selected, start=1):
         label = labels[channel_index]
+        logger.info("std_precomp: channel %d/%d (%s)", position, len(selected), label)
         prior = cached.get(label, {})
         entry: dict[str, Any] = {
             "name": label,
@@ -307,6 +309,12 @@ def _precompute_components(
             "components": (selected + 1).tolist(),
         },
     }
+    logger.info(
+        "std_precomp: computing %s for %d components in %d datasets",
+        ", ".join(computed),
+        len(selected),
+        len(datasets),
+    )
     if scalp:
         cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
     if "erp" in computed:
