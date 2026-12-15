@@ -34,6 +34,8 @@ from eegprep.functions.sigprocfunc.writelocs import writelocs
 _CHANNEL_FIELDS = ("labels", "theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius", "type", "ref")
 _LOCATION_FIELDS = ("theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius")
 # pop_chanedit.m 'lookup' maps these names to DIPFIT template_models(1|2).chanfile.
+# pop_chanedit.m turns the nose to +X only when the typed name contains '.elc', so its
+# .ced alias keeps the file's +Y coordinates. EEGPrep turns both: they read the same file.
 _DIPFIT_LOOKUP_ALIASES = {
     "standard-10-5-cap385.elp": "resources/dipfit/standard_BESA/standard-10-5-cap385.elp",
     "standard_1005.elc": "resources/dipfit/standard_BEM/elec/standard_1005.elc",

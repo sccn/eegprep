@@ -15,7 +15,10 @@ channel-location template. EEGPrep records the template filename and nose
 direction in `EEG["chaninfo"]`; labels absent from the template remain in the
 dataset without invented coordinates. The names `standard-10-5-cap385.elp`,
 `standard_1005.elc`, and `standard_1005.ced` select the bundled DIPFIT BESA
-and BEM templates without a path.
+and BEM templates without a path. Both BEM names read `standard_1005.elc` and
+turn its coordinates so the nose points to +X, with `originalnosedir` set to
+`+Y`. EEGLAB turns only `standard_1005.elc` and leaves `standard_1005.ced` in
+the file's +Y orientation.
 
 The GUI presents the first channel in an EEGLAB-style channel editor. Type a
 channel number and press Enter, or use the arrows, to show another channel.

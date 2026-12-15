@@ -13,7 +13,10 @@ Unreleased
 - ``pop_chanedit(EEG, "lookup", ...)`` accepts the template names
   ``standard-10-5-cap385.elp``, ``standard_1005.elc``, and ``standard_1005.ced``
   without a path and uses the bundled DIPFIT templates, as EEGLAB does. Before,
-  these names raised ``FileNotFoundError``. (#1184)
+  these names raised ``FileNotFoundError``. Both BEM names read
+  ``standard_1005.elc``, so EEGPrep turns both to the nose at +X. EEGLAB does
+  this only for ``standard_1005.elc``: with ``standard_1005.ced`` it keeps the
+  file's +Y coordinates while recording the nose at +X. (#1184)
 
 - In ``eegprep-console``, ``eegh()`` prints the session history with one
   numbered command per line, newest first. Before, it returned one string that
