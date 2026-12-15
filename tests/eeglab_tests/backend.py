@@ -126,7 +126,15 @@ def _python_outputs(name, result, nargout):
 # greater than one is that request. Other pop_* functions are left alone: their
 # extra outputs are data, not the command string.
 _NARGOUT_COMMAND = frozenset(
-    {"pop_adjustevents", "pop_comments", "pop_copyset", "pop_editeventfield", "pop_rejtrend", "pop_rmbase", "pop_subcomp"}
+    {
+        "pop_adjustevents",
+        "pop_comments",
+        "pop_copyset",
+        "pop_editeventfield",
+        "pop_rejtrend",
+        "pop_rmbase",
+        "pop_subcomp",
+    }
 )
 # Optional Python flags that correspond to a MATLAB output count.
 _NARGOUT_FLAGS = {
