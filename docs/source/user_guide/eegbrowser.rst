@@ -104,6 +104,11 @@ Component mode uses ICA activations and writes ICA-prefixed rejection fields
 where applicable. Event overlays use EEGLAB one-based event latencies; Python
 array indexing remains zero-based internally.
 
+``Display > Plot event duration`` (the ``ploteventdur`` option) shades the time
+covered by each event that has a duration. The shading appears in every window
+the event overlaps, even when the event starts before the window. It then
+begins at the left edge of the window, as in EEGLAB.
+
 Accepting Browser Results
 =========================
 
