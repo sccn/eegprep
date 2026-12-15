@@ -179,8 +179,8 @@ computes it. ``logtrials`` sets the average over trials stored in ``specdata``:
 ``'off'`` (the default for ``'psd'``) converts the average power to decibels.
 ``'pmtm'``, ``'pburg'`` and ``'ft_freqanalysis'`` raise an error, and so does
 ``'fft'`` on a dataset with a single trial, because EEGPrep does not yet cut
-continuous data into 1 s epochs as EEGLAB does: epoch such datasets first, for
-example with ``eeg_regepochs``. Before this
+continuous data into 1 s epochs as EEGLAB does: use ``'psd'`` for such
+datasets, or epoch them first, for example with ``eeg_regepochs``. Before this
 change ``specmode`` and ``logtrials`` were not read and every spectrum was the
 Welch one, so recompute a spectrum that was asked with ``'fft'`` using
 ``recompute='on'``.
@@ -196,8 +196,9 @@ its first 20 trials (the spectrum of every channel, or the ERSP of the first
 channel), so you can check the parameters before the full run. **Ok** keeps the dialog open and says why when EEGPrep cannot do
 what is checked: no measure selected, one of the two ICA removal boxes, datasets
 that do not have the same channels, a spectral method other than ``'fft'``
-or ``logtrials`` set to ``'on'``, or ERPs, ERSPs, ITCs or the ``'fft'``
-spectrum asked for a dataset with a single trial.
+and ``'psd'``, ``logtrials`` set to ``'on'``, or ERPs, ERSPs, ITCs or the
+``'fft'`` spectrum asked for a dataset with a single trial. For such a dataset
+write ``'specmode', 'psd'`` in the parameter box of the power spectrum.
 
 In the channel plot dialog each row names one channel across subjects. Select
 several rows or use **Sel. all** to include every channel. The subject list names

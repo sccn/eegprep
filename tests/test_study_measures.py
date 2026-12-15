@@ -184,7 +184,7 @@ def test_std_precomp_refuses_the_fft_spectrum_of_continuous_data():
     """std_spec.m lines 265 to 303 cut continuous data into 1 s epochs first, which EEGPrep does not do yet."""
     study, alleeg = pop_study(None, [create_test_eeg(n_channels=3, n_samples=512, srate=128)], name="Continuous")
 
-    with pytest.raises(ValueError, match="one trial"):
+    with pytest.raises(ValueError, match="one trial.*'psd'"):
         std_precomp(study, alleeg, [1], spec="on", specparams={"specmode": "fft"})
 
 
@@ -641,6 +641,12 @@ def test_precomp_dialog_accepts_a_measure_it_can_compute():
 
     components = pop_precomp_dialog_spec(study, datasets, "components")
     components.validate(_precomp_values(components, scalp_on=True))
+
+    continuous = deepcopy(datasets)
+    continuous[1]["data"] = continuous[1]["data"][:, :, 0]
+    continuous[1]["trials"] = 1
+    continuous_spec = pop_precomp_dialog_spec(study, continuous, "channels")
+    continuous_spec.validate(_precomp_values(continuous_spec, spectra_on=True, spec_params="'specmode', 'psd'"))
 
 
 def test_std_precomp_matches_channels_by_label_when_dataset_order_differs():

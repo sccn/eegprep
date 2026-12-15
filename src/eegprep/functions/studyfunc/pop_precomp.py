@@ -403,8 +403,8 @@ def _spectrum_params(text: Any) -> dict[str, Any]:
     """Parse the spectrum options and refuse those ``std_precomp`` does not read."""
     params = parse_plot_options_text(text)
     specmode = str(params.get("specmode", "fft")).lower()
-    if specmode != "fft":
-        raise ValueError(f"The spectral method '{specmode}' is not available yet in EEGPrep. Use 'fft'.")
+    if specmode not in ("fft", "psd"):
+        raise ValueError(f"The spectral method '{specmode}' is not available yet in EEGPrep. Use 'fft' or 'psd'.")
     if is_on(params.get("logtrials", "off")):
         raise ValueError("The option 'logtrials' is not available yet in EEGPrep. Set it to 'off'.")
     return params
@@ -459,7 +459,7 @@ def _validate_precomp(datasets: list[dict[str, Any]], is_components: bool, value
         if fft_spectrum:
             raise ValueError(
                 "Some datasets have only one trial, cannot compute the 'fft' spectrum yet in EEGPrep. "
-                "Epoch the datasets first."
+                "Use 'specmode', 'psd' or epoch the datasets first."
             )
         if ersp or itc:
             raise ValueError("Some datasets have only one trial, cannot compute ERSP/ITC")

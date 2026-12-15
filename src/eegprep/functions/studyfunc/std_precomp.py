@@ -561,7 +561,7 @@ def _single_trial_spectra(
         if data.shape[-1] == 1:
             raise ValueError(
                 "std_precomp: the 'fft' spectrum of a dataset with one trial (continuous data) is not "
-                "available yet. Epoch the datasets first, for example with eeg_regepochs."
+                "available yet. Use specmode 'psd' or epoch the datasets first, for example with eeg_regepochs."
             )
         return _fft_trial_power(data, float(eeg.get("srate", 1.0) or 1.0), _optional_int(params.get("nfft")))
     if specmode != "psd":
