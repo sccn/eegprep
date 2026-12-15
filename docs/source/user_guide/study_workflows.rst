@@ -168,6 +168,20 @@ an earlier version of EEGPrep whose datasets do not share the same channel order
 must be recomputed with ``recompute='on'``, because ``recompute='off'`` keeps
 the cached values.
 
+``specparams`` selects the spectrum with ``specmode``. Without it, or with
+``'psd'``, each trial gets a Welch power spectral density. With ``'fft'``, the
+value the ``pop_precomp`` dialog proposes, each epoch is detrended, tapered with
+a Hamming window over its whole length and transformed, and the power is the
+squared magnitude of the transform at ``k * srate / nfft`` for ``k`` from 1 to
+``nfft // 2 - 1``, without the 0 Hz and Nyquist values, as EEGLAB ``std_spec``
+computes it. ``logtrials`` sets the average over trials stored in ``specdata``:
+``'on'`` (the default for ``'fft'``) averages the decibels of the trials and
+``'off'`` (the default for ``'psd'``) converts the average power to decibels.
+``'pmtm'``, ``'pburg'`` and ``'ft_freqanalysis'`` raise an error. Before this
+change ``specmode`` and ``logtrials`` were not read and every spectrum was the
+Welch one, so recompute a spectrum that was asked with ``'fft'`` using
+``recompute='on'``.
+
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.
@@ -239,9 +253,11 @@ Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
 cells. ``erpdatatrials`` stores baseline-corrected amplitudes;
-``specdatatrials`` stores linear spectral density; ``erspdatatrials`` stores
+``specdatatrials`` stores linear power (spectral density for ``'psd'``, squared
+FFT magnitude for ``'fft'``); ``erspdatatrials`` stores
 linear, baseline-corrected power; and ``itcdatatrials`` stores phase in radians.
-Spectrum and ERSP power are averaged before conversion to decibels, while ITC
+For the cells of a trial-level design, spectrum and ERSP power are averaged
+before conversion to decibels, also when ``logtrials`` is ``'on'``, while ITC
 uses circular phase averaging. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``

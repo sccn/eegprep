@@ -59,6 +59,18 @@ Unreleased
   final kept sample that stands alone after a rejected last window, as EEGLAB does.
   The cleaned data can be one sample shorter than before in that case. (#1145)
 
+- ``std_precomp`` and ``pop_precomp`` now compute the ``'fft'`` spectrum as EEGLAB
+  ``std_spec`` does: each epoch is detrended, tapered with a Hamming window and
+  transformed, and the squared magnitude is stored from the first frequency above
+  0 Hz to the last one below the Nyquist frequency. ``logtrials`` is read: ``'on'``,
+  the default for ``'fft'``, averages the decibels of the trials. Before,
+  ``specmode`` and ``logtrials`` were ignored and every spectrum was a Welch
+  estimate on a 1 Hz grid, so the stored ``'fft'`` values and frequencies change:
+  recompute them with ``recompute='on'``. ``'pmtm'``, ``'pburg'`` and
+  ``'ft_freqanalysis'`` now raise an error instead of returning the Welch
+  spectrum. Spectra computed without ``specmode`` and ``logtrials`` do not
+  change. (#1165)
+
 - ``pop_precomp`` dialogs react to clicks as in EEGLAB. Checking a measure enables its
   **...** and **Test** buttons with its parameter box. **...** opens the parameter
   dialog of the measure, and **Test** plots a trial run on the first dataset. **Ok**

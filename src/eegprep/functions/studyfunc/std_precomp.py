@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 import numpy as np
+from scipy.signal import detrend
 
 from eegprep.functions.popfunc.eeg_mergelocs import eeg_mergelocs
 from eegprep.functions.popfunc.plot_utils import (
@@ -61,7 +62,10 @@ def std_precomp(
     parent ``STUDY.cluster`` entry for components. Channels are matched across
     datasets by label in the merged montage order from ``eeg_mergelocs``, and
     numeric channel selections use positions starting at 1 in that merged list.
-    ``savetrials='on'`` also
+    In ``specparams``, ``specmode`` selects the spectrum: ``'psd'`` (default,
+    Welch) or ``'fft'`` (the Hamming-tapered FFT of each detrended epoch).
+    ``logtrials`` averages the decibels of the trials (``'on'``, default for
+    ``'fft'``) or their power (``'off'``). ``savetrials='on'`` also
     retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
     and ITC phase. Field names follow EEGLAB's cached-measure names without
     runtime sidecar dependencies.
@@ -305,7 +309,7 @@ def _precompute_channels(
             if "erp" in computed:
                 trial_cache["erpdatatrials"] = "baseline-corrected amplitude"
             if "spec" in computed:
-                trial_cache["specdatatrials"] = "linear power spectral density"
+                trial_cache["specdatatrials"] = _spec_trial_unit(specparams)
             if "ersp" in computed:
                 trial_cache["erspdatatrials"] = "linear baseline-corrected power"
             if "itc" in computed:
@@ -433,7 +437,7 @@ def _precompute_components(
         if "erp" in computed:
             trial_cache["erpdatatrials"] = "baseline-corrected amplitude"
         if "spec" in computed:
-            trial_cache["specdatatrials"] = "linear power spectral density"
+            trial_cache["specdatatrials"] = _spec_trial_unit(specparams)
         if "ersp" in computed:
             trial_cache["erspdatatrials"] = "linear baseline-corrected power"
         if "itc" in computed:
@@ -501,7 +505,7 @@ def _channel_spec(
         data = eeg_epoch_data(eeg)[row : row + 1, :, :]
         trial_power, frequency_values = _single_trial_spectra(data, eeg, params)
         freqs = _check_axis(freqs, frequency_values, "spectrum frequencies")
-        spectra.append(_power_to_db(np.nanmean(trial_power, axis=-1))[0])
+        spectra.append(_trial_average_db(trial_power, params)[0])
         trials.append(trial_power[0])
     return (
         np.asarray(spectra, dtype=float).tolist(),
@@ -535,7 +539,7 @@ def _component_spec(
                 params,
             )
             freqs = _check_axis(freqs, frequency_values, "spectrum frequencies")
-            dataset_values.append(_power_to_db(np.nanmean(trial_power, axis=-1))[0])
+            dataset_values.append(_trial_average_db(trial_power, params)[0])
             dataset_trials.append(trial_power[0])
         spectra.append(dataset_values)
         trials.append(dataset_trials)
@@ -551,6 +555,11 @@ def _component_spec(
 def _single_trial_spectra(
     data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]
 ) -> tuple[np.ndarray, np.ndarray]:
+    specmode = _specmode(params)
+    if specmode == "fft":
+        return _fft_trial_power(data, float(eeg.get("srate", 1.0) or 1.0), _optional_int(params.get("nfft")))
+    if specmode != "psd":
+        raise ValueError(f"std_precomp: the spectral method '{specmode}' is not available, use 'fft' or 'psd'")
     powers = []
     freqs = None
     for trial_index in range(data.shape[-1]):
@@ -565,6 +574,39 @@ def _single_trial_spectra(
         freqs = _check_axis(freqs, frequency_values, "spectrum frequencies")
         powers.append(10.0 ** (np.asarray(spectrum, dtype=float) / 10.0))
     return np.stack(powers, axis=-1), np.asarray(freqs, dtype=float)
+
+
+def _specmode(params: dict[str, Any]) -> str:
+    return str(params.get("specmode", "psd")).lower()
+
+
+def _spec_trial_unit(params: dict[str, Any]) -> str:
+    return "linear power" if _specmode(params) == "fft" else "linear power spectral density"
+
+
+def _fft_trial_power(data: np.ndarray, srate: float, nfft: int | None) -> tuple[np.ndarray, np.ndarray]:
+    """Return the single-trial power of the 'fft' mode of std_spec.m (lines 435 to 466).
+
+    Each epoch is detrended, tapered with a Hamming window over its whole length
+    and transformed. The power is the squared magnitude, without normalization,
+    at ``(1:floor(nfft/2)-1) * srate / nfft``: no DC and no Nyquist bin.
+    """
+    tapered = detrend(data, axis=1) * np.hamming(data.shape[1])[:, np.newaxis]
+    spectrum = np.fft.fft(tapered, n=nfft, axis=1)
+    count = spectrum.shape[1]
+    kept = spectrum[:, 1 : count // 2, :]
+    return kept.real**2 + kept.imag**2, np.arange(1, count // 2) * srate / count
+
+
+def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
+    """Average single-trial power into decibels as std_readdata.m (lines 277 to 283) does.
+
+    With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 307),
+    the decibels of each trial are averaged. Otherwise the power is averaged first.
+    """
+    if is_on(params.get("logtrials", "on" if _specmode(params) == "fft" else "off")):
+        return np.nanmean(_power_to_db(power), axis=-1)
+    return _power_to_db(np.nanmean(power, axis=-1))
 
 
 def _power_to_db(power: np.ndarray) -> np.ndarray:
