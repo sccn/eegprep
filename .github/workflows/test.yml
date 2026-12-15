@@ -705,3 +705,12 @@ jobs:
             -m "parity and not slow and not gui" \
             --timeout=600 \
             --timeout-method=signal
+
+      # The step above leaves out GUI contracts. This one opens no modal dialog, so it
+      # runs here by node id, with the repository's thread timeout.
+      - name: Run eegplot event duration contract on the Python backend
+        run: |
+          uv run --no-sync pytest \
+            "tests/test_eegplot.py::test_reference_eegplot_shades_event_duration_in_every_overlapping_window" \
+            --eeglab-backend python \
+            --eeglab-suite-root "$GITHUB_WORKSPACE/eeglab_tests"

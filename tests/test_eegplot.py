@@ -33,6 +33,19 @@ SAMPLE_DATASET = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_d
 _EEGPLOT_SOURCE = "unittesting_sigprocfunc/eegplot/sigprocfunc_eegplot_wrapperTest.m"
 _EEGPLOT2EVENT_SOURCE = "unittesting_sigprocfunc/eegplot2event/sigprocfunc_eegplot2event_wrapperTest.m"
 _EEGPLOT2TRIAL_SOURCE = "unittesting_sigprocfunc/eegplot2trial/sigprocfunc_eegplot2trial_wrapperTest.m"
+_EVENT_DURATION_SOURCE = "regression_tests/t_eegplot_event_duration.m"
+_EVENT_DURATION_WINDOWS = (0, 18, 22)
+_MATLAB_EVENT_DURATION_PLOT = """
+EEG = eeg_emptyset; EEG.nbchan = 2; EEG.trials = 1; EEG.srate = 500; EEG.pnts = EEG.srate*120;
+EEG.xmin = 0; EEG.xmax = (EEG.pnts-1)/EEG.srate; EEG.data = zeros(2, EEG.pnts, 'single');
+EEG.event = struct('type', 'long', 'latency', 20*EEG.srate+1, 'duration', 10*EEG.srate);
+EEG = eeg_checkset(EEG, 'eventconsistency');
+eegplot(EEG.data, 'srate', EEG.srate, 'events', EEG.event, 'ploteventdur', 'on', 'winlength', 5);
+eegprep_event_duration_fig = gcf;
+"""
+_MATLAB_EVENT_DURATION_PATCHES = (
+    "numel(findobj(findobj(eegprep_event_duration_fig, 'tag', 'backeeg'), 'type', 'patch'))"
+)
 
 
 def _reference_plot_eeg(backend, *, epoched=False):
@@ -62,6 +75,46 @@ def test_reference_eegplot_original_display_calls(eeglab_backend, request, subte
             matlab = request.config.getoption("--eeglab-backend") == "matlab"
             window = eeglab_backend("eegplot", *arguments, nargout=0 if matlab else 1)
             close_reference_gui(eeglab_backend, request, window=window)
+
+
+def _matlab_event_duration_patch_counts(engine):
+    engine.eval(_MATLAB_EVENT_DURATION_PLOT, nargout=0)
+    counts = []
+    for seconds in _EVENT_DURATION_WINDOWS:
+        if seconds:
+            engine.eval(
+                f"set(findobj(eegprep_event_duration_fig, 'tag', 'EPosition'), 'string', '{seconds}');"
+                "set(groot, 'CurrentFigure', eegprep_event_duration_fig); eegplot('drawp', 0);",
+                nargout=0,
+            )
+        counts.append(int(engine.eval(_MATLAB_EVENT_DURATION_PATCHES)))
+    engine.eval("clear eegprep_event_duration_fig EEG", nargout=0)
+    return counts
+
+
+def _python_event_duration_patch_counts(eeglab_backend):
+    region_type = pytest.importorskip("pyqtgraph").LinearRegionItem
+    srate = 500
+    event = {"type": "long", "latency": 20 * srate + 1, "duration": 10 * srate}
+    data = np.zeros((2, srate * 120), dtype=np.float32)
+    window = eeglab_backend("eegplot", data, "srate", srate, "events", [event], "ploteventdur", "on", "winlength", 5)
+    counts = []
+    for seconds in _EVENT_DURATION_WINDOWS:
+        window.controls.position.setValue(seconds)
+        # Event-duration shading is the only region layer drawn above the rejection marks (z -20).
+        counts.append(sum(isinstance(item, region_type) and item.zValue() == -5 for item in window.canvas._items))
+    window.close()
+    return counts
+
+
+@pytest.mark.gui
+@eeglab_test(_EVENT_DURATION_SOURCE, "testCurrentImplementation")
+def test_reference_eegplot_shades_event_duration_in_every_overlapping_window(eeglab_backend, request):
+    if request.config.getoption("--eeglab-backend") == "matlab":
+        counts = _matlab_event_duration_patch_counts(request.getfixturevalue("eeglab_matlab_engine"))
+    else:
+        counts = _python_event_duration_patch_counts(eeglab_backend)
+    assert counts == [0, 1, 1]
 
 
 @eeglab_test(_EEGPLOT2TRIAL_SOURCE, "test_pass_general")
