@@ -33,6 +33,12 @@ from eegprep.functions.sigprocfunc.writelocs import writelocs
 
 _CHANNEL_FIELDS = ("labels", "theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius", "type", "ref")
 _LOCATION_FIELDS = ("theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius")
+# pop_chanedit.m 'lookup' maps these names to DIPFIT template_models(1|2).chanfile.
+_DIPFIT_LOOKUP_ALIASES = {
+    "standard-10-5-cap385.elp": "resources/dipfit/standard_BESA/standard-10-5-cap385.elp",
+    "standard_1005.elc": "resources/dipfit/standard_BEM/elec/standard_1005.elc",
+    "standard_1005.ced": "resources/dipfit/standard_BEM/elec/standard_1005.elc",
+}
 _MAX_POWER_EXPONENT = 12
 _MAX_EXACT_INTEGER = 2**53
 
@@ -688,6 +694,7 @@ def _edit_locations(chanlocs, chaninfo, urchans, options):
         elif key == "load":
             chanlocs = _read_chanloc_file(value)
         elif key == "lookup":
+            value = _resolve_lookup_alias(value)
             chanlocs = _lookup_chanlocs(chanlocs, value)
             chaninfo["filename"] = str(_channel_location_path(value))
             lookup_name = chaninfo["filename"].lower()
@@ -866,6 +873,13 @@ def _lookup_chanlocs(chanlocs: list[dict[str, Any]], value: Any) -> list[dict[st
                 output["type"] = match["type"]
         looked_up.append(output)
     return looked_up
+
+
+def _resolve_lookup_alias(value: Any) -> Any:
+    if not isinstance(value, str):
+        return value
+    template = _DIPFIT_LOOKUP_ALIASES.get(value.lower())
+    return str(files("eegprep").joinpath(template)) if template else value
 
 
 def _channel_location_path(value: Any) -> Path:

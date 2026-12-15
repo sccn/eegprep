@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_chanedit(EEG, "lookup", ...)`` accepts the template names
+  ``standard-10-5-cap385.elp``, ``standard_1005.elc``, and ``standard_1005.ced``
+  without a path and uses the bundled DIPFIT templates, as EEGLAB does. Before,
+  these names raised ``FileNotFoundError``. (#1184)
+
 - In ``eegprep-console``, ``eegh()`` prints the session history with one
   numbered command per line, newest first. Before, it returned one string that
   the console showed with literal ``\n`` separators.
