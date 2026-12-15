@@ -1040,7 +1040,6 @@ def test_chanedit_standard_lookup_orientation_and_matching(tmp_path, extension):
 
 @pytest.mark.parametrize("alias", ["standard_1005.elc", "standard_1005.ced"])
 def test_chanedit_bem_lookup_aliases_turn_the_nose_to_plus_x(alias):
-    # Departs from pop_chanedit.m, which leaves standard_1005.ced in the file's +Y orientation.
     eeg = _eeg()
     eeg["chanlocs"][0]["labels"] = "FPz"
     out = pop_chanedit(eeg, lookup=alias)

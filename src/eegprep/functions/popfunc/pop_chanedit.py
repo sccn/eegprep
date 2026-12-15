@@ -34,8 +34,6 @@ from eegprep.functions.sigprocfunc.writelocs import writelocs
 _CHANNEL_FIELDS = ("labels", "theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius", "type", "ref")
 _LOCATION_FIELDS = ("theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius")
 # pop_chanedit.m 'lookup' maps these names to DIPFIT template_models(1|2).chanfile.
-# pop_chanedit.m turns the nose to +X only when the typed name contains '.elc', so its
-# .ced alias keeps the file's +Y coordinates. EEGPrep turns both: they read the same file.
 _DIPFIT_LOOKUP_ALIASES = {
     "standard-10-5-cap385.elp": "resources/dipfit/standard_BESA/standard-10-5-cap385.elp",
     "standard_1005.elc": "resources/dipfit/standard_BEM/elec/standard_1005.elc",
@@ -697,12 +695,9 @@ def _edit_locations(chanlocs, chaninfo, urchans, options):
             chanlocs = _read_chanloc_file(value)
         elif key == "lookup":
             value = _resolve_lookup_alias(value)
-            chanlocs = _lookup_chanlocs(chanlocs, value)
+            chanlocs, nose = _lookup_chanlocs(chanlocs, value)
             chaninfo["filename"] = str(_channel_location_path(value))
-            lookup_name = chaninfo["filename"].lower()
-            chaninfo["nosedir"] = "+X"
-            if "standard_10" in lookup_name and lookup_name.endswith(".elc"):
-                chaninfo["originalnosedir"] = "+Y"
+            chaninfo.update(nose)
         elif key == "save":
             _write_chanloc_file(value, chanlocs)
         elif key == "saveothers":
@@ -845,18 +840,22 @@ def _read_chanloc_file(value: Any) -> list[dict[str, Any]]:
     return readlocs(Path(str(value)))
 
 
-def _lookup_chanlocs(chanlocs: list[dict[str, Any]], value: Any) -> list[dict[str, Any]]:
+def _lookup_chanlocs(chanlocs: list[dict[str, Any]], value: Any) -> tuple[list[dict[str, Any]], dict[str, str]]:
     template = _read_chanloc_file(value)
     lookup_name = str(_channel_location_path(value)).lower()
+    nose = {"nosedir": "+X"}
+    # pop_chanedit.m sets nosedir +Y for these templates but tests the typed name, which misses
+    # the standard_1005.ced alias of standard_1005.elc. Testing the file read turns both.
     if "standard_10" in lookup_name and lookup_name.endswith(".elc"):
-        _, _, template = eeg_checkchanlocs(template, {"nosedir": "+Y"})
+        _, info, template = eeg_checkchanlocs(template, {"nosedir": "+Y"})
+        nose = {key: info[key] for key in ("nosedir", "originalnosedir") if key in info}
     by_label: dict[str, dict[str, Any]] = {}
     for channel in template:
         label = str(channel.get("labels") or "")
         if label.strip():
             by_label.setdefault(label.casefold(), channel)
     if not any(str(channel.get("labels") or "").casefold() in by_label for channel in chanlocs):
-        return deepcopy(chanlocs)
+        return deepcopy(chanlocs), nose
     looked_up: list[dict[str, Any]] = []
     for index, channel in enumerate(chanlocs):
         label = str(channel.get("labels") or "")
@@ -874,7 +873,7 @@ def _lookup_chanlocs(chanlocs: list[dict[str, Any]], value: Any) -> list[dict[st
             if _is_blank(output["type"]) and not _is_blank(match.get("type")):
                 output["type"] = match["type"]
         looked_up.append(output)
-    return looked_up
+    return looked_up, nose
 
 
 def _resolve_lookup_alias(value: Any) -> Any:
