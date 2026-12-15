@@ -557,6 +557,12 @@ def _single_trial_spectra(
 ) -> tuple[np.ndarray, np.ndarray]:
     specmode = _specmode(params)
     if specmode == "fft":
+        # std_spec.m lines 265 to 303 cut such data into 1 s epochs first.
+        if data.shape[-1] == 1:
+            raise ValueError(
+                "std_precomp: the 'fft' spectrum of a dataset with one trial (continuous data) is not "
+                "available yet. Epoch the datasets first, for example with eeg_regepochs."
+            )
         return _fft_trial_power(data, float(eeg.get("srate", 1.0) or 1.0), _optional_int(params.get("nfft")))
     if specmode != "psd":
         raise ValueError(f"std_precomp: the spectral method '{specmode}' is not available, use 'fft' or 'psd'")
@@ -604,7 +610,10 @@ def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
     With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 307),
     the decibels of each trial are averaged. Otherwise the power is averaged first.
     """
-    if is_on(params.get("logtrials", "on" if _specmode(params) == "fft" else "off")):
+    logtrials = params.get("logtrials", "notset")
+    if isinstance(logtrials, str) and logtrials.lower() == "notset":
+        logtrials = _specmode(params) == "fft"
+    if is_on(logtrials):
         return np.nanmean(_power_to_db(power), axis=-1)
     return _power_to_db(np.nanmean(power, axis=-1))
 

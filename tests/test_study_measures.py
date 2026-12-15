@@ -141,6 +141,8 @@ def _sample_fft_groups(channels, **specparams):
         # EEGLAB 35712da9e, MATLAB R2025b, double precision: mean(X, 3) of
         # std_spec(EEG, 'channels', {'FPz'}, 'specmode', 'fft'), X in dB for each trial.
         ({}, [57.6369498642182, 48.4932757369375, 13.8734070334377]),
+        # 'notset' is the value std_spec.m gives logtrials when the caller gives none.
+        ({"logtrials": "notset"}, [57.6369498642182, 48.4932757369375, 13.8734070334377]),
         # Same call with 'logtrials', 'off': 10*log10(mean(X, 3)), X in power.
         ({"logtrials": "off"}, [63.8841920149276, 51.6340372048671, 16.9075380811266]),
     ],
@@ -176,6 +178,14 @@ def test_matlab_std_spec_fft_matches_std_precomp(eeglab_matlab_engine, logtrials
     assert np.all(np.abs(trials - spectra) <= np.spacing(np.abs(spectra).astype(np.float32)))
     step = float(np.spacing(np.float32(np.abs(decibels).max())))
     np.testing.assert_allclose(specdata, average, rtol=0, atol=step)
+
+
+def test_std_precomp_refuses_the_fft_spectrum_of_continuous_data():
+    """std_spec.m lines 265 to 303 cut continuous data into 1 s epochs first, which EEGPrep does not do yet."""
+    study, alleeg = pop_study(None, [create_test_eeg(n_channels=3, n_samples=512, srate=128)], name="Continuous")
+
+    with pytest.raises(ValueError, match="one trial"):
+        std_precomp(study, alleeg, [1], spec="on", specparams={"specmode": "fft"})
 
 
 @pytest.mark.parametrize("specmode", ["pmtm", "pburg", "ft_freqanalysis"])
@@ -602,6 +612,7 @@ def _precomp_values(spec, **checked):
         ({"itc_on": True, "ersp_params": "'cycles', [3 0.8"}, None, "Unbalanced bracket"),
         ({"erp_on": True}, "continuous", "Some datasets have only one trial, cannot compute ERPs"),
         ({"itc_on": True}, "continuous", "Some datasets have only one trial, cannot compute ERSP/ITC"),
+        ({"spectra_on": True}, "continuous", "Some datasets have only one trial, cannot compute the 'fft' spectrum"),
     ],
 )
 def test_precomp_dialog_refuses_what_it_cannot_compute(checked, change, message):

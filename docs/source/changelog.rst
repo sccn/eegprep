@@ -68,7 +68,8 @@ Unreleased
   estimate on a 1 Hz grid, so the stored ``'fft'`` values and frequencies change:
   recompute them with ``recompute='on'``. ``'pmtm'``, ``'pburg'`` and
   ``'ft_freqanalysis'`` now raise an error instead of returning the Welch
-  spectrum. Spectra computed without ``specmode`` and ``logtrials`` do not
+  spectrum, and so does ``'fft'`` on a dataset with one trial (continuous data),
+  which EEGPrep does not cut into 1 s epochs yet. Spectra computed without ``specmode`` and ``logtrials`` do not
   change. (#1165)
 
 - ``pop_precomp`` dialogs react to clicks as in EEGLAB. Checking a measure enables its

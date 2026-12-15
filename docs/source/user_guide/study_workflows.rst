@@ -177,7 +177,10 @@ squared magnitude of the transform at ``k * srate / nfft`` for ``k`` from 1 to
 computes it. ``logtrials`` sets the average over trials stored in ``specdata``:
 ``'on'`` (the default for ``'fft'``) averages the decibels of the trials and
 ``'off'`` (the default for ``'psd'``) converts the average power to decibels.
-``'pmtm'``, ``'pburg'`` and ``'ft_freqanalysis'`` raise an error. Before this
+``'pmtm'``, ``'pburg'`` and ``'ft_freqanalysis'`` raise an error, and so does
+``'fft'`` on a dataset with a single trial, because EEGPrep does not yet cut
+continuous data into 1 s epochs as EEGLAB does: epoch such datasets first, for
+example with ``eeg_regepochs``. Before this
 change ``specmode`` and ``logtrials`` were not read and every spectrum was the
 Welch one, so recompute a spectrum that was asked with ``'fft'`` using
 ``recompute='on'``.
@@ -193,8 +196,8 @@ its first 20 trials (the spectrum of every channel, or the ERSP of the first
 channel), so you can check the parameters before the full run. **Ok** keeps the dialog open and says why when EEGPrep cannot do
 what is checked: no measure selected, one of the two ICA removal boxes, datasets
 that do not have the same channels, a spectral method other than ``'fft'``
-or ``logtrials`` set to ``'on'``, or ERPs, ERSPs or ITCs asked for a dataset
-with a single trial.
+or ``logtrials`` set to ``'on'``, or ERPs, ERSPs, ITCs or the ``'fft'``
+spectrum asked for a dataset with a single trial.
 
 In the channel plot dialog each row names one channel across subjects. Select
 several rows or use **Sel. all** to include every channel. The subject list names
