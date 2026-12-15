@@ -596,7 +596,10 @@
 parent <code class="docutils literal notranslate"><span class="pre">STUDY.cluster</span></code> entry for components. Channels are matched across
 datasets by label in the merged montage order from <code class="docutils literal notranslate"><span class="pre">eeg_mergelocs</span></code>, and
 numeric channel selections use positions starting at 1 in that merged list.
-<code class="docutils literal notranslate"><span class="pre">savetrials='on'</span></code> also
+In <code class="docutils literal notranslate"><span class="pre">specparams</span></code>, <code class="docutils literal notranslate"><span class="pre">specmode</span></code> selects the spectrum: <code class="docutils literal notranslate"><span class="pre">'psd'</span></code> (default,
+Welch) or <code class="docutils literal notranslate"><span class="pre">'fft'</span></code> (the Hamming-tapered FFT of each detrended epoch).
+<code class="docutils literal notranslate"><span class="pre">logtrials</span></code> averages the decibels of the trials (<code class="docutils literal notranslate"><span class="pre">'on'</span></code>, default for
+<code class="docutils literal notranslate"><span class="pre">'fft'</span></code>) or their power (<code class="docutils literal notranslate"><span class="pre">'off'</span></code>). <code class="docutils literal notranslate"><span class="pre">savetrials='on'</span></code> also
 retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
 and ITC phase. Field names follow EEGLAB’s cached-measure names without
 runtime sidecar dependencies.</p>

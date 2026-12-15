@@ -532,6 +532,21 @@ faces the nose, and the default <code class="docutils literal notranslate"><span
 <li><p><code class="docutils literal notranslate"><span class="pre">clean_windows</span></code>, and with it <code class="docutils literal notranslate"><span class="pre">clean_asr</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code>, now drop a
 final kept sample that stands alone after a rejected last window, as EEGLAB does.
 The cleaned data can be one sample shorter than before in that case. (#1145)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_precomp</span></code> now compute the <code class="docutils literal notranslate"><span class="pre">'fft'</span></code> spectrum as EEGLAB
+<code class="docutils literal notranslate"><span class="pre">std_spec</span></code> does: each epoch is detrended, tapered with a Hamming window and
+transformed, and the squared magnitude is stored from the first frequency above
+0 Hz to the last one below the Nyquist frequency. <code class="docutils literal notranslate"><span class="pre">logtrials</span></code> is read: <code class="docutils literal notranslate"><span class="pre">'on'</span></code>,
+the default for <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>, averages the decibels of the trials. Before,
+<code class="docutils literal notranslate"><span class="pre">specmode</span></code> and <code class="docutils literal notranslate"><span class="pre">logtrials</span></code> were ignored and every spectrum was a Welch
+estimate on a 1 Hz grid, so the stored <code class="docutils literal notranslate"><span class="pre">'fft'</span></code> values and frequencies change:
+recompute them with <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>. <code class="docutils literal notranslate"><span class="pre">'pmtm'</span></code>, <code class="docutils literal notranslate"><span class="pre">'pburg'</span></code> and
+<code class="docutils literal notranslate"><span class="pre">'ft_freqanalysis'</span></code> now raise an error instead of returning the Welch
+spectrum, and so does <code class="docutils literal notranslate"><span class="pre">'fft'</span></code> on a dataset with one trial (continuous data),
+which EEGPrep does not cut into 1 s epochs yet: the <code class="docutils literal notranslate"><span class="pre">pop_precomp</span></code> dialog now
+accepts <code class="docutils literal notranslate"><span class="pre">'specmode',</span> <span class="pre">'psd'</span></code> for such datasets. The dialog also accepts
+<code class="docutils literal notranslate"><span class="pre">'logtrials',</span> <span class="pre">'on'</span></code>, and its <strong>Test</strong> plot averages the trials as the run
+does. Spectra computed without <code class="docutils literal notranslate"><span class="pre">specmode</span></code> and <code class="docutils literal notranslate"><span class="pre">logtrials</span></code> do not change.
+(#1165)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_precomp</span></code> dialogs react to clicks as in EEGLAB. Checking a measure enables its
 <strong>…</strong> and <strong>Test</strong> buttons with its parameter box. <strong>…</strong> opens the parameter
 dialog of the measure, and <strong>Test</strong> plots a trial run on the first dataset. <strong>Ok</strong>
