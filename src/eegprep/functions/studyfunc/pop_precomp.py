@@ -38,7 +38,7 @@ _PARAMETER_CHOICES: dict[str, tuple[str, tuple[tuple[str, str, Any], ...]]] = {
     "spec_params": (
         "spectral decomposition",
         (
-            ("specmode", "Spectral method", ("fft", "spectopo", "pburg", "pmtm", "ft_freqanalysis")),
+            ("specmode", "Spectral method", ("fft", "psd", "pburg", "pmtm", "ft_freqanalysis")),
             ("logtrials", "Trial log power for 'fft' and 'psd'", ("off", "on")),
             (
                 "ft_output",
@@ -308,7 +308,7 @@ def pop_precomp_dialog_spec(
             "are not split into EEGLAB design cells.",
             "The ERP-image row is disabled: EEGPrep has no ERP-image precompute.",
             "Ok refuses what EEGPrep cannot precompute (ICA component removal, datasets whose channels differ, "
-            "spectral methods other than 'fft', 'logtrials', single-trial datasets). EEGLAB warns about single-trial "
+            "spectral methods other than 'fft' and 'psd', single-trial datasets). EEGLAB warns about single-trial "
             "datasets when the measure box is clicked.",
             "No notice that ERSP plus ITC requires disk space: EEGPrep writes no measure file.",
             "The dialog does not keep single trials (EEGLAB always sends 'savetrials', 'on').",
