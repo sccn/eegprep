@@ -157,6 +157,11 @@ def _matlab_path_without_dipfit(engine):
         engine.path(original_path, nargout=0)
 
 
+def _first_channel_x(eeg):
+    # EEG.chanlocs(1).X: the MATLAB backend returns a 1-by-n struct array, the Python backend a list.
+    return np.ravel(eeg["chanlocs"], order="F")[0]["X"]
+
+
 @eeglab_test("regression_tests/t_pop_chanedit_dipfit.m", "testAliasWithDipfit")
 def test_reference_chanedit_dipfit_alias(eeglab_backend, eeglab_suite_root, request):
     if request.config.getoption("--eeglab-backend") == "matlab":
@@ -164,7 +169,7 @@ def test_reference_chanedit_dipfit_alias(eeglab_backend, eeglab_suite_root, requ
             pytest.skip("DIPFIT plugin not installed")
     eeg = eeglab_backend("pop_loadset", str(eeglab_suite_root / "eeglab/sample_data/eeglab_data.set"))
     eeg = eeglab_backend("pop_chanedit", eeg, "lookup", "standard-10-5-cap385.elp")
-    assert np.size(eeg["chanlocs"][0]["X"]) == 1
+    assert np.size(_first_channel_x(eeg)) == 1
 
 
 @eeglab_test("regression_tests/t_pop_chanedit_dipfit.m", "testShippedTemplateWithoutDipfit")
@@ -173,12 +178,12 @@ def test_reference_chanedit_shipped_template_without_dipfit(eeglab_backend, eegl
     if request.config.getoption("--eeglab-backend") != "matlab":
         template = files("eegprep").joinpath("resources/montages/Standard-10-5-Cap385_witheog.elp")
         eeg = eeglab_backend("pop_chanedit", eeg, "lookup", str(template))
-        assert np.size(eeg["chanlocs"][0]["X"]) == 1
+        assert np.size(_first_channel_x(eeg)) == 1
         return
     template = eeglab_suite_root / "eeglab/functions/supportfiles/Standard-10-5-Cap385_witheog.elp"
     with _matlab_path_without_dipfit(request.getfixturevalue("eeglab_matlab_engine")):
         eeg = eeglab_backend("pop_chanedit", eeg, "lookup", str(template))
-    assert np.size(eeg["chanlocs"][0]["X"]) == 1
+    assert np.size(_first_channel_x(eeg)) == 1
 
 
 @eeglab_test("regression_tests/t_pop_chanedit_dipfit.m", "testAliasWithoutDipfitGivesClearError")
