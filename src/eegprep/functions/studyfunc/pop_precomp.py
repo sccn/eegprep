@@ -155,6 +155,8 @@ def pop_precomp_dialog_spec(
             ),
         )
     )
+    # sccn/eeglab#1023: propose 'psd' when any dataset is continuous (any([ALLEEG.trials] == 1)).
+    specmode = "psd" if any(int(eeg.get("trials", 1) or 1) == 1 for eeg in datasets) else "fft"
     ersp_targets = ("ersp_params", "ersp_button", "ersp_test")
     controls = (
         ControlSpec("text", heading, font_weight="bold"),
@@ -194,7 +196,7 @@ def pop_precomp_dialog_spec(
         ),
         ControlSpec("text", "Power spectrum"),
         ControlSpec("spacer"),
-        ControlSpec("edit", tag="spec_params", enabled=False, value="'specmode', 'fft', 'logtrials', 'off'"),
+        ControlSpec("edit", tag="spec_params", enabled=False, value=f"'specmode', '{specmode}', 'logtrials', 'off'"),
         ControlSpec(
             "pushbutton",
             "...",

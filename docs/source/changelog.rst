@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The **Precompute channel measures** dialog proposes
+  ``'specmode', 'psd', 'logtrials', 'off'`` for the power spectrum when a
+  dataset of the STUDY has a single trial, so Ok accepts the default text for a
+  STUDY of continuous datasets. Epoched STUDYs keep ``'fft'``. (#1190)
+
 - In ``eegprep-console``, ``eegh()`` prints the session history with one
   numbered command per line, newest first. Before, it returned one string that
   the console showed with literal ``\n`` separators.
