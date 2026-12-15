@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.guifunc.questdlg2 import build_questdlg2
 from eegprep.functions.guifunc.theme import eeglab_button_state_style, set_window_stylesheet
 from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc.eeg_point2lat import eeg_point2lat
@@ -198,8 +199,6 @@ class EEGBrowserWindow(_QMainWindow):
             self.controls.hide()
             self.menuBar().hide()
             return
-        self.channel_slider.show()
-        self.scale_indicator.show()
         self.controls.show()
         self.menuBar().show()
         axes_geometry = _rect_from_normalized(_AXES_POSITION, width, height)
@@ -605,13 +604,11 @@ class EEGBrowserWindow(_QMainWindow):
         self._sync_linked_windows(visited)
 
     def _show_status_message(self, text: str) -> None:
-        qt_widgets, _pg = _require_gui()
+        _require_gui()
         if self._message_window is not None:
             self._message_window.close()
-        message = qt_widgets.QMessageBox(self)
-        message.setObjectName("eegbrowser_message")
-        message.setWindowTitle("EEGPrep")
-        message.setText(text)
+        message = build_questdlg2(text, "EEGPrep", "OK", "OK", parent=self)
+        message.setWindowModality(QtCore.Qt.WindowModality.NonModal)
         message.show()
         self._message_window = message
 

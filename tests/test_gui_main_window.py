@@ -81,26 +81,7 @@ def _fake_qt_widgets(*, open_file="", save_file="", directory="", double_value=1
         def getMultiLineText(*_args, **_kwargs):
             return "TaskName=eeg", True
 
-    class QMessageBox:
-        Yes = 1
-        No = 2
-        Cancel = 3
-
-        @staticmethod
-        def question(*_args, **_kwargs):
-            return QMessageBox.Yes
-
-        @staticmethod
-        def warning(*_args, **_kwargs):
-            return None
-
-        @staticmethod
-        def information(*_args, **_kwargs):
-            return None
-
-    return type(
-        "FakeQtWidgets", (), {"QFileDialog": QFileDialog, "QInputDialog": QInputDialog, "QMessageBox": QMessageBox}
-    )
+    return type("FakeQtWidgets", (), {"QFileDialog": QFileDialog, "QInputDialog": QInputDialog})
 
 
 def _demo_eeg(*, epoched=False, chanlocs=True, ica=True):
@@ -238,7 +219,7 @@ class EEGPrepSessionTests(unittest.TestCase):
         self.assertEqual([eeg["setname"] for eeg in session.ALLEEG], ["first", "second"])
         self.assertEqual(session.CURRENTSET, [2])
 
-    def test_session_study_action_keeps_the_selected_dataset(self):
+    def test_session_study_selects_all_datasets(self):
         from eegprep.functions.studyfunc.pop_study import pop_study
 
         session = EEGPrepSession()
@@ -254,11 +235,47 @@ class EEGPrepSessionTests(unittest.TestCase):
         study, alleeg = pop_study(None, session.ALLEEG, name="Gaps")
         session.set_study(study, alleeg)
 
-        # A STUDY needs contiguous numbers, so the workspace compacts, but the
-        # selection follows the dataset it was on rather than its old number.
+        # EEGLAB eeglab.m e_load_study: EEG = ALLEEG; CURRENTSET = [1:length(EEG)].
         self.assertEqual([eeg["setname"] for eeg in session.ALLEEG], ["first", "third"])
-        self.assertEqual(session.EEG["setname"], "third")
-        self.assertEqual(session.CURRENTSET, [2])
+        self.assertEqual([eeg["setname"] for eeg in session.EEG], ["first", "third"])
+        self.assertEqual(session.CURRENTSET, [1, 2])
+
+    def test_session_study_loads_offloaded_datasets_for_multi_dataset_processing(self):
+        from eegprep.functions.popfunc.pop_loadset import pop_loadset
+        from eegprep.functions.popfunc.pop_resample import pop_resample
+        from eegprep.functions.popfunc.pop_saveset import pop_saveset
+        from eegprep.functions.studyfunc.pop_study import pop_study
+
+        old_options = dict(EEG_OPTIONS)
+        try:
+            EEG_OPTIONS["option_storedisk"] = 1
+            session = EEGPrepSession()
+            with tempfile.TemporaryDirectory() as tmp:
+                for index, name in enumerate(("first", "second"), start=1):
+                    eeg = _demo_eeg()
+                    eeg["setname"] = name
+                    path = Path(tmp) / f"{name}.set"
+                    pop_saveset(eeg, str(path), savemode="twofiles")
+                    session.store_current(pop_loadset(str(path)), new=True)
+
+                study, alleeg = pop_study(
+                    None,
+                    session.ALLEEG,
+                    name="Offloaded",
+                    commands=[["index", 1, "subject", "S01", "condition", "rest"], ["index", 2, "subject", "S02"]],
+                )
+                session.set_study(study, alleeg)
+                resampled = pop_resample(session.EEG, 50)
+
+            self.assertEqual(session.CURRENTSET, [1, 2])
+            # STUDY edits that were not saved to disk must survive loading the offloaded data.
+            self.assertEqual([eeg["subject"] for eeg in session.ALLEEG], ["S01", "S02"])
+            self.assertEqual([eeg["subject"] for eeg in session.EEG], ["S01", "S02"])
+            self.assertEqual(session.ALLEEG[0]["condition"], "rest")
+            self.assertEqual([eeg["srate"] for eeg in resampled], [50, 50])
+        finally:
+            EEG_OPTIONS.clear()
+            EEG_OPTIONS.update(old_options)
 
     def test_session_summary_handles_a_deleted_slot_in_study_mode(self):
         from eegprep.functions.guifunc.main_window import _summary_for_session
@@ -372,8 +389,31 @@ class MenuActionDispatcherTests(unittest.TestCase):
     def test_select_study_set_menu_action_restores_study_mode(self):
         session = EEGPrepSession()
         session.store_current(_demo_eeg(), new=True)
+        session.store_current(_demo_eeg(), new=True)
         session.STUDY = {"name": "study", "datasetinfo": [], "design": []}
         session.CURRENTSTUDY = 0
+        echoed = []
+        session.add_command_echo_listener(echoed.append)
+        notified = []
+        session.add_change_listener(lambda changed: notified.append((changed.CURRENTSTUDY, list(changed.CURRENTSET))))
+        dispatcher = MenuActionDispatcher(session)
+
+        dispatcher.dispatch("select_study_set")
+
+        command = (
+            "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 2, 'retrieve', [1 2], 'study', 1);CURRENTSTUDY = 1;"
+        )
+        self.assertEqual(session.CURRENTSTUDY, 1)
+        self.assertEqual(session.CURRENTSET, [1, 2])
+        self.assertEqual(len(session.EEG), 2)
+        self.assertEqual(echoed, [command])
+        self.assertEqual(session.ALLCOM[-1], command)
+        self.assertEqual(session.menu_statuses(), {"study"})
+        self.assertEqual(notified, [(1, [1, 2])])
+
+    def test_select_study_set_menu_action_without_loaded_datasets(self):
+        session = EEGPrepSession()
+        session.STUDY = {"name": "study", "datasetinfo": [], "design": []}
         echoed = []
         session.add_command_echo_listener(echoed.append)
         dispatcher = MenuActionDispatcher(session)
@@ -381,9 +421,9 @@ class MenuActionDispatcherTests(unittest.TestCase):
         dispatcher.dispatch("select_study_set")
 
         self.assertEqual(session.CURRENTSTUDY, 1)
-        self.assertEqual(echoed, ["CURRENTSTUDY = 1"])
-        self.assertEqual(session.ALLCOM[-1], "CURRENTSTUDY = 1")
-        self.assertEqual(session.menu_statuses(), {"study"})
+        self.assertEqual(session.CURRENTSET, [])
+        self.assertEqual(echoed, ["CURRENTSTUDY = 1;"])
+        self.assertEqual(session.ALLCOM, ["CURRENTSTUDY = 1;"])
 
     def test_pop_eegplot_menu_variants_use_eeglab_parity_arguments(self):
         session = EEGPrepSession()
@@ -692,17 +732,11 @@ class MenuActionDispatcherTests(unittest.TestCase):
             class DialogOption:
                 DontConfirmOverwrite = 8
 
-            class QMessageBox:
-                class StandardButton:
-                    Yes = 1
-                    No = 2
+            answer = {"value": "No"}
 
-                answer = StandardButton.No
-
-                @staticmethod
-                def question(_parent, title, text, buttons, default):
-                    prompts.append((title, text, buttons, default))
-                    return QMessageBox.answer
+            def fake_questdlg2(prompt, title, *buttons, **_kwargs):
+                prompts.append((title, prompt, buttons[:-1], buttons[-1]))
+                return answer["value"]
 
             class QFileDialog:
                 Option = DialogOption
@@ -712,9 +746,12 @@ class MenuActionDispatcherTests(unittest.TestCase):
                     dialog_options.append(kwargs.get("options"))
                     return str(typed), ""
 
-            qt_widgets = type("FakeQtWidgets", (), {"QFileDialog": QFileDialog, "QMessageBox": QMessageBox})
+            qt_widgets = type("FakeQtWidgets", (), {"QFileDialog": QFileDialog})
             dispatcher = MenuActionDispatcher(session, native_file_dialogs=True)
-            with mock.patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=qt_widgets):
+            with (
+                mock.patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=qt_widgets),
+                mock.patch("eegprep.functions.guifunc.menu_actions.questdlg2", side_effect=fake_questdlg2),
+            ):
                 dispatcher.dispatch("pop_saveset")
 
             self.assertEqual(dialog_options, [DialogOption.DontConfirmOverwrite])
@@ -728,19 +765,25 @@ class MenuActionDispatcherTests(unittest.TestCase):
             session.EEG["saved"] = "no"
             session.EEG["setname"] = "replaced"
             before = session.LASTCOM
-            with mock.patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=qt_widgets):
+            with (
+                mock.patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=qt_widgets),
+                mock.patch("eegprep.functions.guifunc.menu_actions.questdlg2", side_effect=fake_questdlg2),
+            ):
                 dispatcher.dispatch("pop_saveset")
             self.assertEqual(len(prompts), 1)
             self.assertIn(str(written), prompts[0][1])
             self.assertNotIn("test.edf", prompts[0][1])
-            self.assertEqual(prompts[0][3], QMessageBox.StandardButton.No)
+            self.assertEqual(prompts[0][3], "No")
             self.assertEqual(written.read_bytes(), original)
             self.assertEqual(typed.read_bytes(), b"edf-bytes")
             self.assertEqual(session.LASTCOM, before)
             self.assertEqual(session.EEG["saved"], "no")
 
-            QMessageBox.answer = QMessageBox.StandardButton.Yes
-            with mock.patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=qt_widgets):
+            answer["value"] = "Yes"
+            with (
+                mock.patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=qt_widgets),
+                mock.patch("eegprep.functions.guifunc.menu_actions.questdlg2", side_effect=fake_questdlg2),
+            ):
                 dispatcher.dispatch("pop_saveset")
             self.assertIn(str(written), prompts[-1][1])
             self.assertNotEqual(written.read_bytes(), original)
@@ -1390,6 +1433,43 @@ class QtMainWindowTests(unittest.TestCase):
         self.assertTrue(dataset_actions["Dataset 2:second"].isChecked())
         window.window.close()
 
+    def test_gui_main_window_checks_study_set_instead_of_dataset_in_study_mode(self):
+        pytest.importorskip("PySide6")
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from eegprep.functions.guifunc.main_window import build_main_window
+
+        session = EEGPrepSession()
+        second = _demo_eeg()
+        second["setname"] = "second"
+        session.set_study({"name": "study", "datasetinfo": [], "design": []}, [_demo_eeg(), second])
+        window = build_main_window(session, all_menus=False)
+
+        def datasets_menu_checks():
+            window.app.processEvents()
+            menu = next(action.menu() for action in window.window.menuBar().actions() if action.text() == "Datasets")
+            return {action.text(): action.isChecked() for action in menu.actions() if action.text()}
+
+        try:
+            self.assertEqual(
+                datasets_menu_checks(),
+                {
+                    "Dataset 1:demo": False,
+                    "Dataset 2:second": False,
+                    "Select multiple datasets": False,
+                    "Select the study set": True,
+                },
+            )
+            window.dispatcher.dispatch("retrieve_dataset:2")
+            checks = datasets_menu_checks()
+            self.assertTrue(checks["Dataset 2:second"])
+            self.assertFalse(checks["Select the study set"])
+            window.dispatcher.dispatch("select_study_set")
+            checks = datasets_menu_checks()
+            self.assertFalse(checks["Dataset 2:second"])
+            self.assertTrue(checks["Select the study set"])
+        finally:
+            window.window.close()
+
     def test_gui_main_window_uses_native_menu_request_and_non_native_menu_roles(self):
         pytest.importorskip("PySide6")
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -1770,9 +1850,13 @@ def test_main_window_message_boxes_look_like_the_other_dialogs(qt_widgets, box):
     window = build_main_window(include_plugins=False, native_menu_bar=False)
     window.show()
     _app, other_dialog, _widgets = QtDialogRenderer().build_dialog(pop_resample_dialog_spec(250))
-    other_fonts = [_font(other_dialog.findChild(kind)) for kind in (qt_widgets.QLabel, qt_widgets.QPushButton)]
+    label_font, button_font = [
+        _font(other_dialog.findChild(kind)) for kind in (qt_widgets.QLabel, qt_widgets.QPushButton)
+    ]
+    bold_button_font = (button_font[0], button_font[1], True)
     colours = []
     fonts = []
+    names = []
     polls = 0
 
     def answer():
@@ -1783,10 +1867,15 @@ def test_main_window_message_boxes_look_like_the_other_dialogs(qt_widgets, box):
             if polls < _MODAL_POLL_LIMIT:
                 QtCore.QTimer.singleShot(_MODAL_POLL_MS, answer)
             return
-        text = dialog.findChild(qt_widgets.QLabel, "qt_msgbox_label")
+        names.append((isinstance(dialog, qt_widgets.QMessageBox), dialog.objectName()))
+        if dialog.objectName() != "questdlg2":
+            dialog.accept()
+            return
+        text = dialog.findChild(qt_widgets.QLabel, "questdlg2_prompt")
+        default_button = dialog.findChild(qt_widgets.QPushButton, "questdlg2_default")
         colours.append((dialog.grab().toImage().pixelColor(2, 2).name(), text.palette().windowText().color().name()))
-        fonts.extend([_font(text), _font(dialog.defaultButton())])
-        dialog.defaultButton().click()
+        fonts.extend([_font(text), _font(default_button)])
+        default_button.click()
 
     QtCore.QTimer.singleShot(0, answer)
     try:
@@ -1797,13 +1886,14 @@ def test_main_window_message_boxes_look_like_the_other_dialogs(qt_widgets, box):
     finally:
         other_dialog.close()
         window.window.close()
+    assert names == [(False, "questdlg2")]
     assert colours == [(EEGLAB_BACKGROUND, EEGLAB_TEXT)]
-    assert fonts == other_fonts
+    assert fonts == [label_font, bold_button_font]
 
 
 @pytest.mark.modal_dialogs
 @pytest.mark.parametrize("main_window_shown", [False, True])
-@pytest.mark.parametrize("box", ["questdlg2", "questdlg2_upper", "errordlg2", "subcomp_erps"])
+@pytest.mark.parametrize("box", ["questdlg2", "questdlg2_upper", "warndlg2", "errordlg2", "subcomp_erps"])
 def test_questdlg2_and_parentless_boxes_look_like_the_other_dialogs(qt_widgets, main_window_shown, box):
     from PySide6 import QtCore
 
@@ -1841,7 +1931,7 @@ def test_questdlg2_and_parentless_boxes_look_like_the_other_dialogs(qt_widgets, 
                 QtCore.QTimer.singleShot(_MODAL_POLL_MS, answer)
             return
         try:
-            is_questdlg = dialog.objectName() == "questdlg2"
+            is_questdlg = dialog.objectName() == "questdlg2" and not isinstance(dialog, qt_widgets.QMessageBox)
             text = dialog.findChild(qt_widgets.QLabel, "questdlg2_prompt" if is_questdlg else "qt_msgbox_label")
             buttons = dialog.findChildren(qt_widgets.QPushButton) if is_questdlg else list(dialog.buttons())
             seen["is_questdlg"] = is_questdlg
@@ -1881,8 +1971,12 @@ def test_questdlg2_and_parentless_boxes_look_like_the_other_dialogs(qt_widgets, 
             assert questdlg2("First line\nSecond line", "Confirmation", "Cancel", "Ok", "Ok") == "Ok"
         elif box == "questdlg2_upper":
             assert questdlg2("Question", "Confirmation", "NO", "YES", "YES") == "YES"
+        elif box == "warndlg2":
+            from eegprep.functions.guifunc.warndlg2 import warndlg2
+
+            assert warndlg2("message") is None
         elif box == "errordlg2":
-            errordlg2("message")
+            assert errordlg2("message") is None
         else:
             pop_subcomp._plot_subcomp_erps({"trials": 1}, {})
     finally:
@@ -1890,6 +1984,7 @@ def test_questdlg2_and_parentless_boxes_look_like_the_other_dialogs(qt_widgets, 
         if window is not None:
             window.window.close()
 
+    assert seen["is_questdlg"] is True
     assert seen["colours"] == (EEGLAB_BACKGROUND, EEGLAB_TEXT)
     assert seen["label_font"] == label_font
     if box == "questdlg2":
@@ -1913,15 +2008,113 @@ def test_questdlg2_and_parentless_boxes_look_like_the_other_dialogs(qt_widgets, 
         assert seen["default_name"] == "Yes"
         assert seen["button_font"] == button_font
         assert seen["default_font"] == bold_button_font
-    elif box == "subcomp_erps":
-        assert seen["is_questdlg"] is True
+    else:
         assert seen["labels"] == ["Ok"]
         assert seen["defaults"] == ["Ok"]
         assert seen["default_name"] == "Ok"
         assert seen["default_font"] == bold_button_font
+
+
+@pytest.mark.parametrize("kind", ["message", "word"])
+def test_questdlg2_wraps_long_lines_without_collapsing(qt_widgets, kind):
+    from eegprep.functions.guifunc.questdlg2 import build_questdlg2
+
+    if kind == "message":
+        prompt = (
+            "pop_loadset could not read the dataset header because the recording file ended early and "
+            "cannot be parsed by the MAT reader without a complete header structure or valid metadata "
+            "entries in the selected directory path during import verification today right now indeed."
+        )
+        assert len(prompt) >= 260
     else:
-        assert seen["labels"] == ["OK"]
-        assert seen["button_font"] == button_font
+        prompt = ("sub01_task_rest_run01_eeg_" * 12)[:300]
+        assert len(prompt) == 300 and " " not in prompt
+
+    button_only = build_questdlg2("Ok", "Warning", "OK", "OK")
+    box_100 = build_questdlg2("w" * 100, "Warning", "OK", "OK")
+    subcomp_prompt = (
+        "Please confirm your choice. Are you sure you want to remove the selected components from the data?"
+    )
+    subcomp_box = build_questdlg2(subcomp_prompt, "Confirmation", "Cancel", "Ok", "Ok")
+    dialog = build_questdlg2(prompt, "Warning", "OK", "OK")
+    try:
+        assert [label.text() for label in subcomp_box.findChildren(qt_widgets.QLabel)] == [subcomp_prompt]
+        labels = dialog.findChildren(qt_widgets.QLabel)
+        button = dialog.findChild(qt_widgets.QPushButton, "questdlg2_default")
+        texts = [label.text() for label in labels]
+        assert len(texts) >= 3
+        assert all(0 < len(line) <= 100 for line in texts)
+        if kind == "message":
+            assert " ".join(texts).split() == prompt.split()
+        else:
+            assert "".join(texts) == prompt
+        assert dialog.width() > button.width()
+        assert button_only.width() < dialog.width() < box_100.width()
+    finally:
+        dialog.close()
+        subcomp_box.close()
+        button_only.close()
+        box_100.close()
+
+
+@pytest.mark.modal_dialogs
+@pytest.mark.parametrize("site", ["dispatcher_warn", "inputgui_invalid_ok", "confirm_reject_epochs"])
+def test_call_sites_open_questdlg2_dialogs_with_eeglab_background(qt_widgets, site):
+    from PySide6 import QtCore
+
+    from eegprep.functions.guifunc.main_window import build_main_window
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+    from eegprep.functions.popfunc.pop_resample import pop_resample_dialog_spec
+
+    window = build_main_window(include_plugins=False, native_menu_bar=False)
+    window.show()
+    form_dialog = None
+    widgets = None
+    if site == "inputgui_invalid_ok":
+        _app, form_dialog, widgets = QtDialogRenderer().build_dialog(pop_resample_dialog_spec(250))
+        widgets["freq"].setText("")
+        form_dialog.show()
+
+    seen = {}
+    polls = 0
+
+    def answer():
+        nonlocal polls
+        dialog = qt_widgets.QApplication.activeModalWidget()
+        if dialog is None or dialog is form_dialog:
+            polls += 1
+            if polls < _MODAL_POLL_LIMIT:
+                QtCore.QTimer.singleShot(_MODAL_POLL_MS, answer)
+            return
+        seen["is_qdialog"] = isinstance(dialog, qt_widgets.QDialog)
+        seen["is_qmessagebox"] = isinstance(dialog, qt_widgets.QMessageBox)
+        seen["name"] = dialog.objectName()
+        seen["bg"] = dialog.grab().toImage().pixelColor(2, 2).name()
+        default_button = dialog.findChild(qt_widgets.QPushButton, "questdlg2_default")
+        if default_button is not None:
+            default_button.click()
+        else:
+            dialog.accept()
+
+    QtCore.QTimer.singleShot(0, answer)
+    try:
+        if site == "dispatcher_warn":
+            MenuActionDispatcher(window.session)._warn(window.window, "No current dataset")
+        elif site == "inputgui_invalid_ok":
+            form_dialog.findChild(qt_widgets.QPushButton, "ok").click()
+        else:
+            assert menu_actions_module._confirm_reject_epochs(window.window) is True
+    finally:
+        if form_dialog is not None:
+            form_dialog.close()
+        window.window.close()
+
+    assert seen == {
+        "is_qdialog": True,
+        "is_qmessagebox": False,
+        "name": "questdlg2",
+        "bg": EEGLAB_BACKGROUND,
+    }
 
 
 def test_questdlg2_rejects_default_not_in_buttons():

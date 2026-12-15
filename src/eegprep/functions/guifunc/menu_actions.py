@@ -19,8 +19,9 @@ from eegprep.functions.guifunc.file_dialogs import choose_path, native_file_dial
 from eegprep.functions.guifunc.long_task import LongTaskHandle, run_long_task
 from eegprep.functions.guifunc.menu_placeholders import PLACEHOLDER_ACTIONS, is_placeholder_action, placeholder_message
 from eegprep.functions.guifunc.pophelp import pophelp
-from eegprep.functions.guifunc.questdlg2 import dialog_parent
+from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.session import EEGPrepSession, has_eeg_data, _ica_absent
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.adminfunc.eegh import eegh, eegh_find
 from eegprep.functions.popfunc._coming_soon import coming_soon
 from eegprep.functions.popfunc.pop_newset import pop_newset
@@ -275,11 +276,13 @@ class MenuActionDispatcher:
         *,
         native_file_dialogs: bool | None = None,
         extension_runtime: ExtensionRuntime | None = None,
+        reload_extensions: Callable[[], ExtensionRuntime] | None = None,
     ):
         self.session = session
         self.refresh = refresh
         self.native_file_dialogs = native_file_dialogs
         self.extension_runtime = extension_runtime or ExtensionRuntime.empty()
+        self.reload_extensions = reload_extensions
         self._long_tasks: list[LongTaskHandle] = []
         self._last_data_folder = ""
 
@@ -354,17 +357,18 @@ class MenuActionDispatcher:
             if parent is not None:
                 unsaved = [eeg for eeg in self.session.ALLEEG if eeg and eeg.get("saved") != "yes"]
                 if unsaved:
-                    qt_widgets = _require_qt_widgets()
-                    choice = qt_widgets.QMessageBox.question(
-                        parent,
-                        "Quit EEGPrep",
+                    choice = questdlg2(
                         "Some datasets are unsaved. Save them before quitting?",
-                        qt_widgets.QMessageBox.Yes | qt_widgets.QMessageBox.No | qt_widgets.QMessageBox.Cancel,
-                        qt_widgets.QMessageBox.Cancel,
+                        "Quit EEGPrep",
+                        "Cancel",
+                        "No",
+                        "Yes",
+                        "Cancel",
+                        parent=parent,
                     )
-                    if choice == qt_widgets.QMessageBox.Cancel:
+                    if choice in {"", "Cancel"}:
                         return
-                    if choice == qt_widgets.QMessageBox.Yes:
+                    if choice == "Yes":
                         from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
                         for eeg in unsaved:
@@ -560,11 +564,10 @@ class MenuActionDispatcher:
     def show_coming_soon(self, action: str, parent: Any | None = None) -> None:
         """Show the shared placeholder dialog."""
         message = placeholder_message(action)
-        qt_widgets = _qt_widgets()
-        if qt_widgets is None:
+        if _qt_widgets() is None:
             coming_soon(action)
             return
-        qt_widgets.QMessageBox.information(parent, "EEGPrep", message)
+        warndlg2(message, "EEGPrep", parent=parent)
 
     def _loadset(self, parent: Any | None) -> None:
         from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -654,7 +657,7 @@ class MenuActionDispatcher:
                 confirm_overwrite=False,
             )
             if filename:
-                filename = _confirm_set_overwrite(qt_widgets, parent, filename)
+                filename = _confirm_set_overwrite(parent, filename)
             filenames = [filename]
         if len(datasets) == 1 and not filename:
             return
@@ -924,16 +927,18 @@ class MenuActionDispatcher:
             resavedatasets = "off"
             unsaved = [eeg for eeg in self.session.ALLEEG if isinstance(eeg, dict) and eeg.get("saved") == "no"]
             if unsaved and parent is not None:
-                choice = qt_widgets.QMessageBox.question(
-                    parent,
-                    "Save study",
+                choice = questdlg2(
                     "Some datasets have been modified, do you want to resave them?",
-                    qt_widgets.QMessageBox.Yes | qt_widgets.QMessageBox.No | qt_widgets.QMessageBox.Cancel,
-                    qt_widgets.QMessageBox.Yes,
+                    "Save study",
+                    "Cancel",
+                    "No",
+                    "Yes",
+                    "Yes",
+                    parent=parent,
                 )
-                if choice == qt_widgets.QMessageBox.Cancel:
+                if choice in {"", "Cancel"}:
                     return
-                if choice == qt_widgets.QMessageBox.Yes:
+                if choice == "Yes":
                     resavedatasets = "on"
             study, _datasets, command = pop_savestudy(
                 self.session.STUDY,
@@ -1125,6 +1130,10 @@ class MenuActionDispatcher:
             "command": command,
         }
         script_eeg = namespace.get("EEG", self.session.EEG)
+        if not state["alleeg"] and has_eeg_data(script_eeg):
+            # eeglab.m:1522-1523, 1681-1691: redraw stores an unstored EEG into empty ALLEEG and selects set 1.
+            state["alleeg"] = [script_eeg]
+            state["currentset"] = 1
         if script_eeg is not self.session.EEG:
             state["eeg"] = script_eeg
         self.session.apply_workspace_state(**state)
@@ -1135,12 +1144,17 @@ class MenuActionDispatcher:
 
         show_dialog = parent is not None and _qt_widgets() is not None
         plugin_menu(parent=parent if show_dialog else None, session=self.session, show=show_dialog)
+        # Plugins may have been installed or removed in the manager: their menus follow.
+        if show_dialog and self.reload_extensions is not None:
+            self.extension_runtime = self.reload_extensions()
+            self._refresh()
 
     def _run_extension_action(self, action: Any, name: str, _variant: str, parent: Any | None) -> None:
         target = action.load()
         capabilities = tuple(getattr(action, "capabilities", ()) or ())
         result = self._call_extension_target(target, name, parent, capabilities=capabilities)
-        self._apply_extension_result(result)
+        imported = any(capability in capabilities for capability in ("file-import", "imports-eeg"))
+        self._apply_extension_result(result, parent, new=imported)
 
     def _call_extension_target(
         self,
@@ -1226,7 +1240,7 @@ class MenuActionDispatcher:
             )
         return filename
 
-    def _apply_extension_result(self, result: Any) -> None:
+    def _apply_extension_result(self, result: Any, parent: Any | None, *, new: bool = False) -> None:
         # Imported here to break the menu_actions <-> console import cycle; the
         # console owns the canonical pop-result interpretation contract.
         from eegprep.functions.adminfunc.console import _extract_pop_dataset_state, _extract_pop_eeg_and_command
@@ -1240,7 +1254,10 @@ class MenuActionDispatcher:
             return
         eeg_out, command = _extract_pop_eeg_and_command(result)
         if eeg_out is not None:
-            self._store_current_from_gui(eeg_out, command=command)
+            if new and command:
+                self._commit_processed_dataset_from_gui(eeg_out, command=command, parent=parent, new=True)
+            else:
+                self._store_current_from_gui(eeg_out, command=command, new=new)
             self._refresh()
             return
         if command:
@@ -1252,19 +1269,19 @@ class MenuActionDispatcher:
         if selection is None:
             return
         if parent is not None and isinstance(selection, list) and len(selection) > 1:
-            qt_widgets = _require_qt_widgets()
-            warning = qt_widgets.QMessageBox(parent)
-            warning.setWindowTitle("Multiple dataset warning")
-            warning.setText(
-                "When processing multiple datasets, it is not possible to enter new names "
-                "for the newly created datasets and old datasets are overwritten.\n"
-                "You may still cancel this operation."
-            )
-            warning.addButton("Cancel", qt_widgets.QMessageBox.RejectRole)
-            proceed = warning.addButton("Proceed", qt_widgets.QMessageBox.AcceptRole)
-            warning.setDefaultButton(proceed)
-            warning.exec()
-            if warning.clickedButton() is not proceed:
+            if (
+                questdlg2(
+                    "When processing multiple datasets, it is not possible to enter new names "
+                    "for the newly created datasets and old datasets are overwritten.\n"
+                    "You may still cancel this operation.",
+                    "Multiple dataset warning",
+                    "Cancel",
+                    "Proceed",
+                    "Proceed",
+                    parent=parent,
+                )
+                != "Proceed"
+            ):
                 return
         leading_command = ""
         if name == "pop_adjustevents":
@@ -1646,9 +1663,17 @@ class MenuActionDispatcher:
         if not self.session.STUDY:
             self._warn(parent, "No current STUDY")
             return
-        command = "CURRENTSTUDY = 1"
+        # EEGLAB eeglab.m "Select the study set" retrieves every STUDY dataset.
+        indices = [index for index, eeg in enumerate(self.session.ALLEEG, start=1) if eeg]
+        command = "CURRENTSTUDY = 1;"
+        if indices:
+            previous = format_history_value(self.session.current_set_value())
+            command = (
+                f"[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, {previous}, "
+                f"'retrieve', {format_history_value(indices)}, 'study', 1);{command}"
+            )
         self.session.echo_command(command)
-        self.session.select_study(command=command)
+        self.session.select_study(indices, command=command)
         self._refresh()
 
     def _copy_current_dataset(self, parent: Any | None) -> None:
@@ -1907,8 +1932,6 @@ class MenuActionDispatcher:
             if isinstance(eeg, list)
             else {"gui": "on" if gui else "off", "overwrite": "off" if gui or new else "on", "study": study}
         )
-        if gui:
-            self.session.flush_gui_action_output()
         alleeg, current, current_set, newset_command = pop_newset(
             self.session.ALLEEG,
             eeg,
@@ -1984,14 +2007,12 @@ class MenuActionDispatcher:
                 )
             else:
                 message = f"{action}: {message}"
-        qt_widgets = _qt_widgets()
-        if qt_widgets is not None:
-            qt_widgets.QMessageBox.warning(dialog_parent(parent), "EEGPrep", message)
+        if _qt_widgets() is not None:
+            warndlg2(message, "EEGPrep", parent=parent)
 
     def _info(self, parent: Any | None, message: str) -> None:
-        qt_widgets = _qt_widgets()
-        if qt_widgets is not None:
-            qt_widgets.QMessageBox.information(dialog_parent(parent), "EEGPrep", message)
+        if _qt_widgets() is not None:
+            warndlg2(message, "EEGPrep", parent=parent)
 
     def _ask_float(self, parent: Any | None, title: str, label: str, value: float) -> float | None:
         qt_widgets = _require_qt_widgets()
@@ -2020,46 +2041,35 @@ def _resave_set_path(eeg: dict[str, Any]) -> str:
 
 def _confirm_reject_epochs(parent: Any | None) -> bool:
     # pop_rejepoch.m:78-80
-    qt_widgets = _qt_widgets()
-    if qt_widgets is None or parent is None:
+    if _qt_widgets() is None or parent is None:
         return True
-    box = qt_widgets.QMessageBox
-    yes = _message_button(box, "Yes")
-    no = _message_button(box, "No")
-    answer = box.question(
-        parent,
-        "Reject pre-labelled epochs -- pop_rejepoch()",
-        "Are you sure, you want to reject the labeled trials ?",
-        no | yes,
-        yes,
+    return (
+        questdlg2(
+            "Are you sure, you want to reject the labeled trials ?",
+            "Reject pre-labelled epochs -- pop_rejepoch()",
+            "NO",
+            "YES",
+            "YES",
+            parent=parent,
+        )
+        == "YES"
     )
-    return answer == yes
 
 
-def _confirm_set_overwrite(qt_widgets: Any, parent: Any | None, filename: str) -> str:
+def _confirm_set_overwrite(parent: Any | None, filename: str) -> str:
     # pop_saveset.m:126-127
     target = Path(filename).with_suffix(".set")
     if not target.is_file():
         return str(target)
-    box = qt_widgets.QMessageBox
-    yes = _message_button(box, "Yes")
-    no = _message_button(box, "No")
-    answer = box.question(
-        parent,
-        "Save current dataset as",
+    answer = questdlg2(
         f"{target} already exists.\nDo you want to replace it?",
-        yes | no,
-        no,
+        "Save current dataset as",
+        "No",
+        "Yes",
+        "No",
+        parent=parent,
     )
-    return str(target) if answer == yes else ""
-
-
-def _message_button(box: Any, name: str) -> Any:
-    standard = getattr(box, "StandardButton", None)
-    value = getattr(standard, name, None) if standard is not None else None
-    if value is not None:
-        return value
-    return getattr(box, name)
+    return str(target) if answer == "Yes" else ""
 
 
 def _save_as_suggestion(eeg: dict[str, Any]) -> str:

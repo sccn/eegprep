@@ -349,6 +349,8 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.
    eegprep.pop_timef
    eegprep.pop_writelocs
 
+**File > History scripts > Run script** (``pop_runscript``) replays ``.py``, ``.m``, and ``.txt`` history scripts in the shared GUI and console session. In ``.m`` and ``.txt`` scripts, ``[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;`` resets the workspace and restores ``ALLCOM``, and ``eeglab redraw;`` refreshes the main window. If a script leaves ``ALLEEG`` empty after loading ``EEG``, the dataset is stored as dataset 1. Syntax, translation, and runtime errors report the script filename, line number, and failing command.
+
 BioSig import settings show the time span from the recording header. Leave the range empty to read every sample.
 
 The text export dialog has the rows and the column widths of the EEGLAB form.

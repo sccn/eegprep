@@ -215,7 +215,7 @@ internals. A good extension:
 * uses ``EEGPrepSession`` helpers when adding GUI actions;
 * documents the workflow in Sphinx docs and packaged help.
 
-See :ref:`extensions` and :ref:`extension_curation` for the extension contract.
+See :ref:`extensions` for the extension contract.
 
 Testing Custom Workflows
 ========================

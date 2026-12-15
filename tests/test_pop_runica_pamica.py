@@ -110,6 +110,18 @@ def test_icawinv_times_icaact_reconstructs_the_data_at_full_rank():
     assert eeg["icaweights"] is None
 
 
+@pytest.mark.parametrize("call", [eeg_pamica, lambda eeg, **options: pop_runica(eeg, icatype="pamica", **options)])
+def test_mixing_columns_have_unit_rms_like_eeglab(call):
+    eeg = _synthetic_eeg()
+
+    result = call(eeg, max_iter=40)
+
+    # EEGLAB's eeg_checkset scales every decomposition this way when option_scaleicarms is on.
+    data = np.asarray(eeg["data"], dtype=np.float64)
+    assert np.allclose(np.sqrt(np.mean(result["icawinv"] ** 2, axis=0)), 1.0)
+    assert np.allclose(result["icawinv"] @ result["icaact"], data, rtol=0, atol=1e-8 * np.abs(data).max())
+
+
 @pytest.mark.parametrize("seed", [None, 5489])
 def test_same_seed_gives_bit_identical_weights(seed):
     eeg = _synthetic_eeg()
@@ -165,7 +177,7 @@ def test_run_record_names_the_run_and_replays_it():
     assert record["iterations"] == 40
     assert 0 <= record["best_iter"] < record["iterations"]
     model = _replay(eeg, record)
-    assert np.array_equal(model.get_unmixing_matrix(), result["icaweights"])
+    assert np.array_equal(model.get_unmixing_matrix(), result["etc"]["icaweights_beforerms"])
     assert np.array_equal(model.get_sphere(), result["icasphere"])
     assert model.final_ll_ == record["final_ll"]
     assert np.array_equal(record["ll_history"], model.ll_history_)
@@ -186,7 +198,7 @@ def test_the_record_names_the_pamica_pipeline_and_is_enough_to_reproduce_the_run
     assert type(first.model_).__name__ == record["backend"]
     assert first.backend == "torch"
     assert np.array_equal(first.get_unmixing_matrix(), second.get_unmixing_matrix())
-    assert np.array_equal(first.get_unmixing_matrix(), result["icaweights"])
+    assert np.array_equal(first.get_unmixing_matrix(), result["etc"]["icaweights_beforerms"])
     assert np.array_equal(first.get_sphere(), result["icasphere"])
 
 
@@ -198,7 +210,7 @@ def test_a_caller_value_replaces_the_eeglab_default_and_is_recorded():
     record = result["etc"]["pamica"]
     assert (record["n_mix"], record["max_iter"], record["block_size"], record["seed"]) == (2, 10, 500, 7)
     assert (record["lrate"], record["newt_start"], record["do_newton"]) == (0.02, 3, False)
-    assert np.array_equal(_replay(eeg, record).get_unmixing_matrix(), result["icaweights"])
+    assert np.array_equal(_replay(eeg, record).get_unmixing_matrix(), result["etc"]["icaweights_beforerms"])
 
 
 def test_eegprep_amica_option_names_reach_pamica_under_its_names():
@@ -243,7 +255,7 @@ def test_icaweights_and_icasphere_are_the_unmixing_pamica_applies():
     linear = result["icaweights"] @ result["icasphere"] @ data
     # pAMICA subtracts the channel mean before sphering and EEGLAB's activations do not, so the two differ
     # by one constant per component.
-    offset = sources - linear
+    offset = sources - result["etc"]["icaweights_beforerms"] @ result["icasphere"] @ data
     constant = np.abs(offset - offset.mean(axis=1, keepdims=True)).max()
     assert constant <= 1e-10 * np.abs(sources).max()
     assert np.allclose(result["icaact"], linear, rtol=0, atol=1e-12 * np.abs(linear).max())
@@ -259,7 +271,7 @@ def test_without_mean_removal_transform_equals_the_linear_unmixing():
     result = eeg_pamica(eeg, max_iter=40, do_mean=False)
 
     sources = _replay(eeg, result["etc"]["pamica"]).transform(data)
-    linear = result["icaweights"] @ result["icasphere"] @ data
+    linear = result["etc"]["icaweights_beforerms"] @ result["icasphere"] @ data
     assert np.abs(sources - linear).max() <= 1e-10 * np.abs(sources).max()
 
 
@@ -296,7 +308,7 @@ def test_rank_reduced_fit_maps_components_to_all_channels():
     assert np.array_equal(result["icachansind"], np.arange(6))
     assert result["etc"]["pamica"]["pcakeep"] == 4
     model = _replay(eeg, result["etc"]["pamica"])
-    assert np.array_equal(model.get_unmixing_matrix(), result["icaweights"])
+    assert np.array_equal(model.get_unmixing_matrix(), result["etc"]["icaweights_beforerms"])
     unmixing = result["icaweights"] @ result["icasphere"]
     assert np.allclose(result["icawinv"], np.linalg.pinv(unmixing), rtol=1e-8, atol=1e-10)
     assert np.allclose(result["icaact"], unmixing @ data, rtol=0, atol=1e-12 * np.abs(unmixing @ data).max())
@@ -311,7 +323,9 @@ def test_reorder_sorts_components_by_variance_and_off_keeps_pamica_order():
 
     variance = np.sum(sorted_result["icawinv"] ** 2, axis=0) * np.sum(sorted_result["icaact"] ** 2, axis=1)
     assert np.all(np.diff(variance) <= 0)
-    assert np.array_equal(kept["icaweights"], _replay(eeg, kept["etc"]["pamica"]).get_unmixing_matrix())
+    assert np.array_equal(
+        kept["etc"]["icaweights_beforerms"], _replay(eeg, kept["etc"]["pamica"]).get_unmixing_matrix()
+    )
     # pop_runica sorts by default; eeg_pamica called directly keeps pAMICA's order by default.
     assert np.array_equal(pop_runica(eeg, icatype="pamica", max_iter=40)["icaweights"], sorted_result["icaweights"])
     assert np.array_equal(eeg_pamica(eeg, max_iter=40)["icaweights"], kept["icaweights"])
@@ -345,7 +359,7 @@ def test_the_record_gives_the_rejection_settings_and_the_samples_rejected():
     assert record["n_good_samples"] == model.model_.good_idx.numel()
     assert record["n_good_samples"] + record["n_rejected_samples"] == 3000
     assert record["n_rejected_samples"] > 0
-    assert np.array_equal(model.get_unmixing_matrix(), result["icaweights"])
+    assert np.array_equal(model.get_unmixing_matrix(), result["etc"]["icaweights_beforerms"])
 
 
 def test_do_reject_alone_records_the_runamica_rejection_defaults():
@@ -421,7 +435,7 @@ def test_rejection_names_the_iterate_the_weights_come_from_and_not_the_best_like
     history = np.asarray(model.ll_history_, dtype=np.float64)
     assert record["returned_iter"] == len(history) - 1 == record["iterations"] - 1
     assert model.final_ll_ == float(history[record["returned_iter"]])
-    assert np.array_equal(model.get_unmixing_matrix(), result["icaweights"])
+    assert np.array_equal(model.get_unmixing_matrix(), result["etc"]["icaweights_beforerms"])
 
 
 def test_pop_runica_returns_the_rejection_record_and_its_history_replays():
@@ -537,7 +551,9 @@ def test_a_newton_fit_repeats_and_replays_bit_for_bit():
     second = eeg_pamica(eeg, max_iter=20, newt_start=3, newtrate=0.3)
 
     assert np.array_equal(first["icaweights"], second["icaweights"])
-    assert np.array_equal(_replay(eeg, first["etc"]["pamica"]).get_unmixing_matrix(), first["icaweights"])
+    assert np.array_equal(
+        _replay(eeg, first["etc"]["pamica"]).get_unmixing_matrix(), first["etc"]["icaweights_beforerms"]
+    )
 
 
 def test_two_models_fit_differently_from_one():
@@ -548,7 +564,7 @@ def test_two_models_fit_differently_from_one():
 
     assert (one["etc"]["pamica"]["n_models"], two["etc"]["pamica"]["n_models"]) == (1, 2)
     assert np.abs(one["icaweights"] - two["icaweights"]).max() > 1e-3
-    assert np.array_equal(_replay(eeg, two["etc"]["pamica"]).get_unmixing_matrix(), two["icaweights"])
+    assert np.array_equal(_replay(eeg, two["etc"]["pamica"]).get_unmixing_matrix(), two["etc"]["icaweights_beforerms"])
 
 
 def test_the_input_dataset_is_left_unchanged():
@@ -618,9 +634,10 @@ def _high_thread_environment_replay():
 
     assert result["etc"]["pamica"]["threads"] == 1
     weights = _replay(eeg, result["etc"]["pamica"]).get_unmixing_matrix()
-    if not np.array_equal(weights, result["icaweights"]):
-        delta = np.abs(weights - result["icaweights"])
-        scale = np.maximum(np.abs(weights), np.abs(result["icaweights"]))
+    fitted = result["etc"]["icaweights_beforerms"]
+    if not np.array_equal(weights, fitted):
+        delta = np.abs(weights - fitted)
+        scale = np.maximum(np.abs(weights), np.abs(fitted))
         raise AssertionError(f"max abs {delta.max()} max rel {(delta / np.maximum(scale, 1e-300)).max()}")
 
 
@@ -633,8 +650,10 @@ def _two_thread_counts_in_one_process():
     again = eeg_pamica(eeg, max_iter=20, threads=1)
 
     assert (one["etc"]["pamica"]["threads"], four["etc"]["pamica"]["threads"]) == (1, 4)
-    assert np.array_equal(_replay(eeg, one["etc"]["pamica"]).get_unmixing_matrix(), one["icaweights"])
-    assert np.array_equal(_replay(eeg, four["etc"]["pamica"]).get_unmixing_matrix(), four["icaweights"])
+    assert np.array_equal(_replay(eeg, one["etc"]["pamica"]).get_unmixing_matrix(), one["etc"]["icaweights_beforerms"])
+    assert np.array_equal(
+        _replay(eeg, four["etc"]["pamica"]).get_unmixing_matrix(), four["etc"]["icaweights_beforerms"]
+    )
     assert np.array_equal(again["icaweights"], one["icaweights"])
 
 

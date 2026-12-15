@@ -150,19 +150,12 @@ the console cannot see.
 Wrap menu operations in ``session.gui_action(action)`` so errors can identify
 the active function through ``active_gui_action()`` and console output stays
 associated with the operation. The context restores the previous action when
-the operation exits, including on errors. Before a menu action opens the
-``pop_newset`` dialog to name the new dataset, call
-``session.flush_gui_action_output()``: the console prints the messages of the
-processing function right away instead of after the dialog closes, and their
-commands are echoed after them.
+the operation exits, including on errors.
 
 Long-running GUI actions use the same session boundary. For example,
 GUI-launched ICA opens the EEGLAB-like ``pop_runica`` options dialog on the main
 thread, runs the ICA computation behind a progress dialog, then stores the
-updated dataset and history only after the worker finishes successfully. While
-the worker is running, progress messages are buffered safely for
-``eegprep-console`` so the replayable command remains visible before related
-output.
+updated dataset and history only after the worker finishes successfully.
 
 ``eegprep-console`` wraps registered ``pop_*`` functions. When a bare call such
 as ``pop_resample(EEG, 64)`` returns a dataset and command string, the wrapper

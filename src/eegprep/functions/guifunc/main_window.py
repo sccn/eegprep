@@ -28,6 +28,7 @@ from eegprep.functions.guifunc.theme import (
     eeglab_floating_dialog_stylesheet,
     set_window_stylesheet,
 )
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 
 try:  # pragma: no cover - optional GUI dependency
     from PySide6 import QtCore, QtGui, QtWidgets
@@ -100,6 +101,7 @@ class EEGPrepMainWindow:
             refresh=self.refresh,
             native_file_dialogs=native_file_dialogs,
             extension_runtime=self.extension_runtime,
+            reload_extensions=self.reload_extensions,
         )
         self._async_menu_tasks: set[asyncio.Task[None]] = set()
         self._menu_refs: list[Any] = []
@@ -131,6 +133,11 @@ class EEGPrepMainWindow:
         """Show the window and run the Qt event loop."""
         self.show()
         return self.app.exec()
+
+    def reload_extensions(self) -> ExtensionRuntime:
+        """Discover the installed plugins again, after one was installed or removed."""
+        self.extension_runtime = ExtensionRuntime.discover(include_plugins=self.include_plugins)
+        return self.extension_runtime
 
     def refresh(self) -> None:
         """Refresh menus and summary text from session state."""
@@ -296,10 +303,10 @@ class EEGPrepMainWindow:
         except RuntimeError:
             # Exceptions cannot propagate out of a Qt slot, so tell the user directly.
             coroutine.close()
-            self._qt_widgets.QMessageBox.warning(
-                self.window,
-                APP_NAME,
+            warndlg2(
                 f"Cannot run {action_id}: it waits for an asynchronous backend, and no asyncio event loop is running.",
+                APP_NAME,
+                parent=self.window,
             )
             return
         task = loop.create_task(coroutine)
@@ -335,24 +342,31 @@ class EEGPrepMainWindow:
         summaries = self.session.dataset_summaries()
         if not summaries:
             return (MenuItemSpec("Select multiple datasets", action="select_multiple_datasets", separator=True),)
+        study_selected = self.session.CURRENTSTUDY == 1 and bool(self.session.STUDY)
         items = [
             MenuItemSpec(
                 label,
                 action=f"retrieve_dataset:{index}",
                 userdata="study:on",
                 enabled=True,
-                checked=_selected,
+                checked=selected and not study_selected,
             )
-            for index, label, _selected in summaries
+            for index, label, selected in summaries
         ]
         items.append(
             MenuItemSpec(
                 "Select multiple datasets", action="select_multiple_datasets", userdata="study:on", separator=True
             )
         )
-        if self.session.CURRENTSTUDY == 1 and self.session.STUDY:
+        if self.session.STUDY:
             items.append(
-                MenuItemSpec("Select the study set", action="select_study_set", userdata="study:on", separator=True)
+                MenuItemSpec(
+                    "Select the study set",
+                    action="select_study_set",
+                    userdata="study:on",
+                    separator=True,
+                    checked=study_selected,
+                )
             )
         return tuple(items)
 

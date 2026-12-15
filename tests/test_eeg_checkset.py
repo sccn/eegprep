@@ -462,5 +462,53 @@ def test_checkset_fills_electrode_marks_preserves_custom_colors_and_copies_dicts
     assert set(eeg['stats'].keys()) == {'jp'}
 
 
+def test_second_checkset_call_keeps_ica_weights_and_rms_backup():
+    eeg = pop_loadset('sample_data/eeglab_data_epochs_ica.set')
+    icaweights = eeg['icaweights'].copy()
+    icawinv = eeg['icawinv'].copy()
+    icaweights_beforerms = eeg['etc']['icaweights_beforerms'].copy()
+    icasphere_beforerms = eeg['etc']['icasphere_beforerms'].copy()
+    icaact = eeg['icaact'].copy()
+
+    checked = eeg_checkset(eeg)
+
+    assert np.array_equal(checked['icaweights'], icaweights)
+    assert np.array_equal(checked['icawinv'], icawinv)
+    assert np.array_equal(checked['etc']['icaweights_beforerms'], icaweights_beforerms)
+    assert np.array_equal(checked['etc']['icasphere_beforerms'], icasphere_beforerms)
+    assert np.array_equal(checked['icaact'], icaact)
+
+
+@pytest.mark.parametrize('mode', ['empty', 'short'])
+def test_checkset_scales_again_when_activations_are_missing_or_missized(mode):
+    eeg = pop_loadset('sample_data/eeglab_data_epochs_ica.set')
+    n_components = eeg['icaweights'].shape[0]
+    pnts = eeg['pnts']
+    unscaled_weights = eeg['icaweights'] * np.linspace(0.5, 2.0, n_components)[:, np.newaxis]
+    eeg['icaweights'] = unscaled_weights.copy()
+    with np.errstate(divide='ignore', over='ignore', invalid='ignore'):
+        eeg['icawinv'] = pinv(eeg['icaweights'] @ eeg['icasphere'])
+    eeg['icaact'] = np.array([]) if mode == 'empty' else eeg['icaact'][:, :-1]
+
+    checked = eeg_checkset(eeg)
+
+    rms = np.sqrt(np.mean(checked['icawinv'] ** 2, axis=0))
+    np.testing.assert_allclose(rms, np.ones(n_components), rtol=1e-12, atol=0.0)
+    assert np.array_equal(checked['etc']['icaweights_beforerms'], unscaled_weights)
+    assert checked['icaact'].shape[:2] == (n_components, pnts)
+
+
+def test_checkset_accepts_nested_list_icaact():
+    eeg = pop_loadset('sample_data/eeglab_data_epochs_ica.set')
+    icaweights = eeg['icaweights'].copy()
+    expected_icaact = eeg['icaact'].copy()
+    eeg['icaact'] = eeg['icaact'].tolist()
+
+    checked = eeg_checkset(eeg)
+
+    assert np.array_equal(checked['icaweights'], icaweights)
+    assert np.array_equal(checked['icaact'], expected_icaact)
+
+
 if __name__ == '__main__':
     unittest.main()

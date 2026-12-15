@@ -722,13 +722,6 @@ def test_dataset_history_dialog_starts_in_the_dataset_folder(tmp_path):
     assert captured["directory"] == str(tmp_path / "eegprephist.m")
 
 
-def test_empty_extension_catalog_explains_pip_packages():
-    from eegprep.functions.adminfunc.plugin_menu import _catalog_notice
-
-    notice = _catalog_notice({"catalog_source": "extension_catalog.json", "catalog_entry_count": 0})
-    assert "pip packages" in notice
-
-
 @pytest.mark.gui
 @pytest.mark.modal_dialogs
 def test_participant_table_dialog_stores_each_row(qapp):
@@ -1316,8 +1309,9 @@ def test_electrode_coordinates_use_six_decimals_including_negative_zero(tmp_path
         assert b"\r" not in path.read_bytes()
 
 
-def test_quit_asks_before_discarding_unsaved_datasets():
-    from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher, _require_qt_widgets
+def test_quit_asks_before_discarding_unsaved_datasets(monkeypatch):
+    import eegprep.functions.guifunc.menu_actions as menu_actions
+    from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
     from eegprep.functions.guifunc.session import EEGPrepSession
 
     session = EEGPrepSession()
@@ -1325,39 +1319,27 @@ def test_quit_asks_before_discarding_unsaved_datasets():
     eeg["saved"] = "no"
     session.ALLEEG = [eeg]
     prompts = []
-
-    class Widgets:
-        class QMessageBox:
-            Yes = 1
-            No = 2
-            Cancel = 3
-
-            @staticmethod
-            def question(_parent, _title, text, *_args, **_kwargs):
-                prompts.append(text)
-                return 3
+    monkeypatch.setattr(
+        menu_actions,
+        "questdlg2",
+        lambda text, *_args, **_kwargs: prompts.append(text) or "Cancel",
+    )
 
     dispatcher = MenuActionDispatcher(session)
     assert dispatcher._last_data_folder == ""
-    original = _require_qt_widgets
-    try:
-        import eegprep.functions.guifunc.menu_actions as menu_actions
+    closed = []
 
-        menu_actions._require_qt_widgets = lambda: Widgets
-        closed = []
+    class Parent:
+        def close(self):
+            closed.append(True)
 
-        class Parent:
-            def close(self):
-                closed.append(True)
-
-        dispatcher.dispatch("quit", Parent())
-    finally:
-        menu_actions._require_qt_widgets = original
+    dispatcher.dispatch("quit", Parent())
     assert prompts == ["Some datasets are unsaved. Save them before quitting?"]
     assert closed == []
 
 
-def test_save_study_keeps_resaved_datasets_in_the_session(tmp_path):
+def test_save_study_keeps_resaved_datasets_in_the_session(tmp_path, monkeypatch):
+    import eegprep.functions.guifunc.menu_actions as menu_actions
     from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
     from eegprep.functions.guifunc.session import EEGPrepSession
 
@@ -1373,36 +1355,21 @@ def test_save_study_keeps_resaved_datasets_in_the_session(tmp_path):
     session.EEG = alleeg[0]
     session.CURRENTSET = [1]
     prompts = []
-
-    class Widgets:
-        class QMessageBox:
-            Yes = 1
-            No = 2
-            Cancel = 3
-
-            @staticmethod
-            def question(*_args, **_kwargs):
-                prompts.append("question")
-                return 1
+    monkeypatch.setattr(menu_actions, "_require_qt_widgets", lambda: object())
+    monkeypatch.setattr(menu_actions, "questdlg2", lambda *_args, **_kwargs: prompts.append("question") or "Yes")
 
     dispatcher = MenuActionDispatcher(session)
-    import eegprep.functions.guifunc.menu_actions as menu_actions
-
-    original = menu_actions._require_qt_widgets
-    menu_actions._require_qt_widgets = lambda: Widgets
-    try:
-        dispatcher.dispatch("pop_savestudy:resave", object())
-        saved = session.ALLEEG[0]
-        assert saved["saved"] == "yes"
-        assert saved["filename"] == "one.set"
-        assert Path(saved["filepath"]) == tmp_path
-        dispatcher.dispatch("pop_savestudy:resave", object())
-    finally:
-        menu_actions._require_qt_widgets = original
+    dispatcher.dispatch("pop_savestudy:resave", object())
+    saved = session.ALLEEG[0]
+    assert saved["saved"] == "yes"
+    assert saved["filename"] == "one.set"
+    assert Path(saved["filepath"]) == tmp_path
+    dispatcher.dispatch("pop_savestudy:resave", object())
     assert prompts == ["question"]
 
 
-def test_quit_yes_leaves_a_raw_bids_dataset_unchanged(tmp_path):
+def test_quit_yes_leaves_a_raw_bids_dataset_unchanged(tmp_path, monkeypatch):
+    import eegprep.functions.guifunc.menu_actions as menu_actions
     from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
     from eegprep.functions.guifunc.session import EEGPrepSession
 
@@ -1422,39 +1389,18 @@ def test_quit_yes_leaves_a_raw_bids_dataset_unchanged(tmp_path):
     session = EEGPrepSession()
     session.ALLEEG = [eeg]
     warnings = []
-
-    class Widgets:
-        class QMessageBox:
-            Yes = 1
-            No = 2
-            Cancel = 3
-
-            @staticmethod
-            def question(*_args, **_kwargs):
-                return 1
-
-            @staticmethod
-            def warning(_parent, _title, text):
-                warnings.append(text)
+    monkeypatch.setattr(menu_actions, "_qt_widgets", lambda: object())
+    monkeypatch.setattr(menu_actions, "questdlg2", lambda *_args, **_kwargs: "Yes")
+    monkeypatch.setattr(menu_actions, "warndlg2", lambda text, *_args, **_kwargs: warnings.append(text))
 
     dispatcher = MenuActionDispatcher(session)
-    import eegprep.functions.guifunc.menu_actions as menu_actions
-
-    original_require = menu_actions._require_qt_widgets
-    original_widgets = menu_actions._qt_widgets
-    menu_actions._require_qt_widgets = lambda: Widgets
-    menu_actions._qt_widgets = lambda: Widgets
     closed = []
 
     class Parent:
         def close(self):
             closed.append(True)
 
-    try:
-        dispatcher.dispatch("quit", Parent())
-    finally:
-        menu_actions._require_qt_widgets = original_require
-        menu_actions._qt_widgets = original_widgets
+    dispatcher.dispatch("quit", Parent())
     assert set_path.read_bytes() == before
     assert set_path.stat().st_mtime_ns == modified
     assert warnings and "refusing to overwrite raw BIDS" in warnings[0]
@@ -1485,8 +1431,10 @@ def test_save_study_resaves_only_the_modified_derivative(tmp_path, raw_bids_set,
     study_path = tmp_path / "mixed.study"
 
     if entry_point == "menu":
-        box = pytest.importorskip("PySide6.QtWidgets").QMessageBox
-        monkeypatch.setattr(box, "question", lambda *_args: box.Yes)
+        import eegprep.functions.guifunc.menu_actions as menu_actions
+
+        pytest.importorskip("PySide6.QtWidgets")
+        monkeypatch.setattr(menu_actions, "questdlg2", lambda *_args, **_kwargs: "Yes")
         study.update(filename=study_path.name, filepath=str(tmp_path))
         session = EEGPrepSession(STUDY=study, ALLEEG=alleeg, CURRENTSTUDY=1)
         MenuActionDispatcher(session).dispatch("pop_savestudy:resave", parent=object())
@@ -2300,7 +2248,8 @@ def test_participantinfo_gui_without_pyside6_names_gui_extra(monkeypatch):
 @pytest.mark.modal_dialogs
 def test_participant_import_columns_strips_csv_headers(qapp, tmp_path, monkeypatch):
     from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
+    from PySide6.QtWidgets import QFileDialog, QPushButton
+    import eegprep.plugins.EEG_BIDS.bids_tools as bids_tools_module
 
     csv_path = tmp_path / "participants.csv"
     csv_path.write_text("participant_id , Handedness \nsub-S01 , left \n", encoding="utf-8")
@@ -2308,7 +2257,7 @@ def test_participant_import_columns_strips_csv_headers(qapp, tmp_path, monkeypat
     eeg["subject"] = "S01"
     warnings: list[str] = []
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args, **_kwargs: (str(csv_path), ""))
-    monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, text: warnings.append(text))
+    monkeypatch.setattr(bids_tools_module, "warndlg2", lambda text, *_args, **_kwargs: warnings.append(text))
 
     def drive():
         dialog = qapp.activeModalWidget()
@@ -2368,7 +2317,8 @@ def test_participant_table_groups_raw_and_prefixed_ids_and_keeps_later_values(qa
 @pytest.mark.modal_dialogs
 def test_participant_import_matches_ids_without_the_sub_prefix(qapp, tmp_path, monkeypatch):
     from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton
+    from PySide6.QtWidgets import QFileDialog, QPushButton
+    import eegprep.plugins.EEG_BIDS.bids_tools as bids_tools_module
 
     tsv_path = tmp_path / "participants.tsv"
     tsv_path.write_text("participant_id\tHandedness\nS01\tleft\n", encoding="utf-8")
@@ -2376,7 +2326,7 @@ def test_participant_import_matches_ids_without_the_sub_prefix(qapp, tmp_path, m
     eeg["subject"] = "S01"
     warnings: list[str] = []
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args, **_kwargs: (str(tsv_path), ""))
-    monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, text: warnings.append(text))
+    monkeypatch.setattr(bids_tools_module, "warndlg2", lambda text, *_args, **_kwargs: warnings.append(text))
 
     def drive():
         dialog = qapp.activeModalWidget()
@@ -2468,3 +2418,196 @@ def test_studywizard_blank_later_page_row_omits_default_subject(qt_dialogs):
     assert widgets["subject1"].text() == ""
     assert widgets["file2"].text() == "later.set"
     assert widgets["subject2"].text() == "S12"
+
+
+def _run_script_from_menu(dispatcher: MenuActionDispatcher, path: Path) -> None:
+    class QFileDialog:
+        @staticmethod
+        def getOpenFileName(*_args, **_kwargs):
+            return str(path), ""
+
+    widgets = type("FakeQt", (), {"QFileDialog": QFileDialog})
+    with patch("eegprep.functions.guifunc.menu_actions._require_qt_widgets", return_value=widgets):
+        dispatcher.dispatch("pop_runscript")
+
+
+@pytest.mark.parametrize("suffix", [".m", ".py"])
+def test_pop_runscript_replays_saved_session_into_window_and_console(tmp_path, suffix, qapp):
+    from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
+    from eegprep.functions.adminfunc.eeglab import eeglab
+    from eegprep.functions.guifunc.main_window import open_main_window
+
+    window = open_main_window() or eeglab(include_plugins=False)
+    workspace = None
+    try:
+        session = window.session
+        session.clear_all()
+        session.clear_history()
+        expected = pop_loadset(str(SAMPLE))
+        load_command = (
+            f"EEG = pop_loadset('filename', {format_history_value(SAMPLE.name)}, "
+            f"'filepath', {format_history_value(str(SAMPLE.parent))});"
+        )
+        window.dispatcher._store_current_from_gui(pop_loadset(str(SAMPLE)), new=True, command=load_command)
+        recorded = list(session.ALLCOM)
+        script = tmp_path / f"session{suffix}"
+        _save_history_from_menu(session, "pop_saveh:session", script)
+
+        session.clear_all()
+        session.clear_history()
+        workspace = EEGPrepConsoleWorkspace(session, window=window)
+        _run_script_from_menu(window.dispatcher, script)
+
+        assert open_main_window() is window
+        assert len(session.ALLEEG) == 1
+        assert session.CURRENTSET == [1]
+        assert np.array_equal(session.EEG["data"], expected["data"])
+        assert workspace.namespace["CURRENTSET"] == 1
+        assert len(workspace.namespace["ALLEEG"]) == 1
+        assert session.ALLCOM[:-1] == recorded
+    finally:
+        if workspace is not None:
+            workspace.close()
+        window.window.close()
+
+
+@pytest.mark.parametrize("suffix", [".py", ".m"])
+def test_pop_runscript_from_menu_stores_unstored_eeg_when_alleeg_is_empty(tmp_path, suffix, qapp):
+    from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
+    from eegprep.functions.adminfunc.eeglab import eeglab
+    from eegprep.functions.guifunc.main_window import open_main_window
+
+    window = open_main_window() or eeglab(include_plugins=False)
+    workspace = None
+    try:
+        session = window.session
+        session.clear_all()
+        session.clear_history()
+        script = tmp_path / f"unstored{suffix}"
+        if suffix == ".py":
+            script.write_text(f"from eegprep import *\nEEG = pop_loadset({str(SAMPLE)!r})\n", encoding="utf-8")
+        else:
+            script.write_text(
+                f"EEG = pop_loadset('filename', {format_history_value(SAMPLE.name)}, "
+                f"'filepath', {format_history_value(str(SAMPLE.parent))});\n",
+                encoding="utf-8",
+            )
+        workspace = EEGPrepConsoleWorkspace(session, window=window)
+        _run_script_from_menu(window.dispatcher, script)
+
+        assert len(session.ALLEEG) == 1
+        assert session.CURRENTSET == [1]
+        assert np.array_equal(session.EEG["data"], pop_loadset(str(SAMPLE))["data"])
+        assert workspace.namespace["CURRENTSET"] == 1
+        assert len(workspace.namespace["ALLEEG"]) == 1
+    finally:
+        if workspace is not None:
+            workspace.close()
+        window.window.close()
+
+
+def test_pop_runscript_redraw_stores_unstored_eeg_when_alleeg_is_empty(tmp_path, qapp):
+    from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
+    from eegprep.functions.adminfunc.eeglab import eeglab
+    from eegprep.functions.guifunc.main_window import open_main_window
+
+    window = open_main_window() or eeglab(include_plugins=False)
+    workspace = None
+    try:
+        session = window.session
+        session.clear_all()
+        session.clear_history()
+        script = tmp_path / "redraw_unstored.m"
+        script.write_text(
+            "[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;\n"
+            f"EEG = pop_loadset('filename', {format_history_value(SAMPLE.name)}, "
+            f"'filepath', {format_history_value(str(SAMPLE.parent))});\n"
+            "eeglab redraw;\n",
+            encoding="utf-8",
+        )
+        workspace = EEGPrepConsoleWorkspace(session, window=window)
+        pop_runscript(script, {})
+
+        assert len(session.ALLEEG) == 1
+        assert session.CURRENTSET == [1]
+        assert np.array_equal(session.EEG["data"], pop_loadset(str(SAMPLE))["data"])
+        assert workspace.namespace["CURRENTSET"] == 1
+        assert len(workspace.namespace["ALLEEG"]) == 1
+
+        # A redraw workspace with no ALLEEG binding must not replace an already filled session.
+        session.store_current(pop_loadset(str(SAMPLE)), new=True)
+        three_chan = pop_select(session.EEG, channel=[0, 1, 2])
+        eeglab("redraw", session=session, workspace={"EEG": three_chan})
+        assert len(session.ALLEEG) == 2
+        assert session.CURRENTSET == [2]
+        assert session.ALLEEG[1]["nbchan"] == 3
+    finally:
+        if workspace is not None:
+            workspace.close()
+        window.window.close()
+
+
+def test_pop_runscript_replays_dataset_history_m_file_on_loaded_session(tmp_path, qapp):
+    from eegprep.functions.adminfunc.eeglab import eeglab
+    from eegprep.functions.guifunc.main_window import open_main_window
+
+    window = open_main_window() or eeglab(include_plugins=False)
+    try:
+        session = window.session
+        session.clear_all()
+        session.clear_history()
+        load_command = (
+            f"EEG = pop_loadset('filename', {format_history_value(SAMPLE.name)}, "
+            f"'filepath', {format_history_value(str(SAMPLE.parent))});"
+        )
+        window.dispatcher._store_current_from_gui(pop_loadset(str(SAMPLE)), new=True, command=load_command)
+        script = tmp_path / "dataset.m"
+        script.write_text("EEG = pop_select( EEG, 'channel', [1 2 3]);\n", encoding="utf-8")
+        _run_script_from_menu(window.dispatcher, script)
+
+        assert session.EEG["nbchan"] == 3
+        assert session.ALLEEG[0]["nbchan"] == 3
+    finally:
+        window.window.close()
+
+
+def test_pop_runscript_errors_name_file_line_and_command(tmp_path):
+    bad_py = tmp_path / "bad.py"
+    bad_py.write_text("% EEGLAB history file\n", encoding="utf-8")
+    with pytest.raises(ValueError) as syntax_exc:
+        pop_runscript(bad_py, {})
+    assert "bad.py line 1" in str(syntax_exc.value)
+    assert "% EEGLAB history file" in str(syntax_exc.value)
+    assert isinstance(syntax_exc.value.__cause__, SyntaxError)
+
+    multi_m = tmp_path / "multi.m"
+    multi_m.write_text("first bad (\nEEG = 1;\nsecond bad (\n", encoding="utf-8")
+    kept: dict = {}
+    with pytest.raises(ValueError) as unsupported_exc:
+        pop_runscript(multi_m, kept)
+    unsupported_text = str(unsupported_exc.value)
+    assert unsupported_text.startswith("pop_runscript: multi.m line 1")
+    assert "first bad (" in unsupported_text
+    assert "line 3" in unsupported_text
+    assert "second bad (" in unsupported_text
+    assert kept == {}
+
+    failing_m = "EEG = pop_loadset('filename', 'nothere.set');"
+    runtime_m = tmp_path / "runtime.m"
+    runtime_m.write_text(f"% comment\n\n{failing_m}\n", encoding="utf-8")
+    with pytest.raises(RuntimeError) as m_exc:
+        pop_runscript(runtime_m, {})
+    assert m_exc.value.__cause__ is not None
+    assert "runtime.m line 3" in str(m_exc.value)
+    assert failing_m in str(m_exc.value)
+    assert str(m_exc.value.__cause__) in str(m_exc.value)
+
+    failing_py = "EEG = pop_loadset('nothere.set')"
+    runtime_py = tmp_path / "runtime.py"
+    runtime_py.write_text(f"# comment\n\n{failing_py}\n", encoding="utf-8")
+    with pytest.raises(RuntimeError) as py_exc:
+        pop_runscript(runtime_py, {"pop_loadset": pop_loadset})
+    assert py_exc.value.__cause__ is not None
+    assert "runtime.py line 3" in str(py_exc.value)
+    assert failing_py in str(py_exc.value)
+    assert str(py_exc.value.__cause__) in str(py_exc.value)

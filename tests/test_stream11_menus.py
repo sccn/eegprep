@@ -7,7 +7,7 @@ import numpy as np
 
 try:
     from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QApplication, QFileDialog, QLineEdit, QMessageBox
+    from PySide6.QtWidgets import QApplication, QFileDialog, QLineEdit
     from shiboken6 import Shiboken
 except ImportError:
     pytest.skip("PySide6 is required for GUI workflows", allow_module_level=True)
@@ -79,7 +79,7 @@ def test_f121_failed_import_keeps_file_menu(qapp, tmp_path):
             seen.append("file")
             dialog.findChild(QLineEdit, "fileNameEdit").setText(str(corrupt))
             dialog.accept()
-        elif isinstance(dialog, QMessageBox):
+        elif dialog.objectName() == "questdlg2":
             seen.append("error")
             gc.collect()
             dialog.accept()

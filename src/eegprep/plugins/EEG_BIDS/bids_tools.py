@@ -15,6 +15,7 @@ from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
@@ -811,7 +812,7 @@ def _participant_table(
 ) -> tuple[list[dict[str, str]] | None, dict[str, dict[str, str]]]:
     QDialog, QDialogButtonBox, _, Item, QVBoxLayout = _qt_widgets("pop_participantinfo")
     from PySide6 import QtWidgets
-    from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton
+    from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QInputDialog, QLabel, QPushButton
 
     names = list(_PARTICIPANT_COLUMNS)
     descriptions = {}
@@ -938,7 +939,7 @@ def _participant_table(
                         if key != "participant_id" and key in names and value:
                             participants.setItem(matched[subject_id], names.index(key), Item(value))
         except (OSError, UnicodeError, ValueError) as exc:
-            QMessageBox.warning(dialog, "Import participant columns", str(exc))
+            warndlg2(str(exc), "Import participant columns", parent=dialog)
 
     tools = QHBoxLayout()
     for label, action in (

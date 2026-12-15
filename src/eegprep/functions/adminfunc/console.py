@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
-import contextvars
+import asyncio
 import importlib
 import inspect
 import logging
@@ -14,24 +14,20 @@ import threading
 import warnings
 from collections.abc import Callable, Iterator, Mapping
 from functools import partial
-from pathlib import Path
 from types import CodeType
 from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-try:
-    import eegprep_sample_data
-except ImportError:  # The full extra installs it; a plain pip install eegprep does not.
-    eegprep_sample_data = None
-
 import eegprep
 from eegprep.functions.adminfunc.eegh import eegh, eegh_find
 from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.matlab_inputs import scalar_index
 from eegprep.extension_runtime import ExtensionRuntime
-from eegprep.functions.adminfunc.eeglab import gui
+from eegprep.extensions import ExtensionSourceType
+from eegprep.functions.adminfunc.eeglab import SAMPLE_RECORDINGS, gui, load_sample_dataset
+from eegprep.functions.adminfunc.logs import enable_eegprep_info_logging
 from eegprep.functions.adminfunc.pop_editoptions import load_eegprep_options
 from eegprep.functions.guifunc.session import (
     DatasetStateToken,
@@ -40,25 +36,10 @@ from eegprep.functions.guifunc.session import (
     normalize_dataset_indices,
 )
 from eegprep.functions.popfunc.pop_eegplot import eegplot_accept_creates_dataset
-from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newset import pop_newset
 from eegprep.functions.miscfunc.value_parsing import parse_numeric_sequence
 
 
-logger = logging.getLogger(__name__)
-
-# The eegprep wheel leaves the sample recordings out to remain small. A source checkout has them in
-# sample_data, and an installed EEGPrep gets them from the eegprep-sample-data package.
-SAMPLE_DATA_DIR = Path(__file__).resolve().parents[4] / "sample_data"
-SAMPLE_DATA_MISSING_MESSAGE = (
-    "eegprep-console {mode}: the sample recording {filename} is not installed, so the console starts without "
-    'a dataset. Install the sample recordings with `pip install "eegprep[full]"`, or alone with '
-    "`pip install eegprep-sample-data`. Or run "
-    "`git clone https://github.com/sccn/eegprep` and then, in the new eegprep folder, "
-    "`uv run eegprep-console {mode}`. You can also download {filename} and its .fdt file from "
-    "https://github.com/sccn/eegprep/tree/develop/sample_data and open the .set file with "
-    "File > Load existing dataset."
-)
 WORKSPACE_NAMES = ("EEG", "ALLEEG", "CURRENTSET", "ALLCOM", "LASTCOM", "STUDY", "CURRENTSTUDY")
 POP_RESULT_PREVIEW_LIMIT = 96
 ANSI_CLEAR_LINE = "\r\x1b[2K"
@@ -71,7 +52,6 @@ TAB_ACCEPTS_SUGGESTION_SHORTCUT = {
     "new_filter": "has_suggestion & ~has_completions & focused_insert",
 }
 _EEG_CORE_FIELDS = ("nbchan", "srate", "pnts", "trials")
-_ACTIVE_TERMINAL_BUFFER = contextvars.ContextVar("_ACTIVE_TERMINAL_BUFFER", default=None)
 _MATLAB_MULTI_ASSIGN_PATTERN = re.compile(r"^\s*\[([A-Za-z_][A-Za-z0-9_]*(?:\s+[A-Za-z_][A-Za-z0-9_]*)+)\]\s*=")
 _TUPLE_ASSIGNMENT_TARGET_PATTERN = re.compile(
     r"(^|;\s*)\(([A-Za-z_][A-Za-z0-9_]*(?:,\s*[A-Za-z_][A-Za-z0-9_]*)+)\)\s*="
@@ -91,6 +71,7 @@ _BROWSER_ACCEPT_POP_FUNCTIONS = {
     "pop_rejspec",
     "pop_rejtrend",
 }
+_PENDING_PROMPT_REDRAW: asyncio.Future[Any] | None = None
 
 
 class ConsolePopResult:
@@ -252,6 +233,14 @@ class ConsolePopFunction(LazyWorkspaceExport):
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         function = self.resolve()
+        # The call refreshes the namespace from the session, which would discard a STUDY or
+        # CURRENTSTUDY assigned earlier in the same command, such as "CURRENTSTUDY = 0;" in a
+        # Datasets menu history command.
+        self.bridge._push_study_assignments()
+        # "STUDY = pop_x(...)" binds STUDY to the compact result until the command ends, so a later
+        # line of the same command, as in the pop_chanplot history of several plots, passes it back.
+        args = tuple(arg.study if isinstance(arg, ConsoleStudyResult) else arg for arg in args)
+        kwargs = {key: value.study if isinstance(value, ConsoleStudyResult) else value for key, value in kwargs.items()}
         if inspect.iscoroutinefunction(function):
             # Capture the selection now, not when the coroutine starts, so changes made
             # between the call and its first await also invalidate the result.
@@ -363,6 +352,8 @@ class ConsoleEegh:
     def __call__(self, command: Any = None, *args: Any) -> Any:
         """Show, search, edit, or replay session history like EEGLAB ``eegh``.
 
+        ``eegh()`` prints the history newest-first, one numbered entry per line.
+
         ``eegh(n)`` with a positive ``n`` replays history entry ``n`` and returns its
         text. An entry with a top-level ``await``, such as
         ``EEG = await pop_iclabel_async(EEG, 'default');``, cannot run synchronously,
@@ -376,7 +367,9 @@ class ConsoleEegh:
         if index is not None and isinstance(command, np.ndarray):
             command = index
         if command is None:
-            return eegh(None, self.bridge.session.ALLCOM)
+            # Like eegh.m called without an output: print the history, one entry per line.
+            print(eegh(None, self.bridge.session.ALLCOM))
+            return None
         if isinstance(command, str) and command.strip().lower() == "find":
             text = "" if not args else str(args[0])
             return eegh_find(self.bridge.session.ALLCOM, text)
@@ -462,13 +455,12 @@ class EEGPrepConsoleWorkspace:
         self.session.console_namespace = self.namespace
         self._eegprep_proxy = ConsoleEEGPrepModule(self)
         self._wrapped_pop_exports: dict[str, ConsolePopFunction] = {}
+        self._extension_pop_names: set[str] = set()
         self._syncing = False
         self._pop_updated_session = False
         self._pop_needs_source_history = False
         self._replaying_history = False
         self._gui_action_depth = 0
-        self._terminal_buffer: _TerminalOutputBuffer | None = None
-        self._terminal_buffer_token: contextvars.Token | None = None
         self._bind_base_namespace()
         self._bind_exports(exports)
         self._bind_extension_exports()
@@ -484,7 +476,6 @@ class EEGPrepConsoleWorkspace:
         self.session.remove_change_listener(self._session_changed)
         self.session.remove_command_echo_listener(self._echo_session_command)
         self.session.remove_gui_action_listener(self._gui_action_event)
-        self._finish_gui_action_output()
 
     def pull_from_session(self) -> None:
         """Mirror session state into the console namespace."""
@@ -498,12 +489,34 @@ class EEGPrepConsoleWorkspace:
         self.namespace["STUDY"] = self.session.STUDY
         self.namespace["CURRENTSTUDY"] = self.session.CURRENTSTUDY
 
+    def _push_study_assignments(self) -> bool:
+        """Apply console-assigned ``STUDY`` and ``CURRENTSTUDY`` values to the session, return whether any changed."""
+        changes: dict[str, Any] = {}
+        study = self.namespace.get("STUDY", self.session.STUDY)
+        if study is not self.session.STUDY and not isinstance(study, ConsoleStudyResult):
+            changes["study"] = study
+        currentstudy = self.namespace.get("CURRENTSTUDY", self.session.CURRENTSTUDY)
+        if currentstudy != self.session.CURRENTSTUDY:
+            changes["currentstudy"] = currentstudy
+        if not changes:
+            return False
+        # Keep the namespace as it is: other names assigned in the same command are synced later.
+        self._syncing = True
+        try:
+            self.session.apply_workspace_state(**changes)
+        finally:
+            self._syncing = False
+        return True
+
     def after_execute(self, source: str, *, success: bool = True) -> None:
         """Push console-side workspace edits back into the session."""
         if not success:
             self.pull_from_session()
             return
         self._restore_imported_wrappers(source)
+        namespace_eeg = self.namespace.get("EEG")
+        if isinstance(namespace_eeg, ConsolePopResult):
+            self.namespace["EEG"] = namespace_eeg.eeg
         if self._pop_updated_session:
             self._pop_updated_session = False
             if self._pop_needs_source_history:
@@ -511,10 +524,17 @@ class EEGPrepConsoleWorkspace:
                 command = source.strip()
                 if command and not self._replaying_history:
                     self.session.add_history(command)
+            study_changed = self._push_study_assignments()
             self.pull_from_session()
+            if study_changed:
+                self._refresh()
             return
 
         targets = _workspace_assignment_targets(source)
+        if isinstance(namespace_eeg, ConsolePopResult) and not namespace_eeg.updated:
+            # The call left the current EEG as it was (pop_saveset, a cancelled dialog, a deferred
+            # browser): storing it would mark it unsaved and record a command that did nothing.
+            targets.discard("EEG")
         history_command = "" if self._replaying_history else self._history_command_for_source(source, targets)
         eeg_changed = self._namespace_eeg_changed(targets)
         eeg = self.namespace.get("EEG") if eeg_changed else None
@@ -613,7 +633,8 @@ class EEGPrepConsoleWorkspace:
         study_state = _extract_pop_study_state(result)
         if study_state is not None:
             study, alleeg, command, includes_alleeg = study_state
-            self.session.set_study(study, alleeg, command=command)
+            # eegh(n) records the replayed stack entry once itself (eegh.m:116-117).
+            self.session.set_study(study, alleeg, command="" if self._replaying_history else command)
             self._pop_updated_session = True
             self.pull_from_session()
             self._refresh()
@@ -666,7 +687,20 @@ class EEGPrepConsoleWorkspace:
                 continue
             wrapped = ConsolePopFunction(name, self, resolver=resolver)
             self._wrapped_pop_exports[name] = wrapped
+            self._extension_pop_names.add(name)
             self.namespace[name] = wrapped
+
+    def _follow_window_extensions(self) -> None:
+        """Take the plugins of the window once its manager has installed or removed one."""
+        runtime = getattr(self.window, "extension_runtime", None)
+        if runtime is None or runtime is self.extension_runtime:
+            return
+        for name in self._extension_pop_names:
+            if self.namespace.get(name) is self._wrapped_pop_exports.pop(name):
+                del self.namespace[name]
+        self._extension_pop_names.clear()
+        self.extension_runtime = runtime
+        self._bind_extension_exports()
 
     def pop_wrapper(self, name: str) -> ConsolePopFunction:
         """Return the console-aware wrapper for a public ``pop_*`` function."""
@@ -754,51 +788,16 @@ class EEGPrepConsoleWorkspace:
     def _echo_session_command(self, command: str) -> None:
         if self.command_echo is not None:
             self.command_echo(command)
-        self._release_gui_action_output()
 
     def _gui_action_event(self, event: str, _action: str) -> None:
         if event == "begin":
             self._gui_action_depth += 1
-            if self._gui_action_depth == 1:
-                self._terminal_buffer = _TerminalOutputBuffer()
-                self._terminal_buffer_token = _ACTIVE_TERMINAL_BUFFER.set(self._terminal_buffer)
-            return
-        if event == "flush":
-            self._release_gui_action_output()
             return
         if event == "end":
             self._gui_action_depth = max(0, self._gui_action_depth - 1)
             if self._gui_action_depth == 0:
-                self._finish_gui_action_output()
-
-    def _release_gui_action_output(self) -> None:
-        if self._terminal_buffer is not None:
-            self._terminal_buffer.release(sync=True)
-
-    def _finish_gui_action_output(self) -> None:
-        buffer = self._terminal_buffer
-        token = self._terminal_buffer_token
-        self._terminal_buffer = None
-        self._terminal_buffer_token = None
-        if token is not None and _active_terminal_buffer() is buffer:
-            _ACTIVE_TERMINAL_BUFFER.reset(token)
-        if buffer is not None:
-            buffer.release(sync=False)
-
-
-def _sample_recording(filename: str) -> Path | None:
-    """Return the sample recording from the source checkout, else from eegprep-sample-data, else None."""
-    folders = []
-    # src/eegprep beside sample_data marks a source checkout, not an unrelated folder near an installed package.
-    if (SAMPLE_DATA_DIR.parent / "src" / "eegprep").is_dir():
-        folders.append(SAMPLE_DATA_DIR)
-    if eegprep_sample_data is not None:
-        folders.append(eegprep_sample_data.path())
-    for folder in folders:
-        sample = folder / filename
-        if sample.is_file() and sample.with_suffix(".fdt").is_file():
-            return sample
-    return None
+                _redraw_prompt()
+                self._follow_window_extensions()
 
 
 def run_console(
@@ -810,7 +809,7 @@ def run_console(
     """Launch the EEGPrep GUI plus an IPython workspace console."""
     parser = argparse.ArgumentParser(description="Launch the EEGPrep GUI with a synchronized Python console.")
     parser.add_argument(
-        "dataset", nargs="?", choices=("cont", "epoch"), help="Load a continuous or epoched sample dataset"
+        "dataset", nargs="?", choices=tuple(SAMPLE_RECORDINGS), help="Load a continuous or epoched sample dataset"
     )
     parser.add_argument(
         "--full",
@@ -833,14 +832,7 @@ def run_console(
     load_eegprep_options()
     session = EEGPrepSession()
     if args.dataset:
-        filename = "eeglab_data.set" if args.dataset == "cont" else "eeglab_data_epochs_ica.set"
-        sample = _sample_recording(filename)
-        if sample is None:
-            logger.warning(SAMPLE_DATA_MISSING_MESSAGE.format(mode=args.dataset, filename=filename))
-        else:
-            session.store_current(
-                pop_loadset(sample), new=True, command=f"EEG = pop_loadset({str(sample)!r});", mark_saved=True
-            )
+        load_sample_dataset(session, args.dataset)
     try:
         window = gui_launcher(
             "full" if args.full else None,
@@ -862,7 +854,7 @@ def run_console(
     if extension_runtime is None:
         extension_runtime = ExtensionRuntime.discover(include_plugins=not args.no_plugins)
     workspace = EEGPrepConsoleWorkspace(session, window=window, extension_runtime=extension_runtime)
-    banner = _console_banner()
+    banner = _console_banner(extension_runtime)
     shell = (
         _IPythonShellAdapter(shell_factory(workspace.namespace, banner), workspace)
         if shell_factory is not None
@@ -891,6 +883,7 @@ def _ipython_shell_factory(namespace: dict[str, Any], banner: str) -> Any:
         ) from exc
     shell = module.InteractiveShellEmbed(user_ns=namespace, banner1=banner, exit_msg="Leaving EEGPrep console.")
     shell.shortcuts = [TAB_ACCEPTS_SUGGESTION_SHORTCUT]
+    shell.enable_tip = False
     return shell
 
 
@@ -902,7 +895,7 @@ class _IPythonShellAdapter:
     def __call__(self) -> None:
         _make_shell_prompt_dynamic(self.shell)
         restore_logging = _install_prompt_safe_logging()
-        restore_progress_logging = _install_console_progress_logging()
+        restore_progress_logging = enable_eegprep_info_logging()
         # qtagg so figures are driven by the Qt loop; a bare enable_gui("qt")
         # leaves the default backend, which the loop can't drive.
         self.shell.enable_matplotlib("qt")
@@ -930,15 +923,23 @@ class _IPythonShellAdapter:
         if history_manager is not None:
             history_manager.store_inputs(line_number, console_command, console_command)
         self.shell.execution_count = line_number + 1
-        _terminal_write(_format_ipython_input(console_command, line_number), stream=sys.stderr, sync=True)
+        _terminal_write(_format_ipython_input(console_command, line_number), stream=sys.stderr)
 
 
-def _console_banner() -> str:
-    return (
-        "EEGPrep interactive console\n"
-        "The GUI and these workspace names share one session: EEG, ALLEEG, CURRENTSET, ALLCOM, LASTCOM, STUDY, CURRENTSTUDY.\n"
-        "Call pop_* functions directly, for example: pop_reref(EEG, [])\n"
-    )
+def _console_banner(extension_runtime: ExtensionRuntime) -> str:
+    lines = [
+        "EEGPrep interactive console",
+        "The GUI and these workspace names share one session: EEG, ALLEEG, CURRENTSET, ALLCOM, LASTCOM, STUDY, CURRENTSTUDY.",
+    ]
+    for record in extension_runtime.records:
+        if not record.is_active or record.spec is None:
+            continue
+        # Mirrors EEGLAB's startup 'eeglab: adding "<plugin>" v<version>' lines.
+        if record.source_type == ExtensionSourceType.BUNDLED:
+            lines.append(f'eegprep: adding "{record.name}" v{eegprep.__version__} (bundled)')
+        else:
+            lines.append(f'eegprep: adding "{record.name}" v{record.spec.version}')
+    return "\n".join(lines) + "\n"
 
 
 def _format_ipython_input(command: str, line_number: int) -> str:
@@ -1709,7 +1710,7 @@ def _install_prompt_safe_logging() -> Callable[[], None]:
     patched: list[tuple[logging.StreamHandler[Any], Any]] = []
     for logger in _logging_tree():
         for handler in logger.handlers:
-            if not isinstance(handler, logging.StreamHandler):
+            if not isinstance(handler, logging.StreamHandler) or isinstance(handler, logging.FileHandler):
                 continue
             original_stream = handler.stream
             if (
@@ -1761,24 +1762,6 @@ def _install_prompt_safe_logging() -> Callable[[], None]:
     return restore
 
 
-def _install_console_progress_logging() -> Callable[[], None]:
-    eegprep_logger = logging.getLogger("eegprep")
-    original_level = eegprep_logger.level
-    handler_levels = [(handler, handler.level) for handler in logging.getLogger().handlers]
-    if original_level == logging.NOTSET or original_level > logging.INFO:
-        eegprep_logger.setLevel(logging.INFO)
-    for handler, _level in handler_levels:
-        if handler.level > logging.INFO:
-            handler.setLevel(logging.INFO)
-
-    def restore() -> None:
-        eegprep_logger.setLevel(original_level)
-        for handler, level in handler_levels:
-            handler.setLevel(level)
-
-    return restore
-
-
 def _logging_tree() -> list[logging.Logger]:
     loggers = [logging.getLogger()]
     for logger in logging.root.manager.loggerDict.values():
@@ -1787,32 +1770,53 @@ def _logging_tree() -> list[logging.Logger]:
     return loggers
 
 
-def _terminal_write(message: str, *, stream: Any | None = None, sync: bool = False) -> None:
-    output = stream or sys.stdout
-    buffer = _active_terminal_buffer()
-    if not sync and buffer is not None:
-        if buffer.write(message, output):
-            return
-        _terminal_write(message, stream=output, sync=True)
-        return
-    if sync:
-        # GUI previews have to appear before warnings raised by the same Qt callback.
-        _write_terminal_direct(message, output)
-        return
-    if threading.current_thread() is not threading.main_thread():
-        _write_terminal_direct(message, output)
-        return
+def _terminal_write(message: str, *, stream: Any | None = None) -> None:
+    output = _terminal_stream(stream or sys.stdout)
+    on_main_thread = threading.current_thread() is threading.main_thread()
+    app = _running_prompt_app() if on_main_thread else None
+    if app is not None:
+        app.renderer.erase()
+    _write_terminal_direct(message, output)
+    if on_main_thread:
+        _redraw_prompt()
+
+
+def _terminal_stream(stream: Any) -> Any:
     try:
-        run_module = importlib.import_module("prompt_toolkit.application.run_in_terminal")
+        patch_stdout = importlib.import_module("prompt_toolkit.patch_stdout")
     except ImportError:
-        _write_terminal_direct(message, output)
+        return stream
+    if isinstance(stream, patch_stdout.StdoutProxy):
+        original = stream.original_stdout
+        return stream if original is None else original
+    return stream
+
+
+def _running_prompt_app() -> Any | None:
+    try:
+        app_module = importlib.import_module("prompt_toolkit.application")
+    except ImportError:
+        return None
+    app = app_module.get_app_or_none()
+    if app is not None and app.is_running:
+        return app
+    return None
+
+
+def _redraw_prompt() -> None:
+    global _PENDING_PROMPT_REDRAW
+    if (
+        _PENDING_PROMPT_REDRAW is not None
+        and not _PENDING_PROMPT_REDRAW.done()
+        and not _PENDING_PROMPT_REDRAW.get_loop().is_closed()
+    ):
         return
-
-    def write_message() -> None:
-        output.write(message)
-        output.flush()
-
-    run_module.run_in_terminal(write_message)
+    if _running_prompt_app() is None:
+        return
+    app_module = importlib.import_module("prompt_toolkit.application")
+    future = app_module.run_in_terminal(lambda: None)
+    if isinstance(future, asyncio.Future):
+        _PENDING_PROMPT_REDRAW = future
 
 
 def _write_terminal_direct(message: str, output: Any) -> None:
@@ -1823,30 +1827,6 @@ def _write_terminal_direct(message: str, output: Any) -> None:
 
 def _is_tty(stream: Any) -> bool:
     return bool(getattr(stream, "isatty", lambda: False)())
-
-
-class _TerminalOutputBuffer:
-    def __init__(self) -> None:
-        self.messages: list[tuple[str, Any]] = []
-        self.released = False
-
-    def write(self, message: str, stream: Any) -> bool:
-        if self.released:
-            return False
-        self.messages.append((message, stream))
-        return True
-
-    def release(self, *, sync: bool) -> None:
-        if self.released:
-            return
-        self.released = True
-        for message, stream in self.messages:
-            _terminal_write(message, stream=stream, sync=sync)
-        self.messages.clear()
-
-
-def _active_terminal_buffer() -> _TerminalOutputBuffer | None:
-    return _ACTIVE_TERMINAL_BUFFER.get()
 
 
 def _safe_after_execute(

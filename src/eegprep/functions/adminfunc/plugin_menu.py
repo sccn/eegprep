@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from copy import deepcopy
 import html
 import importlib
 import importlib.util
 from importlib.metadata import PackageNotFoundError, version
+import logging
 from pathlib import Path
 import platform
 import shutil
 import sys
 from typing import Any
+import urllib.parse
+import urllib.request
 
 from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+from packaging.version import InvalidVersion, Version
 
 from eegprep.extensions import (
     ExtensionRecord,
@@ -25,24 +31,36 @@ from eegprep.extensions import (
     extension_status_is_active,
     extension_status_is_installed,
 )
-from eegprep.extension_catalog import (
-    INSTALL_TRUST_WARNING,
-    ExtensionCatalog,
-    ExtensionCatalogEntry,
-    build_safe_install_commands,
-    build_safe_update_commands,
-    load_extension_catalog,
+from eegprep.functions.adminfunc.plugin_getweb import (
+    PLUGIN_SERVER_URL,
+    STATUS_INCOMPATIBLE,
+    STATUS_INSTALLED,
+    STATUS_NOT_INSTALLED,
+    STATUS_UPDATE,
+    PluginServerError,
+    plugin_getweb,
 )
+from eegprep.functions.adminfunc.plugin_install import PluginInstallResult, plugin_install, valid_package_name
+from eegprep.functions.adminfunc.plugin_remove import plugin_remove
+from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.theme import (
     EEGLAB_BACKGROUND,
     EEGLAB_TEXT,
     eeglab_floating_dialog_stylesheet,
     set_window_stylesheet,
 )
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 
+logger = logging.getLogger(__name__)
+
+_WAIT_TO_CLOSE = " Wait until it has finished to close this window."
 EXTERNAL_PLUGIN_NOTICE = (
-    "EEGPrep discovers installed Python extension packages through entry points and shows curated catalog metadata. "
-    "Install reader adds an optional file reader to this Python environment. Catalog extensions have copyable install commands."
+    "EEGPrep discovers installed Python extension packages through entry points. "
+    "Install reader adds an optional file reader to this Python environment."
+)
+INSTALL_TRUST_WARNING = (
+    "Installing Python packages executes third-party code. Review the package, maintainer, "
+    "and source before running any install command."
 )
 
 OPTIONAL_READERS = {
@@ -105,14 +123,16 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
         return True
     widgets = importlib.import_module("PySide6.QtWidgets")
     core = importlib.import_module("PySide6.QtCore")
-    box = widgets.QMessageBox
     if (
-        box.question(
-            parent,
-            f"Install {name}",
+        questdlg2(
             "\n\n".join(filter(None, (f"Install {target} in this Python environment?", _system_library_note(module)))),
+            f"Install {name}",
+            "No",
+            "Yes",
+            "Yes",
+            parent=parent,
         )
-        != box.StandardButton.Yes
+        != "Yes"
     ):
         return False
     if importlib.util.find_spec("pip") is not None:
@@ -120,7 +140,7 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     elif uv := shutil.which("uv"):
         program, args = uv, ["pip", "install", "--python", sys.executable, *requirements]
     else:
-        box.warning(parent, name, f"Install {target} in {sys.executable} using pip or uv.")
+        warndlg2(f"Install {target} in {sys.executable} using pip or uv.", name, parent=parent)
         return False
 
     progress = widgets.QProgressDialog(f"Installing {name}…", "Cancel", 0, 0, parent)
@@ -143,7 +163,7 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     progress.canceled.connect(process.kill)
     process.start(program, args)
     if not process.waitForStarted():
-        box.warning(parent, name, process.errorString())
+        warndlg2(process.errorString(), name, parent=parent)
         return False
     progress.exec()
     process.waitForFinished()
@@ -152,15 +172,14 @@ def ensure_reader_installed(module: str, parent: Any, *, complete: bool = False)
     importlib.invalidate_caches()
     if process.exitCode() == 0 and _reader_available(module, complete=complete):
         return True
-    output = bytes(process.readAllStandardOutput()).decode(errors="replace")
-    failure = box(
-        box.Icon.Warning,
+    output = bytes(process.readAllStandardOutput()).decode(errors="replace").strip()
+    logger.warning("%s installation failed:\n%s", name, output or process.errorString())
+    tail = "\n".join((output.splitlines() if output else [process.errorString()])[-6:]).strip()
+    warndlg2(
+        "\n\n".join(filter(None, (f"Installing {name} failed.", _system_library_note(module), tail))),
         f"{name} installation failed",
-        "\n\n".join(filter(None, (f"Installing {name} failed.", _system_library_note(module)))),
         parent=parent,
     )
-    failure.setDetailedText(output[-2500:] or process.errorString())
-    failure.exec()
     return False
 
 
@@ -228,8 +247,6 @@ def plugin_status(
     exactmatch: bool = False,
     pluginlist: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
     registry: ExtensionRegistry | None = None,
-    catalog: ExtensionCatalog | None = None,
-    catalog_path: str | None = None,
     include_bundled: bool = True,
     include_entry_points: bool = True,
     disabled_extensions: set[str] | list[str] | tuple[str, ...] | None = None,
@@ -240,26 +257,22 @@ def plugin_status(
         pluginname: Plugin or extension name, package name, or substring to search.
         exactmatch: Require exact case-insensitive name matching.
         pluginlist: Optional precomputed extension inventory. Defaults to the
-            registry plus the curated catalog.
+            registry.
         registry: Optional discovered registry for tests or callers that need
             explicit discovery control.
-        catalog: Optional loaded catalog. Defaults to the packaged/local catalog.
-        catalog_path: Optional JSON catalog path.
         include_bundled: Include bundled EEGPrep plugin ports in default discovery.
         include_entry_points: Include installed entry-point extensions in default discovery.
         disabled_extensions: Registry names to mark disabled during default discovery.
 
     Returns:
         A tuple ``(status, names, pluginstruct)`` where status values are ``1``
-        for active installed/bundled extensions and ``0`` for curated-only,
+        for active installed/bundled extensions and ``0`` for not installed,
         disabled, incompatible, failed, or missing-dependency matches.
     """
     needle = pluginname.lower()
-    plugins, _catalog_info = _plugins_for_manager(
+    plugins = _plugins_for_manager(
         pluginlist,
         registry=registry,
-        catalog=catalog,
-        catalog_path=catalog_path,
         include_bundled=include_bundled,
         include_entry_points=include_entry_points,
         disabled_extensions=disabled_extensions,
@@ -293,8 +306,6 @@ def plugin_menu(
     session: Any | None = None,
     show: bool = True,
     registry: ExtensionRegistry | None = None,
-    catalog: ExtensionCatalog | None = None,
-    catalog_path: str | None = None,
     include_bundled: bool = True,
     include_entry_points: bool = True,
     disabled_extensions: set[str] | list[str] | tuple[str, ...] | None = None,
@@ -303,28 +314,23 @@ def plugin_menu(
 
     Args:
         pluginlist: Optional extension inventory to display. Defaults to the
-            extension registry merged with the curated metadata catalog.
+            extension registry.
         parent: Optional Qt parent widget for the dialog.
         session: Optional :class:`EEGPrepSession`; its ``PLUGINLIST`` mirror is
             updated with the displayed inventory.
         show: Show the Qt dialog when ``True``. Use ``False`` for scripts,
             examples, tests, or console inventory checks.
         registry: Optional discovered registry for tests or explicit control.
-        catalog: Optional loaded catalog. Defaults to the packaged/local catalog.
-        catalog_path: Optional JSON catalog path.
         include_bundled: Include bundled EEGPrep plugin ports in default discovery.
         include_entry_points: Include installed entry-point extensions in default discovery.
         disabled_extensions: Registry names to mark disabled during default discovery.
 
     Returns:
         The normalized extension inventory as a mutable list of dictionaries.
-        Records include install/update command strings but never execute them.
     """
-    plugins, catalog_info = _plugins_for_manager(
+    plugins = _plugins_for_manager(
         pluginlist,
         registry=registry,
-        catalog=catalog,
-        catalog_path=catalog_path,
         include_bundled=include_bundled,
         include_entry_points=include_entry_points,
         disabled_extensions=disabled_extensions,
@@ -332,7 +338,7 @@ def plugin_menu(
     if session is not None:
         session.PLUGINLIST = [deepcopy(plugin) for plugin in plugins]
     if show:
-        _show_plugin_dialog(plugins, parent, catalog_info)
+        _show_plugin_dialog(plugins, parent)
     return plugins
 
 
@@ -340,32 +346,19 @@ def format_plugin_menu(
     pluginlist: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
     *,
     registry: ExtensionRegistry | None = None,
-    catalog: ExtensionCatalog | None = None,
-    catalog_path: str | None = None,
     include_bundled: bool = True,
     include_entry_points: bool = True,
     disabled_extensions: set[str] | list[str] | tuple[str, ...] | None = None,
 ) -> str:
     """Return a plain-text extension inventory for console display."""
-    plugins, catalog_info = _plugins_for_manager(
+    plugins = _plugins_for_manager(
         pluginlist,
         registry=registry,
-        catalog=catalog,
-        catalog_path=catalog_path,
         include_bundled=include_bundled,
         include_entry_points=include_entry_points,
         disabled_extensions=disabled_extensions,
     )
     lines = ["Available EEGPrep extensions", ""]
-    if catalog_info["catalog_source"]:
-        lines.append(
-            f"Catalog: {catalog_info['catalog_source']} "
-            f"({catalog_info['catalog_entry_count']} curated entr"
-            f"{'y' if catalog_info['catalog_entry_count'] == 1 else 'ies'})"
-        )
-        for error in catalog_info["catalog_errors"]:
-            lines.append(f"Catalog warning: {error}")
-        lines.append("")
 
     if not plugins:
         lines.append("No extensions discovered.")
@@ -383,33 +376,109 @@ def format_plugin_menu(
             lines.append(f"  Menu: {plugin['menu']}")
         if plugin.get("errors"):
             lines.append(f"  Errors: {'; '.join(plugin['errors'])}")
-        if plugin.get("catalog_conflicts"):
-            lines.append(f"  Catalog conflict: {'; '.join(plugin['catalog_conflicts'])}")
         install_commands = plugin.get("install_commands") or {}
         if install_commands and _can_show_install_commands(plugin):
             lines.append(f"  Install: {install_commands.get('uv') or next(iter(install_commands.values()))}")
-        update_commands = plugin.get("update_commands") or {}
-        if update_commands and _can_show_update_commands(plugin):
-            lines.append(f"  Update: {update_commands.get('uv') or next(iter(update_commands.values()))}")
     lines.extend(["", EXTERNAL_PLUGIN_NOTICE, INSTALL_TRUST_WARNING])
     return "\n".join(lines)
+
+
+def merge_server_plugins(plugins: Sequence[dict[str, Any]], listed: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return the manager rows with the plugin server's list merged in.
+
+    A listed plugin that is installed keeps its row and gains ``server`` (the
+    server's entry). One that is not installed gets a new row. ``listed`` is what
+    ``plugin_getweb`` returns. Its ``status`` is set again from ``plugins``, because
+    the list can be older than an install, an update or a removal made since.
+    """
+    merged = [dict(plugin) for plugin in plugins]
+    by_package = {canonicalize_name(plugin["package_name"]): plugin for plugin in merged if plugin.get("package_name")}
+    for entry in listed:
+        key = canonicalize_name(entry["pypi_name"])
+        row = by_package.get(key)
+        entry = dict(entry, status=_listed_status(entry, row))
+        if row is None:
+            requires = entry.get("requires_eegprep", "")
+            label = f"Needs EEGPrep {requires}" if entry["status"] == STATUS_INCOMPATIBLE else "Not installed"
+            row = _normalize_plugin(
+                {
+                    "name": entry["plugin"],
+                    "package_name": entry["pypi_name"],
+                    "version": entry["version"],
+                    "description": entry.get("description", ""),
+                    "docs_url": entry.get("webdoc", ""),
+                    "maintainer": entry.get("contactname", ""),
+                    "source": "Plugin server",
+                    "installed": False,
+                    "status": "unavailable",
+                    "state_label": label,
+                }
+            )
+            by_package[key] = row
+            merged.append(row)
+        row["server"] = entry
+        if entry["status"] == STATUS_UPDATE:
+            row.update(state_label="Update available", update_available=True, catalog_version=entry["version"])
+    return merged
+
+
+def _listed_status(entry: dict[str, Any], row: dict[str, Any] | None) -> str:
+    if entry["status"] == STATUS_INCOMPATIBLE:
+        return STATUS_INCOMPATIBLE
+    if row is None or not row.get("installed"):
+        return STATUS_NOT_INSTALLED
+    newer = compare_extension_versions(str(entry["version"]), str(row.get("version") or "")) > 0
+    return STATUS_UPDATE if newer else STATUS_INSTALLED
+
+
+def plugin_actions(plugin: dict[str, Any]) -> set[str]:
+    """Return what the manager can do with one row: ``install``, ``update``, ``remove``.
+
+    Bundled plugins and the optional readers get none: they come with EEGPrep and
+    are updated with it.
+    """
+    if plugin.get("status") == ExtensionStatus.BUNDLED.value or plugin.get("reader_module"):
+        return set()
+    if plugin.get("source") in {"bundled", ExtensionSourceType.BUNDLED.value}:
+        return set()
+    server = plugin.get("server") or {}
+    installed = bool(plugin.get("installed"))
+    actions = set()
+    if not installed and server.get("status") == STATUS_NOT_INSTALLED:
+        actions.add("install")
+    if installed and server.get("status") == STATUS_UPDATE:
+        actions.add("update")
+    if installed and plugin.get("package_name"):
+        actions.add("remove")
+    return actions
+
+
+def run_plugin_action(
+    action: str, plugin: dict[str, Any], *, allow_changes: bool = False, **install_options: Any
+) -> PluginInstallResult:
+    """Install, update or remove the plugin of one manager row (blocking; the dialog runs it in a thread)."""
+    if action == "remove":
+        return plugin_remove(plugin["package_name"], **{k: v for k, v in install_options.items() if k == "python"})
+    server = plugin["server"]
+    return plugin_install(
+        server["pypi_name"],
+        str(server["version"]),
+        requires_eegprep=str(server.get("requires_eegprep") or ""),
+        allow_changes=allow_changes,
+        **install_options,
+    )
 
 
 def _plugins_for_manager(
     pluginlist: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None,
     *,
     registry: ExtensionRegistry | None,
-    catalog: ExtensionCatalog | None,
-    catalog_path: str | None,
     include_bundled: bool,
     include_entry_points: bool,
     disabled_extensions: set[str] | list[str] | tuple[str, ...] | None,
-) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    loaded_catalog = catalog if catalog is not None else load_extension_catalog(catalog_path)
-    catalog_info = _catalog_info(loaded_catalog)
+) -> list[dict[str, Any]]:
     if pluginlist is not None:
-        plugins = [_normalize_plugin(plugin, catalog_info=catalog_info) for plugin in pluginlist]
-        return plugins, catalog_info
+        return [_normalize_plugin(plugin) for plugin in pluginlist]
 
     if registry is None:
         registry = ExtensionRegistry(
@@ -421,7 +490,7 @@ def _plugins_for_manager(
     else:
         records = registry.records or registry.discover()
 
-    plugins = _plugins_from_records(records, loaded_catalog, catalog_info)
+    plugins = _plugins_from_records(records)
     if include_bundled:
         for module, (name, requirements) in OPTIONAL_READERS.items():
             targets = " ".join(f'"{req}"' for req in requirements)
@@ -442,36 +511,18 @@ def _plugins_for_manager(
                         "state_label": "Partly installed" if installed and not complete else _STATUS_LABELS[status],
                         "description": f"Import data using {name}.",
                         "install_commands": {"pip": f"pip install {targets}"},
-                    },
-                    catalog_info=catalog_info,
+                    }
                 )
             )
-    return plugins, catalog_info
+    return plugins
 
 
-def _plugins_from_records(
-    records: Sequence[ExtensionRecord],
-    catalog: ExtensionCatalog,
-    catalog_info: dict[str, Any],
-) -> list[dict[str, Any]]:
-    by_name = catalog.by_name()
-    by_package = catalog.by_package()
-    used_catalog_names: set[str] = set()
+def _plugins_from_records(records: Sequence[ExtensionRecord]) -> list[dict[str, Any]]:
     plugins: list[dict[str, Any]] = []
 
     for order, record in enumerate(records):
-        catalog_entry = _catalog_for_record(record, by_name, by_package)
-        if catalog_entry is not None:
-            used_catalog_names.add(_normalize_name(catalog_entry.name))
-        plugin = _plugin_from_record(record, catalog_entry, catalog_info)
+        plugin = _plugin_from_record(record)
         plugin["_order"] = order
-        plugins.append(plugin)
-
-    for index, catalog_entry in enumerate(catalog.entries):
-        if _normalize_name(catalog_entry.name) in used_catalog_names:
-            continue
-        plugin = _plugin_from_catalog(catalog_entry, catalog_info)
-        plugin["_order"] = len(records) + index
         plugins.append(plugin)
 
     sorted_plugins = sorted(plugins, key=_plugin_sort_key)
@@ -480,59 +531,32 @@ def _plugins_from_records(
     return sorted_plugins
 
 
-def _catalog_for_record(
-    record: ExtensionRecord,
-    by_name: dict[str, ExtensionCatalogEntry],
-    by_package: dict[str, ExtensionCatalogEntry],
-) -> ExtensionCatalogEntry | None:
-    entry = by_name.get(_normalize_name(record.name))
-    if entry is not None:
-        return entry
-    if record.package_name:
-        return by_package.get(_normalize_name(record.package_name))
-    return None
-
-
-def _plugin_from_record(
-    record: ExtensionRecord,
-    catalog_entry: ExtensionCatalogEntry | None,
-    catalog_info: dict[str, Any],
-) -> dict[str, Any]:
+def _plugin_from_record(record: ExtensionRecord) -> dict[str, Any]:
     spec = record.spec
     spec_display_name = spec.display_name if spec is not None else ""
-    display_name = spec_display_name or (catalog_entry.display_name if catalog_entry else "") or record.name
-    description = (spec.description if spec is not None else "") or (catalog_entry.description if catalog_entry else "")
+    display_name = spec_display_name or record.name
+    description = spec.description if spec is not None else ""
     version = (spec.version if spec is not None else "") or ""
     package_name = record.package_name or (spec.package_name if spec is not None else "")
-    docs_url = (spec.docs_url if spec is not None else "") or (catalog_entry.docs_url if catalog_entry else "")
-    maintainer = (spec.maintainer if spec is not None else "") or (catalog_entry.maintainer if catalog_entry else "")
-    capabilities = _dedupe(
-        (*(spec.capabilities if spec is not None else ()), *(catalog_entry.capabilities if catalog_entry else ()))
-    )
-    install_commands = build_safe_install_commands(catalog_entry) if catalog_entry is not None else {}
-    update_commands = build_safe_update_commands(catalog_entry) if catalog_entry is not None else {}
-    conflicts = _catalog_conflicts(record, catalog_entry)
+    docs_url = spec.docs_url if spec is not None else ""
+    maintainer = spec.maintainer if spec is not None else ""
+    capabilities = _dedupe(spec.capabilities if spec is not None else ())
     status = record.status.value
     installed = extension_status_is_installed(status)
-    active = record.is_active
     menu = _menu_text(record)
     plugin = {
         "plugin": record.name,
         "name": display_name,
         "display_name": display_name,
         "version": version,
-        "catalog_version": catalog_entry.version if catalog_entry is not None else "",
         "foldername": _folder_name(record, package_name),
         "funcname": _first_pop_function(record),
         "status": status,
         "state_label": _STATUS_LABELS.get(status, status.replace("_", " ").title()),
         "installed": installed,
         "enabled": record.enabled,
-        "curated": catalog_entry is not None,
         "source": record.source_type.value,
-        "source_detail": _source_detail(record, catalog_entry),
-        "source_url": catalog_entry.source_url if catalog_entry is not None else "",
-        "repository_url": catalog_entry.repository_url if catalog_entry is not None else "",
+        "source_detail": _source_detail(record),
         "package_name": package_name,
         "entry_point_name": record.entry_point_name,
         "menu": menu,
@@ -542,61 +566,12 @@ def _plugin_from_record(
         "capabilities": capabilities,
         "tags": capabilities,
         "errors": tuple(record.errors),
-        "catalog_status": _catalog_status(catalog_entry, catalog_info, conflicts),
-        "catalog_conflicts": conflicts,
-        "install_commands": install_commands,
-        "update_commands": update_commands,
-        "update_available": _catalog_version_is_newer(version, catalog_entry.version if catalog_entry else ""),
-        "install_guidance": _install_guidance(status, installed, active, catalog_entry, conflicts),
         "trust_warning": INSTALL_TRUST_WARNING,
-        **catalog_info,
     }
-    return _normalize_plugin(plugin, catalog_info=catalog_info)
+    return _normalize_plugin(plugin)
 
 
-def _plugin_from_catalog(catalog_entry: ExtensionCatalogEntry, catalog_info: dict[str, Any]) -> dict[str, Any]:
-    install_commands = build_safe_install_commands(catalog_entry)
-    update_commands = build_safe_update_commands(catalog_entry)
-    plugin = {
-        "plugin": catalog_entry.name,
-        "name": catalog_entry.display_name or catalog_entry.name,
-        "display_name": catalog_entry.display_name or catalog_entry.name,
-        "version": catalog_entry.version,
-        "catalog_version": catalog_entry.version,
-        "foldername": catalog_entry.package_name or catalog_entry.name,
-        "funcname": "",
-        "status": ExtensionStatus.CURATED.value,
-        "state_label": _STATUS_LABELS[ExtensionStatus.CURATED.value],
-        "installed": False,
-        "active": False,
-        "enabled": False,
-        "curated": True,
-        "source": ExtensionSourceType.CURATED.value,
-        "source_detail": catalog_entry.source_label,
-        "source_url": catalog_entry.source_url,
-        "repository_url": catalog_entry.repository_url,
-        "package_name": catalog_entry.package_name,
-        "entry_point_name": "",
-        "menu": "",
-        "description": catalog_entry.description,
-        "maintainer": catalog_entry.maintainer,
-        "docs_url": catalog_entry.docs_url,
-        "capabilities": catalog_entry.capabilities,
-        "tags": catalog_entry.capabilities,
-        "errors": (),
-        "catalog_status": "catalog_only",
-        "catalog_conflicts": (),
-        "install_commands": install_commands,
-        "update_commands": update_commands,
-        "update_available": False,
-        "install_guidance": "Install with a package manager, then restart EEGPrep so entry-point discovery can load it.",
-        "trust_warning": INSTALL_TRUST_WARNING,
-        **catalog_info,
-    }
-    return _normalize_plugin(plugin, catalog_info=catalog_info)
-
-
-def _normalize_plugin(plugin: dict[str, Any], *, catalog_info: dict[str, Any] | None = None) -> dict[str, Any]:
+def _normalize_plugin(plugin: dict[str, Any]) -> dict[str, Any]:
     normalized = dict(plugin)
     name = str(normalized.get("name") or normalized.get("display_name") or normalized.get("plugin") or "")
     plugin_name = str(normalized.get("plugin") or normalized.get("foldername") or name)
@@ -614,7 +589,6 @@ def _normalize_plugin(plugin: dict[str, Any], *, catalog_info: dict[str, Any] | 
     normalized.setdefault("installed", extension_status_is_installed(str(normalized.get("status"))))
     normalized["active"] = _is_active(normalized)
     normalized.setdefault("enabled", normalized["active"])
-    normalized.setdefault("curated", False)
     normalized.setdefault("source", "bundled")
     normalized.setdefault("source_detail", normalized["source"])
     normalized.setdefault("source_url", "")
@@ -628,74 +602,17 @@ def _normalize_plugin(plugin: dict[str, Any], *, catalog_info: dict[str, Any] | 
     normalized.setdefault("capabilities", tuple(normalized.get("tags", ())))
     normalized.setdefault("tags", tuple(normalized.get("capabilities", ())))
     normalized.setdefault("errors", ())
-    normalized.setdefault("catalog_status", "")
-    normalized.setdefault("catalog_conflicts", ())
     normalized.setdefault("install_commands", {})
-    normalized.setdefault("update_commands", {})
     normalized.setdefault("update_available", False)
-    normalized.setdefault("install_guidance", "")
     normalized.setdefault("trust_warning", INSTALL_TRUST_WARNING)
-    if catalog_info:
-        normalized.update({key: deepcopy(value) for key, value in catalog_info.items() if key not in normalized})
     normalized["capabilities"] = _dedupe(normalized.get("capabilities", ()))
     normalized["tags"] = _dedupe(normalized.get("tags", normalized["capabilities"]))
     normalized["errors"] = tuple(normalized.get("errors") or ())
-    normalized["catalog_conflicts"] = tuple(normalized.get("catalog_conflicts") or ())
     normalized["install_commands"] = dict(normalized.get("install_commands") or {})
-    normalized["update_commands"] = dict(normalized.get("update_commands") or {})
     return normalized
 
 
-def _catalog_conflicts(
-    record: ExtensionRecord,
-    catalog_entry: ExtensionCatalogEntry | None,
-) -> tuple[str, ...]:
-    if catalog_entry is None:
-        return ()
-    conflicts: list[str] = []
-    spec = record.spec
-    spec_display_name = spec.display_name if spec is not None else ""
-    spec_docs_url = spec.docs_url if spec is not None else ""
-    package_name = record.package_name or (spec.package_name if spec is not None else "")
-    if package_name and catalog_entry.package_name and package_name != catalog_entry.package_name:
-        conflicts.append(
-            f"Catalog package name {catalog_entry.package_name!r} differs from installed package {package_name!r}"
-        )
-    if spec_display_name and catalog_entry.display_name and spec_display_name != catalog_entry.display_name:
-        conflicts.append(
-            f"Catalog display name {catalog_entry.display_name!r} differs from installed display name {spec_display_name!r}"
-        )
-    if spec_docs_url and catalog_entry.docs_url and spec_docs_url != catalog_entry.docs_url:
-        conflicts.append(
-            f"Catalog docs URL {catalog_entry.docs_url!r} differs from installed docs URL {spec_docs_url!r}"
-        )
-    return tuple(conflicts)
-
-
-def _catalog_status(
-    catalog_entry: ExtensionCatalogEntry | None,
-    catalog_info: dict[str, Any],
-    conflicts: tuple[str, ...],
-) -> str:
-    if catalog_info["catalog_errors"]:
-        return "catalog_unavailable"
-    if catalog_entry is None:
-        return "not_curated"
-    if conflicts:
-        return "conflict"
-    return "curated"
-
-
-def _catalog_info(catalog: ExtensionCatalog) -> dict[str, Any]:
-    return {
-        "catalog_source": catalog.source,
-        "catalog_available": catalog.available,
-        "catalog_entry_count": len(catalog.entries),
-        "catalog_errors": tuple(catalog.errors),
-    }
-
-
-def _show_plugin_dialog(plugins: list[dict[str, Any]], parent: Any | None, catalog_info: dict[str, Any]) -> None:
+def _show_plugin_dialog(plugins: list[dict[str, Any]], parent: Any | None) -> None:
     try:
         QtWidgets = importlib.import_module("PySide6.QtWidgets")
     except ImportError as exc:  # pragma: no cover - optional GUI dependency
@@ -705,7 +622,7 @@ def _show_plugin_dialog(plugins: list[dict[str, Any]], parent: Any | None, catal
         ) from exc
 
     _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    dialog = _build_plugin_dialog(plugins, parent=parent, catalog_info=catalog_info)
+    dialog = _build_plugin_dialog(plugins, parent=parent, server_url=PLUGIN_SERVER_URL)
     dialog.exec()
 
 
@@ -713,14 +630,34 @@ def _build_plugin_dialog(
     plugins: list[dict[str, Any]],
     *,
     parent: Any | None = None,
-    catalog_info: dict[str, Any] | None = None,
+    server_url: str = "",
+    install_options: dict[str, Any] | None = None,
 ) -> Any:
+    """Build the manager dialog.
+
+    With ``server_url``, the plugin server's list is fetched in the background and
+    merged into the table. ``install_options`` are passed to ``plugin_install``.
+    """
+    plugins = list(plugins)
+    local_plugins = list(plugins)
+    install_options = dict(install_options or {})
     QtCore = importlib.import_module("PySide6.QtCore")
     QtGui = importlib.import_module("PySide6.QtGui")
     QtWidgets = importlib.import_module("PySide6.QtWidgets")
 
-    catalog_info = catalog_info or _catalog_info(ExtensionCatalog())
-    dialog = QtWidgets.QDialog(parent)
+    # The note of the install, update or removal that is running. Empty when none is.
+    changing: list[str] = []
+
+    class ManagerDialog(QtWidgets.QDialog):
+        def reject(self) -> None:
+            # Closing now would rebuild the menus from an environment that is still being changed.
+            if changing:
+                changing[0] = changing[0].removesuffix(_WAIT_TO_CLOSE) + _WAIT_TO_CLOSE
+                action_note.setText(changing[0])
+                return
+            super().reject()
+
+    dialog = ManagerDialog(parent)
     dialog.setObjectName("extension_manager")
     dialog.setWindowTitle("EEGPrep Extension Manager")
     set_window_stylesheet(
@@ -729,17 +666,20 @@ def _build_plugin_dialog(
         QDialog#extension_manager {{
             background: {EEGLAB_BACKGROUND};
             color: {EEGLAB_TEXT};
+            font-size: 16px;
+        }}
+        QDialog#extension_manager QLabel, QDialog#extension_manager QPushButton,
+        QDialog#extension_manager QTableWidget, QDialog#extension_manager QHeaderView,
+        QDialog#extension_manager QTextBrowser {{
+            font-size: 16px;
         }}
         QDialog#extension_manager QLabel {{
             background: transparent;
             color: {EEGLAB_TEXT};
         }}
-        QMessageBox {{
-            background: {EEGLAB_BACKGROUND};
-        }}
-        QMessageBox QLabel {{
-            background: transparent;
-            color: {EEGLAB_TEXT};
+        QDialog#extension_manager QLabel#extension_manager_title {{
+            font-size: 20px;
+            font-weight: bold;
         }}
         """
         + eeglab_floating_dialog_stylesheet(),
@@ -752,14 +692,11 @@ def _build_plugin_dialog(
 
     title = QtWidgets.QLabel("EEGPrep Extension Manager")
     title.setObjectName("extension_manager_title")
-    title_font = title.font()
-    title_font.setPointSize(title_font.pointSize() + 3)
-    title_font.setBold(True)
-    title.setFont(title_font)
     layout.addWidget(title)
 
     subtitle = QtWidgets.QLabel(
-        "Installed Python packages are discovered through entry points. Curated entries are metadata only."
+        "Plugins installed in this Python environment, those bundled with EEGPrep, "
+        "and those available from the plugin server."
     )
     subtitle.setObjectName("extension_manager_subtitle")
     subtitle.setWordWrap(True)
@@ -769,7 +706,7 @@ def _build_plugin_dialog(
     splitter.setObjectName("extension_manager_splitter")
     layout.addWidget(splitter, 1)
 
-    table = QtWidgets.QTableWidget(len(plugins), 4, dialog)
+    table = QtWidgets.QTableWidget(0, 4, dialog)
     table.setObjectName("extension_table")
     table.setHorizontalHeaderLabels(["Extension", "State", "Version", "Source"])
     table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
@@ -777,24 +714,32 @@ def _build_plugin_dialog(
     table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
     table.setAlternatingRowColors(True)
     table.setWordWrap(False)
-    for row, plugin in enumerate(plugins):
-        values = (
-            plugin["name"],
-            plugin["state_label"],
-            plugin.get("version") or plugin.get("catalog_version") or "",
-            plugin.get("source_detail") or plugin.get("source") or "",
-        )
-        for column, value in enumerate(values):
-            item = QtWidgets.QTableWidgetItem(str(value))
-            item.setData(QtCore.Qt.ItemDataRole.UserRole, row)
-            if column == 1:
-                color = _STATUS_COLORS.get(str(plugin.get("status")), "#ffffff")
-                item.setBackground(QtGui.QColor(color))
-            if column == 0 and plugin.get("active"):
-                item_font = item.font()
-                item_font.setBold(True)
-                item.setFont(item_font)
-            table.setItem(row, column, item)
+
+    def fill_table() -> None:
+        selected = table.currentRow()
+        table.setRowCount(len(plugins))
+        for row, plugin in enumerate(plugins):
+            values = (
+                plugin["name"],
+                plugin["state_label"],
+                plugin.get("version") or plugin.get("catalog_version") or "",
+                plugin.get("source_detail") or plugin.get("source") or "",
+            )
+            for column, value in enumerate(values):
+                item = QtWidgets.QTableWidgetItem(str(value))
+                item.setData(QtCore.Qt.ItemDataRole.UserRole, row)
+                if column == 1:
+                    color = _STATUS_COLORS.get(str(plugin.get("status")), "#ffffff")
+                    item.setBackground(QtGui.QColor(color))
+                if column == 0 and plugin.get("active"):
+                    item_font = item.font()
+                    item_font.setBold(True)
+                    item.setFont(item_font)
+                table.setItem(row, column, item)
+        if plugins:
+            table.selectRow(min(max(selected, 0), len(plugins) - 1))
+
+    fill_table()
     table.verticalHeader().setDefaultSectionSize(28)
     table.verticalHeader().setVisible(False)
     header = table.horizontalHeader()
@@ -816,23 +761,20 @@ def _build_plugin_dialog(
     details.setOpenExternalLinks(True)
     detail_layout.addWidget(details, 1)
 
-    guidance = QtWidgets.QLabel(detail_widget)
-    guidance.setObjectName("extension_install_guidance")
-    guidance.setWordWrap(True)
-    detail_layout.addWidget(guidance)
-
-    command_box = QtWidgets.QPlainTextEdit(detail_widget)
-    command_box.setObjectName("extension_install_commands")
-    command_box.setReadOnly(True)
-    command_box.setMaximumHeight(120)
-    detail_layout.addWidget(command_box)
-
-    copy_button = QtWidgets.QPushButton("Copy commands", detail_widget)
-    copy_button.setObjectName("copy_extension_commands")
-    detail_layout.addWidget(copy_button)
     install = QtWidgets.QPushButton("Install reader", detail_widget)
     install.setObjectName("install_reader")
     detail_layout.addWidget(install)
+    action_row = QtWidgets.QHBoxLayout()
+    action_buttons = {}
+    for action, label in (("install", "Install"), ("update", "Update"), ("remove", "Uninstall")):
+        action_buttons[action] = QtWidgets.QPushButton(label, detail_widget)
+        action_buttons[action].setObjectName(f"{action}_plugin")
+        action_row.addWidget(action_buttons[action])
+    detail_layout.addLayout(action_row)
+    action_note = QtWidgets.QLabel(detail_widget)
+    action_note.setObjectName("plugin_action_note")
+    action_note.setWordWrap(True)
+    detail_layout.addWidget(action_note)
     splitter.addWidget(detail_widget)
     splitter.setSizes([520, 580])
 
@@ -842,11 +784,10 @@ def _build_plugin_dialog(
     warning.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
     layout.addWidget(warning)
 
-    notice = QtWidgets.QLabel(_catalog_notice(catalog_info))
-    notice.setObjectName("extension_catalog_notice")
-    notice.setWordWrap(True)
-    notice.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-    layout.addWidget(notice)
+    server_notice = QtWidgets.QLabel("Reading the plugin server's list..." if server_url else "")
+    server_notice.setObjectName("plugin_server_notice")
+    server_notice.setWordWrap(True)
+    layout.addWidget(server_notice)
 
     buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
     help_button = buttons.addButton("Help", QtWidgets.QDialogButtonBox.ButtonRole.HelpRole)
@@ -865,23 +806,18 @@ def _build_plugin_dialog(
     def update_details() -> None:
         plugin = selected_plugin()
         install.setVisible(bool(plugin and plugin.get("reader_module") and not plugin["reader_complete"]))
+        actions = plugin_actions(plugin) if plugin else set()
+        for action, button in action_buttons.items():
+            button.setEnabled(action in actions and not tasks)
+        bundled = bool(plugin) and plugin.get("status") == ExtensionStatus.BUNDLED.value
+        if changing:
+            action_note.setText(changing[0])
+        else:
+            action_note.setText("Bundled with EEGPrep: it is updated with EEGPrep itself." if bundled else "")
         if plugin is None:
             details.setHtml(_empty_details_html())
-            guidance.setText("No extensions were discovered.")
-            command_box.setPlainText("")
-            copy_button.setEnabled(False)
             return
         details.setHtml(_details_html(plugin))
-        guidance.setText(plugin.get("install_guidance") or "")
-        commands = _command_text(plugin)
-        command_box.setPlainText(commands)
-        copy_button.setEnabled(bool(commands))
-
-    def copy_commands() -> None:
-        text = command_box.toPlainText().strip()
-        if not text:
-            return
-        QtWidgets.QApplication.clipboard().setText(text)
 
     def install_selected() -> None:
         plugin = selected_plugin()
@@ -890,13 +826,95 @@ def _build_plugin_dialog(
             table.setItem(table.currentRow(), 1, QtWidgets.QTableWidgetItem("Installed"))
             update_details()
 
+    # Network and installer work runs in one worker thread; a timer of the dialog collects the results.
+    executor = ThreadPoolExecutor(max_workers=1)
+    tasks: list[tuple[Future, Any]] = []
+    server_list: list[dict[str, Any]] = []
+
+    def start(function: Any, done: Any, *args: Any, **kwargs: Any) -> None:
+        tasks.append((executor.submit(function, *args, **kwargs), done))
+        update_details()
+
+    def collect() -> None:
+        finished = [task for task in tasks if task[0].done()]
+        for task in finished:
+            tasks.remove(task)
+            task[1](task[0])
+        # Not at every tick: replacing the details clears the text the user has selected there.
+        if finished:
+            update_details()
+
+    timer = QtCore.QTimer(dialog)
+    timer.timeout.connect(collect)
+    timer.start(100)
+    dialog.finished.connect(lambda _result: executor.shutdown(wait=False, cancel_futures=True))
+
+    def show_plugins() -> None:
+        plugins[:] = merge_server_plugins(local_plugins, server_list)
+        fill_table()
+
+    def server_answered(future: Future) -> None:
+        try:
+            server_list[:] = future.result()
+        except PluginServerError as exc:
+            server_notice.setText(f"{exc} Only installed and bundled plugins are listed.")
+            return
+        server_notice.setText(f"The plugin server lists {len(server_list)} plugin(s).")
+        show_plugins()
+
+    def action_finished(action: str, plugin: dict[str, Any], future: Future) -> None:
+        changing.clear()
+        result = future.result()
+        if result.reason == "changes_packages":
+            question = f"{result.message}\n\nInstall anyway?"
+            if questdlg2(question, "Install plugin", "No", "Yes", "Yes", parent=dialog) == "Yes":
+                run_action(action, plugin, allow_changes=True)
+            return
+        if not result.ok:
+            warndlg2(result.message, "Plugin manager", parent=dialog)
+            return
+        importlib.import_module("eegprep")._forget_plugin_code()
+        if server_url:
+            if action != "remove":
+                start(_count_install, lambda _future: None, server_url, plugin["server"])
+            start(plugin_getweb, server_answered, server_url)
+        local_plugins[:] = plugin_menu(show=False)
+        show_plugins()
+        warndlg2(
+            f"{result.message}\n\nMenus are updated when this window closes.",
+            "Plugin manager",
+            parent=dialog,
+        )
+
+    def run_action(action: str, plugin: dict[str, Any], *, allow_changes: bool = False) -> None:
+        changing.append(f"{action_buttons[action].text()} {plugin['name']}: working...")
+        start(
+            run_plugin_action,
+            lambda future: action_finished(action, plugin, future),
+            action,
+            plugin,
+            allow_changes=allow_changes,
+            **install_options,
+        )
+
+    for action, button in action_buttons.items():
+        button.clicked.connect(lambda _checked=False, action=action: run_action(action, selected_plugin()))
     install.clicked.connect(install_selected)
     table.itemSelectionChanged.connect(update_details)
-    copy_button.clicked.connect(copy_commands)
-    if plugins:
-        table.selectRow(0)
     update_details()
+    if server_url:
+        start(plugin_getweb, server_answered, server_url)
     return dialog
+
+
+def _count_install(server_url: str, server: dict[str, Any]) -> None:
+    """Tell the plugin server about one install, as EEGLAB does. A failure here is not the user's concern."""
+    query = urllib.parse.urlencode({"plugin": server["plugin"], "version": server["version"]})
+    url = urllib.parse.urljoin(server_url, f"plugin_increment.php?{query}")
+    try:
+        urllib.request.urlopen(url, timeout=5).close()
+    except OSError:
+        logger.info("The plugin server did not count the install of %s", server["plugin"])
 
 
 def _open_plugin_help(parent: Any) -> None:
@@ -909,8 +927,9 @@ def _details_html(plugin: dict[str, Any]) -> str:
     rows = [
         ("State", plugin.get("state_label", "")),
         ("Version", plugin.get("version") or plugin.get("catalog_version") or ""),
-        ("Catalog version", plugin.get("catalog_version", "")),
+        ("Server version", plugin.get("catalog_version", "")),
         ("Package", plugin.get("package_name", "")),
+        ("Manual install", _manual_install(plugin)),
         ("Maintainer", plugin.get("maintainer", "")),
         ("Source", plugin.get("source_detail", "")),
         ("Source URL", _link(plugin.get("source_url", ""))),
@@ -919,13 +938,10 @@ def _details_html(plugin: dict[str, Any]) -> str:
         ("Entry point", plugin.get("entry_point_name", "")),
         ("Menu", plugin.get("menu", "")),
         ("Capabilities", ", ".join(plugin.get("capabilities", ()))),
-        ("Catalog status", plugin.get("catalog_status", "")),
     ]
     problem_blocks = []
     if plugin.get("errors"):
         problem_blocks.append(_list_block("Errors", plugin["errors"]))
-    if plugin.get("catalog_conflicts"):
-        problem_blocks.append(_list_block("Catalog metadata conflicts", plugin["catalog_conflicts"]))
     description = plugin.get("description") or "No description provided."
     table_rows = "\n".join(
         f"<tr><th>{html.escape(label)}</th><td>{value if label in {'Source URL', 'Repository', 'Docs'} else html.escape(str(value))}</td></tr>"
@@ -954,6 +970,27 @@ td {{ padding: 3px 0; vertical-align: top; }}
 </html>"""
 
 
+def _manual_install(plugin: dict[str, Any]) -> str:
+    """Return the pip command for what Install or Update would do, or "" when neither is offered.
+
+    The command names the server's version, as the buttons do. The user pastes it
+    in a shell, so it is only given when the server's name and version are a
+    package name and a version, with no character a shell acts on.
+    """
+    if not plugin_actions(plugin) & {"install", "update"}:
+        return ""
+    server = plugin["server"]
+    name = str(server["pypi_name"])
+    try:
+        listed = Version(str(server["version"]))
+    except InvalidVersion:
+        return ""
+    # The "!" of a version epoch recalls a command in bash and zsh.
+    if not valid_package_name(name) or listed.epoch:
+        return ""
+    return f"pip install {name}=={listed}"
+
+
 def _empty_details_html() -> str:
     return """<!doctype html><html><body><h2>No extensions discovered</h2></body></html>"""
 
@@ -971,72 +1008,9 @@ def _list_block(title: str, values: Sequence[str]) -> str:
     return f'<div class="problem"><b>{html.escape(title)}</b><ul>{items}</ul></div>'
 
 
-def _command_text(plugin: dict[str, Any]) -> str:
-    lines: list[str] = []
-    install_commands = plugin.get("install_commands") or {}
-    update_commands = plugin.get("update_commands") or {}
-    if install_commands and _can_show_install_commands(plugin):
-        lines.append("Install")
-        lines.extend(f"{name}: {command}" for name, command in install_commands.items())
-    if update_commands and _can_show_update_commands(plugin):
-        if lines:
-            lines.append("")
-        lines.append("Update")
-        lines.extend(f"{name}: {command}" for name, command in update_commands.items())
-    return "\n".join(lines)
-
-
 def _can_show_install_commands(plugin: dict[str, Any]) -> bool:
     # A Partly installed reader (MNE imports, other readers missing) still shows its install command.
     return not plugin.get("reader_complete", plugin.get("installed"))
-
-
-def _can_show_update_commands(plugin: dict[str, Any]) -> bool:
-    return bool(plugin.get("update_available") and plugin.get("active"))
-
-
-def _catalog_notice(catalog_info: dict[str, Any]) -> str:
-    source = catalog_info.get("catalog_source") or "no catalog"
-    errors = catalog_info.get("catalog_errors") or ()
-    if errors:
-        return f"Catalog unavailable from {source}: {'; '.join(errors)}"
-    count = int(catalog_info.get("catalog_entry_count") or 0)
-    message = f"Catalog source: {source}. {count} curated entr{'y' if count == 1 else 'ies'} loaded."
-    if count == 0:
-        message += (
-            " Third-party extensions are pip packages discovered through entry points. "
-            "See the extension curation guide for how to find and install one."
-        )
-    return message
-
-
-def _install_guidance(
-    status: str,
-    installed: bool,
-    active: bool,
-    catalog_entry: ExtensionCatalogEntry | None,
-    conflicts: tuple[str, ...],
-) -> str:
-    if conflicts:
-        return "Catalog metadata differs from the installed extension. Review details before updating or reinstalling."
-    if catalog_entry is None and installed:
-        if active:
-            return "This installed extension is not in the curated catalog. Manage it with the package source you used."
-        return "This installed extension is not active. Review errors and manage it with the package source you used."
-    if catalog_entry is None:
-        return "No curated install guidance is available for this extension."
-    if not installed:
-        return "Install with a package manager, then restart EEGPrep so entry-point discovery can load it."
-    if status in {
-        ExtensionStatus.FAILED_IMPORT.value,
-        ExtensionStatus.INVALID_SPEC.value,
-        ExtensionStatus.MISSING_DEPENDENCY.value,
-        ExtensionStatus.INCOMPATIBLE.value,
-    }:
-        return "Review the errors above. Updating or reinstalling may help after you verify the package source."
-    if status == ExtensionStatus.DISABLED.value:
-        return "This extension is installed but disabled. Re-enable it in registry configuration before use."
-    return "This extension is installed. Use the update commands only after reviewing the curated metadata."
 
 
 def _menu_text(record: ExtensionRecord) -> str:
@@ -1060,11 +1034,9 @@ def _folder_name(record: ExtensionRecord, package_name: str) -> str:
     return package_name or record.name
 
 
-def _source_detail(record: ExtensionRecord, catalog_entry: ExtensionCatalogEntry | None) -> str:
+def _source_detail(record: ExtensionRecord) -> str:
     if record.source_type == ExtensionSourceType.BUNDLED:
         return "Bundled with EEGPrep"
-    if catalog_entry is not None:
-        return f"{record.source_type.value}; curated as {catalog_entry.source_label}"
     if record.entry_point_name:
         return f"{record.source_type.value}; entry point {record.entry_point_name}"
     return record.source_type.value
@@ -1073,10 +1045,6 @@ def _source_detail(record: ExtensionRecord, catalog_entry: ExtensionCatalogEntry
 def _is_active(plugin: dict[str, Any]) -> bool:
     status = str(plugin.get("status", ""))
     return bool(plugin.get("installed", extension_status_is_installed(status))) and extension_status_is_active(status)
-
-
-def _catalog_version_is_newer(installed_version: str, catalog_version: str) -> bool:
-    return compare_extension_versions(catalog_version, installed_version) > 0
 
 
 def _plugin_sort_key(plugin: dict[str, Any]) -> tuple[int, int, str]:

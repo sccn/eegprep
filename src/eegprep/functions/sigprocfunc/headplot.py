@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import cm, colors
 from matplotlib.figure import Figure
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+from mpl_toolkits.mplot3d.art3d import Line3D, Poly3DCollection
 from scipy.io import loadmat, savemat
 from scipy.special import eval_legendre
 
@@ -703,17 +703,43 @@ def _normalise_lights(value: Any) -> np.ndarray:
     return lights
 
 
-def _plot_electrodes(ax: Any, spline: HeadplotSpline, *, labels: int = 0) -> None:
-    electrodes = np.asarray(spline.new_electrodes, dtype=float)
-    ax.scatter(electrodes[:, 0], electrodes[:, 1], electrodes[:, 2], color="black", s=14, depthshade=False)
-    for index, point in enumerate(electrodes, start=1):
-        ax.plot(
-            [point[0], HEAD_CENTER[0]],
-            [point[1], HEAD_CENTER[1]],
-            [point[2], HEAD_CENTER[2]],
+class _CameraFacingElectrode(Line3D):
+    """Electrode stub and dot, drawn only while it faces the camera.
+
+    EEGLAB draws a line from each electrode to the head center and MATLAB's
+    z-buffer hides the electrodes behind the head. Matplotlib depth-sorts whole
+    artists, so the mesh would hide every electrode or none of them.
+    """
+
+    def __init__(self, ax: Any, scalp_point: np.ndarray, electrode: np.ndarray) -> None:
+        super().__init__(
+            *np.column_stack([scalp_point, electrode]),
             color="black",
             linewidth=0.4,
+            marker="o",
+            markersize=3.7,
+            markevery=[1],
         )
+        self._view_axes = ax
+        self._outward = electrode - HEAD_CENTER
+
+    def draw(self, renderer: Any) -> None:
+        elevation, azimuth = np.radians([self._view_axes.elev, self._view_axes.azim])
+        camera = np.asarray(
+            [np.cos(elevation) * np.cos(azimuth), np.cos(elevation) * np.sin(azimuth), np.sin(elevation)]
+        )
+        if camera @ self._outward > 0:
+            super().draw(renderer)
+
+
+def _plot_electrodes(ax: Any, spline: HeadplotSpline, *, labels: int = 0) -> None:
+    electrodes = np.asarray(spline.new_electrodes, dtype=float)
+    unit_electrodes = np.column_stack([spline.xe, spline.ye, spline.ze])
+    # newElect = unit + ELECTRODE_DISPLAY_FACTOR * (scalp - unit), as in EEGLAB headplot.m setup.
+    scalp_points = unit_electrodes + (electrodes - unit_electrodes) / ELECTRODE_DISPLAY_FACTOR
+    ax.computed_zorder = False
+    for index, (point, scalp_point) in enumerate(zip(electrodes, scalp_points), start=1):
+        ax.add_line(_CameraFacingElectrode(ax, scalp_point, point))
         if labels == 1:
             ax.text(point[0] * 1.04, point[1] * 1.04, point[2] * 1.04, str(index), fontsize=8)
         elif labels == 2 and index - 1 < len(spline.electrode_names):
@@ -751,9 +777,9 @@ def _set_view(ax: Any, value: Any) -> None:
         if numeric.size != 2:
             raise ValueError("headplot view must be a string or [azimuth elevation]")
         azimuth, elevation = float(numeric[0]), float(numeric[1])
-    # MATLAB and Matplotlib use opposite azimuth conventions for the same
-    # camera direction; keep the public option in EEGLAB/MATLAB coordinates.
-    ax.view_init(elev=elevation, azim=180 - azimuth)
+    # MATLAB view(az, el) puts the camera at (sin az, -cos az) in x-y; Matplotlib
+    # puts it at (cos azim, sin azim), so azim = az - 90.
+    ax.view_init(elev=elevation, azim=azimuth - 90)
 
 
 def _autoscale_3d(ax: Any, vertices: np.ndarray) -> None:

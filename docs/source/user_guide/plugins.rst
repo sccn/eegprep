@@ -62,8 +62,8 @@ From normal Python or ``eegprep-console``:
    inventory = eegprep.plugin_menu(show=False)
    print(eegprep.format_plugin_menu())
 
-The Extension Manager dialog uses the same metadata and adds curated catalog
-records when available.
+The Extension Manager dialog uses the same metadata and adds the plugins of the
+plugin server (see :ref:`plugin_manager`).
 
 clean_rawdata and ASR
 =====================
@@ -381,9 +381,8 @@ External Extensions
 
 External EEGPrep extensions are Python packages, not MATLAB plugin folders.
 They declare an ``eegprep.extensions`` entry point and return an
-``ExtensionSpec``. The Extension Manager shows installed and curated extension
-metadata but does not install, update, remove, unzip, or execute package-manager
-commands for the user.
+``ExtensionSpec``. The Extension Manager lists the installed ones. It also
+installs, updates and removes the plugins of the plugin server.
 
-Continue with :ref:`extensions` for package authoring and :ref:`extension_curation`
-for catalog/trust policy.
+Continue with :ref:`extensions` for package authoring and :ref:`plugin_manager`
+for finding and installing plugins.

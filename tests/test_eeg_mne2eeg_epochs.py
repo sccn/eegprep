@@ -12,6 +12,7 @@ import numpy as np
 import tempfile
 import shutil
 
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.miscfunc.eeg_mne2eeg_epochs import eeg_mne2eeg_epochs
 from eegprep.functions.miscfunc.misc import finite_matmul, finite_pinv
 
@@ -100,6 +101,9 @@ class TestEEGMNE2EEGEpochs(unittest.TestCase):
         icaact_2d = result['icaact'].reshape(8, -1, order="F")
         np.testing.assert_allclose(finite_matmul(unmixing, data_2d), icaact_2d, rtol=1e-10, atol=1e-10)
         np.testing.assert_allclose(finite_pinv(unmixing), result['icawinv'], rtol=1e-10, atol=1e-10)
+        checked = eeg_checkset(result)
+        rms = np.sqrt(np.mean(checked['icawinv'] ** 2, axis=0))
+        np.testing.assert_allclose(rms, np.ones(8), rtol=1e-12, atol=0.0)
 
     @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
     def test_eeg_mne2eeg_epochs_channel_locations(self):

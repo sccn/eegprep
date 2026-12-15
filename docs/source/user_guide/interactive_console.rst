@@ -85,6 +85,10 @@ work from an installed EEGPrep too. The console looks in the source checkout
 first, then in that package. When neither has them, the console starts
 without a dataset and prints how to get them.
 
+At the console prompt, ``eeglab('cont')`` and ``eeglab('epoch')`` start over
+with a sample recording. They clear every loaded dataset and any STUDY, load
+the recording as dataset 1, and show it in the open main window.
+
 You can also start the console without an argument and load the tutorial
 dataset from the GUI with ``File > Load existing dataset``. Select
 ``sample_data/eeglab_data.set``. Then inspect the shared state:
@@ -267,7 +271,5 @@ Headless scripts can use the same public API without opening Qt:
    plugins = eegprep.plugin_menu(session=session, show=False)
    eegprep.plugin_status("ICLabel", exactmatch=True)
 
-The inventory combines installed registry records with curated catalog metadata
-when available. Install and update guidance is displayed as copyable package
-manager commands; EEGPrep does not execute those commands or manage extension
-package installation for you.
+The inventory lists the bundled and the installed plugins. To find and install
+the plugins of the plugin server, see :ref:`plugin_manager`.

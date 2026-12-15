@@ -35,6 +35,15 @@ The same workflow in Python can reuse the sample epoched ICA dataset:
    STUDY, ALLEEG, com = pop_study(None, ALLEEG, name="Tutorial study", return_com=True)
    STUDY, ALLEEG, com = pop_precomp(STUDY, ALLEEG, "channels", erp="on", return_com=True)
 
+While it runs, precomputation logs one line per channel (``std_precomp: channel
+3/32 (Cz)``), or for components one line per measure and dataset
+(``std_precomp: component erp dataset 2/10 (S02)``), and a final ``std_precomp:
+done`` line. ``eegprep-console`` and the terminal that started ``eegprep-gui``
+show these messages. In a script, enable them with
+``logging.basicConfig(level=logging.INFO, force=True)`` after ``import eegprep``
+(``force=True`` replaces the warning-level handler that ``import eegprep``
+installs).
+
 Implemented Workflows
 =====================
 
@@ -150,17 +159,43 @@ cached arrays. Cached measure fields follow EEGLAB names such as ``erpdata``,
 in each measure group's metadata. EEGPrep stores dataset-level averages, and
 optionally single-trial values, in the current standalone cache rather than
 EEGLAB sidecar measure files.
+
+Channel precomputation matches channels by label across datasets in the merged
+montage order from ``eeg_mergelocs``, and raises an error when a requested
+channel is missing from any dataset (run ``std_interp`` first to add missing
+channels) or when a dataset repeats a channel label. A study precomputed with
+an earlier version of EEGPrep whose datasets do not share the same channel order
+must be recomputed with ``recompute='on'``, because ``recompute='off'`` keeps
+the cached values.
+
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.
 
+Next to each parameter box, **...** opens a small dialog for the parameters of
+that measure and writes the text back into the box. **Test**, for the power
+spectrum and for ERSPs and ITCs, plots the measure for the first dataset over
+its first 20 trials (the spectrum of every channel, or the ERSP of the first
+channel), so you can check the parameters before the full run. **Ok** keeps the dialog open and says why when EEGPrep cannot do
+what is checked: no measure selected, one of the two ICA removal boxes, datasets
+that do not have the same channels, a spectral method other than ``'fft'``
+or ``logtrials`` set to ``'on'``, or ERPs, ERSPs or ITCs asked for a dataset
+with a single trial.
+
 In the channel plot dialog each row names one channel across subjects. Select
-several rows or use **Sel. all** to include every channel. The measure buttons
-show which cached results are available.
+several rows or use **Sel. all** to include every channel. The subject list names
+the subjects of the current design. The measure buttons show which cached results
+are available.
 
 ``pop_chanplot`` reads cached channel and component measures through the same
 ``std_readdata``/``std_erpplot``/``std_erspplot`` cache contract used by scripts,
 so GUI and console plots slice axes and cached channel groups consistently.
+
+Each enabled plot button in the dialog opens a figure right away on top of the
+dialog and leaves the dialog open so you can inspect several channels or
+measures one after another. **Ok** closes the window and records one
+``pop_chanplot`` history line for each plot you opened, while **Cancel** records
+no history and leaves open figures on screen.
 
 Tutorial-scale workflows
 ------------------------
@@ -349,8 +384,16 @@ Session Synchronization
 
 The GUI and ``eegprep-console`` share ``STUDY`` and ``CURRENTSTUDY`` through
 ``EEGPrepSession``. Creating or loading a STUDY from the GUI sets
-``CURRENTSTUDY`` to ``1``. Retrieving a dataset from the Datasets menu returns
-``CURRENTSTUDY`` to ``0`` and records that transition in history.
+``CURRENTSTUDY`` to ``1``, and the Datasets menu checks **Select the study
+set**. Retrieving a dataset from the Datasets menu returns ``CURRENTSTUDY`` to
+``0`` and records that transition in history; **Select the study set** switches
+back to the STUDY.
+
+While the STUDY is selected, every STUDY dataset is selected too: ``EEG`` holds
+all of them and ``CURRENTSET`` lists all their indices. Creating, loading, or
+importing a STUDY selects them, and so does **Datasets > Select the study
+set**. Processing menus such as **Tools > Change sampling rate** then apply to
+every dataset, as in EEGLAB.
 
 Integration Notes
 =================

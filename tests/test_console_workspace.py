@@ -8,6 +8,7 @@ import importlib
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,12 +28,17 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from prompt_toolkit import PromptSession
+from prompt_toolkit.application import create_app_session
 from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
 from prompt_toolkit.completion import WordCompleter
+from prompt_toolkit.data_structures import Size
 from prompt_toolkit.history import InMemoryHistory
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
+from prompt_toolkit.output.color_depth import ColorDepth
+from prompt_toolkit.output.vt100 import Vt100_Output
 
+import eegprep
 from eegprep.functions.popfunc.pop_reref import pop_reref
 
 from eegprep.extension_runtime import ExtensionRuntime
@@ -45,6 +51,7 @@ from eegprep.extensions import (
     LazyImport,
 )
 from eegprep.functions.adminfunc import console as console_module
+from eegprep.functions.adminfunc import eeglab as eeglab_module
 from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
@@ -697,6 +704,37 @@ def test_console_pop_study_result_updates_shared_study_workspace():
     assert len(result) == 2
 
 
+def test_console_replay_of_select_study_set_restores_study_mode():
+    session = EEGPrepSession()
+    session.store_current(_demo_eeg("first"), new=True)
+    session.store_current(_demo_eeg("second"), new=True)
+    session.STUDY = {"name": "study", "datasetinfo": [], "design": []}
+    refreshed: list[tuple[int, set[str]]] = []
+    workspace = EEGPrepConsoleWorkspace(
+        session, refresh=lambda: refreshed.append((session.CURRENTSTUDY, session.menu_statuses()))
+    )
+    dispatcher = MenuActionDispatcher(session)
+    dispatcher.dispatch("select_study_set")
+    select_study_command = session.LASTCOM
+    dispatcher.dispatch("retrieve_dataset:2")
+    retrieve_command = session.LASTCOM
+    assert session.CURRENTSTUDY == 0
+
+    workspace.execute_history_command(select_study_command)
+
+    # The main window repaints only on refresh, so the last one must see study mode.
+    assert refreshed[-1] == (1, {"study"})
+    assert session.CURRENTSTUDY == 1
+    assert session.CURRENTSET == [1, 2]
+    assert workspace.namespace["CURRENTSTUDY"] == 1
+
+    workspace.execute_history_command(retrieve_command)
+
+    assert session.CURRENTSTUDY == 0
+    assert session.CURRENTSET == [2]
+    workspace.close()
+
+
 def test_console_pop_savestudy_updates_study_datasets_and_history(tmp_path):
     session = EEGPrepSession()
     session.store_current(_demo_eeg(), new=True)
@@ -756,13 +794,16 @@ def test_command_echo_is_separate_from_session_history():
     workspace.close()
 
 
-def test_default_console_eegh_uses_session_history_after_public_exports_bind():
+def test_default_console_eegh_prints_session_history_after_public_exports_bind(capsys):
     session = EEGPrepSession()
     workspace = EEGPrepConsoleWorkspace(session)
     session.add_history("EEG = pop_loadset('sample.set');")
+    session.add_history("EEG = pop_resample(EEG, 64);")
 
-    assert workspace.namespace["eegh"]() == "1. EEG = pop_loadset('sample.set');"
-    assert workspace.namespace["eegprep"].eegh() == "1. EEG = pop_loadset('sample.set');"
+    assert workspace.namespace["eegh"]() is None
+    assert workspace.namespace["eegprep"].eegh() is None
+    expected = "1. EEG = pop_resample(EEG, 64);\n2. EEG = pop_loadset('sample.set');\n"
+    assert capsys.readouterr().out == expected * 2
     workspace.close()
 
 
@@ -839,6 +880,49 @@ def test_eegh_replay_of_display_command_is_appended_once():
     workspace.close()
 
 
+def test_multiline_pop_chanplot_history_replays_and_is_recorded_once():
+    """Two plot buttons of pop_chanplot record one two-line ``STUDY = pop_chanplot(...)`` entry."""
+    from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot
+    from eegprep.functions.studyfunc.pop_study import pop_study
+    from eegprep.functions.studyfunc.std_precomp import std_precomp
+    from tests.fixtures import create_test_eeg
+
+    first = create_test_eeg(n_channels=3, n_samples=64, n_trials=4, srate=128)
+    first.update({"setname": "one", "subject": "S01", "condition": "target"})
+    second = create_test_eeg(n_channels=3, n_samples=64, n_trials=4, srate=128)
+    second.update({"setname": "two", "subject": "S02", "condition": "standard"})
+    study, datasets = pop_study(None, [first, second], name="Console replay study")
+    study, datasets = std_precomp(study, datasets, "channels", spec="on")
+    # The dialog joins the command of each plot button with a newline (pop_chanplot, gui=True).
+    lines = [
+        pop_chanplot(study, datasets, channels=[channel], measure="spec", plot="off", return_com=True)[1]
+        for channel in (1, 2)
+    ]
+    command = "\n".join(lines)
+    session = EEGPrepSession(STUDY=study, ALLEEG=datasets, CURRENTSTUDY=1)
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_chanplot": pop_chanplot})
+    before = set(plt.get_fignums())
+    try:
+        session.set_study(study, command=command)
+
+        # Line 2 receives the STUDY that line 1 assigned, still the compact console result.
+        assert workspace.namespace["eegh"](1) == command
+        assert session.ALLCOM == [command]
+        assert session.STUDY["etc"]["last_chanplot"]["channels"] == [2]
+        assert workspace.namespace["STUDY"] is session.STUDY
+
+        session.STUDY["etc"].pop("last_chanplot")
+        _run_console(workspace, command)
+        assert session.STUDY["etc"]["last_chanplot"]["channels"] == [2]
+        assert workspace.namespace["STUDY"] is session.STUDY
+        # Typed as one console block, each call records its own line.
+        assert session.ALLCOM == [command, *lines]
+    finally:
+        for num in set(plt.get_fignums()) - before:
+            plt.close(num)
+        workspace.close()
+
+
 def test_console_eegh_replays_await_history_entry_as_an_awaitable(sample_ica_eeg):
     session, workspace = _iclabel_console(sample_ica_eeg)
     session.add_history(ICLABEL_ASYNC_COMMAND)
@@ -903,25 +987,231 @@ def test_console_eegh_clear_and_remove_notify_session_listeners():
     workspace.close()
 
 
-def test_gui_action_buffers_output_until_command_echo():
+def test_typed_command_logs_and_warnings_reach_stream_immediately(tmp_path):
+    pytest.importorskip("prompt_toolkit")
+    logger = logging.getLogger("eegprep.tests.console_typed")
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    output = io.StringIO()
+    handler = logging.StreamHandler(output)
+    handler.setFormatter(logging.Formatter("INFO (%(name)s) %(message)s"))
+    log_path = tmp_path / "typed.log"
+    file_handler = logging.FileHandler(log_path, encoding="utf-8")
+    file_handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
+    logger.addHandler(handler)
+    logger.addHandler(file_handler)
+    restore = console_module._install_prompt_safe_logging()
+    try:
+        logger.info("typed command log")
+        logger.info("second typed log")
+        assert "INFO (eegprep.tests.console_typed) typed command log" in output.getvalue()
+        with mock.patch.object(console_module.sys, "stderr", output):
+            warnings.warn("typed command warning", UserWarning, stacklevel=1)
+        assert "UserWarning: typed command warning" in output.getvalue()
+    finally:
+        restore()
+        logger.removeHandler(file_handler)
+        file_handler.close()
+        logger.removeHandler(handler)
+        logger.propagate = True
+
+    assert log_path.read_text(encoding="utf-8") == "INFO typed command log\nINFO second typed log\n"
+
+
+async def _wait_for_prompt_state(
+    predicate,
+    *,
+    raw_stream: io.StringIO,
+    prompt_session: PromptSession,
+    prompt_task: asyncio.Task[str],
+) -> None:
+    # Sleep past Windows 15.625 ms event-loop clock resolution so prompt_toolkit's
+    # max_postpone_time=0.01 redraw callback sees an empty _ready queue and runs.
+    for _ in range(40):
+        if predicate():
+            return
+        if prompt_task.done():
+            break
+        await asyncio.sleep(0.05)
+    if predicate():
+        return
+    task_done = prompt_task.done()
+    task_error = (
+        "cancelled" if task_done and prompt_task.cancelled() else (prompt_task.exception() if task_done else None)
+    )
+    raise AssertionError(
+        "timed out waiting for prompt output: "
+        f"buffer={prompt_session.default_buffer.text!r}, "
+        f"task_done={task_done}, "
+        f"task_exception={task_error!r}, "
+        f"stream_tail={raw_stream.getvalue()[-200:]!r}"
+    )
+
+
+def test_terminal_write_repaints_prompt_outside_gui_action_and_after_worker_action():
+    eeg_session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(eeg_session, exports={})
+
+    async def run_prompt():
+        raw_stream = io.StringIO()
+        output = Vt100_Output(
+            raw_stream,
+            lambda: Size(rows=24, columns=80),
+            term="xterm",
+            default_color_depth=ColorDepth.DEPTH_1_BIT,
+            enable_cpr=False,
+        )
+        with create_pipe_input() as pipe_input, create_app_session(input=pipe_input, output=output):
+            prompt_session = PromptSession(input=pipe_input, output=output)
+            prompt_task = asyncio.create_task(prompt_session.prompt_async("In [1]: "))
+
+            async def wait_until(predicate):
+                await _wait_for_prompt_state(
+                    predicate,
+                    raw_stream=raw_stream,
+                    prompt_session=prompt_session,
+                    prompt_task=prompt_task,
+                )
+
+            await wait_until(lambda: "In [1]:" in raw_stream.getvalue())
+            pipe_input.send_text("draft_cmd")
+            await wait_until(
+                lambda: prompt_session.default_buffer.text == "draft_cmd" and "draft_cmd" in raw_stream.getvalue()
+            )
+
+            main_mark = len(raw_stream.getvalue())
+            console_module._terminal_write("PLAIN-LOG\n", stream=raw_stream)
+            console_module._terminal_write("PLAIN-WARN\n", stream=raw_stream)
+            await wait_until(lambda: "In [1]: draft_cmd" in raw_stream.getvalue()[main_mark:])
+            await asyncio.sleep(0)
+            after_main_writes = raw_stream.getvalue()[main_mark:]
+
+            worker_mark = len(raw_stream.getvalue())
+            with eeg_session.gui_action("outer"):
+                with eeg_session.gui_action("inner"):
+                    worker = threading.Thread(
+                        target=lambda: console_module._terminal_write("WORKER-LOG\n", stream=raw_stream)
+                    )
+                    worker.start()
+                    worker.join()
+                await asyncio.sleep(0.05)
+                after_inner_action = raw_stream.getvalue()[worker_mark:]
+            await wait_until(lambda: "In [1]: draft_cmd" in raw_stream.getvalue()[worker_mark:])
+            await asyncio.sleep(0)
+            after_outer_action = raw_stream.getvalue()[worker_mark:]
+
+            prompt_session.app.exit(result=prompt_session.default_buffer.text)
+            typed = await prompt_task
+        return typed, after_main_writes, after_inner_action, after_outer_action
+
+    try:
+        typed, after_main_writes, after_inner_action, after_outer_action = asyncio.run(run_prompt())
+    finally:
+        workspace.close()
+
+    assert typed == "draft_cmd"
+    assert "PLAIN-LOG\n" in after_main_writes
+    assert "PLAIN-WARN\n" in after_main_writes
+    assert after_main_writes.count("In [1]: draft_cmd") == 1
+    assert after_main_writes.index("PLAIN-WARN\n") < after_main_writes.index("In [1]: draft_cmd")
+    assert "WORKER-LOG\n" in after_inner_action
+    assert "In [1]: draft_cmd" not in after_inner_action
+    assert after_outer_action.count("In [1]: draft_cmd") == 1
+    assert after_outer_action.index("WORKER-LOG\n") < after_outer_action.index("In [1]: draft_cmd")
+
+
+def test_terminal_write_erases_multiline_prompt_before_repaint():
+    async def run_prompt():
+        raw_stream = io.StringIO()
+        output = Vt100_Output(
+            raw_stream,
+            lambda: Size(rows=24, columns=80),
+            term="xterm",
+            default_color_depth=ColorDepth.DEPTH_1_BIT,
+            enable_cpr=False,
+        )
+        with create_pipe_input() as pipe_input, create_app_session(input=pipe_input, output=output):
+            prompt_session = PromptSession(input=pipe_input, output=output, multiline=True)
+            prompt_task = asyncio.create_task(prompt_session.prompt_async("In [1]: "))
+
+            async def wait_until(predicate):
+                await _wait_for_prompt_state(
+                    predicate,
+                    raw_stream=raw_stream,
+                    prompt_session=prompt_session,
+                    prompt_task=prompt_task,
+                )
+
+            await wait_until(lambda: "In [1]:" in raw_stream.getvalue())
+            pipe_input.send_text("for i in x:\n    y")
+            await wait_until(
+                lambda: prompt_session.default_buffer.text == "for i in x:\n    y" and "    y" in raw_stream.getvalue()
+            )
+
+            mark = len(raw_stream.getvalue())
+            console_module._terminal_write("PLAIN-1\n", stream=raw_stream)
+            console_module._terminal_write("PLAIN-LAST\n", stream=raw_stream)
+            await wait_until(lambda: "    y" in raw_stream.getvalue()[mark:])
+            await asyncio.sleep(0)
+            tail = raw_stream.getvalue()[mark:]
+
+            prompt_session.app.exit(result=prompt_session.default_buffer.text)
+            typed = await prompt_task
+        return typed, tail
+
+    typed, tail = asyncio.run(run_prompt())
+
+    assert typed == "for i in x:\n    y"
+    assert "PLAIN-1\n" in tail
+    assert "PLAIN-LAST\n" in tail
+    assert tail.index("PLAIN-1\n") < tail.index("PLAIN-LAST\n")
+    after_last = tail[tail.index("PLAIN-LAST\n") :]
+    assert re.search(r"\x1b\[\d*A", after_last) is None
+    assert re.search(r"\x1b\[\d*A", tail[: tail.index("PLAIN-1\n")]) is not None
+    assert "for i in x:" in after_last
+    assert "    y" in after_last
+
+
+def test_terminal_write_bypasses_prompt_toolkit_stdout_proxy():
+    pt_app = pytest.importorskip("prompt_toolkit.application")
+    pt_plain = pytest.importorskip("prompt_toolkit.output.plain_text")
+    pt_patch = pytest.importorskip("prompt_toolkit.patch_stdout")
+    raw_stream = io.StringIO()
+    with pt_app.create_app_session(output=pt_plain.PlainTextOutput(raw_stream)):
+        proxy = pt_patch.StdoutProxy(raw=True)
+        try:
+            console_module._terminal_write("In [1]: x\n", stream=proxy)
+            assert "In [1]: x\n" in raw_stream.getvalue()
+        finally:
+            proxy.close()
+
+
+def test_gui_action_writes_output_chronologically_around_command_echo():
     session = EEGPrepSession()
     stream = io.StringIO()
     workspace = EEGPrepConsoleWorkspace(
         session,
-        command_echo=lambda command: console_module._terminal_write(f"In [1]: {command}\n", stream=stream, sync=True),
+        command_echo=lambda command: console_module._terminal_write(f"In [1]: {command}\n", stream=stream),
         exports={},
     )
-
-    with session.gui_action("pop_demo"):
-        console_module._terminal_write("WARNING before command\n", stream=stream)
-        session.echo_command("EEG = pop_demo(EEG);")
+    try:
+        with session.gui_action("pop_demo"):
+            console_module._terminal_write("WARNING before command\n", stream=stream)
+            assert "WARNING before command" in stream.getvalue()
+            session.echo_command("EEG = pop_demo(EEG);")
+            console_module._terminal_write("WARNING after command\n", stream=stream)
+    finally:
+        workspace.close()
 
     output = stream.getvalue()
-    assert output.index("In [1]: EEG = pop_demo(EEG);") < output.index("WARNING before command")
-    workspace.close()
+    assert (
+        output.index("WARNING before command")
+        < output.index("In [1]: EEG = pop_demo(EEG);")
+        < output.index("WARNING after command")
+    )
 
 
-def test_gui_action_buffers_logger_warnings_until_command_echo():
+def test_gui_action_streams_logger_warnings_chronologically_around_command_echo():
     logger = logging.getLogger("eegprep.tests.console_gui")
     logger.setLevel(logging.WARNING)
     logger.propagate = False
@@ -933,14 +1223,16 @@ def test_gui_action_buffers_logger_warnings_until_command_echo():
     session = EEGPrepSession()
     workspace = EEGPrepConsoleWorkspace(
         session,
-        command_echo=lambda command: console_module._terminal_write(f"In [1]: {command}\n", stream=output, sync=True),
+        command_echo=lambda command: console_module._terminal_write(f"In [1]: {command}\n", stream=output),
         exports={},
     )
     restore = console_module._install_prompt_safe_logging()
     try:
         with session.gui_action("pop_demo"):
             logger.warning("logger warning before command")
+            assert "WARNING (eegprep.tests.console_gui) logger warning before command" in output.getvalue()
             session.echo_command("EEG = pop_demo(EEG);")
+            logger.warning("logger warning after command")
     finally:
         restore()
         workspace.close()
@@ -948,8 +1240,10 @@ def test_gui_action_buffers_logger_warnings_until_command_echo():
         logger.propagate = True
 
     console_output = output.getvalue()
-    assert console_output.index("In [1]: EEG = pop_demo(EEG);") < console_output.index(
-        "WARNING (eegprep.tests.console_gui) logger warning before command"
+    assert (
+        console_output.index("WARNING (eegprep.tests.console_gui) logger warning before command")
+        < console_output.index("In [1]: EEG = pop_demo(EEG);")
+        < console_output.index("WARNING (eegprep.tests.console_gui) logger warning after command")
     )
 
 
@@ -974,7 +1268,7 @@ def test_prompt_safe_logging_leaves_handlers_that_have_no_stream_yet(tmp_path):
     assert lazy.stream is None
 
 
-def test_gui_action_buffers_late_created_logger_handlers_until_command_echo():
+def test_gui_action_streams_late_created_logger_handlers_chronologically_around_command_echo():
     logger = logging.getLogger("eegprep.tests.console_gui_late")
     logger.setLevel(logging.WARNING)
     logger.propagate = False
@@ -983,7 +1277,7 @@ def test_gui_action_buffers_late_created_logger_handlers_until_command_echo():
     session = EEGPrepSession()
     workspace = EEGPrepConsoleWorkspace(
         session,
-        command_echo=lambda command: console_module._terminal_write(f"In [1]: {command}\n", stream=output, sync=True),
+        command_echo=lambda command: console_module._terminal_write(f"In [1]: {command}\n", stream=output),
         exports={},
     )
     restore = console_module._install_prompt_safe_logging()
@@ -993,7 +1287,9 @@ def test_gui_action_buffers_late_created_logger_handlers_until_command_echo():
     try:
         with session.gui_action("pop_demo"):
             logger.warning("late handler warning before command")
+            assert "WARNING (eegprep.tests.console_gui_late) late handler warning before command" in output.getvalue()
             session.echo_command("EEG = pop_demo(EEG);")
+            logger.warning("late handler warning after command")
     finally:
         logger.removeHandler(handler)
         logger.propagate = True
@@ -1001,30 +1297,32 @@ def test_gui_action_buffers_late_created_logger_handlers_until_command_echo():
         workspace.close()
 
     console_output = output.getvalue()
-    assert console_output.index("In [1]: EEG = pop_demo(EEG);") < console_output.index(
-        "WARNING (eegprep.tests.console_gui_late) late handler warning before command"
+    assert (
+        console_output.index("WARNING (eegprep.tests.console_gui_late) late handler warning before command")
+        < console_output.index("In [1]: EEG = pop_demo(EEG);")
+        < console_output.index("WARNING (eegprep.tests.console_gui_late) late handler warning after command")
     )
 
 
-def test_gui_action_releases_store_current_output_at_end_without_command_echo():
+def test_gui_action_writes_store_current_output_without_command_echo():
     session = EEGPrepSession()
     stream = io.StringIO()
-    fake_module = SimpleNamespace(run_in_terminal=lambda callback: callback())
     workspace = EEGPrepConsoleWorkspace(
         session,
-        command_echo=lambda command: console_module._terminal_write(f"In [1]: {command}\n", stream=stream, sync=True),
+        command_echo=lambda command: console_module._terminal_write(f"In [1]: {command}\n", stream=stream),
         exports={},
     )
-
-    with mock.patch.object(console_module.importlib, "import_module", return_value=fake_module):
+    try:
         with session.gui_action("pop_loadset"):
             console_module._terminal_write("WARNING before command\n", stream=stream)
+            assert "WARNING before command" in stream.getvalue()
             session.store_current(_demo_eeg(), new=True, command="EEG = pop_loadset('demo.set');")
+    finally:
+        workspace.close()
 
     output = stream.getvalue()
     assert "In [1]:" not in output
     assert "WARNING before command" in output
-    workspace.close()
 
 
 @pytest.mark.parametrize(
@@ -1034,7 +1332,7 @@ def test_gui_action_releases_store_current_output_at_end_without_command_echo():
         ("pop_reref", "eegprep.functions.popfunc.pop_reref.pop_reref"),
     ],
 )
-def test_gui_pop_action_warning_output_follows_echoed_command(action, patch_target):
+def test_gui_pop_action_warning_output_precedes_echoed_command(action, patch_target):
     from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 
     newset_actions = {
@@ -1056,7 +1354,7 @@ def test_gui_pop_action_warning_output_follows_echoed_command(action, patch_targ
     def command_echo(command):
         line_number = line_numbers["next"]
         line_numbers["next"] += 1
-        console_module._terminal_write(f"In [{line_number}]: {command}\n", stream=stream, sync=True)
+        console_module._terminal_write(f"In [{line_number}]: {command}\n", stream=stream)
 
     workspace = EEGPrepConsoleWorkspace(session, command_echo=command_echo, exports={})
     dispatcher = MenuActionDispatcher(session)
@@ -1065,6 +1363,7 @@ def test_gui_pop_action_warning_output_follows_echoed_command(action, patch_targ
     def fake_pop(eeg, *args, **kwargs):
         assert kwargs["return_com"] is True
         warnings.warn("warning before command", RuntimeWarning, stacklevel=2)
+        assert "RuntimeWarning: warning before command" in stream.getvalue()
         return dict(eeg, setname=action), command
 
     restore = console_module._install_prompt_safe_logging()
@@ -1079,7 +1378,7 @@ def test_gui_pop_action_warning_output_follows_echoed_command(action, patch_targ
         workspace.close()
 
     output = stream.getvalue()
-    assert output.index(f"In [1]: {command}") < output.index("RuntimeWarning: warning before command")
+    assert output.index("RuntimeWarning: warning before command") < output.index(f"In [1]: {command}")
     if action in newset_actions:
         assert session.ALLCOM == [
             command,
@@ -1092,11 +1391,21 @@ def test_gui_pop_action_warning_output_follows_echoed_command(action, patch_targ
 def test_gui_action_output_reaches_terminal_before_pop_newset_dialog():
     from eegprep.functions.popfunc import pop_resample as pop_resample_module
 
+    class _StreamSnapshotHandler(logging.Handler):
+        def __init__(self) -> None:
+            super().__init__()
+            self.snapshots: list[tuple[str, str]] = []
+
+        def emit(self, record: logging.LogRecord) -> None:
+            self.snapshots.append((record.getMessage(), output.getvalue()))
+
     logger = logging.getLogger("eegprep")
     output = io.StringIO()
     handler = logging.StreamHandler(output)
     handler.setFormatter(logging.Formatter("%(message)s"))
+    observer = _StreamSnapshotHandler()
     logger.addHandler(handler)
+    logger.addHandler(observer)
     previous_level = logger.level
     logger.setLevel(logging.INFO)
 
@@ -1104,13 +1413,11 @@ def test_gui_action_output_reaches_terminal_before_pop_newset_dialog():
     session.store_current(pop_loadset(str(SAMPLE_DATASET_PATH)), new=True)
     workspace = EEGPrepConsoleWorkspace(
         session,
-        command_echo=lambda command: console_module._terminal_write(f"In [1]: {command}\n", stream=output, sync=True),
+        command_echo=lambda command: console_module._terminal_write(f"In [1]: {command}\n", stream=output),
         exports={},
     )
     real_pop_resample = pop_resample_module.pop_resample
     output_when_dialog_opens: list[str] = []
-    # prompt_toolkit runs these only once the menu callback has returned, so after the dialog has closed
-    deferred_writes = []
 
     def newset_dialog(alleeg, eeg, currentset, **options):
         output_when_dialog_opens.append(output.getvalue())
@@ -1125,21 +1432,18 @@ def test_gui_action_output_reaches_terminal_before_pop_newset_dialog():
                 side_effect=lambda eeg, **kwargs: real_pop_resample(eeg, 64, **kwargs),
             ),
             mock.patch("eegprep.functions.guifunc.menu_actions.pop_newset", side_effect=newset_dialog),
-            mock.patch.object(
-                console_module.importlib,
-                "import_module",
-                return_value=SimpleNamespace(run_in_terminal=deferred_writes.append),
-            ),
         ):
             MenuActionDispatcher(session).dispatch_gui("pop_resample", parent=object())
-            for write in deferred_writes:
-                write()
     finally:
         restore()
         workspace.close()
+        logger.removeHandler(observer)
         logger.removeHandler(handler)
         logger.setLevel(previous_level)
 
+    finished_snapshots = [snapshot for message, snapshot in observer.snapshots if "resampling finished" in message]
+    assert finished_snapshots
+    assert "resampling data" in finished_snapshots[0]
     assert "resampling finished" in output_when_dialog_opens[0]
     assert output.getvalue().index("resampling finished") < output.getvalue().index("In [1]: EEG = pop_resample(")
 
@@ -1722,6 +2026,49 @@ def test_extension_pop_namespace_updates_session_and_remains_console_local(
     assert session.ALLCOM == ["EEG = pop_console_ext(EEG, gain=3.0);"]
 
 
+@pytest.mark.gui
+def test_plugin_installed_or_removed_in_the_manager_reaches_the_console(tmp_path, monkeypatch):
+    pytest.importorskip("PySide6.QtWidgets")
+    package = "eeglab_plugin_example"
+    session = EEGPrepSession()
+    session.store_current(_demo_eeg(), new=True)
+    main = console_module.gui("full", session=session, native_menu_bar=False, native_file_dialogs=True)
+    workspace = EEGPrepConsoleWorkspace(session, window=main, extension_runtime=main.extension_runtime)
+    try:
+        assert "pop_example_gain" not in workspace.namespace
+
+        # what an installer leaves in site-packages: the package and its metadata
+        example = Path(__file__).resolve().parents[1] / "examples" / "extensions" / package / "src" / package
+        shutil.copytree(example, tmp_path / package)
+        dist_info = tmp_path / f"{package}-0.1.0.dist-info"
+        dist_info.mkdir()
+        (dist_info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {package}\nVersion: 0.1.0\n")
+        (dist_info / "entry_points.txt").write_text(f"[eeglab.plugins]\nexample = {package}:eeglab_plugin.json\n")
+        monkeypatch.syspath_prepend(str(tmp_path))
+        with session.gui_action("plugin_menu"):  # the manager closes and the plugins are discovered again
+            main.reload_extensions()
+
+        workspace.namespace["pop_example_gain"](workspace.namespace["EEG"], 3)
+        workspace.after_execute("pop_example_gain(EEG, 3)")
+        np.testing.assert_allclose(session.EEG["data"], np.array([[3.0, 6.0], [9.0, 12.0]]))
+        assert session.ALLCOM == ["EEG = pop_example_gain(EEG, 3);"]
+
+        shutil.rmtree(dist_info)
+        shutil.rmtree(tmp_path / package)
+        importlib.invalidate_caches()
+        with session.gui_action("plugin_menu"):
+            main.reload_extensions()
+
+        assert "pop_example_gain" not in workspace.namespace
+        with pytest.raises(AttributeError):
+            workspace.namespace["eegprep"].pop_example_gain(session.EEG, 3)
+    finally:
+        workspace.close()
+        main.window.close()
+        for name in [name for name in sys.modules if name.split(".")[0] == package]:
+            del sys.modules[name]
+
+
 def test_assignment_style_pop_call_does_not_duplicate_history():
     session = EEGPrepSession()
     session.store_current(_demo_eeg(), new=True)
@@ -1884,6 +2231,32 @@ def test_run_console_forwards_cli_options_to_gui_launcher():
     assert "EEG" in captured["namespace"]
 
 
+def test_run_console_banner_lists_loaded_plugins_with_versions():
+    external = ExtensionRecord(
+        name="demo_plugin",
+        status=ExtensionStatus.INSTALLED,
+        spec=ExtensionSpec(name="demo_plugin", version="1.2.3"),
+    )
+    runtime = ExtensionRuntime.from_records((*ExtensionRuntime.discover().records, external))
+    captured = {}
+
+    def shell_factory(namespace, banner):
+        captured["banner"] = banner
+        return _FakeShell()
+
+    console_module.run_console(
+        [],
+        shell_factory=shell_factory,
+        gui_launcher=lambda *args, **kwargs: SimpleNamespace(refresh=mock.Mock(), extension_runtime=runtime),
+    )
+
+    banner = captured["banner"]
+    assert f'eegprep: adding "clean_rawdata" v{eegprep.__version__} (bundled)' in banner
+    assert 'eegprep: adding "demo_plugin" v1.2.3' in banner
+    assert "pop_reref" not in banner
+    assert "Tip:" not in console_module._ipython_shell_factory({}, banner).banner
+
+
 @pytest.mark.gui
 @pytest.mark.parametrize("state", ["background", "minimized", "closed"])
 def test_console_redraw_restores_its_window_and_dataset(state):
@@ -1920,6 +2293,28 @@ def test_console_redraw_restores_its_window_and_dataset(state):
         other.close()
 
 
+@pytest.mark.gui
+@pytest.mark.parametrize(("mode", "shape"), [("cont", (32, 30504)), ("epoch", (32, 384, 80))])
+def test_console_eeglab_sample_mode_replaces_datasets_in_its_window(mode, shape):
+    pytest.importorskip("PySide6.QtWidgets")
+    session = EEGPrepSession()
+    main = console_module.gui(session=session, native_menu_bar=False)
+    workspace = EEGPrepConsoleWorkspace(session, window=main)
+    try:
+        session.store_current(_demo_eeg("first"), new=True)
+        session.store_current(_demo_eeg("second"), new=True)
+
+        assert workspace.namespace["eeglab"](mode) is main
+        assert len(session.ALLEEG) == 1
+        assert workspace.namespace["CURRENTSET"] == 1
+        assert workspace.namespace["EEG"] is session.EEG
+        assert session.EEG["data"].shape == shape
+        assert main.heading.text().startswith("#1: ")
+    finally:
+        workspace.close()
+        main.window.close()
+
+
 def test_ipython_adapter_records_gui_command_as_input_and_advances_prompt():
     shell = _FakeShell()
     workspace = EEGPrepConsoleWorkspace(EEGPrepSession(), exports={})
@@ -1935,7 +2330,6 @@ def test_ipython_adapter_records_gui_command_as_input_and_advances_prompt():
     terminal_write.assert_called_once_with(
         "In [1]: EEG = pop_loadset(file_path='demo.set')\n",
         stream=console_module.sys.stderr,
-        sync=True,
     )
 
 
@@ -1986,7 +2380,6 @@ def test_ipython_adapter_echoes_gui_commands_as_valid_python():
     terminal_write.assert_called_once_with(
         "In [1]: EEG = pop_interp(EEG, bad_elec=[1], method='spherical', t_range=[5, 10])\n",
         stream=console_module.sys.stderr,
-        sync=True,
     )
 
 
@@ -2336,19 +2729,19 @@ def test_console_starts_empty_when_sample_data_is_not_installed(layout, tmp_path
     sample_dir = tmp_path / "sample_data"
     if layout != "no_folder":
         sample_dir.mkdir()
-        shutil.copy(console_module.SAMPLE_DATA_DIR / "eeglab_data.set", sample_dir)
+        shutil.copy(eeglab_module.SAMPLE_DATA_DIR / "eeglab_data.set", sample_dir)
     if layout == "folder_outside_checkout":
-        shutil.copy(console_module.SAMPLE_DATA_DIR / "eeglab_data.fdt", sample_dir)
+        shutil.copy(eeglab_module.SAMPLE_DATA_DIR / "eeglab_data.fdt", sample_dir)
     if layout == "checkout_without_fdt":
         (tmp_path / "src" / "eegprep").mkdir(parents=True)
-    monkeypatch.setattr(console_module, "SAMPLE_DATA_DIR", sample_dir)
-    monkeypatch.setattr(console_module, "eegprep_sample_data", None)
+    monkeypatch.setattr(eeglab_module, "SAMPLE_DATA_DIR", sample_dir)
+    monkeypatch.setattr(eeglab_module, "eegprep_sample_data", None)
 
     def shell_factory(namespace, banner):
         namespaces.append(namespace)
         return _FakeShell()
 
-    with caplog.at_level("WARNING", logger=console_module.__name__):
+    with caplog.at_level("WARNING", logger=eeglab_module.__name__):
         status = console_module.run_console(
             ["cont"], shell_factory=shell_factory, gui_launcher=lambda *args, **kwargs: SimpleNamespace()
         )
@@ -2420,3 +2813,35 @@ def test_installed_wheels_open_both_sample_recordings_from_eegprep_sample_data(t
     assert loaded["cont"]["shape"] == [32, 30504]
     assert loaded["epoch"]["shape"] == [32, 384, 80]
     assert all("eegprep_sample_data" in item["command"] for item in loaded.values()), loaded
+
+
+def test_history_replay_of_eeg_assignment_from_pop_without_history_command_keeps_eeg(tmp_path):
+    from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+    session = EEGPrepSession()
+    eeg = _demo_eeg()
+    eeg["times"] = np.arange(eeg["pnts"], dtype=float)
+    session.store_current(eeg, new=True)
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_saveset": pop_saveset})
+    save_file = os.fspath(tmp_path / "test.set")
+    command = f"EEG = pop_saveset(EEG, {save_file!r})"
+    session.add_history(command)
+
+    workspace.execute_history_command(command)
+
+    assert workspace.namespace["EEG"] is session.EEG
+    assert session.EEG["filename"] == "test.set"
+    assert session.EEG["saved"] == "yes" and session.ALLEEG[0]["saved"] == "yes"
+    assert session.ALLCOM == [command]
+
+
+def test_eeg_assignment_from_deferred_browser_pop_records_nothing_until_accept():
+    session = EEGPrepSession()
+    session.store_current(_demo_eeg(), new=True, mark_saved=True)
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_rejcont": _fake_pop_rejcont_browser})
+
+    _run_console(workspace, "EEG = pop_rejcont(EEG)")
+
+    assert workspace.namespace["EEG"] is session.EEG
+    assert session.ALLCOM == [] and session.LASTCOM == ""
+    assert session.EEG["saved"] == "yes"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import replace
 import logging
@@ -10,6 +11,7 @@ from typing import Any
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -225,13 +227,53 @@ def _shown_row_values(row: int, records: list[dict[str, Any]], saved: dict[str, 
     }
 
 
+def _shift_rows(values: Mapping[str, Any], offset: int) -> dict[str, Any]:
+    shifted: dict[str, Any] = {}
+    for key, value in values.items():
+        if offset and key.startswith("dataset_"):
+            parts = key.split("_", 2)
+            if len(parts) == 3 and parts[1].isdigit():
+                shifted[f"dataset_{int(parts[1]) + offset}_{parts[2]}"] = value
+                continue
+        shifted[key] = value
+    return shifted
+
+
+def _page_display(spec: DialogSpec, saved: Mapping[str, Any], offset: int) -> dict[str, Any]:
+    shown: dict[str, dict[str, Any]] = {}
+    for control in spec.controls:
+        tag = control.tag
+        if not tag:
+            continue
+        if tag == "page" or (tag.startswith("dataset_") and tag.endswith("_number")):
+            shown[tag] = {"string": control.string}
+        elif tag.startswith("dataset_") and control.style == "edit":
+            value = saved.get(tag, control.value)
+            shown[tag] = {"string": "" if value is None else str(value)}
+        elif tag.startswith("dataset_") and tag.endswith("_components") and control.callback is not None:
+            shown[tag] = {
+                "string": control.string,
+                "value": saved.get(tag, control.value),
+                "count": control.callback.params["count"],
+            }
+    return _shift_rows(shown, offset)
+
+
 def _edit_dataset_pages(study, datasets, renderer):
     page = 1
-    saved = {}
+    built_page = 1
+    saved: dict[str, Any] = {}
     page_datasets: list[dict[str, Any] | None] = list(datasets)
     records: list[dict[str, Any]] = _dialog_datasetinfo(study, datasets)
-    while True:
-        spec = pop_study_dialog_spec(study, page_datasets, page=page, _records_override=records)
+
+    def page_spec(shown_page: int) -> DialogSpec:
+        spec = pop_study_dialog_spec(
+            study,
+            page_datasets,
+            page=shown_page,
+            _records_override=records,
+            _turn_page=turn_page,
+        )
         controls = tuple(
             replace(c, string=format_components_button(saved[c.tag]))
             if c.tag in saved
@@ -240,16 +282,15 @@ def _edit_dataset_pages(study, datasets, renderer):
             else c
             for c in spec.controls
         )
-        result = inputgui(replace(spec, controls=controls), initial_values=saved, renderer=renderer)
-        if result is None:
-            return None
-        forward = bool(result.pop("next_page", False))
-        back = bool(result.pop("prev_page", False))
-        select_by_rv = bool(result.pop("select_by_rv", False))
+        return replace(spec, controls=controls)
+
+    def merge(result: dict[str, Any]) -> tuple[set[int], bool]:
+        result.pop("next_page", None)
+        result.pop("prev_page", None)
+        result.pop("page", None)
         max_row = max(len(records), page * 10, _study_row_count(datasets, result))
         browsed_rows = {row for row in range(1, max_row + 1) if result.pop(f"dataset_{row}_browse", False)}
         previous_rows = {row: _shown_row_values(row, records, saved) for row in range(1, max_row + 1)}
-        result.pop("page", None)
         # A single ICA decomposition can be shared by recordings on different pages.
         for index in range((page - 1) * 10 + 1, min(page * 10, len(records)) + 1):
             tag = f"dataset_{index}_components"
@@ -326,6 +367,25 @@ def _edit_dataset_pages(study, datasets, renderer):
                 if row in browsed_rows or str(saved.get(tag) or "") == previous_rows[row][field]:
                     saved[tag] = header_val
             saved[f"dataset_{row}_components"] = []
+        return browsed_rows, load_failed
+
+    def turn_page(values: Mapping[str, Any], step: int) -> dict[str, Any]:
+        nonlocal page
+        result = _shift_rows(values, (page - built_page) * 10)
+        result.pop("select_by_rv", None)
+        _, load_failed = merge(result)
+        if not load_failed:
+            page = max(1, page + step)
+        return _page_display(page_spec(page), saved, (built_page - page) * 10)
+
+    while True:
+        built_page = page
+        result = inputgui(page_spec(page), initial_values=saved, renderer=renderer)
+        if result is None:
+            return None
+        result = _shift_rows(result, (page - built_page) * 10)
+        select_by_rv = bool(result.pop("select_by_rv", False))
+        browsed_rows, load_failed = merge(result)
         if load_failed or browsed_rows:
             continue
         if select_by_rv:
@@ -367,13 +427,11 @@ def _edit_dataset_pages(study, datasets, renderer):
                 saved["_dipselect_commands"] = dip_cmds
                 saved["delete_cluster_info"] = _has_clusters(study)
             continue
-        if not (forward or back):
-            if _has_missing_subject(records, saved):
-                _show_warning("Error", "All datasets must have a subject name or code", renderer)
-                continue
-            saved["_page_datasets"] = page_datasets
-            return saved
-        page = max(1, page + (1 if forward else -1))
+        if _has_missing_subject(records, saved):
+            _show_warning("Error", "All datasets must have a subject name or code", renderer)
+            continue
+        saved["_page_datasets"] = page_datasets
+        return saved
 
 
 def _has_missing_subject(records: list[dict[str, Any]], saved: dict[str, Any]) -> bool:
@@ -391,10 +449,7 @@ def _show_warning(title: str, message: str, renderer: Any) -> None:
     if renderer is not None and hasattr(renderer, "messages"):
         renderer.messages.append((title, message))
         return
-    from eegprep.functions.guifunc.qt import _require_qt
-
-    _qt_core, qt_widgets = _require_qt()
-    qt_widgets.QMessageBox.warning(None, title, message)
+    warndlg2(message, title)
 
 
 def pop_study_dialog_spec(
@@ -403,6 +458,7 @@ def pop_study_dialog_spec(
     *,
     page: int = 1,
     _records_override: list[dict[str, Any]] | None = None,
+    _turn_page: Any | None = None,
 ) -> DialogSpec:
     """Return the EEGLAB-like STUDY metadata dialog spec."""
     study = ensure_study(STUDY)
@@ -467,7 +523,7 @@ def pop_study_dialog_spec(
         components_tag = f"dataset_{index}_components"
         controls.extend(
             (
-                ControlSpec("text", str(index)),
+                ControlSpec("text", str(index), tag=f"dataset_{index}_number"),
                 ControlSpec(
                     "edit",
                     tag=filename_tag,
@@ -589,19 +645,14 @@ def pop_study_dialog_spec(
                 "Important note: Removed datasets will not be saved before being deleted from EEGPrep memory",
             ),
             ControlSpec("spacer"),
+            ControlSpec("pushbutton", "<", tag="prev_page"),
             ControlSpec(
-                "pushbutton",
-                "<",
-                tag="prev_page",
-                callback=CallbackSpec("submit_dialog", params={"button": "prev_page"}),
+                "text",
+                f" Page {page}",
+                tag="page",
+                callback=CallbackSpec("study_pages", {"turn": _turn_page}) if _turn_page is not None else None,
             ),
-            ControlSpec("text", f" Page {page}", tag="page"),
-            ControlSpec(
-                "pushbutton",
-                ">",
-                tag="next_page",
-                callback=CallbackSpec("submit_dialog", params={"button": "next_page"}),
-            ),
+            ControlSpec("pushbutton", ">", tag="next_page"),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
             ControlSpec(

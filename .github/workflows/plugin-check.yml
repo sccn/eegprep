@@ -1,0 +1,72 @@
+name: Plugin check
+
+# Install test of a plugin submitted to the plugin catalog (sccn.ucsd.edu). The catalog
+# server starts this workflow for each submission and shows its result to the
+# administrator who reviews it. The server itself never installs a package: it only
+# reads the wheel. Here the package is installed from PyPI on clean machines and
+# eegprep-check-plugin runs, as it does on a user's computer after an install.
+#
+# The submitted package is third-party code. This workflow has no secrets and
+# read-only permissions, and it must stay that way.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pip_name:
+        description: PyPI package name, such as eeglab_plugin_biopac
+        required: true
+        type: string
+      version:
+        description: Version on PyPI
+        required: true
+        type: string
+      request:
+        description: Identifier of the catalog request (shown in the run name)
+        required: false
+        type: string
+        default: ""
+
+run-name: plugin check ${{ inputs.pip_name }} ${{ inputs.version }} ${{ inputs.request }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      # Read from the environment, never pasted into a command line.
+      PIP_NAME: ${{ inputs.pip_name }}
+      PLUGIN_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Refuse anything that is not a package name and a version
+        shell: bash
+        run: |
+          [[ "$PIP_NAME" =~ ^[A-Za-z0-9]([A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$ ]] || { echo "invalid package name"; exit 1; }
+          [[ "$PLUGIN_VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._+!-]{0,39}$ ]] || { echo "invalid version"; exit 1; }
+      - name: Install EEGPrep
+        shell: bash
+        run: |
+          python -m pip install .
+          python -c "import eegprep; print(eegprep.__version__)" > eegprep_version.txt
+      - name: Install the plugin from PyPI
+        shell: bash
+        run: python -m pip install "${PIP_NAME}==${PLUGIN_VERSION}"
+      - name: The plugin's requirements did not replace EEGPrep
+        shell: bash
+        run: test "$(python -c 'import eegprep; print(eegprep.__version__)')" = "$(cat eegprep_version.txt)"
+      - name: Check the plugin
+        shell: bash
+        run: eegprep-check-plugin "$PIP_NAME" --version "$PLUGIN_VERSION"

@@ -98,8 +98,9 @@ print(mask(str(interactive["history"]).strip()))
 # %%
 # Saving the recorded history
 # ---------------------------
-# ``pop_saveh`` writes the recorded command strings. They are EEGLAB-syntax, so
-# treat this file as an audit trail rather than something EEGPrep can re-run.
+# ``pop_saveh`` writes the recorded command strings in MATLAB syntax for ``.m``
+# files (and translates them to Python for ``.py`` files). ``pop_runscript`` can
+# replay either saved script.
 
 workdir = Path(tempfile.mkdtemp(prefix="eegprep_history_"))
 _MASKS.append((str(workdir), "<tmpdir>"))

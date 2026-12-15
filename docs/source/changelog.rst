@@ -10,6 +10,123 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- In ``eegprep-console``, ``eegh()`` prints the session history with one
+  numbered command per line, newest first. Before, it returned one string that
+  the console showed with literal ``\n`` separators.
+
+- ``eegprep-console`` lists the plugins it loads at startup, one
+  ``eegprep: adding "<plugin>" v<version>`` line each, for bundled and installed
+  extensions. Bundled plugins show the EEGPrep version. The console no longer
+  prints an IPython tip or the ``pop_reref`` example. (#1170)
+
+- **File > History scripts > Run script** and ``pop_runscript`` now replay ``.m``
+  and ``.txt`` session and dataset history scripts alongside ``.py`` exports.
+  Translated scripts load EEGPrep functions into the execution namespace and
+  handle the ``[ALLEEG EEG CURRENTSET ALLCOM] = eeglab;`` start line and
+  ``eeglab redraw;`` footer written by ``pop_saveh``. A redraw line from any
+  caller, or a script run from the menu without one, stores an unstored ``EEG``
+  into an empty ``ALLEEG`` as dataset 1 with ``CURRENTSET = 1``. Syntax,
+  translation, and runtime failures now report the script filename, line number,
+  and failing command. (#786)
+
+- Warning, error, information, and question dialogs across the graphical interface now
+  use ``warndlg2``, ``errordlg2``, and ``questdlg2`` with the blue background, button
+  style, and font of the main dialogs instead of platform message boxes. Lines longer
+  than 100 characters wrap automatically. (#1154)
+
+- ``std_precomp`` and ``pop_precomp`` log their progress (one line per channel,
+  or one line per dataset and measure for components) and a final line when they
+  are done. ``eegprep-console`` and the terminal that started ``eegprep-gui`` show
+  these lines, so you can see that precomputation is running.
+
+- In **Study > Plot channel measures** (``pop_chanplot``), each plot button now
+  opens its figure at once while the dialog stays open, as in EEGLAB, so you can
+  open several plots before closing the dialog. **Ok** closes the window and
+  records one ``pop_chanplot`` history line per plot instead of drawing a plot on
+  close, and **Cancel** records no history while keeping opened figures on
+  screen. With no precomputed measures, all dialog plot buttons stay disabled and
+  **Ok** no longer draws an ERP from raw epochs, while script calls such as
+  ``pop_chanplot(STUDY, ALLEEG, channels=[1])`` still fall back to the loaded
+  epochs. (#1153)
+
+- ``headplot`` and ``pop_headplot`` 3-D heads show the electrodes on the side of
+  the head that faces you, and hide the ones behind it, also while you rotate a
+  head. Before, the head hid every electrode or showed all of them through the
+  scalp. The ``view`` option now gives the same camera angle as EEGLAB: ``'front'``
+  faces the nose, and the default ``[143 18]`` shows the front-right of the head.
+
+- ``clean_windows``, and with it ``clean_asr`` and ``pop_clean_rawdata``, now drop a
+  final kept sample that stands alone after a rejected last window, as EEGLAB does.
+  The cleaned data can be one sample shorter than before in that case. (#1145)
+
+- ``pop_precomp`` dialogs react to clicks as in EEGLAB. Checking a measure enables its
+  **...** and **Test** buttons with its parameter box. **...** opens the parameter
+  dialog of the measure, and **Test** plots a trial run on the first dataset. **Ok**
+  now refuses, with a message, what EEGPrep cannot precompute yet (ICA component
+  removal, datasets whose channels differ, spectral methods other than ``'fft'``)
+  instead of ignoring the checked box. A STUDY name that makes the heading longer
+  than 80 characters is cut as in EEGLAB. Computed values do not change. (#973)
+
+- The **<** and **>** page buttons of the ``pop_study`` dialog now change the ten
+  rows inside the window. Before, the window closed and opened again at each page
+  change. (#1161)
+
+- Plugins. A plugin is a Python package that declares its functions and menus in a
+  manifest file, which EEGPrep reads without running the plugin's code. **File >
+  Manage EEGPrep extensions** lists the plugins of the plugin server next to the
+  installed and the bundled ones, and installs, updates and removes them. An install
+  is checked afterwards and its failures name their cause. A failed update puts the
+  version you had back from a copy of its files. An updated plugin is used at once,
+  and the message asks for a restart when the plugin had already been used in the
+  session. The manager stays open until an install has finished. A plugin's import
+  function adds a dataset and keeps those already loaded. ``import eegprep`` gives
+  the functions of installed plugins, and ``eegprep-check-plugin`` checks one. The
+  manager window now uses the text size of the other dialogs. The version is 0.6.0,
+  which plugins name as their minimum EEGPrep. See :ref:`plugin_manager`.
+
+- Repeated ``eeg_checkset`` calls (such as storing or saving a dataset) no longer
+  rescale the ICA weights to RMS microvolt or overwrite
+  ``EEG['etc']['icaweights_beforerms']``. As in EEGLAB, ``eeg_checkset`` now scales
+  the weights only when ``EEG['icaact']`` is empty or does not match the component
+  and sample counts, so a dataset built in memory with ``icaact`` already populated
+  and unscaled weights is left unscaled unless ``icaact`` is cleared first.
+  ``eeg_mne2eeg_epochs`` now returns ``icaweights`` already scaled so each mixing
+  column has an RMS of 1, with the unscaled MNE weights in
+  ``EEG['etc']['icaweights_beforerms']``. Removing channels after ICA with
+  ``pop_select`` (or callers such as ``pop_rejchan`` and ``pop_chanevent``) also
+  keeps ``icaact`` and no longer rescales the sliced ``icawinv`` and recomputed
+  ``icaweights``, matching EEGLAB (on ``sample_data/eeglab_data_epochs_ica.set``
+  with ``nochannel=[0, 1, 2]``, ``icaweights`` and ``icawinv`` move by 12.4% and
+  9.5% relative to previous EEGPrep releases to match MATLAB within 4.0e-15, leaving
+  mixing column RMS between 0.58 and 1.05 until the dataset is saved and reloaded).
+  (#1143)
+
+- The extension catalog packaged with EEGPrep is removed: the plugin server replaces
+  it. ``plugin_menu``, ``plugin_status`` and ``format_plugin_menu`` no longer take
+  ``catalog`` or ``catalog_path``, the manager window no longer shows install commands
+  to copy, and the ``eegprep-validate-extension-catalog`` command is gone. The details
+  of a plugin that the manager can install or update give the ``pip install`` command
+  for the version of the server. See :ref:`plugin_manager`.
+
+- ``std_precomp`` matches channels across STUDY datasets by label in the merged
+  ``eeg_mergelocs`` montage order instead of by row position, and raises a
+  ``ValueError`` naming any missing or duplicate channel and dataset.
+  ``pop_precomp`` now accepts datasets that store the same channels in different
+  orders. Recompute existing studies whose datasets differed in channel order
+  with ``recompute='on'``. (#1165)
+
+- In ``eegprep-console``, ``EEG = pop_saveset(EEG, 'file.set')`` and other
+  assignments of a ``pop_*`` call that returns the dataset with no history command
+  keep ``EEG`` the current dataset. They used to stop with a ``ValueError``, both
+  when typed and when replayed from ``ALLCOM``. (#1133)
+
+- ``eeg_amica``, ``eeg_pamica``, and ``load_amica_model`` now scale each component so
+  its mixing column has an RMS of 1, as ``eeg_runica`` and ``eeg_picard`` already did
+  and as EEGLAB's ``eeg_checkset`` does with ``option_scaleicarms`` on.
+  ``pop_runica`` with ``runamica15`` or ``pamica`` therefore hands ICLabel components
+  at the same scale as the other algorithms, which changes ICLabel labels for those
+  fits. On the returned dataset, the unscaled weights are in ``EEG['etc']['icaweights_beforerms']``. (#1140)
+
 - ``eeg_pamica`` keeps the log-likelihood of every iteration in
   ``EEG['etc']['pamica']['ll_history']``, so you can tell whether a fit that stopped
   at ``max_iter`` was still improving without refitting. (#1137)
@@ -46,9 +163,11 @@ Unreleased
   the foreground and restores it after it was closed or minimized, with its datasets,
   selection, menus, and file dialog settings. It used to open a second window. (#1100)
 
-- In ``eegprep-console``, the messages of a menu function such as ``Tools > Change
-  sampling rate`` are on the console when the ``pop_newset`` window opens. They used to
-  appear only after Ok was pressed in that window. (#1112)
+- In ``eegprep-console``, log messages and warnings from menu functions (such as
+  ``Tools > Change sampling rate``) and from typed commands now print as they are
+  produced, and each GUI command is echoed when its function returns. Menu messages
+  used to wait until the function or the ``pop_newset`` window finished, and log
+  messages and warnings from typed commands were dropped. (#1112)
 
 - ``File > Preferences`` (``pop_editoptions``) enables "Write files in MATLAB v6.5
   format" (``option_saveversion6``), and ``pop_saveset`` follows it when no explicit
@@ -139,6 +258,11 @@ Unreleased
   ``errordlg2`` and warning or info message boxes share the EEGLAB blue background and
   dialog font. The ``Edit > Select epochs or events`` (``pop_selectevent``) confirmation
   also uses EEGLAB's ``Confirmation`` title and epoch count wording. (#1107)
+
+- The channel plot dialog of a STUDY (``pop_chanplot``) is closer to EEGLAB. The ERSP
+  **Params** button covers the ERSP and ITC rows, the statistics button reads "STATS"
+  over "params", and the design menu is bold. **Sel. all** lists each subject followed
+  by "All", and the subject list shows the subjects of the current design. (#969)
 
 - The confirmation of ``Edit > Select epochs or events`` (``pop_selectevent``) offers
   ``Cancel`` and ``Ok`` again. It offered only ``Cancel``, so a selection made in the

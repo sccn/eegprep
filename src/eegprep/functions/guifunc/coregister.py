@@ -17,6 +17,7 @@ from eegprep.functions.guifunc.theme import (
     eeglab_button_state_style,
     set_window_stylesheet,
 )
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
 from eegprep.functions.sigprocfunc.coregister import (
     ElectrodeSet,
@@ -357,7 +358,7 @@ class CoregisterDialog(_BaseDialog):
             self.transform = normalise_coregistration_transform([self._fields[tag].text() for tag in self._field_tags])
         except ValueError as exc:
             if QtWidgets is not None:
-                QtWidgets.QMessageBox.warning(self, "Warning", str(exc))
+                warndlg2(str(exc), "Warning", parent=self)
             self._sync_fields()
             return
         self._redraw()
@@ -412,7 +413,7 @@ class CoregisterDialog(_BaseDialog):
                 method=method,
             )
         except (NotImplementedError, ValueError) as exc:
-            QtWidgets.QMessageBox.warning(self, "Warning", str(exc))
+            warndlg2(str(exc), "Warning", parent=self)
             return
         self._sync_fields()
         self._redraw()
@@ -420,13 +421,13 @@ class CoregisterDialog(_BaseDialog):
     def _show_help_message(self) -> None:
         if QtWidgets is None:
             return
-        QtWidgets.QMessageBox.information(
-            self,
-            "Warning",
+        warndlg2(
             "User channels are shown in green and reference channels in brown.\n\n"
             "Use Align montages to fit a shared-scale transform to common labels, "
             "or Warp montage to fit the EEGLAB traditional 9-parameter transform. "
             "You can then fine-tune the values in the transform boxes and press Ok.",
+            "Warning",
+            parent=self,
         )
 
     def _redraw(self) -> None:

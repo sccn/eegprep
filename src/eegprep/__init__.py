@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import functools
 import importlib
 import logging
+import sys
 from typing import Any
 
 from .functions.adminfunc.logs import setup_logging
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 setup_logging(logging.WARNING)
 
@@ -30,16 +32,9 @@ _LAZY_EXPORTS = {
     ),
     "blockave": ("eegprep.functions.sigprocfunc.blockave", "blockave"),
     "bootstat": ("eegprep.functions.timefreqfunc.bootstat", "bootstat"),
-    "build_safe_install_commands": ("eegprep.extension_catalog", "build_safe_install_commands"),
-    "build_safe_update_commands": ("eegprep.extension_catalog", "build_safe_update_commands"),
     "bundled_plugins": ("eegprep.functions.adminfunc.plugin_menu", "bundled_plugins"),
     "CallbackSpec": ("eegprep.functions.guifunc.spec", "CallbackSpec"),
     "cart2topo": ("eegprep.functions.sigprocfunc.cart2topo", "cart2topo"),
-    "CATALOG_SCHEMA_VERSION": ("eegprep.extension_catalog", "CATALOG_SCHEMA_VERSION"),
-    "CatalogSourceType": ("eegprep.extension_catalog", "CatalogSourceType"),
-    "CatalogValidationIssue": ("eegprep.extension_catalog_validation", "CatalogValidationIssue"),
-    "CatalogValidationOptions": ("eegprep.extension_catalog_validation", "CatalogValidationOptions"),
-    "CatalogValidationReport": ("eegprep.extension_catalog_validation", "CatalogValidationReport"),
     "cbar": ("eegprep.functions.sigprocfunc.cbar", "cbar"),
     "celltomat": ("eegprep.functions.sigprocfunc.celltomat", "celltomat"),
     "chancenter": ("eegprep.functions.sigprocfunc.chancenter", "chancenter"),
@@ -168,13 +163,10 @@ _LAZY_EXPORTS = {
     "eventlock": ("eegprep.functions.sigprocfunc.eventlock", "eventlock"),
     "EXTENSION_API_VERSION": ("eegprep.extensions", "EXTENSION_API_VERSION"),
     "EXTENSION_COMPATIBILITY_POLICY": ("eegprep.extensions", "EXTENSION_COMPATIBILITY_POLICY"),
-    "EXTENSION_CURATION_POLICY_URL": ("eegprep.extensions", "EXTENSION_CURATION_POLICY_URL"),
     "EXTENSION_NAMING_PREFIX": ("eegprep.extensions", "EXTENSION_NAMING_PREFIX"),
     "EXTENSION_TRUST_MESSAGE": ("eegprep.extensions", "EXTENSION_TRUST_MESSAGE"),
     "extension_version_satisfies": ("eegprep.extensions", "extension_version_satisfies"),
     "ExtensionAction": ("eegprep.extensions", "ExtensionAction"),
-    "ExtensionCatalog": ("eegprep.extension_catalog", "ExtensionCatalog"),
-    "ExtensionCatalogEntry": ("eegprep.extension_catalog", "ExtensionCatalogEntry"),
     "ExtensionDependency": ("eegprep.extensions", "ExtensionDependency"),
     "ExtensionLoadError": ("eegprep.extensions", "ExtensionLoadError"),
     "ExtensionMenu": ("eegprep.extensions", "ExtensionMenu"),
@@ -247,8 +239,6 @@ _LAZY_EXPORTS = {
     "LazyImport": ("eegprep.extensions", "LazyImport"),
     "line_noise_excess_db": ("eegprep.functions.sigprocfunc.spectra", "line_noise_excess_db"),
     "listdlg2": ("eegprep.functions.guifunc.listdlg2", "listdlg2"),
-    "load_catalog_entries": ("eegprep.extension_catalog_validation", "load_catalog_entries"),
-    "load_extension_catalog": ("eegprep.extension_catalog", "load_extension_catalog"),
     "loadcnt": ("eegprep.functions.sigprocfunc.loadcnt", "loadcnt"),
     "loadeeg": ("eegprep.functions.sigprocfunc.loadeeg", "loadeeg"),
     "loadset": ("eegprep.functions.popfunc.pop_loadset", "loadset"),
@@ -578,8 +568,6 @@ _LAZY_EXPORTS = {
         "unique_cell_string",
     ),
     "uniquef": ("eegprep.functions.miscfunc.uniquef", "uniquef"),
-    "validate_catalog_entries": ("eegprep.extension_catalog_validation", "validate_catalog_entries"),
-    "validate_catalog_file": ("eegprep.extension_catalog_validation", "validate_catalog_file"),
     "validate_extension_spec": ("eegprep.extensions", "validate_extension_spec"),
     "vararg2str": ("eegprep.functions.adminfunc.vararg2str", "vararg2str"),
     "varimax": ("eegprep.functions.miscfunc.varimax", "varimax"),
@@ -587,6 +575,7 @@ _LAZY_EXPORTS = {
     "vectdata": ("eegprep.functions.miscfunc.vectdata", "vectdata"),
     "vis_artifacts": ("eegprep.plugins.clean_rawdata.vis_artifacts", "vis_artifacts"),
     "vis_artifacts_diagnostics": ("eegprep.plugins.clean_rawdata.vis_artifacts", "vis_artifacts_diagnostics"),
+    "warndlg2": ("eegprep.functions.guifunc.warndlg2", "warndlg2"),
     "windows": ("eegprep.plugins.firfilt.windows", "windows"),
     "writegdf": ("eegprep.functions.sigprocfunc.writegdf", "writegdf"),
     "writelocs": ("eegprep.functions.sigprocfunc.writelocs", "writelocs"),
@@ -598,13 +587,52 @@ _LAZY_EXPORTS = {
 __all__ = ["__version__", *_LAZY_EXPORTS]
 
 
+@functools.cache
+def _plugin_functions() -> dict[str, tuple[str, str]]:
+    """Return ``{name: (module, attribute)}`` for the functions of the installed plugins.
+
+    They are read from the plugins' manifest files: no plugin code and none of the
+    numerical stack is imported.
+    """
+    return importlib.import_module("eegprep.extension_manifest").installed_plugin_functions(__version__)
+
+
+# Names in this module's globals that were resolved from plugins.
+_plugin_exports: set[str] = set()
+
+
+def _forget_plugin_code(packages: tuple[str, ...] | set[str] = ()) -> bool:
+    """Forget what this process loaded from plugins, after one was installed, updated or removed.
+
+    The plugin functions cached on ``eegprep`` and the modules of the top-level
+    ``packages`` are dropped, so the next use imports what is installed now.
+
+    Returns:
+        Whether a module of ``packages`` had been imported. Objects created from
+        it may still be in use: only a restart removes them for certain.
+    """
+    for name in _plugin_exports:
+        globals().pop(name, None)
+    _plugin_exports.clear()
+    _plugin_functions.cache_clear()
+    importlib.invalidate_caches()
+    loaded = [name for name in sys.modules if name.split(".")[0] in packages]
+    for name in loaded:
+        del sys.modules[name]
+    return bool(loaded)
+
+
 def __getattr__(name: str) -> Any:
-    """Load public EEGPrep exports on first access."""
-    try:
+    """Load public EEGPrep exports and the functions of installed plugins on first access."""
+    if name in _LAZY_EXPORTS:
         module_name, attr_name = _LAZY_EXPORTS[name]
-    except KeyError as exc:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
-    value = getattr(importlib.import_module(module_name), attr_name)
+        value = getattr(importlib.import_module(module_name), attr_name)
+    elif not name.startswith("_") and name in _plugin_functions():
+        module_name, attr_name = _plugin_functions()[name]
+        value = getattr(importlib.import_module(module_name), attr_name)
+        _plugin_exports.add(name)
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     # Cache the resolved export so normal attribute lookup skips __getattr__.
     globals()[name] = value
     return value

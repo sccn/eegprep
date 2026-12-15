@@ -125,7 +125,12 @@ def clean_windows(
     processed in float64 and the returned dataset stores them in the input
     floating-point dtype. The returned dataset's ``etc['clean_sample_mask']``
     marks samples retained after composing with a prior mask of the same
-    kept-sample count. The object passed in remains the pre-call recording.
+    kept-sample count. A kept run made of only the first sample or only the
+    last sample is removed from the returned dataset as EEGLAB's
+    ``pop_select`` does, while ``sample_mask`` and ``etc['clean_sample_mask']``
+    still mark that sample as retained, so the mask can count one more kept
+    sample than ``pnts`` at each edge. The object passed in remains the
+    pre-call recording.
 
     Returns
     -------
@@ -240,7 +245,13 @@ def clean_windows(
     kept_seconds = np.count_nonzero(sample_mask) / Fs
     logger.info(f'Keeping {kept_pct:.1f}% ({kept_seconds:.0f} seconds) of the data.')
 
-    rejected_intervals = mask_to_intervals(sample_mask, value=False)
+    # clean_windows.m:136 selects with pop_select(signal,'point',retain). pop_select.m:586-606
+    # leaves a bound equal to sample 1 or EEG.pnts in place, so a kept run that is only the
+    # first or only the last sample is rejected. sample_mask still marks it as kept.
+    selected = sample_mask.copy()
+    selected[0] &= selected[1]
+    selected[-1] &= selected[-2]
+    rejected_intervals = mask_to_intervals(selected, value=False)
     if rejected_intervals.size:
         EEG = eeg_eegrej(EEG, rejected_intervals)
     # eeg_eegrej keeps a proportional xmax. eeg_checkset.m:849-854 snaps it

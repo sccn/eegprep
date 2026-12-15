@@ -31,8 +31,6 @@ _GROUPS: tuple[tuple[str, str], ...] = (
     ("eegprep.functions.eegobj", "EEG object"),
     ("eegprep.functions.redefine_functions", "Short names"),
     ("eegprep.extensions", "Extensions"),
-    ("eegprep.extension_catalog", "Extensions"),
-    ("eegprep.extension_catalog_validation", "Extensions"),
     ("eegprep.extension_testing", "Extensions"),
 )
 
