@@ -607,7 +607,6 @@ def _precomp_values(spec, **checked):
             "EEGPrep cannot interpolate channels while precomputing yet.",
         ),
         ({"spectra_on": True, "spec_params": "'specmode', 'pburg'"}, None, "'pburg' is not available yet"),
-        ({"spectra_on": True, "spec_params": "'logtrials', 'on'"}, None, "'logtrials' is not available yet"),
         ({"erp_on": True, "erp_params": "-200 0"}, None, "Plot options must be key/value pairs"),
         ({"itc_on": True, "ersp_params": "'cycles', [3 0.8"}, None, "Unbalanced bracket"),
         ({"erp_on": True}, "continuous", "Some datasets have only one trial, cannot compute ERPs"),
@@ -710,7 +709,16 @@ def test_std_precomp_raises_when_dataset_has_duplicate_channel_labels(labels_by_
         std_precomp(study, alleeg, chanorcomp, erp="on")
 
 
-def test_precomp_spectrum_test_button_plots_the_spectrum_of_the_real_run():
+@pytest.mark.parametrize(
+    ("text", "specparams"),
+    [
+        ("'specmode', 'fft', 'logtrials', 'off'", {"specmode": "fft", "logtrials": "off"}),
+        ("'specmode', 'fft', 'logtrials', 'on'", {"specmode": "fft", "logtrials": "on"}),
+        ("'specmode', 'fft', 'logtrials', 'notset'", {"specmode": "fft", "logtrials": "notset"}),
+        ("'specmode', 'fft'", {"specmode": "fft"}),
+    ],
+)
+def test_precomp_spectrum_test_button_plots_the_spectrum_of_the_real_run(text, specparams):
     """pop_precomp.m testspec: one line per channel of the first dataset over its first 20 trials."""
     first = create_test_eeg(n_channels=3, n_samples=64, n_trials=24, srate=128)
     first.update({"setname": "one", "subject": "S01", "condition": "target"})
@@ -721,12 +729,11 @@ def test_precomp_spectrum_test_button_plots_the_spectrum_of_the_real_run():
     cut["epoch"] = cut["epoch"][:20]
     cut["event"] = cut["event"][:20]
     reference, cut_datasets = pop_study(None, [cut], name="First 20 trials")
-    reference, _ = std_precomp(
-        reference, cut_datasets, "channels", spec="on", specparams={"specmode": "fft", "logtrials": "off"}
-    )
+    reference, _ = std_precomp(reference, cut_datasets, "channels", spec="on", specparams=specparams)
     spec = pop_precomp_dialog_spec(study, datasets, "channels")
+    spec.validate(_precomp_values(spec, spectra_on=True, spec_params=text))
 
-    figure = _precomp_action(spec, "spec_test")({"spec_params": "'specmode', 'fft', 'logtrials', 'off'"}, {}.update)
+    figure = _precomp_action(spec, "spec_test")({"spec_params": text}, {}.update)
 
     axis = figure.axes[0]
     lines = axis.get_lines()
@@ -740,12 +747,8 @@ def test_precomp_spectrum_test_button_plots_the_spectrum_of_the_real_run():
     assert axis.texts[0].get_text().startswith("This is a test plot performed on\nthe first 20 trials of the first")
     plt.close(figure)
 
-    for text, message in (
-        ("'specmode', 'pburg'", "'pburg' is not available"),
-        ("'logtrials', 'on'", "'logtrials' is not"),
-    ):
-        with pytest.raises(ValueError, match=message):
-            _precomp_action(spec, "spec_test")({"spec_params": text}, {}.update)
+    with pytest.raises(ValueError, match="'pburg' is not available"):
+        _precomp_action(spec, "spec_test")({"spec_params": "'specmode', 'pburg'"}, {}.update)
 
 
 def test_precomp_ersp_test_button_plots_an_image_and_refuses_continuous_data():

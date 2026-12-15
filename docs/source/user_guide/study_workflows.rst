@@ -196,8 +196,8 @@ its first 20 trials (the spectrum of every channel, or the ERSP of the first
 channel), so you can check the parameters before the full run. **Ok** keeps the dialog open and says why when EEGPrep cannot do
 what is checked: no measure selected, one of the two ICA removal boxes, datasets
 that do not have the same channels, a spectral method other than ``'fft'``
-and ``'psd'``, ``logtrials`` set to ``'on'``, or ERPs, ERSPs, ITCs or the
-``'fft'`` spectrum asked for a dataset with a single trial. For such a dataset
+and ``'psd'``, or ERPs, ERSPs, ITCs or the ``'fft'`` spectrum asked for a
+dataset with a single trial. For such a dataset
 write ``'specmode', 'psd'`` in the parameter box of the power spectrum.
 
 In the channel plot dialog each row names one channel across subjects. Select

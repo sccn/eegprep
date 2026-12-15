@@ -70,8 +70,10 @@ Unreleased
   ``'ft_freqanalysis'`` now raise an error instead of returning the Welch
   spectrum, and so does ``'fft'`` on a dataset with one trial (continuous data),
   which EEGPrep does not cut into 1 s epochs yet: the ``pop_precomp`` dialog now
-  accepts ``'specmode', 'psd'`` for such datasets. Spectra computed without
-  ``specmode`` and ``logtrials`` do not change. (#1165)
+  accepts ``'specmode', 'psd'`` for such datasets. The dialog also accepts
+  ``'logtrials', 'on'``, and its **Test** plot averages the trials as the run
+  does. Spectra computed without ``specmode`` and ``logtrials`` do not change.
+  (#1165)
 
 - ``pop_precomp`` dialogs react to clicks as in EEGLAB. Checking a measure enables its
   **...** and **Test** buttons with its parameter box. **...** opens the parameter

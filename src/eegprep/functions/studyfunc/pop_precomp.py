@@ -26,8 +26,8 @@ from eegprep.functions.studyfunc._study_utils import as_alleeg_list, build_pytho
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_precomp import (
     _channel_time_frequency,
-    _power_to_db,
     _single_trial_spectra,
+    _trial_average_db,
     std_precomp,
 )
 
@@ -386,9 +386,10 @@ def _first_trials(eeg: dict[str, Any]) -> dict[str, Any]:
 def _test_spectrum(datasets: list[dict[str, Any]], values: dict[str, Any], _update: Any) -> Any:
     """Plot the spectrum of every channel of the first dataset, one line each (pop_precomp.m testspec)."""
     eeg = _first_trials(datasets[0])
-    power, freqs = _single_trial_spectra(eeg["data"], eeg, _spectrum_params(values.get("spec_params")))
+    params = _spectrum_params(values.get("spec_params"))
+    power, freqs = _single_trial_spectra(eeg["data"], eeg, params)
     figure, axis = plt.subplots()
-    axis.plot(freqs, _power_to_db(np.nanmean(power, axis=-1)).T)
+    axis.plot(freqs, _trial_average_db(power, params).T)
     axis.set_xlabel("Frequencies (Hz)")
     axis.set_ylabel("Power")
     axis.set_xlim(freqs[0], freqs[-1])
@@ -405,8 +406,6 @@ def _spectrum_params(text: Any) -> dict[str, Any]:
     specmode = str(params.get("specmode", "fft")).lower()
     if specmode not in ("fft", "psd"):
         raise ValueError(f"The spectral method '{specmode}' is not available yet in EEGPrep. Use 'fft' or 'psd'.")
-    if is_on(params.get("logtrials", "off")):
-        raise ValueError("The option 'logtrials' is not available yet in EEGPrep. Set it to 'off'.")
     return params
 
 
