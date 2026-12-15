@@ -623,6 +623,10 @@ removing epochs. NO leaves the epochs in place.</p>
 <p>Component mode uses ICA activations and writes ICA-prefixed rejection fields
 where applicable. Event overlays use EEGLAB one-based event latencies; Python
 array indexing remains zero-based internally.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Display</span> <span class="pre">&gt;</span> <span class="pre">Plot</span> <span class="pre">event</span> <span class="pre">duration</span></code> (the <code class="docutils literal notranslate"><span class="pre">ploteventdur</span></code> option) shades the time
+covered by each event that has a duration. The shading appears in every window
+the event overlaps, even when the event starts before the window. It then
+begins at the left edge of the window, as in EEGLAB.</p>
 </section>
 <section id="accepting-browser-results">
 <h2>Accepting Browser Results<a class="headerlink" href="#accepting-browser-results" title="Link to this heading">#</a></h2>
