@@ -54,10 +54,13 @@ Ok keeps the dialog open and says why when EEGPrep cannot do what is checked:
 - one of the two "Remove ICA" boxes is checked (not available yet)
 - the datasets do not have the same channels (EEGPrep does not interpolate
   channels while precomputing yet)
-- the spectral method is not `'fft'`, or `logtrials` is `'on'` (not available
-  yet). "Test" refuses these two as well.
+- the spectral method is not `'fft'` or `'psd'` (not available yet). "Test"
+  refuses it as well.
 - the parameter text of a checked measure cannot be read
 - ERPs, ERSPs or ITCs are checked and a dataset has only one trial
+- the power spectrum is checked with `'fft'` and a dataset has only one trial
+  (EEGPrep does not cut continuous data into 1 s epochs yet): write
+  `'specmode', 'psd'` in the parameter box for the Welch spectrum
 
 ## Differences from EEGLAB
 
