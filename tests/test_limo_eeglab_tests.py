@@ -1007,7 +1007,9 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
     if native:
         request.getfixturevalue("eeglab_matlab_engine").eval("rng(0);", nargout=0)
     rng = np.random.default_rng(0)
-    second_level_root = root / "second_level" / "2nd_level_tests"
+    # The source uses tempname here. limo_tfce_handling.m reads the file type from the
+    # whole path (contains(filename,'con')), so no folder name may contain "con".
+    second_level_root = root / "level2" / "2nd_level_tests"
     second_level_root.mkdir(parents=True)
     _limo_cd(request, monkeypatch, second_level_root)
     channel_vector = None
