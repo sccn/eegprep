@@ -241,6 +241,8 @@ For GUI/console synchronization changes, add coverage near
 ``tests/test_console_workspace.py`` so ``EEG``, ``ALLEEG``, ``CURRENTSET``,
 ``LASTCOM``, ``ALLCOM``, ``STUDY``, and ``CURRENTSTUDY`` stay synchronized.
 
+.. _math-backends:
+
 Math Backends
 =============
 
@@ -259,6 +261,21 @@ on platforms such as macOS, where Apple Accelerate can appear in NumPy's build
 configuration without appearing in the loaded-library list. Effective thread
 counts and explicitly configured thread environment variables are reported when
 available.
+
+The high-pass filter of ``clean_drifts`` is one FFT of the whole channel. The
+rounding error of that FFT follows the largest value in the channel, not the
+filtered signal. For a channel offset of 250,000 microvolts it is about 1e-10
+microvolts, so two FFT libraries give outputs that far apart. That moves about
+one saved float32 sample in 60,000 by one step or more, none by more than
+2e-6 microvolts in the recordings tested. MATLAB gives differences of the same
+size against itself when the planner of its FFT library changes.
+
+To compare EEGPrep with EEGLAB below that level on Linux x86-64, install the
+``fftw`` extra (``pip install "eegprep[fftw]"``). ``clean_drifts`` then calls
+FFTW as MATLAB does, and about one saved sample in 700,000 still differs. The
+filter coefficients differ from MATLAB's in the last bit, so the outputs are
+close and not always identical. The ``pyfftw`` wheels bundle FFTW, which is
+under the GPL.
 
 CLI manifests store the same facts under ``software.math_backend_info``. This
 metadata helps compare environments; it does not predict or guarantee a

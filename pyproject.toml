@@ -119,6 +119,11 @@ iclabel = [
 pamica = [
   "pamica==0.4.0",
 ]
+# FFTW transforms for the high-pass filter of clean_drifts, to repeat the rounding of MATLAB's fft on
+# Linux x86-64 when comparing with EEGLAB. The pyfftw wheels bundle FFTW, which is under the GPL.
+fftw = [
+  "pyfftw>=0.15",
+]
 gui = [
   "pyqtgraph>=0.13.7",
   "PySide6>=6.6",

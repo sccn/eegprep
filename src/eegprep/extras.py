@@ -65,6 +65,10 @@ EXTRA_SUMMARY: dict[str, str] = {
         "ICLabel classification with the packaged network in iclabel, pop_iclabel, and their async versions. "
         "Not part of full. Installs onnxruntime."
     ),
+    "fftw": (
+        "FFTW transforms for the high-pass filter of clean_drifts, to repeat the rounding of MATLAB's fft on "
+        "Linux x86-64 when comparing with EEGLAB. Not part of full or all. Installs pyfftw."
+    ),
     "full": (
         "The eeglab, mne, mne-io, pybids, and picard extras together, and the two sample recordings that "
         "eegprep-console cont and epoch open. This restores the previous complete install."

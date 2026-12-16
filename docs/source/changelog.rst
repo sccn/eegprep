@@ -10,6 +10,16 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``clean_drifts`` can run its FFT in FFTW, the library MATLAB uses. Install
+  the new ``fftw`` extra (``pip install "eegprep[fftw]"``, the ``pyfftw``
+  package) and the high-pass filter repeats the operations of
+  ``filter_fast.m``. On Linux x86-64 its transforms then round as those of
+  MATLAB R2025b do. On 12 recordings there, the cleaned samples more than one
+  float32 step away from EEGLAB's go from 87 to 10, out of 107 million. Without
+  the extra nothing changes. The extra is not part of ``full`` or ``all``. The
+  result still differs from EEGLAB in the last bit of the filter coefficients,
+  and on other processors. See :ref:`Math Backends <math-backends>`. (#1179)
+
 - The reference tests now compare EEGPrep with EEGLAB ``develop`` of December 16, 2026
   (``f958b876``). No ported test changed its result. A new reference test compares the
   default ``'psd'`` STUDY spectrum of ``std_precomp`` with ``std_readdata`` in EEGLAB,

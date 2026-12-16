@@ -5,6 +5,11 @@ from typing import Union
 import numpy as np
 from scipy.signal import fftconvolve, lfilter
 
+try:
+    import pyfftw
+except ImportError:
+    pyfftw = None
+
 # filter_fast.m uses time-domain filter() unless the numerator and the signal
 # are both long enough that the FFT path is faster.
 _FFT_MIN_NUMERATOR = 256
@@ -24,6 +29,11 @@ def filtfilt_fast(
     Short filters use time-domain filtering, as ``filter_fast.m`` does when
     ``length(B) < 256``. Longer filters use FFT convolution. A few NaNs then
     stay local instead of blanking the channel.
+
+    When the optional ``pyfftw`` package is installed, the FFT convolution
+    runs the operations of ``filter_fast.m`` in FFTW, the library MATLAB uses.
+    On Linux x86-64 the transforms then round as MATLAB's do. Without it the
+    result agrees with MATLAB to the rounding error of the FFT only.
 
     Parameters
     ----------
@@ -51,6 +61,14 @@ def filtfilt_fast(
         filtered = lfilter(b, [1.0], padded, axis=0)
         filtered = lfilter(b, [1.0], filtered[::-1], axis=0)[::-1]
         return filtered[n : n + x.shape[0]]
+    if pyfftw is not None:
+        # filter_fast.m, oct_fftfilt with two arguments: one transform of the
+        # smallest power of two that holds the whole convolution.
+        n_fft = 2 ** int(np.ceil(np.log(padded.shape[0] + n - 1) / np.log(2)))
+        b_spectrum = _fftw_rfft(pyfftw, b, n_fft)
+        filtered = _fftw_fftfilt(pyfftw, b_spectrum, padded, n_fft)[::-1]
+        filtered = _fftw_fftfilt(pyfftw, b_spectrum, filtered, n_fft)[::-1]
+        return filtered[n : n + x.shape[0]]
     # pad the signal at both ends
     x_padded = np.pad(x, (n, n), mode='reflect', reflect_type='odd')
     y_forward = fftconvolve(x_padded, b, mode='full')[::-1]
@@ -59,6 +77,29 @@ def filtfilt_fast(
     excess = len(y_filtered) - len(x)
     y_depadded = y_filtered[excess // 2 : -excess // 2]
     return y_depadded
+
+
+def _fftw_fftfilt(fftw, b_spectrum: np.ndarray, x: np.ndarray, n_fft: int) -> np.ndarray:
+    """``real(ifft(fft(x, N) .* fft(b, N)))`` cut to the length of ``x``."""
+    x_spectrum = _fftw_rfft(fftw, x, n_fft)
+    # MATLAB rounds each of the four products before adding. NumPy's complex
+    # product uses a fused multiply-add where the processor has one.
+    product = fftw.empty_aligned(n_fft // 2 + 1, dtype='complex128')
+    product.real = x_spectrum.real * b_spectrum.real - x_spectrum.imag * b_spectrum.imag
+    product.imag = x_spectrum.real * b_spectrum.imag + x_spectrum.imag * b_spectrum.real
+    # MATLAB's ifft returns a real vector when its input is conjugate symmetric.
+    signal = fftw.empty_aligned(n_fft, dtype='float64')
+    plan = fftw.FFTW(product, signal, direction='FFTW_BACKWARD', flags=('FFTW_ESTIMATE', 'FFTW_DESTROY_INPUT'))
+    return plan()[: x.shape[0]]
+
+
+def _fftw_rfft(fftw, x: np.ndarray, n_fft: int) -> np.ndarray:
+    """Half spectrum of real ``x`` zero-padded to ``n_fft``, as MATLAB's ``fft(x, N)`` computes it."""
+    padded = fftw.zeros_aligned(n_fft, dtype='float64')
+    spectrum = fftw.empty_aligned(n_fft // 2 + 1, dtype='complex128')
+    plan = fftw.FFTW(padded, spectrum, flags=('FFTW_ESTIMATE',))
+    padded[: x.shape[0]] = x
+    return plan()
 
 
 def _filter_fast_uses_time_domain(numerator_length: int, signal_length: int) -> bool:
