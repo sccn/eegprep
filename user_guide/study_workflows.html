@@ -675,8 +675,9 @@ an earlier version of EEGPrep whose datasets do not share the same channel order
 must be recomputed with <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>, because <code class="docutils literal notranslate"><span class="pre">recompute='off'</span></code> keeps
 the cached values.</p>
 <p><code class="docutils literal notranslate"><span class="pre">specparams</span></code> selects the spectrum with <code class="docutils literal notranslate"><span class="pre">specmode</span></code>. Without it, or with
-<code class="docutils literal notranslate"><span class="pre">'psd'</span></code>, each trial gets a Welch power spectral density. With <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>, the
-value the <code class="docutils literal notranslate"><span class="pre">pop_precomp</span></code> dialog proposes, each epoch is detrended, tapered with
+<code class="docutils literal notranslate"><span class="pre">'psd'</span></code>, each trial gets a Welch power spectral density. The <code class="docutils literal notranslate"><span class="pre">pop_precomp</span></code>
+dialog proposes <code class="docutils literal notranslate"><span class="pre">'psd'</span></code> when a dataset has a single trial and <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>
+otherwise. With <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>, each epoch is detrended, tapered with
 a Hamming window over its whole length and transformed, and the power is the
 squared magnitude of the transform at <code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">*</span> <span class="pre">srate</span> <span class="pre">/</span> <span class="pre">nfft</span></code> for <code class="docutils literal notranslate"><span class="pre">k</span></code> from 1 to
 <code class="docutils literal notranslate"><span class="pre">nfft</span> <span class="pre">//</span> <span class="pre">2</span> <span class="pre">-</span> <span class="pre">1</span></code>, without the 0 Hz and Nyquist values, as EEGLAB <code class="docutils literal notranslate"><span class="pre">std_spec</span></code>
