@@ -571,8 +571,10 @@ workflow, which skips the two heavy tests. When a new suite pin changes one of
 these files it fails: read the upstream change, update the ports, rerun the
 heavy tests, then update the hashes.
 
-The heavy tests run by hand, on the MATLAB backend only, because EEGPrep has
-no second-level LIMO functions:
+The heavy tests run by hand, on the MATLAB backend only. On the Python backend
+both are expected failures (``LIMO_PYTHON_WAITING``): EEGPrep has no ``limo_*``
+functions, and work on LIMO in Python is delayed by a decision of December 16,
+2026 (issue 1130). The tests are kept for the day that work resumes.
 
 .. code-block:: bash
 
@@ -585,8 +587,10 @@ no second-level LIMO functions:
       --eeglab-suite-root=/absolute/path/to/eeglab_tests
 
 The reference EEGLAB needs the EEG-BIDS, ICLabel, clean_rawdata, dipfit and
-firfilt plugins, and LIMO at or after commit ``0b312a7c`` (limo_tools pull
-request 239) in ``plugins/limo_tools``. Older LIMO revisions overwrite a
+firfilt plugins, Fieldtrip-lite (without ``ft_prepare_neighbours``,
+``std_limo`` leaves ``STUDY.limo.chanloc`` empty and every second-level call
+fails), and LIMO at or after commit ``0b312a7c`` (limo_tools pull request 239)
+in ``plugins/limo_tools``. Older LIMO revisions overwrite a
 supplied ``STUDY`` from the base workspace, guess list file names and ask for
 an extra file in ``limo_add_plots``; the ports no longer work around that.
 ``--timeout=0`` lifts the 300 second limit of ``pyproject.toml``. Each test

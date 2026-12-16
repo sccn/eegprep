@@ -527,7 +527,6 @@ HEAVY_REFERENCE_NODEIDS = (
     "tests/test_limo_eeglab_tests.py::test_reference_limo_integration",
     "tests/test_limo_eeglab_tests.py::test_reference_limo_irls_validation",
     "tests/test_limo_eeglab_tests.py::test_reference_limo_preprocessing_and_statistics",
-    "tests/test_eeglab_hybrid.py::test_matlab_limo_optional_file_choice_preserves_plots_and_restores_io",
     # STUDY grouped measure plots.
     "tests/test_study_grouped_measure_plots_eeglab_tests.py::test_reference_std_erpplot_channel_cache[teststudy]",
     "tests/test_study_grouped_measure_plots_eeglab_tests.py::test_reference_std_erpplot_component_cache[teststudy]",
