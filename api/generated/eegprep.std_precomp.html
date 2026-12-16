@@ -599,7 +599,9 @@ numeric channel selections use positions starting at 1 in that merged list.
 In <code class="docutils literal notranslate"><span class="pre">specparams</span></code>, <code class="docutils literal notranslate"><span class="pre">specmode</span></code> selects the spectrum: <code class="docutils literal notranslate"><span class="pre">'psd'</span></code> (default,
 Welch) or <code class="docutils literal notranslate"><span class="pre">'fft'</span></code> (the Hamming-tapered FFT of each detrended epoch).
 <code class="docutils literal notranslate"><span class="pre">logtrials</span></code> averages the decibels of the trials (<code class="docutils literal notranslate"><span class="pre">'on'</span></code>, default for
-<code class="docutils literal notranslate"><span class="pre">'fft'</span></code>) or their power (<code class="docutils literal notranslate"><span class="pre">'off'</span></code>). <code class="docutils literal notranslate"><span class="pre">savetrials='on'</span></code> also
+<code class="docutils literal notranslate"><span class="pre">'fft'</span></code>) or their power (<code class="docutils literal notranslate"><span class="pre">'off'</span></code>). A dataset with one trial (continuous
+data) is cut into 1 s epochs, one every 0.5 s, before its spectrum is
+computed, and these epochs are its trials. <code class="docutils literal notranslate"><span class="pre">savetrials='on'</span></code> also
 retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
 and ITC phase. Field names follow EEGLAB’s cached-measure names without
 runtime sidecar dependencies.</p>

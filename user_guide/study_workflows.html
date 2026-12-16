@@ -684,13 +684,15 @@ squared magnitude of the transform at <code class="docutils literal notranslate"
 computes it. <code class="docutils literal notranslate"><span class="pre">logtrials</span></code> sets the average over trials stored in <code class="docutils literal notranslate"><span class="pre">specdata</span></code>:
 <code class="docutils literal notranslate"><span class="pre">'on'</span></code> (the default for <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>) averages the decibels of the trials and
 <code class="docutils literal notranslate"><span class="pre">'off'</span></code> (the default for <code class="docutils literal notranslate"><span class="pre">'psd'</span></code>) converts the average power to decibels.
-<code class="docutils literal notranslate"><span class="pre">'pmtm'</span></code>, <code class="docutils literal notranslate"><span class="pre">'pburg'</span></code> and <code class="docutils literal notranslate"><span class="pre">'ft_freqanalysis'</span></code> raise an error, and so does
-<code class="docutils literal notranslate"><span class="pre">'fft'</span></code> on a dataset with a single trial, because EEGPrep does not yet cut
-continuous data into 1 s epochs as EEGLAB does: use <code class="docutils literal notranslate"><span class="pre">'psd'</span></code> for such
-datasets, or epoch them first, for example with <code class="docutils literal notranslate"><span class="pre">eeg_regepochs</span></code>. Before this
-change <code class="docutils literal notranslate"><span class="pre">specmode</span></code> and <code class="docutils literal notranslate"><span class="pre">logtrials</span></code> were not read and every spectrum was the
-Welch one, so recompute a spectrum that was asked with <code class="docutils literal notranslate"><span class="pre">'fft'</span></code> using
-<code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">'pmtm'</span></code>, <code class="docutils literal notranslate"><span class="pre">'pburg'</span></code> and <code class="docutils literal notranslate"><span class="pre">'ft_freqanalysis'</span></code> raise an error.</p>
+<p>A dataset with a single trial (continuous data) is first cut into 1 s epochs,
+one every 0.5 s, as EEGLAB <code class="docutils literal notranslate"><span class="pre">std_spec</span></code> does, and the spectrum (<code class="docutils literal notranslate"><span class="pre">'psd'</span></code> or
+<code class="docutils literal notranslate"><span class="pre">'fft'</span></code>) is computed on these epochs. An epoch that contains a boundary
+event or runs past the end of the recording is left out, and a recording
+that leaves no epoch, for example one shorter than 1 s, raises an error.
+With <code class="docutils literal notranslate"><span class="pre">savetrials='on'</span></code> the stored trials are these epochs. The spectrum of a
+continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
+over the whole recording: recompute it with <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>.</p>
 <p>Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.</p>

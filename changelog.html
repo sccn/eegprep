@@ -491,6 +491,13 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> computes the spectrum of a continuous dataset (one trial) on 1 s
+epochs, one every 0.5 s, as EEGLAB <code class="docutils literal notranslate"><span class="pre">std_spec</span></code> does. Before, <code class="docutils literal notranslate"><span class="pre">'psd'</span></code> was a Welch
+estimate over the whole recording, 0.23 dB (median) and up to 5.0 dB from EEGLAB on
+<code class="docutils literal notranslate"><span class="pre">eeglab_data.set</span></code>, and <code class="docutils literal notranslate"><span class="pre">'fft'</span></code> raised an error. Both now match EEGLAB within one
+step of single precision on that recording, and the <strong>Precompute channel measures</strong>
+dialog accepts <code class="docutils literal notranslate"><span class="pre">'fft'</span></code> for such datasets. Stored spectra of continuous datasets
+change: recompute them with <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>. (#1165)</p></li>
 <li><p>The reference tests now compare EEGPrep with EEGLAB <code class="docutils literal notranslate"><span class="pre">develop</span></code> of December 16, 2026
 (<code class="docutils literal notranslate"><span class="pre">f958b876</span></code>). No ported test changed its result. A new reference test compares the
 default <code class="docutils literal notranslate"><span class="pre">'psd'</span></code> STUDY spectrum of <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> with <code class="docutils literal notranslate"><span class="pre">std_readdata</span></code> in EEGLAB,
