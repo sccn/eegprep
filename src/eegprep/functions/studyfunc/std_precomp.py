@@ -9,7 +9,11 @@ from typing import Any
 import numpy as np
 from scipy.signal import detrend
 
+from eegprep.functions.miscfunc.event_utils import boundary_event_indices
+from eegprep.functions.popfunc._event_utils import events_as_list
+from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.eeg_mergelocs import eeg_mergelocs
+from eegprep.functions.popfunc.eeg_regepochs import eeg_regepochs
 from eegprep.functions.popfunc.plot_utils import (
     channel_labels,
     component_activations,
@@ -34,6 +38,10 @@ from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbase
 
 MEASURE_NAMES = ("erp", "spec", "ersp", "itc")
 logger = logging.getLogger(__name__)
+
+# std_spec.m defaults of 'epochrecur' and 'epochlim', in seconds.
+_SPEC_EPOCH_RECURRENCE = 0.5
+_SPEC_EPOCH_LIMITS = [0, 1]
 
 
 def std_precomp(
@@ -65,7 +73,9 @@ def std_precomp(
     In ``specparams``, ``specmode`` selects the spectrum: ``'psd'`` (default,
     Welch) or ``'fft'`` (the Hamming-tapered FFT of each detrended epoch).
     ``logtrials`` averages the decibels of the trials (``'on'``, default for
-    ``'fft'``) or their power (``'off'``). ``savetrials='on'`` also
+    ``'fft'``) or their power (``'off'``). A dataset with one trial (continuous
+    data) is cut into 1 s epochs, one every 0.5 s, before its spectrum is
+    computed, and these epochs are its trials. ``savetrials='on'`` also
     retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
     and ITC phase. Field names follow EEGLAB's cached-measure names without
     runtime sidecar dependencies.
@@ -556,13 +566,9 @@ def _single_trial_spectra(
     data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]
 ) -> tuple[np.ndarray, np.ndarray]:
     specmode = _specmode(params)
+    if data.shape[-1] == 1:
+        data = _one_second_epochs(data, eeg)
     if specmode == "fft":
-        # std_spec.m lines 265 to 303 cut such data into 1 s epochs first.
-        if data.shape[-1] == 1:
-            raise ValueError(
-                "std_precomp: the 'fft' spectrum of a dataset with one trial (continuous data) is not "
-                "available yet. Use specmode 'psd' or epoch the datasets first, for example with eeg_regepochs."
-            )
         return _fft_trial_power(data, float(eeg.get("srate", 1.0) or 1.0), _optional_int(params.get("nfft")))
     if specmode != "psd":
         raise ValueError(f"std_precomp: the spectral method '{specmode}' is not available, use 'fft' or 'psd'")
@@ -580,6 +586,27 @@ def _single_trial_spectra(
         freqs = _check_axis(freqs, frequency_values, "spectrum frequencies")
         powers.append(10.0 ** (np.asarray(spectrum, dtype=float) / 10.0))
     return np.stack(powers, axis=-1), np.asarray(freqs, dtype=float)
+
+
+def _one_second_epochs(data: np.ndarray, eeg: dict[str, Any]) -> np.ndarray:
+    """Cut a dataset with one trial into the 1 s epochs of std_spec.m (lines 265 to 303).
+
+    One epoch starts every 0.5 s. As in EEGLAB, only the boundary events are kept
+    for the epoching, which drops the epochs that contain one or run past the end.
+    """
+    events = events_as_list(eeg.get("event"))
+    continuous = eeg_emptyset()
+    continuous.update(
+        data=data[:, :, 0],
+        nbchan=data.shape[0],
+        pnts=data.shape[1],
+        trials=1,
+        srate=float(eeg["srate"]),
+        xmin=0.0,
+        xmax=(data.shape[1] - 1) / float(eeg["srate"]),
+        event=[{"type": "boundary", "latency": events[index]["latency"]} for index in boundary_event_indices(events)],
+    )
+    return eeg_regepochs(continuous, _SPEC_EPOCH_RECURRENCE, _SPEC_EPOCH_LIMITS)["data"]
 
 
 def _specmode(params: dict[str, Any]) -> str:

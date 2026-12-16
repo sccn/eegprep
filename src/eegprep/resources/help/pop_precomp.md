@@ -58,9 +58,10 @@ Ok keeps the dialog open and says why when EEGPrep cannot do what is checked:
   refuses it as well.
 - the parameter text of a checked measure cannot be read
 - ERPs, ERSPs or ITCs are checked and a dataset has only one trial
-- the power spectrum is checked with `'fft'` and a dataset has only one trial
-  (EEGPrep does not cut continuous data into 1 s epochs yet). For such a
-  STUDY the dialog proposes `'specmode', 'psd'`, the Welch spectrum
+
+The power spectrum of a dataset with only one trial (continuous data) is
+computed on 1 s epochs, one every 0.5 s, as in EEGLAB. For such a STUDY the
+dialog proposes `'specmode', 'psd'`, the Welch spectrum.
 
 ## Differences from EEGLAB
 
