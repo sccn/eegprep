@@ -156,9 +156,13 @@ def _limo_test_lists(files, study, folder: Path) -> dict:
             for index in range(1, len(contrasts[0]) + 1)
         ]
     lists["group_beta"], lists["group_con"] = [], []
+    # An empty MATLAB char, the group of a study without groups, arrives as an empty array.
+    groups = [
+        info["group"] if isinstance(info["group"], str) else "".join(np.ravel(info["group"])) for info in datasetinfo
+    ]
     # unique(..., 'stable'): groups in order of first appearance.
-    for number, group in enumerate(dict.fromkeys(info["group"] for info in datasetinfo), 1):
-        selected = [index for index, info in enumerate(datasetinfo) if info["group"] == group]
+    for number, group in enumerate(dict.fromkeys(groups), 1):
+        selected = [index for index, name in enumerate(groups) if name == group]
         lists["group_beta"].append(write_list(f"Beta_group_{number}.txt", [betas[index] for index in selected]))
         if contrasts:
             lists["group_con"].append(
