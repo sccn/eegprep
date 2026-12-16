@@ -180,6 +180,32 @@ def test_matlab_std_spec_fft_matches_std_precomp(eeglab_matlab_engine, logtrials
     np.testing.assert_allclose(specdata, average, rtol=0, atol=step)
 
 
+@pytest.mark.parametrize(
+    ("specparams", "expected"),
+    [
+        # EEGLAB 35712da9e with the std_readdata change of sccn/eeglab#1021, MATLAB R2025b:
+        # std_precomp(STUDY, ALLEEG, {}, 'spec', 'on', 'specparams', ...) then std_readdata,
+        # channel FPz in dB. EEGLAB develop returned 491.07, 17.05 and 0.0025 (linear power)
+        # for the first two cases.
+        (None, [26.91143798828125, 12.317651748657227, -26.011795043945312]),
+        ({"specmode": "psd", "logtrials": "notset"}, [26.91143798828125, 12.317651748657227, -26.011795043945312]),
+        ({"specmode": "psd", "logtrials": "off"}, [26.91143798828125, 12.317651748657227, -26.011795043945312]),
+        ({"specmode": "psd", "logtrials": "on"}, [19.38780975341797, 10.421789169311523, -27.682676315307617]),
+    ],
+)
+def test_std_precomp_psd_spectrum_matches_eeglab_std_readdata(specparams, expected):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, _alleeg = std_precomp(study, alleeg, [1], spec="on", savetrials="on", specparams=specparams)
+    group = study["changrp"][0]
+
+    assert group["name"] == "FPz"
+    np.testing.assert_array_equal(group["specfreqs"], np.arange(65))
+    # 0 Hz, 10 Hz and 64 Hz. EEGLAB reads the dataset in single precision, so the
+    # bound is one step of that format at the size of each value.
+    spectrum = np.asarray(group["specdata"])[0, [0, 10, 64]]
+    assert np.all(np.abs(spectrum - expected) <= np.spacing(np.abs(np.float32(expected))))
+
+
 def test_std_precomp_refuses_the_fft_spectrum_of_continuous_data():
     """std_spec.m lines 265 to 303 cut continuous data into 1 s epochs first, which EEGPrep does not do yet."""
     study, alleeg = pop_study(None, [create_test_eeg(n_channels=3, n_samples=512, srate=128)], name="Continuous")
