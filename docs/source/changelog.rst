@@ -10,6 +10,14 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``std_precomp`` computes the spectrum of a continuous dataset (one trial) on 1 s
+  epochs, one every 0.5 s, as EEGLAB ``std_spec`` does. Before, ``'psd'`` was a Welch
+  estimate over the whole recording, 0.23 dB (median) and up to 5.0 dB from EEGLAB on
+  ``eeglab_data.set``, and ``'fft'`` raised an error. Both now match EEGLAB within one
+  step of single precision on that recording, and the **Precompute channel measures**
+  dialog accepts ``'fft'`` for such datasets. Stored spectra of continuous datasets
+  change: recompute them with ``recompute='on'``. (#1165)
+
 - The reference tests now compare EEGPrep with EEGLAB ``develop`` of December 16, 2026
   (``f958b876``). No ported test changed its result. A new reference test compares the
   default ``'psd'`` STUDY spectrum of ``std_precomp`` with ``std_readdata`` in EEGLAB,
