@@ -637,7 +637,11 @@ def _precomp_values(spec, **checked):
         ({"itc_on": True, "ersp_params": "'cycles', [3 0.8"}, None, "Unbalanced bracket"),
         ({"erp_on": True}, "continuous", "Some datasets have only one trial, cannot compute ERPs"),
         ({"itc_on": True}, "continuous", "Some datasets have only one trial, cannot compute ERSP/ITC"),
-        ({"spectra_on": True}, "continuous", "Some datasets have only one trial, cannot compute the 'fft' spectrum"),
+        (
+            {"spectra_on": True, "spec_params": "'specmode', 'fft', 'logtrials', 'off'"},
+            "continuous",
+            "Some datasets have only one trial, cannot compute the 'fft' spectrum",
+        ),
     ],
 )
 def test_precomp_dialog_refuses_what_it_cannot_compute(checked, change, message):
@@ -671,7 +675,18 @@ def test_precomp_dialog_accepts_a_measure_it_can_compute():
     continuous[1]["data"] = continuous[1]["data"][:, :, 0]
     continuous[1]["trials"] = 1
     continuous_spec = pop_precomp_dialog_spec(study, continuous, "channels")
-    continuous_spec.validate(_precomp_values(continuous_spec, spectra_on=True, spec_params="'specmode', 'psd'"))
+    continuous_spec.validate(_precomp_values(continuous_spec, spectra_on=True))
+
+
+def test_precomp_dialog_proposes_psd_spectrum_for_continuous_datasets():
+    study, datasets = _study_pair()
+    epoched = _precomp_values(pop_precomp_dialog_spec(study, datasets, "channels"))
+    assert epoched["spec_params"] == "'specmode', 'fft', 'logtrials', 'off'"
+
+    datasets[1]["data"] = datasets[1]["data"][:, :, 0]
+    datasets[1]["trials"] = 1
+    continuous = _precomp_values(pop_precomp_dialog_spec(study, datasets, "channels"))
+    assert continuous["spec_params"] == "'specmode', 'psd', 'logtrials', 'off'"
 
 
 def test_std_precomp_matches_channels_by_label_when_dataset_order_differs():

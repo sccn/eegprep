@@ -169,8 +169,9 @@ must be recomputed with ``recompute='on'``, because ``recompute='off'`` keeps
 the cached values.
 
 ``specparams`` selects the spectrum with ``specmode``. Without it, or with
-``'psd'``, each trial gets a Welch power spectral density. With ``'fft'``, the
-value the ``pop_precomp`` dialog proposes, each epoch is detrended, tapered with
+``'psd'``, each trial gets a Welch power spectral density. The ``pop_precomp``
+dialog proposes ``'psd'`` when a dataset has a single trial and ``'fft'``
+otherwise. With ``'fft'``, each epoch is detrended, tapered with
 a Hamming window over its whole length and transformed, and the power is the
 squared magnitude of the transform at ``k * srate / nfft`` for ``k`` from 1 to
 ``nfft // 2 - 1``, without the 0 Hz and Nyquist values, as EEGLAB ``std_spec``
