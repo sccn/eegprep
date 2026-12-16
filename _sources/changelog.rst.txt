@@ -19,6 +19,11 @@ Unreleased
   numbered command per line, newest first. Before, it returned one string that
   the console showed with literal ``\n`` separators.
 
+- In the **Precompute channel measures** window, the spectral method menu of
+  the power spectrum lists ``'psd'`` in place of ``'spectopo'``, a name that
+  ``std_precomp`` refuses. A parameter box that holds ``'specmode', 'psd'`` now
+  opens the menu on that method. EEGLAB gets the same correction. (#1189)
+
 - ``eegprep-console`` lists the plugins it loads at startup, one
   ``eegprep: adding "<plugin>" v<version>`` line each, for bundled and installed
   extensions. Bundled plugins show the EEGPrep version. The console no longer

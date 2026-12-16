@@ -498,6 +498,10 @@ STUDY of continuous datasets. Epoched STUDYs keep <code class="docutils literal 
 <li><p>In <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, <code class="docutils literal notranslate"><span class="pre">eegh()</span></code> prints the session history with one
 numbered command per line, newest first. Before, it returned one string that
 the console showed with literal <code class="docutils literal notranslate"><span class="pre">\n</span></code> separators.</p></li>
+<li><p>In the <strong>Precompute channel measures</strong> window, the spectral method menu of
+the power spectrum lists <code class="docutils literal notranslate"><span class="pre">'psd'</span></code> in place of <code class="docutils literal notranslate"><span class="pre">'spectopo'</span></code>, a name that
+<code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> refuses. A parameter box that holds <code class="docutils literal notranslate"><span class="pre">'specmode',</span> <span class="pre">'psd'</span></code> now
+opens the menu on that method. EEGLAB gets the same correction. (#1189)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> lists the plugins it loads at startup, one
 <code class="docutils literal notranslate"><span class="pre">eegprep:</span> <span class="pre">adding</span> <span class="pre">&quot;&lt;plugin&gt;&quot;</span> <span class="pre">v&lt;version&gt;</span></code> line each, for bundled and installed
 extensions. Bundled plugins show the EEGPrep version. The console no longer
