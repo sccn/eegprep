@@ -147,6 +147,17 @@ def test_discovery_ignores_commented_definitions_and_reference_checkout(tmp_path
     assert len(discover_matlab_test_scenarios(suite)) == 5
 
 
+def test_discovery_excludes_the_tests_of_the_suite_harness(tmp_path: Path) -> None:
+    suite = _source_fixture(tmp_path)
+    for name in ("test_limo_test_helpers", "test_local_discovery", "test_workspace_fixture"):
+        (suite / "regression_tests" / f"{name}.m").write_text(
+            f"function tests = {name}\ntests = functiontests(localfunctions);\nfunction testHarness(~)\n",
+            encoding="utf-8",
+        )
+
+    assert len(discover_matlab_test_scenarios(suite)) == 5
+
+
 def test_audit_collects_pytest_provenance_normalizes_leaf_and_reports_exact_gaps(tmp_path: Path) -> None:
     suite_root = _source_fixture(tmp_path / "suite")
     suite_commit = _initialize_git_checkout(suite_root)
