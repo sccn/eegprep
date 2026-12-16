@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from hashlib import sha256
-import json
 import logging
 from pathlib import Path
 import shutil
-import subprocess
 
 import matplotlib
 import numpy as np
@@ -49,11 +47,20 @@ from tests.test_tutorial_eeglab_tests import _tutorial_redraw, _tutorial_start
 
 LIMO_WRAPPER = "unittesting_limo/limo_wrapperTest.m"
 LIMO_PREPROCESSING_SOURCE = "unittesting_limo/limo_preproc_stats_hw.m"
-LIMO_PREPROCESSING_SHA256 = "36327e3c301bc8a16455331b69f487205994963021aa10ec4997ee96f05e154a"
-LIMO_PREPROCESSING_PATCH = Path(__file__).parent / "matlab" / "limo_preproc_stats_hw.source-corrections.patch"
 LIMO_INTEGRATION_SOURCE = "unittesting_limo/limo_test_integration.m"
-LIMO_INTEGRATION_SHA256 = "8ff180227af8dcdba48f8deeed3eec5ac32331db2f2d666d7dc60bd99103a6bf"
-LIMO_INTEGRATION_REPAIRS = Path(__file__).parent / "matlab" / "limo_test_integration.source-corrections.json"
+LIMO_SECOND_LEVEL_SOURCE = "unittesting_limo/limo_test_second_level.m"
+# The ports below are read from these revisions, helpers included.
+LIMO_SOURCE_SHA256 = {
+    LIMO_PREPROCESSING_SOURCE: "4a8253eb43b5972c6db8540a6e15bcfb98bc893418a900c0b2f5150cf8522dec",
+    LIMO_INTEGRATION_SOURCE: "64b8dfe0a24a5ba9205f1fe56067d3e4776a908c8da4e962e36cebd905e22734",
+    LIMO_SECOND_LEVEL_SOURCE: "9869b10ffe1d1b7d56ed04ff4c5db953a8a3e81324d857cac3c94c1a4fd69f0e",
+    "unittesting_limo/limo_test_lists.m": "e702dd15bb7a88300e3194598b986df4b05c95657a7e5abc21b65f3cb399064f",
+    "unittesting_limo/limo_test_output.m": "55200680b8f3d43b82b1a15ad55bba0b45c7385b6e916a59ed8b9c5dd8d0dedb",
+}
+LIMO_PYTHON_WAITING = (
+    "LIMO in Python is delayed by Arno Delorme's decision of December 16, 2026 (sccn/eegprep#1130). "
+    "This port follows the rewritten MATLAB scripts and runs on the MATLAB backend only."
+)
 FACE_EVENTS = tuple(
     f"{face}_{repetition}"
     for face in ("famous", "scrambled", "unfamiliar")
@@ -113,54 +120,68 @@ def _limo_entries(values):
     return values.ravel(order="F") if isinstance(values, np.ndarray) else values
 
 
-def prepare_limo_preprocessing_source_overlay(suite_root: Path, directory: Path) -> Path:
-    """Apply path/workspace setup repairs and explicit optional-file cancellation."""
-    source = suite_root / LIMO_PREPROCESSING_SOURCE
-    if sha256(source.read_bytes()).hexdigest() != LIMO_PREPROCESSING_SHA256:
-        raise ValueError(f"LIMO preprocessing source differs from the pinned original: {source}")
-    source_directory = directory / "unittesting_limo"
-    source_directory.mkdir()
-    shutil.copy2(source, source_directory / source.name)
-    subprocess.run(
-        ["git", "apply", "--no-index", "--unidiff-zero", str(LIMO_PREPROCESSING_PATCH)], cwd=directory, check=True
-    )
-    corrected = source_directory / source.name
-    text = corrected.read_text()
-    assert text.count("limo_add_plots(") == 8
-    for target in ("[STUDY,~,LIMOfiles] = pop_limo(", "limo_batch('contrast only',[],contrast);"):
-        assert text.count(target) == 1
-        text = text.replace(target, "assignin('base','STUDY',STUDY);\n" + target)
-    corrected.write_text(text.replace("limo_add_plots(", "eegprep_test_limo_add_plots("))
-    return source_directory
+def require_pinned_limo_sources(suite_root: Path, *sources: str) -> None:
+    """Refuse to run a port whose suite source is not the revision it was read from."""
+    for source in (*sources, "unittesting_limo/limo_test_lists.m", "unittesting_limo/limo_test_output.m"):
+        if sha256((suite_root / source).read_bytes()).hexdigest() != LIMO_SOURCE_SHA256[source]:
+            raise ValueError(f"LIMO test source differs from the ported revision: {suite_root / source}")
 
 
-def prepare_limo_integration_source_overlay(suite_root: Path, directory: Path) -> Path:
-    """Apply the approved path and STUDY setup repairs to a pinned copy."""
-    source = suite_root / LIMO_INTEGRATION_SOURCE
-    original = source.read_bytes()
-    if sha256(original).hexdigest() != LIMO_INTEGRATION_SHA256:
-        raise ValueError(f"LIMO integration source differs from the pinned original: {source}")
-    corrected = original.decode("utf-8")
-    # Exact substrings preserve the original trailing spaces on affected lines;
-    # a unified patch would lose those bytes in the required whitespace checks.
-    for repair in json.loads(LIMO_INTEGRATION_REPAIRS.read_text()):
-        if corrected.count(repair["source"]) != repair["count"]:
-            raise ValueError(f"LIMO integration source pattern count differs: {repair['source']}")
-        corrected = corrected.replace(repair["source"], repair["replacement"])
-    source_directory = directory / "unittesting_limo"
-    source_directory.mkdir()
-    (source_directory / source.name).write_bytes(corrected.encode("utf-8"))
-    return source_directory
+def _limo_test_output(studypath: Path, outputdir: Path) -> Path:
+    # limo_test_output.m: every product goes to a new folder, never into the source data.
+    assert (studypath / "participants.tsv").is_file(), "LIMO test requires the local ds002718 dataset."
+    assert not outputdir.exists(), "Choose a new LIMO output directory. Existing results are preserved."
+    outputdir.mkdir()
+    return outputdir.resolve()
+
+
+def _limo_test_lists(files, study, folder: Path) -> dict:
+    """Text lists built from the returned file references, as limo_test_lists.m writes them."""
+
+    def write_list(name, paths):
+        assert all(Path(path).is_file() for path in paths), "A returned LIMO output file does not exist."
+        (folder / name).write_text("".join(f"{path}\n" for path in paths))
+        return str(folder / name)
+
+    datasetinfo = _limo_entries(study["datasetinfo"])
+    models = [str(path) for path in _limo_entries(files["mat"])]
+    betas = [str(path) for path in _limo_entries(files["Beta"])]
+    assert len(models) == len(datasetinfo), "Missing first level subjects."
+    folder.mkdir()
+    lists = {"mat": write_list("LIMO_files.txt", models), "beta": write_list("Beta_files.txt", betas)}
+    contrasts = [[str(path) for path in _limo_entries(entry)] for entry in _limo_entries(files.get("con", ()))]
+    if contrasts:
+        lists["con"] = [
+            write_list(f"con_{index}_files.txt", [entry[index - 1] for entry in contrasts])
+            for index in range(1, len(contrasts[0]) + 1)
+        ]
+    lists["group_beta"], lists["group_con"] = [], []
+    # unique(..., 'stable'): groups in order of first appearance.
+    for number, group in enumerate(dict.fromkeys(info["group"] for info in datasetinfo), 1):
+        selected = [index for index, info in enumerate(datasetinfo) if info["group"] == group]
+        lists["group_beta"].append(write_list(f"Beta_group_{number}.txt", [betas[index] for index in selected]))
+        if contrasts:
+            lists["group_con"].append(
+                [
+                    write_list(
+                        f"con_{index}_group_{number}.txt", [contrasts[subject][index - 1] for subject in selected]
+                    )
+                    for index in range(1, len(contrasts[0]) + 1)
+                ]
+            )
+    return lists
+
+
+def _limo_seed(request):
+    # The source functions call rng(0) and restore the caller's generator on exit.
+    engine = request.getfixturevalue("eeglab_matlab_engine")
+    engine.eval("eegprep_limo_random = rng; rng(0);", nargout=0)
+    request.addfinalizer(lambda: engine.eval("rng(eegprep_limo_random); clear eegprep_limo_random;", nargout=0))
 
 
 def _limo_assign_groups(study):
     for index, info in enumerate(_limo_entries(study["datasetinfo"])):
         info["group"] = "1" if index < 6 else "2" if index < 13 else "3"
-
-
-def _limo_refresh_group_summary(study):
-    # The original std_checkset summary expression, after manual group edits.
-    study["group"] = _cell_row(*sorted({info["group"] for info in _limo_entries(study["datasetinfo"])}))
 
 
 def _irls_remove_directory(directory, study_path):
@@ -450,128 +471,16 @@ def test_irls_maximum_preserves_matlab_nan_and_first_index_semantics(values, max
     assert position == index
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason="sccn/eegprep#1130: LIMO suite sources were rewritten upstream and return with the LIMO test update",
-)
-def test_limo_preprocessing_native_overlay_preserves_paths_and_explicit_file_choice(request, tmp_path):
+def test_limo_ported_sources_match_the_pinned_suite(request):
+    """The heavy LIMO ports run by hand, so a moved pin must flag changed sources here."""
     if not (request.config.getoption("--eeglab-suite-root") or request.config.getoption("--eeglab-root")):
-        pytest.skip("LIMO overlay verification requires the optional pinned EEGLAB tests checkout")
-    suite_root = request.getfixturevalue("eeglab_suite_root")
-    original = suite_root / LIMO_PREPROCESSING_SOURCE
-    before = original.read_bytes()
-    directory = prepare_limo_preprocessing_source_overlay(suite_root, tmp_path)
-    corrected = (directory / original.name).read_text()
-    modelname_assignment = "[~,modelname] = fileparts(fileparts(LIMOfiles.mat{1}));\n"
-    assert corrected.count(modelname_assignment) == 1
-    assert corrected.count("eegprep_test_limo_add_plots(") == 8
-    restored = corrected.replace(modelname_assignment, "").replace("eegprep_test_limo_add_plots(", "limo_add_plots(")
-    assert restored.count("assignin('base','STUDY',STUDY);\n") == 2
-    restored = restored.replace("assignin('base','STUDY',STUDY);\n", "")
-    replacements = [
-        ("STUDY  = pop_limo(", "[STUDY,~,LIMOfiles] = pop_limo("),
-        (
-            "chanlocs = [STUDY.filepath filesep 'limo_gp_level_chanlocs.mat'];",
-            "chanlocs = fullfile(fileparts(LIMOfiles.LIMO), 'limo_gp_level_chanlocs.mat');",
-        ),
-        (
-            "[STUDY.filepath filesep 'LIMO_Face_detection' filesep  'Beta_files_FaceRepetition_GLM_Channels_Time_' mode '.txt']",
-            "fullfile(LIMOfiles.LIMO, ['Beta_files_' modelname '.txt'])",
-        ),
-        (
-            "[STUDY.filepath filesep 'LIMO_' STUDY.filename(1:end-6) filesep ...\n"
-            "    'LIMO_files_FaceRepetition_GLM_Channels_Time_' mode '.txt']",
-            "fullfile(LIMOfiles.LIMO, ['LIMO_files_' modelname '.txt'])",
-        ),
-    ]
-    replacements.extend(
-        (
-            "[STUDY.filepath filesep 'LIMO_' STUDY.filename(1:end-6) filesep "
-            f"'con_{index}_files_FaceRepetition_GLM_Channels_Time_' mode '.txt']",
-            f"fullfile(LIMOfiles.LIMO, ['con_{index}_files_' modelname '.txt'])",
-        )
-        for index in range(1, 4)
+        pytest.skip("LIMO source verification requires the optional pinned EEGLAB tests checkout")
+    require_pinned_limo_sources(
+        request.getfixturevalue("eeglab_suite_root"),
+        LIMO_PREPROCESSING_SOURCE,
+        LIMO_INTEGRATION_SOURCE,
+        LIMO_SECOND_LEVEL_SOURCE,
     )
-    for source, replacement in replacements:
-        assert restored.count(replacement) == before.decode().count(source)
-        restored = restored.replace(replacement, source)
-    assert restored.encode() == before
-    assert original.read_bytes() == before
-    assert sha256(before).hexdigest() == LIMO_PREPROCESSING_SHA256
-
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason="sccn/eegprep#1130: LIMO suite sources were rewritten upstream and return with the LIMO test update",
-)
-def test_limo_integration_native_overlay_applies_only_approved_repairs(request, tmp_path):
-    if not (request.config.getoption("--eeglab-suite-root") or request.config.getoption("--eeglab-root")):
-        pytest.skip("LIMO overlay verification requires the optional pinned EEGLAB tests checkout")
-    suite_root = request.getfixturevalue("eeglab_suite_root")
-    original = suite_root / LIMO_INTEGRATION_SOURCE
-    before = original.read_bytes()
-    directory = prepare_limo_integration_source_overlay(suite_root, tmp_path)
-    restored = (directory / original.name).read_text()
-    assert (
-        "eegprep_test_base_workspace('snapshot');\n"
-        "clear variables\n"
-        "workspace_cleanup = onCleanup(@() eegprep_test_base_workspace('restore'));\n"
-    ) in restored
-    assert (
-        "    assignin('base','STUDY',STUDY);\n    confiles                 = limo_batch('contrast only',[],contrast);"
-    ) in restored
-    for model in (1, 2):
-        assert (f"    assignin('base','STUDY',STUDY);\n    [STUDY, ~, Model{model}_files] = pop_limo") in restored
-    assert (
-        "    [STUDY.datasetinfo(14:18).group ]= deal('3');\n    STUDY.group = unique_bc({STUDY.datasetinfo.group});\n"
-    ) in restored
-    assert (
-        "    Model1_files.con         = confiles.con;\n"
-        "    [~,Model1_con1] = fileparts(Model1_files.con{1}{1});\n"
-        "    [~,Model1_con2] = fileparts(Model1_files.con{1}{2});"
-    ) in restored
-    # This inverse is independent of the JSON: unapproved edits cannot be hidden
-    # by adding another reversible replacement to the overlay description.
-    for assignment in (
-        "eegprep_test_base_workspace('snapshot');\n",
-        "workspace_cleanup = onCleanup(@() eegprep_test_base_workspace('restore'));\n",
-        "    STUDY.group = unique_bc({STUDY.datasetinfo.group});\n",
-        "limo_rootfiles = Model2_files.LIMO;\n",
-        "    [~,Model1_name] = fileparts(fileparts(Model1_files.mat{1}));\n",
-        "    [~,Model2_name] = fileparts(fileparts(Model2_files.mat{1}));\n",
-        "    [~,Model1_con1] = fileparts(Model1_files.con{1}{1});\n",
-        "    [~,Model1_con2] = fileparts(Model1_files.con{1}{2});\n",
-    ):
-        assert restored.count(assignment) == 1
-        restored = restored.replace(assignment, "")
-    assert restored.count("    assignin('base','STUDY',STUDY);\n") == 3
-    restored = restored.replace("    assignin('base','STUDY',STUDY);\n", "")
-    assert "confiles                 = limo_batch('contrast only',[],contrast);" in restored
-    replacements = [
-        ("['LIMO_files_' Model2_name '.txt']", "'LIMO_files_Face_time_GLM_Channels_Time_WLS.txt'", 1),
-        ("Model1_name '.txt'", "STUDY.design(1).name '_GLM_Channels_Time_OLS.txt'", 17),
-        ("Model2_name '.txt'", "STUDY.design(2).name '_GLM_Channels_Time_WLS.txt'", 8),
-        ("'Beta_files_Gp-'", "'Beta_files_Gp'", 1),
-        ("'Betas_desc-H0.mat'", "'H0_Betas.mat'", 2),
-    ]
-    for group in range(1, 4):
-        replacements.append((f"'Beta_files_Gp-{group}_'", f"'Beta_files_Gp{group}_'", 1))
-        for contrast, count in ((1, 2), (2, 1)):
-            replacements.append(
-                (
-                    f"Model1_con{contrast} '_files_Gp-{group}_'",
-                    f"'con_{contrast}_files_Gp{group}_'",
-                    count,
-                )
-            )
-    for replacement, source, count in replacements:
-        assert restored.count(replacement) == count
-        restored = restored.replace(replacement, source)
-    assert restored.encode() == before
-    assert original.read_bytes() == before
-    assert sha256(before).hexdigest() == LIMO_INTEGRATION_SHA256
 
 
 @eeglab_test(LIMO_WRAPPER, "test_preprocessing")
@@ -580,14 +489,15 @@ def test_limo_integration_native_overlay_applies_only_approved_repairs(request, 
 def test_reference_limo_preprocessing_and_statistics(
     eeglab_backend, limo_source_directory, eeglab_suite_root, request, monkeypatch
 ):
-    """Full original pipeline with approved generated-path repairs; completion is its smoke oracle."""
-    # Keep a hash-checked native overlay for the same narrow source correction;
-    # this Python-owned workflow never evaluates the complete native script.
-    prepare_limo_preprocessing_source_overlay(eeglab_suite_root, limo_source_directory.parent)
+    """The full pipeline of limo_preproc_stats_hw.m; completion is its smoke oracle."""
+    require_pinned_limo_sources(eeglab_suite_root, LIMO_PREPROCESSING_SOURCE)
     call = eeglab_backend
     native = request.config.getoption("--eeglab-backend") == "matlab"
-    plot_function = "eegprep_test_limo_add_plots" if native else "limo_add_plots"
+    if not native:
+        pytest.xfail(LIMO_PYTHON_WAITING)
+    outputdir = _limo_test_output(limo_source_directory, limo_source_directory.parent / "limo_preprocessing")
     if native:
+        _limo_seed(request)
         call("eegprep_test_base_workspace", "snapshot", nargout=0)
         request.addfinalizer(lambda: call("eegprep_test_base_workspace", "restore", nargout=0))
     empty = np.empty((0, 0))
@@ -603,7 +513,7 @@ def test_reference_limo_preprocessing_and_statistics(
         "studyName",
         "Face_detection",
         "outputdir",
-        str(limo_source_directory / "derivatives2"),
+        str(outputdir),
         "eventtype",
         "trial_type",
         nargout=2,
@@ -721,9 +631,6 @@ def test_reference_limo_preprocessing_and_statistics(
         _cell_row(*(f"sub-{index:03d}" for index in range(2, 20))),
     )
     study, eeg = call("pop_savestudy", study, eeg, "savemode", "resave", nargout=2)
-    if native:
-        # limo_settings_script reads base STUDY after the new design is saved.
-        call("assignin", "base", "STUDY", study, nargout=0)
     study, _, limo_files = call(
         "pop_limo",
         study,
@@ -740,25 +647,24 @@ def test_reference_limo_preprocessing_and_statistics(
         "off",
         "interaction",
         "off",
+        "verbose",
+        "noGUI",
         nargout=3,
     )
+    lists = _limo_test_lists(limo_files, study, outputdir / "input_lists")
     study_path = Path(study["filepath"])
-    assert study_path.is_relative_to(limo_source_directory)
+    assert study_path.is_relative_to(outputdir)
     analysis_path = study_path / "2-ways-ANOVA"
     analysis_path.mkdir()
     _limo_cd(request, monkeypatch, analysis_path)
-    # The approved native overlay uses these same returned model paths, keeping
-    # the original text-list input forms without guessing old LIMO filenames.
-    model_path = Path(limo_files["LIMO"])
-    chanlocs = str(model_path.parent / "limo_gp_level_chanlocs.mat")
-    model_name = f"{Path(_limo_entries(limo_files['mat'])[0]).parent.name}.txt"
+    chanlocs = study["limo"]["chanloc"]
     parameters = tuple(np.arange(start, start + 3, dtype=float)[None, :] for start in (1, 4, 7))
     call(
         "limo_random_select",
         "Repeated Measures ANOVA",
         chanlocs,
         "LIMOfiles",
-        _cell_row(str(model_path / f"Beta_files_{model_name}")),
+        _cell_row(lists["beta"]),
         "analysis_type",
         "Full scalp analysis",
         "parameters",
@@ -778,19 +684,19 @@ def test_reference_limo_preprocessing_and_statistics(
     erp_path = analysis_path / "ERPs"
     erp_path.mkdir()
     _limo_cd(request, monkeypatch, erp_path)
-    files = str(model_path / f"LIMO_files_{model_name}")
+    files = lists["mat"]
     # The original output spelling 'srambled_faces' is intentional here.
     names = tuple(str(erp_path / name) for name in ("famous_faces", "srambled_faces", "unfamiliar_faces"))
     limo_file = str(analysis_path / "LIMO.mat")
-    for estimator, suffix, title in (
-        ("Mean", "mean", "Mean Face types at channel 50"),
-        ("Weighted mean", "Weighted mean", "Weighted mean Face types at channel 50"),
+    for estimator, title in (
+        ("Mean", "Mean Face types at channel 50"),
+        ("Weighted mean", "Weighted mean Face types at channel 50"),
     ):
         for parameter, name in zip(parameters, names, strict=True):
             call("limo_central_tendency_and_ci", files, parameter, chanlocs, estimator, "Mean", empty, name, nargout=0)
         call(
-            plot_function,
-            _cell_row(*(f"{name}_Mean_of_{suffix}.mat" for name in names)),
+            "limo_add_plots",
+            _cell_row(*(f"{name}_Mean_of_{estimator}.mat" for name in names)),
             limo_file,
             "channel",
             50.0,
@@ -801,8 +707,8 @@ def test_reference_limo_preprocessing_and_statistics(
     for index, (name, face) in enumerate(zip(names, ("Famous", "srambled", "unfamiliar"), strict=True), 1):
         _limo_graphics(request, "subplot", 1.0, 3.0, float(index))
         call(
-            plot_function,
-            _cell_row(f"{name}_Mean_of_mean.mat", f"{name}_Mean_of_Weighted mean.mat"),
+            "limo_add_plots",
+            _cell_row(f"{name}_Mean_of_Mean.mat", f"{name}_Mean_of_Weighted mean.mat"),
             limo_file,
             "channel",
             50.0,
@@ -815,7 +721,7 @@ def test_reference_limo_preprocessing_and_statistics(
     for subject in range(1, 19):
         _limo_graphics(request, "subplot", 3.0, 6.0, float(subject))
         call(
-            plot_function,
+            "limo_add_plots",
             _cell_row(
                 *(f"{name}_single_subjects_{suffix}.mat" for name in names for suffix in ("Mean", "Weighted mean"))
             ),
@@ -830,7 +736,7 @@ def test_reference_limo_preprocessing_and_statistics(
         )
         _limo_graphics(request, "title", f"subject: {subject}", fontsize=12.0)
     _limo_cd(request, monkeypatch, analysis_path)
-    _, _, files = call("limo_get_files", empty, empty, empty, str(model_path / f"LIMO_files_{model_name}"), nargout=3)
+    _, _, files = call("limo_get_files", empty, empty, empty, lists["mat"], nargout=3)
     contrast = {
         "LIMO_files": files,
         "mat": np.array(
@@ -841,9 +747,10 @@ def test_reference_limo_preprocessing_and_statistics(
             ]
         ),
     }
-    if native:
-        call("assignin", "base", "STUDY", study, nargout=0)
-    call("limo_batch", "contrast only", empty, contrast, nargout=0)
+    limo_files["con"] = call("limo_batch", "contrast only", empty, contrast, study)["con"]
+    lists = _limo_test_lists(limo_files, study, outputdir / "contrast_lists")
+    # limo_batch changes directory to its batch output folder.
+    _limo_cd(request, monkeypatch, analysis_path)
     names = []
     for index, face in enumerate(("famous_faces", "scrambled_faces", "unfamiliar_faces"), 1):
         directory = analysis_path / face
@@ -854,7 +761,7 @@ def test_reference_limo_preprocessing_and_statistics(
             "one sample t-test",
             chanlocs,
             "LIMOfiles",
-            _cell_row(str(model_path / f"con_{index}_files_{model_name}")),
+            _cell_row(lists["con"][index - 1]),
             "analysis_type",
             "Full scalp analysis",
             "type",
@@ -868,7 +775,7 @@ def test_reference_limo_preprocessing_and_statistics(
         names.append(str(directory / face))
         call("limo_central_tendency_and_ci", str(directory / "Yr.mat"), "Mean", 50.0, names[-1], nargout=0)
         _limo_cd(request, monkeypatch, analysis_path)
-    call(plot_function, _cell_row(*(f"{name}_Mean.mat" for name in names)), limo_file, "channel", 50.0, nargout=0)
+    call("limo_add_plots", _cell_row(*(f"{name}_Mean.mat" for name in names)), limo_file, "channel", 50.0, nargout=0)
     _limo_graphics(request, "title", "Means at channel 50")
     for face, output in (("famous", "diff_to_famous"), ("unfamiliar", "diff_to_unfamiliar")):
         call(
@@ -890,7 +797,7 @@ def test_reference_limo_preprocessing_and_statistics(
             nargout=0,
         )
     call(
-        plot_function,
+        "limo_add_plots",
         _cell_row(*(str(analysis_path / name) for name in ("diff_to_famous", "diff_to_unfamiliar"))),
         limo_file,
         "channel",
@@ -905,18 +812,21 @@ def test_reference_limo_preprocessing_and_statistics(
 @pytest.mark.slow
 @pytest.mark.gui
 def test_reference_limo_integration(eeglab_backend, limo_source_directory, eeglab_suite_root, request, monkeypatch):
-    """Original 18-subject, nine-section workflow with approved path/workspace setup."""
-    prepare_limo_integration_source_overlay(eeglab_suite_root, limo_source_directory.parent)
+    """The 18-subject, nine-section workflow of limo_test_integration.m and limo_test_second_level.m."""
+    require_pinned_limo_sources(eeglab_suite_root, LIMO_INTEGRATION_SOURCE, LIMO_SECOND_LEVEL_SOURCE)
     call = eeglab_backend
     native = request.config.getoption("--eeglab-backend") == "matlab"
+    if not native:
+        pytest.xfail(LIMO_PYTHON_WAITING)
+    root = _limo_test_output(limo_source_directory, limo_source_directory.parent / "limo_integration")
     if native:
+        _limo_seed(request)
         call("eegprep_test_base_workspace", "snapshot", nargout=0)
         request.addfinalizer(lambda: call("eegprep_test_base_workspace", "restore", nargout=0))
     empty = np.empty((0, 0))
-    rng = np.random.default_rng()
     statuses = []
+    model1 = model2 = list1 = list2 = None
     window, _alleeg, _eeg, _currentset, allcom = _tutorial_start(call, request, outputs=4)
-    root = limo_source_directory / "derivatives_integration"
     study, alleeg = call(
         "pop_importbids",
         str(limo_source_directory),
@@ -987,7 +897,6 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
         eeg = window.session.ALLEEG
     study, alleeg = call("pop_loadstudy", "filename", study_file.name, "filepath", str(root), nargout=2)
     _limo_assign_groups(study)
-    _limo_refresh_group_summary(study)
 
     subjects = _cell_row(*(f"sub-{index:03d}" for index in range(2, 20)))
     with _limo_status(statuses, "categorical design + contrasts with OLS estimates"):
@@ -1012,10 +921,6 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             subjects,
         )
         study, eeg = call("pop_savestudy", study, eeg, "savemode", "resave", nargout=2)
-        # The copied source tree has no previous models to clean up.
-        if native:
-            # limo_settings_script overwrites even an explicit STUDY from base.
-            call("assignin", "base", "STUDY", study, nargout=0)
         study, _, model1 = call(
             "pop_limo",
             study,
@@ -1032,6 +937,8 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "off",
             "interaction",
             "off",
+            "verbose",
+            "noGUI",
             nargout=3,
         )
         contrast = {
@@ -1040,6 +947,7 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
         }
         confiles = call("limo_batch", "contrast only", empty, contrast, study)
         model1["con"] = confiles["con"]
+        list1 = _limo_test_lists(model1, study, root / "model1_lists")
 
     with _limo_status(statuses, "mixed design with WLS estimates + contrast"):
         study = call(
@@ -1069,8 +977,6 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             subjects,
         )
         study, eeg = call("pop_savestudy", study, eeg, "savemode", "resave", nargout=2)
-        if native:
-            call("assignin", "base", "STUDY", study, nargout=0)
         study, _, model2 = call(
             "pop_limo",
             study,
@@ -1087,34 +993,34 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "on",
             "interaction",
             "off",
+            "verbose",
+            "noGUI",
             nargout=3,
         )
         contrast = {"LIMO_files": model2["mat"], "mat": np.array([[0.0, 0, 0, -1, 0, 1]])}
-        if native:
-            # Approved setup: native discovery reads base, not caller-local STUDY.
-            # Keep the original three-argument call and restore state at test exit.
-            call("assignin", "base", "STUDY", study, nargout=0)
         # The second call intentionally omits STUDY, as the source tests discovery.
         confiles = call("limo_batch", "contrast only", empty, contrast)
         model2["con"] = confiles["con"]
+        list2 = _limo_test_lists(model2, study, root / "model2_lists")
 
-    def model_list(prefix, model):
-        # The approved overlay resolves the generated GLM name and list root
-        # from pop_limo's outputs, keeping the original text-file inputs.
-        name = Path(_limo_entries(model["mat"])[0]).parent.name
-        return str(Path(model["LIMO"]) / f"{prefix}_{name}.txt")
-
-    def grouped_contrast_list(contrast, group):
-        first_subject = _limo_entries(_limo_entries(model1["con"])[0])
-        basename = Path(first_subject[contrast - 1]).stem
-        return model_list(f"{basename}_files_Gp-{group}", model1)
-
-    second_level_root = root / "2nd_level_tests"
-    second_level_root.mkdir()
+    # limo_test_second_level.m: every rerun writes into a new folder and seeds again.
+    if native:
+        request.getfixturevalue("eeglab_matlab_engine").eval("rng(0);", nargout=0)
+    rng = np.random.default_rng(0)
+    second_level_root = root / "second_level" / "2nd_level_tests"
+    second_level_root.mkdir(parents=True)
     _limo_cd(request, monkeypatch, second_level_root)
-    channel_vector = call("limo_best_electrodes", model_list("LIMO_files", model2))
-    channel_file = second_level_root / "virtual_electrode.mat"
-    savemat(channel_file, {"channel_vector": channel_vector})
+    channel_vector = None
+    if list2 is not None or list1 is not None:
+        channel_vector = call("limo_best_electrodes", (list2 or list1)["mat"])
+        channel_file = second_level_root / "virtual_electrode.mat"
+        savemat(channel_file, {"channel_vector": channel_vector})
+
+    def require_models(*lists):
+        assert all(lists), (
+            "Second level analysis requires successful first level models and contrasts. "
+            "See the original failure stacks."
+        )
 
     def second_level(directory, analysis, *options, nargout=1):
         destination = second_level_root / directory
@@ -1132,7 +1038,28 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             nargout=nargout,
         )
 
+    def group_contrasts():
+        # Ragged MATLAB cell: one row per group, empty cells after the last subject.
+        data = np.empty((3, 7), dtype=object)
+        data.fill(empty)
+        for group in range(1, 4):
+            indices = [
+                index for index, info in enumerate(_limo_entries(study["datasetinfo"])) if str(group) in info["group"]
+            ]
+            for subject, index in enumerate(indices):
+                data[group - 1, subject] = _cell_row(_limo_entries(_limo_entries(model1["con"])[index])[0])
+        return data
+
+    def subject_contrasts():
+        data = np.empty((2, len(_limo_entries(model1["con"]))), dtype=object)
+        for subject, contrasts in enumerate(_limo_entries(model1["con"])):
+            for index in range(2):
+                # MATLAB's con{N}(index) retains a singleton inner cell.
+                data[index, subject] = _cell_row(_limo_entries(contrasts)[index])
+        return data
+
     with _limo_status(statuses, "one sample t-tests"):
+        require_models(list2)
         second_level(
             "one_sample",
             "one sample t-test",
@@ -1147,7 +1074,7 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "one_sample50",
             "one sample t-test",
             "LIMOfiles",
-            model_list("con_1_files", model2),
+            list2["con"][0],
             "analysis_type",
             "1 channel/component only",
             "Channel",
@@ -1171,6 +1098,7 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
         )
 
     with _limo_status(statuses, "regressions"):
+        require_models(list2)
         count = len(_limo_entries(model2["con"]))
         second_level(
             "regression",
@@ -1200,7 +1128,7 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "regressor_file",
             str(regressor_file),
             "LIMOfiles",
-            model_list("con_1_files", model2),
+            list2["con"][0],
             "analysis_type",
             "1 channel/component only",
             "Channel",
@@ -1220,7 +1148,7 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "regressionOPT",
             "regression",
             "LIMOfiles",
-            model_list("Beta_files", model2),
+            list2["beta"],
             "parameter",
             3.0,
             "regressor_file",
@@ -1238,27 +1166,22 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
         )
 
     with _limo_status(statuses, "paired t-test"):
-        data = np.empty((2, len(_limo_entries(study["subject"]))), dtype=object)
-        for subject, contrasts in enumerate(_limo_entries(model1["con"])):
-            for index in range(2):
-                # MATLAB's con{N}(index) retains a singleton inner cell.
-                data[index, subject] = _cell_row(_limo_entries(contrasts)[index])
+        require_models(list1)
         second_level(
             "paired_t-test",
             "paired t-test",
             "LIMOfiles",
-            data,
+            subject_contrasts(),
             "analysis_type",
             "Full scalp analysis",
             "type",
             "Channels",
         )
-        datafiles = _cell_row(model_list("con_1_files", model1), model_list("con_2_files", model1))
         second_level(
             "paired_t-test50",
             "paired t-test",
             "LIMOfiles",
-            datafiles,
+            _cell_row(*list1["con"][:2]),
             "analysis_type",
             "1 channel/component only",
             "Channel",
@@ -1270,7 +1193,7 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "paired_t-testOPT",
             "paired t-test",
             "LIMOfiles",
-            model_list("Beta_files", model1),
+            list1["beta"],
             "analysis_type",
             "1 channel/component only",
             "Channel",
@@ -1282,11 +1205,12 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
         )
 
     with _limo_status(statuses, "two samples t-test"):
+        require_models(list1, list2)
         second_level(
             "two-samples_t-test",
             "two-samples t-test",
             "LIMOfiles",
-            data,
+            subject_contrasts(),
             "analysis_type",
             "Full scalp analysis",
             "type",
@@ -1296,7 +1220,7 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "two-samples_t-test50",
             "two-samples t-test",
             "LIMOfiles",
-            datafiles,
+            _cell_row(*list1["con"][:2]),
             "analysis_type",
             "1 channel/component only",
             "Channel",
@@ -1304,12 +1228,11 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "type",
             "Channels",
         )
-        beta_files = _cell_row(model_list("Beta_files", model1), model_list("Beta_files", model2))
         second_level(
             "two-samples_t-testOPT",
             "two-samples t-test",
             "LIMOfiles",
-            beta_files,
+            _cell_row(list1["beta"], list2["beta"]),
             "analysis_type",
             "1 channel/component only",
             "Channel",
@@ -1321,32 +1244,26 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
         )
 
     with _limo_status(statuses, "1-way ANOVA"):
-        data = np.empty((3, 7), dtype=object)
-        data.fill(empty)
-        for group in range(1, 4):
-            indices = [
-                index for index, info in enumerate(_limo_entries(study["datasetinfo"])) if str(group) in info["group"]
-            ]
-            for subject, index in enumerate(indices):
-                data[group - 1, subject] = _cell_row(_limo_entries(_limo_entries(model1["con"])[index])[0])
+        require_models(list1)
         second_level(
             "N-Ways ANOVA",
             "N-Ways ANOVA",
             "LIMOfiles",
-            data.T,
+            group_contrasts().T,
             "analysis_type",
             "Full scalp analysis",
             "type",
             "Channels",
             "skip design check",
             "yes",
+            "zscore",
+            "yes",
         )
-        datafiles = _cell_row(*(grouped_contrast_list(1, group) for group in range(1, 4)))
         second_level(
             "N-Ways ANOVA50",
             "N-Ways ANOVA",
             "LIMOfiles",
-            datafiles,
+            _cell_row(*(contrasts[0] for contrasts in list1["group_con"])),
             "analysis_type",
             "1 channel/component only",
             "Channel",
@@ -1355,13 +1272,14 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "Channels",
             "skip design check",
             "yes",
+            "zscore",
+            "yes",
         )
-        beta_files = _cell_row(*(model_list(f"Beta_files_Gp-{group}", model1) for group in range(1, 4)))
         second_level(
             "N-Ways ANOVAOPT",
             "N-Ways ANOVA",
             "LIMOfiles",
-            beta_files,
+            _cell_row(*list1["group_beta"]),
             "analysis_type",
             "1 channel/component only",
             "Channel",
@@ -1369,26 +1287,21 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "type",
             "Channels",
             "parameter",
-            _cell_row(np.ones((3, 1))),
+            np.ones((1, 3)),
             "skip design check",
+            "yes",
+            "zscore",
             "yes",
         )
 
     with _limo_status(statuses, "ANCOVA + contrast"):
-        data = np.empty((3, 7), dtype=object)
-        data.fill(empty)
-        for group in range(1, 4):
-            indices = [
-                index for index, info in enumerate(_limo_entries(study["datasetinfo"])) if str(group) in info["group"]
-            ]
-            for subject, index in enumerate(indices):
-                data[group - 1, subject] = _cell_row(_limo_entries(_limo_entries(model1["con"])[index])[0])
+        require_models(list1)
         # Unlike ANOVA, this deliberately passes the wrong orientation for LIMO to fix.
         second_level(
             "ANCOVA",
             "ANCOVA",
             "LIMOfiles",
-            data,
+            group_contrasts(),
             "analysis_type",
             "Full scalp analysis",
             "type",
@@ -1396,6 +1309,8 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "regressor_file",
             rng.standard_normal((18, 2)),
             "skip design check",
+            "yes",
+            "zscore",
             "yes",
         )
         for mode, beta in ((1.0, "Betas.mat"), (2.0, "H0/Betas_desc-H0.mat")):
@@ -1414,7 +1329,7 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "ANCOVA50",
             "ANCOVA",
             "LIMOfiles",
-            datafiles[:, :2],
+            _cell_row(*(contrasts[0] for contrasts in list1["group_con"][:2])),
             "analysis_type",
             "1 channel/component only",
             "Channel",
@@ -1424,6 +1339,8 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "regressor_file",
             rng.standard_normal((13, 2)),
             "skip design check",
+            "yes",
+            "zscore",
             "yes",
         )
         for mode, beta in ((1.0, "Betas.mat"), (2.0, "H0/Betas_desc-H0.mat")):
@@ -1442,11 +1359,11 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "ANCOVAOPT",
             "ANCOVA",
             "LIMOfiles",
-            beta_files,
+            _cell_row(*list1["group_beta"]),
             "analysis_type",
             "1 channel/component only",
             "Channel",
-            np.tile(channel_vector, (2, 1)),
+            channel_vector,
             "regressor_file",
             rng.standard_normal((18, 2)),
             "type",
@@ -1455,14 +1372,17 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             np.array([[1.0, 4.0, 1.0]]),
             "skip design check",
             "yes",
+            "zscore",
+            "yes",
         )
 
     with _limo_status(statuses, "Repeated measures ANOVA + contrast"):
+        require_models(list1, list2)
         second_level(
             "Rep-ANOVA",
             "Repeated Measures ANOVA",
             "LIMOfiles",
-            _cell_row(model_list("Beta_files", model1)),
+            _cell_row(list1["beta"]),
             "analysis_type",
             "Full scalp analysis",
             "parameters",
@@ -1472,6 +1392,8 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "type",
             "Channels",
             "skip design check",
+            "yes",
+            "zscore",
             "yes",
             nargout=0,
         )
@@ -1489,7 +1411,7 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "GpRep-ANOVA",
             "Repeated Measures ANOVA",
             "LIMOfiles",
-            _cell_row(*(model_list(f"Beta_files_Gp-{group}", model2) for group in range(1, 4))).T,
+            _cell_row(*list2["group_beta"]).T,
             "analysis_type",
             "Full scalp analysis",
             "parameters",
@@ -1499,6 +1421,8 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "type",
             "Channels",
             "skip design check",
+            "yes",
+            "zscore",
             "yes",
             nargout=0,
         )
@@ -1512,16 +1436,11 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
                 np.array([[1.0, -2, 1]]),
                 nargout=0,
             )
-        datafiles = _cell_row(
-            model_list("con_1_files", model1),
-            model_list("con_1_files", model2),
-            model_list("con_2_files", model1),
-        )
         second_level(
             "Rep-ANOVA50",
             "Repeated Measures ANOVA",
             "LIMOfiles",
-            datafiles,
+            _cell_row(list1["con"][0], list2["con"][0], list1["con"][1]),
             "analysis_type",
             "1 channel/component only",
             "Channel",
@@ -1534,12 +1453,13 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "Channels",
             "skip design check",
             "yes",
+            "zscore",
+            "yes",
             nargout=0,
         )
         datafiles = np.empty((3, 2), dtype=object)
-        for group in range(1, 4):
-            for contrast in range(1, 3):
-                datafiles[group - 1, contrast - 1] = grouped_contrast_list(contrast, group)
+        for group, contrasts in enumerate(list1["group_con"]):
+            datafiles[group] = contrasts[:2]
         second_level(
             "GpRep-ANOVAOPT",
             "Repeated Measures ANOVA",
@@ -1556,6 +1476,8 @@ def test_reference_limo_integration(eeglab_backend, limo_source_directory, eegla
             "type",
             "Channels",
             "skip design check",
+            "yes",
+            "zscore",
             "yes",
             nargout=0,
         )
