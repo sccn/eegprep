@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_chanedit(EEG, "lookup", ...)`` accepts the template names
+  ``standard-10-5-cap385.elp``, ``standard_1005.elc``, and ``standard_1005.ced``
+  without a path and uses the bundled DIPFIT templates, as EEGLAB does. Before,
+  these names raised ``FileNotFoundError``. Both BEM names read
+  ``standard_1005.elc`` and give the same coordinates, turned so the nose
+  points to +X. (#1184)
+
 - The **Precompute channel measures** dialog proposes
   ``'specmode', 'psd', 'logtrials', 'off'`` for the power spectrum when a
   dataset of the STUDY has a single trial, so Ok accepts the default text for a

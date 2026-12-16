@@ -491,6 +491,12 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_chanedit(EEG,</span> <span class="pre">&quot;lookup&quot;,</span> <span class="pre">...)</span></code> accepts the template names
+<code class="docutils literal notranslate"><span class="pre">standard-10-5-cap385.elp</span></code>, <code class="docutils literal notranslate"><span class="pre">standard_1005.elc</span></code>, and <code class="docutils literal notranslate"><span class="pre">standard_1005.ced</span></code>
+without a path and uses the bundled DIPFIT templates, as EEGLAB does. Before,
+these names raised <code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code>. Both BEM names read
+<code class="docutils literal notranslate"><span class="pre">standard_1005.elc</span></code> and give the same coordinates, turned so the nose
+points to +X. (#1184)</p></li>
 <li><p>The <strong>Precompute channel measures</strong> dialog proposes
 <code class="docutils literal notranslate"><span class="pre">'specmode',</span> <span class="pre">'psd',</span> <span class="pre">'logtrials',</span> <span class="pre">'off'</span></code> for the power spectrum when a
 dataset of the STUDY has a single trial, so Ok accepts the default text for a
