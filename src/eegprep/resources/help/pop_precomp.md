@@ -70,6 +70,9 @@ dialog proposes `'specmode', 'psd'`, the Welch spectrum.
   EEGPrep checks on Ok, with the other checks above.
 - EEGLAB says that ERSP plus ITC requires disk space. EEGPrep writes no measure
   file, so it shows no such notice.
+- For a continuous dataset with boundary events, EEGLAB stops with an index error
+  in `'psd'` mode. EEGPrep computes the spectrum on the 1 s epochs that hold no
+  boundary event, the epochs EEGLAB uses in `'fft'` mode.
 - The dialog does not keep single trials. Use `savetrials="on"` in a scripted
   call to keep them.
 

@@ -21,6 +21,7 @@ import eegprep
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
@@ -262,6 +263,34 @@ def test_std_precomp_cuts_continuous_data_into_one_second_epochs_as_eeglab_std_s
     assert group["name"] == "FPz"
     assert np.asarray(group["specdatatrials"][0]).shape[-1] == 475
     # The lowest frequency, 10 Hz and the highest frequency, within one step of single precision.
+    spectrum = np.asarray(group["specdata"])[0, bins]
+    assert np.all(np.abs(spectrum - expected) <= np.spacing(np.abs(np.float32(expected))))
+
+
+@pytest.mark.parametrize(
+    ("specparams", "bins", "expected"),
+    [
+        # EEGLAB f958b876e, MATLAB R2025b, as above after pop_select(EEG, 'rmtime', [100 110.25]),
+        # which leaves one boundary event at point 12800.5: 453 epochs, channel FPz in dB.
+        ({"specmode": "fft"}, [0, 9, 62], [47.619106292724609, 43.340721130371094, 12.964850425720215]),
+        (
+            {"specmode": "fft", "logtrials": "off"},
+            [0, 9, 62],
+            [55.741584777832031, 47.595394134521484, 22.533012390136719],
+        ),
+        # EEGLAB stops in 'psd' mode on such a recording (spectcomp, spectopo.m line 960),
+        # so the 'psd' spectrum of these epochs has no EEGLAB value.
+        (None, [], []),
+    ],
+)
+def test_std_precomp_leaves_out_the_one_second_epochs_that_hold_a_boundary_event(specparams, bins, expected):
+    eeg = pop_select(pop_loadset(str(_SAMPLE_CONTINUOUS)), rmtime=[100, 110.25])
+    study, alleeg = pop_study(None, [eeg], name="Continuous")
+    study, _alleeg = std_precomp(study, alleeg, [1], spec="on", savetrials="on", specparams=specparams)
+    group = study["changrp"][0]
+
+    assert [event["latency"] for event in eeg["event"] if event["type"] == "boundary"] == [12800.5]
+    assert np.asarray(group["specdatatrials"][0]).shape[-1] == 453
     spectrum = np.asarray(group["specdata"])[0, bins]
     assert np.all(np.abs(spectrum - expected) <= np.spacing(np.abs(np.float32(expected))))
 
