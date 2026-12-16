@@ -13,7 +13,11 @@ Use `pop_chanedit(EEG, "lookup", filename)` to preserve the dataset's channel
 order while filling coordinates from matching, case-insensitive labels in a
 channel-location template. EEGPrep records the template filename and nose
 direction in `EEG["chaninfo"]`; labels absent from the template remain in the
-dataset without invented coordinates.
+dataset without invented coordinates. The names `standard-10-5-cap385.elp`,
+`standard_1005.elc`, and `standard_1005.ced` select the bundled DIPFIT BESA
+and BEM templates without a path. Both BEM names read `standard_1005.elc` and
+give the same coordinates: the file's nose points to +Y, so its coordinates
+are turned to put the nose at +X, and `originalnosedir` records `+Y`.
 
 The GUI presents the first channel in an EEGLAB-style channel editor. Type a
 channel number and press Enter, or use the arrows, to show another channel.
