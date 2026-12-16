@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The reference tests now compare EEGPrep with EEGLAB ``develop`` of December 16, 2026
+  (``f958b876``). No ported test changed its result. A new reference test compares the
+  default ``'psd'`` STUDY spectrum of ``std_precomp`` with ``std_readdata`` in EEGLAB,
+  which now returns it in decibels. (#1200)
+
 - ``pop_chanedit(EEG, "lookup", ...)`` accepts the template names
   ``standard-10-5-cap385.elp``, ``standard_1005.elc``, and ``standard_1005.ced``
   without a path and uses the bundled DIPFIT templates, as EEGLAB does. Before,
