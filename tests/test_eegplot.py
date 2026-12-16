@@ -87,7 +87,7 @@ def _matlab_event_duration_patch_counts(engine):
                 "set(groot, 'CurrentFigure', eegprep_event_duration_fig); eegplot('drawp', 0);",
                 nargout=0,
             )
-        counts.append(int(engine.eval(_MATLAB_EVENT_DURATION_PATCHES)))
+        counts.append(int(engine.eval(_MATLAB_EVENT_DURATION_PATCHES, nargout=1)))
     engine.eval("clear eegprep_event_duration_fig EEG", nargout=0)
     return counts
 
