@@ -451,17 +451,13 @@ def _validate_precomp(datasets: list[dict[str, Any]], is_components: bool, value
             )
     if erp:
         parse_plot_options_text(values.get("erp_params"))
-    fft_spectrum = spec and str(_spectrum_params(values.get("spec_params")).get("specmode", "")).lower() == "fft"
+    if spec:
+        _spectrum_params(values.get("spec_params"))
     if ersp or itc:
         parse_plot_options_text(values.get("ersp_params"))
     if any(int(eeg.get("trials", 1) or 1) == 1 for eeg in datasets):
         if erp:
             raise ValueError("Some datasets have only one trial, cannot compute ERPs")
-        if fft_spectrum:
-            raise ValueError(
-                "Some datasets have only one trial, cannot compute the 'fft' spectrum yet in EEGPrep. "
-                "Use 'specmode', 'psd' or epoch the datasets first."
-            )
         if ersp or itc:
             raise ValueError("Some datasets have only one trial, cannot compute ERSP/ITC")
 

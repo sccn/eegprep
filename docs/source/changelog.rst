@@ -10,6 +10,14 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``std_precomp`` computes the spectrum of a continuous dataset (one trial) on 1 s
+  epochs, one every 0.5 s, as EEGLAB ``std_spec`` does. Before, ``'psd'`` was a Welch
+  estimate over the whole recording, 0.23 dB (median) and up to 5.0 dB from EEGLAB on
+  ``eeglab_data.set``, and ``'fft'`` raised an error. Both now match EEGLAB within one
+  step of single precision on that recording, and the **Precompute channel measures**
+  dialog accepts ``'fft'`` for such datasets. Stored spectra of continuous datasets
+  change: recompute them with ``recompute='on'``. (#1165)
+
 - ``clean_drifts`` can run its FFT in FFTW, the library MATLAB uses. Install
   the new ``fftw`` extra (``pip install "eegprep[fftw]"``, the ``pyfftw``
   package) and the high-pass filter repeats the operations of
