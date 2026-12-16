@@ -184,10 +184,10 @@ A dataset with a single trial (continuous data) is first cut into 1 s epochs,
 one every 0.5 s, as EEGLAB ``std_spec`` does, and the spectrum (``'psd'`` or
 ``'fft'``) is computed on these epochs. An epoch that contains a boundary
 event or runs past the end of the recording is left out, and a recording
-shorter than 1 s raises an error. With ``savetrials='on'`` the stored trials
-are these epochs. The spectrum of a continuous dataset stored by an earlier
-version of EEGPrep was a Welch estimate over the whole recording: recompute it
-with ``recompute='on'``.
+that leaves no epoch, for example one shorter than 1 s, raises an error.
+With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
+continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
+over the whole recording: recompute it with ``recompute='on'``.
 
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or

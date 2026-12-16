@@ -295,6 +295,52 @@ def test_std_precomp_leaves_out_the_one_second_epochs_that_hold_a_boundary_event
     assert np.all(np.abs(spectrum - expected) <= np.spacing(np.abs(np.float32(expected))))
 
 
+def _continuous_study(points, boundaries=()):
+    """STUDY of the first points of eeglab_data.set, holding only the given boundary events."""
+    eeg = pop_select(pop_loadset(str(_SAMPLE_CONTINUOUS)), point=[1, points])
+    eeg["event"] = [{"type": "boundary", "latency": latency, "duration": 0} for latency in boundaries]
+    eeg["urevent"] = []
+    return pop_study(None, [eeg], name="Continuous")
+
+
+@pytest.mark.parametrize(
+    ("points", "boundaries", "specparams", "bins", "expected"),
+    [
+        # EEGLAB f958b876e, MATLAB R2025b, double precision: std_spec(EEG, ..., 'savetrials', 'on') on
+        # the first points of sample_data/eeglab_data.set (128 Hz), power of channel FPz in the only
+        # 1 s epoch that is left. With the boundary event EEGLAB stops in 'psd' mode, as above.
+        (160, [], None, [0, 10, 64], [964.3383694740481, 4.3158511143984235, 0.00214517476829597]),
+        (160, [], {"specmode": "fft"}, [0, 9, 62], [16535.273873611946, 13971.158095725219, 7.363456321694171]),
+        (256, [150.5], {"specmode": "fft"}, [0, 9, 62], [16535.273873611946, 13971.158095725219, 7.363456321694171]),
+    ],
+)
+def test_std_precomp_computes_the_spectrum_of_a_single_one_second_epoch(points, boundaries, specparams, bins, expected):
+    study, alleeg = _continuous_study(points, boundaries)
+    study, _alleeg = std_precomp(study, alleeg, [1], spec="on", savetrials="on", specparams=specparams)
+    group = study["changrp"][0]
+    trials = np.asarray(group["specdatatrials"][0])
+
+    assert group["name"] == "FPz"
+    assert trials.shape[-1] == 1
+    assert np.all(np.abs(trials[bins, 0] - expected) <= np.spacing(np.float32(expected)))
+
+
+@pytest.mark.parametrize("specparams", [None, {"specmode": "fft"}])
+@pytest.mark.parametrize(("points", "boundaries"), [(40, []), (64, []), (127, []), (128, [60.5])])
+def test_std_precomp_refuses_continuous_data_that_holds_no_one_second_epoch(points, boundaries, specparams):
+    study, alleeg = _continuous_study(points, boundaries)
+
+    with pytest.raises(ValueError, match="std_precomp: .* no 1 s epoch"):
+        std_precomp(study, alleeg, [1], spec="on", specparams=specparams)
+
+
+def test_std_precomp_names_the_refused_spectral_method_on_short_continuous_data():
+    study, alleeg = _continuous_study(40)
+
+    with pytest.raises(ValueError, match="pmtm"):
+        std_precomp(study, alleeg, [1], spec="on", specparams={"specmode": "pmtm"})
+
+
 @pytest.mark.parametrize("specmode", ["pmtm", "pburg", "ft_freqanalysis"])
 def test_std_precomp_refuses_spectral_methods_it_does_not_compute(specmode):
     study, alleeg = _study_pair()

@@ -73,6 +73,10 @@ dialog proposes `'specmode', 'psd'`, the Welch spectrum.
 - For a continuous dataset with boundary events, EEGLAB stops with an index error
   in `'psd'` mode. EEGPrep computes the spectrum on the 1 s epochs that hold no
   boundary event, the epochs EEGLAB uses in `'fft'` mode.
+- When a continuous dataset leaves a single 1 s epoch, EEGLAB computes its
+  spectrum but stops with an index error when it reads it back. EEGPrep reads it.
+  When no 1 s epoch is left, both programs stop with an error. The EEGPrep one
+  says that the dataset holds no 1 s epoch without a boundary event.
 - The dialog does not keep single trials. Use `savetrials="on"` in a scripted
   call to keep them.
 

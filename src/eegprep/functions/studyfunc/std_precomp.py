@@ -42,6 +42,9 @@ logger = logging.getLogger(__name__)
 # std_spec.m defaults of 'epochrecur' and 'epochlim', in seconds.
 _SPEC_EPOCH_RECURRENCE = 0.5
 _SPEC_EPOCH_LIMITS = [0, 1]
+_NO_SPEC_EPOCH_ERROR = (
+    "std_precomp: a continuous dataset holds no 1 s epoch without a boundary event, cannot compute its spectrum"
+)
 
 
 def std_precomp(
@@ -566,12 +569,12 @@ def _single_trial_spectra(
     data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]
 ) -> tuple[np.ndarray, np.ndarray]:
     specmode = _specmode(params)
+    if specmode not in {"fft", "psd"}:
+        raise ValueError(f"std_precomp: the spectral method '{specmode}' is not available, use 'fft' or 'psd'")
     if data.shape[-1] == 1:
         data = _one_second_epochs(data, eeg)
     if specmode == "fft":
         return _fft_trial_power(data, float(eeg.get("srate", 1.0) or 1.0), _optional_int(params.get("nfft")))
-    if specmode != "psd":
-        raise ValueError(f"std_precomp: the spectral method '{specmode}' is not available, use 'fft' or 'psd'")
     powers = []
     freqs = None
     for trial_index in range(data.shape[-1]):
@@ -593,6 +596,8 @@ def _one_second_epochs(data: np.ndarray, eeg: dict[str, Any]) -> np.ndarray:
 
     One epoch starts every 0.5 s. As in EEGLAB, only the boundary events are kept
     for the epoching, which drops the epochs that contain one or run past the end.
+    When no epoch is left, EEGLAB stops with an error that depends on the recording
+    (eeg_regepochs.m line 106, pop_select.m line 278, std_spec.m lines 443 and 485).
     """
     events = events_as_list(eeg.get("event"))
     continuous = eeg_emptyset()
@@ -606,7 +611,13 @@ def _one_second_epochs(data: np.ndarray, eeg: dict[str, Any]) -> np.ndarray:
         xmax=(data.shape[1] - 1) / float(eeg["srate"]),
         event=[{"type": "boundary", "latency": events[index]["latency"]} for index in boundary_event_indices(events)],
     )
-    return eeg_regepochs(continuous, _SPEC_EPOCH_RECURRENCE, _SPEC_EPOCH_LIMITS)["data"]
+    try:
+        epochs = eeg_epoch_data(eeg_regepochs(continuous, _SPEC_EPOCH_RECURRENCE, _SPEC_EPOCH_LIMITS))
+    except ValueError as error:
+        raise ValueError(_NO_SPEC_EPOCH_ERROR) from error
+    if epochs.shape[-1] == 0:
+        raise ValueError(_NO_SPEC_EPOCH_ERROR)
+    return epochs
 
 
 def _specmode(params: dict[str, Any]) -> str:
