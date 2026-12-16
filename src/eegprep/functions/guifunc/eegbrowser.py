@@ -823,17 +823,17 @@ class EEGBrowserCanvas(_QWidget):
             return
         start, stop = visible_sample_bounds(self.model.data, self.model.state)
         for event in self.model.state.events:
-            sample = event_latency_to_sample(event.latency, self.model.data)
-            if sample < start or sample > stop:
-                continue
-            color = _EVENT_COLORS[event.color_index % len(_EVENT_COLORS)]
-            x_value = self._sample_to_x_value(sample)
             duration = _event_duration_samples(event)
             if duration is None:
                 continue
+            sample = event_latency_to_sample(event.latency, self.model.data)
             duration_stop = min(self.model.data.total_samples - 1, sample + duration)
+            # eegplot.m shades events that start, end, or span the window, clipped to the window start.
+            if duration_stop < start or sample > stop:
+                continue
+            color = _EVENT_COLORS[event.color_index % len(_EVENT_COLORS)]
             region = plot_graphics.LinearRegionItem(
-                values=(x_value, self._sample_to_x_value(duration_stop)),
+                values=(self._sample_to_x_value(max(sample, start)), self._sample_to_x_value(duration_stop)),
                 orientation=plot_graphics.LinearRegionItem.Vertical,
                 brush=(*color, 45),
                 movable=False,

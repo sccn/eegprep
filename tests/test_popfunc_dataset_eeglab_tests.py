@@ -15,10 +15,12 @@ import pytest
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt
 
+from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_runica import pop_runica
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent
+from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.eeglab_tests.assertions import matlab_field_concat
 
@@ -316,6 +318,35 @@ def test_reference_signalstat_all_four_original_calls(eeglab_backend, eeglab_sui
 def test_reference_subcomp_original_recording(eeglab_backend, eeglab_suite_root):
     eeg = eeglab_backend("pop_loadset", str(eeglab_suite_root / "eeglab/sample_data/eeglab_data_epochs_ica.set"))
     eeglab_backend("pop_subcomp", eeg, np.array([[3.0]]), 0.0)
+
+
+def _replay_history(eeglab_backend, request, com, eeg):
+    if request.config.getoption("--eeglab-backend") == "matlab":
+        return eeglab_backend("eegprep_test_replay_history", com, eeg)
+    namespace = {"EEG": eeg, "pop_subcomp": pop_subcomp}
+    exec(_console_python_command(com), namespace)
+    return namespace["EEG"]
+
+
+@eeglab_test("regression_tests/t_pop_subcomp_history.m", "testRetainHistoryReplays")
+def test_reference_subcomp_retain_history_replays(eeglab_backend, eeglab_suite_root, request):
+    eeg = eeglab_backend("pop_loadset", str(eeglab_suite_root / "eeglab/sample_data/eeglab_data_epochs_ica.set"))
+    kept, com = eeglab_backend("pop_subcomp", eeg, np.array([[2.0]]), 0.0, 1.0, nargout=2)
+    assert kept["icaweights"].shape[0] == 1
+    assert "[2], 0, 1);" in com
+    replayed = _replay_history(eeglab_backend, request, com, eeg)
+    np.testing.assert_array_equal(replayed["data"], kept["data"], strict=True)
+    np.testing.assert_array_equal(replayed["icaweights"], kept["icaweights"], strict=True)
+
+
+@eeglab_test("regression_tests/t_pop_subcomp_history.m", "testRemoveHistoryReplays")
+def test_reference_subcomp_remove_history_replays(eeglab_backend, eeglab_suite_root, request):
+    eeg = eeglab_backend("pop_loadset", str(eeglab_suite_root / "eeglab/sample_data/eeglab_data_epochs_ica.set"))
+    removed, com = eeglab_backend("pop_subcomp", eeg, np.array([[2.0]]), 0.0, nargout=2)
+    assert removed["icaweights"].shape[0] == eeg["icaweights"].shape[0] - 1
+    assert "[2], 0, 0);" in com
+    replayed = _replay_history(eeglab_backend, request, com, eeg)
+    np.testing.assert_array_equal(replayed["data"], removed["data"], strict=True)
 
 
 def _continuous_eeg(name: str = "continuous", *, nbchan: int = 4, pnts: int = 240) -> dict:
