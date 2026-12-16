@@ -566,10 +566,10 @@ release has none for Python 3.14.</p>
 older <code class="docutils literal notranslate"><span class="pre">sccn/eeglab-testcases</span></code> repository is stale and must not be used.
 EEGPrep currently pins <code class="docutils literal notranslate"><span class="pre">eeglab_tests</span></code> commit
 <code class="docutils literal notranslate"><span class="pre">0cd5ed4e615baac94aded2113eaf8fd0701b3e61</span></code> and the EEGLAB submodule commit
-<code class="docutils literal notranslate"><span class="pre">35712da9e89616b890a51d6026078029045bc760</span></code>.
+<code class="docutils literal notranslate"><span class="pre">f958b876e135707976e2d54162abb7ea935af052</span></code>.
 That suite commit is the head of <code class="docutils literal notranslate"><span class="pre">master</span></code> on December 8, 2026, and holds the tests
 that are ported. The EEGLAB pin follows the latest EEGLAB <code class="docutils literal notranslate"><span class="pre">develop</span></code>, here its head on
-December 8, 2026, and can be ahead of the commit the suite records for its own <code class="docutils literal notranslate"><span class="pre">eeglab</span></code>
+December 16, 2026, and can be ahead of the commit the suite records for its own <code class="docutils literal notranslate"><span class="pre">eeglab</span></code>
 submodule. The workflows check out the EEGLAB pin inside the suite checkout.
 The vendored <code class="docutils literal notranslate"><span class="pre">src/eegprep/eeglab</span></code> submodule is pinned to the same EEGLAB commit.
 The reference workflow runs MATLAB on that submodule, and <code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> refuses a MATLAB-backed run on any other commit.
@@ -607,8 +607,8 @@ commit and run the source-driven audit:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/sccn/eeglab_tests.git<span class="w"> </span>/tmp/eeglab_tests
 git<span class="w"> </span>-C<span class="w"> </span>/tmp/eeglab_tests<span class="w"> </span>checkout<span class="w"> </span>0cd5ed4e615baac94aded2113eaf8fd0701b3e61
 git<span class="w"> </span>-C<span class="w"> </span>/tmp/eeglab_tests<span class="w"> </span>submodule<span class="w"> </span>update<span class="w"> </span>--init<span class="w"> </span>eeglab
-git<span class="w"> </span>-C<span class="w"> </span>/tmp/eeglab_tests/eeglab<span class="w"> </span>fetch<span class="w"> </span>origin<span class="w"> </span>35712da9e89616b890a51d6026078029045bc760
-git<span class="w"> </span>-C<span class="w"> </span>/tmp/eeglab_tests/eeglab<span class="w"> </span>checkout<span class="w"> </span>35712da9e89616b890a51d6026078029045bc760
+git<span class="w"> </span>-C<span class="w"> </span>/tmp/eeglab_tests/eeglab<span class="w"> </span>fetch<span class="w"> </span>origin<span class="w"> </span>f958b876e135707976e2d54162abb7ea935af052
+git<span class="w"> </span>-C<span class="w"> </span>/tmp/eeglab_tests/eeglab<span class="w"> </span>checkout<span class="w"> </span>f958b876e135707976e2d54162abb7ea935af052
 uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>tools.eeglab_test_port_audit<span class="w"> </span>/tmp/eeglab_tests
 </pre></div>
 </div>
