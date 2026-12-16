@@ -183,10 +183,10 @@ def test_matlab_std_spec_fft_matches_std_precomp(eeglab_matlab_engine, logtrials
 @pytest.mark.parametrize(
     ("specparams", "expected"),
     [
-        # EEGLAB 35712da9e with the std_readdata change of sccn/eeglab#1021, MATLAB R2025b:
+        # EEGLAB ec04ee6c1 (std_readdata fix of sccn/eeglab#1026, on top of develop 35712da9e), MATLAB R2025b:
         # std_precomp(STUDY, ALLEEG, {}, 'spec', 'on', 'specparams', ...) then std_readdata,
-        # channel FPz in dB. EEGLAB develop returned 491.07, 17.05 and 0.0025 (linear power)
-        # for the first two cases.
+        # channel FPz in dB. Before that fix EEGLAB returned 491.07, 17.05 and 0.0025
+        # (linear power) for the first two cases.
         (None, [26.91143798828125, 12.317651748657227, -26.011795043945312]),
         ({"specmode": "psd", "logtrials": "notset"}, [26.91143798828125, 12.317651748657227, -26.011795043945312]),
         ({"specmode": "psd", "logtrials": "off"}, [26.91143798828125, 12.317651748657227, -26.011795043945312]),
@@ -204,6 +204,34 @@ def test_std_precomp_psd_spectrum_matches_eeglab_std_readdata(specparams, expect
     # bound is one step of that format at the size of each value.
     spectrum = np.asarray(group["specdata"])[0, [0, 10, 64]]
     assert np.all(np.abs(spectrum - expected) <= np.spacing(np.abs(np.float32(expected))))
+
+
+@pytest.mark.parametrize(
+    "specparams",
+    [
+        {},
+        {"specmode": "psd", "logtrials": "off"},
+        {"specmode": "psd", "logtrials": "on"},
+    ],
+)
+def test_matlab_std_readdata_psd_matches_std_precomp(eeglab_matlab_engine, specparams):
+    pairs = [item for pair in specparams.items() for item in pair]
+    spectra, freqs = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_readdata_spec", str(_SAMPLE_EPOCHS), *pairs, nargout=2
+    )
+    spectra = np.asarray(spectra, dtype=float)
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    study, alleeg = pop_study(None, [eeg], name="Sample study")
+    study, _alleeg = std_precomp(study, alleeg, "channels", spec="on", specparams=specparams or None)
+    groups = study["changrp"]
+
+    assert [group["name"] for group in groups] == [chan["labels"] for chan in eeg["chanlocs"]]
+    np.testing.assert_allclose(groups[0]["specfreqs"], np.ravel(freqs), rtol=1e-15, atol=0)
+    specdata = np.stack([np.asarray(group["specdata"][0]) for group in groups], axis=1)
+    # std_readdata returns decibels in single precision, so the bound is one step
+    # of that format at the largest value.
+    step = float(np.spacing(np.float32(np.abs(spectra).max())))
+    np.testing.assert_allclose(specdata, spectra, rtol=0, atol=step)
 
 
 def test_std_precomp_refuses_the_fft_spectrum_of_continuous_data():
