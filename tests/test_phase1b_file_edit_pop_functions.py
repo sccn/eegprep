@@ -1038,6 +1038,16 @@ def test_chanedit_standard_lookup_orientation_and_matching(tmp_path, extension):
     assert out["chaninfo"]["nosedir"] == "+X"
 
 
+@pytest.mark.parametrize("alias", ["standard_1005.elc", "standard_1005.ced"])
+def test_chanedit_bem_lookup_aliases_turn_the_nose_to_plus_x(alias):
+    eeg = _eeg()
+    eeg["chanlocs"][0]["labels"] = "FPz"
+    out = pop_chanedit(eeg, lookup=alias)
+    np.testing.assert_allclose([out["chanlocs"][0][axis] for axis in "XYZ"], [88.247, -0.1123, -1.713], atol=1e-10)
+    assert out["chaninfo"]["nosedir"] == "+X"
+    assert out["chaninfo"]["originalnosedir"] == "+Y"
+
+
 def test_chanedit_lookup_without_matches_preserves_locations(tmp_path):
     path = tmp_path / "unmatched.locs"
     path.write_text("1 0 0.5 Other\n")

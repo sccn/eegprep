@@ -10,9 +10,31 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The reference tests now compare EEGPrep with EEGLAB ``develop`` of December 16, 2026
+  (``f958b876``). No ported test changed its result. A new reference test compares the
+  default ``'psd'`` STUDY spectrum of ``std_precomp`` with ``std_readdata`` in EEGLAB,
+  which now returns it in decibels. (#1200)
+
+- ``pop_chanedit(EEG, "lookup", ...)`` accepts the template names
+  ``standard-10-5-cap385.elp``, ``standard_1005.elc``, and ``standard_1005.ced``
+  without a path and uses the bundled DIPFIT templates, as EEGLAB does. Before,
+  these names raised ``FileNotFoundError``. Both BEM names read
+  ``standard_1005.elc`` and give the same coordinates, turned so the nose
+  points to +X. (#1184)
+
+- The **Precompute channel measures** dialog proposes
+  ``'specmode', 'psd', 'logtrials', 'off'`` for the power spectrum when a
+  dataset of the STUDY has a single trial, so Ok accepts the default text for a
+  STUDY of continuous datasets. Epoched STUDYs keep ``'fft'``. (#1190)
+
 - In ``eegprep-console``, ``eegh()`` prints the session history with one
   numbered command per line, newest first. Before, it returned one string that
   the console showed with literal ``\n`` separators.
+
+- In the **Precompute channel measures** window, the spectral method menu of
+  the power spectrum lists ``'psd'`` in place of ``'spectopo'``, a name that
+  ``std_precomp`` refuses. A parameter box that holds ``'specmode', 'psd'`` now
+  opens the menu on that method. EEGLAB gets the same correction. (#1189)
 
 - ``eegprep-console`` lists the plugins it loads at startup, one
   ``eegprep: adding "<plugin>" v<version>`` line each, for bundled and installed
@@ -58,6 +80,22 @@ Unreleased
 - ``clean_windows``, and with it ``clean_asr`` and ``pop_clean_rawdata``, now drop a
   final kept sample that stands alone after a rejected last window, as EEGLAB does.
   The cleaned data can be one sample shorter than before in that case. (#1145)
+
+- ``std_precomp`` and ``pop_precomp`` now compute the ``'fft'`` spectrum as EEGLAB
+  ``std_spec`` does: each epoch is detrended, tapered with a Hamming window and
+  transformed, and the squared magnitude is stored from the first frequency above
+  0 Hz to the last one below the Nyquist frequency. ``logtrials`` is read: ``'on'``,
+  the default for ``'fft'``, averages the decibels of the trials. Before,
+  ``specmode`` and ``logtrials`` were ignored and every spectrum was a Welch
+  estimate on a 1 Hz grid, so the stored ``'fft'`` values and frequencies change:
+  recompute them with ``recompute='on'``. ``'pmtm'``, ``'pburg'`` and
+  ``'ft_freqanalysis'`` now raise an error instead of returning the Welch
+  spectrum, and so does ``'fft'`` on a dataset with one trial (continuous data),
+  which EEGPrep does not cut into 1 s epochs yet: the ``pop_precomp`` dialog now
+  accepts ``'specmode', 'psd'`` for such datasets. The dialog also accepts
+  ``'logtrials', 'on'``, and its **Test** plot averages the trials as the run
+  does. Spectra computed without ``specmode`` and ``logtrials`` do not change.
+  (#1165)
 
 - ``pop_precomp`` dialogs react to clicks as in EEGLAB. Checking a measure enables its
   **...** and **Test** buttons with its parameter box. **...** opens the parameter
