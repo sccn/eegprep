@@ -595,7 +595,7 @@ def test_precomp_parameter_dialog_ignores_text_it_cannot_parse():
 
 @pytest.mark.gui
 def test_precomp_spectrum_parameter_dialog_follows_the_method(qt_dialogs):
-    """pop_precomp.m 562 to 572: logtrials is for fft and spectopo, ft_output for ft_freqanalysis."""
+    """pop_precomp.m 562 to 572: logtrials is for fft and psd, ft_output for ft_freqanalysis."""
     study, datasets = _study_pair()
     renderer = _Renderer(None)
     spec = pop_precomp_dialog_spec(study, datasets, "channels", renderer=renderer)
@@ -603,17 +603,29 @@ def test_precomp_spectrum_parameter_dialog_follows_the_method(qt_dialogs):
     widgets = qt_dialogs.build(renderer.spec)
 
     states = {}
-    for index, method in enumerate(("fft", "spectopo", "pburg", "pmtm", "ft_freqanalysis")):
+    for index, method in enumerate(controls_by_tag(renderer.spec)["specmode"].string.split("|")):
         widgets["specmode"].setCurrentIndex(index)
         states[method] = (widgets["logtrials"].isEnabled(), widgets["ft_output"].isEnabled())
 
     assert states == {
         "fft": (True, False),
-        "spectopo": (True, False),
+        "psd": (True, False),
         "pburg": (False, False),
         "pmtm": (False, False),
         "ft_freqanalysis": (False, True),
     }
+
+
+def test_precomp_spectrum_parameter_dialog_writes_psd_that_ok_accepts():
+    study, datasets = _study_pair()
+    renderer = _Renderer({"specmode": 2})
+    spec = pop_precomp_dialog_spec(study, datasets, "channels", renderer=renderer)
+    written = {}
+
+    _precomp_action(spec, "spec_button")({"spec_params": "'specmode', 'fft', 'logtrials', 'off'"}, written.update)
+
+    assert written == {"spec_params": "'specmode','psd','logtrials','off','ft_output','pow'"}
+    spec.validate(_precomp_values(spec, spectra_on=True, **written))
 
 
 def _precomp_values(spec, **checked):
