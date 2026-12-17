@@ -178,13 +178,16 @@ squared magnitude of the transform at ``k * srate / nfft`` for ``k`` from 1 to
 computes it. ``logtrials`` sets the average over trials stored in ``specdata``:
 ``'on'`` (the default for ``'fft'``) averages the decibels of the trials and
 ``'off'`` (the default for ``'psd'``) converts the average power to decibels.
-``'pmtm'``, ``'pburg'`` and ``'ft_freqanalysis'`` raise an error, and so does
-``'fft'`` on a dataset with a single trial, because EEGPrep does not yet cut
-continuous data into 1 s epochs as EEGLAB does: use ``'psd'`` for such
-datasets, or epoch them first, for example with ``eeg_regepochs``. Before this
-change ``specmode`` and ``logtrials`` were not read and every spectrum was the
-Welch one, so recompute a spectrum that was asked with ``'fft'`` using
-``recompute='on'``.
+``'pmtm'``, ``'pburg'`` and ``'ft_freqanalysis'`` raise an error.
+
+A dataset with a single trial (continuous data) is first cut into 1 s epochs,
+one every 0.5 s, as EEGLAB ``std_spec`` does, and the spectrum (``'psd'`` or
+``'fft'``) is computed on these epochs. An epoch that contains a boundary
+event or runs past the end of the recording is left out, and a recording
+that leaves no epoch, for example one shorter than 1 s, raises an error.
+With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
+continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
+over the whole recording: recompute it with ``recompute='on'``.
 
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
