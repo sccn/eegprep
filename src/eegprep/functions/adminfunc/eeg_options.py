@@ -5,6 +5,7 @@ options in Python pipelines or serialize them to JSON/YAML.
 """
 
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, asdict
 
 import numpy as np
@@ -58,19 +59,22 @@ EEG_OPTIONS = EEGOptions()
 EEG_OPTIONS = EEG_OPTIONS.to_dict()
 
 
+_DOUBLE_PRECISION_INSIDE: ContextVar[bool] = ContextVar("double_precision_inside", default=False)
+
+
 @contextmanager
 def double_precision_inside():
     """Keep double precision between the steps of one function, which rounds once at its end.
 
     ``clean_artifacts`` needs it: ASR turns a single precision rounding of its
-    input into differences of 4e-5 microvolts.
+    input into differences of 4e-5 microvolts. Only the calling thread is
+    affected and ``EEG_OPTIONS`` is not changed.
     """
-    option_single = EEG_OPTIONS["option_single"]
-    EEG_OPTIONS["option_single"] = 0
+    token = _DOUBLE_PRECISION_INSIDE.set(True)
     try:
         yield
     finally:
-        EEG_OPTIONS["option_single"] = option_single
+        _DOUBLE_PRECISION_INSIDE.reset(token)
 
 
 def apply_option_single(EEG):
@@ -82,7 +86,7 @@ def apply_option_single(EEG):
     each of the two fields is rounded on its own. The dataset is changed in
     place and returned.
     """
-    if not EEG_OPTIONS["option_single"]:
+    if _DOUBLE_PRECISION_INSIDE.get() or not EEG_OPTIONS["option_single"]:
         return EEG
     for field in ("data", "icaact"):
         value = EEG.get(field)

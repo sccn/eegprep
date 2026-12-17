@@ -1,13 +1,23 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from importlib import resources
 
 import numpy as np
 import pytest
 
-from eegprep import clean_artifacts, clean_drifts, eeg_interp, eeg_runica, pop_loadset, pop_saveset, pop_select
-from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, EEGOptions
+from eegprep import (
+    clean_artifacts,
+    clean_drifts,
+    eeg_checkset,
+    eeg_interp,
+    eeg_runica,
+    pop_loadset,
+    pop_saveset,
+    pop_select,
+)
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, EEGOptions, double_precision_inside
 from eegprep.functions.adminfunc.eeg_readoptions import eeg_readoptions
 from eegprep.functions.adminfunc.pop_editoptions import pop_editoptions
 from tests.eeglab_tests import eeglab_test
@@ -119,6 +129,21 @@ def test_clean_artifacts_rounds_once_at_its_end():
     assert eeg["data"].dtype == rounded["data"].dtype == np.float32
     assert double["data"].dtype == np.float64
     np.testing.assert_array_equal(rounded["data"], double["data"].astype(np.float32))
+
+
+def test_double_precision_inside_leaves_the_shared_options_alone():
+    """A long task keeps double precision between its steps without changing what the console or another task sees."""
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    eeg["data"] = eeg["data"].astype(np.float64)
+
+    with double_precision_inside():
+        inside = eeg_checkset(deepcopy(eeg))["data"].dtype
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            elsewhere = pool.submit(lambda: eeg_checkset(deepcopy(eeg))["data"].dtype).result()
+        assert EEG_OPTIONS["option_single"] == 1
+
+    assert inside == np.float64
+    assert elsewhere == np.float32
 
 
 def test_eeg_readoptions_parses_packaged_matlab_option_template():
