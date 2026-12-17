@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from tests.eeglab_python_backend_xfails import PYTHON_BACKEND_SUBTEST_XFAILS, PYTHON_BACKEND_XFAILS
 from tests.eeglab_tests import EEGLAB_TESTS_EEGLAB_COMMIT, upstream_references
@@ -358,6 +359,12 @@ def eeglab_writable_study(request, eeglab_suite_root, tmp_path):
     """Copy the original STUDY tree before workflows write measure caches."""
     source = eeglab_suite_root / "unittesting_studyfunc" / request.param
     return Path(shutil.copytree(source, tmp_path / request.param))
+
+
+@pytest.fixture
+def double_precision(monkeypatch):
+    """Turn ``option_single`` off for a test whose expected values are double precision."""
+    monkeypatch.setitem(EEG_OPTIONS, "option_single", 0)
 
 
 @pytest.fixture

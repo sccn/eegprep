@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 import scipy.io
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglabcompat import MatlabWrapper
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase
@@ -921,12 +922,15 @@ def test_matlab_backend_restores_eeg_options_bytes(tmp_path):
     raw = _OptionsFileEngine(path)
     backend = MatlabBackend()
     backend._engine = SimpleNamespace(engine=raw)
+    eegprep_option = EEG_OPTIONS["option_single"]
     backend._options = suspend_option_single(raw)
     assert b"option_single = 0" in path.read_bytes()
     assert raw.option_single == 0
+    assert EEG_OPTIONS["option_single"] == 0
     backend.close()
     assert path.read_bytes() == original
     assert raw.option_single == 1
+    assert EEG_OPTIONS["option_single"] == eegprep_option
     backend.close()
     assert path.read_bytes() == original
     assert raw.option_single == 1

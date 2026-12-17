@@ -562,6 +562,7 @@ def test_current_pop_mergeset_handles_continuous_epoched_list_and_pair_forms():
     )
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_current_pop_runica_extended_pca_produces_a_valid_reduced_decomposition():
     rng = np.random.default_rng(17)
     sources = np.vstack(
@@ -594,6 +595,7 @@ def test_current_pop_runica_extended_pca_produces_a_valid_reduced_decomposition(
     assert output["icachansind"].tolist() == list(range(6))
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_current_pop_selectevent_selects_epochs_using_a_custom_event_field():
     selected, event_indices = pop_selectevent(
         _epoched_eeg(), "position", 1, "deleteevents", "off", "deleteepochs", "on"

@@ -6,6 +6,8 @@ options in Python pipelines or serialize them to JSON/YAML.
 
 from dataclasses import dataclass, asdict
 
+import numpy as np
+
 
 @dataclass
 class EEGOptions:
@@ -53,3 +55,21 @@ class EEGOptions:
 # Default options instance mirroring the MATLAB file
 EEG_OPTIONS = EEGOptions()
 EEG_OPTIONS = EEG_OPTIONS.to_dict()
+
+
+def apply_option_single(EEG):
+    """Round ``data`` and ``icaact`` to single precision when ``option_single`` is set.
+
+    A dataset is saved in single precision. After this rounding the dataset in
+    memory equals the one a save and reload gives. EEGLAB rounds in
+    ``eeg_checkset.m`` lines 790 to 793, and only when ``data`` is double; here
+    each of the two fields is rounded on its own. The dataset is changed in
+    place and returned.
+    """
+    if not EEG_OPTIONS["option_single"]:
+        return EEG
+    for field in ("data", "icaact"):
+        value = EEG.get(field)
+        if isinstance(value, np.ndarray) and value.dtype == np.float64:
+            EEG[field] = value.astype(np.float32)
+    return EEG

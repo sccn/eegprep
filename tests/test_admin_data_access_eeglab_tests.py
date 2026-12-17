@@ -74,6 +74,34 @@ def test_upstream_eeg_getdatact_original_recordings_and_eight_calls(eeglab_backe
     )
 
 
+def _load_with_reference(eeglab_backend, sample_data, option_single):
+    eeglab_backend("pop_editoptions", "option_single", option_single, nargout=0)
+    eeg = eeglab_backend("pop_loadset", "filename", "eeglab_data_epochs_ica.set", "filepath", str(sample_data))
+    reference = np.fromfile(sample_data / "eeglab_data_epochs_ica.fdt", dtype="<f4")
+    return eeg, reference.reshape(int(eeg["nbchan"]), int(eeg["pnts"]), int(eeg["trials"]), order="F")
+
+
+@eeglab_test("regression_tests/t_eeg_getdatact_precision.m", "testSinglePrecisionRead")
+def test_upstream_eeg_getdatact_single_precision_read(eeglab_backend, eeglab_suite_root, eeglab_options_directory):
+    sample_data = eeglab_suite_root / "eeglab/sample_data"
+    eeg, reference = _load_with_reference(eeglab_backend, sample_data, 1.0)
+    assert eeg["data"].dtype == np.float32
+    np.testing.assert_array_equal(eeg["data"], reference)
+    info = eeglab_backend(
+        "pop_loadset", "filename", "eeglab_data_epochs_ica.set", "filepath", str(sample_data), "loadmode", "info"
+    )
+    subset = eeglab_backend("eeg_getdatact", info, "channel", np.array([[3.0, 7.0]]))
+    assert subset.dtype == np.float32
+    np.testing.assert_array_equal(subset, reference[[2, 6]])
+
+
+@eeglab_test("regression_tests/t_eeg_getdatact_precision.m", "testDoublePrecisionRead")
+def test_upstream_eeg_getdatact_double_precision_read(eeglab_backend, eeglab_suite_root, eeglab_options_directory):
+    eeg, reference = _load_with_reference(eeglab_backend, eeglab_suite_root / "eeglab/sample_data", 0.0)
+    assert eeg["data"].dtype == np.float64
+    np.testing.assert_array_equal(eeg["data"], reference.astype(np.float64))
+
+
 def _eeg(*, epoched: bool = False) -> dict:
     data = np.arange(3 * 20, dtype=float).reshape(3, 20)
     pnts = 5 if epoched else 20

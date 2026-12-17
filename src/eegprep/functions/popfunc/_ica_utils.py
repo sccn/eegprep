@@ -1,6 +1,7 @@
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import option_scaleicarms
+from eegprep.functions.adminfunc.eeg_checkset import _refresh_icaact, option_scaleicarms
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, apply_option_single
 from eegprep.functions.miscfunc.misc import finite_matmul, finite_pinv
 from eegprep.functions.miscfunc.pinv import pinv
 
@@ -75,7 +76,18 @@ def scale_ica_to_rms_microvolt(EEG):
     including when a dataset is saved. ICLabel reads the scaled activations
     and topography, so the decomposition is scaled before it is returned.
     The pre-scale weights and sphere are kept in ``EEG['etc']``.
+
+    With ``option_single`` the stored activations are the ones ``eeg_checkset``
+    computes when the dataset is loaded (``eeg_checkset.m:1030``, a product in
+    the class of the data), so a save and reload leaves them unchanged.
     """
+    apply_option_single(_scale_ica_to_rms_microvolt(EEG))
+    if EEG_OPTIONS["option_single"] and np.asarray(EEG.get("icaact", [])).size:
+        _refresh_icaact(EEG)
+    return EEG
+
+
+def _scale_ica_to_rms_microvolt(EEG):
     if not option_scaleicarms:
         return EEG
     weights = np.asarray(EEG.get("icaweights", []))

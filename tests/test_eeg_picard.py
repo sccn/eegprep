@@ -74,6 +74,7 @@ def test_eeg_picard_rms_scaling_follows_option_scaleicarms(monkeypatch):
     assert np.max(np.abs(column_rms - 1.0)) > 1e-3
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_eeg_picard_activations_are_unmixing_times_data():
     generator = np.random.default_rng(0)
     data = generator.standard_normal((4, 300)) + 25.0

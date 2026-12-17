@@ -56,6 +56,7 @@ def test_channel_range_error_explains_zero_based_fix():
         assert detail in message
 
 
+@pytest.mark.usefixtures("double_precision")
 @pytest.mark.parametrize("option", ["channel", "nochannel"])
 def test_numeric_channels_stay_zero_based_and_deduplicate(option):
     eeg = create_test_eeg(n_channels=4, n_samples=8)
@@ -910,6 +911,7 @@ def test_sorttrial_off_keeps_the_first_copy_of_a_duplicate():
     assert out['data'][0, 0, :].tolist() == [5, 4, 3, 2, 1]
 
 
+@pytest.mark.usefixtures("double_precision")
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_selection_preserves_input_precision(dtype):
     eeg = create_test_eeg(n_channels=2, n_samples=20, srate=10)
@@ -979,6 +981,7 @@ def test_time_range_outside_the_data_raises_and_keeps_the_dataset():
     np.testing.assert_array_equal(eeg["data"], original)
 
 
+@pytest.mark.usefixtures("double_precision")
 @pytest.mark.parametrize("trials", [[1, 2], [2]])
 def test_epoch_crop_event_endpoints_and_cached_ica(trials):
     eeg = create_test_eeg(n_channels=1, n_samples=6, n_trials=2, srate=10)

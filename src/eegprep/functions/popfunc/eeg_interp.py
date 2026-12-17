@@ -348,6 +348,10 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
     """
     current_locs = EEG['chanlocs']
     current_labels = [ch['labels'] for ch in current_locs]
+    # New channels keep the precision of the data: single precision samples stay single precision.
+    data_dtype = np.asarray(EEG['data']).dtype
+    if not np.issubdtype(data_dtype, np.floating):
+        data_dtype = np.dtype('float64')
     new_labels = [ch['labels'] for ch in new_chanlocs]
 
     # Case 1: Identical chanlocs - return as-is
@@ -376,10 +380,12 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
         # Add new channels to data array (initialize with zeros)
         original_shape = EEG['data'].shape
         if len(original_shape) == 3:  # epoched data
-            new_data = np.zeros((EEG['nbchan'] + len(new_chanlocs), original_shape[1], original_shape[2]))
+            new_data = np.zeros(
+                (EEG['nbchan'] + len(new_chanlocs), original_shape[1], original_shape[2]), dtype=data_dtype
+            )
             new_data[: EEG['nbchan'], :, :] = EEG['data']
         else:  # continuous data
-            new_data = np.zeros((EEG['nbchan'] + len(new_chanlocs), original_shape[1]))
+            new_data = np.zeros((EEG['nbchan'] + len(new_chanlocs), original_shape[1]), dtype=data_dtype)
             new_data[: EEG['nbchan'], :] = EEG['data']
 
         EEG['data'] = new_data
@@ -400,11 +406,11 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
 
         original_shape = EEG['data'].shape
         if len(original_shape) == 3:  # epoched data
-            new_data = np.zeros((len(new_chanlocs), original_shape[1], original_shape[2]))
+            new_data = np.zeros((len(new_chanlocs), original_shape[1], original_shape[2]), dtype=data_dtype)
             for old_idx, new_idx in old_to_new_idx.items():
                 new_data[new_idx, :, :] = EEG['data'][old_idx, :, :]
         else:  # continuous data
-            new_data = np.zeros((len(new_chanlocs), original_shape[1]))
+            new_data = np.zeros((len(new_chanlocs), original_shape[1]), dtype=data_dtype)
             for old_idx, new_idx in old_to_new_idx.items():
                 new_data[new_idx, :] = EEG['data'][old_idx, :]
 

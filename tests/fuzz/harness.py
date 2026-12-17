@@ -23,6 +23,7 @@ from typing import Callable
 
 import numpy as np
 import scipy.io
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab, matlab_held_data
 from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -957,9 +958,15 @@ def connect_matlab():
     return engine, suspend_option_single(engine.engine)
 
 
+# EEGPrep values of ``option_single`` that ``resume_eeg_options`` puts back.
+_EEGPREP_OPTION_SINGLE: list[int] = []
+
+
 def suspend_option_single(engine):
-    """Turn ``option_single`` off and return the options-file snapshot."""
+    """Turn ``option_single`` off in MATLAB and in EEGPrep and return the options-file snapshot."""
     snapshot = eeg_options_snapshot(engine)
+    _EEGPREP_OPTION_SINGLE.append(EEG_OPTIONS["option_single"])
+    EEG_OPTIONS["option_single"] = 0
     try:
         engine.eval("pop_editoptions('option_single', 0);", nargout=0)
         reload_eeg_options(engine)
@@ -973,6 +980,8 @@ def resume_eeg_options(engine, snapshot):
     """Write the snapshotted options file back and load it into the session."""
     restore_eeg_options(*snapshot)
     reload_eeg_options(engine)
+    if _EEGPREP_OPTION_SINGLE:
+        EEG_OPTIONS["option_single"] = _EEGPREP_OPTION_SINGLE.pop()
 
 
 def default_strategies() -> dict:

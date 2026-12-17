@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from importlib import resources
 
 import numpy as np
 import pytest
 
+from eegprep import clean_drifts, eeg_interp, eeg_runica, pop_loadset, pop_saveset, pop_select
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, EEGOptions
 from eegprep.functions.adminfunc.eeg_readoptions import eeg_readoptions
 from eegprep.functions.adminfunc.pop_editoptions import pop_editoptions
 from tests.eeglab_tests import eeglab_test
+from tests.fixtures import SAMPLE_DATASET_PATH
 
 
 def _reference_option_script(eeglab_backend, request, script, *variables):
@@ -83,6 +86,27 @@ def test_pop_editoptions_accepts_matlab_name_value_pairs():
     assert EEG_OPTIONS["option_computeica"] == 0
     assert EEG_OPTIONS["option_storedisk"] == 1
     assert command == "pop_editoptions('option_computeica', 0, 'option_storedisk', 1);"
+
+
+@pytest.mark.parametrize("option_single", [1, 0])
+def test_processed_dataset_equals_its_saved_and_reloaded_copy(tmp_path, option_single):
+    """A save and reload between two steps changes nothing (Arnaud Delorme, sccn/eegprep issue 1182)."""
+    pop_editoptions(option_single=option_single)
+    full = pop_loadset(str(SAMPLE_DATASET_PATH))
+    eeg = eeg_runica(clean_drifts(pop_select(full, channel=[1, 2, 3, 4, 5, 6]), [0.25, 0.75]), maxsteps=2)
+    precision = np.float32 if option_single else np.float64
+    assert eeg["data"].dtype == precision
+    assert eeg["icaact"].dtype == precision
+    assert eeg_interp(eeg, full["chanlocs"])["data"].dtype == precision
+
+    pop_saveset(deepcopy(eeg), str(tmp_path / "step.set"))
+    reloaded = pop_loadset(str(tmp_path / "step.set"))
+
+    if option_single:
+        np.testing.assert_array_equal(reloaded["data"], eeg["data"])
+        np.testing.assert_array_equal(reloaded["icaact"], eeg["icaact"])
+    else:
+        assert np.any(reloaded["data"] != eeg["data"])
 
 
 def test_eeg_readoptions_parses_packaged_matlab_option_template():

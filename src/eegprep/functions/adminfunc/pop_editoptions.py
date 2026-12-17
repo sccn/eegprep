@@ -9,7 +9,9 @@ because they have no meaning in Python:
   variables (the EEGLAB 2021 format), with no switch to undo it.
 - ``option_memmapdata``: memory-mapped arrays are not a preference in Python;
   ``pop_loadset(..., memmap=True)`` maps a ``.fdt`` sidecar.
-- ``option_single``: precision is not a preference; the option has no effect.
+- ``option_single``: not shown; scripts set it with
+  ``pop_editoptions(option_single=0)``. When it is set (the default), dataset
+  functions return ``data`` and ``icaact`` in single precision.
 - ``option_eegobject``: the EEG object is a MATLAB class; EEG is a dict here.
 - ``option_scaleicarms``: ICA activities are always scaled to RMS microvolt.
 - ``option_showadvanced``: no advanced options are left to reveal.

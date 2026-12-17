@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 import numpy as np
+import pytest
 
 from eegprep import eeg_mir, eeg_pvaf
 from eegprep.functions.miscfunc.misc import finite_matmul
@@ -116,6 +117,7 @@ class TestEegAmicaReconstruction(unittest.TestCase):
 class TestEegAmicaRmsScaling(unittest.TestCase):
     """eeg_amica scales components to RMS microvolt, as eeg_runica and eeg_picard do."""
 
+    @pytest.mark.usefixtures("double_precision")
     def test_mixing_columns_have_rms_one_and_the_scale_moves_no_projection(self):
         EEG = _make_test_eeg(n_channels=4, n_samples=2000, n_trials=1)
         result = eeg_amica(EEG, max_iter=150, max_threads=2)
@@ -254,6 +256,7 @@ class TestEegAmicaRegressions(unittest.TestCase):
         ix = np.argmax(np.abs(icaact2d), axis=1)
         self.assertTrue(np.all(icaact2d[np.arange(icaact2d.shape[0]), ix] >= 0))
 
+    @pytest.mark.usefixtures("double_precision")
     def test_eeg_amica_scales_mixing_columns_to_unit_rms(self):
         eeg = _continuous_eeg()
         captured = {}

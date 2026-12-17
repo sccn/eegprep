@@ -105,6 +105,7 @@ def test_pop_importegimat_uses_embedded_sampling_rate(tmp_path: Path) -> None:
     assert ", 500, 20, 'Session'" in command
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_pop_importegimat_loads_continuous_session_data(tmp_path: Path) -> None:
     path = tmp_path / "continuous.mat"
     data = np.arange(129 * 12, dtype=np.float64).reshape(129, 12)

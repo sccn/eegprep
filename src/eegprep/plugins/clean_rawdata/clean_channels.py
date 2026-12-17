@@ -115,8 +115,10 @@ def clean_channels(
         for original channels that remain. It is left unchanged when nothing
         is removed.
 
-    The input ``data`` array is replaced with float64. When nothing is
-    removed, the same dataset object is returned and ``etc`` is unchanged.
+    The input ``data`` array is replaced with float64 for the computation,
+    and the returned dataset stores float32 when the input was float32. When
+    nothing is removed, the same dataset object is returned and ``etc`` is
+    unchanged.
     When channels are removed, the returned dataset is new. The caller's
     channel count and ``etc`` stay as they were, while the caller's samples
     are the float64 array written before that copy. Copy the dataset with
@@ -131,6 +133,7 @@ def clean_channels(
     EEG : data set with bad channels removed
     diagnostics : dict, only when ``return_diagnostics`` is true
     """
+    single_input = np.asarray(EEG['data']).dtype == np.float32
     EEG['data'] = np.asarray(EEG['data'], dtype=np.float64)
     C, S = EEG['data'].shape
     Fs = EEG['srate']
@@ -247,6 +250,8 @@ def clean_channels(
             EEG = remove_channels_without_pop_select(EEG, removed_channels)
         update_clean_channel_mask(EEG, removed_channels)
 
+    if single_input:
+        EEG['data'] = np.asarray(EEG['data'], dtype=np.float32)
     if not return_diagnostics:
         return EEG
     return EEG, {

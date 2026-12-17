@@ -388,7 +388,7 @@ def test_cleaning_functions_follow_the_documented_mutation_contract():
     drifted = clean_drifts(drifts)
     assert drifted is drifts
     assert drifts["data"] is not drifts_data
-    assert drifts["data"].dtype == np.float64
+    assert drifts["data"].dtype == np.float32
     assert drifts["etc"]["clean_drifts_kernel"].ndim == 1
 
     flat = copy.deepcopy(source)
@@ -404,8 +404,8 @@ def test_cleaning_functions_follow_the_documented_mutation_contract():
     cleaned = clean_channels(channels, **_channel_kwargs())
     assert cleaned is channels
     assert channels["data"] is not channels_data
-    assert channels["data"].dtype == np.float64
-    np.testing.assert_array_equal(channels["data"], original.astype(np.float64))
+    assert channels["data"].dtype == np.float32
+    np.testing.assert_array_equal(channels["data"], original)
     assert "clean_channel_mask" not in channels["etc"]
 
     nolocs = copy.deepcopy(source)
@@ -413,8 +413,8 @@ def test_cleaning_functions_follow_the_documented_mutation_contract():
     nolocs_result, _removed = clean_channels_nolocs(nolocs, min_corr=0.0, linenoise_aware=False)
     assert nolocs_result is nolocs
     assert nolocs["data"] is not nolocs_data
-    assert nolocs["data"].dtype == np.float64
-    np.testing.assert_array_equal(nolocs["data"], original.astype(np.float64))
+    assert nolocs["data"].dtype == np.float32
+    np.testing.assert_array_equal(nolocs["data"], original)
     assert "clean_channel_mask" not in nolocs["etc"]
 
     windows = copy.deepcopy(source)

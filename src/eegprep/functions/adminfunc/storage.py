@@ -899,6 +899,9 @@ def read_fdt(filename: str | Path, eeg: dict[str, Any]) -> np.ndarray:
     expected = int(np.prod(shape))
     if values.size != expected:
         raise ValueError(f"EEG data sidecar has {values.size} samples, expected {expected}")
+    if not EEG_OPTIONS["option_single"]:
+        # eeg_getdatact.m:243 reads 'float32' into double without option_single.
+        values = values.astype(np.float64)
     return values.reshape(shape, order="F")
 
 

@@ -8,7 +8,7 @@ from contextlib import contextmanager
 import numpy as np
 import os
 
-from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, apply_option_single
 from eegprep.functions.adminfunc.storage import MemmapData, OffloadedData
 from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list, restore_dataset_container, struct_records
@@ -637,6 +637,12 @@ def eeg_checkset(EEG, *checks, load_data=True):
                 raise FileNotFoundError(f"Data file {file_name} not found")
         EEG['data'] = np.fromfile(file_name, dtype='float32').reshape(EEG['pnts'] * EEG['trials'], EEG['nbchan'])
         EEG['data'] = EEG['data'].T.reshape(EEG['nbchan'], EEG['trials'], EEG['pnts']).transpose(0, 2, 1)
+        if not EEG_OPTIONS['option_single']:
+            # eeg_getdatact.m:243 reads 'float32' into double without option_single.
+            EEG['data'] = EEG['data'].astype(np.float64)
+
+    # eeg_checkset.m:790-793
+    apply_option_single(EEG)
 
     _match_counts_to_data(EEG)
     _normalize_optional_fields(EEG)
