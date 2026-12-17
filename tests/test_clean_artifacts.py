@@ -207,6 +207,7 @@ def test_issue_524_clean_asr_still_names_the_short_calibration():
         )
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_one_calibration_window_skips_the_burst_and_keeps_samples(caplog):
     rng = np.random.default_rng(524)
     data = rng.standard_normal((4, 71))
@@ -364,6 +365,7 @@ def test_three_window_reference_skips_asr_and_still_removes_windows():
     assert popped["srate"] == eeg["srate"]
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_skipped_asr_keeps_the_sampling_rate_and_removes_windows():
     """A non-integer rate stays put when the fit width grid cannot be indexed.
 
