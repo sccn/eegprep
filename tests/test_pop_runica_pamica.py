@@ -96,6 +96,7 @@ def _replay(eeg, record):
         )
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_icawinv_times_icaact_reconstructs_the_data_at_full_rank():
     eeg = _synthetic_eeg()
 
@@ -110,6 +111,7 @@ def test_icawinv_times_icaact_reconstructs_the_data_at_full_rank():
     assert eeg["icaweights"] is None
 
 
+@pytest.mark.usefixtures("double_precision")
 @pytest.mark.parametrize("call", [eeg_pamica, lambda eeg, **options: pop_runica(eeg, icatype="pamica", **options)])
 def test_mixing_columns_have_unit_rms_like_eeglab(call):
     eeg = _synthetic_eeg()
@@ -245,6 +247,7 @@ def test_eeglab_option_names_reach_pamica_under_its_names():
     assert np.array_equal(by_keyword["icaweights"], by_text["icaweights"])
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_icaweights_and_icasphere_are_the_unmixing_pamica_applies():
     eeg = _synthetic_eeg()
     data = np.asarray(eeg["data"], dtype=np.float64)
@@ -296,6 +299,7 @@ def test_the_record_gives_the_rank_that_ran_beside_the_requested_pcakeep():
     assert eeg_pamica(eeg, max_iter=10)["etc"]["pamica"]["rank"] == 6
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_rank_reduced_fit_maps_components_to_all_channels():
     eeg = _synthetic_eeg()
     data = np.asarray(eeg["data"], dtype=np.float64)
@@ -602,6 +606,7 @@ def test_the_activations_are_computed_without_numpy_matmul_warnings():
     assert np.isfinite(result["icaact"]).all()
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_an_epoched_dataset_gives_epoched_activations():
     generator = np.random.RandomState(5)
     channels, points, trials = 4, 500, 6

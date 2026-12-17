@@ -4,7 +4,9 @@ Each stage test loads one saved dataset and runs that stage in Python and in
 EEGLAB. The chained pipeline is opt-in (``--run-heavy-reference``) because it
 is the only check that lets earlier differences accumulate.
 
-MATLAB ``option_single`` is turned off for these calls and restored afterward.
+``option_single`` is turned off on both sides for these calls and restored
+afterward: in MATLAB by the ``matlab`` fixture, in EEGPrep by the
+``double_precision`` fixture it requests and in the shared input fixtures.
 The snapshot reads the ``option_file`` left in the base workspace by
 ``eeglab_options`` (``~/eeg_options.m`` when that file is the one EEGLAB
 loads) and writes those bytes back. EEGLAB otherwise stores the shared input
@@ -33,6 +35,7 @@ import pytest
 import scipy.io
 from scipy.optimize import linear_sum_assignment
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglabcompat import MatlabWrapper, _restore_double_eeg_data
 from eegprep.functions.miscfunc.event_utils import is_boundary_event
 from eegprep.functions.popfunc.eeg_interp import eeg_interp
@@ -468,7 +471,7 @@ def _require_picard(engine):
 
 
 @pytest.fixture
-def matlab(eeglab_matlab_engine):
+def matlab(eeglab_matlab_engine, double_precision):
     options_path, original = eeg_options_snapshot(eeglab_matlab_engine)
     eeglab_matlab_engine.eval("pop_editoptions('option_single', 0);", nargout=0)
     try:
@@ -494,13 +497,17 @@ def p300_reref(p300_imported, tmp_path_factory):
 @pytest.fixture(scope="session")
 def p300_clean(p300_reref, tmp_path_factory):
     directory = tmp_path_factory.mktemp("p300-clean")
-    cleaned, _highpass, _burst, _removed = clean_artifacts(p300_reref, **CLEAN_PARAMS)
-    return _reload(cleaned, directory / "clean.set")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(EEG_OPTIONS, "option_single", 0)
+        cleaned, _highpass, _burst, _removed = clean_artifacts(p300_reref, **CLEAN_PARAMS)
+        return _reload(cleaned, directory / "clean.set")
 
 
 @pytest.fixture(scope="session")
 def p300_picard(p300_clean):
-    return eeg_picard(p300_clean)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(EEG_OPTIONS, "option_single", 0)
+        return eeg_picard(p300_clean)
 
 
 @pytest.fixture
