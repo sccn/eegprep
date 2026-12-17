@@ -32,8 +32,11 @@ What Carries Over
 What Changes
 ============
 
-``pop_select`` and ``pop_selectevent`` preserve the input data precision.
-Selecting imported BDF data in float64 does not round it to float32. Embedded
+``pop_select`` and ``pop_selectevent`` do not change the data precision
+themselves. With ``option_single`` set (the default), ``eeg_checkset`` rounds
+double precision data to single precision at the end of each function, as in
+EEGLAB. With ``pop_editoptions(option_single=0)``, selecting imported BDF data
+in float64 does not round it to float32. See :ref:`data_precision`. Embedded
 ``.set`` save precision is a separate serialization policy; two-file ``.fdt``
 storage uses float32. Release-readiness F50's embedded-save policy is assigned
 to stream S1, outside the selection fixes.
@@ -767,9 +770,9 @@ not start at time 0 is refused, paused or not, as in EEGLAB.
 
 These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
 
-* Datasets stay ``float64``. ``option_single`` is not shown in Preferences and
-  has no effect. Applying it would change results that are already checked
-  against EEGLAB.
+* ``option_single`` is not shown in Preferences. Scripts set it with
+  ``pop_editoptions(option_single=0)``. See :ref:`data_precision` for what it
+  does.
 * ``pop_chanevent`` accepts comparisons, arithmetic, ``abs``, ``round``,
   ``bitand``, ``&``, ``|``, and parentheses. It does not evaluate arbitrary
   MATLAB text. ``pop_chanevent.m`` line 225 prefixes ``X =`` only when the
