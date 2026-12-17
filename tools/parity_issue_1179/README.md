@@ -59,7 +59,7 @@ other four, alone on the same cores.
 | Pipeline | `run_pipeline_eegprep.py` of sccn/eegprep_parity_test at `0cc701ffc` |
 | MATLAB reference | R2025b Update 7 (25.2.0.3360999), FFTW 3.3.8 sse2-avx, MKL 2024.1 |
 | EEGLAB, clean_rawdata | develop `35712da9e`, master `3a1e36a90`, `option_single = 1` |
-| Folder | `/mnt/v1/arno/parity_ica/fix1179` (`develop`, `fftw`, `single`, `both`) |
+| Folder | `/mnt/v1/arno/parity_ica/fix1179` (`develop`, `fftw`, `single`, `both`, `single_full`) |
 
 Every recording of a variant used the same commit and libraries. Each
 recording ran on four cores and four BLAS threads: cores 1, 3, 5, 7 for
@@ -82,6 +82,23 @@ checked that day in MATLAB batch on sub-002: `clean_drifts` gives the saved
 values bit for bit, and its output, cut with the saved channel and sample
 selection, gives the saved samples of the cleaning step exactly.
 
+The reference is not a default EEGLAB session. `observe.py matlab` calls
+EEGLAB through the MATLAB bridge of EEGPrep (`eeglabcompat.py`,
+`matlab_restore_input`), and the bridge assigns the input data as double
+before every function. So every MATLAB function of the reference computed on
+double data, whatever `option_single` says. `checks/matl_session.m` runs the
+same calls in a session that holds single data (`option_single = 1`, a private
+copy of the reference EEGLAB with that line appended to `eeglab_options.m`).
+On sub-001, 002 and 009 it gives the reference bit for bit at cleaning and
+component removal, the ICA within 4e-15 and the same ICLabel classes. At
+interpolation 10% to 43% of the samples are more than one float32 step from
+the reference, 1.3e-4 microvolts at most: `eeg_interp` computes in single there.
+
+`results/per_step.csv` holds one row per variant, recording and step of the
+December 16 runs: the two ICA errors, the ICLabel changes, and for the step the
+largest float32 distance, the samples over one step and the largest difference
+in microvolts.
+
 ## Numbers to expect for sub-002
 
 | Variant | ICA unmixing | ICA mixing | ICLabel changed | Cleaning: largest float32 distance (samples over one step) |
@@ -96,14 +113,22 @@ The ICA numbers depend on the number of BLAS threads. With one thread
 December 10. In seven recordings the thread count alone moves the ICA
 matrices of EEGPrep by 2e-6 to 6e-5.
 
-## Other checks kept in the folder on jamming
+## Other checks
 
-- `savechain.py`: the chain run from the cleaned dataset kept in memory and
-  from the same dataset saved and reloaded (issue 1182).
-- `matl_step3.m` and `mat_compare.py`: MATLAB against itself at the cleaning
-  step, with the FFT planner or `option_single` changed.
-- `dtype_trace.py` and `dtype_sweep.py`: the precision of the data each
-  function returns.
+In `checks/`, run from `/mnt/v1/arno/parity_ica/fix1179` on jamming:
+
+- `savechain.py <variant> <recording>`, with `PYTHONPATH` set to the variant's
+  `src`: the chain run from the cleaned dataset kept in memory and from the
+  same dataset saved and reloaded (issue 1182).
+- `matl_session.m`, with `SUB=<recording> matlab -batch "run('matl_session.m')"`:
+  the single precision EEGLAB session described above. `session_ica.py`
+  compares its ICA and ICLabel output with the reference.
+- `matl_step3.m`, with `SUB`, `PLANNER` (`estimate` or `measure`) and `TAG`:
+  the cleaning step of MATLAB with the chosen FFT planner.
+- `matl_interp.m`: the interpolation of MATLAB on single and on double input.
+
+Kept only in the folder on jamming: `mat_compare.py`, `dtype_trace.py` and
+`dtype_sweep.py` (the precision of the data each function returns).
 
 ## Smallest input
 
