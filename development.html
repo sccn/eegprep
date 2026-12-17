@@ -614,7 +614,9 @@ uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </sp
 </div>
 <p>The command discovers wrapper and regression methods directly from MATLAB,
 collects <code class="docutils literal notranslate"><span class="pre">eeglab_test</span></code> metadata through pytest, and prints every missing or
-stale reference. Pass <code class="docutils literal notranslate"><span class="pre">--json</span></code> for automation. It deliberately rejects the
+stale reference. It leaves out the three <code class="docutils literal notranslate"><span class="pre">regression_tests</span></code> files that test
+the suite’s own MATLAB harness (<code class="docutils literal notranslate"><span class="pre">SUITE_HARNESS_TESTS</span></code>), because they call no
+EEGLAB function. Pass <code class="docutils literal notranslate"><span class="pre">--json</span></code> for automation. It deliberately rejects the
 old <code class="docutils literal notranslate"><span class="pre">eeglab-testcases</span></code> repository, a checkout at another commit, and
 provenance that does not exist in the pinned suite.</p>
 <section id="source-fidelity-and-graphical-validation">
@@ -969,235 +971,75 @@ call. Otherwise R2026a can reactivate an older docked figure between calls,
 causing later plots to reuse its colorbar axes. This test-only boundary keeps
 the source’s figure selection without changing docking or plotting options.</p>
 </section>
-<section id="limo-preprocessing-source-correction">
-<h4>LIMO preprocessing source correction<a class="headerlink" href="#limo-preprocessing-source-correction" title="Link to this heading">#</a></h4>
-<p>The separately approved <code class="docutils literal notranslate"><span class="pre">limo_preproc_stats_hw.m</span></code> correction captures
-<code class="docutils literal notranslate"><span class="pre">pop_limo</span></code>’s existing third output and resolves the adjacency and Beta/LIMO/
-contrast text-list paths from the generated model directory. The pinned
-reference writes these under <code class="docutils literal notranslate"><span class="pre">derivatives2/derivatives</span></code> with a study-prefixed
-GLM name; the original script expects the older paths. The correction preserves
-all 18 subjects, preprocessing options, text-list inputs, 1,000 second-level
-bootstraps, calculations and plots.</p>
-<p><code class="docutils literal notranslate"><span class="pre">prepare_limo_preprocessing_source_overlay</span></code> in
-<code class="docutils literal notranslate"><span class="pre">tests.test_limo_eeglab_tests</span></code> verifies the original SHA-256 and applies
-<code class="docutils literal notranslate"><span class="pre">tests/matlab/limo_preproc_stats_hw.source-corrections.patch</span></code> only to a scratch
-copy. Its integrity regression reverses the approved edits byte-for-byte and
-checks that the pinned source remains unchanged. The Python-owned workflow uses
-the same path expressions without evaluating the complete native script.
-Ordinary integrity checks do not establish full live validation.</p>
-<p>The port also publishes the current <code class="docutils literal notranslate"><span class="pre">STUDY</span></code> before <code class="docutils literal notranslate"><span class="pre">pop_limo</span></code> and the
-original three-argument contrast call. Native <code class="docutils literal notranslate"><span class="pre">limo_settings_script</span></code> reads
-base <code class="docutils literal notranslate"><span class="pre">STUDY</span></code> even when its caller has a valid local value; the earlier redraw
-precedes the script’s new design. These explicit assignments reproduce the
-script’s current workspace instead of supplying its stale pre-design copy.
-The Python-owned workflow snapshots/restores base/global state, and the scratch
-overlay’s inverse removes both assignments to recover the pinned source.</p>
-<p>The pinned preprocessing script is interactive even after all input paths are
-resolved: <code class="docutils literal notranslate"><span class="pre">limo_add_plots</span></code> plots its supplied files, then asks for another
-central-tendency file until Cancel is selected. The first such dialog follows
-the three unweighted ERP files. Its port and scratch source overlay now use
-<code class="docutils literal notranslate"><span class="pre">eegprep_test_limo_add_plots</span></code>: the original native plotting function executes
-with every supplied file and unchanged options, while a scoped file-input
-fixture declines exactly one optional next-file request. A different prompt,
-repeated request or missing expected request fails. The original path and file
-chooser are restored even on failure. Live checks assert the actual plotted
-values and confidence-interval patches, and reject a required metadata chooser.
-This is explicit scripted file-input cancellation, not validation of clicking
-the native chooser. No extra file, computed result or plotting implementation
-is fabricated. The overlay’s inverse also removes these eight wrapper names
-and recovers the original source byte-for-byte.</p>
-<p>The subsequent original per-subject plotting call exposes a separate pinned
-LIMO failure: its <code class="docutils literal notranslate"><span class="pre">'variable'</span></code> parser assigns the numeric subject index to
-<code class="docutils literal notranslate"><span class="pre">infile</span></code> instead of retaining the supplied file list. <code class="docutils literal notranslate"><span class="pre">load(file)</span></code> then
-fails because the index is not a filename. Both the direct native call and
-the test wrapper reproduce this with the retained real six-file ERP inputs.
-The wrapper does not change this parser, suppress the error or omit the
-18-subject plotting loop. Successful optional-file cancellation therefore
-does not establish full preprocessing-workflow success.</p>
-</section>
-<section id="limo-integration-source-correction">
-<h4>LIMO integration source correction<a class="headerlink" href="#limo-integration-source-correction" title="Link to this heading">#</a></h4>
-<p>The companion <code class="docutils literal notranslate"><span class="pre">limo_test_integration.m</span></code> overlay applies five separately
-approved path-only corrections: the generated derivative/list directory,
-study-prefixed GLM names, <code class="docutils literal notranslate"><span class="pre">Gp-1</span></code> group spelling, grouped contrast basenames
-from the first subject’s returned contrast files, and the second-level
-<code class="docutils literal notranslate"><span class="pre">H0/Betas_desc-H0.mat</span></code> filename. The Python workflow and native overlay use
-the same generated model paths. Original text-list, cell and ragged-array
-inputs, all 18 subjects, OLS/WLS models, nine status sections, 101 bootstraps,
-statistical options and assertions remain unchanged. Historical cleanup is not
-corrected by this overlay.</p>
-<p>A separately authorized workspace-setup correction publishes the current local
-<code class="docutils literal notranslate"><span class="pre">STUDY</span></code> into MATLAB’s base workspace immediately before the original
-two <code class="docutils literal notranslate"><span class="pre">pop_limo</span></code> model calls and the three-argument WLS
-<code class="docutils literal notranslate"><span class="pre">limo_batch('contrast</span> <span class="pre">only',</span> <span class="pre">[],</span> <span class="pre">contrast)</span></code> call. Native
-function-scope reproduction with all 18 retained models confirmed that the
-earlier no-argument <code class="docutils literal notranslate"><span class="pre">eeglab</span></code> call clears base/global <code class="docutils literal notranslate"><span class="pre">STUDY</span></code> and that LIMO’s
-implicit discovery reads base, not the caller’s valid local variable. The
-<code class="docutils literal notranslate"><span class="pre">limo_settings_script</span></code> called from <code class="docutils literal notranslate"><span class="pre">limo_batch</span></code> also overwrites an explicitly
-passed local <code class="docutils literal notranslate"><span class="pre">STUDY</span></code> from base before metadata export, requiring the same setup
-before both model calls. After the original post-load 6/7/5 group assignment,
-the overlay also refreshes only <code class="docutils literal notranslate"><span class="pre">STUDY.group</span></code> using the original
-<code class="docutils literal notranslate"><span class="pre">std_checkset</span></code> expression <code class="docutils literal notranslate"><span class="pre">unique_bc({STUDY.datasetinfo.group})</span></code>. The load
-checked this summary before the manual assignments, retaining an empty label; native
-LIMO requires it to emit grouped text lists. Dataset membership and order are
-unchanged. The three-argument discovery path remains exercised; no fourth
-argument or runtime repair is substituted. The native overlay uses the existing state-only
-<code class="docutils literal notranslate"><span class="pre">eegprep_test_base_workspace</span></code> helper with <code class="docutils literal notranslate"><span class="pre">onCleanup</span></code>; the Python-owned
-MATLAB workflow uses the same snapshot/restore helper and a pytest finalizer.
-Both preserve the prior base/global workspace even on failure. The native
-snapshot helper remains locked until restoration because EEGLAB initialization
-executes <code class="docutils literal notranslate"><span class="pre">clear</span> <span class="pre">functions</span></code>, which otherwise discards its saved state. The native
-overlay requires <code class="docutils literal notranslate"><span class="pre">tests/matlab</span></code> on the path, as supplied by the hybrid harness.</p>
-<p><code class="docutils literal notranslate"><span class="pre">prepare_limo_integration_source_overlay</span></code> in <code class="docutils literal notranslate"><span class="pre">tests.test_limo_eeglab_tests</span></code>
-checks the original SHA-256 before applying the exact substrings and occurrence
-counts in <code class="docutils literal notranslate"><span class="pre">tests/matlab/limo_test_integration.source-corrections.json</span></code> to a
-scratch copy. JSON preserves literal trailing spaces on affected source lines
-that the required whitespace checks would remove from a unified patch. An
-independent inverse regression recovers the pinned source byte-for-byte; no
-reference checkout is edited. Full live validation remains a separate check.</p>
-<p>The retained full integration run completed all 18 OLS and 18 WLS models,
-with 36 OLS and 18 WLS contrasts, then failed before the seven second-level
-sections. Pinned <code class="docutils literal notranslate"><span class="pre">limo_glm_handling</span></code> writes subject-prefixed
-<code class="docutils literal notranslate"><span class="pre">sub-NNN_desc-R2.mat</span></code> files, but <code class="docutils literal notranslate"><span class="pre">limo_best_electrodes</span></code> loads <code class="docutils literal notranslate"><span class="pre">R2.mat</span></code>
-when given the original LIMO-model list. The identical native list-input call
-reproduces the failure. Preserve that input and failure: replacing the list
-with R2-file paths would bypass the workflow being ported, not validate it.</p>
-</section>
-<section id="isolated-limo-implementation-corrections">
-<h4>Isolated LIMO implementation corrections<a class="headerlink" href="#isolated-limo-implementation-corrections" title="Link to this heading">#</a></h4>
-<p>Implementation corrections were explicitly approved on September 29, 2026
-for an isolated reference copy only. They are separate from the test-source
-overlays above. <code class="docutils literal notranslate"><span class="pre">tests/matlab/limo_isolated_reference_fixes.patch</span></code> records
-eight corrections in four files:</p>
+<section id="limo-reference-tests">
+<h4>LIMO reference tests<a class="headerlink" href="#limo-reference-tests" title="Link to this heading">#</a></h4>
+<p><code class="docutils literal notranslate"><span class="pre">test_reference_limo_preprocessing_and_statistics</span></code> and
+<code class="docutils literal notranslate"><span class="pre">test_reference_limo_integration</span></code> in <code class="docutils literal notranslate"><span class="pre">tests.test_limo_eeglab_tests</span></code> replay
+<code class="docutils literal notranslate"><span class="pre">limo_preproc_stats_hw.m</span></code>, <code class="docutils literal notranslate"><span class="pre">limo_test_integration.m</span></code> and
+<code class="docutils literal notranslate"><span class="pre">limo_test_second_level.m</span></code> call by call, with all 18 subjects of
+<code class="docutils literal notranslate"><span class="pre">ds002718</span></code> and the original options and bootstrap counts. Completion of
+every call is the oracle, as in the MATLAB scripts. Like those scripts since
+suite pull request 13, the ports:</p>
 <ul class="simple">
-<li><p>The plotting parser assigns <code class="docutils literal notranslate"><span class="pre">'variable'</span></code> to its existing selector <code class="docutils literal notranslate"><span class="pre">v</span></code>
-instead of overwriting the filename list.</p></li>
-<li><p>For explicit scalar subject selection in four-dimensional Time data with
-one condition, the plotter selects the fourth (subject) axis, preserving
-channel/frame dimensions. The writer saves arrays as channel, frame,
-condition, subject; the original reader wrongly selected the condition axis.
-Other layouts and unspecified-variable interaction are unchanged.</p></li>
-<li><p>The R2 reader uses the mass-univariate writer’s subject-prefixed filename,
-retaining <code class="docutils literal notranslate"><span class="pre">R2.mat</span></code> for non-BIDS and multivariate models.</p></li>
-<li><p>The reader checks whether optional <code class="docutils literal notranslate"><span class="pre">chanlocs.urchan</span></code> metadata exists before
-reading it, matching its documented contract. The optional output retains
-its existing NaN initialization when absent; no channel mapping is invented.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">limo_random_select</span></code> unwraps a singleton inner filename cell before
-<code class="docutils literal notranslate"><span class="pre">fileparts</span></code>. Native <code class="docutils literal notranslate"><span class="pre">limo_batch</span></code> returns these nested contrast lists;
-concatenating the cell-valued basename and extension previously turned one
-filename into two entries. The original list shapes remain unchanged.</p></li>
-<li><p>The original group-orientation warning formats its numeric group count into
-the message instead of passing that count as a graphical window title. The
-warning and source input orientation are retained.</p></li>
-<li><p>Channel selection parses the existing numeric text as a vector, preserving
-the supplied optimized channel indices. The scalar-only conversion previously
-returned NaN for the original multi-subject vector.</p></li>
-<li><p>Single-channel Time-domain TFCE null data retain the channel, frame and
-bootstrap axes when selecting the existing t-statistic. The original
-<code class="docutils literal notranslate"><span class="pre">squeeze</span></code> removed the channel axis, so the unchanged bootstrap loop indexed
-a nonexistent third dimension. <code class="docutils literal notranslate"><span class="pre">reshape</span></code> preserves the same values as
-<code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">x</span> <span class="pre">frames</span> <span class="pre">x</span> <span class="pre">bootstraps</span></code>; multi-channel and Time-Frequency branches are
-unchanged.</p></li>
+<li><p>write every product to a new folder next to the copied dataset, never into
+it, and refuse a folder that exists;</p></li>
+<li><p>seed MATLAB’s generator with <code class="docutils literal notranslate"><span class="pre">rng(0)</span></code> and restore it afterwards;</p></li>
+<li><p>pass <code class="docutils literal notranslate"><span class="pre">'verbose','noGUI'</span></code> to <code class="docutils literal notranslate"><span class="pre">pop_limo</span></code>;</p></li>
+<li><p>pass <code class="docutils literal notranslate"><span class="pre">STUDY</span></code> to <code class="docutils literal notranslate"><span class="pre">limo_batch</span></code> where the script does, and keep the one
+three-argument call that tests LIMO’s own lookup;</p></li>
+<li><p>build every text list from the file references that <code class="docutils literal notranslate"><span class="pre">pop_limo</span></code> and
+<code class="docutils literal notranslate"><span class="pre">limo_batch</span></code> return (<code class="docutils literal notranslate"><span class="pre">_limo_test_lists</span></code> mirrors <code class="docutils literal notranslate"><span class="pre">limo_test_lists.m</span></code>)
+and read channel locations from <code class="docutils literal notranslate"><span class="pre">STUDY.limo.chanloc</span></code>.</p></li>
 </ul>
-<p>Numerical operations, input lists, subjects, bootstrap counts and source-test
-assertions are unchanged. Pytest never applies this patch.</p>
-<p>The initial two-correction checks exposed the optional-field and subject-axis
-defects above. The subject plot completed subject 1 before failing on subject
-2, but even that first plot incorrectly retained all subjects. Completion alone
-was not evidence of correct subject selection. All input hashes stayed unchanged.</p>
-<p>After the optional-field correction, a bounded headless MATLAB check completed
-the unchanged 18-model-list, one-output R2 call in 13.68 seconds. All returned
-channels exactly matched the original maximum-F/first-column-major-index rule
-on the retained R2 arrays. Original reference and input hashes were unchanged,
-the desktop was disabled and the private engine quit. This validates the
-corrected reader only, not the full integration workflow. The subject-axis
-correction subsequently passed live validation for all 18 subjects in
-145.29 seconds. All six actual plotted traces per subject had exactly the
-original channel-50 samples and time coordinates; retained inputs and original
-sources were unchanged. This validates that plotting segment, not the later
-preprocessing contrasts, group analyses or final results display.</p>
-<p>The remaining preprocessing segment subsequently passed in 876.21 seconds,
-executing all 43 original calls through <code class="docutils literal notranslate"><span class="pre">limo_eeg(5,</span> <span class="pre">...)</span></code>. This included
-the mean and weighted-mean plots, all 18 subject plots, contrasts, three group
-analyses, paired differences and final results display. It used isolated
-copies of retained models with path-only metadata relocation; retained inputs,
-reused 1,000-bootstrap ANOVA outputs and original sources stayed unchanged.
-An earlier segmented attempt failed in 241.65 seconds because its scratch
-session lacked the PSOM support path. The successful attempt used native
-<code class="docutils literal notranslate"><span class="pre">limo_eeg(2)</span></code> setup to restore paths normally initialized by the omitted
-<code class="docutils literal notranslate"><span class="pre">std_limo</span></code> stage. This is a successful remaining-segment run, not a fresh
-full preprocessing workflow pass or a rerun of the retained bootstrap stage.</p>
-<p>With the first four corrections applied, the exact seven-section integration
-tail failed in 152.20 seconds. All seven section statuses were failures:
-the first four stopped at nested contrast-file parsing, ANOVA at the warning
-title, ANCOVA at a text-input check, and repeated-measures ANOVA at optimized
-channel indexing. Some repeated-measures analyses, 101-bootstrap calculations
-and contrasts completed before that final failure; those partial outputs do
-not make the section or the full integration test pass. Retained input hashes
-and file-tree metadata were unchanged.</p>
-<p>A bounded native input probe confirmed that singleton-cell <code class="docutils literal notranslate"><span class="pre">fileparts</span></code>
-outputs produced separate basename and extension entries, and that scalar-only
-channel parsing returned NaN. The corrected parser exactly retained the
-original scalar and 18- and 36-entry column vectors. Together with the warning
-call’s verified argument mismatch, this motivated the three additional
-<code class="docutils literal notranslate"><span class="pre">limo_random_select</span></code> corrections above. The seven-correction rerun completed
-in 1,055.19 seconds: regressions, ANOVA, ANCOVA with contrast, and
-repeated-measures ANOVA with contrast passed their original section status
-checks. One-sample, paired and two-sample t-tests failed later in the native
-single-channel TFCE bootstrap loop. The overall seven-section test failed;
-original sources, retained input hashes and file-tree metadata were unchanged.
-The eighth correction addresses that axis loss in the isolated reference only.
-Its bounded live probe passed in 60.22 seconds: it reproduced the original
-failure for all three retained t-test outputs, then compared all 303 corrected
-bootstrap TFCE vectors, each containing 176 values, exactly against the
-unchanged native TFCE algorithm. Original sources and retained inputs stayed
-unchanged. The three complete t-test sections then passed in 90.12 seconds,
-executing all nine original calls with 101 bootstraps and TFCE enabled;
-original sources, retained inputs and file-tree metadata were unchanged.
-Together with the four successful sections from the preceding run, all seven
-remaining integration sections now have successful corrected-reference
-execution evidence. The single-channel t-test correction does not alter the
-other four sections’ paths. This is segmented evidence across two recorded
-runs, not a single fresh full nine-section integration pass.</p>
-<p>Source smoke-test success is not proof of every intended output. A separate,
-unchanged native contrast filename mismatch remains: <code class="docutils literal notranslate"><span class="pre">limo_contrast</span></code> writes
-<code class="docutils literal notranslate"><span class="pre">H0/con_1H0.mat</span></code>, while Level-2 <code class="docutils literal notranslate"><span class="pre">limo_tfce_handling</span></code> looks for
-<code class="docutils literal notranslate"><span class="pre">H0/con_1_desc-H0.mat</span></code>. The retained ANCOVA50 run produced the former and
-observed-data TFCE, but no contrast-null TFCE output. Its source status check
-still passed. This native limitation is recorded, not patched or counted as
-null-contrast TFCE validation; the eight corrections above do not address it.</p>
-<p>Keep the pinned original intact. Create an independent local clone at its
-recorded revision and copy the installed plugins/support files, excluding
-<code class="docutils literal notranslate"><span class="pre">.git</span></code> files: the original checkout’s relative submodule pointer is not
-valid at another location. Before applying the patch, verify SHA-256 values:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">limo_add_plots.m</span></code>:
-<code class="docutils literal notranslate"><span class="pre">ed715d6897c3cd8792fc9860ad34465f212d236f1deb733827ac4699bbf2bba7</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">limo_best_electrodes.m</span></code>:
-<code class="docutils literal notranslate"><span class="pre">ab910cd979623d07a45ec9fdb293b3aa6fa7d4b15c982778942cce7f47a9af42</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">limo_random_select.m</span></code>:
-<code class="docutils literal notranslate"><span class="pre">fa35655e25741fe56401b52cde2f9fa520c2491d03b152a8390c16dfdfa07541</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">limo_tfce_handling.m</span></code>:
-<code class="docutils literal notranslate"><span class="pre">f74beb9751e6a47f2665b7640f9edb2476bb4311d8818c36d0b7010f561be1ec</span></code>.</p></li>
-</ul>
-<p>Apply the patch only in that copy. Verify that these are its only source-file
-differences and that MATLAB’s <code class="docutils literal notranslate"><span class="pre">which</span></code> resolves all four functions there. A
-matching Git HEAD alone does not establish an unchanged oracle. Pass the copy
-as <code class="docutils literal notranslate"><span class="pre">--eeglab-root</span></code> and the original suite as <code class="docutils literal notranslate"><span class="pre">--eeglab-suite-root</span></code>; record
-the patch and file hashes with every result. Corrected-reference results must
-remain distinct from original-reference failures.</p>
-<p>Reusing retained first-level models to execute an unchanged remaining Python
-test section provides segmented evidence, not a fresh whole-test pass. Do not
-invent successful status entries for earlier sections. Use new output
-directories and verify retained inputs are unchanged; operations such as
-<code class="docutils literal notranslate"><span class="pre">limo_batch('contrast</span> <span class="pre">only',</span> <span class="pre">...)</span></code> modify model directories and therefore
-require isolated input copies too.</p>
-<p>The remaining integration sections are not non-graphical: TFCE creates
-waitbars, regression/ANCOVA create design figures, and the original ANOVA
-orientation can open a warning dialog. <code class="docutils literal notranslate"><span class="pre">skip</span> <span class="pre">design</span> <span class="pre">check</span></code> does not disable
-these operations. Defer these sections and preprocessing/IRLS graphical work
-when desktop use is disallowed; do not silently suppress their source steps
-or count an unexecuted section as passing.</p>
+<p>The suite sources are used unchanged. The earlier path and workspace
+corrections for these two scripts were removed because the suite now resolves
+the same paths itself.</p>
+<p><code class="docutils literal notranslate"><span class="pre">test_limo_ported_sources_match_the_pinned_suite</span></code> compares the five ported
+suite files with <code class="docutils literal notranslate"><span class="pre">LIMO_SOURCE_SHA256</span></code>. It runs in the EEGLAB reference
+workflow, which skips the two heavy tests. When a new suite pin changes one of
+these files it fails: read the upstream change, update the ports, rerun the
+heavy tests, then update the hashes.</p>
+<p>The heavy tests run by hand, on the MATLAB backend only. On the Python backend
+both are expected failures (<code class="docutils literal notranslate"><span class="pre">LIMO_PYTHON_WAITING</span></code>): EEGPrep has no <code class="docutils literal notranslate"><span class="pre">limo_*</span></code>
+functions, and work on LIMO in Python is delayed by a decision of December 16,
+2026 (issue 1130). The tests are kept for the day that work resumes.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>pytest<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>tests/test_limo_eeglab_tests.py::test_reference_limo_preprocessing_and_statistics<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>tests/test_limo_eeglab_tests.py::test_reference_limo_integration<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--run-heavy-reference<span class="w"> </span>--timeout<span class="o">=</span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--eeglab-backend<span class="o">=</span>matlab<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--eeglab-root<span class="o">=</span>/absolute/path/to/reference/eeglab<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--eeglab-suite-root<span class="o">=</span>/absolute/path/to/eeglab_tests
+</pre></div>
+</div>
+<p>The reference EEGLAB needs the EEG-BIDS, ICLabel, clean_rawdata, dipfit and
+firfilt plugins, Fieldtrip-lite (without <code class="docutils literal notranslate"><span class="pre">ft_prepare_neighbours</span></code>,
+<code class="docutils literal notranslate"><span class="pre">std_limo</span></code> leaves <code class="docutils literal notranslate"><span class="pre">STUDY.limo.chanloc</span></code> empty and every second-level call
+fails), and LIMO at or after commit <code class="docutils literal notranslate"><span class="pre">0b312a7c</span></code> (limo_tools pull request 239)
+in <code class="docutils literal notranslate"><span class="pre">plugins/limo_tools</span></code>. Older LIMO revisions overwrite a
+supplied <code class="docutils literal notranslate"><span class="pre">STUDY</span></code> from the base workspace, guess list file names and ask for
+an extra file in <code class="docutils literal notranslate"><span class="pre">limo_add_plots</span></code>; the ports no longer work around that.
+The eight LIMO 4.1.2 corrections once recorded in
+<code class="docutils literal notranslate"><span class="pre">tests/matlab/limo_isolated_reference_fixes.patch</span></code> are part of LIMO at this
+revision, each in LIMO’s own form, so that record was removed.</p>
+<p>LIMO’s <code class="docutils literal notranslate"><span class="pre">limo_tfce_handling</span></code> reads the file type from the whole path, so an
+output path that contains <code class="docutils literal notranslate"><span class="pre">con</span></code> sends the regression and ANOVA files down the
+contrast branch and four second-level sections fail. Choose <code class="docutils literal notranslate"><span class="pre">--basetemp</span></code>
+accordingly. <code class="docutils literal notranslate"><span class="pre">--timeout=0</span></code> lifts the 300 second limit of <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>.
+Each test copies <code class="docutils literal notranslate"><span class="pre">ds002718</span></code> (3.9 GB) and writes 10 to 16 GB of products next
+to the copy, so give <code class="docutils literal notranslate"><span class="pre">--basetemp</span></code> a disk with room for them. The test
+transport cannot carry memory mapped data: run with EEGLAB’s default options
+(<code class="docutils literal notranslate"><span class="pre">option_memmapdata</span> <span class="pre">=</span> <span class="pre">0</span></code>), as the reference workflow does.</p>
+<p>Recorded run of December 16, 2026, on macOS (Apple silicon, 18 cores) with
+MATLAB R2025b Update 2, EEGLAB <code class="docutils literal notranslate"><span class="pre">f958b876</span></code>, eeglab_tests <code class="docutils literal notranslate"><span class="pre">0cd5ed4e</span></code>, LIMO
+<code class="docutils literal notranslate"><span class="pre">82314d71</span></code> unpatched (the head of its default branch <code class="docutils literal notranslate"><span class="pre">v4.2.1</span></code>),
+Fieldtrip-lite 20250523 and default EEGLAB options, one test at a time:
+<code class="docutils literal notranslate"><span class="pre">test_reference_limo_preprocessing_and_statistics</span></code> passed in 2494.68 seconds
+(41 min 34 s) and <code class="docutils literal notranslate"><span class="pre">test_reference_limo_integration</span></code> passed, all nine
+sections, in 1059.04 seconds (17 min 39 s). Completion is the only oracle, so
+this run shows that every call still works, not that the numbers are unchanged.
+<code class="docutils literal notranslate"><span class="pre">test_reference_limo_irls_validation</span></code> was not rerun (see below for its last
+recorded run).</p>
 </section>
 <section id="standalone-irls-source-correction">
 <h4>Standalone IRLS source correction<a class="headerlink" href="#standalone-irls-source-correction" title="Link to this heading">#</a></h4>
@@ -1976,9 +1818,7 @@ uv<span class="w"> </span>sync<span class="w"> </span>--group<span class="w"> </
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#source-fidelity-and-graphical-validation">Source fidelity and graphical validation</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#explicit-matlab-support-paths">Explicit MATLAB support paths</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#tutorial-wrapper-provenance">Tutorial-wrapper provenance</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#limo-preprocessing-source-correction">LIMO preprocessing source correction</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#limo-integration-source-correction">LIMO integration source correction</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#isolated-limo-implementation-corrections">Isolated LIMO implementation corrections</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#limo-reference-tests">LIMO reference tests</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#standalone-irls-source-correction">Standalone IRLS source correction</a></li>
 </ul>
 </li>
