@@ -73,7 +73,8 @@ The MATLAB reference was written on December 10, 2026, by
 It needs `option_single = 1`. The option file in the home folder on jamming
 sets 0, so the reference was not written again on December 16. What was
 checked that day in MATLAB batch on sub-002: `clean_drifts` gives the saved
-values bit for bit, and so does the whole cleaning step.
+values bit for bit, and its output, cut with the saved channel and sample
+selection, gives the saved samples of the cleaning step exactly.
 
 ## Numbers to expect for sub-002
 
