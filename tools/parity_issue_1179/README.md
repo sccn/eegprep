@@ -137,6 +137,70 @@ channel of 253,170 microvolts (3,200 samples at 256 Hz). Against MATLAB:
 1.45e-10 microvolts on develop, 5.09e-11 with FFTW, and 0 with FFTW and
 MATLAB's own filter coefficients.
 
+## Error plots from the raw files (December 17, 2026)
+
+Arno asked for the error as a picture, and for a change to EEGPrep or EEGLAB
+where the error is not within bounds. `results/raw_error_plots/` holds the
+figures, the numbers behind them (`data/`) and the tables (`tables.md`).
+Nothing changed on develop, in EEGLAB, in clean_rawdata or in the parity
+test: every script below works on copies in
+`/mnt/v1/arno/parity_ica/fix1179/dec17` on jamming.
+
+What they show, for the 12 recordings (sub-012 apart):
+
+- Step 3 (cleaning): largest difference 1.9e-6 microvolts over 106.7 million
+  samples. Within the agreed 1e-5 microvolts.
+- Steps 5 to 7: samples over 1e-5 microvolts in 8, 9 and 9 recordings, largest
+  3.3e-4 microvolts, largest RMS 1.7e-5. Inside the two bounds of `verify.py`
+  of `sccn/eegprep_parity_test` (5e-4 largest, 5e-5 RMS) in 12 of 12.
+- Two causes, no porting error. Picard stops at a slightly different point in
+  each program (tolerance 1e-7). And both programs compute the back projection
+  of `pop_subcomp` in single precision (`pop_subcomp.m` line 175), which two
+  math libraries do not round alike.
+- With a Picard tolerance of 1e-9 or tighter on both sides and the back
+  projection in double on both sides, step 5 is under 1e-5 microvolts in the
+  three recordings tested. Each change alone is not enough.
+- In memory against saved and reloaded, EEGPrep alone: same size of
+  differences in 10 recordings, another ICA solution in sub-008 and sub-013,
+  also with a Picard tolerance of 1e-9 (two local optima).
+- sub-012: 96 s of signal, then every channel constant for 662 s. The cleaning
+  keeps only the constant part, so no event is left.
+
+Scripts in `checks/`, in the order they ran (parity venv, `PYTHONPATH` on the
+develop source `fix1179/develop/src`, 4 threads on fixed cores):
+
+- `errdist.py OUT.json LABEL A_PATTERN B_PATTERN STEPS`: the distribution of
+  the difference between two sets of saved files (histograms, quantiles,
+  largest, RMS, relative to the standard deviation of the channel).
+  `data/dist_develop.json` is EEGPrep develop against the reference.
+- `swapin.py <recording>`: each EEGPrep step alone on the EEGLAB file of the
+  step before. `data/dist_swapin.json`.
+- `savechain2.py <recording>`: the chain on the cleaned data kept in memory
+  and on the same data saved and reloaded. `data/savechain/`.
+  `selfica.py <recording> [TOL MAXIT]` repeats the ICA part with component
+  matching, with the default or another Picard tolerance.
+- `run_side.sh` runs the two scripts above for the 12 recordings.
+- `matl_tight.m` (`SUB`, `TOLS`, `MAXIT`) and `py_tight.py <recording>
+  own|matlab MAXIT TOL...`: steps 4 to 7 with another Picard tolerance, in
+  MATLAB and in EEGPrep. `run_tight.sh` and `run_tight2.sh` are the runs of
+  December 17. `tight_compare.py OUT.json <recordings>` compares the two sides
+  and checks the controls (`data/tight.json`).
+- `matl_subcomp.m`: step 5 of MATLAB in a double precision session, from the
+  reference step 4 files. `subcomp_check.py <recording> <removed>` recomputes
+  the back projection in NumPy, in double and in single.
+  `double_projection.py OUT.json <recordings>` compares step 5 of the two
+  sides with the back projection in double (`data/double_projection.json`).
+- `sub012_fig.py`: the signal, the events and the kept samples of sub-012.
+- `make_raw_error_plots.py DATA_FOLDER OUT_PREFIX` draws the PDF and the PNG
+  files from `data/`, and `make_tables.py DATA_FOLDER` prints `tables.md`.
+  Both run anywhere with NumPy and Matplotlib.
+
+Controls of the Picard experiment: with the default tolerance `matl_tight.m`
+gives the reference files bit for bit at steps 5 to 7, and `py_tight.py`
+gives the EEGPrep files of December 16 bit for bit. The run of EEGPrep on
+the EEGLAB cleaned file of sub-001 at 1e-12 was stopped after 541 iterations
+(gradient 1.4e-11) and is not in the tables.
+
 ## Files
 
 - `rerun.py`: the command above.

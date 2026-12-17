@@ -1,0 +1,16 @@
+RESULT sub-001 tol 0 removed [4, 6]: as the programs compute it, largest 2.48e-04 uV, over 1e-5 uV 41.463% | back projection in double on both sides, largest 2.57e-04 uV, over 1e-5 uV 40.150%, identical 1.8%
+RESULT sub-001 tol 1e-09 removed [4, 6]: as the programs compute it, largest 4.20e-05 uV, over 1e-5 uV 0.309% | back projection in double on both sides, largest 3.81e-06 uV, over 1e-5 uV 0.000%, identical 63.0%
+RESULT sub-001 tol 1e-10 removed [4, 6]: as the programs compute it, largest 3.43e-05 uV, over 1e-5 uV 0.097% | back projection in double on both sides, largest 3.81e-06 uV, over 1e-5 uV 0.000%, identical 87.2%
+RESULT sub-001 tol 1e-11 removed [4, 6]: as the programs compute it, largest 3.05e-05 uV, over 1e-5 uV 0.017% | back projection in double on both sides, largest 3.81e-06 uV, over 1e-5 uV 0.000%, identical 99.9%
+RESULT sub-001 tol 1e-12 removed [4, 6]: as the programs compute it, largest 3.43e-05 uV, over 1e-5 uV 0.016% | back projection in double on both sides, largest 1.91e-06 uV, over 1e-5 uV 0.000%, identical 99.9%
+RESULT sub-003 tol 0 removed [6]: as the programs compute it, largest 2.71e-04 uV, over 1e-5 uV 36.755% | back projection in double on both sides, largest 2.78e-04 uV, over 1e-5 uV 35.545%, identical 2.1%
+RESULT sub-003 tol 1e-09 removed [6]: as the programs compute it, largest 3.81e-05 uV, over 1e-5 uV 0.265% | back projection in double on both sides, largest 7.63e-06 uV, over 1e-5 uV 0.000%, identical 55.3%
+RESULT sub-003 tol 1e-10 removed [6]: as the programs compute it, largest 3.05e-05 uV, over 1e-5 uV 0.046% | back projection in double on both sides, largest 3.81e-06 uV, over 1e-5 uV 0.000%, identical 86.4%
+RESULT sub-003 tol 1e-11 removed [6]: as the programs compute it, largest 2.67e-05 uV, over 1e-5 uV 0.007% | back projection in double on both sides, largest 3.81e-06 uV, over 1e-5 uV 0.000%, identical 97.8%
+RESULT sub-003 tol 1e-12 removed [6]: as the programs compute it, largest 2.29e-05 uV, over 1e-5 uV 0.004% | back projection in double on both sides, largest 1.91e-06 uV, over 1e-5 uV 0.000%, identical 99.5%
+RESULT sub-009 tol 0 removed [5, 7]: as the programs compute it, largest 2.67e-05 uV, over 1e-5 uV 0.008% | back projection in double on both sides, largest 1.91e-06 uV, over 1e-5 uV 0.000%, identical 100.0%
+RESULT sub-009 tol 1e-09 removed [5, 7]: as the programs compute it, largest 2.29e-05 uV, over 1e-5 uV 0.020% | back projection in double on both sides, largest 7.63e-06 uV, over 1e-5 uV 0.000%, identical 89.0%
+RESULT sub-009 tol 1e-10 removed [5, 7]: as the programs compute it, largest 2.29e-05 uV, over 1e-5 uV 0.010% | back projection in double on both sides, largest 7.63e-06 uV, over 1e-5 uV 0.000%, identical 98.0%
+RESULT sub-009 tol 1e-11 removed [5, 7]: as the programs compute it, largest 2.29e-05 uV, over 1e-5 uV 0.009% | back projection in double on both sides, largest 3.81e-06 uV, over 1e-5 uV 0.000%, identical 99.4%
+RESULT sub-009 tol 1e-12 removed [5, 7]: as the programs compute it, largest 2.67e-05 uV, over 1e-5 uV 0.009% | back projection in double on both sides, largest 1.91e-06 uV, over 1e-5 uV 0.000%, identical 100.0%
+PROJ DONE
