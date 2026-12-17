@@ -593,9 +593,29 @@ fails), and LIMO at or after commit ``0b312a7c`` (limo_tools pull request 239)
 in ``plugins/limo_tools``. Older LIMO revisions overwrite a
 supplied ``STUDY`` from the base workspace, guess list file names and ask for
 an extra file in ``limo_add_plots``; the ports no longer work around that.
-``--timeout=0`` lifts the 300 second limit of ``pyproject.toml``. Each test
-copies ``ds002718`` (3.9 GB) and writes its products next to the copy, so give
-``--basetemp`` a disk with room for them.
+The eight LIMO 4.1.2 corrections once recorded in
+``tests/matlab/limo_isolated_reference_fixes.patch`` are part of LIMO at this
+revision, each in LIMO's own form, so that record was removed.
+
+LIMO's ``limo_tfce_handling`` reads the file type from the whole path, so an
+output path that contains ``con`` sends the regression and ANOVA files down the
+contrast branch and four second-level sections fail. Choose ``--basetemp``
+accordingly. ``--timeout=0`` lifts the 300 second limit of ``pyproject.toml``.
+Each test copies ``ds002718`` (3.9 GB) and writes 10 to 16 GB of products next
+to the copy, so give ``--basetemp`` a disk with room for them. The test
+transport cannot carry memory mapped data: run with EEGLAB's default options
+(``option_memmapdata = 0``), as the reference workflow does.
+
+Recorded run of December 16, 2026, on macOS (Apple silicon, 18 cores) with
+MATLAB R2025b Update 2, EEGLAB ``f958b876``, eeglab_tests ``0cd5ed4e``, LIMO
+``82314d71`` unpatched (the head of its default branch ``v4.2.1``),
+Fieldtrip-lite 20250523 and default EEGLAB options, one test at a time:
+``test_reference_limo_preprocessing_and_statistics`` passed in 2494.68 seconds
+(41 min 34 s) and ``test_reference_limo_integration`` passed, all nine
+sections, in 1059.04 seconds (17 min 39 s). Completion is the only oracle, so
+this run shows that every call still works, not that the numbers are unchanged.
+``test_reference_limo_irls_validation`` was not rerun (see below for its last
+recorded run).
 
 Standalone IRLS source correction
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
