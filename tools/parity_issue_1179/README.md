@@ -237,6 +237,37 @@ detected`). From 11:50 AM on, MATLAB on jamming asked for a MathWorks sign-in
 and the other runs did not start. The sub-012 cut in the single precision
 session did not run for the same reason.
 
+## runica instead of Picard (December 17, 2026)
+
+Arnaud Delorme asked for the same comparisons with runica, to see whether
+sub-008 and sub-013 keep their problem. Results in `results/dec17_runica`.
+
+- `checks/savechain_runica.py SUB` is `savechain2.py` with
+  `eeg_runica(E, extended=1)`: EEGPrep develop in memory (float64) against saved
+  and reloaded (float32). `checks/run_runica.sh` runs the 12 recordings on
+  jamming, two cores each (14 minutes). Table
+  `memory_vs_reloaded_picard_runica.csv`, with the Picard rows of `savechain2.py`.
+  runica: ICA matrices within 1.3e-6, no ICLabel class changed, largest sample
+  difference 1.1e-5 uV in the 12 recordings. Picard: sub-008 0.61 and 2.1 uV,
+  sub-013 0.32 and 1.3 uV, the ten others up to 3.8e-4 uV.
+- EEGLAB against EEGPrep on the Mac, steps 4 to 7, 12 recordings: branch
+  `agent/ica-option` of `sccn/eegprep_parity_test` (`PARITY_ICA=runica`), from
+  the step 2 and 3 files of jamming (EEGLAB reference of December 10, EEGPrep
+  develop of December 16), EEGLAB `develop` f958b876e with `option_single = 1`,
+  EEGPrep `develop` ac279a2ee, MATLAB R2025b. Summary
+  `mac_eeglab_vs_eegprep_runica.md`: Amari distance 0.000000, same components
+  removed, largest difference 2.3e-5 uV at steps 5 to 7.
+- `checks/cmp_nov28.py`: the reloaded branch above against the EEGLAB runica
+  files of November 28, 2026 on jamming (`/mnt/v1/arno/parity_ica/runica`),
+  `cmp_nov28.json`. 11 recordings with the same cleaned samples: largest
+  difference 6.2e-5 uV. sub-008 had one more sample on November 28 and cannot
+  be compared.
+
+MATLAB on jamming still asked for a sign-in, so EEGLAB did not run on Linux.
+The home `eeg_options.m` of the Mac has `option_memmapdata = 1`, which stops
+the EEGLAB side at the first load: the Mac run used a private copy of EEGLAB
+whose `eeglab_options.m` ends with `option_memmapdata = 0; option_single = 1;`.
+
 ## Files
 
 - `rerun.py`: the command above.
