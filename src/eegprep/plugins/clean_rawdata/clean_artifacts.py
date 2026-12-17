@@ -1,6 +1,7 @@
 """EEG artifact cleaning functions."""
 
 import copy
+import functools
 import logging
 from typing import Any, Dict, Optional, Sequence, Tuple, Union
 
@@ -15,6 +16,7 @@ from .asr_calibrate import ASRCalibrationError
 from .clean_asr import clean_asr
 from .clean_windows import clean_windows
 from .private.masks import mask_to_intervals
+from ...functions.adminfunc.eeg_options import apply_option_single, double_precision_inside
 from ...functions.miscfunc.misc import round_mat
 from ...functions.popfunc.eeg_eegrej import eeg_eegrej
 
@@ -47,6 +49,19 @@ _DISTANCE_MODES = {
 #                               Public API
 
 
+def _rounded_once_at_the_end(function):
+    """Run the cleaning stages in double precision and round the returned datasets."""
+
+    @functools.wraps(function)
+    def rounded(*args, **kwargs):
+        with double_precision_inside():
+            EEG, HP, BUR, removed_channels = function(*args, **kwargs)
+        return apply_option_single(EEG), apply_option_single(HP), apply_option_single(BUR), removed_channels
+
+    return rounded
+
+
+@_rounded_once_at_the_end
 def clean_artifacts(
     EEG: Dict[str, Any],
     # Core parameters
@@ -182,6 +197,8 @@ def clean_artifacts(
         raise ValueError("Distance must be 'euclidian', 'euclidean', or 'riemannian'")
 
     EEG = copy.deepcopy(EEG)
+    # The stages return the precision of their input, so single precision input would be rounded between them.
+    EEG['data'] = np.asarray(EEG['data'], dtype=np.float64)
 
     # Ensure some obligatory fields exist in the structure (MATLAB code assumes)
     if 'etc' not in EEG:

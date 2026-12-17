@@ -4,6 +4,7 @@ This Python version mirrors the MATLAB key names and default values so you can c
 options in Python pipelines or serialize them to JSON/YAML.
 """
 
+from contextlib import contextmanager
 from dataclasses import dataclass, asdict
 
 import numpy as np
@@ -55,6 +56,21 @@ class EEGOptions:
 # Default options instance mirroring the MATLAB file
 EEG_OPTIONS = EEGOptions()
 EEG_OPTIONS = EEG_OPTIONS.to_dict()
+
+
+@contextmanager
+def double_precision_inside():
+    """Keep double precision between the steps of one function, which rounds once at its end.
+
+    ``clean_artifacts`` needs it: ASR turns a single precision rounding of its
+    input into differences of 4e-5 microvolts.
+    """
+    option_single = EEG_OPTIONS["option_single"]
+    EEG_OPTIONS["option_single"] = 0
+    try:
+        yield
+    finally:
+        EEG_OPTIONS["option_single"] = option_single
 
 
 def apply_option_single(EEG):

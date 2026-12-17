@@ -6,7 +6,7 @@ from importlib import resources
 import numpy as np
 import pytest
 
-from eegprep import clean_drifts, eeg_interp, eeg_runica, pop_loadset, pop_saveset, pop_select
+from eegprep import clean_artifacts, clean_drifts, eeg_interp, eeg_runica, pop_loadset, pop_saveset, pop_select
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, EEGOptions
 from eegprep.functions.adminfunc.eeg_readoptions import eeg_readoptions
 from eegprep.functions.adminfunc.pop_editoptions import pop_editoptions
@@ -107,6 +107,18 @@ def test_processed_dataset_equals_its_saved_and_reloaded_copy(tmp_path, option_s
         np.testing.assert_array_equal(reloaded["icaact"], eeg["icaact"])
     else:
         assert np.any(reloaded["data"] != eeg["data"])
+
+
+def test_clean_artifacts_rounds_once_at_its_end():
+    """Rounding between the cleaning stages moves the ASR output by 4e-5 microvolts against MATLAB."""
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    rounded = clean_artifacts(eeg, WindowCriterion="off")[0]
+    pop_editoptions(option_single=0)
+    double = clean_artifacts(eeg, WindowCriterion="off")[0]
+
+    assert eeg["data"].dtype == rounded["data"].dtype == np.float32
+    assert double["data"].dtype == np.float64
+    np.testing.assert_array_equal(rounded["data"], double["data"].astype(np.float32))
 
 
 def test_eeg_readoptions_parses_packaged_matlab_option_template():
