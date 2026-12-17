@@ -23,6 +23,14 @@ PROVENANCE_OPTION = "--eeglab-provenance-output"
 # This scientific validation workflow is not called by a wrapper. Its helper
 # limo_test_glmboot is part of the workflow, not a separate executable test.
 STANDALONE_WORKFLOWS = ("unittesting_limo/limo_zIRLS_validation_4_Arno.m",)
+# These files test the suite's own MATLAB harness (test discovery, the workspace
+# fixture, the LIMO output and list helpers). They call no EEGLAB function, so
+# they are not part of the inventory to port.
+SUITE_HARNESS_TESTS = (
+    "regression_tests/test_limo_test_helpers.m",
+    "regression_tests/test_local_discovery.m",
+    "regression_tests/test_workspace_fixture.m",
+)
 # User-approved exception, not a skipped test or evidence of successful execution.
 # Keep each source definition in expected/covered/missing accounting as usual.
 MMO_SCOPE_EXCEPTIONS = {
@@ -125,6 +133,8 @@ def discover_matlab_test_scenarios(suite_root: Path) -> set[MatlabTestScenario]:
     for path in sorted(suite_root.rglob("*.m")):
         source = path.relative_to(suite_root).as_posix()
         if source.startswith("eeglab/") or any(part.startswith(".") for part in path.relative_to(suite_root).parts):
+            continue
+        if source in SUITE_HARNESS_TESTS:
             continue
         text = _matlab_source(path)
         if re.search(r"^\s*classdef\b", text, re.MULTILINE):

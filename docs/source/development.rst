@@ -147,7 +147,9 @@ commit and run the source-driven audit:
 
 The command discovers wrapper and regression methods directly from MATLAB,
 collects ``eeglab_test`` metadata through pytest, and prints every missing or
-stale reference. Pass ``--json`` for automation. It deliberately rejects the
+stale reference. It leaves out the three ``regression_tests`` files that test
+the suite's own MATLAB harness (``SUITE_HARNESS_TESTS``), because they call no
+EEGLAB function. Pass ``--json`` for automation. It deliberately rejects the
 old ``eeglab-testcases`` repository, a checkout at another commit, and
 provenance that does not exist in the pinned suite.
 
@@ -538,254 +540,82 @@ call. Otherwise R2026a can reactivate an older docked figure between calls,
 causing later plots to reuse its colorbar axes. This test-only boundary keeps
 the source's figure selection without changing docking or plotting options.
 
-LIMO preprocessing source correction
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+LIMO reference tests
+~~~~~~~~~~~~~~~~~~~~
 
-The separately approved ``limo_preproc_stats_hw.m`` correction captures
-``pop_limo``'s existing third output and resolves the adjacency and Beta/LIMO/
-contrast text-list paths from the generated model directory. The pinned
-reference writes these under ``derivatives2/derivatives`` with a study-prefixed
-GLM name; the original script expects the older paths. The correction preserves
-all 18 subjects, preprocessing options, text-list inputs, 1,000 second-level
-bootstraps, calculations and plots.
+``test_reference_limo_preprocessing_and_statistics`` and
+``test_reference_limo_integration`` in ``tests.test_limo_eeglab_tests`` replay
+``limo_preproc_stats_hw.m``, ``limo_test_integration.m`` and
+``limo_test_second_level.m`` call by call, with all 18 subjects of
+``ds002718`` and the original options and bootstrap counts. Completion of
+every call is the oracle, as in the MATLAB scripts. Like those scripts since
+suite pull request 13, the ports:
 
-``prepare_limo_preprocessing_source_overlay`` in
-``tests.test_limo_eeglab_tests`` verifies the original SHA-256 and applies
-``tests/matlab/limo_preproc_stats_hw.source-corrections.patch`` only to a scratch
-copy. Its integrity regression reverses the approved edits byte-for-byte and
-checks that the pinned source remains unchanged. The Python-owned workflow uses
-the same path expressions without evaluating the complete native script.
-Ordinary integrity checks do not establish full live validation.
+* write every product to a new folder next to the copied dataset, never into
+  it, and refuse a folder that exists;
+* seed MATLAB's generator with ``rng(0)`` and restore it afterwards;
+* pass ``'verbose','noGUI'`` to ``pop_limo``;
+* pass ``STUDY`` to ``limo_batch`` where the script does, and keep the one
+  three-argument call that tests LIMO's own lookup;
+* build every text list from the file references that ``pop_limo`` and
+  ``limo_batch`` return (``_limo_test_lists`` mirrors ``limo_test_lists.m``)
+  and read channel locations from ``STUDY.limo.chanloc``.
 
-The port also publishes the current ``STUDY`` before ``pop_limo`` and the
-original three-argument contrast call. Native ``limo_settings_script`` reads
-base ``STUDY`` even when its caller has a valid local value; the earlier redraw
-precedes the script's new design. These explicit assignments reproduce the
-script's current workspace instead of supplying its stale pre-design copy.
-The Python-owned workflow snapshots/restores base/global state, and the scratch
-overlay's inverse removes both assignments to recover the pinned source.
+The suite sources are used unchanged. The earlier path and workspace
+corrections for these two scripts were removed because the suite now resolves
+the same paths itself.
 
-The pinned preprocessing script is interactive even after all input paths are
-resolved: ``limo_add_plots`` plots its supplied files, then asks for another
-central-tendency file until Cancel is selected. The first such dialog follows
-the three unweighted ERP files. Its port and scratch source overlay now use
-``eegprep_test_limo_add_plots``: the original native plotting function executes
-with every supplied file and unchanged options, while a scoped file-input
-fixture declines exactly one optional next-file request. A different prompt,
-repeated request or missing expected request fails. The original path and file
-chooser are restored even on failure. Live checks assert the actual plotted
-values and confidence-interval patches, and reject a required metadata chooser.
-This is explicit scripted file-input cancellation, not validation of clicking
-the native chooser. No extra file, computed result or plotting implementation
-is fabricated. The overlay's inverse also removes these eight wrapper names
-and recovers the original source byte-for-byte.
+``test_limo_ported_sources_match_the_pinned_suite`` compares the five ported
+suite files with ``LIMO_SOURCE_SHA256``. It runs in the EEGLAB reference
+workflow, which skips the two heavy tests. When a new suite pin changes one of
+these files it fails: read the upstream change, update the ports, rerun the
+heavy tests, then update the hashes.
 
-The subsequent original per-subject plotting call exposes a separate pinned
-LIMO failure: its ``'variable'`` parser assigns the numeric subject index to
-``infile`` instead of retaining the supplied file list. ``load(file)`` then
-fails because the index is not a filename. Both the direct native call and
-the test wrapper reproduce this with the retained real six-file ERP inputs.
-The wrapper does not change this parser, suppress the error or omit the
-18-subject plotting loop. Successful optional-file cancellation therefore
-does not establish full preprocessing-workflow success.
+The heavy tests run by hand, on the MATLAB backend only. On the Python backend
+both are expected failures (``LIMO_PYTHON_WAITING``): EEGPrep has no ``limo_*``
+functions, and work on LIMO in Python is delayed by a decision of December 16,
+2026 (issue 1130). The tests are kept for the day that work resumes.
 
-LIMO integration source correction
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.. code-block:: bash
 
-The companion ``limo_test_integration.m`` overlay applies five separately
-approved path-only corrections: the generated derivative/list directory,
-study-prefixed GLM names, ``Gp-1`` group spelling, grouped contrast basenames
-from the first subject's returned contrast files, and the second-level
-``H0/Betas_desc-H0.mat`` filename. The Python workflow and native overlay use
-the same generated model paths. Original text-list, cell and ragged-array
-inputs, all 18 subjects, OLS/WLS models, nine status sections, 101 bootstraps,
-statistical options and assertions remain unchanged. Historical cleanup is not
-corrected by this overlay.
+    uv run --no-sync pytest \
+      tests/test_limo_eeglab_tests.py::test_reference_limo_preprocessing_and_statistics \
+      tests/test_limo_eeglab_tests.py::test_reference_limo_integration \
+      --run-heavy-reference --timeout=0 \
+      --eeglab-backend=matlab \
+      --eeglab-root=/absolute/path/to/reference/eeglab \
+      --eeglab-suite-root=/absolute/path/to/eeglab_tests
 
-A separately authorized workspace-setup correction publishes the current local
-``STUDY`` into MATLAB's base workspace immediately before the original
-two ``pop_limo`` model calls and the three-argument WLS
-``limo_batch('contrast only', [], contrast)`` call. Native
-function-scope reproduction with all 18 retained models confirmed that the
-earlier no-argument ``eeglab`` call clears base/global ``STUDY`` and that LIMO's
-implicit discovery reads base, not the caller's valid local variable. The
-``limo_settings_script`` called from ``limo_batch`` also overwrites an explicitly
-passed local ``STUDY`` from base before metadata export, requiring the same setup
-before both model calls. After the original post-load 6/7/5 group assignment,
-the overlay also refreshes only ``STUDY.group`` using the original
-``std_checkset`` expression ``unique_bc({STUDY.datasetinfo.group})``. The load
-checked this summary before the manual assignments, retaining an empty label; native
-LIMO requires it to emit grouped text lists. Dataset membership and order are
-unchanged. The three-argument discovery path remains exercised; no fourth
-argument or runtime repair is substituted. The native overlay uses the existing state-only
-``eegprep_test_base_workspace`` helper with ``onCleanup``; the Python-owned
-MATLAB workflow uses the same snapshot/restore helper and a pytest finalizer.
-Both preserve the prior base/global workspace even on failure. The native
-snapshot helper remains locked until restoration because EEGLAB initialization
-executes ``clear functions``, which otherwise discards its saved state. The native
-overlay requires ``tests/matlab`` on the path, as supplied by the hybrid harness.
+The reference EEGLAB needs the EEG-BIDS, ICLabel, clean_rawdata, dipfit and
+firfilt plugins, Fieldtrip-lite (without ``ft_prepare_neighbours``,
+``std_limo`` leaves ``STUDY.limo.chanloc`` empty and every second-level call
+fails), and LIMO at or after commit ``0b312a7c`` (limo_tools pull request 239)
+in ``plugins/limo_tools``. Older LIMO revisions overwrite a
+supplied ``STUDY`` from the base workspace, guess list file names and ask for
+an extra file in ``limo_add_plots``; the ports no longer work around that.
+The eight LIMO 4.1.2 corrections once recorded in
+``tests/matlab/limo_isolated_reference_fixes.patch`` are part of LIMO at this
+revision, each in LIMO's own form, so that record was removed.
 
-``prepare_limo_integration_source_overlay`` in ``tests.test_limo_eeglab_tests``
-checks the original SHA-256 before applying the exact substrings and occurrence
-counts in ``tests/matlab/limo_test_integration.source-corrections.json`` to a
-scratch copy. JSON preserves literal trailing spaces on affected source lines
-that the required whitespace checks would remove from a unified patch. An
-independent inverse regression recovers the pinned source byte-for-byte; no
-reference checkout is edited. Full live validation remains a separate check.
+LIMO's ``limo_tfce_handling`` reads the file type from the whole path, so an
+output path that contains ``con`` sends the regression and ANOVA files down the
+contrast branch and four second-level sections fail. Choose ``--basetemp``
+accordingly. ``--timeout=0`` lifts the 300 second limit of ``pyproject.toml``.
+Each test copies ``ds002718`` (3.9 GB) and writes 10 to 16 GB of products next
+to the copy, so give ``--basetemp`` a disk with room for them. The test
+transport cannot carry memory mapped data: run with EEGLAB's default options
+(``option_memmapdata = 0``), as the reference workflow does.
 
-The retained full integration run completed all 18 OLS and 18 WLS models,
-with 36 OLS and 18 WLS contrasts, then failed before the seven second-level
-sections. Pinned ``limo_glm_handling`` writes subject-prefixed
-``sub-NNN_desc-R2.mat`` files, but ``limo_best_electrodes`` loads ``R2.mat``
-when given the original LIMO-model list. The identical native list-input call
-reproduces the failure. Preserve that input and failure: replacing the list
-with R2-file paths would bypass the workflow being ported, not validate it.
-
-Isolated LIMO implementation corrections
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Implementation corrections were explicitly approved on September 29, 2026
-for an isolated reference copy only. They are separate from the test-source
-overlays above. ``tests/matlab/limo_isolated_reference_fixes.patch`` records
-eight corrections in four files:
-
-* The plotting parser assigns ``'variable'`` to its existing selector ``v``
-  instead of overwriting the filename list.
-* For explicit scalar subject selection in four-dimensional Time data with
-  one condition, the plotter selects the fourth (subject) axis, preserving
-  channel/frame dimensions. The writer saves arrays as channel, frame,
-  condition, subject; the original reader wrongly selected the condition axis.
-  Other layouts and unspecified-variable interaction are unchanged.
-* The R2 reader uses the mass-univariate writer's subject-prefixed filename,
-  retaining ``R2.mat`` for non-BIDS and multivariate models.
-* The reader checks whether optional ``chanlocs.urchan`` metadata exists before
-  reading it, matching its documented contract. The optional output retains
-  its existing NaN initialization when absent; no channel mapping is invented.
-* ``limo_random_select`` unwraps a singleton inner filename cell before
-  ``fileparts``. Native ``limo_batch`` returns these nested contrast lists;
-  concatenating the cell-valued basename and extension previously turned one
-  filename into two entries. The original list shapes remain unchanged.
-* The original group-orientation warning formats its numeric group count into
-  the message instead of passing that count as a graphical window title. The
-  warning and source input orientation are retained.
-* Channel selection parses the existing numeric text as a vector, preserving
-  the supplied optimized channel indices. The scalar-only conversion previously
-  returned NaN for the original multi-subject vector.
-* Single-channel Time-domain TFCE null data retain the channel, frame and
-  bootstrap axes when selecting the existing t-statistic. The original
-  ``squeeze`` removed the channel axis, so the unchanged bootstrap loop indexed
-  a nonexistent third dimension. ``reshape`` preserves the same values as
-  ``1 x frames x bootstraps``; multi-channel and Time-Frequency branches are
-  unchanged.
-
-Numerical operations, input lists, subjects, bootstrap counts and source-test
-assertions are unchanged. Pytest never applies this patch.
-
-The initial two-correction checks exposed the optional-field and subject-axis
-defects above. The subject plot completed subject 1 before failing on subject
-2, but even that first plot incorrectly retained all subjects. Completion alone
-was not evidence of correct subject selection. All input hashes stayed unchanged.
-
-After the optional-field correction, a bounded headless MATLAB check completed
-the unchanged 18-model-list, one-output R2 call in 13.68 seconds. All returned
-channels exactly matched the original maximum-F/first-column-major-index rule
-on the retained R2 arrays. Original reference and input hashes were unchanged,
-the desktop was disabled and the private engine quit. This validates the
-corrected reader only, not the full integration workflow. The subject-axis
-correction subsequently passed live validation for all 18 subjects in
-145.29 seconds. All six actual plotted traces per subject had exactly the
-original channel-50 samples and time coordinates; retained inputs and original
-sources were unchanged. This validates that plotting segment, not the later
-preprocessing contrasts, group analyses or final results display.
-
-The remaining preprocessing segment subsequently passed in 876.21 seconds,
-executing all 43 original calls through ``limo_eeg(5, ...)``. This included
-the mean and weighted-mean plots, all 18 subject plots, contrasts, three group
-analyses, paired differences and final results display. It used isolated
-copies of retained models with path-only metadata relocation; retained inputs,
-reused 1,000-bootstrap ANOVA outputs and original sources stayed unchanged.
-An earlier segmented attempt failed in 241.65 seconds because its scratch
-session lacked the PSOM support path. The successful attempt used native
-``limo_eeg(2)`` setup to restore paths normally initialized by the omitted
-``std_limo`` stage. This is a successful remaining-segment run, not a fresh
-full preprocessing workflow pass or a rerun of the retained bootstrap stage.
-
-With the first four corrections applied, the exact seven-section integration
-tail failed in 152.20 seconds. All seven section statuses were failures:
-the first four stopped at nested contrast-file parsing, ANOVA at the warning
-title, ANCOVA at a text-input check, and repeated-measures ANOVA at optimized
-channel indexing. Some repeated-measures analyses, 101-bootstrap calculations
-and contrasts completed before that final failure; those partial outputs do
-not make the section or the full integration test pass. Retained input hashes
-and file-tree metadata were unchanged.
-
-A bounded native input probe confirmed that singleton-cell ``fileparts``
-outputs produced separate basename and extension entries, and that scalar-only
-channel parsing returned NaN. The corrected parser exactly retained the
-original scalar and 18- and 36-entry column vectors. Together with the warning
-call's verified argument mismatch, this motivated the three additional
-``limo_random_select`` corrections above. The seven-correction rerun completed
-in 1,055.19 seconds: regressions, ANOVA, ANCOVA with contrast, and
-repeated-measures ANOVA with contrast passed their original section status
-checks. One-sample, paired and two-sample t-tests failed later in the native
-single-channel TFCE bootstrap loop. The overall seven-section test failed;
-original sources, retained input hashes and file-tree metadata were unchanged.
-The eighth correction addresses that axis loss in the isolated reference only.
-Its bounded live probe passed in 60.22 seconds: it reproduced the original
-failure for all three retained t-test outputs, then compared all 303 corrected
-bootstrap TFCE vectors, each containing 176 values, exactly against the
-unchanged native TFCE algorithm. Original sources and retained inputs stayed
-unchanged. The three complete t-test sections then passed in 90.12 seconds,
-executing all nine original calls with 101 bootstraps and TFCE enabled;
-original sources, retained inputs and file-tree metadata were unchanged.
-Together with the four successful sections from the preceding run, all seven
-remaining integration sections now have successful corrected-reference
-execution evidence. The single-channel t-test correction does not alter the
-other four sections' paths. This is segmented evidence across two recorded
-runs, not a single fresh full nine-section integration pass.
-
-Source smoke-test success is not proof of every intended output. A separate,
-unchanged native contrast filename mismatch remains: ``limo_contrast`` writes
-``H0/con_1H0.mat``, while Level-2 ``limo_tfce_handling`` looks for
-``H0/con_1_desc-H0.mat``. The retained ANCOVA50 run produced the former and
-observed-data TFCE, but no contrast-null TFCE output. Its source status check
-still passed. This native limitation is recorded, not patched or counted as
-null-contrast TFCE validation; the eight corrections above do not address it.
-
-Keep the pinned original intact. Create an independent local clone at its
-recorded revision and copy the installed plugins/support files, excluding
-``.git`` files: the original checkout's relative submodule pointer is not
-valid at another location. Before applying the patch, verify SHA-256 values:
-
-* ``limo_add_plots.m``:
-  ``ed715d6897c3cd8792fc9860ad34465f212d236f1deb733827ac4699bbf2bba7``.
-* ``limo_best_electrodes.m``:
-  ``ab910cd979623d07a45ec9fdb293b3aa6fa7d4b15c982778942cce7f47a9af42``.
-* ``limo_random_select.m``:
-  ``fa35655e25741fe56401b52cde2f9fa520c2491d03b152a8390c16dfdfa07541``.
-* ``limo_tfce_handling.m``:
-  ``f74beb9751e6a47f2665b7640f9edb2476bb4311d8818c36d0b7010f561be1ec``.
-
-Apply the patch only in that copy. Verify that these are its only source-file
-differences and that MATLAB's ``which`` resolves all four functions there. A
-matching Git HEAD alone does not establish an unchanged oracle. Pass the copy
-as ``--eeglab-root`` and the original suite as ``--eeglab-suite-root``; record
-the patch and file hashes with every result. Corrected-reference results must
-remain distinct from original-reference failures.
-
-Reusing retained first-level models to execute an unchanged remaining Python
-test section provides segmented evidence, not a fresh whole-test pass. Do not
-invent successful status entries for earlier sections. Use new output
-directories and verify retained inputs are unchanged; operations such as
-``limo_batch('contrast only', ...)`` modify model directories and therefore
-require isolated input copies too.
-
-The remaining integration sections are not non-graphical: TFCE creates
-waitbars, regression/ANCOVA create design figures, and the original ANOVA
-orientation can open a warning dialog. ``skip design check`` does not disable
-these operations. Defer these sections and preprocessing/IRLS graphical work
-when desktop use is disallowed; do not silently suppress their source steps
-or count an unexecuted section as passing.
+Recorded run of December 16, 2026, on macOS (Apple silicon, 18 cores) with
+MATLAB R2025b Update 2, EEGLAB ``f958b876``, eeglab_tests ``0cd5ed4e``, LIMO
+``82314d71`` unpatched (the head of its default branch ``v4.2.1``),
+Fieldtrip-lite 20250523 and default EEGLAB options, one test at a time:
+``test_reference_limo_preprocessing_and_statistics`` passed in 2494.68 seconds
+(41 min 34 s) and ``test_reference_limo_integration`` passed, all nine
+sections, in 1059.04 seconds (17 min 39 s). Completion is the only oracle, so
+this run shows that every call still works, not that the numbers are unchanged.
+``test_reference_limo_irls_validation`` was not rerun (see below for its last
+recorded run).
 
 Standalone IRLS source correction
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
