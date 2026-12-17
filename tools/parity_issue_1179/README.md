@@ -35,11 +35,17 @@ setting of the December 10 run.
 | `fftw` | `5c5ec4d9e` (this branch) | `pyfftw` on the path |
 | `single` | `c7bb5b1a6` | `float32_rounding.patch` |
 | `both` | `5c5ec4d9e` | `pyfftw` and the patch |
+| `single_full` | `c7bb5b1a6` | `float32_rounding_full.patch` |
 
 `float32_rounding.patch` rounds `data` and `icaact` to float32 where EEGLAB
 does with `option_single = 1`: in every `eeg_checkset`, at the end of
-`clean_windows`, and in the burst rejection of `clean_artifacts`. It is a
-measurement aid for issue 1182 and is never applied to the package.
+`clean_windows`, and in the burst rejection of `clean_artifacts`.
+`float32_rounding_full.patch` adds the same rounding to what every function of
+the pipeline returns (loading, channel selection, re-reference, cleaning, ICA,
+ICLabel flags, component removal, interpolation, epoching, baseline removal).
+Both are measurement aids for issue 1182 and are never applied to the package.
+The `single_full` variant ran on the 13 recordings on December 16 after the
+other four, alone on the same cores.
 
 ## What ran on December 16, 2026
 
@@ -90,6 +96,15 @@ The ICA numbers depend on the number of BLAS threads. With one thread
 December 10. In seven recordings the thread count alone moves the ICA
 matrices of EEGPrep by 2e-6 to 6e-5.
 
+## Other checks kept in the folder on jamming
+
+- `savechain.py`: the chain run from the cleaned dataset kept in memory and
+  from the same dataset saved and reloaded (issue 1182).
+- `matl_step3.m` and `mat_compare.py`: MATLAB against itself at the cleaning
+  step, with the FFT planner or `option_single` changed.
+- `dtype_trace.py` and `dtype_sweep.py`: the precision of the data each
+  function returns.
+
 ## Smallest input
 
 `repro.m`, `repro.py` and `repro2.py` in the folder on jamming filter one flat
@@ -103,4 +118,5 @@ MATLAB's own filter coefficients.
 - `observe.py`: runs the pipeline and keeps the ICLabel scores before
   component removal (from the December 10 diagnosis).
 - `measure.py`: the three parity numbers from the saved files (same origin).
-- `float32_rounding.patch`: the rounding points of the `single` variants.
+- `float32_rounding.patch`, `float32_rounding_full.patch`: the rounding points
+  of the `single`, `both` and `single_full` variants.

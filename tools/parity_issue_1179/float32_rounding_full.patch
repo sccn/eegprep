@@ -1,0 +1,204 @@
+--- a/src/eegprep/functions/adminfunc/eeg_checkset.py
++++ b/src/eegprep/functions/adminfunc/eeg_checkset.py
+@@ -899,6 +899,12 @@
+     if etc_value is None or (isinstance(etc_value, np.ndarray) and etc_value.size == 0):
+         EEG['etc'] = {}
+
++    # SCRATCH issue 1182: eeg_checkset.m "numerical format" block, option_single = 1.
++    for _field in ('data', 'icaact'):
++        _value = EEG.get(_field)
++        if isinstance(_value, np.ndarray) and _value.dtype == np.float64:
++            EEG[_field] = _value.astype(np.float32)
++
+     for field, expected_type in expected_types.items():
+         if field not in EEG:
+             logger.debug(f"Field '{field}' is missing from the EEG dictionary, adding it.")
+--- a/src/eegprep/functions/adminfunc/scratch_single.py
++++ b/src/eegprep/functions/adminfunc/scratch_single.py
+@@ -0,0 +1,22 @@
++"""SCRATCH issue 1182: round the data a pipeline function returns to float32, as EEGLAB holds single data with option_single = 1."""
++import functools
++import numpy as np
++
++
++def _round(value):
++    if isinstance(value, dict):
++        for field in ('data', 'icaact'):
++            item = value.get(field)
++            if isinstance(item, np.ndarray) and item.dtype == np.float64:
++                value[field] = item.astype(np.float32)
++    return value
++
++
++def rounded(function):
++    @functools.wraps(function)
++    def wrapper(*args, **kwargs):
++        result = function(*args, **kwargs)
++        if isinstance(result, tuple):
++            return tuple(_round(item) for item in result)
++        return _round(result)
++    return wrapper
+--- a/src/eegprep/functions/popfunc/eeg_interp.py
++++ b/src/eegprep/functions/popfunc/eeg_interp.py
+@@ -566,3 +566,8 @@
+             f"eeg_interp: channel index {int(outside[0])} is outside 1..{nbchan}. Channel 1 is the first channel."
+         )
+     return (indices - 1).tolist()
++
++
++from eegprep.functions.adminfunc.scratch_single import rounded as _scratch_rounded  # SCRATCH issue 1182
++
++eeg_interp = _scratch_rounded(eeg_interp)
+--- a/src/eegprep/functions/popfunc/eeg_picard.py
++++ b/src/eegprep/functions/popfunc/eeg_picard.py
+@@ -87,3 +87,8 @@
+         EEG = engine.eeg_picard(EEG, **kwargs)
+
+     return scale_ica_to_rms_microvolt(finalize_ica_fields(EEG, sortcomps=sortcomps, posact=posact))
++
++
++from eegprep.functions.adminfunc.scratch_single import rounded as _scratch_rounded  # SCRATCH issue 1182
++
++eeg_picard = _scratch_rounded(eeg_picard)
+--- a/src/eegprep/functions/popfunc/pop_epoch.py
++++ b/src/eegprep/functions/popfunc/pop_epoch.py
+@@ -662,3 +662,8 @@
+     if array.ndim == 2 and pnts > 0 and trials > 1 and array.shape[1] == pnts * trials:
+         array = array.reshape(array.shape[0], trials, pnts).transpose(0, 2, 1)
+     return array
++
++
++from eegprep.functions.adminfunc.scratch_single import rounded as _scratch_rounded  # SCRATCH issue 1182
++
++pop_epoch = _scratch_rounded(pop_epoch)
+--- a/src/eegprep/functions/popfunc/pop_load_frombids.py
++++ b/src/eegprep/functions/popfunc/pop_load_frombids.py
+@@ -737,3 +737,8 @@
+         return EEG, report
+     else:
+         return EEG
++
++
++from eegprep.functions.adminfunc.scratch_single import rounded as _scratch_rounded  # SCRATCH issue 1182
++
++pop_load_frombids = _scratch_rounded(pop_load_frombids)
+--- a/src/eegprep/functions/popfunc/pop_loadset.py
++++ b/src/eegprep/functions/popfunc/pop_loadset.py
+@@ -297,3 +297,8 @@
+ # The current default is to make it more MALTAB compatible. A lot of MATLAB function start indexing MATLAB
+ # empty arrays to add values to them. This is not possible with None and would create more conversion and
+ # bugs. However, None is more pythonic.
++
++
++from eegprep.functions.adminfunc.scratch_single import rounded as _scratch_rounded  # SCRATCH issue 1182
++
++pop_loadset = _scratch_rounded(pop_loadset)
+--- a/src/eegprep/functions/popfunc/pop_reref.py
++++ b/src/eegprep/functions/popfunc/pop_reref.py
+@@ -882,3 +882,8 @@
+
+
+ __all__ = ["pop_reref", "pop_reref_dialog_spec"]
++
++
++from eegprep.functions.adminfunc.scratch_single import rounded as _scratch_rounded  # SCRATCH issue 1182
++
++pop_reref = _scratch_rounded(pop_reref)
+--- a/src/eegprep/functions/popfunc/pop_rmbase.py
++++ b/src/eegprep/functions/popfunc/pop_rmbase.py
+@@ -483,3 +483,8 @@
+ def _is_blank_text(text: str) -> bool:
+     stripped = text.strip()
+     return stripped in {"", "[]", "[ ]"}
++
++
++from eegprep.functions.adminfunc.scratch_single import rounded as _scratch_rounded  # SCRATCH issue 1182
++
++pop_rmbase = _scratch_rounded(pop_rmbase)
+--- a/src/eegprep/functions/popfunc/pop_select.py
++++ b/src/eegprep/functions/popfunc/pop_select.py
+@@ -943,3 +943,8 @@
+     for key, value in options.items():
+         parts.extend([f"'{key}'", format_history_value(value, empty_sequence="{}")])
+     return f"EEG = pop_select( EEG, {', '.join(parts)});"
++
++
++from eegprep.functions.adminfunc.scratch_single import rounded as _scratch_rounded  # SCRATCH issue 1182
++
++pop_select = _scratch_rounded(pop_select)
+--- a/src/eegprep/functions/popfunc/pop_subcomp.py
++++ b/src/eegprep/functions/popfunc/pop_subcomp.py
+@@ -366,3 +366,8 @@
+ def _history_command(components: Any, plotag: int | bool, keepcomp: int | bool) -> str:
+     listed = format_history_value(_normalize_components(components) or [], cell_for_sequence=None)
+     return f"EEG = pop_subcomp(EEG, {listed}, {int(bool(plotag))}, {int(bool(keepcomp))});"
++
++
++from eegprep.functions.adminfunc.scratch_single import rounded as _scratch_rounded  # SCRATCH issue 1182
++
++pop_subcomp = _scratch_rounded(pop_subcomp)
+--- a/src/eegprep/plugins/clean_rawdata/clean_artifacts.py
++++ b/src/eegprep/plugins/clean_rawdata/clean_artifacts.py
+@@ -292,7 +292,11 @@
+         if BurstRejection:
+             # Determine unchanged samples: compare the pre-repair snapshot with
+             # the ASR-repaired data returned in BUR.
+-            sample_mask = np.sum(np.abs(original_data - BUR['data']), axis=0) < 1e-8
++            # SCRATCH issue 1182: clean_artifacts.m subtracts a double from a single, which MATLAB computes in single.
++            if original_data.dtype == np.float32:
++                sample_mask = np.sum(np.abs(original_data - BUR['data'].astype(np.float32)), axis=0, dtype=np.float32) < 1e-8
++            else:
++                sample_mask = np.sum(np.abs(original_data - BUR['data']), axis=0) < 1e-8
+             del original_data
+             # Convert retained samples to inclusive zero-based intervals.
+             retain_intervals = mask_to_intervals(sample_mask, value=True) - 1
+@@ -319,6 +323,7 @@
+                     'The recording is left unrepaired and no sample is rejected, as in EEGLAB.'
+                 )
+
++            EEG['data'] = np.asarray(EEG['data'], dtype=np.float32)  # SCRATCH issue 1182: pop_select at clean_artifacts.m line 296
+             EEG['etc']['clean_sample_mask'] = sample_mask
+         else:
+             EEG = BUR
+@@ -343,3 +348,8 @@
+     # them manually. This is documented on the Channels/Channels_ignore parameters.
+
+     return EEG, HP, BUR, removed_channels
++
++
++from eegprep.functions.adminfunc.scratch_single import rounded as _scratch_rounded  # SCRATCH issue 1182
++
++clean_artifacts = _scratch_rounded(clean_artifacts)
+--- a/src/eegprep/plugins/clean_rawdata/clean_windows.py
++++ b/src/eegprep/plugins/clean_rawdata/clean_windows.py
+@@ -266,7 +266,7 @@
+         EEG['xmax'] = (pnts - 1) / srate + xmin
+         if np.asarray(EEG.get('times', [])).size != pnts:
+             EEG['times'] = linspace(xmin * 1000.0, float(EEG['xmax']) * 1000.0, pnts)
+-    EEG['data'] = np.asarray(EEG['data'], dtype=output_dtype)
++    EEG['data'] = np.asarray(EEG['data'], dtype=np.float32)  # SCRATCH issue 1182
+
+     if 'etc' not in EEG:
+         EEG['etc'] = {}
+--- a/src/eegprep/plugins/ICLabel/eeg_icflag.py
++++ b/src/eegprep/plugins/ICLabel/eeg_icflag.py
+@@ -62,3 +62,8 @@
+     EEG["reject"]["gcompreject"] = reject.astype(int)
+
+     return EEG
++
++
++from eegprep.functions.adminfunc.scratch_single import rounded as _scratch_rounded  # SCRATCH issue 1182
++
++eeg_icflag = _scratch_rounded(eeg_icflag)
+--- a/src/eegprep/plugins/ICLabel/iclabel.py
++++ b/src/eegprep/plugins/ICLabel/iclabel.py
+@@ -236,3 +236,8 @@
+     if normalized not in _SUPPORTED_ALGORITHMS:
+         raise ValueError("algorithm must be one of 'default', 'lite', or 'beta'")
+     return normalized
++
++
++from eegprep.functions.adminfunc.scratch_single import rounded as _scratch_rounded  # SCRATCH issue 1182
++
++iclabel = _scratch_rounded(iclabel)

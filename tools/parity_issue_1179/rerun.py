@@ -23,18 +23,21 @@ REPOSITORY = HERE.parents[1]
 DEVELOP_COMMIT = "c7bb5b1a62b4f2ee32eec62b76c5b207f822f04d"
 FFTW_COMMIT = "5c5ec4d9e41b671180f6831d147d365c6ed9a552"
 FLOAT32_PATCH = HERE / "float32_rounding.patch"
-# variant: (commit of src/eegprep, apply the float32 rounding patch)
+FLOAT32_FULL_PATCH = HERE / "float32_rounding_full.patch"
+# variant: (commit of src/eegprep, patch applied to it)
 VARIANTS = {
-    "develop": (DEVELOP_COMMIT, False),
-    "fftw": (FFTW_COMMIT, False),
-    "single": (DEVELOP_COMMIT, True),
-    "both": (FFTW_COMMIT, True),
+    "develop": (DEVELOP_COMMIT, None),
+    "fftw": (FFTW_COMMIT, None),
+    "single": (DEVELOP_COMMIT, FLOAT32_PATCH),
+    "both": (FFTW_COMMIT, FLOAT32_PATCH),
+    "single_full": (DEVELOP_COMMIT, FLOAT32_FULL_PATCH),
 }
 LABELS = {
     "develop": "develop",
     "fftw": "FFTW",
-    "single": "float32 rounding",
+    "single": "float32 rounding, cleaning step and eeg_checkset",
     "both": "FFTW and float32 rounding",
+    "single_full": "float32 rounding after every function",
 }
 # sccn/eegprep_parity_test at 0cc701ffc2b6337c56a07ab02a22a3a927d3a90f
 PIPELINE_SHA256 = "5dd753f2ba9e971c"
@@ -45,7 +48,7 @@ ICA_BOUND = 1e-12
 
 def prepare(variant: str, work: Path, harness: Path, reference: Path) -> Path:
     """Build the folder one variant runs in and return it."""
-    commit, rounding = VARIANTS[variant]
+    commit, patch = VARIANTS[variant]
     folder = work / variant
     if (folder / "src").exists():
         shutil.rmtree(folder / "src")
@@ -55,8 +58,8 @@ def prepare(variant: str, work: Path, harness: Path, reference: Path) -> Path:
         ["git", "-C", str(REPOSITORY), "archive", commit, "src/eegprep"], check=True, capture_output=True
     )
     subprocess.run(["tar", "-x", "-C", str(folder)], input=archive.stdout, check=True)
-    if rounding:
-        subprocess.run(["patch", "-s", "-p1", "-d", str(folder), "-i", str(FLOAT32_PATCH)], check=True)
+    if patch:
+        subprocess.run(["patch", "-s", "-p1", "-d", str(folder), "-i", str(patch)], check=True)
     pipeline = harness / "run_pipeline_eegprep.py"
     digest = hashlib.sha256(pipeline.read_bytes()).hexdigest()
     if not digest.startswith(PIPELINE_SHA256):
@@ -190,7 +193,7 @@ def main() -> None:
     parser.add_argument("--harness", type=Path, required=True, help="checkout of sccn/eegprep_parity_test at 0cc701ffc")
     parser.add_argument("--reference", type=Path, required=True, help="folder with matlab_eeglabcompat and labels")
     parser.add_argument("--recordings", default=",".join(RECORDINGS), help="for instance sub-002")
-    parser.add_argument("--variants", default=",".join(VARIANTS), help="develop,fftw,single,both")
+    parser.add_argument("--variants", default=",".join(VARIANTS), help="develop,fftw,single,both,single_full")
     parser.add_argument("--pyfftw-path", help="folder that holds pyfftw when the interpreter does not have it")
     parser.add_argument("--blas-threads", type=int, help="1 repeats the December 10 run, the default uses 4 cores")
     args = parser.parse_args()
