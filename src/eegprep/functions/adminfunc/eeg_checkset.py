@@ -489,11 +489,13 @@ def _refresh_icaact(EEG) -> None:
     indices = EEG['icachansind']
     ica_data = EEG['data'][indices, :] if indices.size else EEG['data']
 
-    expected_channels = EEG['icaweights'].shape[1]
+    # eeg_checkset.m:997 compares the channels with the sphere columns. The
+    # weights have fewer columns than that after a rank reduction.
+    expected_channels = EEG['icasphere'].shape[1]
     actual_channels = ica_data.shape[0]
     if expected_channels != actual_channels:
         logger.warning(
-            f"ICA dimension mismatch: icaweights expects {expected_channels} channels "
+            f"ICA dimension mismatch: icasphere expects {expected_channels} channels "
             f"but ica_data has {actual_channels} channels. Skipping ICA activation computation."
         )
         EEG['icaact'] = np.array([])
