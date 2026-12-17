@@ -167,7 +167,9 @@ What they show, for the 12 recordings (sub-012 apart):
   differences in 10 recordings, another ICA solution in sub-008 and sub-013,
   also with a Picard tolerance of 1e-9 (two local optima).
 - sub-012: 96 s of signal, then every channel constant for 662 s. The cleaning
-  keeps only the constant part, so no event is left.
+  keeps only the constant part, so no event is left. It is excluded from the
+  comparison and marked as excluded (Arnaud Delorme, December 17, 2026: "Yes,
+  exclude subject 12 and mark it as excluded.").
 
 Scripts in `checks/`, in the order they ran (parity venv, `PYTHONPATH` on the
 develop source `fix1179/develop/src`, 4 threads on fixed cores):
