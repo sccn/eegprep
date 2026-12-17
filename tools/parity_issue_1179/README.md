@@ -204,6 +204,37 @@ gives the EEGPrep files of December 16 bit for bit. The run of EEGPrep on
 the EEGLAB cleaned file of sub-001 at 1e-12 was stopped after 541 iterations
 (gradient 1.4e-11) and is not in the tables.
 
+## EEGLAB in single and in double precision, and the sub-012 checks (December 17, 2026)
+
+Scripts in `checks/`, run from `/mnt/v1/arno/parity_ica/fix1179/dbl` on jamming.
+Results in `results/dec17_double_and_sub012/`.
+
+- `matl_chain.m` with `MODE` (`single` or `double`), `CHAIN` (`reload` or
+  `memory`) and `SUB`: the seven steps in a real EEGLAB session. `single` uses
+  the private copy whose `eeglab_options.m` ends with `option_single = 1`.
+  `double` uses the reference checkout and the option file EEGLAB finds
+  (`option_single = 0` on jamming). The script stops if the option is not the
+  one asked for. `memory` keeps the dataset in memory between steps, `reload`
+  saves and reloads it. `TRIM=24576` cuts the input first (sub-012).
+  `run_chains.sh` runs the four chains on the 13 recordings, four cores each.
+- `chains_table.py SUB ...` writes `chains_table.csv`: each chain against the
+  December 10 reference, against the other chains and against EEGPrep develop.
+- `chain_py.py SUB OUT [--trim N] [--stop STEP]`: the EEGPrep chain with every
+  step saved and reloaded. `PYTHONPATH` selects the source.
+- `flat_check.py`: the longest stretch where all channels are constant at the
+  same time, in the 13 inputs.
+- `cmp.py A B STEPS SUBS`: two saved chains sample by sample.
+- `run_sub012.sh`: the checks of the three sub-012 investigations of issue 1179
+  (`sub012_checks.txt`). `src_preasr` is a copy of the develop source without
+  the lines `# Reject bad periods from the ASR-repaired dataset (BUR).` and
+  `EEG = BUR` of `clean_artifacts.py`.
+
+Only sub-001 to sub-005 ran in the four chains, plus three chains of sub-006.
+`double reload` of sub-003 crashed at start (`malloc(): unaligned tcache chunk
+detected`). From 11:50 AM on, MATLAB on jamming asked for a MathWorks sign-in
+and the other runs did not start. The sub-012 cut in the single precision
+session did not run for the same reason.
+
 ## Files
 
 - `rerun.py`: the command above.

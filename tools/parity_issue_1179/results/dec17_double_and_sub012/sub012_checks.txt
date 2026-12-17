@@ -1,0 +1,33 @@
+# One line change of clean_artifacts.py (keep the samples from before ASR) against develop, cleaned files
+sub-001 step 3: 57 x 185480, identical 100.0000%, over one step 0.0000%, over 1e-5 0.0000%, largest 0.000e+00, rms 0.000e+00
+sub-002 step 3: 33 x 148718, identical 100.0000%, over one step 0.0000%, over 1e-5 0.0000%, largest 0.000e+00, rms 0.000e+00
+sub-003 step 3: 55 x 186958, identical 100.0000%, over one step 0.0000%, over 1e-5 0.0000%, largest 0.000e+00, rms 0.000e+00
+sub-004 step 3: 56 x 167779, identical 100.0000%, over one step 0.0000%, over 1e-5 0.0000%, largest 0.000e+00, rms 0.000e+00
+sub-005 step 3: 50 x 191733, identical 100.0000%, over one step 0.0000%, over 1e-5 0.0000%, largest 0.000e+00, rms 0.000e+00
+sub-006 step 3: 52 x 194388, identical 100.0000%, over one step 0.0000%, over 1e-5 0.0000%, largest 0.000e+00, rms 0.000e+00
+sub-007 step 3: 54 x 120988, identical 100.0000%, over one step 0.0000%, over 1e-5 0.0000%, largest 0.000e+00, rms 0.000e+00
+sub-008 step 3: 59 x 182646, identical 100.0000%, over one step 0.0000%, over 1e-5 0.0000%, largest 0.000e+00, rms 0.000e+00
+sub-009 step 3: 57 x 154032, identical 100.0000%, over one step 0.0000%, over 1e-5 0.0000%, largest 0.000e+00, rms 0.000e+00
+sub-010 step 3: 56 x 181420, identical 100.0000%, over one step 0.0000%, over 1e-5 0.0000%, largest 0.000e+00, rms 0.000e+00
+sub-011 step 3: 33 x 173891, identical 100.0000%, over one step 0.0000%, over 1e-5 0.0000%, largest 0.000e+00, rms 0.000e+00
+sub-012 step 3: shapes (64, 167846) and (64, 164287)
+sub-013 step 3: 60 x 164585, identical 100.0000%, over one step 0.0000%, over 1e-5 0.0000%, largest 0.000e+00, rms 0.000e+00
+# sub-012 cut to its first 24576 samples: EEGPrep develop against EEGLAB in a double precision session
+sub-012 step 3: 58 x 23572, identical 99.9991%, over one step 0.0000%, over 1e-5 0.0000%, largest 2.384e-07, rms 2.045e-10
+sub-012 step 5: 58 x 23572, identical 99.9991%, over one step 0.0000%, over 1e-5 0.0000%, largest 2.384e-07, rms 2.045e-10
+sub-012 step 6: 64 x 23572, identical 94.5993%, over one step 2.1005%, over 1e-5 0.0000%, largest 3.815e-06, rms 1.155e-07
+sub-012 step 7: 64 x 26496, identical 94.6900%, over one step 2.3624%, over 1e-5 0.0000%, largest 3.815e-06, rms 1.202e-07
+# All channels constant at the same time, 13 step 2 inputs
+sub-001 64 x 194048, srate 256: exact: longest 0 transitions from sample 0, runs over 5 s: 0 | 20 eps: longest 0 transitions from sample 0, runs over 5 s: 0 | 1e-6: longest 0 transitions from sample 0, runs over 5 s: 0
+sub-002 64 x 192768, srate 256: exact: longest 0 transitions from sample 0, runs over 5 s: 0 | 20 eps: longest 0 transitions from sample 0, runs over 5 s: 0 | 1e-6: longest 0 transitions from sample 0, runs over 5 s: 0
+sub-003 64 x 192768, srate 256: exact: longest 0 transitions from sample 0, runs over 5 s: 0 | 20 eps: longest 0 transitions from sample 0, runs over 5 s: 0 | 1e-6: longest 0 transitions from sample 0, runs over 5 s: 0
+sub-004 64 x 192768, srate 256: exact: longest 0 transitions from sample 0, runs over 5 s: 0 | 20 eps: longest 0 transitions from sample 0, runs over 5 s: 0 | 1e-6: longest 0 transitions from sample 0, runs over 5 s: 0
+sub-005 64 x 192768, srate 256: exact: longest 0 transitions from sample 0, runs over 5 s: 0 | 20 eps: longest 0 transitions from sample 0, runs over 5 s: 0 | 1e-6: longest 0 transitions from sample 0, runs over 5 s: 0
+sub-006 64 x 208896, srate 256: exact: longest 0 transitions from sample 0, runs over 5 s: 0 | 20 eps: longest 0 transitions from sample 0, runs over 5 s: 0 | 1e-6: longest 0 transitions from sample 0, runs over 5 s: 0
+sub-007 64 x 194816, srate 256: exact: longest 0 transitions from sample 0, runs over 5 s: 0 | 20 eps: longest 0 transitions from sample 0, runs over 5 s: 0 | 1e-6: longest 0 transitions from sample 0, runs over 5 s: 0
+sub-008 64 x 194048, srate 256: exact: longest 0 transitions from sample 0, runs over 5 s: 0 | 20 eps: longest 0 transitions from sample 0, runs over 5 s: 0 | 1e-6: longest 0 transitions from sample 0, runs over 5 s: 0
+sub-009 64 x 195072, srate 256: exact: longest 0 transitions from sample 0, runs over 5 s: 0 | 20 eps: longest 0 transitions from sample 0, runs over 5 s: 0 | 1e-6: longest 0 transitions from sample 0, runs over 5 s: 0
+sub-010 64 x 194048, srate 256: exact: longest 0 transitions from sample 0, runs over 5 s: 0 | 20 eps: longest 0 transitions from sample 0, runs over 5 s: 0 | 1e-6: longest 0 transitions from sample 0, runs over 5 s: 0
+sub-011 64 x 194048, srate 256: exact: longest 0 transitions from sample 0, runs over 5 s: 0 | 20 eps: longest 0 transitions from sample 0, runs over 5 s: 0 | 1e-6: longest 0 transitions from sample 0, runs over 5 s: 0
+sub-012 64 x 194048, srate 256: exact: longest 169471 transitions from sample 24577, runs over 5 s: 1 | 20 eps: longest 169471 transitions from sample 24577, runs over 5 s: 1 | 1e-6: longest 169471 transitions from sample 24577, runs over 5 s: 1
+sub-013 64 x 193792, srate 256: exact: longest 0 transitions from sample 0, runs over 5 s: 0 | 20 eps: longest 0 transitions from sample 0, runs over 5 s: 0 | 1e-6: longest 0 transitions from sample 0, runs over 5 s: 0
