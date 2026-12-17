@@ -294,6 +294,8 @@ cd $D && SRC=$D/src_f2d1938cb TAG=f2d1938cb ./run_1182.sh   # 12 minutes
   later commit `fedde9813` (TAG and SRC changed accordingly), after
   `clean_artifacts` was changed to compute its stages in double and round once
   at its end. The tables are the same, number for number.
+- `results/dec17_issue_1182/md5878a88a.md` and `.json`: the same run on the
+  final commit of the pull request, `d5878a88a`. Same tables again.
 
 Result. Reload chain against develop: identical at every step in the 12
 recordings. Memory chain against reload chain: identical at every step in the
