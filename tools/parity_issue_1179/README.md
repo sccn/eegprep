@@ -290,6 +290,10 @@ cd $D && SRC=$D/src_f2d1938cb TAG=f2d1938cb ./run_1182.sh   # 12 minutes
   `fix1179/develop/python_eegprep`), and the memory chain with the reload
   chain. Also the unmixing matrices and the ICLabel classes.
 - `results/dec17_issue_1182/mf2d1938cb.md` and `.json`: the tables.
+- `results/dec17_issue_1182/mfedde9813.md` and `.json`: the same run on the
+  later commit `fedde9813` (TAG and SRC changed accordingly), after
+  `clean_artifacts` was changed to compute its stages in double and round once
+  at its end. The tables are the same, number for number.
 
 Result. Reload chain against develop: identical at every step in the 12
 recordings. Memory chain against reload chain: identical at every step in the
