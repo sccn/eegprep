@@ -21,7 +21,14 @@ from matplotlib.backends.backend_pdf import PdfPages
 
 BLUE, ORANGE, AQUA, GRAY, INK, LIGHT = "#257de0", "#f47230", "#00b894", "#666666", "#191919", "#b8b8b8"
 T_CLEAN = 1e-5  # microvolts, agreed by Arno on December 17, 2026 for the cleaned samples
-T_MAX, T_RMS = 5e-4, 5e-5  # verify.py of sccn/eegprep_parity_test for steps 5 to 7, not agreed by Arno himself
+T_AFTER_ICA = 1e-3  # microvolts, agreed by Arno on December 17, 2026 (email, 10:12 AM) for steps 5 to 7
+T_MAX, T_RMS = 5e-4, 5e-5  # present values of verify.py of sccn/eegprep_parity_test for steps 5 to 7
+
+
+def agreed(step):
+    return T_CLEAN if step == 3 else T_AFTER_ICA
+
+
 SINGLE = 2.0**-24  # relative resolution of single precision
 STEP_NAMES = {3: "3 cleaning", 5: "5 component removal", 6: "6 interpolation", 7: "7 epochs and baseline"}
 ABS_EDGES = np.logspace(-14, 2, 129)
@@ -89,7 +96,7 @@ def hist_panel(fig, box, rs, n, kind, step, show_x, first_row):
     az.set_yticklabels(["1e-6", "1e-4", "0.01", "1", "100"], fontsize=7.5)
     ax = fig.add_axes([left + 0.038, bottom, width - 0.038, height])
     centers = np.sqrt(edges[:-1] * edges[1:])
-    colors = [ORANGE if (kind == "abs" and c > T_CLEAN) else BLUE for c in centers]
+    colors = [ORANGE if (kind == "abs" and c > agreed(step)) else BLUE for c in centers]
     # differences below the left edge of the axis are gathered into its first bar
     shown = counts.copy()
     shown[np.searchsorted(edges, lo)] += counts[edges[1:] <= lo].sum()
@@ -97,12 +104,12 @@ def hist_panel(fig, box, rs, n, kind, step, show_x, first_row):
     if kind == "abs":
         steps = np.sum([r["step_hist"] for r in rs], 0) / n * 100
         ax.step(edges[:-1], steps, where="post", color=LIGHT, lw=1.0, zorder=0)
-        ax.axvline(T_CLEAN, color=INK, lw=1.1)
-        if first_row:
-            ax.text(T_CLEAN * 1.25, 60, "1e-5 µV", fontsize=7.5, va="top")
+        ax.axvline(agreed(step), color=INK, lw=1.1)
+        ax.text(agreed(step) * 1.25, 60, f"{sci(agreed(step)).replace('1.0e', '1e')} µV", fontsize=7.5, va="top")
         if step != 3:
-            ax.axvline(T_MAX, color=INK, lw=1.1, ls="--")
-            ax.text(T_MAX * 1.25, 60, "5e-4 µV", fontsize=7.5, va="top")
+            ax.axvline(T_CLEAN, color=GRAY, lw=1.0, ls=":")
+            ax.axvline(T_MAX, color=INK, lw=1.0, ls="--")
+            ax.text(T_MAX / 1.25, 60, "5e-4", fontsize=7.5, va="top", ha="right")
         over = sum(r["over_threshold"] for r in rs) / n * 100
         name = f"Step {STEP_NAMES[step]}"
         caption = (
@@ -162,8 +169,8 @@ def hist_page(pdf, rows, title, lines, name, steps=(3, 5, 6, 7), note=None):
     fig.text(
         0.05,
         0.034,
-        "Green bar: samples identical in the two files. Blue: under 1e-5 µV. Orange: over. Grey outline: size of one float32 step of the same samples, "
-        "which is the resolution of the saved file.",
+        "Green bar: samples identical in the two files. Blue: within the agreed threshold. Orange: over it (none here). Grey outline: size of one float32 step "
+        "of the same samples.",
         fontsize=7.6,
         color=GRAY,
     )
@@ -171,8 +178,8 @@ def hist_page(pdf, rows, title, lines, name, steps=(3, 5, 6, 7), note=None):
         0.05,
         0.016,
         note
-        or "Solid line: 1e-5 µV, agreed for the cleaned samples. Dashed line: 5e-4 µV, the bound of verify.py for the largest difference at steps 5 to 7 "
-        "(not agreed by Arno himself).",
+        or "Solid line: the threshold Arno agreed on December 17, 1e-5 µV for the cleaned samples and 1e-3 µV after the ICA. Dashed: 5e-4 µV, the present value "
+        "of verify.py. Dotted: 1e-5 µV for reference.",
         fontsize=7.6,
         color=GRAY,
     )
@@ -181,7 +188,7 @@ def hist_page(pdf, rows, title, lines, name, steps=(3, 5, 6, 7), note=None):
     plt.close(fig)
 
 
-def marks_page(pdf, rows, title, lines, name, removed=None, top=3e-3):
+def marks_page(pdf, rows, title, lines, name, removed=None, top=1e-2):
     """One column per recording and step: median, 99.9th percentile, largest and RMS difference."""
     fig = page(title, lines)
     recs = sorted({r["recording"] for r in rows})
@@ -193,17 +200,17 @@ def marks_page(pdf, rows, title, lines, name, removed=None, top=3e-3):
             if r is None:
                 continue
             q = r["quantiles"]
-            over = r["max_abs"] > T_CLEAN
-            c = ORANGE if over else BLUE
+            c = ORANGE if r["max_abs"] > agreed(step) else BLUE
             ax.plot([j, j], [max(q["0.5"], floor), max(r["max_abs"], floor)], color=c, lw=1.2, alpha=0.6)
             ax.plot(j, max(r["max_abs"], floor), "o", ms=6.5, color=c, mec="white", mew=0.8)
             ax.plot(j, max(q["0.999"], floor), "_", ms=9, color=c, mew=1.8)
             ax.plot(j, max(q["0.5"], floor), "o", ms=4.5, mfc="white", mec=c, mew=1.1)
             ax.plot(j + 0.22, max(r["rms_difference"], floor), "D", ms=3.8, color=GRAY)
-        ax.axhline(T_CLEAN, color=INK, lw=1.0)
+        ax.axhline(agreed(step), color=INK, lw=1.0)
         if step != 3:
-            ax.axhline(T_MAX, color=INK, lw=1.0, ls="--")
-            ax.axhline(T_RMS, color=GRAY, lw=1.0, ls=":")
+            ax.axhline(T_MAX, color=INK, lw=0.9, ls="--")
+            ax.axhline(T_RMS, color=GRAY, lw=0.9, ls=":")
+            ax.axhline(T_CLEAN, color=GRAY, lw=0.9, ls=":")
         ax.set_yscale("log")
         ax.set_ylim(floor / 2, top)
         ax.set_xticks(range(len(recs)))
@@ -214,15 +221,18 @@ def marks_page(pdf, rows, title, lines, name, removed=None, top=3e-3):
         if i >= 2:
             ax.set_xlabel("recording")
         ax.set_xlim(-0.6, len(recs) + 1.3)
-        ax.text(len(recs) + 1.25, T_CLEAN * 1.2, "1e-5", ha="right", fontsize=7.3)
-        if step != 3:
-            ax.text(len(recs) + 1.25, T_MAX * 1.2, "5e-4 largest", ha="right", fontsize=7.3)
+        if step == 3:
+            ax.text(len(recs) + 1.25, T_CLEAN * 1.2, "1e-5 agreed", ha="right", fontsize=7.3)
+        else:
+            ax.text(len(recs) + 1.25, T_AFTER_ICA * 1.2, "1e-3 agreed", ha="right", fontsize=7.3)
+            ax.text(len(recs) + 1.25, T_MAX / 1.25, "5e-4 verify.py", ha="right", va="top", fontsize=7.3)
             ax.text(len(recs) + 1.25, T_RMS * 1.2, "5e-5 RMS", ha="right", fontsize=7.3, color=GRAY)
+            ax.text(len(recs) + 1.25, T_CLEAN * 1.2, "1e-5", ha="right", fontsize=7.3, color=GRAY)
     fig.text(
         0.05,
         0.03,
-        "Filled dot: largest difference of the recording. Dash: 99.9th percentile. Hollow dot: median (drawn at the bottom when it is zero). "
-        "Grey diamond: RMS difference. Orange: largest over 1e-5 µV." + (f"  {removed}" if removed else ""),
+        "Filled dot: largest difference of the recording. Dash: 99.9th percentile. Hollow dot: median (at the bottom when zero). "
+        "Grey diamond: RMS. Orange: over the agreed threshold." + (f"  {removed}" if removed else ""),
         fontsize=7.6,
         color=GRAY,
     )
@@ -292,45 +302,32 @@ with PdfPages(prefix + ".pdf") as pdf:
     )
     blocks = [
         (
-            "Within the threshold",
+            "Within the thresholds Arno agreed on December 17, 2026",
             BLUE,
             [
-                f"Cleaning (step 3): 12 of 12 recordings. Of 106.7 million samples the largest difference is {sci(worst[3])} µV. Agreed bound: 1e-5 µV.",
-                f"ICA matrices: 12 of 12 within 1e-3 (largest relative error {sci(max(ica12))})." if ica12 else "",
-                "ICLabel: no class changes in the 12 recordings.",
-                f"Steps 5 to 7 against the two bounds of verify.py (5e-4 µV largest, 5e-5 µV RMS): 12 of 12 inside. Largest {sci(max(worst[5], worst[6], worst[7]))} µV, largest RMS {sci(worst_rms)} µV.",
-                "Arno has not agreed these two numbers himself.",
+                f"Cleaning (step 3): 12 of 12 recordings within 1e-5 µV. Of 106.7 million samples the largest difference is {sci(worst[3])} µV.",
+                f"ICA matrices: 12 of 12 within 1e-3 (largest relative error {sci(max(ica12))}). ICLabel: no class changes."
+                if ica12
+                else "",
+                f"Steps 5 to 7: 12 of 12 within 1e-3 µV. Largest {sci(max(worst[5], worst[6], worst[7]))} µV, or {sci(worst_rel)} of the standard deviation of its channel.",
+                f"They are also inside the present, tighter values of verify.py: 5e-4 µV largest and 5e-5 µV RMS (largest RMS {sci(worst_rms)} µV).",
             ],
         ),
         (
-            "Not within 1e-5 µV",
+            "Not within",
             ORANGE,
-            [
-                f"Steps 5, 6 and 7: {counts[5]}, {counts[6]} and {counts[7]} of 12 recordings have samples over 1e-5 µV (about 12% of all samples).",
-                f"The largest difference is {sci(max(worst[5], worst[6], worst[7]))} µV, or {sci(worst_rel)} of the standard deviation of its channel.",
-                "sub-012: known failure. The recording is flat after 96 s (page 6).",
-            ],
+            ["sub-012 only, the known failure. The recording is flat after 96 s (page 6)."],
         ),
         (
-            "Why, and which change would make the two programs consistent",
+            "What the difference at steps 5 to 7 is made of",
             INK,
             [
-                "No porting error was found. Two causes, both shared by the two programs:",
+                f"About 12% of the samples differ by more than 1e-5 µV ({counts[5]}, {counts[6]} and {counts[7]} of 12 recordings). No porting error was found.",
                 f"1. Picard stops at tolerance 1e-7, at a slightly different point in each program. This gives up to {sci(max(r['python_own']['5']['max_abs'] for r in t0))} µV."
                 if t0
                 else "",
-                f"    Change: tolerance 1e-9 in both. It is an argument of eeg_picard, so neither program needs new code. Cost: {min(more):.0f}% to {max(more):.0f}% more iterations."
-                if more
-                else "",
-                f"    Result on sub-001, sub-003 and sub-009: at most {sci(max(r['python_own']['5']['max_abs'] for r in t9))} µV at step 5. Not yet under 1e-5 µV."
-                if t9
-                else "",
                 f"2. Component removal multiplies in single precision in both programs (pop_subcomp.m line 175). Alone it gives {sci(min(alone5))} to {sci(max(alone5))} µV."
                 if alone5
-                else "",
-                "    Change: compute this product in double, then round. EEGLAB first (one line), then EEGPrep. EEGLAB in double and NumPy in double agree.",
-                f"With both changes, step 5 is under 1e-5 µV in the three recordings tested (largest {sci(max(dd))} µV). Each change alone is not enough."
-                if dd
                 else "",
                 f"Interpolation alone adds at most {sci(max(alone6))} µV, also single precision. Epochs and baseline add nothing."
                 if alone6
@@ -338,13 +335,25 @@ with PdfPages(prefix + ".pdf") as pdf:
             ],
         ),
         (
-            "Limits of this report",
+            "No change is needed for the agreed thresholds. If steps 5 to 7 were ever wanted at 1e-5 µV",
+            INK,
+            [
+                f"Picard tolerance 1e-9 in both programs (an argument of eeg_picard, {min(more):.0f}% to {max(more):.0f}% more iterations): {sci(max(r['python_own']['5']['max_abs'] for r in t9))} µV at most."
+                if t9
+                else "",
+                "The product of pop_subcomp in double, then rounded, in EEGLAB first and then in EEGPrep. EEGLAB in double and NumPy in double agree.",
+                f"With both, step 5 is under 1e-5 µV (largest {sci(max(dd))} µV). Tested on sub-001, sub-003 and sub-009, at step 5 only. Each alone is not enough."
+                if dd
+                else "",
+            ],
+        ),
+        (
+            "To know",
             GRAY,
             [
-                "The two changes were tested on 3 recordings and at step 5 only. Steps 6 and 7 were not rerun with the product in double.",
-                "The ICA is sensitive. Rounding its input by 3e-6 µV moves the samples by up to 3.8e-4 µV.",
-                "In sub-008 and sub-013 that same rounding gives another decomposition, also with a Picard tolerance of 1e-9 (page 5).",
-                "So the match with EEGLAB holds for the test as it is run, with a save and a reload after each step.",
+                "The ICA is sensitive. EEGPrep with the cleaned data kept in memory, against saved and reloaded, moves by up to 3.8e-4 µV in 10 recordings.",
+                "In sub-008 and sub-013 it gives another decomposition (1 to 2 µV, over the threshold), also with a Picard tolerance of 1e-9 (page 5).",
+                "Arno decided on December 17 that this difference is to be fixed (issue 1182).",
             ],
         ),
     ]
@@ -375,12 +384,17 @@ with PdfPages(prefix + ".pdf") as pdf:
     fig.savefig(f"{prefix}-0-summary.png", dpi=130)
     plt.close(fig)
 
+    within_ica = sum(
+        1
+        for rec in {r["recording"] for r in rows}
+        if all(r["max_abs"] <= T_AFTER_ICA for r in rows if r["recording"] == rec and r["step"] in (5, 6, 7))
+    )
     hist_page(
         pdf,
         rows,
         "1. Every saved sample, EEGPrep against EEGLAB: 12 P300 recordings pooled, steps 3, 5, 6 and 7",
         [
-            "Verdict: cleaning (step 3) is within the agreed 1e-5 µV. Steps 5 to 7 are not within 1e-5 µV. They are within the 5e-4 µV of verify.py.",
+            "Verdict: within the agreed threshold at every step, 1e-5 µV after cleaning and 1e-3 µV after the ICA (steps 5 to 7). Largest 3.3e-4 µV.",
             "Each panel counts all samples of the 12 recordings at one step (107 to 145 million). EEGPrep develop c7bb5b1a6 against the EEGLAB reference of December 10.",
             "Left: the difference in microvolts. Right: the same difference relative to the size of the signal. Both axes are logarithmic, so a rare large difference stays visible.",
             "Read: after cleaning every sample is identical or under 2e-6 µV. From step 5 about 12% of the samples are over 1e-5 µV, none over 5e-4 µV,",
@@ -393,9 +407,9 @@ with PdfPages(prefix + ".pdf") as pdf:
         rows,
         "2. The same differences, recording by recording",
         [
-            f"Verdict: cleaning within 1e-5 µV in {12 - counts[3]} of 12. Steps 5 to 7: samples over 1e-5 µV in {counts[5]}, {counts[6]} and {counts[7]} of 12, {in_bounds} of 12 inside the verify.py bounds.",
-            "One column per recording. Lines: 1e-5 µV (agreed for the cleaned samples), and for steps 5 to 7 the two bounds of verify.py of eegprep_parity_test,",
-            "5e-4 µV for the largest difference and 5e-5 µV for the RMS difference. Arno has not agreed these two numbers himself.",
+            f"Verdict: {12 - counts[3]} of 12 within 1e-5 µV after cleaning, {within_ica} of 12 within 1e-3 µV at steps 5 to 7. Samples over 1e-5 µV there in {counts[5]}, {counts[6]} and {counts[7]} of 12.",
+            "One column per recording. Solid line: the agreed threshold, 1e-5 µV after cleaning and 1e-3 µV after the ICA. Dashed and dotted: the present values",
+            f"of verify.py of eegprep_parity_test, 5e-4 µV for the largest difference and 5e-5 µV for the RMS. Both are tighter and both are met in {in_bounds} of 12.",
             f"Where no component is removed ({none_removed}), step 5 equals step 3 and the later steps stay near 1e-5 µV.",
             "So the differences come in with the component removal, which is the first step to use the ICA.",
         ],
@@ -413,7 +427,7 @@ with PdfPages(prefix + ".pdf") as pdf:
         fig = page(
             "3. Where the differences of steps 5 to 7 come from: each EEGPrep step alone on the EEGLAB input",
             [
-                "Verdict: no porting error found. Epochs identical, interpolation at 1e-5 µV, component removal alone 2e-5 to 4e-5 µV from single precision rounding.",
+                "Verdict: no porting error found. Epochs identical, interpolation at 1e-5 µV, component removal alone 2e-5 to 4e-5 µV (single precision).",
                 "Square: one EEGPrep step run on the EEGLAB file of the step before, compared with the EEGLAB file of that step. Only that one function can differ.",
                 f"Read: epochs and baseline are identical in 12 of 12. Interpolation differs by at most {sci(worst[6])} µV. Component removal differs by {sci(min(five))} to {sci(max(five))} µV",
                 f"in the {len(five)} recordings where components are removed. Cause: both programs compute this product in single precision (pop_subcomp.m line 175, activations held",
@@ -428,16 +442,16 @@ with PdfPages(prefix + ".pdf") as pdf:
             for j, rec in enumerate(recs):
                 c = next(x for x in rows if x["recording"] == rec and x["step"] == step)
                 a = next((x for x in srows if x["recording"] == rec and x["step"] == step and "samples" in x), None)
-                col = ORANGE if c["max_abs"] > T_CLEAN else BLUE
+                col = ORANGE if c["max_abs"] > T_AFTER_ICA else BLUE
                 ax.plot(j - 0.2, max(c["max_abs"], 1e-9), "o", ms=7, color=col, mec="white", mew=0.8)
                 if a:
                     ax.plot(j, max(a["max_abs"], 1e-9), "s", ms=6, color=AQUA, mec="white", mew=0.8)
                 if step == 5 and rec in selfd:
                     ax.plot(j + 0.2, max(selfd[rec]["max_abs"], 1e-9), "D", ms=5, color=GRAY, mec="white", mew=0.8)
-            ax.axhline(T_CLEAN, color=INK, lw=1.0)
-            ax.axhline(T_MAX, color=INK, lw=1.0, ls="--")
+            ax.axhline(T_AFTER_ICA, color=INK, lw=1.0)
+            ax.axhline(T_CLEAN, color=GRAY, lw=1.0, ls=":")
             ax.set_yscale("log")
-            ax.set_ylim(5e-10, 3e-3)
+            ax.set_ylim(5e-10, 1e-2)
             ax.set_xticks(range(len(recs)))
             ax.set_xticklabels([r[-3:] for r in recs], fontsize=7, rotation=90)
             ax.set_title(f"Step {STEP_NAMES[step]}", fontsize=9.5, loc="left")
@@ -448,14 +462,14 @@ with PdfPages(prefix + ".pdf") as pdf:
             0.05,
             0.034,
             "Round mark: EEGPrep chain against EEGLAB chain (page 2). Square: the EEGPrep step alone on the EEGLAB input. "
-            "Marks at the bottom: all samples identical. Lines: 1e-5 µV and 5e-4 µV.",
+            "Marks at the bottom: all samples identical.",
             fontsize=7.6,
             color=GRAY,
         )
         fig.text(
             0.05,
             0.016,
-            "Diamond (step 5): EEGLAB against itself, the reference session against a double precision session on the same input.",
+            "Diamond (step 5): EEGLAB against itself, the reference session against a double precision session. Solid line: 1e-3 µV, agreed after the ICA. Dotted: 1e-5 µV.",
             fontsize=7.6,
             color=GRAY,
         )
@@ -494,7 +508,7 @@ with PdfPages(prefix + ".pdf") as pdf:
         fig = page(
             "4. Experiment: Picard stopped later on both sides (sub-001, sub-003, sub-009)",
             [
-                "Verdict: the hypothesis is half right. Where Picard stops explains most of the difference, not all. Both changes together give under 1e-5 µV.",
+                "Verdict: the hypothesis is half right. Where Picard stops explains most of the difference, not all. Every run is within the agreed 1e-3 µV.",
                 "Only the gradient tolerance of Picard changes (default 1e-7), with up to 1,500 iterations. Control: with the default, the MATLAB script gives the reference files",
                 "bit for bit at steps 5 to 7, and EEGPrep gives its files of December 16.",
                 f"Read: the ICA matrices come together, from {sci(max(default[r]['python_own']['ica']['unmix'] for r in trecs))} to "
@@ -555,9 +569,11 @@ with PdfPages(prefix + ".pdf") as pdf:
                     same = series([row(rec, t).get("python_matlab", {}).get("ica", {}).get("unmix") for t in tols])
                     ax.plot(range(len(tols)), same, ":^", ms=5, color=cols[rec], lw=1.0, mec="white", mew=0.6)
             if line:
-                ax.axhline(line, color=INK, lw=1.0)
-                ax.text(len(tols) - 1.05, line * 1.25, "1e-5 µV", ha="right", fontsize=7.5)
-                ax.set_ylim(5e-7, 1e-3)
+                ax.axhline(line, color=GRAY, lw=1.0, ls=":")
+                ax.text(len(tols) - 1.05, line * 1.25, "1e-5 µV", ha="right", fontsize=7.5, color=GRAY)
+                ax.axhline(T_AFTER_ICA, color=INK, lw=1.0)
+                ax.text(len(tols) - 1.05, T_AFTER_ICA * 1.25, "1e-3 µV, agreed", ha="right", fontsize=7.5)
+                ax.set_ylim(5e-7, 4e-3)
             ax.set_yscale("log")
             ax.set_xticks(range(len(tols)))
             ax.set_xticklabels(labels, fontsize=7.5)
@@ -591,19 +607,18 @@ with PdfPages(prefix + ".pdf") as pdf:
         other = sorted(c["recording"] for c in chain if c["unmix_rel"] > 1e-2)  # another ICA solution
         same = [c for c in chain if c["recording"] not in other]
         srows_ = [r for c in same for r in c["rows"]]
-        over = {s: sum(1 for r in crows if r["step"] == s and r["max_abs"] > T_CLEAN) for s in (5, 6, 7)}
         marks_page(
             pdf,
             crows,
             "5. EEGPrep against itself: cleaned data kept in memory against the same data saved and reloaded",
             [
-                "Verdict: a 3e-6 µV rounding of the ICA input gives differences as large as between the two programs, and another solution in 2 of 12.",
+                "Verdict: a 3e-6 µV rounding of the ICA input moves 10 recordings by up to 3.8e-4 µV and gives another ICA solution in 2. To be fixed (issue 1182).",
                 "After cleaning, EEGPrep holds the data in double precision. Saving rounds them to single precision (3e-6 µV at most). The rest of the chain runs on both.",
                 "Both results are compared as they would be saved. Same code, machine and threads: the only change is the rounding of the input of the ICA.",
                 f"Read: in {len(same)} of 12 recordings the ICA matrices differ by {sci(min(c['unmix_rel'] for c in same))} to {sci(max(c['unmix_rel'] for c in same))} and the samples by at most "
                 f"{sci(max(r['max_abs'] for r in srows_))} µV, the size of the difference with EEGLAB (page 2).",
                 f"In {', '.join(other)} Picard ends in another solution: {sum(c['iclabel_changed'] for c in chain if c['recording'] in other)} ICLabel classes change "
-                f"and samples differ by up to {max(r['max_abs'] for r in crows):.1f} µV. Over 1e-5 µV: {over[5]}, {over[6]}, {over[7]} of 12 recordings.",
+                f"and samples differ by up to {max(r['max_abs'] for r in crows):.1f} µV, over the 1e-3 µV line.",
                 "A Picard tolerance of 1e-9 does not change this (same two solutions, loss 56.09 and 56.08 in sub-008): they are two local optima.",
             ],
             "5-eegprep-against-itself",

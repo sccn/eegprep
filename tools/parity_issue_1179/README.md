@@ -150,16 +150,19 @@ What they show, for the 12 recordings (sub-012 apart):
 
 - Step 3 (cleaning): largest difference 1.9e-6 microvolts over 106.7 million
   samples. Within the agreed 1e-5 microvolts.
-- Steps 5 to 7: samples over 1e-5 microvolts in 8, 9 and 9 recordings, largest
-  3.3e-4 microvolts, largest RMS 1.7e-5. Inside the two bounds of `verify.py`
-  of `sccn/eegprep_parity_test` (5e-4 largest, 5e-5 RMS) in 12 of 12.
+- Steps 5 to 7: largest 3.3e-4 microvolts, largest RMS 1.7e-5. Within the
+  1e-3 microvolts that Arno agreed for these steps on December 17, 2026, in
+  12 of 12, and inside the present values of `verify.py` of
+  `sccn/eegprep_parity_test` (5e-4 largest, 5e-5 RMS). Samples over 1e-5
+  microvolts in 8, 9 and 9 recordings.
 - Two causes, no porting error. Picard stops at a slightly different point in
   each program (tolerance 1e-7). And both programs compute the back projection
   of `pop_subcomp` in single precision (`pop_subcomp.m` line 175), which two
   math libraries do not round alike.
-- With a Picard tolerance of 1e-9 or tighter on both sides and the back
-  projection in double on both sides, step 5 is under 1e-5 microvolts in the
-  three recordings tested. Each change alone is not enough.
+- No change is needed for the agreed thresholds. With a Picard tolerance of
+  1e-9 or tighter on both sides and the back projection in double on both
+  sides, step 5 is under 1e-5 microvolts in the three recordings tested. Each
+  change alone is not enough.
 - In memory against saved and reloaded, EEGPrep alone: same size of
   differences in 10 recordings, another ICA solution in sub-008 and sub-013,
   also with a Picard tolerance of 1e-9 (two local optima).
