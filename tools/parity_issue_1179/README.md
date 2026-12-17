@@ -268,6 +268,41 @@ The home `eeg_options.m` of the Mac has `option_memmapdata = 1`, which stops
 the EEGLAB side at the first load: the Mac run used a private copy of EEGLAB
 whose `eeglab_options.m` ends with `option_memmapdata = 0; option_single = 1;`.
 
+## Issue 1182: memory equals saved and reloaded (December 17, 2026)
+
+Pull request 1208 (branch `agent/issue-1182`, commit `f2d1938cb`) makes
+`option_single` effective. This run checks it on the 12 recordings (sub-012
+is excluded), on jamming, 4 cores per run.
+
+```bash
+D=/mnt/v1/arno/parity_ica/fix1179/dbl
+# source tree of the commit, without the vendored EEGLAB
+git archive f2d1938cb src/eegprep | tar -x -C $D/src_f2d1938cb --strip-components=1
+cd $D && SRC=$D/src_f2d1938cb TAG=f2d1938cb ./run_1182.sh   # 12 minutes
+/mnt/v1/arno/parity_ica/venv/bin/python m1182.py f2d1938cb
+```
+
+- `checks/run_1182.sh`: for each recording, `chain_py.py` twice. Once with a
+  save and reload after every step, once with `--memory` (every step is
+  saved, the chain goes on with the dataset kept in memory).
+- `checks/m1182.py TAG`: compares the saved steps 3 to 7 of the reload chain
+  with the MATLAB reference of December 10 and with develop (`c7bb5b1a6`,
+  `fix1179/develop/python_eegprep`), and the memory chain with the reload
+  chain. Also the unmixing matrices and the ICLabel classes.
+- `results/dec17_issue_1182/mf2d1938cb.md` and `.json`: the tables.
+
+Result. Reload chain against develop: identical at every step in the 12
+recordings. Memory chain against reload chain: identical at every step in the
+12 recordings, same unmixing matrices and same ICLabel output, sub-008 and
+sub-013 included. On develop the two chains differed by up to 3.8e-4 uV and
+reached another ICA solution in sub-008 and sub-013. Against the MATLAB
+reference nothing moves: 1.9e-6 uV at step 3, 3.3e-4 uV at steps 5 to 7,
+unmixing matrices within 1.1e-4, no ICLabel class changed.
+
+`chain_py.py` with the develop source gives the files of the harness for
+sub-001 bit for bit (steps 3 to 7), so it stands for the harness here.
+Python 3.12.13, NumPy 2.5.5, SciPy 1.18.1.
+
 ## Files
 
 - `rerun.py`: the command above.

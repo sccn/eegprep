@@ -1,23 +1,17 @@
 """EEGPrep chain of the parity harness with every step saved and reloaded (two files, float32).
 
-Usage: python chain_py.py SUB OUTROOT [--trim N] [--stop STEP]
+Usage: python chain_py.py SUB OUTROOT [--trim N] [--stop STEP] [--memory]
 Writes OUTROOT/SUB/step{3,4,5,6,7}.set. PYTHONPATH selects the EEGPrep source.
+With --memory every step is still saved, but the chain goes on with the dataset kept in memory.
 """
 
 import argparse
+import copy
 import logging
 import os
 
 import numpy as np
-from eegprep import (
-    clean_artifacts,
-    eeg_checkset_strict_mode,
-    pop_epoch,
-    pop_loadset,
-    pop_rmbase,
-    pop_saveset,
-    pop_select,
-)
+from eegprep import clean_artifacts, eeg_checkset_strict_mode, pop_epoch, pop_loadset, pop_rmbase, pop_saveset, pop_select
 from eegprep.functions.popfunc.eeg_interp import eeg_interp
 from eegprep.functions.popfunc.eeg_picard import eeg_picard
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
@@ -29,6 +23,7 @@ p.add_argument('sub')
 p.add_argument('outroot')
 p.add_argument('--trim', type=int, default=0)
 p.add_argument('--stop', type=int, default=7)
+p.add_argument('--memory', action='store_true')
 a = p.parse_args()
 logging.disable(logging.CRITICAL)
 src = f'/mnt/v1/arno/parity_ica/fix1179/develop/python_eegprep/{a.sub}_run-1_step2.set'
@@ -37,6 +32,10 @@ os.makedirs(out, exist_ok=True)
 
 
 def keep(EEG, step):
+    print(f'RESULT {a.sub} step {step} in memory: data {EEG["data"].dtype}', flush=True)
+    if a.memory:
+        pop_saveset(copy.deepcopy(EEG), f'{out}/step{step}.set', savemode='twofiles')
+        return EEG
     pop_saveset(EEG, f'{out}/step{step}.set', savemode='twofiles')
     with eeg_checkset_strict_mode(False):
         return pop_loadset(f'{out}/step{step}.set')
@@ -64,6 +63,7 @@ print(f'RESULT {a.sub} step 3 shape {np.shape(EEG["data"])}', flush=True)
 if a.stop > 3:
     EEG = keep(eeg_picard(EEG), 4)
     EEG = iclabel(EEG)
+    np.save(f'{out}/labels.npy', np.asarray(EEG['etc']['ic_classification']['ICLabel']['classifications']))
     flags = np.full((7, 2), np.nan)
     flags[1:3] = [0.9, 1.0]
     EEG = eeg_icflag(EEG, flags)
