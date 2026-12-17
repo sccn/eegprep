@@ -1,0 +1,55 @@
+diff --git a/src/eegprep/functions/adminfunc/eeg_checkset.py b/src/eegprep/functions/adminfunc/eeg_checkset.py
+index 603bbc0b9..3e19224cf 100644
+--- a/src/eegprep/functions/adminfunc/eeg_checkset.py
++++ b/src/eegprep/functions/adminfunc/eeg_checkset.py
+@@ -899,6 +899,12 @@ def eeg_checkset(EEG, *checks, load_data=True):
+     if etc_value is None or (isinstance(etc_value, np.ndarray) and etc_value.size == 0):
+         EEG['etc'] = {}
+
++    # SCRATCH issue 1182: eeg_checkset.m "numerical format" block, option_single = 1.
++    for _field in ('data', 'icaact'):
++        _value = EEG.get(_field)
++        if isinstance(_value, np.ndarray) and _value.dtype == np.float64:
++            EEG[_field] = _value.astype(np.float32)
++
+     for field, expected_type in expected_types.items():
+         if field not in EEG:
+             logger.debug(f"Field '{field}' is missing from the EEG dictionary, adding it.")
+diff --git a/src/eegprep/plugins/clean_rawdata/clean_artifacts.py b/src/eegprep/plugins/clean_rawdata/clean_artifacts.py
+index 75ce9cc3a..28efc3fe2 100644
+--- a/src/eegprep/plugins/clean_rawdata/clean_artifacts.py
++++ b/src/eegprep/plugins/clean_rawdata/clean_artifacts.py
+@@ -292,7 +292,11 @@ def clean_artifacts(
+         if BurstRejection:
+             # Determine unchanged samples: compare the pre-repair snapshot with
+             # the ASR-repaired data returned in BUR.
+-            sample_mask = np.sum(np.abs(original_data - BUR['data']), axis=0) < 1e-8
++            # SCRATCH issue 1182: clean_artifacts.m subtracts a double from a single, which MATLAB computes in single.
++            if original_data.dtype == np.float32:
++                sample_mask = np.sum(np.abs(original_data - BUR['data'].astype(np.float32)), axis=0, dtype=np.float32) < 1e-8
++            else:
++                sample_mask = np.sum(np.abs(original_data - BUR['data']), axis=0) < 1e-8
+             del original_data
+             # Convert retained samples to inclusive zero-based intervals.
+             retain_intervals = mask_to_intervals(sample_mask, value=True) - 1
+@@ -319,6 +323,7 @@ def clean_artifacts(
+                     'The recording is left unrepaired and no sample is rejected, as in EEGLAB.'
+                 )
+
++            EEG['data'] = np.asarray(EEG['data'], dtype=np.float32)  # SCRATCH issue 1182: pop_select at clean_artifacts.m line 296
+             EEG['etc']['clean_sample_mask'] = sample_mask
+         else:
+             EEG = BUR
+diff --git a/src/eegprep/plugins/clean_rawdata/clean_windows.py b/src/eegprep/plugins/clean_rawdata/clean_windows.py
+index 305bfd26a..9b8e687fd 100644
+--- a/src/eegprep/plugins/clean_rawdata/clean_windows.py
++++ b/src/eegprep/plugins/clean_rawdata/clean_windows.py
+@@ -266,7 +266,7 @@ def clean_windows(
+         EEG['xmax'] = (pnts - 1) / srate + xmin
+         if np.asarray(EEG.get('times', [])).size != pnts:
+             EEG['times'] = linspace(xmin * 1000.0, float(EEG['xmax']) * 1000.0, pnts)
+-    EEG['data'] = np.asarray(EEG['data'], dtype=output_dtype)
++    EEG['data'] = np.asarray(EEG['data'], dtype=np.float32)  # SCRATCH issue 1182
+
+     if 'etc' not in EEG:
+         EEG['etc'] = {}

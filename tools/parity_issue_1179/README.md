@@ -1,0 +1,105 @@
+# Parity measurement of issue 1179
+
+This folder reruns the measurement reported on
+[issue 1179](https://github.com/sccn/eegprep/issues/1179): why the high-pass
+filter of `clean_drifts` differs from MATLAB, and what an FFTW path and float32
+rounding change on the 13 P300 recordings. It belongs to a proposal that is not
+merged.
+
+## One command
+
+On jamming, from a checkout of this branch:
+
+```bash
+R=/mnt/v1/arno/parity_ica
+$R/venv/bin/python tools/parity_issue_1179/rerun.py \
+    --work $R/fix1179/rerun \
+    --harness $R/clean53-before.xucvKTHx/run \
+    --reference $R/clean53-before.xucvKTHx/run \
+    --pyfftw-path $R/fix1179/pyfftw_path
+```
+
+Add `--recordings sub-002` for one recording (about 2 minutes). The 13
+recordings take about 55 minutes. The script was tested on sub-002: all 28
+saved step files equal those of the December 16 run bit for bit. The script builds one source tree for each
+variant from the commits below, runs the seven pipeline steps, compares every
+saved step with the saved MATLAB output, and writes `versions.json`, `runs.log`
+and `tables.md` in the work folder. `--blas-threads 1` repeats the thread
+setting of the December 10 run.
+
+## Variants
+
+| Variant | EEGPrep source | Extra |
+|---|---|---|
+| `develop` | `c7bb5b1a6` (develop of December 16, 2026) | |
+| `fftw` | `5c5ec4d9e` (this branch) | `pyfftw` on the path |
+| `single` | `c7bb5b1a6` | `float32_rounding.patch` |
+| `both` | `5c5ec4d9e` | `pyfftw` and the patch |
+
+`float32_rounding.patch` rounds `data` and `icaact` to float32 where EEGLAB
+does with `option_single = 1`: in every `eeg_checkset`, at the end of
+`clean_windows`, and in the burst rejection of `clean_artifacts`. It is a
+measurement aid for issue 1182 and is never applied to the package.
+
+## What ran on December 16, 2026
+
+| | |
+|---|---|
+| Machine | jamming.ucsd.edu, Intel Core i9-13900K, Linux 6.8.0-138 x86-64, glibc 2.35 |
+| Python | 3.12.13, the environment `/mnt/v1/arno/parity_ica/venv` |
+| NumPy, SciPy | 2.5.5 (OpenBLAS 0.3.34), 1.18.1 (OpenBLAS 0.3.31.dev) |
+| python-picard, ONNX Runtime | 0.8.2, 1.32.0 |
+| pyFFTW | 0.15.1 (its FFTW reports version 3.3.5), in `fix1179/venv_fftw` |
+| Pipeline | `run_pipeline_eegprep.py` of sccn/eegprep_parity_test at `0cc701ffc` |
+| MATLAB reference | R2025b Update 7 (25.2.0.3360999), FFTW 3.3.8 sse2-avx, MKL 2024.1 |
+| EEGLAB, clean_rawdata | develop `35712da9e`, master `3a1e36a90`, `option_single = 1` |
+| Folder | `/mnt/v1/arno/parity_ica/fix1179` (`develop`, `fftw`, `single`, `both`) |
+
+Every recording of a variant used the same commit and libraries. Each
+recording ran on four cores and four BLAS threads: cores 1, 3, 5, 7 for
+sub-001, 005, 009 and 013, cores 9 to 15 for sub-002, 006 and 010, cores 17 to
+23 for sub-003, 007 and 011, cores 25 to 31 for sub-004, 008 and 012. The four
+variants of a recording shared its cores. The command for one recording is
+`taskset -c <cores> python -u observe.py python <recording>` in the variant
+folder, with `PYTHONPATH` set to the variant's `src`.
+
+In that run the `fftw` and `both` variants used a draft of the FFTW code. Its
+output is bit for bit the output of commit `5c5ec4d9e` (`exp9.py` in the
+folder, and the rerun of sub-002 with this script).
+
+The MATLAB reference was written on December 10, 2026, by
+`observe.py matlab <recording>` through the MATLAB engine, into
+`/mnt/v1/arno/parity_ica/clean53-before.xucvKTHx/run/matlab_eeglabcompat`.
+It needs `option_single = 1`. The option file in the home folder on jamming
+sets 0, so the reference was not written again on December 16. What was
+checked that day in MATLAB batch on sub-002: `clean_drifts` gives the saved
+values bit for bit, and so does the whole cleaning step.
+
+## Numbers to expect for sub-002
+
+| Variant | ICA unmixing | ICA mixing | ICLabel changed | Cleaning: largest float32 distance (samples over one step) |
+|---|---:|---:|---:|---:|
+| `develop` | 3.325e-09 | 2.510e-09 | 0/33 | 33 (6) |
+| `fftw` | 3.885e-11 | 2.966e-11 | 0/33 | 5 (1) |
+| `single` | 3.325e-09 | 2.510e-09 | 0/33 | 33 (6) |
+| `both` | 3.885e-11 | 2.966e-11 | 0/33 | 5 (1) |
+
+The ICA numbers depend on the number of BLAS threads. With one thread
+(`--blas-threads 1`) the `develop` row reads 3.342e-09 and 2.523e-09, as on
+December 10. In seven recordings the thread count alone moves the ICA
+matrices of EEGPrep by 2e-6 to 6e-5.
+
+## Smallest input
+
+`repro.m`, `repro.py` and `repro2.py` in the folder on jamming filter one flat
+channel of 253,170 microvolts (3,200 samples at 256 Hz). Against MATLAB:
+1.45e-10 microvolts on develop, 5.09e-11 with FFTW, and 0 with FFTW and
+MATLAB's own filter coefficients.
+
+## Files
+
+- `rerun.py`: the command above.
+- `observe.py`: runs the pipeline and keeps the ICLabel scores before
+  component removal (from the December 10 diagnosis).
+- `measure.py`: the three parity numbers from the saved files (same origin).
+- `float32_rounding.patch`: the rounding points of the `single` variants.
