@@ -23,7 +23,6 @@ from eegprep.plugins.clean_rawdata.private.windows import matlab_window_offsets
 from tests.fuzz.harness import (
     EEGSpec,
     FuzzCase,
-    MatlabBackend,
     Outcome,
     PythonBackend,
     SideResult,
@@ -40,14 +39,12 @@ from tests.fuzz.harness import (
     load_tolerances,
     materialize_eeg,
     nightly_seed,
-    resume_eeg_options,
     run_repro,
     run_session,
     write_repro,
     side_from_call,
     side_from_eeg,
     side_from_error,
-    suspend_option_single,
     thaw_params,
     tolerance_for,
     _InputObserver,
@@ -837,101 +834,6 @@ def test_one_rms_window_is_the_same_failure_as_eeglab():
     assert "No enough reference data" in outcome.detail
 
 
-class _OptionsFileEngine:
-    """File plus the session variable ``eeg_options`` would leave behind.
-
-    ``pop_editoptions`` updates the file and leaves the variable stale.
-    ``eeglab_options`` is what copies the file back into the variable.
-    """
-
-    def __init__(self, path: Path):
-        self.path = path
-        self.option_single = 1
-
-    def eval(self, statement, nargout=0):
-        if "eegprep_option_path__" in statement and "fullfile" in statement:
-            return None
-        if statement == "eegprep_option_path__":
-            return str(self.path)
-        if "eeglab_options" in statement:
-            self._read_option_single()
-            return None
-        if statement.startswith("clear "):
-            return None
-        if statement.startswith("pop_editoptions"):
-            self.path.write_bytes(b"% EEGLAB full options\noption_single = 0;\n")
-            return None
-        raise AssertionError(statement)
-
-    def _read_option_single(self):
-        if not self.path.is_file():
-            return
-        text = self.path.read_text()
-        if "option_single = 0" in text:
-            self.option_single = 0
-        elif "option_single = 1" in text:
-            self.option_single = 1
-
-
-def test_run_repro_restores_eeg_options(tmp_path, monkeypatch):
-    path = tmp_path / "eeg_options.m"
-    original = b"% local note\noption_single = 1;\n"
-    path.write_bytes(original)
-    raw = _OptionsFileEngine(path)
-
-    def connect():
-        return SimpleNamespace(engine=raw), suspend_option_single(raw)
-
-    monkeypatch.setattr("tests.fuzz.harness.connect_matlab", connect)
-    repro = tmp_path / "repro.json"
-    repro.write_text(
-        json.dumps(
-            {
-                "function": "pop_reref",
-                "params": {"ref": [], "keepref": "off", "exclude": []},
-                "spec": {
-                    "channels": [0],
-                    "start": 0,
-                    "length": 8,
-                    "decimate": 1,
-                    "nan_channel": -1,
-                    "nan_start": 0,
-                    "nan_length": 0,
-                },
-            }
-        )
-    )
-
-    run_repro(repro, materialize=_ones)
-
-    assert path.read_bytes() == original
-    assert raw.option_single == 1
-
-    from tests.fuzz.__main__ import main
-
-    main(["reproduce", str(repro)])
-    assert path.read_bytes() == original
-    assert raw.option_single == 1
-
-
-def test_matlab_backend_restores_eeg_options_bytes(tmp_path):
-    path = tmp_path / "eeg_options.m"
-    original = b"% local note\noption_single = 1;\n"
-    path.write_bytes(original)
-    raw = _OptionsFileEngine(path)
-    backend = MatlabBackend()
-    backend._engine = SimpleNamespace(engine=raw)
-    backend._options = suspend_option_single(raw)
-    assert b"option_single = 0" in path.read_bytes()
-    assert raw.option_single == 0
-    backend.close()
-    assert path.read_bytes() == original
-    assert raw.option_single == 1
-    backend.close()
-    assert path.read_bytes() == original
-    assert raw.option_single == 1
-
-
 def _zero_trial_recording():
     return {
         "data": np.ones((20, 600), dtype=np.float64),
@@ -1529,40 +1431,40 @@ def test_replay_20261016_fuzz_mismatches(eeglab_matlab_engine, tmp_path):
         print(f"option_file={option_file}")
         assert option_file.resolve().is_relative_to(options_dir.resolve())
         assert not option_file.is_file()
-        snapshot = suspend_option_single(eeglab_matlab_engine)
-        try:
-            eeglab_matlab_engine.eval("eeglab_options;", nargout=0)
-            savetwo = int(eeglab_matlab_engine.eval("option_savetwofiles", nargout=1))
-            print(f"option_savetwofiles={savetwo}")
-            assert savetwo == 0
-            tolerances = load_tolerances()
-            for name, case in (
-                ("pop_eegfiltnew", _FILT_SHAPE_20261016),
-                ("pop_reref", _REREF_SHAPE_20261016),
-                ("pop_resample", _RESAMPLE_SHAPE_20261016),
-                ("clean_asr", _ASR_SHAPE_20261016),
-            ):
-                eeg = materialize_eeg(case)
-                digest = data_sha256(np.asarray(eeg["data"]))
-                assert digest == _SHAPE_INPUT_SHA256
-                python_eeg = dispatch_python(case, copy.deepcopy(eeg))
-                oracle_eeg = dispatch_matlab(engine, case, copy.deepcopy(eeg))
-                python = np.asarray(python_eeg["data"], dtype=np.float64)
-                oracle = np.asarray(oracle_eeg["data"], dtype=np.float64)
-                diverged, error_class, max_abs, max_rel, detail = compare_data(
-                    python,
-                    oracle,
-                    float(python_eeg["srate"]),
-                    float(oracle_eeg["srate"]),
-                    tolerance_for(case.function, tolerances),
-                )
-                print(
-                    f"{name} diverged={diverged} class={error_class} abs={max_abs} rel={max_rel} "
-                    f"python_shape={python.shape} oracle_shape={oracle.shape} {detail}"
-                )
-                assert diverged is False, detail
-        finally:
-            resume_eeg_options(eeglab_matlab_engine, snapshot)
+        eeglab_matlab_engine.eval(
+            "pop_editoptions('option_savetwofiles', 0); clear functions; clear eeg_options; eeglab_options;",
+            nargout=0,
+        )
+        savetwo = int(eeglab_matlab_engine.eval("option_savetwofiles", nargout=1))
+        print(f"option_savetwofiles={savetwo}")
+        assert savetwo == 0
+        assert int(eeglab_matlab_engine.eval("option_single", nargout=1)) == 1
+        tolerances = load_tolerances()
+        for name, case in (
+            ("pop_eegfiltnew", _FILT_SHAPE_20261016),
+            ("pop_reref", _REREF_SHAPE_20261016),
+            ("pop_resample", _RESAMPLE_SHAPE_20261016),
+            ("clean_asr", _ASR_SHAPE_20261016),
+        ):
+            eeg = materialize_eeg(case)
+            digest = data_sha256(np.asarray(eeg["data"]))
+            assert digest == _SHAPE_INPUT_SHA256
+            python_eeg = dispatch_python(case, copy.deepcopy(eeg))
+            oracle_eeg = dispatch_matlab(engine, case, copy.deepcopy(eeg))
+            python = np.asarray(python_eeg["data"], dtype=np.float64)
+            oracle = np.asarray(oracle_eeg["data"], dtype=np.float64)
+            diverged, error_class, max_abs, max_rel, detail = compare_data(
+                python,
+                oracle,
+                float(python_eeg["srate"]),
+                float(oracle_eeg["srate"]),
+                tolerance_for(case.function, tolerances),
+            )
+            print(
+                f"{name} diverged={diverged} class={error_class} abs={max_abs} rel={max_rel} "
+                f"python_shape={python.shape} oracle_shape={oracle.shape} {detail}"
+            )
+            assert diverged is False, detail
     finally:
         eeglab_matlab_engine.path(original_path, nargout=0)
         eeglab_matlab_engine.eval("clear icadefs eeg_options; eeglab_options;", nargout=0)
@@ -1572,27 +1474,7 @@ def test_replay_20261016_fuzz_mismatches(eeglab_matlab_engine, tmp_path):
 def test_replay_20261015_fuzz_mismatches(eeglab_matlab_engine):
     """Replay the 20261015 filings against EEGLAB. Run with --eeglab-backend=matlab -s."""
     engine = MatlabWrapper(eeglab_matlab_engine)
-    eeglab_matlab_engine.eval("eeglab_options;", nargout=0)
-    before = eeglab_matlab_engine.eval("option_single", nargout=1)
-    print(f"option_single={before}")
-    snapshot = suspend_option_single(eeglab_matlab_engine)
-    eeglab_matlab_engine.eval("eeglab_options;", nargout=0)
-    option_single = eeglab_matlab_engine.eval("option_single", nargout=1)
-    print(f"option_single={option_single}")
-    assert int(option_single) == 0
-    tolerances = load_tolerances()
-    path, original = snapshot
-
-    try:
-        _replay_cases(engine, tolerances)
-    finally:
-        resume_eeg_options(eeglab_matlab_engine, snapshot)
-    if path is None or original is None:
-        pytest.fail(f"eeglab_options did not load an options file to restore (path={path})")
-    print(f"eeg_options path={path} bytes={len(original)}")
-    assert path.read_bytes() == original
-    restored = int(eeglab_matlab_engine.eval("option_single", nargout=1))
-    assert restored == int(before)
+    _replay_cases(engine, load_tolerances())
 
 
 def _replay_cases(engine, tolerances):

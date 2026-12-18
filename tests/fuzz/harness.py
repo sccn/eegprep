@@ -33,7 +33,7 @@ from eegprep.plugins.clean_rawdata.clean_asr import clean_asr
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
 from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
-from tests.eeg_options_snapshot import eeg_options_snapshot, reload_eeg_options, restore_eeg_options
+from tests.eeg_options_snapshot import require_single_precision
 from tests.fuzz.catalog import (
     FUNCTION_NAMES,
     FUNCTION_ROWS,
@@ -381,11 +381,10 @@ def _materialize_legacy(case: FuzzCase) -> dict:
     eeg = _copy_eeg(source)
     sample_index = np.arange(spec.start, spec.start + span, spec.decimate)
     data = np.asarray(source["data"])
-    # The sample file is float32. EEGLAB's default option_single casts a
-    # double recording to single before reref.m multiplies, about 1e-5 µV
-    # from this float64 product. That single product also changes with the
-    # BLAS kernel, so the survey compares float64 and connect_matlab turns
-    # option_single off.
+    # The sample file is float32. Both sides get this float64 copy: the bridge
+    # assigns it onto EEG.data after pop_loadset (matlab_restore_input), so
+    # the EEGLAB function starts on double data and eeg_checkset.m casts its
+    # result to single (option_single).
     cropped = np.array(data[np.ix_(list(spec.channels), sample_index)], dtype=np.float64, copy=True)
     if case.sanity and case.function == "pop_reref":
         # Sanity checks the bridge with values whose mean is exact in float32
@@ -830,7 +829,6 @@ class MatlabBackend:
 
     def __init__(self):
         self._engine = None
-        self._options = None
 
     def run(self, case: FuzzCase, eeg: dict) -> SideResult:
         try:
@@ -840,15 +838,8 @@ class MatlabBackend:
 
     def engine(self):
         if self._engine is None:
-            self._engine, self._options = connect_matlab()
+            self._engine = connect_matlab()
         return self._engine
-
-    def close(self):
-        if self._engine is None or self._options is None:
-            return
-        snapshot = self._options
-        self._options = None
-        resume_eeg_options(self._engine.engine, snapshot)
 
 
 class FakeOracle:
@@ -951,28 +942,8 @@ def connect_matlab():
     os.environ.setdefault("EEGPREP_EEGLAB_ROOT", str(REPO_ROOT / "src" / "eegprep" / "eeglab"))
     engine = get_eeglab()
     engine.engine = _InputObserver(engine.engine)
-    # eeg_checkset applies option_single on pop_loadset, before the called
-    # function runs. Leave the recording in double for the session, then
-    # MatlabBackend.close writes the original options file back.
-    return engine, suspend_option_single(engine.engine)
-
-
-def suspend_option_single(engine):
-    """Turn ``option_single`` off and return the options-file snapshot."""
-    snapshot = eeg_options_snapshot(engine)
-    try:
-        engine.eval("pop_editoptions('option_single', 0);", nargout=0)
-        reload_eeg_options(engine)
-    except Exception:
-        resume_eeg_options(engine, snapshot)
-        raise
-    return snapshot
-
-
-def resume_eeg_options(engine, snapshot):
-    """Write the snapshotted options file back and load it into the session."""
-    restore_eeg_options(*snapshot)
-    reload_eeg_options(engine)
+    require_single_precision(engine.engine)
+    return engine
 
 
 def default_strategies() -> dict:
@@ -1101,155 +1072,145 @@ def run_session(
     functions: tuple[str, ...] | None = None,
 ) -> SessionResult:
     """Run sanity, then a seeded survey, then shrink confirmed divergences."""
-    owns_oracle = oracle_backend is None
-    if owns_oracle:
+    if oracle_backend is None:
         oracle_backend = MatlabBackend()
-    try:
-        output_dir = Path(output_dir)
-        output_dir.mkdir(parents=True, exist_ok=True)
-        logger.info("fuzz seed %s", seed_value)
-        (output_dir / "seed.txt").write_text(f"{seed_value}\n")
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    logger.info("fuzz seed %s", seed_value)
+    (output_dir / "seed.txt").write_text(f"{seed_value}\n")
 
-        python_backend = python_backend or PythonBackend()
-        injected = strategies is not None
-        caller_sanity = sanity
-        strategies = dict(strategies or default_strategies())
-        materialize = materialize or materialize_eeg
-        tolerances = tolerances or load_tolerances()
-        cache: dict[FuzzCase, Outcome] = {}
+    python_backend = python_backend or PythonBackend()
+    injected = strategies is not None
+    caller_sanity = sanity
+    strategies = dict(strategies or default_strategies())
+    materialize = materialize or materialize_eeg
+    tolerances = tolerances or load_tolerances()
+    cache: dict[FuzzCase, Outcome] = {}
 
-        def evaluate(case: FuzzCase, *, fresh: bool = False, budget: int | None = None, counter: dict | None = None):
-            if not fresh and case in cache:
-                return cache[case]
-            if budget is not None and counter is not None and counter["n"] >= budget:
-                return None
-            if counter is not None:
-                counter["n"] += 1
-            outcome = evaluate_case(case, materialize, python_backend, oracle_backend, tolerances)
-            cache[case] = outcome
-            logger.info(
-                "%s sanity=%s diverged=%s class=%s abs=%s rel=%s",
-                outcome.report,
-                case.sanity,
-                outcome.diverged,
-                outcome.error_class,
-                outcome.max_abs,
-                outcome.max_rel,
-            )
-            return outcome
+    def evaluate(case: FuzzCase, *, fresh: bool = False, budget: int | None = None, counter: dict | None = None):
+        if not fresh and case in cache:
+            return cache[case]
+        if budget is not None and counter is not None and counter["n"] >= budget:
+            return None
+        if counter is not None:
+            counter["n"] += 1
+        outcome = evaluate_case(case, materialize, python_backend, oracle_backend, tolerances)
+        cache[case] = outcome
+        logger.info(
+            "%s sanity=%s diverged=%s class=%s abs=%s rel=%s",
+            outcome.report,
+            case.sanity,
+            outcome.diverged,
+            outcome.error_class,
+            outcome.max_abs,
+            outcome.max_rel,
+        )
+        return outcome
 
-        counts = {name: {"examples": 0, "divergences": 0} for name in FUNCTION_ROWS}
+    counts = {name: {"examples": 0, "divergences": 0} for name in FUNCTION_ROWS}
 
-        def sanity_failure(cases: list[FuzzCase]) -> SessionResult | None:
-            rows = []
-            for case in cases:
-                outcome = evaluate(case)
-                if not outcome.both_ok or outcome.diverged:
-                    rows.append(
-                        {"function": outcome.report, "error_class": outcome.error_class, "detail": outcome.detail}
-                    )
-            if not rows:
-                return None
-            for row in rows:
-                logger.error("fuzz sanity %s %s: %s", row["function"], row["error_class"], row["detail"])
-            logger.error("fuzz sanity failed; not surveying and not filing issues")
-            result = SessionResult(seed_value, False, counts, [], output_dir, rows, [], [], [])
-            _write_reports(result, summary_path, tracker, run_url, "sanity", issue_cap)
-            return result
-
-        def survey_names(names: list[str]) -> tuple[list[Outcome], list[Outcome]]:
-            survey: list[Outcome] = []
-            for name in names:
-                if name not in strategies:
-                    continue
-                found: list[Outcome] = []
-                for case in _generate_cases(strategies[name], seed_value, examples, name):
-                    outcome = evaluate(case)
-                    if outcome is not None:
-                        found.append(outcome)
-                survey.extend(found)
-            by_signature: dict[str, Outcome] = {}
-            for outcome in survey:
-                if outcome.diverged and outcome.signature not in by_signature:
-                    by_signature[outcome.signature] = outcome
-            ordered = sorted(by_signature.values(), key=lambda item: item.max_abs, reverse=True)[:max_shrinks]
-            confirmed: list[Outcome] = []
-            for original in ordered:
-                strategy_name = original.report if original.report in strategies else original.case.function
-                shrunk = shrink_case(
-                    strategies[strategy_name],
-                    original.case,
-                    original.signature,
-                    evaluate,
-                    shrink_budget,
-                )
-                fresh = evaluate(shrunk, fresh=True)
-                if fresh.diverged and fresh.report == original.report and fresh.error_class == original.error_class:
-                    fresh.confirmed = True
-                    confirmed.append(fresh)
-                    logger.info("shrunk %s -> %s", original.signature, fresh.signature)
-                else:
-                    logger.info("unconfirmed %s", original.signature)
-            return survey, confirmed
-
-        selected = list(functions) if functions else list(FUNCTION_NAMES)
-        if injected:
-            selected = [name for name in FUNCTION_NAMES if name in strategies]
-            sanity_cases = caller_sanity if caller_sanity is not None else _ensure_transport_sanity(default_sanity())
-            failed = sanity_failure(sanity_cases)
-            if failed is not None:
-                return failed
-            survey, confirmed = survey_names(selected)
-        else:
-            original_names = [name for name in selected if name in _ORIGINAL_FUNCTIONS]
-            extra_names = [name for name in selected if name not in _ORIGINAL_FUNCTIONS]
-            if caller_sanity is None:
-                original_cases = [case for case in _original_sanity() if case.function in original_names]
-            else:
-                original_cases = [case for case in caller_sanity if case.function in original_names]
-            if caller_sanity is None:
-                original_cases = _ensure_transport_sanity(original_cases)
-            failed = sanity_failure(original_cases)
-            if failed is not None:
-                return failed
-            survey, confirmed = survey_names(original_names)
-            if extra_names:
-                strategies = _with_event_strategies(strategies)
-                if caller_sanity is None:
-                    extra_cases = [
-                        case
-                        for case in _event_targets().extra_sanity(EEGSpec, FuzzCase)
-                        if case.function in extra_names
-                    ]
-                else:
-                    extra_cases = [case for case in caller_sanity if case.function in extra_names]
-                failed = sanity_failure(extra_cases)
-                if failed is not None:
-                    return failed
-                extra_survey, extra_confirmed = survey_names(extra_names)
-                survey.extend(extra_survey)
-                confirmed.extend(extra_confirmed)
-
-        for outcome in survey:
-            row = counts[outcome.report]
-            row["examples"] += 1
-            if outcome.diverged:
-                row["divergences"] += 1
-        for outcome in confirmed:
-            eeg = materialize(outcome.case)
-            write_repro(output_dir / "repros", outcome, seed_value, eeg)
-        for outcome in survey:
-            if outcome.diverged or not (outcome.oracle_identifier or outcome.oracle_stack):
-                continue
-            write_repro(output_dir / "repros", outcome, seed_value, materialize(outcome.case))
-
-        result = SessionResult(seed_value, True, counts, confirmed, output_dir, [], [], [], [])
-        _write_reports(result, summary_path, tracker, run_url, "tracker" if tracker else "skipped", issue_cap)
+    def sanity_failure(cases: list[FuzzCase]) -> SessionResult | None:
+        rows = []
+        for case in cases:
+            outcome = evaluate(case)
+            if not outcome.both_ok or outcome.diverged:
+                rows.append({"function": outcome.report, "error_class": outcome.error_class, "detail": outcome.detail})
+        if not rows:
+            return None
+        for row in rows:
+            logger.error("fuzz sanity %s %s: %s", row["function"], row["error_class"], row["detail"])
+        logger.error("fuzz sanity failed; not surveying and not filing issues")
+        result = SessionResult(seed_value, False, counts, [], output_dir, rows, [], [], [])
+        _write_reports(result, summary_path, tracker, run_url, "sanity", issue_cap)
         return result
 
-    finally:
-        if owns_oracle:
-            oracle_backend.close()
+    def survey_names(names: list[str]) -> tuple[list[Outcome], list[Outcome]]:
+        survey: list[Outcome] = []
+        for name in names:
+            if name not in strategies:
+                continue
+            found: list[Outcome] = []
+            for case in _generate_cases(strategies[name], seed_value, examples, name):
+                outcome = evaluate(case)
+                if outcome is not None:
+                    found.append(outcome)
+            survey.extend(found)
+        by_signature: dict[str, Outcome] = {}
+        for outcome in survey:
+            if outcome.diverged and outcome.signature not in by_signature:
+                by_signature[outcome.signature] = outcome
+        ordered = sorted(by_signature.values(), key=lambda item: item.max_abs, reverse=True)[:max_shrinks]
+        confirmed: list[Outcome] = []
+        for original in ordered:
+            strategy_name = original.report if original.report in strategies else original.case.function
+            shrunk = shrink_case(
+                strategies[strategy_name],
+                original.case,
+                original.signature,
+                evaluate,
+                shrink_budget,
+            )
+            fresh = evaluate(shrunk, fresh=True)
+            if fresh.diverged and fresh.report == original.report and fresh.error_class == original.error_class:
+                fresh.confirmed = True
+                confirmed.append(fresh)
+                logger.info("shrunk %s -> %s", original.signature, fresh.signature)
+            else:
+                logger.info("unconfirmed %s", original.signature)
+        return survey, confirmed
+
+    selected = list(functions) if functions else list(FUNCTION_NAMES)
+    if injected:
+        selected = [name for name in FUNCTION_NAMES if name in strategies]
+        sanity_cases = caller_sanity if caller_sanity is not None else _ensure_transport_sanity(default_sanity())
+        failed = sanity_failure(sanity_cases)
+        if failed is not None:
+            return failed
+        survey, confirmed = survey_names(selected)
+    else:
+        original_names = [name for name in selected if name in _ORIGINAL_FUNCTIONS]
+        extra_names = [name for name in selected if name not in _ORIGINAL_FUNCTIONS]
+        if caller_sanity is None:
+            original_cases = [case for case in _original_sanity() if case.function in original_names]
+        else:
+            original_cases = [case for case in caller_sanity if case.function in original_names]
+        if caller_sanity is None:
+            original_cases = _ensure_transport_sanity(original_cases)
+        failed = sanity_failure(original_cases)
+        if failed is not None:
+            return failed
+        survey, confirmed = survey_names(original_names)
+        if extra_names:
+            strategies = _with_event_strategies(strategies)
+            if caller_sanity is None:
+                extra_cases = [
+                    case for case in _event_targets().extra_sanity(EEGSpec, FuzzCase) if case.function in extra_names
+                ]
+            else:
+                extra_cases = [case for case in caller_sanity if case.function in extra_names]
+            failed = sanity_failure(extra_cases)
+            if failed is not None:
+                return failed
+            extra_survey, extra_confirmed = survey_names(extra_names)
+            survey.extend(extra_survey)
+            confirmed.extend(extra_confirmed)
+
+    for outcome in survey:
+        row = counts[outcome.report]
+        row["examples"] += 1
+        if outcome.diverged:
+            row["divergences"] += 1
+    for outcome in confirmed:
+        eeg = materialize(outcome.case)
+        write_repro(output_dir / "repros", outcome, seed_value, eeg)
+    for outcome in survey:
+        if outcome.diverged or not (outcome.oracle_identifier or outcome.oracle_stack):
+            continue
+        write_repro(output_dir / "repros", outcome, seed_value, materialize(outcome.case))
+
+    result = SessionResult(seed_value, True, counts, confirmed, output_dir, [], [], [], [])
+    _write_reports(result, summary_path, tracker, run_url, "tracker" if tracker else "skipped", issue_cap)
+    return result
 
 
 def run_repro(
@@ -1258,24 +1219,19 @@ def run_repro(
     """Re-run a saved repro against the oracle and check the saved input hash."""
     payload = json.loads(Path(path).read_text())
     case = case_from_payload(payload)
-    owns_oracle = oracle_backend is None
-    if owns_oracle:
+    if oracle_backend is None:
         oracle_backend = MatlabBackend()
-    try:
-        outcome = evaluate_case(
-            case,
-            materialize or materialize_eeg,
-            python_backend or PythonBackend(),
-            oracle_backend,
-            load_tolerances(),
-        )
-        expected = payload.get("input_sha256", "")
-        if expected and outcome.input_sha256 != expected:
-            raise RuntimeError(f"input hash {outcome.input_sha256} does not match saved {expected}")
-        return outcome
-    finally:
-        if owns_oracle:
-            oracle_backend.close()
+    outcome = evaluate_case(
+        case,
+        materialize or materialize_eeg,
+        python_backend or PythonBackend(),
+        oracle_backend,
+        load_tolerances(),
+    )
+    expected = payload.get("input_sha256", "")
+    if expected and outcome.input_sha256 != expected:
+        raise RuntimeError(f"input hash {outcome.input_sha256} does not match saved {expected}")
+    return outcome
 
 
 def case_from_payload(payload: dict) -> FuzzCase:
