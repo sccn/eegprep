@@ -82,8 +82,9 @@ again changes nothing:
   dataset built in double precision (from NumPy or an importer) becomes single
   precision at the first of them.
 * ``clean_drifts``, ``clean_channels``, ``clean_channels_nolocs``,
-  ``clean_asr`` and ``clean_windows`` compute in double precision and return
-  single precision samples when their input was single precision.
+  ``clean_asr``, ``clean_windows`` and ``eeg_interp`` compute in double
+  precision and return single precision samples when their input was single
+  precision.
   ``clean_artifacts`` runs these stages in double precision and rounds once at
   its end, because rounding between the stages would change the ASR output.
 * The ICA functions store the product of the unmixing matrix and the data in
