@@ -45,7 +45,8 @@ How a comparison is made
 5. The returned values are compared in double precision. Both programs use one
    computing thread, so that the result does not depend on the number of cores.
 
-This is done on three systems: macOS, Linux and Windows. In each table EEGLAB
+The aim is three systems: macOS, Linux and Windows. A system that is not captured
+yet keeps its row in the tables, and the row says so. In each table EEGLAB
 (MATLAB) is on the left and EEGPrep (Python) is on the right. All captures of one
 table are shown at one common scale.
 

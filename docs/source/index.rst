@@ -68,8 +68,8 @@ agent-assisted analyses.
       :link: parity/index
       :link-type: doc
 
-      See each function in EEGLAB and in EEGPrep side by side on macOS, Linux,
-      and Windows: the window, the figure, and the numbers.
+      See each function in EEGLAB and in EEGPrep side by side: the window, the
+      figure, and the numbers, on each system captured so far.
 
 Manual
 ======

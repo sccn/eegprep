@@ -36,10 +36,10 @@ Unreleased
   STUDY of continuous datasets. Epoched STUDYs keep ``'fft'``. (#1190)
 
 - The manual has a new section, :doc:`parity/index`. Each of its pages shows one
-  function in EEGLAB and in EEGPrep side by side on macOS, Linux and Windows: the
-  window, the output figure, the numbers with their bound, how the comparison was
-  made, and every known difference with its issue. The first page is
-  :doc:`parity/pop_runica`. (#1210)
+  function in EEGLAB and in EEGPrep side by side: the window, the output figure,
+  the numbers with their bound, how the comparison was made, and every known
+  difference with its issue. The first page is :doc:`parity/pop_runica`, captured
+  on macOS and Linux. Its Windows captures are still to come. (#1210)
 
 - In ``eegprep-console``, ``eegh()`` prints the session history with one
   numbered command per line, newest first. Before, it returned one string that

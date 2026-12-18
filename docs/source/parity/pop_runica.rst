@@ -270,31 +270,31 @@ The same calls in EEGPrep:
 .. code-block:: python
 
    # extended_infomax
-   EEG = pop_loadset(fixtures / 'eeglab_data.set');
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_runica(EEG, icatype='runica', extended=1, interrupt='off')
 
    # extended_infomax_pca_16
-   EEG = pop_loadset(fixtures / 'eeglab_data.set');
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_runica(EEG, icatype='runica', extended=1, pca=16, interrupt='off')
 
    # infomax
-   EEG = pop_loadset(fixtures / 'eeglab_data.set');
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_runica(EEG, icatype='runica', extended=0, interrupt='off')
 
    # extended_infomax_16_chan
-   EEG = pop_loadset(fixtures / 'eeglab_data.set');
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_runica(EEG, icatype='runica', extended=1, chanind=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], interrupt='off')
 
    # extended_infomax_epochs
-   EEG = pop_loadset(fixtures / 'eeglab_data_epochs_ica.set');
+   EEG = pop_loadset(fixtures / 'eeglab_data_epochs_ica.set')
    EEG = pop_runica(EEG, icatype='runica', extended=1, interrupt='off')
 
    # sobi
-   EEG = pop_loadset(fixtures / 'eeglab_data.set');
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_runica(EEG, icatype='sobi')
 
    # jader
-   EEG = pop_loadset(fixtures / 'eeglab_data.set');
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_runica(EEG, icatype='jader')
 
    # output figure, drawn from the first test case

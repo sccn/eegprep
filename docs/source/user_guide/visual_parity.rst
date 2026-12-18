@@ -133,8 +133,8 @@ ordering, enabled state, and dialog layout are more important than exact pixels.
 Keep generated screenshots and side-by-side images out of committed docs. For PR
 reviews, attach or link the generated ``side_by_side.png`` in the PR comment
 instead. The one exception is the public section :doc:`../parity/index`: its pages
-show the original captures of EEGLAB and EEGPrep on macOS, Linux and Windows, kept
-under ``docs/source/_static/parity/<function>/``.
+show the original captures of EEGLAB and EEGPrep on each system, kept under
+``docs/source/_static/parity/<function>/``.
 
 Compare Menu Structure
 ======================
