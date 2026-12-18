@@ -283,7 +283,7 @@ table.docutils tbody tr:nth-child(even) {
 
 /* Parity pages: the capture tables use the full width of the page, and both
    programs get columns of the same width so that captures share one scale. */
-.bd-article-container:has(table.parity-figures) {
+.bd-main .bd-content .bd-article-container:has(table.parity-figures) {
   max-width: none;
 }
 
