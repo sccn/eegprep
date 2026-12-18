@@ -39,6 +39,11 @@ from eegprep.functions.popfunc.pop_eegplot import eegplot_accept_creates_dataset
 from eegprep.functions.popfunc.pop_newset import pop_newset
 from eegprep.functions.miscfunc.value_parsing import parse_numeric_sequence
 
+try:  # pragma: no cover - optional GUI dependency
+    from PySide6 import QtCore
+except ImportError:  # pragma: no cover - optional GUI dependency
+    QtCore = None
+
 
 WORKSPACE_NAMES = ("EEG", "ALLEEG", "CURRENTSET", "ALLCOM", "LASTCOM", "STUDY", "CURRENTSTUDY")
 POP_RESULT_PREVIEW_LIMIT = 96
@@ -72,6 +77,7 @@ _BROWSER_ACCEPT_POP_FUNCTIONS = {
     "pop_rejtrend",
 }
 _PENDING_PROMPT_REDRAW: asyncio.Future[Any] | None = None
+_QT_INPUTHOOK_LOOP: Any | None = None
 
 
 class ConsolePopResult:
@@ -873,14 +879,42 @@ def main(argv: list[str] | None = None) -> int:
     return run_console(argv)
 
 
+def _qt_inputhook(context: Any) -> None:
+    global _QT_INPUTHOOK_LOOP
+    if QtCore is None:
+        raise RuntimeError(
+            "PySide6 is required for eegprep-console. Install it with "
+            "`pip install eegprep[console]` or `uv sync --extra console`."
+        )
+    if _QT_INPUTHOOK_LOOP is None:
+        _QT_INPUTHOOK_LOOP = QtCore.QEventLoop()
+    loop = _QT_INPUTHOOK_LOOP
+    notifier = QtCore.QSocketNotifier(context.fileno(), QtCore.QSocketNotifier.Type.Read)
+
+    def stop(*_args: Any) -> None:
+        # Switch off at once: IPython leaves the notifier on, which spins inside a nested modal dialog loop.
+        notifier.setEnabled(False)
+        loop.exit()
+
+    notifier.activated.connect(stop)
+    try:
+        if not context.input_is_ready():
+            loop.exec()
+    finally:
+        notifier.setEnabled(False)
+
+
 def _ipython_shell_factory(namespace: dict[str, Any], banner: str) -> Any:
     try:
         module = importlib.import_module("IPython.terminal.embed")
+        inputhooks = importlib.import_module("IPython.terminal.pt_inputhooks")
     except ImportError as exc:
         raise RuntimeError(
             "IPython is required for eegprep-console. Install it with "
             "`pip install eegprep[console]` or `uv sync --extra console`."
         ) from exc
+    if sys.platform != "win32":
+        inputhooks.register("qt", _qt_inputhook)
     shell = module.InteractiveShellEmbed(user_ns=namespace, banner1=banner, exit_msg="Leaving EEGPrep console.")
     shell.shortcuts = [TAB_ACCEPTS_SUGGESTION_SHORTCUT]
     shell.enable_tip = False

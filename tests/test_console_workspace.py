@@ -2366,6 +2366,57 @@ def test_ipython_shell_tab_accepts_history_suggestion_else_completes(typed, expe
     assert asyncio.run(run_prompt()) == expected
 
 
+@pytest.mark.gui
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows keeps IPython timer Qt input hook")
+def test_console_qt_inputhook_fires_once_while_nested_modal_loop_runs():
+    qt_core = pytest.importorskip("PySide6.QtCore")
+    qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+    inputhooks = pytest.importorskip("IPython.terminal.pt_inputhooks")
+    app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+
+    console_module._ipython_shell_factory({}, "")
+    _name, hook = inputhooks.get_inputhook_name_and_func("qt")
+    assert hook is console_module._qt_inputhook
+
+    class _SockActCounter(qt_core.QObject):
+        def __init__(self) -> None:
+            super().__init__()
+            self.count = 0
+
+        def eventFilter(self, _watched, event) -> bool:
+            if event.type() == qt_core.QEvent.Type.SockAct:
+                self.count += 1
+            return False
+
+    def run_once() -> int:
+        read_fd, write_fd = os.pipe()
+        context = SimpleNamespace(fileno=lambda: read_fd, input_is_ready=lambda: False)
+        counter = _SockActCounter()
+        nested_finished = False
+
+        def run_nested_modal_loop() -> None:
+            nonlocal nested_finished
+            os.write(write_fd, b"x")
+            nested = qt_core.QEventLoop()
+            qt_core.QTimer.singleShot(200, nested.quit)
+            nested.exec()
+            nested_finished = True
+
+        app.installEventFilter(counter)
+        try:
+            qt_core.QTimer.singleShot(0, run_nested_modal_loop)
+            hook(context)
+        finally:
+            app.removeEventFilter(counter)
+            os.close(read_fd)
+            os.close(write_fd)
+        assert nested_finished
+        return counter.count
+
+    assert run_once() == 1
+    assert run_once() == 1
+
+
 def test_ipython_adapter_echoes_gui_commands_as_valid_python():
     shell = _FakeShell()
     workspace = EEGPrepConsoleWorkspace(EEGPrepSession(), exports={})

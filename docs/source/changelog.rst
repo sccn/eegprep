@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Modal dialogs opened from a menu in ``eegprep-console`` now respond at normal
+  speed when typing, selecting text, or pressing buttons. Before, IPython's Qt
+  input hook left its pipe notifier active while the dialog ran its own event
+  loop, which spun the main thread and delayed redraws on macOS. ``eegprep-console``
+  now registers a POSIX Qt input hook that disables the notifier on its first
+  activation. (#1220)
+
 - Pop-up menus (``QComboBox``) in EEGPrep dialogs now leave a 4 px left gap before
   their text so the first character no longer touches the control border, matching
   EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
