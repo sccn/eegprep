@@ -369,6 +369,24 @@ The December 10 reference was made through the MATLAB bridge, which hands
 double data to every function. That is why it already equals EEGLAB with the
 fix at steps 6 and 7. The memory chain equals the reload chain at every step.
 
+Which `option_single` each EEGLAB result had (checked December 17, after
+`~/eeg_options.m` on jamming was found with `option_single = 0`, unchanged
+since December 5 by its change time):
+
+- December 10 reference: each of its 13 logs says `EEGLAB option_single = 1`
+  (`run/log/matlab-sub-*.log`, asserted by `observe.py`). Its files equal a
+  real session with `option_single = 1` (`dbl/single_reload`, sub-001 to 005)
+  bit for bit at steps 3 and 5. A real session with `option_single = 0`
+  (`dbl/double_reload`) differs from it at step 5 by 3.1e-5 to 4.6e-5 uV in
+  the three recordings of five where components are removed. So the reference
+  behaves as `option_single = 1`, with double data at the interpolation.
+- Not explained: on December 17 the same bridge start on jamming reads
+  `option_single = 0` from the home file. A reference written again there
+  today would not be the December 10 one at step 5.
+- `mat_today` and `mat_fix`: `option_single = 1`, forced in the private copy,
+  printed and checked by `matl_interp1208.m`. Input and output class single in
+  the 12 recordings.
+
 ## Files
 
 - `rerun.py`: the command above.
