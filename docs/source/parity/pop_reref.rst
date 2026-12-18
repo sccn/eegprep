@@ -350,6 +350,9 @@ here.
 - **macOS: the text of the buttons is dark blue in EEGPrep** and black in EEGLAB,
   and the buttons have square corners against rounded ones.
   A checked box is drawn smaller in EEGPrep.
+- macOS: the title bar of the EEGPrep window is grey because the window was not
+  the active one when it was captured. This is the state of the desktop, not a
+  difference between the two programs (see :doc:`index`).
 - **Linux: the buttons are grey with square corners in EEGPrep**, light blue with
   rounded corners in EEGLAB. The EEGPrep title bar has no minimize and no
   maximize button.
@@ -371,8 +374,14 @@ The figure is the spectrum of the data after an average reference, drawn by
   1404 × 902 pixels on Linux. EEGPrep opens a nearly square figure: 760 × 692
   points on macOS and 770 × 693 pixels on Linux.
 - **The background is white in EEGPrep** and light blue in EEGLAB.
-- **The scalp maps are larger in EEGPrep** compared with the spectrum, and the
-  colour bar is thinner.
+- **The scalp maps are larger in EEGPrep** compared with the spectrum, their
+  head outline is thicker, and the colour bar is thinner.
+- **The scalp maps are not at the same place.** EEGLAB spreads them over the
+  width of the spectrum, and EEGPrep groups them on the left. The line that
+  joins the 22 Hz map to the spectrum is nearly vertical in EEGLAB and slanted
+  in EEGPrep.
+- **The text of the axes is smaller in EEGPrep** and in another font, and the
+  tick marks are shorter and point outward. In EEGLAB they point inward.
 - MATLAB R2025b shows a new figure as a tab of its "Figures" window. For this
   page the figure is opened as a separate window, so that it can be captured.
 - The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
