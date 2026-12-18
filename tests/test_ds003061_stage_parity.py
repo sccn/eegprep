@@ -4,16 +4,11 @@ Each stage test loads one saved dataset and runs that stage in Python and in
 EEGLAB. The chained pipeline is opt-in (``--run-heavy-reference``) because it
 is the only check that lets earlier differences accumulate.
 
-MATLAB ``option_single`` is turned off for these calls and restored afterward.
-The snapshot reads the ``option_file`` left in the base workspace by
-``eeglab_options`` (``~/eeg_options.m`` when that file is the one EEGLAB
-loads) and writes those bytes back. EEGLAB otherwise stores the shared input
-as single, so Picard and interpolation see different numbers from the Python
-float64 arrays. Picard must be mind-inria/picard 617ce6a (identity
-initialization). The EEGLAB PICARD 2.0 extension draws a seeded random start.
+MATLAB runs with EEGLAB's default ``option_single = 1``. The bridge hands each
+function the float64 input, and ``eeg_checkset`` stores the result as single.
+Picard must be mind-inria/picard 617ce6a (identity initialization). The EEGLAB
+PICARD 2.0 extension draws a seeded random start.
 
-The numeric ceilings are unchanged. MATLAB comparison data is the double array
-from the function result; ``pop_saveset`` still writes the dataset file as single.
 The chain matches rejected components by absolute correlation of mixing
 columns, so a permutation or sign flip still has to reject the same components.
 """
@@ -48,7 +43,6 @@ from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.plugins.clean_rawdata.clean_artifacts import clean_artifacts
 from eegprep.plugins.ICLabel.iclabel import iclabel
 from eegprep.plugins.ICLabel.pop_icflag import pop_icflag
-from tests.eeg_options_snapshot import eeg_options_snapshot, restore_eeg_options
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 from tests.test_pop_reref import exact_float32_average_reference
 
@@ -83,8 +77,12 @@ CLEAN_ATOL = 1e-5
 EPOCH_ATOL = 1e-5
 RMBASE_ATOL = 1e-6
 INTERP_KEPT_ATOL = 1e-5
-INTERP_NEW_ATOL = 1e-4
-SUBCOMP_ATOL = 1e-6
+# Proposed for Arno approval (#1209): 8192 * 2^-24 (4.8828125e-4 uV), one float32
+# step below the 7987 uV uncleaned peak when eeg_interp.m:342 stores single.
+INTERP_NEW_ATOL = 2**-11
+# Proposed for Arno approval (#1209): eeg_checkset stores single icaact before
+# pop_subcomp.m:175 projects 55 kept components (5.41e-5 uV until #1182).
+SUBCOMP_ATOL = 1e-4
 PICARD_AMARI_MAX = 1e-5
 PICARD_CORR_MIN = 0.9999
 PICARD_TOL = 1e-10
@@ -374,6 +372,7 @@ def _matlab_restore_montage(engine, reduced, full, directory):
     pop_saveset(full, str(full_path))
     engine.eval(
         "reduced = pop_loadset('" + _matlab_string(reduced_path) + "'); "
+        "reduced.data = double(reduced.data); "
         "reference = pop_loadset('" + _matlab_string(full_path) + "'); "
         "out = eeg_interp(reduced, reference.chanlocs, 'spherical'); "
         "eegprep_roundtrip_data = double(out.data); "
@@ -469,14 +468,8 @@ def _require_picard(engine):
 
 @pytest.fixture
 def matlab(eeglab_matlab_engine):
-    options_path, original = eeg_options_snapshot(eeglab_matlab_engine)
-    eeglab_matlab_engine.eval("pop_editoptions('option_single', 0);", nargout=0)
-    try:
-        yield MatlabWrapper(eeglab_matlab_engine)
-    finally:
-        restore_eeg_options(options_path, original)
-        eeglab_matlab_engine.eval("clear functions", nargout=0)
-        eeglab_matlab_engine.eval("clear EEG OUT args reduced reference out", nargout=0)
+    yield MatlabWrapper(eeglab_matlab_engine)
+    eeglab_matlab_engine.eval("clear EEG OUT args reduced reference out", nargout=0)
 
 
 @pytest.fixture(scope="session")

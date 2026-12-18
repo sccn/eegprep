@@ -17,7 +17,6 @@ from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
-from tests.eeg_options_snapshot import eeg_options_snapshot, restore_eeg_options
 from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg
 
 # where the test resources
@@ -724,17 +723,6 @@ def _assert_matlab_match(python_eeg, saved):
     np.testing.assert_allclose(python_data, matlab_data, rtol=0, atol=1e-7, equal_nan=True)
 
 
-@pytest.fixture
-def eventconsistency_matlab(eeglab_matlab_engine):
-    options_path, original = eeg_options_snapshot(eeglab_matlab_engine)
-    eeglab_matlab_engine.eval("pop_editoptions('option_single', 0);", nargout=0)
-    try:
-        yield eeglab_matlab_engine
-    finally:
-        restore_eeg_options(options_path, original)
-        eeglab_matlab_engine.eval('clear functions', nargout=0)
-
-
 def _matlab_event_rows(saved, *, with_epoch=False):
     event_types = _matlab_strings(saved['event_type'])
     latency = np.asarray(saved['event_latency'], dtype=float).ravel()
@@ -828,12 +816,12 @@ _EPOCH_SORT_CASES = {
 
 
 @pytest.mark.parametrize('case_name', list(SYNTHETIC_CASES))
-def test_pop_select_synthetic_events_match_matlab(case_name, eventconsistency_matlab, tmp_path):
-    _save_and_compare(eventconsistency_matlab, SYNTHETIC_CASES[case_name](), tmp_path, case_name)
+def test_pop_select_synthetic_events_match_matlab(case_name, eeglab_matlab_engine, tmp_path):
+    _save_and_compare(eeglab_matlab_engine, SYNTHETIC_CASES[case_name](), tmp_path, case_name)
 
 
 @pytest.mark.parametrize('case_name', list(_EPOCH_SORT_CASES))
-def test_epoched_sort_differs_from_eeglab(case_name, eventconsistency_matlab, tmp_path):
+def test_epoched_sort_differs_from_eeglab(case_name, eeglab_matlab_engine, tmp_path):
     events, python_order, matlab_order = _EPOCH_SORT_CASES[case_name]
     eeg = _dataset(events, trials=3, pnts=50)
     _require_empty_saved_epoch(eeg, case_name)
@@ -841,12 +829,12 @@ def test_epoched_sort_differs_from_eeglab(case_name, eventconsistency_matlab, tm
     pop_saveset(eeg, str(set_path))
     labels = _eeg_channel_labels(pop_loadset(str(set_path)))
     python_rows = _epoch_rows(pop_select(pop_loadset(str(set_path)), channel=labels))
-    saved = _matlab_pop_select(eventconsistency_matlab, set_path, labels, tmp_path / f'{case_name}.mat')
+    saved = _matlab_pop_select(eeglab_matlab_engine, set_path, labels, tmp_path / f'{case_name}.mat')
     assert python_rows == python_order
     assert _matlab_event_rows(saved, with_epoch=True) == matlab_order
 
 
-def test_numeric_boundary_merge_differs_from_eeglab(eventconsistency_matlab, tmp_path):
+def test_numeric_boundary_merge_differs_from_eeglab(eeglab_matlab_engine, eeglab_options_directory, tmp_path):
     eeg = _dataset(
         [
             {'type': -99, 'latency': 20, 'duration': 1},
@@ -856,16 +844,16 @@ def test_numeric_boundary_merge_differs_from_eeglab(eventconsistency_matlab, tmp
     previous = EEG_OPTIONS['option_boundary99']
     EEG_OPTIONS['option_boundary99'] = 1
     try:
-        eventconsistency_matlab.eval("pop_editoptions('option_boundary99', 1);", nargout=0)
+        eeglab_matlab_engine.eval("pop_editoptions('option_boundary99', 1);", nargout=0)
         _require_empty_saved_epoch(eeg, 'numeric_boundary')
         set_path = tmp_path / 'numeric_boundary.set'
         pop_saveset(eeg, str(set_path))
         labels = _eeg_channel_labels(pop_loadset(str(set_path)))
         python_eeg = pop_select(pop_loadset(str(set_path)), channel=labels)
-        saved = _matlab_pop_select(eventconsistency_matlab, set_path, labels, tmp_path / 'numeric_boundary.mat')
+        saved = _matlab_pop_select(eeglab_matlab_engine, set_path, labels, tmp_path / 'numeric_boundary.mat')
     finally:
         EEG_OPTIONS['option_boundary99'] = previous
-        eventconsistency_matlab.eval(f"pop_editoptions('option_boundary99', {int(previous)});", nargout=0)
+        eeglab_matlab_engine.eval(f"pop_editoptions('option_boundary99', {int(previous)});", nargout=0)
 
     def _numeric_rows(rows):
         return [(float(event_type), latency, duration) for event_type, latency, duration in rows]
@@ -875,7 +863,7 @@ def test_numeric_boundary_merge_differs_from_eeglab(eventconsistency_matlab, tmp
 
 
 @pytest.mark.parametrize('run', [1, 2])
-def test_ds003061_sub001_pop_select_matches_matlab(run, eventconsistency_matlab, eeglab_suite_root, tmp_path):
+def test_ds003061_sub001_pop_select_matches_matlab(run, eeglab_matlab_engine, eeglab_suite_root, tmp_path):
     directory = Path(eeglab_suite_root) / 'ds003061' / 'sub-001' / 'eeg'
     matches = sorted(directory.glob(f'*_run-{run}_eeg.set'))
     if len(matches) != 1:
@@ -894,7 +882,7 @@ def test_ds003061_sub001_pop_select_matches_matlab(run, eventconsistency_matlab,
     set_path = tmp_path / matches[0].name
     pop_saveset(imported, str(set_path))
     python_eeg = pop_select(pop_loadset(str(set_path)), channel=labels)
-    saved = _matlab_pop_select(eventconsistency_matlab, set_path, labels, tmp_path / f'run-{run}.mat')
+    saved = _matlab_pop_select(eeglab_matlab_engine, set_path, labels, tmp_path / f'run-{run}.mat')
     _assert_matlab_match(python_eeg, saved)
 
 

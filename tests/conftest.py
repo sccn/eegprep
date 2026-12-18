@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from tests.eeg_options_snapshot import require_single_precision
 from tests.eeglab_python_backend_xfails import PYTHON_BACKEND_SUBTEST_XFAILS, PYTHON_BACKEND_XFAILS
 from tests.eeglab_tests import EEGLAB_TESTS_EEGLAB_COMMIT, upstream_references
 from tests.eeglab_tests.backend import call_matlab, call_python
@@ -435,6 +436,10 @@ def eeglab_matlab_engine(request):
         engine.addpath(str(Path(__file__).parent / "matlab"), nargout=0)
         # nogui does not run eegplugin_* hooks, so nested plugin functions stay off the path.
         engine.eegprep_reference_plugins(str(Path(root).resolve()), nargout=0)
+        try:
+            require_single_precision(engine)
+        except RuntimeError as error:
+            pytest.fail(str(error), pytrace=False)
         yield engine
     finally:
         engine.quit()

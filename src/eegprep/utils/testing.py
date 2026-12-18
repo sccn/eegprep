@@ -1,12 +1,8 @@
 """Testing utilities."""
 
 import importlib.util
-import shutil
 import sys
 import unittest
-import warnings
-from contextlib import contextmanager
-from pathlib import Path
 
 import numpy as np
 
@@ -16,7 +12,6 @@ __all__ = [
     'has_optional_dependency',
     'is_debug',
     'matlab_function_exists',
-    'use_64bit_eeg_options',
 ]
 
 
@@ -132,62 +127,3 @@ def matlab_function_exists(eeglab, name: str) -> bool:
         return int(engine.exist(name, 'file', nargout=1)) != 0
     except Exception:
         return False
-
-
-@contextmanager
-def use_64bit_eeg_options():
-    """Context manager to temporarily use EEG options that preserve 64-bit precision floating-point data.
-
-    This can be used in unit tests that compare vs. MATLAB outputs and ensure that these tests do not spuriously
-    fail due to regression to single-precision floats on the MATLAB side.
-
-    This context manager:
-    - Backs up the user's ~/eeg_options.m file if it exists
-    - Replaces it with the 64-bit version from resources/eeg_options_64bit.m
-    - Restores the original file on cleanup (or removes it if it didn't exist)
-
-    Usage:
-        with use_64bit_eeg_options():
-            # Your code that needs 64-bit EEG options
-            pass
-    """
-    homedir = Path.home()
-    eeg_options_path = homedir / 'eeg_options.m'
-    backup_path = homedir / 'eeg_options.m.backup'
-
-    # Find the source file in the package resources (works for both installed and dev)
-    package_root = Path(__file__).resolve().parent.parent
-    source_path = package_root / 'resources' / 'eeg_options_64bit.m'
-
-    if not source_path.exists():
-        raise FileNotFoundError(f"Source file not found: {source_path}")
-
-    # Track whether the file existed before
-    file_existed_before = eeg_options_path.exists()
-
-    # Backup existing file if present
-    if file_existed_before:
-        shutil.copy2(eeg_options_path, backup_path)
-
-    # copy2 preserves the template mtime, so MATLAB keeps its cached eeg_options.
-    shutil.copy2(source_path, eeg_options_path)
-    eeg_options_path.touch()
-
-    try:
-        yield
-    finally:
-        # Cleanup: restore or delete as appropriate
-        if file_existed_before:
-            # Restore from backup
-            if backup_path.exists():
-                shutil.copy2(backup_path, eeg_options_path)
-                eeg_options_path.touch()
-                backup_path.unlink()  # Remove the backup file
-            else:
-                warnings.warn(
-                    f"Backup file {backup_path} went missing, could not restore original eeg_options.m", UserWarning
-                )
-        else:
-            # Delete the file since it didn't exist before
-            if eeg_options_path.exists():
-                eeg_options_path.unlink()
