@@ -309,6 +309,66 @@ unmixing matrices within 1.1e-4, no ICLabel class changed.
 sub-001 bit for bit (steps 3 to 7), so it stands for the harness here.
 Python 3.12.13, NumPy 2.5.5, SciPy 1.18.1.
 
+### eeg_interp in double precision (commit `beca0d0af`, EEGLAB issue 1039)
+
+Arno decided on December 17, 2026 that `eeg_interp` computes in double
+precision in both programs. EEGPrep does from commit `beca0d0af` of pull
+request 1208. EEGLAB develop (`115e63f5d`) does not yet (sccn/eeglab issue
+1039), so the EEGLAB side was run twice, in a real session with
+`option_single = 1` (the private copy `fix1179/eeglab_single`, whose
+`eeg_interp.m`, `pop_epoch.m`, `pop_rmbase.m` and `eeg_checkset.m` are byte
+for byte those of `115e63f5d`):
+
+- `checks/matl_interp1208.m`, `VARIANT=today`: steps 6 and 7 from the step 5
+  file of the December 10 reference, with `eeg_interp.m` of develop.
+- The same with `VARIANT=fix`: a local copy of `eeg_interp.m` first on the
+  path, with `double()` on the data given to the interpolation
+  (`checks/eeg_interp_double.diff`). This stands for EEGLAB with the fix until
+  the pull request of issue 1039 exists.
+- `checks/py_interp1208.py`: EEGPrep `eeg_interp` alone on the same step 5
+  files, with the source before (`d5878a88a`) and after (`beca0d0af`).
+- `checks/m1208interp.py beca0d0af d5878a88a`: the tables,
+  `results/dec17_issue_1182/m1208interp_beca0d0af.md` and `.json`.
+  `mbeca0d0af.md` is the usual table of `m1182.py` for the new commit.
+
+```bash
+cd /mnt/v1/arno/parity_ica/fix1179/dbl
+SUBS="sub-001 sub-002 sub-003 sub-004 sub-005 sub-006 sub-007 sub-008 sub-009 sub-010 sub-011 sub-013"
+VARIANT=today SUBS="$SUBS" matlab -batch "run('matl_interp1208.m')"
+VARIANT=fix SUBS="$SUBS" matlab -batch "run('matl_interp1208.m')"
+PYTHONPATH=$PWD/src_beca0d0af python py_interp1208.py same_beca0d0af $SUBS
+PYTHONPATH=$PWD/src_d5878a88a python py_interp1208.py same_d5878a88a $SUBS
+SRC=$PWD/src_beca0d0af TAG=beca0d0af ./run_1182.sh
+python m1208interp.py beca0d0af d5878a88a
+```
+
+Result on the 12 recordings, largest difference in microvolts.
+
+| | step 6 | step 7 |
+|---|---:|---:|
+| EEGPrep `beca0d0af` against `d5878a88a` (steps 3 to 5 identical) | 1.1e-5 | 1.1e-5 |
+| EEGLAB with the fix against the December 10 reference | identical | identical |
+| EEGLAB today against EEGLAB with the fix | 1.3e-4 | 1.2e-4 |
+| Chain, `d5878a88a` against EEGLAB today | 2.7e-4 | 3.3e-4 |
+| Chain, `beca0d0af` against EEGLAB today | 2.7e-4 | 3.3e-4 |
+| Chain, `beca0d0af` against EEGLAB with the fix | 2.7e-4 | 3.3e-4 |
+| `eeg_interp` alone, `d5878a88a` against EEGLAB today | 1.3e-4 | |
+| `eeg_interp` alone, `d5878a88a` against EEGLAB with the fix | 1.1e-5 | |
+| `eeg_interp` alone, `beca0d0af` against EEGLAB today | 1.3e-4 | |
+| `eeg_interp` alone, `beca0d0af` against EEGLAB with the fix | 9.5e-7 | |
+
+The chain numbers are set by the ICA of step 4 in the recordings where the
+two programs stop at slightly different Picard iterates. In the four
+recordings where step 5 agrees to one float32 step (sub-002, 004, 007, 010),
+the chain is 6.4e-5 to 1.1e-4 from EEGLAB today before and after the change,
+and 9.5e-7 from EEGLAB with the fix. On identical input and with the fix on
+both sides, at most 2 samples of a recording are more than one float32 step
+apart, and 2 to 27 samples differ at all, of 7.7 to 12.4 million.
+
+The December 10 reference was made through the MATLAB bridge, which hands
+double data to every function. That is why it already equals EEGLAB with the
+fix at steps 6 and 7. The memory chain equals the reload chain at every step.
+
 ## Files
 
 - `rerun.py`: the command above.

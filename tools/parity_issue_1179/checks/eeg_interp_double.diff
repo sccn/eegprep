@@ -1,0 +1,8 @@
+260c260
+<         [tmp1 tmp2 tmp3 badchansdata] = spheric_spline( xelec, yelec, zelec, xbad, ybad, zbad, EEG.data(datachans,:), params);
+---
+>         [tmp1 tmp2 tmp3 badchansdata] = spheric_spline( xelec, yelec, zelec, xbad, ybad, zbad, double(EEG.data(datachans,:)), params);
+277c277
+<         tmpdata = reshape(EEG.data(datachans,:,:), numel(EEG.data(datachans,:,:)),1);
+---
+>         tmpdata = reshape(double(EEG.data(datachans,:,:)), numel(EEG.data(datachans,:,:)),1);
