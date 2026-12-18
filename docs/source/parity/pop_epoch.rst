@@ -382,10 +382,16 @@ scalp map at the latency of the largest variance, drawn by ``pop_timtopo``.
   a gap. The vertical blue line under it spans the same range of the data in
   both programs and is thicker in EEGPrep.
 - **EEGLAB draws tick marks on the four sides of the plot**, EEGPrep on the left
-  and bottom sides only.
+  and bottom sides only. The tick marks point into the plot in EEGLAB and out of
+  it in EEGPrep.
 - **The text is not the same**: the font differs, the axis labels are larger in
   EEGLAB, and the latency above the map (``430``) is bold in EEGPrep and regular
-  in EEGLAB.
+  in EEGLAB. Negative tick labels have a hyphen in EEGLAB (``-1000``) and the
+  longer minus sign in EEGPrep (``−1000``).
+- **The scalp map does not have the same size.** It is 111 points across in
+  EEGLAB against 120 in EEGPrep on macOS, and 140 pixels against 120 on Linux.
+  The EEGLAB figure is larger: the map takes 10 % of its width, against 15 % in
+  EEGPrep.
 - **The background is white in EEGPrep** and light blue in EEGLAB.
 - MATLAB R2025b shows a new figure as a tab of its "Figures" window. For this
   page the figure is opened as a separate window, so that it can be captured.
