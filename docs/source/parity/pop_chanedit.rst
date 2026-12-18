@@ -461,6 +461,9 @@ because channel locations are computed in double precision in both programs.
 - The eight other test cases are at 3.9e-16 at most, the rounding of double
   precision numbers, with the same distances on both systems.
 
+The three failing test cases are followed in issue
+`#1252 <https://github.com/sccn/eegprep/issues/1252>`__.
+
 **Window**
 
 - **The text in the edit boxes is dark blue in EEGPrep** and black in EEGLAB, on
