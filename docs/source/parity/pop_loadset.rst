@@ -19,8 +19,8 @@ what its bound means is explained in :doc:`index`.
      - The spectra and the scalp maps look the same. The shape and the background
        of the figure differ.
    * - Numbers
-     - 8 of 9 test cases are identical to EEGLAB, bit for bit, on macOS and on
-       Linux. The ninth is at 3.5e-16, within the bound.
+     - 8 of 9 test cases are identical to EEGLAB, bit for bit, on macOS, and 7 of
+       9 on Linux. The others are at 3.7e-07 or below, within the bound.
    * - Windows
      - Not captured yet. The Windows machine used for these comparisons was out of
        memory on December 17, 2026.
@@ -344,14 +344,21 @@ here.
 
 **Numbers**
 
+- **On Linux, the ICA activations differ by single precision rounding.** In the
+  test case ``epochs_ica_activations`` the distance is 3.7e-07 on Linux and 0 on
+  macOS. Both programs compute the activations when the file is loaded, as the
+  unmixing matrix times the data, in single precision. The order of the
+  additions in that product depends on the linear algebra library, which is not
+  the same in MATLAB and in NumPy on Linux. No issue: the test case passes.
 - **The product of the ICA matrices differs by rounding.** In the test case
   ``epochs_ica_weights`` (``icaweights`` times ``icasphere``, computed after the
-  load) the distance is 3.5e-16, the rounding of double precision numbers. The two
-  matrices themselves are read from the file. No issue: the test case passes.
-- The eight other test cases are identical in the two programs: the data, the
-  event latencies and the channel positions of the continuous file, the old
-  calling format, the load of the information without the data, and the data, the
-  time axis and the ICA activations of the epoched file.
+  load) the distance is 3.5e-16 on both systems, the rounding of double precision
+  numbers. The two matrices themselves are read from the file. No issue: the test
+  case passes.
+- The seven other test cases are identical in the two programs on both systems:
+  the data, the event latencies and the channel positions of the continuous file,
+  the old calling format, the load of the information without the data, and the
+  data and the time axis of the epoched file.
 
 **Window**
 
