@@ -77,8 +77,12 @@ CLEAN_ATOL = 1e-5
 EPOCH_ATOL = 1e-5
 RMBASE_ATOL = 1e-6
 INTERP_KEPT_ATOL = 1e-5
-INTERP_NEW_ATOL = 1e-4
-SUBCOMP_ATOL = 1e-6
+# Proposed for Arno approval (#1209): 8192 * 2^-24 (4.8828125e-4 uV), one float32
+# step below the 7987 uV uncleaned peak when eeg_interp.m:342 stores single.
+INTERP_NEW_ATOL = 2**-11
+# Proposed for Arno approval (#1209): eeg_checkset stores single icaact before
+# pop_subcomp.m:175 projects 55 kept components (5.41e-5 uV until #1182).
+SUBCOMP_ATOL = 1e-4
 PICARD_AMARI_MAX = 1e-5
 PICARD_CORR_MIN = 0.9999
 PICARD_TOL = 1e-10
