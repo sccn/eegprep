@@ -1,0 +1,8 @@
+   * - :doc:`pop_runica`
+     - Same controls, order and default values on macOS and Linux. The list of
+       algorithms and the size on macOS differ. Windows not captured yet.
+     - 0.90: **fails** for 1 of 7 test cases (component signs with PCA). 2.0e-04 at
+       most for the 6 others, within the bound of 1e-03.
+     - 2026-12-18
+     - `115e63f5d <https://github.com/sccn/eeglab/commit/115e63f5dac284645d3af13f060f09cf181c75a1>`__
+     - `ac279a2ee <https://github.com/sccn/eegprep/commit/ac279a2eee8a69d0b5e362ea3098c64bafefc02e>`__

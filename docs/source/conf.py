@@ -257,3 +257,28 @@ html_search_language = "en"
 html_search_options = {
     "type": "default",
 }
+
+# -- Parity with EEGLAB --------------------------------------------------------
+PARITY_SUMMARY_MARKER = "   .. parity-summary-rows\n"
+
+
+def _parity_summary_rows(app, docname, source):
+    """Fill the summary table of parity/index.rst with one row file per function.
+
+    Each page of the section brings its row as parity/summary/<function>.txt, so
+    that adding a page never edits a line shared with another page.
+    """
+    if docname != "parity/index":
+        return
+    if PARITY_SUMMARY_MARKER not in source[0]:
+        raise RuntimeError("parity/index.rst has lost its summary rows marker")
+    rows = sorted((DOCS_SOURCE / "parity" / "summary").glob("*.txt"))
+    for row in rows:
+        app.env.note_dependency(str(row))
+    source[0] = source[0].replace(
+        PARITY_SUMMARY_MARKER, "".join(row.read_text() for row in rows)
+    )
+
+
+def setup(app):
+    app.connect("source-read", _parity_summary_rows)
