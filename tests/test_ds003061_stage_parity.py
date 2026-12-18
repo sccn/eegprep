@@ -602,7 +602,9 @@ def test_epoch_and_time_range_baseline_match_matlab_after_sample_rejection(p300_
     _assert_events_match(python_epoch, matlab_epoch)
     _assert_data_close(python_epoch, matlab_epoch, EPOCH_ATOL, f"{SUBJECT} pop_epoch")
 
-    shared_epoch = _reload(python_epoch, tmp_path / "epoch.set")
+    # pop_rmbase keeps the precision of its input in both programs (pop_rmbase.m
+    # has no eeg_checkset), and the bridge hands MATLAB the input as float64.
+    shared_epoch = _as_float64(_reload(python_epoch, tmp_path / "epoch.set"))
     times = np.asarray(shared_epoch["times"], dtype=float).ravel()
     assert times[0] <= BASELINE_MS[0] and times[-1] >= BASELINE_MS[1]
     python_baseline = _Side().rmbase(shared_epoch)
