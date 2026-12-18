@@ -75,6 +75,8 @@ Numbers
 
 One distance per test case, computed on the values of the loaded dataset: its data (EEG.data), or the field that the name of the test case says: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
 
+A test case on event latencies is judged against the stricter bound of 1.0e-09 (see :doc:`index`): at the bound of the data, a shift of one sample would pass in a long recording.
+
 macOS
 ~~~~~
 
