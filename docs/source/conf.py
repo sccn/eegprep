@@ -275,9 +275,7 @@ def _parity_summary_rows(app, docname, source):
     rows = sorted((DOCS_SOURCE / "parity" / "summary").glob("*.txt"))
     for row in rows:
         app.env.note_dependency(str(row))
-    source[0] = source[0].replace(
-        PARITY_SUMMARY_MARKER, "".join(row.read_text() for row in rows)
-    )
+    source[0] = source[0].replace(PARITY_SUMMARY_MARKER, "".join(row.read_text() for row in rows))
 
 
 def setup(app):
