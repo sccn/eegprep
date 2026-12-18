@@ -235,7 +235,7 @@ How it was made
 - **Date:** 2026-12-18 (UTC).
 - **EEGLAB:** commit `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__ of the default branch, a clean clone on each system.
 - **EEGPrep:** commit `d8cc1ad93 <https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87>`__ of the default branch, a clean clone on each system.
-- **Input files:** ``sample_data/eeglab_data.set`` and ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with their ``.fdt`` files. Their SHA-256 digests are the same on every system.
+- **Input files:** ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with the ``.fdt`` data file of each dataset. Their SHA-256 digests are the same on every system.
 - **Threads:** one computing thread in both programs.
 - **EEGLAB options:** ``option_single`` is 1 (1 is the default of EEGLAB: data in single precision).
 
@@ -400,11 +400,13 @@ here.
   single precision. With that option off in EEGLAB, the same test cases were at
   about 1e-14 (measured on December 17, 2026).
 - **The test case** ``component_ersp`` **is not at the same distance on the two
-  systems**: 1.7e-07 on macOS and 3.3e-07 on Linux. The activity of a component
-  is the unmixing matrix times the data, computed in single precision when the
-  file is loaded. The order of the additions in that product depends on the
-  linear algebra library, which is not the same in MATLAB and in NumPy on Linux.
-  The eight other test cases have the same distance on both systems.
+  systems**: 1.7e-07 on macOS and 3.3e-07 on Linux. The eight other test cases
+  have the same distance on both systems. The input of this test case is the
+  activity of a component, which both programs compute in single precision when
+  the file is loaded. Measured for the ``pop_loadset`` page on the same day:
+  after the load, that activity is identical in the two programs on macOS and
+  differs by 3.7e-07 on Linux. The likely cause, not measured, is that MATLAB
+  and NumPy do not use the same linear algebra library on Linux.
 
 **Window**
 
@@ -447,8 +449,15 @@ The figure is the ERSP and the ITC of channel FPz over the 80 epochs of
   5 Hz in EEGLAB and every 10 Hz in EEGPrep. Times are labelled every 200 ms in
   EEGLAB and every 250 ms in EEGPrep. The colour bar of the ITC is labelled every
   0.1 in EEGLAB and every 0.2 in EEGPrep.
+- On Linux the colour bar of the ERSP is labelled every 0.5 dB in EEGLAB and
+  every 1 dB in EEGPrep. On macOS both are labelled every 1 dB.
+- **The two side panels do not have the same axis labels.** On Linux the panel
+  of the mean power is labelled 10 and 30 dB in EEGLAB, 20 and 40 dB in EEGPrep.
+  The panel of the mean ITC ends at 0.35 in EEGLAB and at 0.3 in EEGPrep.
 - **The lines are thinner in EEGPrep**: the traces below and beside the two
-  images, and the dashed line at time 0.
+  images, and the dashed line at time 0. That line is bright magenta in EEGLAB
+  and dark purple in EEGPrep.
+- **The outline of the head is thicker in EEGPrep.**
 - **The text is larger in EEGPrep** compared with the figure, and the titles of
   the colour bars are not bold.
 - **The background is white in EEGPrep** and light blue in EEGLAB.
