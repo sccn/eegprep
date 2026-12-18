@@ -79,6 +79,8 @@ The bound is stated on each page.
      - Bound on the distance
    * - ICA matrices (weights, sphere, unmixing matrix)
      - :math:`10^{-3}`
+   * - Channel locations
+     - :math:`10^{-9}`
    * - Every other output (the data of a dataset, event latencies, a time-frequency
        decomposition, an ERP image)
      - :math:`10^{-5}`
@@ -88,7 +90,10 @@ one rounding step in an early iteration grows over hundreds of iterations, and t
 number of computing threads alone can move the result of some algorithms by
 several :math:`10^{-5}`.
 
-The other bound allows for single precision. EEGLAB keeps the data of a dataset in
+The bound of channel locations is strict because both programs compute them in
+double precision.
+
+The last bound allows for single precision. EEGLAB keeps the data of a dataset in
 single precision by default, and one rounding step of a single precision number is
 a distance of about :math:`10^{-7}`.
 
