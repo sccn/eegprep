@@ -1,0 +1,8 @@
+   * - :doc:`pop_newtimef`
+     - Same controls, order and default values on macOS and Linux. The shape of
+       the menus and the size on macOS differ. Windows not captured yet.
+     - 3.1e-06 at most: the 9 test cases are within the bound of 1e-05. None is
+       identical (EEGLAB computes in single precision).
+     - 2026-12-18
+     - `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__
+     - `d8cc1ad93 <https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87>`__
