@@ -510,6 +510,12 @@ their text so the first character no longer touches the control border, matching
 EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
 opened from <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> now activate the application so they appear in front
 of the terminal with keyboard focus. (#1212, #1211)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eegprep.utils.testing.use_64bit_eeg_options</span></code> and the packaged template
+<code class="docutils literal notranslate"><span class="pre">resources/eeg_options_64bit.m</span></code> are removed. The helper wrote
+<code class="docutils literal notranslate"><span class="pre">option_single</span> <span class="pre">=</span> <span class="pre">0</span></code> into <code class="docutils literal notranslate"><span class="pre">~/eeg_options.m</span></code> and left it there when the test
+process was killed, so later EEGLAB sessions ran in double precision. The tests
+now compare with EEGLAB at its default <code class="docutils literal notranslate"><span class="pre">option_single</span> <span class="pre">=</span> <span class="pre">1</span></code>, never write that
+option, and stop when the MATLAB session has it off. (#1209)</p></li>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">BurstRejection</span></code> on, <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> keep the
 samples from before ASR, as EEGLAB does (<code class="docutils literal notranslate"><span class="pre">clean_artifacts.m</span></code> line 296). Before, the
 kept samples were taken from the ASR output. A sample is kept when ASR changes it by
