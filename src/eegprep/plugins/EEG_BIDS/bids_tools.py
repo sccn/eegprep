@@ -13,6 +13,7 @@ from typing import Any
 
 from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
+from eegprep.functions.guifunc.macos import activate_application
 from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.guifunc.warndlg2 import warndlg2
@@ -622,6 +623,9 @@ class _ExportGrid:
         self.shift = shift
 
     def exec(self) -> int:
+        from PySide6.QtWidgets import QApplication
+
+        activate_application(QApplication.instance())
         return int(self.dialog.exec())
 
     def show(self) -> None:
@@ -976,6 +980,9 @@ def _participant_table(
         + columns.verticalHeader().width(),
         2 * (columns.verticalHeader().length() + columns.horizontalHeader().height()) + 4 * buttons.sizeHint().height(),
     )
+    from PySide6.QtWidgets import QApplication
+
+    activate_application(QApplication.instance())
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return None, {}
     edited = _read_table(participants, tuple(names))
@@ -1056,6 +1063,9 @@ def _event_table(stored: dict[str, Any]) -> list[dict[str, str]] | None:
     layout.addWidget(buttons)
     height = table.verticalHeader().length() + table.horizontalHeader().height()
     dialog.resize(table.horizontalHeader().length() + 24, 2 * height + buttons.sizeHint().height())
+    from PySide6.QtWidgets import QApplication
+
+    activate_application(QApplication.instance())
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return None
     result = _read_table(table, _EVENT_COLUMNS)

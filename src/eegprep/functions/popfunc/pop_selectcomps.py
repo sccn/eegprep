@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
+from eegprep.functions.guifunc.macos import activate_application
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.guifunc.theme import eeglab_button_state_style
 from eegprep.functions.popfunc._pop_utils import format_history_value
@@ -210,6 +211,7 @@ def _run_component_page(EEG, page, flags, app, qt_core, qt_gui, qt_widgets) -> b
         actions.addWidget(action)
     layout.addLayout(actions)
     app.processEvents()
+    activate_application(app)
     return dialog.exec() == qt_widgets.QDialog.DialogCode.Accepted
 
 

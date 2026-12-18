@@ -10,6 +10,12 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Pop-up menus (``QComboBox``) in EEGPrep dialogs now leave a 4 px left gap before
+  their text so the first character no longer touches the control border, matching
+  EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
+  opened from ``eegprep-console`` now activate the application so they appear in front
+  of the terminal with keyboard focus. (#1212, #1211)
+
 - ``eegprep.utils.testing.use_64bit_eeg_options`` and the packaged template
   ``resources/eeg_options_64bit.m`` are removed. The helper wrote
   ``option_single = 0`` into ``~/eeg_options.m`` and left it there when the test
