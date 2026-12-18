@@ -29,10 +29,6 @@ rel = 1.0e-6
 abs = 1.0e-8
 rel = 1.0e-5
 
-[clean_asr]
-abs = 0.0
-rel = 2.0e-6
-
 # Proposed sections below await Suraj/Arno approval.
 # They are not accepted tolerances.
 # u = 2^-53. meta_rel is 4*u, and 2*u for pop_epoch.
@@ -42,6 +38,14 @@ rel = 2.0e-6
 # pop_epoch event_latency_abs covers latency rebuilt from a non-dyadic limit.
 # clean_channels rel is 2^-24, half a float32 step. clean_channels.m:149 calls
 # pop_select when it removes a channel, and eeg_checkset then stores single.
+# clean_asr rel was 1.0e-6 in double precision. At option_single = 1 (#1209),
+# pop_clean_rawdata stores single after clean_channels before ASR runs, which
+# ASR amplifies. Proposed 2.0e-6 awaits Arno approval until #1182 stores single
+# at the same boundary.
+
+[clean_asr]
+abs = 0.0
+rel = 2.0e-6
 
 [eeg_eegrej]
 abs = 0.0

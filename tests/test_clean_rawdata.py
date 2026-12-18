@@ -287,7 +287,8 @@ class TestCleanArtifacts(DebuggableTestCase):
             cleaned_py['data'],
             expected_mat['data'],
             rtol=0,
-            # clean_channels.m:149 stores single (pop_select) before ASR runs.
+            # Proposed for Arno approval (#1209): clean_channels.m:149 stores
+            # single via pop_select before ASR runs (max diff 3.46e-3 uV until #1182).
             atol=5e-3,
             err_msg='clean_artifacts() failed vs MATLAB',
         )
