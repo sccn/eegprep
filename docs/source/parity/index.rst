@@ -42,7 +42,9 @@ How a comparison is made
    calls are printed on the page.
 4. Each window is captured as the operating system draws it, with its title bar,
    at its default size, before any control is changed. Captures are never cropped
-   or edited.
+   or edited. On macOS the title bar of a window is grey when the window is not
+   the active one at the moment of the capture. This is the state of the desktop,
+   not a difference between the two programs.
 5. The returned values are compared in double precision. Both programs use one
    computing thread, so that the result does not depend on the number of cores.
 
