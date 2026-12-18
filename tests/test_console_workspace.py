@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import asyncio
 from contextlib import redirect_stderr
+import gc
 import io
 import importlib
 import json
@@ -2413,8 +2414,12 @@ def test_console_qt_inputhook_fires_once_while_nested_modal_loop_runs():
         assert nested_finished
         return counter.count
 
+    gc.collect()
+    notifiers_before = sum(1 for obj in gc.get_objects() if isinstance(obj, qt_core.QSocketNotifier))
     assert run_once() == 1
     assert run_once() == 1
+    gc.collect()
+    assert sum(1 for obj in gc.get_objects() if isinstance(obj, qt_core.QSocketNotifier)) == notifiers_before
 
 
 def test_ipython_adapter_echoes_gui_commands_as_valid_python():

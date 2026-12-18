@@ -881,11 +881,6 @@ def main(argv: list[str] | None = None) -> int:
 
 def _qt_inputhook(context: Any) -> None:
     global _QT_INPUTHOOK_LOOP
-    if QtCore is None:
-        raise RuntimeError(
-            "PySide6 is required for eegprep-console. Install it with "
-            "`pip install eegprep[console]` or `uv sync --extra console`."
-        )
     if _QT_INPUTHOOK_LOOP is None:
         _QT_INPUTHOOK_LOOP = QtCore.QEventLoop()
     loop = _QT_INPUTHOOK_LOOP
@@ -902,6 +897,7 @@ def _qt_inputhook(context: Any) -> None:
             loop.exec()
     finally:
         notifier.setEnabled(False)
+        notifier.activated.disconnect(stop)
 
 
 def _ipython_shell_factory(namespace: dict[str, Any], banner: str) -> Any:
