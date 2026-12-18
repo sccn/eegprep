@@ -11,7 +11,6 @@ import pyedflib
 import pytest
 import scipy.io
 
-from tests.eeg_options_snapshot import eeg_options_snapshot, restore_eeg_options
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 
 EDF_SRATE = 100
@@ -981,44 +980,38 @@ def test_openneuro_edf_import_matches_matlab_pop_importbids(eeglab_matlab_engine
     bids = str(root).replace("\\", "/").replace("'", "''")
     out = str(output_dir).replace("\\", "/").replace("'", "''")
     mat = str(mat_path).replace("\\", "/").replace("'", "''")
-    options_path, original = eeg_options_snapshot(eeglab_matlab_engine)
-    eeglab_matlab_engine.eval("pop_editoptions('option_single', 0);", nargout=0)
-    try:
-        eeglab_matlab_engine.eval(
-            "clear ALLEEG STUDY EEG; "
-            f"[~, ALLEEG] = pop_importbids('{bids}', "
-            f"'outputdir', '{out}', "
-            "'subjects', {'sub-NEPO01'}, "
-            "'sessions', {'ses-Nepopre'}, "
-            "'eventtype', 'value', "
-            "'bidsevent', 'on', "
-            "'bidschanloc', 'on'); "
-            "if numel(ALLEEG) ~= 1, error('expected one dataset, found %d', numel(ALLEEG)); end; "
-            "EEG = ALLEEG(1); "
-            "nChan = double(EEG.nbchan); "
-            "chan_labels = cell(1, nChan); "
-            "for iChan = 1:nChan, chan_labels{iChan} = char(EEG.chanlocs(iChan).labels); end; "
-            "n = numel(EEG.event); "
-            "event_type = cell(1, n); "
-            "event_latency = nan(1, n); "
-            "event_duration = nan(1, n); "
-            "for iEvent = 1:n, "
-            "event_type{iEvent} = char(string(EEG.event(iEvent).type)); "
-            "event_latency(iEvent) = double(EEG.event(iEvent).latency); "
-            "event_duration(iEvent) = double(EEG.event(iEvent).duration); "
-            "end; "
-            "nbchan = double(EEG.nbchan); "
-            "pnts = double(EEG.pnts); "
-            "srate = double(EEG.srate); "
-            "data = double(EEG.data); "
-            f"save('{mat}', 'chan_labels', 'event_type', 'event_latency', 'event_duration', "
-            "'nbchan', 'pnts', 'srate', 'data', '-v7'); "
-            "clear ALLEEG STUDY EEG data chan_labels event_type event_latency event_duration;",
-            nargout=0,
-        )
-    finally:
-        restore_eeg_options(options_path, original)
-        eeglab_matlab_engine.eval("clear functions", nargout=0)
+    eeglab_matlab_engine.eval(
+        "clear ALLEEG STUDY EEG; "
+        f"[~, ALLEEG] = pop_importbids('{bids}', "
+        f"'outputdir', '{out}', "
+        "'subjects', {'sub-NEPO01'}, "
+        "'sessions', {'ses-Nepopre'}, "
+        "'eventtype', 'value', "
+        "'bidsevent', 'on', "
+        "'bidschanloc', 'on'); "
+        "if numel(ALLEEG) ~= 1, error('expected one dataset, found %d', numel(ALLEEG)); end; "
+        "EEG = ALLEEG(1); "
+        "nChan = double(EEG.nbchan); "
+        "chan_labels = cell(1, nChan); "
+        "for iChan = 1:nChan, chan_labels{iChan} = char(EEG.chanlocs(iChan).labels); end; "
+        "n = numel(EEG.event); "
+        "event_type = cell(1, n); "
+        "event_latency = nan(1, n); "
+        "event_duration = nan(1, n); "
+        "for iEvent = 1:n, "
+        "event_type{iEvent} = char(string(EEG.event(iEvent).type)); "
+        "event_latency(iEvent) = double(EEG.event(iEvent).latency); "
+        "event_duration(iEvent) = double(EEG.event(iEvent).duration); "
+        "end; "
+        "nbchan = double(EEG.nbchan); "
+        "pnts = double(EEG.pnts); "
+        "srate = double(EEG.srate); "
+        "data = double(EEG.data); "
+        f"save('{mat}', 'chan_labels', 'event_type', 'event_latency', 'event_duration', "
+        "'nbchan', 'pnts', 'srate', 'data', '-v7'); "
+        "clear ALLEEG STUDY EEG data chan_labels event_type event_latency event_duration;",
+        nargout=0,
+    )
 
     saved = scipy.io.loadmat(mat_path, squeeze_me=True, chars_as_strings=True)
     assert int(python_eeg["nbchan"]) == int(saved["nbchan"])

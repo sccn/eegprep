@@ -6,11 +6,13 @@ Python interfaces to MATLAB/Octave EEGLAB functions.
 """
 
 import copy
+import os
 import struct
 import unittest
 from pathlib import Path
 
 import numpy as np
+import pytest
 import scipy.io
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
@@ -28,8 +30,8 @@ from eegprep.functions.miscfunc.misc import matlab_mtimes
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.utils.testing import DebuggableTestCase
 import eegprep.functions.adminfunc.eeglabcompat as eeglabcompat
-from tests.eeg_options_snapshot import eeg_options_snapshot, reload_eeg_options
-from tests.fuzz.harness import load_seen_input, resume_eeg_options
+from tests.eeg_options_snapshot import require_single_precision
+from tests.fuzz.harness import load_seen_input
 
 
 def test_eeglab_clean_artifacts_roundtrip_uses_private_tempdir(monkeypatch, tmp_path):
@@ -327,8 +329,7 @@ def test_restore_double_eeg_data_uses_matlab_layout(tmp_path):
 def test_matlab_bridge_restores_icaact_from_the_data(eeglab_matlab_engine):
     """Round-trip ICA through MatlabWrapper and match MATLAB's activation class.
 
-    The product class follows ``option_single``. Pin that option on for this
-    call so an earlier test cannot leave the shared session in double.
+    The product class follows ``option_single``, which must be on.
     """
     # eeg_checkset.m:1030 forms W*S in double; MATLAB rounds it to single for the product with single data. gamma uses eps = 2u, which covers both single evaluations.
     data_class = np.dtype(np.float32)
@@ -336,14 +337,8 @@ def test_matlab_bridge_restores_icaact_from_the_data(eeglab_matlab_engine):
     eeg = pop_loadset(sample)
     eeg["data"] = np.asarray(eeg["data"], dtype=data_class)
     eeg["icaact"] = np.full((np.asarray(eeg["icaweights"]).shape[0], int(eeg["pnts"])), 9.0, dtype=data_class)
-    snapshot = eeg_options_snapshot(eeglab_matlab_engine)
-    try:
-        eeglab_matlab_engine.eval("pop_editoptions('option_single', 1);", nargout=0)
-        reload_eeg_options(eeglab_matlab_engine)
-        assert int(eeglab_matlab_engine.eval("option_single", nargout=1)) == 1
-        restored = MatlabWrapper(eeglab_matlab_engine).eeg_checkset(eeg)
-    finally:
-        resume_eeg_options(eeglab_matlab_engine, snapshot)
+    require_single_precision(eeglab_matlab_engine)
+    restored = MatlabWrapper(eeglab_matlab_engine).eeg_checkset(eeg)
 
     activations = np.asarray(restored["icaact"])
     assert activations.dtype == data_class
@@ -392,6 +387,15 @@ class _LoadSetEngine:
             path = code.split("'", 2)[1]
             saved = scipy.io.loadmat(path, squeeze_me=True)
             self.saved_trials = float(np.asarray(saved["trials"]).reshape(-1)[0])
+
+
+@pytest.mark.skipif(os.getenv("EEGPREP_SKIP_MATLAB") == "1", reason="MATLAB not available")
+def test_get_eeglab_matlab_session_runs_in_single_precision():
+    try:
+        eeglab = eeglabcompat.get_eeglab("MAT")
+    except Exception as exc:
+        pytest.skip(f"MATLAB not available: {exc}")
+    require_single_precision(eeglab.engine)
 
 
 def test_stale_continuous_trials_survive_the_matlab_roundtrip():

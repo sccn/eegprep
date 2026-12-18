@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from importlib import resources
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -146,21 +146,21 @@ def test_double_precision_inside_leaves_the_shared_options_alone():
     assert elsewhere == np.float32
 
 
-def test_eeg_readoptions_parses_packaged_matlab_option_template():
-    option_file = resources.files("eegprep.resources").joinpath("eeg_options_64bit.m")
+def test_eeg_readoptions_parses_matlab_option_file():
+    option_file = Path(__file__).parent / "data" / "eeg_options_parser_input.m"
 
     header, options = eeg_readoptions(option_file)
 
     values = {option["varname"]: option["value"] for option in options}
     assert "Do not edit or remove this file" in header
     assert values["option_storedisk"] == 0
-    assert values["option_single"] == 0
+    assert values["option_single"] == 1
     assert values["option_cachesize"] == 500
     assert all(set(option) == {"varname", "value", "description"} for option in options)
 
 
 def test_eeg_readoptions_fills_requested_backup_records_only():
-    option_file = resources.files("eegprep.resources").joinpath("eeg_options_64bit.m")
+    option_file = Path(__file__).parent / "data" / "eeg_options_parser_input.m"
     backup = [
         {"varname": "option_storedisk", "description": "stored", "value": None},
         {"varname": "option_rememberfolder", "description": "folder", "value": None},

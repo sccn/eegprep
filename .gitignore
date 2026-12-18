@@ -3,6 +3,7 @@
 .coveragerc
 .notes/*
 !.notes/.gitkeep
+MathWorks/
 
 # Python
 # Byte-compiled / optimized / DLL files

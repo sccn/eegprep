@@ -1,10 +1,8 @@
 % Do not edit or remove this file
 % ===============================
 %
-% This is an EEGLAB eeg_options.m template that works in conjunction
-% with the use_64bit_eeg_options() context manager; the template is used
-% to switch EEGLAB into 64-bit float mode, which is necessary to for unit
-% tests vs MATLAB outputs to be sane.
+% Input file for the eeg_readoptions tests in tests/test_eeg_options.py.
+% It has the layout of an EEGLAB eeg_options.m file. No MATLAB session reads it.
 
 % STUDY and file options (set the first checkbox if you intend to work with studies)
 option_storedisk = 0 ; % If set, keep at most one dataset in memory. This allows processing hundreds of datasets within studies.
@@ -13,7 +11,7 @@ option_saveversion6 = 1 ; % If set, write files in Matlab v6.5 (fastest and Octa
 option_saveasstruct = 0 ; % If set, save the fields of the EEG structure as individual variables in the file (new 2021 default).
 option_parallel = 0 ; % If set, use the parallel toolbox when processing multiple datasets (beta)
 % Memory options
-option_single = 0 ; % If set, use single precision number (32-bit instead of 64-bit) in memory.
+option_single = 1 ; % If set, use single precision number (32-bit instead of 64-bit) in memory.
 option_memmapdata = 0 ; % If set, use memory mapped array under Matlab 7.x. This may slow down some computation (beta).
 option_eegobject = 0 ; % If set, use the EEGLAB EEG object instead of the standard EEG structure (beta).
 % ICA options

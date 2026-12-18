@@ -10,6 +10,19 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Pop-up menus (``QComboBox``) in EEGPrep dialogs now leave a 4 px left gap before
+  their text so the first character no longer touches the control border, matching
+  EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
+  opened from ``eegprep-console`` now activate the application so they appear in front
+  of the terminal with keyboard focus. (#1212, #1211)
+
+- ``eegprep.utils.testing.use_64bit_eeg_options`` and the packaged template
+  ``resources/eeg_options_64bit.m`` are removed. The helper wrote
+  ``option_single = 0`` into ``~/eeg_options.m`` and left it there when the test
+  process was killed, so later EEGLAB sessions ran in double precision. The tests
+  now compare with EEGLAB at its default ``option_single = 1``, never write that
+  option, and stop when the MATLAB session has it off. (#1209)
+
 - With ``BurstRejection`` on, ``clean_artifacts`` and ``pop_clean_rawdata`` keep the
   samples from before ASR, as EEGLAB does (``clean_artifacts.m`` line 296). Before, the
   kept samples were taken from the ASR output. A sample is kept when ASR changes it by
@@ -62,6 +75,12 @@ Unreleased
   ``'specmode', 'psd', 'logtrials', 'off'`` for the power spectrum when a
   dataset of the STUDY has a single trial, so Ok accepts the default text for a
   STUDY of continuous datasets. Epoched STUDYs keep ``'fft'``. (#1190)
+
+- The manual has a new section, :doc:`parity/index`. Each of its pages shows one
+  function in EEGLAB and in EEGPrep side by side: the window, the output figure,
+  the numbers with their bound, how the comparison was made, and every known
+  difference with its issue. The first page is :doc:`parity/pop_runica`, captured
+  on macOS and Linux. Its Windows captures are still to come. (#1210)
 
 - In ``eegprep-console``, ``eegh()`` prints the session history with one
   numbered command per line, newest first. Before, it returned one string that

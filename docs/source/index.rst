@@ -64,6 +64,13 @@ agent-assisted analyses.
       Use the EEGPrep CLI, JSON outputs, manifests, pipeline plans, and bundled
       agent skill guidance for AI-assisted EEG research projects.
 
+   .. grid-item-card:: Compare With EEGLAB
+      :link: parity/index
+      :link-type: doc
+
+      See each function in EEGLAB and in EEGPrep side by side: the window, the
+      figure, and the numbers, on each system captured so far.
+
 Manual
 ======
 
@@ -73,6 +80,12 @@ Manual
 
    user_guide/index
    auto_examples/index
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Parity with EEGLAB
+
+   parity/index
 
 .. toctree::
    :maxdepth: 2

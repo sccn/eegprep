@@ -15,6 +15,7 @@ from eegprep.functions.guifunc.listdlg2 import build_listdlg2_dialog
 from eegprep.functions.guifunc.qt import QtDialogRenderer
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.guifunc.theme import (
+    EEGLAB_COMBOBOX_PADDING_LEFT,
     EEGLAB_CONTROL_BACKGROUND,
     EEGLAB_CONTROL_DISABLED_BACKGROUND,
     EEGLAB_FOCUS_BORDER,
@@ -682,3 +683,47 @@ def test_no_widget_gets_a_bare_background_style_sheet():
         if re.search(r"setStyleSheet\(\s*f?[\"']\s*background", line)
     ]
     assert bare == []
+
+
+@pytest.mark.parametrize("layout", ["supergui", "qt"])
+def test_popupmenu_leaves_eeglab_left_text_gap(qt_dialogs, monkeypatch, layout):
+    spec = DialogSpec(
+        title="popup",
+        controls=(
+            ControlSpec("text", 'Spectral method ("specmode")', tag="label"),
+            ControlSpec("popupmenu", "fft|psd", tag="specmode", value=1),
+            ControlSpec("text", "Duration (seconds; blank = all)", tag="edit_label"),
+            ControlSpec("edit", tag="duration"),
+        ),
+        geometry=((1, 0.5), (1, 0.5)),
+        layout=layout,
+        function_name="popup",
+        eeglab_source="",
+    )
+    qt_widgets = qt_dialogs.qt.QtWidgets
+
+    def build_and_measure():
+        widgets = qt_dialogs.build(spec)
+        dialog = qt_dialogs.dialogs[-1]
+        dialog.show()
+        qt_widgets.QApplication.processEvents()
+        combo = widgets["specmode"]
+        option = qt_widgets.QStyleOptionComboBox()
+        combo.initStyleOption(option)
+        edit_field = combo.style().subControlRect(
+            qt_widgets.QStyle.ComplexControl.CC_ComboBox,
+            option,
+            qt_widgets.QStyle.SubControl.SC_ComboBoxEditField,
+            combo,
+        )
+        rect = (combo.mapTo(dialog, combo.rect().topLeft()), combo.size())
+        return edit_field.left(), rect, dialog.size()
+
+    padded_left, padded_rect, padded_size = build_and_measure()
+    assert padded_left == 1 + EEGLAB_COMBOBOX_PADDING_LEFT
+
+    monkeypatch.setattr(qt_dialogs.qt, "EEGLAB_COMBOBOX_PADDING_LEFT", 0)
+    unpadded_left, unpadded_rect, unpadded_size = build_and_measure()
+    assert unpadded_left == 1
+    assert padded_rect == unpadded_rect
+    assert padded_size == unpadded_size

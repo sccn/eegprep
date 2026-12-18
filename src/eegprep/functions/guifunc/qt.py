@@ -16,6 +16,7 @@ from eegprep.functions.guifunc.coregister import run_coregister_dialog
 from eegprep.functions.guifunc.errordlg2 import errordlg2
 from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.listdlg2 import listdlg2
+from eegprep.functions.guifunc.macos import activate_application
 from eegprep.functions.guifunc.pophelp import pophelp
 from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.tf_cycle_calc_dialog import tf_cycle_calc_dialog_spec
@@ -23,6 +24,7 @@ from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.guifunc.theme import (
     EEGLAB_BACKGROUND,
     EEGLAB_BUTTON_BACKGROUND,
+    EEGLAB_COMBOBOX_PADDING_LEFT,
     EEGLAB_CONTROL_BACKGROUND,
     EEGLAB_CONTROL_BORDER,
     EEGLAB_CONTROL_DISABLED_BACKGROUND,
@@ -241,6 +243,7 @@ class QtDialogRenderer:
     ) -> dict[str, Any] | None:
         app, dialog, widgets = self.build_dialog(spec, initial_values=initial_values)
         app.processEvents()
+        activate_application(app)
         if dialog.exec() != self._QDialog().Accepted:
             return None
         values = {tag: self._read_widget(widget) for tag, widget in widgets.items()}
@@ -1147,6 +1150,7 @@ def _apply_eeglab_style(dialog: Any, spec: DialogSpec) -> None:
         QComboBox {{
             background: {EEGLAB_CONTROL_BACKGROUND};
             border: 1px solid {EEGLAB_CONTROL_BORDER};
+            padding-left: {EEGLAB_COMBOBOX_PADDING_LEFT}px;
             color: {EEGLAB_TEXT};
         }}
         QComboBox:disabled {{
