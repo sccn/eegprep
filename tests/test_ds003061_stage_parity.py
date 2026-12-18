@@ -368,6 +368,7 @@ def _matlab_restore_montage(engine, reduced, full, directory):
     pop_saveset(full, str(full_path))
     engine.eval(
         "reduced = pop_loadset('" + _matlab_string(reduced_path) + "'); "
+        "reduced.data = double(reduced.data); "
         "reference = pop_loadset('" + _matlab_string(full_path) + "'); "
         "out = eeg_interp(reduced, reference.chanlocs, 'spherical'); "
         "eegprep_roundtrip_data = double(out.data); "
