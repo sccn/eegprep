@@ -1,0 +1,389 @@
+:html_theme.sidebar_secondary.remove: true
+
+pop_runica
+==========
+
+``pop_runica`` runs an ICA decomposition of a dataset (menu **Tools > Decompose
+data by ICA**). This page compares its window, the scalp maps of the components it
+finds, and the unmixing matrix it returns, in EEGLAB and in EEGPrep. How a
+comparison is made and what its bound means is explained in :doc:`index`.
+
+.. list-table::
+   :stub-columns: 1
+   :widths: 14 86
+
+   * - Window
+     - Same title, controls, order and default values on macOS and Linux. The
+       list of algorithms and the size of the window on macOS differ.
+   * - Output
+     - The 32 scalp maps show the same components with the same polarity. The
+       layout of the figure differs.
+   * - Numbers
+     - 6 of 7 test cases are within the bound on macOS and on Linux. **1 fails:**
+       with a PCA reduction, some components have the opposite sign.
+   * - Windows
+     - Not captured yet. MATLAB did not start on the Windows machine used for
+       these comparisons on December 17, 2026.
+
+Window
+------
+
+.. list-table::
+   :header-rows: 1
+   :stub-columns: 1
+   :widths: 12 44 44
+   :class: parity-figures
+
+   * -
+     - EEGLAB (MATLAB)
+     - EEGPrep (Python)
+   * - macOS
+     - .. image:: ../_static/parity/pop_runica/window_eeglab_mac.png
+          :width: 95.2%
+          :alt: pop_runica window in EEGLAB (MATLAB) on macOS
+     - .. image:: ../_static/parity/pop_runica/window_eegprep_mac.png
+          :width: 96.8%
+          :alt: pop_runica window in EEGPrep (Python) on macOS
+   * - Linux
+     - .. image:: ../_static/parity/pop_runica/window_eeglab_linux.png
+          :width: 99.9%
+          :alt: pop_runica window in EEGLAB (MATLAB) on Linux
+     - .. image:: ../_static/parity/pop_runica/window_eegprep_linux.png
+          :width: 100.0%
+          :alt: pop_runica window in EEGPrep (Python) on Linux
+   * - Windows
+     - No capture yet. MATLAB did not start on the Windows machine on December 17, 2026.
+     - No capture yet. MATLAB did not start on the Windows machine on December 17, 2026.
+
+All captures of this table are shown at one common scale. Click one to open the original.
+
+Output
+------
+
+.. list-table::
+   :header-rows: 1
+   :stub-columns: 1
+   :widths: 12 44 44
+   :class: parity-figures
+
+   * -
+     - EEGLAB (MATLAB)
+     - EEGPrep (Python)
+   * - macOS
+     - .. image:: ../_static/parity/pop_runica/output_eeglab_mac.png
+          :width: 70.9%
+          :alt: pop_runica output in EEGLAB (MATLAB) on macOS
+     - .. image:: ../_static/parity/pop_runica/output_eegprep_mac.png
+          :width: 99.2%
+          :alt: pop_runica output in EEGPrep (Python) on macOS
+   * - Linux
+     - .. image:: ../_static/parity/pop_runica/output_eeglab_linux.png
+          :width: 71.7%
+          :alt: pop_runica output in EEGLAB (MATLAB) on Linux
+     - .. image:: ../_static/parity/pop_runica/output_eegprep_linux.png
+          :width: 100.0%
+          :alt: pop_runica output in EEGPrep (Python) on Linux
+   * - Windows
+     - No capture yet. MATLAB did not start on the Windows machine on December 17, 2026.
+     - No capture yet. MATLAB did not start on the Windows machine on December 17, 2026.
+
+All captures of this table are shown at one common scale. Click one to open the original.
+
+Numbers
+-------
+
+One distance per test case, computed on the unmixing matrix, icaweights * icasphere: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
+
+macOS
+~~~~~
+
+Largest distance 9.0e-01, bound 1.0e-03: **fails for 1 of 7 test cases**.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Test case
+     - Largest difference
+     - Largest EEGLAB value
+     - Distance
+     - Within the bound
+   * - ``extended_infomax``
+     - 2.8e-12
+     - 0.659
+     - 4.3e-12
+     - yes
+   * - ``extended_infomax_pca_16``
+     - 3.7e-01
+     - 0.410
+     - 9.0e-01
+     - **no**
+   * - ``infomax``
+     - 6.1e-13
+     - 0.828
+     - 7.4e-13
+     - yes
+   * - ``extended_infomax_16_chan``
+     - 3.4e-15
+     - 0.938
+     - 3.7e-15
+     - yes
+   * - ``extended_infomax_epochs``
+     - 8.1e-12
+     - 0.825
+     - 9.9e-12
+     - yes
+   * - ``sobi``
+     - 5.1e-14
+     - 0.665
+     - 7.7e-14
+     - yes
+   * - ``jader``
+     - 1.7e-04
+     - 0.894
+     - 1.9e-04
+     - yes
+
+.. image:: ../_static/parity/pop_runica/numbers_mac.png
+   :width: 640px
+   :alt: Distance between EEGLAB and EEGPrep for each pop_runica test case on macOS
+
+Linux
+~~~~~
+
+Largest distance 9.0e-01, bound 1.0e-03: **fails for 1 of 7 test cases**.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Test case
+     - Largest difference
+     - Largest EEGLAB value
+     - Distance
+     - Within the bound
+   * - ``extended_infomax``
+     - 3.2e-13
+     - 0.659
+     - 4.8e-13
+     - yes
+   * - ``extended_infomax_pca_16``
+     - 3.7e-01
+     - 0.410
+     - 9.0e-01
+     - **no**
+   * - ``infomax``
+     - 6.6e-14
+     - 0.828
+     - 8.0e-14
+     - yes
+   * - ``extended_infomax_16_chan``
+     - 3.8e-15
+     - 0.938
+     - 4.1e-15
+     - yes
+   * - ``extended_infomax_epochs``
+     - 7.2e-13
+     - 0.825
+     - 8.7e-13
+     - yes
+   * - ``sobi``
+     - 7.9e-14
+     - 0.665
+     - 1.2e-13
+     - yes
+   * - ``jader``
+     - 1.7e-04
+     - 0.894
+     - 2.0e-04
+     - yes
+
+.. image:: ../_static/parity/pop_runica/numbers_linux.png
+   :width: 640px
+   :alt: Distance between EEGLAB and EEGPrep for each pop_runica test case on Linux
+
+Windows
+~~~~~~~
+
+No numbers yet. MATLAB did not start on the Windows machine on December 17, 2026.
+
+How it was made
+---------------
+
+- **Date:** 2026-12-18 (UTC).
+- **EEGLAB:** commit `115e63f5d <https://github.com/sccn/eeglab/commit/115e63f5dac284645d3af13f060f09cf181c75a1>`__ of the default branch, a clean clone on each system.
+- **EEGPrep:** commit `ac279a2ee <https://github.com/sccn/eegprep/commit/ac279a2eee8a69d0b5e362ea3098c64bafefc02e>`__ of the default branch, a clean clone on each system.
+- **Input files:** ``sample_data/eeglab_data.set`` and ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with their ``.fdt`` files. Their SHA-256 digests are the same on every system.
+- **Threads:** one computing thread in both programs.
+
+.. list-table::
+   :header-rows: 1
+
+   * - System
+     - Operating system
+     - MATLAB
+     - Python, NumPy, SciPy, Matplotlib, Qt
+   * - macOS
+     - macOS-14.6.1-arm64-arm-64bit (arm64)
+     - 25.2.0.3055257 (R2025b) Update 2 (MACA64)
+     - 3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.1
+   * - Linux
+     - Linux-6.8.0-138-generic-x86_64-with-glibc2.35 (x86_64)
+     - 25.2.0.3360999 (R2025b) Update 7 (GLNXA64)
+     - 3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.0
+
+The calls in EEGLAB, where ``fixtures`` is the folder of the input files:
+
+.. code-block:: matlab
+
+   % extended_infomax
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_runica(EEG, 'icatype','runica','extended',1,'interrupt','off','pythoncompat','on');
+
+   % extended_infomax_pca_16
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_runica(EEG, 'icatype','runica','extended',1,'pca',16,'interrupt','off','pythoncompat','on');
+
+   % infomax
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_runica(EEG, 'icatype','runica','extended',0,'interrupt','off','pythoncompat','on');
+
+   % extended_infomax_16_chan
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_runica(EEG, 'icatype','runica','extended',1,'chanind',[1:16] ,'interrupt','off','pythoncompat','on');
+
+   % extended_infomax_epochs
+   EEG = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', fixtures);
+   EEG = pop_runica(EEG, 'icatype','runica','extended',1,'interrupt','off','pythoncompat','on');
+
+   % sobi
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_runica(EEG, 'icatype','sobi');
+
+   % jader
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_runica(EEG, 'icatype','jader');
+
+   % output figure, drawn from the first test case
+   pop_topoplot(EEG, 0, 1:32, EEG.setname, [6 6], 0, 'electrodes', 'on');
+
+The same calls in EEGPrep:
+
+.. code-block:: python
+
+   # extended_infomax
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG = pop_runica(EEG, icatype='runica', extended=1, interrupt='off')
+
+   # extended_infomax_pca_16
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG = pop_runica(EEG, icatype='runica', extended=1, pca=16, interrupt='off')
+
+   # infomax
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG = pop_runica(EEG, icatype='runica', extended=0, interrupt='off')
+
+   # extended_infomax_16_chan
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG = pop_runica(EEG, icatype='runica', extended=1, chanind=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], interrupt='off')
+
+   # extended_infomax_epochs
+   EEG = pop_loadset(fixtures / 'eeglab_data_epochs_ica.set')
+   EEG = pop_runica(EEG, icatype='runica', extended=1, interrupt='off')
+
+   # sobi
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG = pop_runica(EEG, icatype='sobi')
+
+   # jader
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG = pop_runica(EEG, icatype='jader')
+
+   # output figure, drawn from the first test case
+   pop_topoplot(EEG, 0, list(range(1, 33)), EEG['setname'], [6, 6], 0, electrodes='on')
+
+.. dropdown:: SHA-256 digest of each capture
+
+   .. list-table::
+      :header-rows: 1
+
+      * - File
+        - SHA-256
+      * - ``window_eeglab_mac.png``
+        - ``bbfb09ec2c9a6de9c916ba448b02a03b4d3f38d4e59a6e52cb05d1c414d106f1``
+      * - ``output_eeglab_mac.png``
+        - ``7c4ff785c329fd1ee7ac71a039e4ef52a1ab4c41172e34de7c07d1a822b4fb0b``
+      * - ``window_eegprep_mac.png``
+        - ``94094609228b50d70c36674682c0a2044dcf79753da04c5e83401b0e4320277b``
+      * - ``output_eegprep_mac.png``
+        - ``f4fffd30fcdd4d5f43ca882a716b39ce0b8832ff7c2d1dc0297821ae11c56480``
+      * - ``window_eeglab_linux.png``
+        - ``2ccef8aa6b4615384678486096d90381ce238d1c28c0739b94d2d67c44e7fd23``
+      * - ``output_eeglab_linux.png``
+        - ``b7da78e6c1ebb1b490ce8d6b85d6d895aa21dd59d50e589154423b16177294d2``
+      * - ``window_eegprep_linux.png``
+        - ``38f382dac5421e70bbcd9fb67b4e0e1ff6306c18568e243da56f0d3ccb8ece01``
+      * - ``output_eegprep_linux.png``
+        - ``12a1b013da235286d1a6f4f2d300f43e0e9e262a6db107bc42b49d3228f9c2b3``
+
+Known differences
+-----------------
+
+Every difference seen in the captures and in the numbers of this page is listed
+here.
+
+**Numbers**
+
+- **Fails: with a PCA reduction, some components have the opposite sign.** In
+  the test case ``extended_infomax_pca_16`` (option ``'pca', 16``) the two
+  programs find the same 16 components, but EEGPrep returns 4 of them (Linux) or
+  3 of them (macOS) with the opposite sign. Once the signs are aligned, the
+  distance is 2.7e-14 on Linux and 6.1e-14 on macOS (open marks in the figures).
+  The cause is the PCA step: the principal axes come from an eigenvalue
+  decomposition, the sign of an eigenvector is arbitrary, and SciPy and MATLAB
+  do not choose the same one. EEGLAB returns the same signs on macOS and Linux.
+  EEGPrep does not. The sign of an ICA component carries no information by
+  itself, because the scalp map and the activity change sign together, but
+  scripts that compare components across runs or systems see the change.
+  Issue `#1214 <https://github.com/sccn/eegprep/issues/1214>`__.
+- **Jade is much further from EEGLAB than the other algorithms, and still within
+  the bound.** Its distance is 2.0e-04, against 1.0e-11 or less for Infomax and
+  SOBI. No issue: it passes.
+- EEGLAB is called with ``'pythoncompat', 'on'`` for the Infomax cases, so that
+  it draws the same random numbers as EEGPrep. Without that option EEGLAB draws
+  other random numbers, and the two results cannot be compared number by number.
+  This difference is intended.
+
+**Window**
+
+- **The list of algorithms is not the same.** EEGPrep lists AMICA and the two
+  Picard entries after the two Infomax entries, because it ships them. EEGLAB
+  lists them only when their plugins are installed, and a new clone of EEGLAB has
+  neither. This difference is intended.
+- **macOS: the EEGPrep window is larger**, 838 × 399 points against 824 × 362,
+  and its list shows five full rows against four. On Linux both windows have the
+  same size within one pixel (866 × 281 against 865 × 281).
+- **Linux: the selected row is blue in EEGPrep and grey in EEGLAB**, the buttons
+  are grey against light blue, and the EEGLAB list has a horizontal scroll bar
+  that EEGPrep does not show. The EEGPrep title bar has no maximize button.
+- **macOS: the EEGPrep list has a white background** against light blue in
+  EEGLAB, and its check box is smaller.
+
+The window differences are followed in issue
+`#1213 <https://github.com/sccn/eegprep/issues/1213>`__.
+
+**Output**
+
+The figure is drawn by ``pop_topoplot``.
+
+- **The EEGPrep figure is larger:** 1260 × 1079 points against 900 × 956 on
+  macOS, and 1270 × 1273 pixels against 910 × 962 on Linux. Its maps are larger
+  too.
+- **The colour bar is not at the same place.** EEGLAB draws a small one after the
+  last map. EEGPrep draws a tall one at the right of the figure.
+- **The background is white in EEGPrep** and light blue in EEGLAB. The titles
+  (``IC 1``, ...) are bold in EEGLAB and regular in EEGPrep. The electrode
+  markers are smaller in EEGPrep.
+- The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
+  the Matplotlib toolbar. This difference is intended.
+
+The figure differences are followed in issue
+`#1215 <https://github.com/sccn/eegprep/issues/1215>`__.

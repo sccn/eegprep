@@ -280,3 +280,18 @@ table.docutils tbody tr:nth-child(even) {
     padding-left: 2.75rem;
   }
 }
+
+/* Parity pages: the capture tables use the full width of the page, and both
+   programs get columns of the same width so that captures share one scale. */
+.bd-main .bd-content .bd-article-container:has(table.parity-figures) {
+  max-width: none;
+}
+
+table.parity-figures {
+  table-layout: fixed;
+  width: 100%;
+}
+
+table.parity-figures td {
+  vertical-align: top;
+}
