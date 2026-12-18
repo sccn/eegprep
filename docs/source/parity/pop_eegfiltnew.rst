@@ -92,7 +92,7 @@ All captures of this table are shown at one common scale. Click one to open the 
 Numbers
 -------
 
-One distance per test case, computed on the data of the dataset after the call (EEG.data), or its event latencies where the name of the test case says so: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
+One distance per test case, computed on the data of the dataset after the call (EEG.data): the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
 
 macOS
 ~~~~~
@@ -371,11 +371,15 @@ here.
 
 **Numbers**
 
-- **The band-stop case differs by 3.6e-15 µV.** In the test case
-  ``bandstop_8_12_hz`` the largest difference is 3.6e-15 µV, for data that reach
-  503 µV: a distance of 7.1e-18, the same on both systems. A difference this
-  small between two single precision numbers is only possible for values close
-  to zero (below 1e-07 µV). No issue: the test case passes.
+- **The band-stop case differs by 3.6e-15 µV, at one sample.** In the test case
+  ``bandstop_8_12_hz``, one sample out of 976,128 differs: channel 32 (O2),
+  sample 26062 counted from 1, at 203.6 s. EEGLAB returns -3.4199878e-08 µV and
+  EEGPrep -3.4199875e-08 µV. The difference of 3.6e-15 µV is one single precision
+  step for a value this close to zero. The next smallest value of the output is
+  3.5e-05 µV, a thousand times larger, and every other sample is identical in
+  the two programs. The sample and the two values are the same on macOS and on
+  Linux. For data that reach 503 µV this is a distance of 7.1e-18. No issue:
+  the test case passes.
 - The seven other test cases are identical in the two programs: high-pass,
   low-pass, band-pass, a filter order given by hand, a minimum-phase filter, a
   filter on two channels only, and a filter on epoched data.
@@ -385,6 +389,9 @@ here.
 - **macOS: the EEGPrep window is 57 points taller** and 6 points wider, 660 × 596 points
   against 654 × 539. The height of the EEGPrep windows is followed in issue
   `#1221 <https://github.com/sccn/eegprep/issues/1221>`__.
+- **macOS: the title bar of the EEGPrep window is grey.** The window was not the
+  active one when it was captured. This is the state of the desktop, not a
+  difference between the two programs.
 - **macOS: the text of the buttons is dark blue in EEGPrep** and black in EEGLAB,
   and the buttons have square corners against rounded ones.
   A checked box is drawn smaller in EEGPrep.
@@ -413,6 +420,12 @@ every 10 Hz in EEGPrep.
 - **The background is white in EEGPrep** and light blue in EEGLAB.
 - **The scalp maps are larger in EEGPrep** compared with the spectrum, and the
   colour bar is thinner.
+- **The head outline is thicker in EEGPrep** and larger compared with its map.
+- **The scalp maps are not at the same place.** EEGLAB spreads them over the
+  width of the spectrum. EEGPrep places them closer together, so the third map
+  stops further from the right edge.
+- **The text of the axes is smaller in EEGPrep** and in another font, and the
+  tick marks point outwards. In EEGLAB they point inwards.
 - MATLAB R2025b shows a new figure as a tab of its "Figures" window. For this
   page the figure is opened as a separate window, so that it can be captured.
 - The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
