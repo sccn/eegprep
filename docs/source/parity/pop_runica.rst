@@ -22,8 +22,8 @@ comparison is made and what its bound means is explained in :doc:`index`.
      - 6 of 7 test cases are within the bound on macOS and on Linux. **1 fails:**
        with a PCA reduction, some components have the opposite sign.
    * - Windows
-     - Not captured yet. The Windows machine used for these comparisons did not
-       start on December 17, 2026.
+     - Not captured yet. MATLAB did not start on the Windows machine used for
+       these comparisons on December 17, 2026.
 
 Window
 ------
@@ -52,8 +52,8 @@ Window
           :width: 100.0%
           :alt: pop_runica window in EEGPrep (Python) on Linux
    * - Windows
-     - No capture yet. The Windows machine did not start on December 17, 2026.
-     - No capture yet. The Windows machine did not start on December 17, 2026.
+     - No capture yet. MATLAB did not start on the Windows machine on December 17, 2026.
+     - No capture yet. MATLAB did not start on the Windows machine on December 17, 2026.
 
 All captures of this table are shown at one common scale. Click one to open the original.
 
@@ -84,8 +84,8 @@ Output
           :width: 100.0%
           :alt: pop_runica output in EEGPrep (Python) on Linux
    * - Windows
-     - No capture yet. The Windows machine did not start on December 17, 2026.
-     - No capture yet. The Windows machine did not start on December 17, 2026.
+     - No capture yet. MATLAB did not start on the Windows machine on December 17, 2026.
+     - No capture yet. MATLAB did not start on the Windows machine on December 17, 2026.
 
 All captures of this table are shown at one common scale. Click one to open the original.
 
@@ -203,7 +203,7 @@ Largest distance 9.0e-01, bound 1.0e-03: **fails for 1 of 7 test cases**.
 Windows
 ~~~~~~~
 
-No numbers yet. The Windows machine did not start on December 17, 2026.
+No numbers yet. MATLAB did not start on the Windows machine on December 17, 2026.
 
 How it was made
 ---------------
