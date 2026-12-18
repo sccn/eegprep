@@ -21,7 +21,11 @@ A ``DialogSpec`` with ``layout="supergui"`` is drawn from the parameters EEGLAB'
 relative height of each row), ``borders``, ``spacing``, ``minwidth``, ``skipline``
 and ``addbuttons``. Every control fills the rectangle EEGLAB gives it, the window
 takes the width of its longest text and the height of its rows, and controls keep
-their share of the window when it is resized. Copy the geometry and the control
+their share of the window when it is resized. The window has the same height on
+macOS, Linux and Windows, the one EEGLAB gives it on Linux: EEGLAB makes its own
+windows 1.5 times taller on macOS and 1.08 times taller on Windows, EEGPrep does
+not. The width follows the font of the system, so it differs by a few percent
+between systems. Copy the geometry and the control
 list of the EEGLAB function without adjusting them, and leave ``size`` out.
 As in EEGLAB, a button label starts with a capital letter and continues in lower
 case, and runs of spaces in a label show as one space.

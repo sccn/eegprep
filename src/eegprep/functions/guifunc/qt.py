@@ -1423,8 +1423,9 @@ def _text_extent(widget: Any) -> tuple[float, float]:
     advance = max(metrics.horizontalAdvance(line) for line in lines)
     extra_lines = len(lines) - 1
     extra_height = extra_lines * metrics.lineSpacing()
-    if extra_lines and sys.platform == "linux" and _qt_isinstance(widget, "QLabel"):
-        # At 12 pt Helvetica, MATLAB's extra label lines measure 14, 29 and 43 pt on Linux.
+    if extra_lines and _qt_isinstance(widget, "QLabel"):
+        # At 12 pt Helvetica, MATLAB's extra label lines measure 14, 29 and 43 pt on Linux. The same step
+        # on every system keeps the height of a dialog from following the font of the system.
         points_per_pixel = 72 / 96
         extra_height = round(extra_lines * size * points_per_pixel * 1.2) / points_per_pixel
     return (
