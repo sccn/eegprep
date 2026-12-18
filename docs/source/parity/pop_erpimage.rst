@@ -234,7 +234,7 @@ How it was made
 - **Date:** 2026-12-18 (UTC).
 - **EEGLAB:** commit `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__ of the default branch, a clean clone on each system.
 - **EEGPrep:** commit `d8cc1ad93 <https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87>`__ of the default branch, a clean clone on each system.
-- **Input files:** ``sample_data/eeglab_data.set`` and ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with their ``.fdt`` files. Their SHA-256 digests are the same on every system.
+- **Input files:** ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with the ``.fdt`` data file of each dataset. Their SHA-256 digests are the same on every system.
 - **Threads:** one computing thread in both programs.
 - **EEGLAB options:** ``option_single`` is 1 (1 is the default of EEGLAB: data in single precision).
 
@@ -403,11 +403,13 @@ here.
 - ``sorted_by_rt_latencies`` (2.9e-16) and ``aligned_to_rt_image`` (3.6e-16) are
   at the rounding of double precision numbers.
 - **The test case** ``component_image`` **is not at the same distance on the two
-  systems**: 1.4e-07 on macOS and 2.1e-07 on Linux. The activity of a component
-  is the unmixing matrix times the data, computed in single precision when the
-  file is loaded. The order of the additions in that product depends on the
-  linear algebra library, which is not the same in MATLAB and in NumPy on Linux.
-  The eight other test cases have the same distance on both systems.
+  systems**: 1.4e-07 on macOS and 2.1e-07 on Linux. The eight other test cases
+  have the same distance on both systems. The input of this test case is the
+  activity of a component, which both programs compute in single precision when
+  the file is loaded. Measured for the ``pop_loadset`` page on the same day:
+  after the load, that activity is identical in the two programs on macOS and
+  differs by 3.7e-07 on Linux. The likely cause, not measured, is that MATLAB
+  and NumPy do not use the same linear algebra library on Linux.
 
 **Window**
 
@@ -451,6 +453,11 @@ on a head.
 - **The title of the image is bold in EEGLAB** and regular in EEGPrep. The title
   bar reads ``Figure 1: erpimage()`` in EEGLAB and ``Figure 1`` in EEGPrep.
 - EEGPrep draws a black frame around the image. EEGLAB draws none.
+- **EEGPrep leaves a gap between the image and the panel of the ERP.** In EEGLAB
+  the two touch, and the vertical line at time 0 runs through both.
+- **The label** ``µV`` **of the ERP is not at the same place**: far to the left of
+  the axis in EEGLAB, beside the tick labels in EEGPrep.
+- **The outline of the head is thicker in EEGPrep.**
 - MATLAB R2025b shows a new figure as a tab of its "Figures" window. For this
   page the figure is opened as a separate window, so that it can be captured.
 - The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
