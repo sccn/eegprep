@@ -387,10 +387,16 @@ the baseline from -1000 to 0 ms is removed, drawn by ``pop_timtopo``.
   spans the same range of the data in both programs and is thicker in EEGPrep.
 - **The y axis does not have the same ticks**: one every 5 µV in EEGLAB, one
   every 10 µV in EEGPrep. EEGLAB also draws tick marks on the top and right
-  sides of the plot.
+  sides of the plot. The tick marks point into the plot in EEGLAB and out of it
+  in EEGPrep.
 - **The text is not the same**: the font differs, the axis labels are larger in
   EEGLAB, and the latency above the map (``430``) is bold in EEGPrep and regular
-  in EEGLAB.
+  in EEGLAB. Negative tick labels have a hyphen in EEGLAB (``-1000``) and the
+  longer minus sign in EEGPrep (``−1000``).
+- **The scalp map does not have the same size.** Its outline is 138 points across
+  in EEGLAB against 118 in EEGPrep on macOS, and 171 pixels against 118 on
+  Linux. The EEGLAB figure is larger too: the map takes 12 % of its width,
+  against 15 % in EEGPrep.
 - **The background is white in EEGPrep** and light blue in EEGLAB.
 - MATLAB R2025b shows a new figure as a tab of its "Figures" window. For this
   page the figure is opened as a separate window, so that it can be captured.
