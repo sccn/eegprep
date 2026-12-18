@@ -92,7 +92,7 @@ All captures of this table are shown at one common scale. Click one to open the 
 Numbers
 -------
 
-One distance per test case, computed on the data of the dataset after the call (EEG.data), or its event latencies where the name of the test case says so: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
+One distance per test case, computed on the data of the dataset after the call (EEG.data): the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
 
 macOS
 ~~~~~
@@ -335,10 +335,17 @@ here.
   the test case ``channels_t7_t8`` (reference = mean of T7 and T8) the distance
   is 6.2e-08 on both systems. The largest difference is 3.1e-05 µV for values up
   to 493 µV, which is exactly one rounding step of a single precision number of
-  that size. EEGLAB subtracts the reference in single precision, the precision
-  of its data. EEGPrep subtracts in double precision and rounds once at the end.
-  No issue: the test case passes.
-- The five other test cases are identical in the two programs.
+  that size. EEGLAB applies a re-referencing matrix to its single precision
+  data (``reref.m``, line 236). With two reference channels each value is a sum
+  of three terms (the channel, minus half of T7, minus half of T8) computed in
+  single precision, so an intermediate result is rounded before the final one.
+  EEGPrep computes the mean and the subtraction in double precision and rounds
+  once at the end. This cause is read in the code of the two programs, not
+  measured. No issue: the test case passes.
+- The five other test cases are identical in the two programs. With one
+  reference channel there is one subtraction and one rounding in both programs.
+  For the average reference EEGLAB converts the data to double precision first,
+  as EEGPrep does.
 
 **Window**
 
@@ -350,6 +357,9 @@ here.
 - **macOS: the text of the buttons is dark blue in EEGPrep** and black in EEGLAB,
   and the buttons have square corners against rounded ones.
   A checked box is drawn smaller in EEGPrep.
+- **macOS: the label** ``uV`` **sits higher than the middle of its edit box in
+  EEGPrep.** It is centred on the edit box in EEGLAB. On Linux the label is at
+  the same height in both programs.
 - macOS: the title bar of the EEGPrep window is grey because the window was not
   the active one when it was captured. This is the state of the desktop, not a
   difference between the two programs (see :doc:`index`).
@@ -357,7 +367,7 @@ here.
   rounded corners in EEGLAB. The EEGPrep title bar has no minimize and no
   maximize button.
   A checked box is drawn smaller in EEGPrep.
-  Both windows have the same size within 2 pixels (621 × 360 against 623 × 360).
+  Both windows have the same size within 2 pixels (623 × 360 against 621 × 360).
 
 The style of the controls is shared by all the windows of EEGPrep and is followed
 in issue `#745 <https://github.com/sccn/eegprep/issues/745>`__.
