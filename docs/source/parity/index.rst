@@ -69,8 +69,8 @@ where :math:`x` is the compared output, for example the unmixing matrix of an IC
 decomposition. A distance of 0 means that the two outputs are identical. Around
 :math:`10^{-16}` is the rounding of double precision numbers.
 
-A test case passes when its distance is at or below the bound of the function.
-The bound is stated on each page.
+A test case passes when its distance is at or below the bound of the compared
+output. The bound is stated on each page.
 
 .. list-table::
    :header-rows: 1
@@ -79,10 +79,10 @@ The bound is stated on each page.
      - Bound on the distance
    * - ICA matrices (weights, sphere, unmixing matrix)
      - :math:`10^{-3}`
-   * - Channel locations
+   * - Channel locations and event latencies
      - :math:`10^{-9}`
-   * - Every other output (the data of a dataset, event latencies, a time-frequency
-       decomposition, an ERP image)
+   * - Every other output (the data of a dataset, a time-frequency decomposition,
+       an ERP image)
      - :math:`10^{-5}`
 
 The ICA bound is wide on purpose. ICA is an iterative algorithm: a difference of
@@ -90,8 +90,11 @@ one rounding step in an early iteration grows over hundreds of iterations, and t
 number of computing threads alone can move the result of some algorithms by
 several :math:`10^{-5}`.
 
-The bound of channel locations is strict because both programs compute them in
-double precision.
+The bound of channel locations and event latencies is strict because both programs
+keep them in double precision. For latencies a wider bound would also miss the
+error that matters most: the distance is relative to the largest latency, so a
+shift of one sample in a recording of 100 000 samples is a distance of
+:math:`10^{-5}` only.
 
 The last bound allows for single precision. EEGLAB keeps the data of a dataset in
 single precision by default, and one rounding step of a single precision number is
