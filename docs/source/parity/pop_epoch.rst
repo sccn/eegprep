@@ -1,0 +1,381 @@
+:html_theme.sidebar_secondary.remove: true
+
+pop_epoch
+=========
+
+``pop_epoch`` cuts a continuous dataset into epochs around events (menu **Tools >
+Extract epochs**). This page compares its window, the ERP of the extracted epochs,
+and the epoched data themselves, in EEGLAB and in EEGPrep. How a
+comparison is made and what its bound means is explained in :doc:`index`.
+
+.. list-table::
+   :stub-columns: 1
+   :widths: 14 86
+
+   * - Window
+     - Same title, labels, order and default values on macOS and Linux. The colour
+       of the text and the size of the window differ.
+   * - Output
+     - The ERP traces and the scalp map show the same data. The layout and the colours of the figure differ.
+   * - Numbers
+     - 6 of 6 test cases are identical to EEGLAB, bit for bit, on macOS and on
+       Linux.
+   * - Windows
+     - Not captured yet. The Windows machine used for these comparisons was out of
+       memory on December 17, 2026.
+
+Window
+------
+
+.. list-table::
+   :header-rows: 1
+   :stub-columns: 1
+   :widths: 12 44 44
+   :class: parity-figures
+
+   * -
+     - EEGLAB (MATLAB)
+     - EEGPrep (Python)
+   * - macOS
+     - .. image:: ../_static/parity/pop_epoch/window_eeglab_mac.png
+          :width: 94.6%
+          :alt: pop_epoch window in EEGLAB (MATLAB) on macOS
+     - .. image:: ../_static/parity/pop_epoch/window_eegprep_mac.png
+          :width: 97.2%
+          :alt: pop_epoch window in EEGPrep (Python) on macOS
+   * - Linux
+     - .. image:: ../_static/parity/pop_epoch/window_eeglab_linux.png
+          :width: 99.0%
+          :alt: pop_epoch window in EEGLAB (MATLAB) on Linux
+     - .. image:: ../_static/parity/pop_epoch/window_eegprep_linux.png
+          :width: 100.0%
+          :alt: pop_epoch window in EEGPrep (Python) on Linux
+   * - Windows
+     - No capture yet. The Windows machine was out of memory on December 17, 2026.
+     - No capture yet. The Windows machine was out of memory on December 17, 2026.
+
+All captures of this table are shown at one common scale. Click one to open the original.
+
+Output
+------
+
+.. list-table::
+   :header-rows: 1
+   :stub-columns: 1
+   :widths: 12 44 44
+   :class: parity-figures
+
+   * -
+     - EEGLAB (MATLAB)
+     - EEGPrep (Python)
+   * - macOS
+     - .. image:: ../_static/parity/pop_epoch/output_eeglab_mac.png
+          :width: 79.1%
+          :alt: pop_epoch output in EEGLAB (MATLAB) on macOS
+     - .. image:: ../_static/parity/pop_epoch/output_eegprep_mac.png
+          :width: 57.0%
+          :alt: pop_epoch output in EEGPrep (Python) on macOS
+   * - Linux
+     - .. image:: ../_static/parity/pop_epoch/output_eeglab_linux.png
+          :width: 100.0%
+          :alt: pop_epoch output in EEGLAB (MATLAB) on Linux
+     - .. image:: ../_static/parity/pop_epoch/output_eegprep_linux.png
+          :width: 57.7%
+          :alt: pop_epoch output in EEGPrep (Python) on Linux
+   * - Windows
+     - No capture yet. The Windows machine was out of memory on December 17, 2026.
+     - No capture yet. The Windows machine was out of memory on December 17, 2026.
+
+All captures of this table are shown at one common scale. Click one to open the original.
+
+Numbers
+-------
+
+One distance per test case, computed on the data of the dataset after the call (EEG.data), or its event latencies where the name of the test case says so: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
+
+macOS
+~~~~~
+
+Largest distance 0, bound 1.0e-05: **passes**.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Test case
+     - Largest difference
+     - Largest EEGLAB value
+     - Distance
+     - Within the bound
+   * - ``square_m1_to_2_s``
+     - 0
+     - 534.521
+     - identical
+     - yes
+   * - ``square_m1_to_2_s_event_latencies``
+     - 0
+     - 30522.476
+     - identical
+     - yes
+   * - ``rt_m0p5_to_0p5_s``
+     - 0
+     - 285.909
+     - identical
+     - yes
+   * - ``all_events_m1_to_2_s``
+     - 0
+     - 534.521
+     - identical
+     - yes
+   * - ``square_m0p2_to_0p8_s``
+     - 0
+     - 285.909
+     - identical
+     - yes
+   * - ``square_within_100_microvolts``
+     - 0
+     - 99.407
+     - identical
+     - yes
+
+.. image:: ../_static/parity/pop_epoch/numbers_mac.png
+   :width: 640px
+   :alt: Distance between EEGLAB and EEGPrep for each pop_epoch test case on macOS
+
+Linux
+~~~~~
+
+Largest distance 0, bound 1.0e-05: **passes**.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Test case
+     - Largest difference
+     - Largest EEGLAB value
+     - Distance
+     - Within the bound
+   * - ``square_m1_to_2_s``
+     - 0
+     - 534.521
+     - identical
+     - yes
+   * - ``square_m1_to_2_s_event_latencies``
+     - 0
+     - 30522.476
+     - identical
+     - yes
+   * - ``rt_m0p5_to_0p5_s``
+     - 0
+     - 285.909
+     - identical
+     - yes
+   * - ``all_events_m1_to_2_s``
+     - 0
+     - 534.521
+     - identical
+     - yes
+   * - ``square_m0p2_to_0p8_s``
+     - 0
+     - 285.909
+     - identical
+     - yes
+   * - ``square_within_100_microvolts``
+     - 0
+     - 99.407
+     - identical
+     - yes
+
+.. image:: ../_static/parity/pop_epoch/numbers_linux.png
+   :width: 640px
+   :alt: Distance between EEGLAB and EEGPrep for each pop_epoch test case on Linux
+
+Windows
+~~~~~~~
+
+No numbers yet. The Windows machine was out of memory on December 17, 2026.
+
+How it was made
+---------------
+
+- **Date:** 2026-12-18 (UTC).
+- **EEGLAB:** commit `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__ of the default branch, a clean clone on each system.
+- **EEGPrep:** commit `d8cc1ad93 <https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87>`__ of the default branch, a clean clone on each system.
+- **Input files:** ``sample_data/eeglab_data.set`` and ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with their ``.fdt`` files. Their SHA-256 digests are the same on every system.
+- **Threads:** one computing thread in both programs.
+- **EEGLAB options:** ``option_single`` is 1 (1 is the default of EEGLAB: data in single precision).
+
+.. list-table::
+   :header-rows: 1
+
+   * - System
+     - Operating system
+     - MATLAB
+     - Python, NumPy, SciPy, Matplotlib, Qt
+   * - macOS
+     - macOS-14.6.1-arm64-arm-64bit (arm64)
+     - 25.2.0.3055257 (R2025b) Update 2 (MACA64)
+     - 3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.1
+   * - Linux
+     - Linux-6.8.0-149-generic-x86_64-with-glibc2.35 (x86_64)
+     - 25.2.0.3360999 (R2025b) Update 7 (GLNXA64)
+     - 3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.0
+
+The calls in EEGLAB, where ``fixtures`` is the folder of the input files:
+
+.. code-block:: matlab
+
+   % square_m1_to_2_s
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_epoch(EEG, {'square'}, [-1 2]);
+   value = EEG.data;
+
+   % square_m1_to_2_s_event_latencies
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_epoch(EEG, {'square'}, [-1 2]);
+   value = [EEG.event.latency];
+
+   % rt_m0p5_to_0p5_s
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_epoch(EEG, {'rt'}, [-0.5 0.5]);
+   value = EEG.data;
+
+   % all_events_m1_to_2_s
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_epoch(EEG, {}, [-1 2]);
+   value = EEG.data;
+
+   % square_m0p2_to_0p8_s
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_epoch(EEG, {'square'}, [-0.2 0.8]);
+   value = EEG.data;
+
+   % square_within_100_microvolts
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_epoch(EEG, {'square'}, [-1 2], 'valuelim', [-100 100]);
+   value = EEG.data;
+
+   % output figure
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   EEG = pop_epoch(EEG, {'square'}, [-1 2]);
+   figure; pop_timtopo(EEG, [EEG.xmin EEG.xmax]*1000, NaN, 'ERP data and scalp maps');
+
+The same calls in EEGPrep:
+
+.. code-block:: python
+
+   # square_m1_to_2_s
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG, indices = pop_epoch(EEG, ['square'], [-1, 2])
+   value = EEG['data']
+
+   # square_m1_to_2_s_event_latencies
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG, indices = pop_epoch(EEG, ['square'], [-1, 2])
+   value = [event['latency'] for event in EEG['event']]
+
+   # rt_m0p5_to_0p5_s
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG, indices = pop_epoch(EEG, ['rt'], [-0.5, 0.5])
+   value = EEG['data']
+
+   # all_events_m1_to_2_s
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG, indices = pop_epoch(EEG, [], [-1, 2])
+   value = EEG['data']
+
+   # square_m0p2_to_0p8_s
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG, indices = pop_epoch(EEG, ['square'], [-0.2, 0.8])
+   value = EEG['data']
+
+   # square_within_100_microvolts
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG, indices = pop_epoch(EEG, ['square'], [-1, 2], valuelim=[-100, 100])
+   value = EEG['data']
+
+   # output figure
+   EEG = pop_loadset(fixtures / 'eeglab_data.set')
+   EEG, indices = pop_epoch(EEG, ['square'], [-1, 2])
+   figure = pop_timtopo(EEG, [EEG['xmin'] * 1000, EEG['xmax'] * 1000], float('nan'), 'ERP data and scalp maps')
+
+.. dropdown:: SHA-256 digest of each capture
+
+   .. list-table::
+      :header-rows: 1
+
+      * - File
+        - SHA-256
+      * - ``window_eeglab_mac.png``
+        - ``ce56ec3e086c81c2c7bdfbe07f0ad5d16e08195ef03707d762a9923ead121400``
+      * - ``output_eeglab_mac.png``
+        - ``83da68021fe33fa9c41261167ffa23db3a8ece02d2e28c85c3371dfe21a59bc2``
+      * - ``window_eegprep_mac.png``
+        - ``35b87c109fa4a64f5bd213b793ef890dfcbe9ce6635c0f6eedb2c29634ff01b6``
+      * - ``output_eegprep_mac.png``
+        - ``a55a754747cbbbc93826258c2e83c9b9a25f26a29a3ad92d3d3e7a7de41e353f``
+      * - ``window_eeglab_linux.png``
+        - ``8b78df823a41f214ca93318958248fafd68c358e09e1d7031940f8ae027b8792``
+      * - ``output_eeglab_linux.png``
+        - ``f4b47054ad9f6ca62b507e27a85e51e99f5f4eb591005614710922aa59c221a0``
+      * - ``window_eegprep_linux.png``
+        - ``d04057e3a50b508fedfedc7fd886f6b4988c175a5e863895928dff34eedc82cf``
+      * - ``output_eegprep_linux.png``
+        - ``2cd74b3aead3ed86ba111cbce46e2c737630d0769125d8aee5eaad57c229e04f``
+
+Known differences
+-----------------
+
+Every difference seen in the captures and in the numbers of this page is listed
+here.
+
+**Numbers**
+
+None. The epoched data and the event latencies are identical in the two programs
+for the six test cases, on macOS and on Linux. The number of epochs kept is the
+same too: 80 for the ``square`` events, 74 for ``rt``, 153 for all events, and 48
+when epochs beyond 100 µV are rejected.
+
+**Window**
+
+- **The text in the edit boxes is dark blue in EEGPrep** and black in EEGLAB, on
+  both systems.
+- **macOS: the EEGPrep window is 30 points taller** and 18 points wider, 683 × 322 points
+  against 665 × 292. The height of the EEGPrep windows is followed in issue
+  `#1221 <https://github.com/sccn/eegprep/issues/1221>`__.
+- **macOS: the text of the buttons is dark blue in EEGPrep** and black in EEGLAB,
+  and the buttons have square corners against rounded ones.
+- **Linux: the buttons are grey with square corners in EEGPrep**, light blue with
+  rounded corners in EEGLAB. The EEGPrep title bar has no minimize and no
+  maximize button.
+  The EEGPrep window is 7 pixels wider (703 × 230 against 696 × 230).
+
+The style of the controls is shared by all the windows of EEGPrep and is followed
+in issue `#745 <https://github.com/sccn/eegprep/issues/745>`__.
+The earlier differences of this window were closed in issue
+`#795 <https://github.com/sccn/eegprep/issues/795>`__.
+
+**Output**
+
+The figure is the ERP of the 80 epochs around the ``square`` events, with the
+scalp map at the latency of the largest variance, drawn by ``pop_timtopo``.
+
+- **The figure does not have the same shape.** EEGLAB uses the default figure
+  size of MATLAB: 1111 × 725 points on macOS and 1404 × 902 pixels on Linux.
+  EEGPrep opens a smaller figure: 800 × 672 points on macOS and 810 × 673
+  pixels on Linux.
+- **The title is not at the same place.** EEGLAB centres it at the top of the
+  figure. EEGPrep writes it at the left, above the traces. The title bar reads
+  ``Figure 1: timtopo()`` in EEGLAB and ``Figure 1`` in EEGPrep.
+- **The traces do not have the same colours**, and EEGPrep adds dotted
+  horizontal grid lines.
+- **The colour bar is not at the same place**: beside the traces in EEGLAB, at
+  the top right in EEGPrep. The line that joins the map to the traces spans the
+  whole plot in EEGLAB and stops at the trace in EEGPrep.
+- **The background is white in EEGPrep** and light blue in EEGLAB.
+- MATLAB R2025b shows a new figure as a tab of its "Figures" window. For this
+  page the figure is opened as a separate window, so that it can be captured.
+- The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
+  the Matplotlib toolbar. This difference is intended.
+
+The figure differences are followed in issue
+`#1226 <https://github.com/sccn/eegprep/issues/1226>`__.
