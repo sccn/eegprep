@@ -10,6 +10,12 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Pop-up menus (``QComboBox``) in EEGPrep dialogs now leave a 4 px left gap before
+  their text so the first character no longer touches the control border, matching
+  EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
+  opened from ``eegprep-console`` now activate the application so they appear in front
+  of the terminal with keyboard focus. (#1212, #1211)
+
 - ``std_precomp`` computes the spectrum of a continuous dataset (one trial) on 1 s
   epochs, one every 0.5 s, as EEGLAB ``std_spec`` does. Before, ``'psd'`` was a Welch
   estimate over the whole recording, 0.23 dB (median) and up to 5.0 dB from EEGLAB on
