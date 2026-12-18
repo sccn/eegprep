@@ -21,7 +21,7 @@ from tests.eeglab_tests.matlab_output_transport import present_compared_output
 # test_parity_custom_time_range	        2.49e-04	2.02e-03 (0.20%)	Custom time range, 3 channels
 
 
-def test_spherical_interpolation_follows_the_input_dtype():
+def test_spherical_interpolation_computes_in_double_and_keeps_the_input_dtype():
     coords = np.array(
         [
             [1.0, 0.0, 0.0],
@@ -35,9 +35,9 @@ def test_spherical_interpolation_follows_the_input_dtype():
         {"labels": f"E{index + 1}", "X": float(x), "Y": float(y), "Z": float(z)}
         for index, (x, y, z) in enumerate(coords)
     ]
-    values = np.random.RandomState(5).standard_normal((5, 40)) * 80.0
-    eeg64 = {
-        "data": values.astype(np.float64),
+    values = (np.random.RandomState(5).standard_normal((5, 40)) * 80.0).astype(np.float32)
+    eeg32 = {
+        "data": values,
         "nbchan": 5,
         "pnts": 40,
         "trials": 1,
@@ -46,17 +46,17 @@ def test_spherical_interpolation_follows_the_input_dtype():
         "xmax": 0.39,
         "chanlocs": chanlocs,
     }
-    eeg32 = copy.deepcopy(eeg64)
-    eeg32["data"] = values.astype(np.float32)
+    eeg64 = copy.deepcopy(eeg32)
+    eeg64["data"] = values.astype(np.float64)
 
-    out64 = eeg_interp(eeg64, [1])
     out32 = eeg_interp(eeg32, [1])
-    explicit64 = eeg_interp(eeg64, [1], dtype="float64")
+    out64 = eeg_interp(eeg64, [1])
+    single_computation = eeg_interp(eeg32, [1], dtype="float32")
 
-    assert out64["data"].dtype == np.float64
     assert out32["data"].dtype == np.float32
-    np.testing.assert_allclose(out64["data"], explicit64["data"])
-    assert np.max(np.abs(out64["data"][0] - out32["data"][0].astype(np.float64))) > 0
+    assert out64["data"].dtype == np.float64
+    np.testing.assert_array_equal(out32["data"], out64["data"].astype(np.float32))
+    assert np.max(np.abs(single_computation["data"][0] - out32["data"][0])) > 0
 
 
 def test_current_suite_checkinterp_preserves_existing_channels_when_restoring_montage():
