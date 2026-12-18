@@ -322,8 +322,8 @@ def clean_artifacts(
                 retain_intervals = retain_intervals[~small]
 
             if retain_intervals.size:
-                # Reject bad periods from the ASR-repaired dataset (BUR).
-                EEG = BUR
+                # clean_artifacts.m line 296 runs pop_select on EEG, not on BUR:
+                # the kept samples are the ones from before ASR.
                 rejected_intervals = mask_to_intervals(sample_mask, value=False)
                 if rejected_intervals.size:
                     EEG = eeg_eegrej(EEG, rejected_intervals)

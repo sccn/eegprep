@@ -454,6 +454,41 @@ def test_burst_rejection_that_flags_every_sample_rejects_nothing():
     assert not mask.any()
 
 
+@pytest.mark.usefixtures("double_precision")
+def test_burst_rejection_keeps_the_samples_from_before_asr():
+    """Burst rejection returns the samples from before ASR, not the ASR output.
+
+    ``clean_artifacts.m`` line 296 runs ``pop_select`` on ``EEG``, and ``BUR``
+    only decides which samples stay: those where the sum over channels of
+    ``|EEG - BUR|`` is under 1e-8. At an amplitude near 1e-11 ASR repairs the
+    burst by less than that, so every sample is kept, and the two datasets
+    differ on the kept samples (#1206).
+    """
+    rng = np.random.default_rng(1206)
+    srate, samples, scale = 100.0, 3000, 1e-11
+    data = (rng.standard_normal((8, 8)) @ rng.standard_normal((8, samples))) * scale
+    data[:, 1000:1100] += 40.0 * scale * rng.standard_normal((8, 100))
+    eeg = {
+        "data": data.copy(),
+        "srate": srate,
+        "nbchan": 8,
+        "pnts": samples,
+        "trials": 1,
+        "xmin": 0.0,
+        "xmax": (samples - 1) / srate,
+        "event": [],
+    }
+    options = _artifact_options(BurstRejection="on", WindowCriterion="off")
+    cleaned, _hp, burst, _removed = clean_artifacts(eeg, **options)
+    change = np.sum(np.abs(data - np.asarray(burst["data"])), axis=0)
+    assert 0 < change.max() < 1e-8
+    mask = np.asarray(cleaned["etc"]["clean_sample_mask"])
+    assert mask.shape == (samples,)
+    assert mask.all()
+    np.testing.assert_array_equal(cleaned["data"], data)
+    np.testing.assert_array_equal(eeg["data"], data)
+
+
 class TestCleanArtifactsErrorSurfacing(DebuggableTestCase):
     """Errors inside the selection / channel-cleaning paths must surface, not be masked."""
 
