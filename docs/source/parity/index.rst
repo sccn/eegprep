@@ -11,8 +11,9 @@ numbers that both programs compute from the same file.
 
 .. toctree::
    :maxdepth: 1
+   :glob:
 
-   pop_runica
+   pop_*
 
 What parity means
 =================
@@ -76,11 +77,18 @@ The bound is stated on each page.
      - Bound on the distance
    * - ICA matrices (weights, sphere, unmixing matrix)
      - :math:`10^{-3}`
+   * - Every other output (the data of a dataset, event latencies, a time-frequency
+       decomposition, an ERP image)
+     - :math:`10^{-5}`
 
 The ICA bound is wide on purpose. ICA is an iterative algorithm: a difference of
 one rounding step in an early iteration grows over hundreds of iterations, and the
 number of computing threads alone can move the result of some algorithms by
 several :math:`10^{-5}`.
+
+The other bound allows for single precision. EEGLAB keeps the data of a dataset in
+single precision by default, and one rounding step of a single precision number is
+a distance of about :math:`10^{-7}`.
 
 Summary
 =======
@@ -94,11 +102,4 @@ Summary
      - Date
      - EEGLAB commit
      - EEGPrep commit
-   * - :doc:`pop_runica`
-     - Same controls, order and default values on macOS and Linux. The list of
-       algorithms and the size on macOS differ. Windows not captured yet.
-     - 0.90: **fails** for 1 of 7 test cases (component signs with PCA). 2.0e-04 at
-       most for the 6 others, within the bound of 1e-03.
-     - 2026-12-18
-     - `115e63f5d <https://github.com/sccn/eeglab/commit/115e63f5dac284645d3af13f060f09cf181c75a1>`__
-     - `ac279a2ee <https://github.com/sccn/eegprep/commit/ac279a2eee8a69d0b5e362ea3098c64bafefc02e>`__
+   .. parity-summary-rows
