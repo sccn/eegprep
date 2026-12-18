@@ -491,6 +491,12 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>With <code class="docutils literal notranslate"><span class="pre">BurstRejection</span></code> on, <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> keep the
+samples from before ASR, as EEGLAB does (<code class="docutils literal notranslate"><span class="pre">clean_artifacts.m</span></code> line 296). Before, the
+kept samples were taken from the ASR output. A sample is kept when ASR changes it by
+less than 1e-8 summed over channels, so the output moves only where the signal is that
+small, such as a flat stretch after the high-pass filter. The 12 P300 recordings of
+the EEGLAB comparison are identical bit for bit. (#1206)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> computes the spectrum of a continuous dataset (one trial) on 1 s
 epochs, one every 0.5 s, as EEGLAB <code class="docutils literal notranslate"><span class="pre">std_spec</span></code> does. Before, <code class="docutils literal notranslate"><span class="pre">'psd'</span></code> was a Welch
 estimate over the whole recording, 0.23 dB (median) and up to 5.0 dB from EEGLAB on
