@@ -539,7 +539,10 @@ string is displayed as one choice, returned selections use EEGLAB-facing
 1-based positions, and <code class="docutils literal notranslate"><span class="pre">okstring</span></code> and <code class="docutils literal notranslate"><span class="pre">cancelstring</span></code> customize the action
 labels. <code class="docutils literal notranslate"><span class="pre">inputgui(...,</span> <span class="pre">mode=&quot;plot&quot;)</span></code> opens a nonmodal preview and returns the
 application, dialog, and tagged widget mapping. <code class="docutils literal notranslate"><span class="pre">supergui</span></code> exposes the same
-renderer-level construction without showing or executing the dialog.</p>
+renderer-level construction without showing or executing the dialog. On macOS,
+a modal dialog opened from <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> activates the application and
+comes to the front of the terminal, while nonmodal previews and plots leave the
+terminal focused.</p>
 <p>A <code class="docutils literal notranslate"><span class="pre">DialogSpec</span></code> with <code class="docutils literal notranslate"><span class="pre">layout=&quot;supergui&quot;</span></code> is drawn from the parameters EEGLAB’s
 <code class="docutils literal notranslate"><span class="pre">supergui</span></code> and <code class="docutils literal notranslate"><span class="pre">inputgui</span></code> take, with the same meaning and the same defaults:
 <code class="docutils literal notranslate"><span class="pre">geometry</span></code> (the relative widths of the controls of each row), <code class="docutils literal notranslate"><span class="pre">geomvert</span></code> (the

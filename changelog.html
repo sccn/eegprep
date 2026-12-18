@@ -491,6 +491,11 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>Pop-up menus (<code class="docutils literal notranslate"><span class="pre">QComboBox</span></code>) in EEGPrep dialogs now leave a 4 px left gap before
+their text so the first character no longer touches the control border, matching
+EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
+opened from <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> now activate the application so they appear in front
+of the terminal with keyboard focus. (#1212, #1211)</p></li>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">BurstRejection</span></code> on, <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> keep the
 samples from before ASR, as EEGLAB does (<code class="docutils literal notranslate"><span class="pre">clean_artifacts.m</span></code> line 296). Before, the
 kept samples were taken from the ASR output. A sample is kept when ASR changes it by
