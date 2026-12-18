@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``eegprep.utils.testing.use_64bit_eeg_options`` and the packaged template
+  ``resources/eeg_options_64bit.m`` are removed. The helper wrote
+  ``option_single = 0`` into ``~/eeg_options.m`` and left it there when the test
+  process was killed, so later EEGLAB sessions ran in double precision. The tests
+  now compare with EEGLAB at its default ``option_single = 1``, never write that
+  option, and stop when the MATLAB session has it off. (#1209)
+
 - ``std_precomp`` computes the spectrum of a continuous dataset (one trial) on 1 s
   epochs, one every 0.5 s, as EEGLAB ``std_spec`` does. Before, ``'psd'`` was a Welch
   estimate over the whole recording, 0.23 dB (median) and up to 5.0 dB from EEGLAB on
