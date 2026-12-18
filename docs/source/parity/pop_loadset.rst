@@ -1,0 +1,381 @@
+:html_theme.sidebar_secondary.remove: true
+
+pop_loadset
+===========
+
+``pop_loadset`` loads a dataset saved by EEGLAB or EEGPrep (menu **File > Load
+existing dataset**). This page compares the spectrum of a loaded dataset and the
+values that both programs read from the same files. How a comparison is made and
+what its bound means is explained in :doc:`index`.
+
+.. list-table::
+   :stub-columns: 1
+   :widths: 14 86
+
+   * - Window
+     - None to compare. Both programs open a standard file chooser, not a window
+       of their own.
+   * - Output
+     - The spectra and the scalp maps look the same. The shape and the background
+       of the figure differ.
+   * - Numbers
+     - 8 of 9 test cases are identical to EEGLAB, bit for bit, on macOS and on
+       Linux. The ninth is at 3.5e-16, within the bound.
+   * - Windows
+     - Not captured yet. The Windows machine used for these comparisons was out of
+       memory on December 17, 2026.
+
+Window
+------
+
+``pop_loadset`` has no window of its own. The menu **File > Load existing
+dataset** opens a standard file chooser in both programs: the one that MATLAB
+provides in EEGLAB, and the one of the operating system in EEGPrep (its default).
+There is no window designed by EEGLAB or EEGPrep to capture here.
+
+One difference is in the call. In EEGLAB, ``pop_loadset`` called without a file
+name opens the file chooser. In EEGPrep the menu opens it, and ``pop_loadset()``
+called without a file name raises an error that asks for the file (see *Known
+differences*).
+
+Output
+------
+
+.. list-table::
+   :header-rows: 1
+   :stub-columns: 1
+   :widths: 12 44 44
+   :class: parity-figures
+
+   * -
+     - EEGLAB (MATLAB)
+     - EEGPrep (Python)
+   * - macOS
+     - .. image:: ../_static/parity/pop_loadset/output_eeglab_mac.png
+          :width: 79.1%
+          :alt: pop_loadset output in EEGLAB (MATLAB) on macOS
+     - .. image:: ../_static/parity/pop_loadset/output_eegprep_mac.png
+          :width: 54.1%
+          :alt: pop_loadset output in EEGPrep (Python) on macOS
+   * - Linux
+     - .. image:: ../_static/parity/pop_loadset/output_eeglab_linux.png
+          :width: 100.0%
+          :alt: pop_loadset output in EEGLAB (MATLAB) on Linux
+     - .. image:: ../_static/parity/pop_loadset/output_eegprep_linux.png
+          :width: 54.8%
+          :alt: pop_loadset output in EEGPrep (Python) on Linux
+   * - Windows
+     - No capture yet. The Windows machine was out of memory on December 17, 2026.
+     - No capture yet. The Windows machine was out of memory on December 17, 2026.
+
+All captures of this table are shown at one common scale. Click one to open the original.
+
+Numbers
+-------
+
+One distance per test case, computed on the values of the loaded dataset: its data (EEG.data), or the field that the name of the test case says: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
+
+macOS
+~~~~~
+
+Largest distance 3.5e-16, bound 1.0e-05: **passes**.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Test case
+     - Largest difference
+     - Largest EEGLAB value
+     - Distance
+     - Within the bound
+   * - ``continuous_data``
+     - 0
+     - 534.521
+     - identical
+     - yes
+   * - ``continuous_event_latencies``
+     - 0
+     - 30305.485
+     - identical
+     - yes
+   * - ``continuous_channel_positions``
+     - 0
+     - 1.000
+     - identical
+     - yes
+   * - ``continuous_old_call``
+     - 0
+     - 534.521
+     - identical
+     - yes
+   * - ``continuous_information_only``
+     - 0
+     - 30504.000
+     - identical
+     - yes
+   * - ``epochs_data``
+     - 0
+     - 529.736
+     - identical
+     - yes
+   * - ``epochs_times``
+     - 0
+     - 1992.188
+     - identical
+     - yes
+   * - ``epochs_ica_weights``
+     - 4.4e-16
+     - 1.270
+     - 3.5e-16
+     - yes
+   * - ``epochs_ica_activations``
+     - 0
+     - 128.272
+     - identical
+     - yes
+
+.. image:: ../_static/parity/pop_loadset/numbers_mac.png
+   :width: 640px
+   :alt: Distance between EEGLAB and EEGPrep for each pop_loadset test case on macOS
+
+Linux
+~~~~~
+
+Largest distance 3.7e-07, bound 1.0e-05: **passes**.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Test case
+     - Largest difference
+     - Largest EEGLAB value
+     - Distance
+     - Within the bound
+   * - ``continuous_data``
+     - 0
+     - 534.521
+     - identical
+     - yes
+   * - ``continuous_event_latencies``
+     - 0
+     - 30305.485
+     - identical
+     - yes
+   * - ``continuous_channel_positions``
+     - 0
+     - 1.000
+     - identical
+     - yes
+   * - ``continuous_old_call``
+     - 0
+     - 534.521
+     - identical
+     - yes
+   * - ``continuous_information_only``
+     - 0
+     - 30504.000
+     - identical
+     - yes
+   * - ``epochs_data``
+     - 0
+     - 529.736
+     - identical
+     - yes
+   * - ``epochs_times``
+     - 0
+     - 1992.188
+     - identical
+     - yes
+   * - ``epochs_ica_weights``
+     - 4.4e-16
+     - 1.270
+     - 3.5e-16
+     - yes
+   * - ``epochs_ica_activations``
+     - 4.7e-05
+     - 128.272
+     - 3.7e-07
+     - yes
+
+.. image:: ../_static/parity/pop_loadset/numbers_linux.png
+   :width: 640px
+   :alt: Distance between EEGLAB and EEGPrep for each pop_loadset test case on Linux
+
+Windows
+~~~~~~~
+
+No numbers yet. The Windows machine was out of memory on December 17, 2026.
+
+How it was made
+---------------
+
+- **Date:** 2026-12-18 (UTC).
+- **EEGLAB:** commit `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__ of the default branch, a clean clone on each system.
+- **EEGPrep:** commit `d8cc1ad93 <https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87>`__ of the default branch, a clean clone on each system.
+- **Input files:** ``sample_data/eeglab_data.set`` and ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with their ``.fdt`` files. Their SHA-256 digests are the same on every system.
+- **Threads:** one computing thread in both programs.
+- **EEGLAB options:** ``option_single`` is 1 (1 is the default of EEGLAB: data in single precision).
+
+.. list-table::
+   :header-rows: 1
+
+   * - System
+     - Operating system
+     - MATLAB
+     - Python, NumPy, SciPy, Matplotlib, Qt
+   * - macOS
+     - macOS-14.6.1-arm64-arm-64bit (arm64)
+     - 25.2.0.3055257 (R2025b) Update 2 (MACA64)
+     - 3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.1
+   * - Linux
+     - Linux-6.8.0-149-generic-x86_64-with-glibc2.35 (x86_64)
+     - 25.2.0.3360999 (R2025b) Update 7 (GLNXA64)
+     - 3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.0
+
+The calls in EEGLAB, where ``fixtures`` is the folder of the input files:
+
+.. code-block:: matlab
+
+   % continuous_data
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   value = EEG.data;
+
+   % continuous_event_latencies
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   value = [EEG.event.latency];
+
+   % continuous_channel_positions
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   value = [[EEG.chanlocs.X]; [EEG.chanlocs.Y]; [EEG.chanlocs.Z]];
+
+   % continuous_old_call
+   EEG = pop_loadset('eeglab_data.set', fixtures);
+   value = EEG.data;
+
+   % continuous_information_only
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures, 'loadmode', 'info');
+   value = [EEG.nbchan EEG.pnts EEG.trials EEG.srate EEG.xmin EEG.xmax];
+
+   % epochs_data
+   EEG = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', fixtures);
+   value = EEG.data;
+
+   % epochs_times
+   EEG = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', fixtures);
+   value = EEG.times;
+
+   % epochs_ica_weights
+   EEG = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', fixtures);
+   value = EEG.icaweights*EEG.icasphere;
+
+   % epochs_ica_activations
+   EEG = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', fixtures);
+   value = EEG.icaact;
+
+   % output figure
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', fixtures);
+   figure; pop_spectopo(EEG, 1, [EEG.xmin EEG.xmax]*1000, 'EEG', 'percent', 100, 'freq', [6 10 22], 'freqrange', [2 25], 'electrodes', 'off');
+
+The same calls in EEGPrep:
+
+.. code-block:: python
+
+   # continuous_data
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', str(fixtures))
+   value = EEG['data']
+
+   # continuous_event_latencies
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', str(fixtures))
+   value = [event['latency'] for event in EEG['event']]
+
+   # continuous_channel_positions
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', str(fixtures))
+   value = [[c[k] for c in EEG['chanlocs'] if np.size(c[k])] for k in ('X', 'Y', 'Z')]
+
+   # continuous_old_call
+   EEG = pop_loadset('eeglab_data.set', str(fixtures))
+   value = EEG['data']
+
+   # continuous_information_only
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', str(fixtures), 'loadmode', 'info')
+   value = [EEG[k] for k in ('nbchan', 'pnts', 'trials', 'srate', 'xmin', 'xmax')]
+
+   # epochs_data
+   EEG = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', str(fixtures))
+   value = EEG['data']
+
+   # epochs_times
+   EEG = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', str(fixtures))
+   value = EEG['times']
+
+   # epochs_ica_weights
+   EEG = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', str(fixtures))
+   value = EEG['icaweights'] @ EEG['icasphere']
+
+   # epochs_ica_activations
+   EEG = pop_loadset('filename', 'eeglab_data_epochs_ica.set', 'filepath', str(fixtures))
+   value = EEG['icaact']
+
+   # output figure
+   EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', str(fixtures))
+   figure = pop_spectopo(EEG, 1, [EEG['xmin'] * 1000, EEG['xmax'] * 1000], 'EEG', percent=100, freq=[6, 10, 22], freqrange=[2, 25], electrodes='off')['figure']
+
+.. dropdown:: SHA-256 digest of each capture
+
+   .. list-table::
+      :header-rows: 1
+
+      * - File
+        - SHA-256
+      * - ``output_eeglab_mac.png``
+        - ``20a6f01a0785dd41faa499ae3d89a4ed22023e7d4993ad2d2967ff66d4bb3925``
+      * - ``output_eegprep_mac.png``
+        - ``60a4f582d90a405db3b22be0420752c204efa44a6895507198dedda74a492a7b``
+      * - ``output_eeglab_linux.png``
+        - ``25a1791124242d74711edae067065cd2344817c4ab5c1b400d2d1b04de55235c``
+      * - ``output_eegprep_linux.png``
+        - ``f3338dd5743a4fc0d43a6dcd528f0858ebca327d3c30de03d9b2847f0ea40777``
+
+Known differences
+-----------------
+
+Every difference seen in the captures and in the numbers of this page is listed
+here.
+
+**Numbers**
+
+- **The product of the ICA matrices differs by rounding.** In the test case
+  ``epochs_ica_weights`` (``icaweights`` times ``icasphere``, computed after the
+  load) the distance is 3.5e-16, the rounding of double precision numbers. The two
+  matrices themselves are read from the file. No issue: the test case passes.
+- The eight other test cases are identical in the two programs: the data, the
+  event latencies and the channel positions of the continuous file, the old
+  calling format, the load of the information without the data, and the data, the
+  time axis and the ICA activations of the epoched file.
+
+**Window**
+
+- **Without a file name, the function does not behave the same.** ``pop_loadset()``
+  opens the file chooser in EEGLAB. In EEGPrep it raises ``ValueError: file_path
+  argument is required``, and only the menu opens the file chooser. Issue
+  `#1234 <https://github.com/sccn/eegprep/issues/1234>`__.
+
+**Output**
+
+The figure is the spectrum of ``eeglab_data.set`` as loaded, drawn by
+``pop_spectopo``.
+
+- **The figure does not have the same shape.** EEGLAB uses the default figure
+  size of MATLAB, which is wider than tall: 1111 × 725 points on macOS and
+  1404 × 902 pixels on Linux. EEGPrep opens a nearly square figure: 760 × 692
+  points on macOS and 770 × 693 pixels on Linux.
+- **The background is white in EEGPrep** and light blue in EEGLAB.
+- **The scalp maps are larger in EEGPrep** compared with the spectrum, and the
+  colour bar is thinner.
+- MATLAB R2025b shows a new figure as a tab of its "Figures" window. For this
+  page the figure is opened as a separate window, so that it can be captured.
+- The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
+  the Matplotlib toolbar. This difference is intended.
+
+The figure differences are followed in issue
+`#1223 <https://github.com/sccn/eegprep/issues/1223>`__.
