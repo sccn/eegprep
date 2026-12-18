@@ -419,6 +419,7 @@ class QtDialogRenderer:
             if control.style.lower() == "text":
                 # MATLAB draws a text from the top of its box
                 widget.setAlignment(QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignTop)
+                widget.matlab_line_step = True
             elif control.style.lower() == "pushbutton":
                 # MATLAB draws the label as HTML, which collapses runs of white space inside a line; && keeps
                 # Qt from reading & as a shortcut marker
@@ -497,7 +498,7 @@ class QtDialogRenderer:
         style = control.style.lower()
         value = initial_values.get(control.tag, control.value)
         if style == "text":
-            widget = QtWidgets.QLabel(control.string)
+            widget = _TextLabel(control.string)
             if control.wrap:
                 widget.setWordWrap(True)
         elif style == "edit":
@@ -1401,6 +1402,21 @@ def _supergui_style(widget: Any) -> str:
     return "checkbox"
 
 
+def _font_pixel_size(font: Any) -> float:
+    # the size the stylesheet asks for: the size Qt resolves is 0 on a machine without fonts
+    return font.pixelSize() if font.pixelSize() > 0 else QtGui.QFontInfo(font).pixelSize()
+
+
+def _label_lines_height(size: float, lines: int) -> float:
+    """Height in pixels that ``lines`` more lines add to a label, for a font of ``size`` pixels.
+
+    At 12 pt Helvetica, MATLAB's extra label lines measure 14, 29 and 43 pt on Linux. The same step on
+    every system keeps the height of a dialog from following the font of the system.
+    """
+    points_per_pixel = 72 / 96
+    return round(lines * size * points_per_pixel * 1.2) / points_per_pixel
+
+
 def _text_extent(widget: Any) -> tuple[float, float]:
     """Width and height in pixels of the text of a control, as MATLAB's ``Extent`` property gives them."""
     if _qt_isinstance(widget, "QComboBox"):
@@ -1417,17 +1433,13 @@ def _text_extent(widget: Any) -> tuple[float, float]:
         # pop_importerplab.m that end with a space (R2025b on Linux).
         lines = [line[:-1] if line.endswith(" ") else line for line in lines]
     font = widget.font()
-    # the size the stylesheet asks for: the size Qt resolves is 0 on a machine without fonts
-    size = font.pixelSize() if font.pixelSize() > 0 else QtGui.QFontInfo(font).pixelSize()
+    size = _font_pixel_size(font)
     metrics = QtGui.QFontMetricsF(font)
     advance = max(metrics.horizontalAdvance(line) for line in lines)
     extra_lines = len(lines) - 1
     extra_height = extra_lines * metrics.lineSpacing()
     if extra_lines and _qt_isinstance(widget, "QLabel"):
-        # At 12 pt Helvetica, MATLAB's extra label lines measure 14, 29 and 43 pt on Linux. The same step
-        # on every system keeps the height of a dialog from following the font of the system.
-        points_per_pixel = 72 / 96
-        extra_height = round(extra_lines * size * points_per_pixel * 1.2) / points_per_pixel
+        extra_height = _label_lines_height(size, extra_lines)
     return (
         advance * _EXTENT_WIDTH_SCALE + size * _EXTENT_WIDTH_PADDING,
         size * _EXTENT_LINE_HEIGHT + extra_height,
@@ -1435,6 +1447,27 @@ def _text_extent(widget: Any) -> tuple[float, float]:
 
 
 if QtWidgets is not None:
+
+    class _TextLabel(QtWidgets.QLabel):
+        """Text control. With ``matlab_line_step`` its lines are as far apart as ``_text_extent`` counts them.
+
+        Qt spaces the lines of a label by the font of the system: with a font of tall lines (Segoe UI on
+        Windows) a label of four lines or more would end below the box the layout gives it.
+        """
+
+        matlab_line_step = False
+
+        def paintEvent(self, event: Any) -> None:  # noqa: N802 - Qt API name
+            lines = self.text().split("\n")
+            if not self.matlab_line_step or len(lines) == 1:
+                super().paintEvent(event)
+                return
+            size = _font_pixel_size(self.font())
+            box = QtCore.QRectF(self.contentsRect())
+            painter = QtGui.QPainter(self)
+            for index, line in enumerate(lines):
+                painter.drawText(box.translated(0, _label_lines_height(size, index)), self.alignment(), line)
+            painter.end()
 
     class _LinkedRows(QtWidgets.QWidget):
         def paintEvent(self, event: Any) -> None:  # noqa: N802 - Qt API name

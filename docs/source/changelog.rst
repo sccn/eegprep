@@ -21,10 +21,11 @@ Unreleased
   ``supergui.m`` applies on each system (1.5 times taller on macOS, 1.08 times on
   Windows): **Run ICA decomposition** (``pop_runica``) was 371 pixels high on macOS
   and 247 on Linux. Every system now uses the Linux factor, and a label of several
-  lines takes the same height everywhere. Of 126 dialogs measured, 119 now have the
+  lines takes the same height everywhere: its lines are drawn 1.2 times the font size
+  apart, as MATLAB spaces them on Linux. Of 126 dialogs measured, 119 now have the
   same height on macOS and Linux to the pixel (none before). Of the seven others,
   four use the earlier row layout and three are taller than the screen of the Linux
-  test machine. Dialogs do not change on Linux. On macOS they are 137 pixels shorter (median), and shorter than
+  test machine. Dialogs keep their size on Linux. On macOS they are 137 pixels shorter (median), and shorter than
   EEGLAB's own windows there. Widths still follow the font of the system: 2 %
   narrower on macOS (median). (#1221)
 

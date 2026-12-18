@@ -405,6 +405,38 @@ def test_disabled_list_box_is_greyed(qt_dialogs):
     assert below_the_item == [EEGLAB_CONTROL_BACKGROUND, EEGLAB_CONTROL_DISABLED_BACKGROUND]
 
 
+def test_last_line_of_a_long_label_is_drawn_inside_its_box(qt_dialogs):
+    """A label of ten lines ends as far above the bottom of its box as a label of one line does."""
+    lines = [f"Line {number} gjpqy" for number in range(1, 11)]
+    controls = (ControlSpec("text", lines[0], tag="one"), ControlSpec("text", "\n".join(lines), tag="ten"))
+    spec = DialogSpec(
+        title="note",
+        controls=controls,
+        geometry=(1, 1),
+        geomvert=(1, 10),
+        function_name="note",
+        eeglab_source="",
+        layout="supergui",
+    )
+    widgets = qt_dialogs.build(spec)
+    qt_dialogs.dialogs[-1].show()
+
+    def space_below_the_text(label):
+        box_height = label.height()
+        # twice as high, so that a line drawn below the box shows
+        label.resize(label.width(), 2 * box_height)
+        image = label.grab().toImage()
+        background = image.pixelColor(image.width() - 1, image.height() - 1)
+        drawn = [
+            row
+            for row in range(image.height())
+            if any(image.pixelColor(column, row) != background for column in range(image.width()))
+        ]
+        return box_height - (max(drawn) + 1) / image.devicePixelRatio()
+
+    assert space_below_the_text(widgets["ten"]) == pytest.approx(space_below_the_text(widgets["one"]), abs=1)
+
+
 def _event_dialog(fields, types, *, selectionmode="multiple"):
     """Field and type edits with EEGLAB's list buttons, and two mirrored frequency edits."""
     controls = (
