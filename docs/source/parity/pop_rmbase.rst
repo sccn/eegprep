@@ -16,7 +16,8 @@ comparison is made and what its bound means is explained in :doc:`index`.
      - Same title, labels, order and default values on macOS and Linux. The colour
        of the text and the size of the window differ.
    * - Output
-     - The ERP traces and the scalp map show the same data. The layout and the colours of the figure differ.
+     - The ERP traces and the scalp map show the same data. The layout and the
+       colours of the figure differ.
    * - Numbers
      - 6 of 6 test cases are identical to EEGLAB, bit for bit, on macOS and on
        Linux.
@@ -91,7 +92,9 @@ All captures of this table are shown at one common scale. Click one to open the 
 Numbers
 -------
 
-One distance per test case, computed on the data of the dataset after the call (EEG.data), or its event latencies where the name of the test case says so: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
+One distance per test case, computed on the data of the dataset after the call
+(EEG.data): the largest absolute difference between EEGPrep and EEGLAB, divided
+by the largest absolute value in EEGLAB.
 
 macOS
 ~~~~~
@@ -340,12 +343,20 @@ for the six test cases, on macOS and on Linux.
 - **macOS: the EEGPrep window is 33 points taller** and 15 points wider, 731 × 360 points
   against 716 × 327. The height of the EEGPrep windows is followed in issue
   `#1221 <https://github.com/sccn/eegprep/issues/1221>`__.
+- **macOS: the edit boxes and the buttons are taller in EEGPrep**, 68 pixels
+  against 61 in the captures, which is 3.5 points. This is part of the extra
+  height of the window.
 - **macOS: the text of the buttons is dark blue in EEGPrep** and black in EEGLAB,
   and the buttons have square corners against rounded ones.
+- macOS: the title bar of the EEGPrep window is grey because the window was not
+  the active one when it was captured. This is the state of the desktop, not a
+  difference between the two programs (see :doc:`index`).
 - **Linux: the buttons are grey with square corners in EEGPrep**, light blue with
-  rounded corners in EEGLAB. The EEGPrep title bar has no minimize and no
-  maximize button.
-  The EEGPrep window is 10 pixels wider (756 × 255 against 746 × 255).
+  rounded corners in EEGLAB.
+- **Linux: the EEGPrep title bar has no minimize and no maximize button.** The
+  EEGLAB title bar has four buttons: an upward arrow, minimize, maximize and
+  close. The EEGPrep title bar has two: the upward arrow and close.
+- **Linux: the EEGPrep window is 10 pixels wider** (756 × 255 against 746 × 255).
 
 The style of the controls is shared by all the windows of EEGPrep and is followed
 in issue `#745 <https://github.com/sccn/eegprep/issues/745>`__.
@@ -366,9 +377,20 @@ the baseline from -1000 to 0 ms is removed, drawn by ``pop_timtopo``.
   ``Figure 1: timtopo()`` in EEGLAB and ``Figure 1`` in EEGPrep.
 - **The traces do not have the same colours**, and EEGPrep adds dotted
   horizontal grid lines.
-- **The colour bar is not at the same place**: beside the traces in EEGLAB, at
-  the top right in EEGPrep. The line that joins the map to the traces spans the
-  whole plot in EEGLAB and stops at the trace in EEGPrep.
+- **The colour bar is not at the same place**: just above the right end of the
+  traces in EEGLAB, higher and beside the map in EEGPrep, where it is also
+  taller. Its ``+`` and ``-`` are on its left in EEGLAB and on its right in
+  EEGPrep.
+- **The line that joins the map to the traces does not end at the same place.**
+  It reaches into the head in EEGLAB. In EEGPrep it stops below the head and
+  leaves a gap. This line is thicker in EEGLAB. The vertical blue line under it
+  spans the same range of the data in both programs and is thicker in EEGPrep.
+- **The y axis does not have the same ticks**: one every 5 µV in EEGLAB, one
+  every 10 µV in EEGPrep. EEGLAB also draws tick marks on the top and right
+  sides of the plot.
+- **The text is not the same**: the font differs, the axis labels are larger in
+  EEGLAB, and the latency above the map (``430``) is bold in EEGPrep and regular
+  in EEGLAB.
 - **The background is white in EEGPrep** and light blue in EEGLAB.
 - MATLAB R2025b shows a new figure as a tab of its "Figures" window. For this
   page the figure is opened as a separate window, so that it can be captured.
