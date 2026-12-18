@@ -95,7 +95,9 @@ double precision.
 
 The last bound allows for single precision. EEGLAB keeps the data of a dataset in
 single precision by default, and one rounding step of a single precision number is
-a distance of about :math:`10^{-7}`.
+a distance of about :math:`10^{-7}`. The bound is one hundred times wider because rounding
+steps add up along a computation: a time-frequency decomposition, which sums many
+products, reaches a distance of a few :math:`10^{-6}`.
 
 Summary
 =======
