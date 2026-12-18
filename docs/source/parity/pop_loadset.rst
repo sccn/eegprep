@@ -347,9 +347,11 @@ here.
 - **On Linux, the ICA activations differ by single precision rounding.** In the
   test case ``epochs_ica_activations`` the distance is 3.7e-07 on Linux and 0 on
   macOS. Both programs compute the activations when the file is loaded, as the
-  unmixing matrix times the data, in single precision. The order of the
-  additions in that product depends on the linear algebra library, which is not
-  the same in MATLAB and in NumPy on Linux. No issue: the test case passes.
+  unmixing matrix times the data, in single precision. The likely cause is the
+  linear algebra library that computes this product: it is not the same in
+  MATLAB and in NumPy on Linux, and two libraries may add the terms in a
+  different order. This was not tested by giving both programs the same library.
+  No issue: the test case passes.
 - **The product of the ICA matrices differs by rounding.** In the test case
   ``epochs_ica_weights`` (``icaweights`` times ``icasphere``, computed after the
   load) the distance is 3.5e-16 on both systems, the rounding of double precision
