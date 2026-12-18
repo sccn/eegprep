@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from decimal import Decimal, ROUND_HALF_UP
 import ctypes
-import ctypes.util
 import logging
 import sys
 from collections import Counter
@@ -18,6 +17,14 @@ import numpy as np
 from eegprep.extension_runtime import ExtensionRuntime
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
+from eegprep.functions.guifunc.macos import (
+    _macos_objc_runtime,
+    _macos_shared_application,
+    _objc_class,
+    _objc_msg_send,
+    _objc_selector,
+    activate_application,
+)
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.menu_placeholders import is_placeholder_action
 from eegprep.functions.guifunc.menu_spec import MenuItemSpec, menu_enabled
@@ -120,13 +127,8 @@ class EEGPrepMainWindow:
         if self.window.isMinimized():
             self.window.setWindowState(self.window.windowState() & ~self._qt_core.Qt.WindowState.WindowMinimized)
         self.show()
-        if self.app.platformName() == "cocoa":
-            # Qt can focus the window within EEGPrep while the terminal remains the active macOS app.
-            runtime = _macos_objc_runtime()
-            if runtime is not None:
-                _objc_msg_send(runtime, None, ctypes.c_bool)(
-                    _macos_shared_application(runtime), _objc_selector(runtime, "activateIgnoringOtherApps:"), True
-                )
+        # Qt can focus the window within EEGPrep while the terminal remains the active macOS app.
+        activate_application(self.app)
         self.window.activateWindow()
 
     def exec(self) -> int:
@@ -742,13 +744,6 @@ def _macos_application_menu_title() -> str | None:
     return None if text is None else text.decode()
 
 
-def _macos_shared_application(runtime: tuple[Any, Any, Any]) -> Any:
-    return _objc_msg_send(runtime, ctypes.c_void_p)(
-        _objc_class(runtime, "NSApplication"),
-        _objc_selector(runtime, "sharedApplication"),
-    )
-
-
 def _macos_application_menu_item(runtime: tuple[Any, Any, Any]) -> Any:
     app = _macos_shared_application(runtime)
     menu = _objc_msg_send(runtime, ctypes.c_void_p)(app, _objc_selector(runtime, "mainMenu"))
@@ -759,45 +754,6 @@ def _macos_application_menu_item(runtime: tuple[Any, Any, Any]) -> Any:
         _objc_selector(runtime, "itemAtIndex:"),
         0,
     )
-
-
-def _macos_objc_runtime() -> tuple[Any, Any, Any] | None:
-    if sys.platform != "darwin":
-        return None
-    try:
-        objc_path = ctypes.util.find_library("objc")
-        foundation_path = ctypes.util.find_library("Foundation")
-        if objc_path is None or foundation_path is None:
-            return None
-        objc = ctypes.cdll.LoadLibrary(objc_path)
-        foundation = ctypes.cdll.LoadLibrary(foundation_path)
-    except Exception:
-        return None
-    objc.objc_getClass.restype = ctypes.c_void_p
-    objc.objc_getClass.argtypes = [ctypes.c_char_p]
-    objc.sel_registerName.restype = ctypes.c_void_p
-    objc.sel_registerName.argtypes = [ctypes.c_char_p]
-    foundation.CFStringCreateWithCString.restype = ctypes.c_void_p
-    foundation.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
-    foundation.CFRelease.restype = None
-    foundation.CFRelease.argtypes = [ctypes.c_void_p]
-    return ctypes, objc, foundation
-
-
-def _objc_class(runtime: tuple[Any, Any, Any], name: str) -> Any:
-    _ctypes, objc, _foundation = runtime
-    return objc.objc_getClass(name.encode("utf-8"))
-
-
-def _objc_selector(runtime: tuple[Any, Any, Any], name: str) -> Any:
-    _ctypes, objc, _foundation = runtime
-    return objc.sel_registerName(name.encode("utf-8"))
-
-
-def _objc_msg_send(runtime: tuple[Any, Any, Any], restype: Any, *argtypes: Any) -> Any:
-    ctypes, objc, _foundation = runtime
-    prototype = ctypes.CFUNCTYPE(restype, ctypes.c_void_p, ctypes.c_void_p, *argtypes)
-    return prototype(("objc_msgSend", objc))
 
 
 def _macos_nsstring(runtime: tuple[Any, Any, Any], text: str) -> Any:

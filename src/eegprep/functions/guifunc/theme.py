@@ -37,6 +37,8 @@ EEGLAB_FONT_FAMILY = {"linux": "Helvetica"}
 # Use ten percent more space in EEGPrep and grow further if the controls need it.
 EEGLAB_ROW_SCALE = 1.1
 EEGLAB_ROW_HEIGHT = dict.fromkeys(("linux", "darwin", "win32"), round(28 * EEGLAB_ROW_SCALE))
+# Pixels between the inner edge of a pop-up menu's 1 px border and its text field, measured against EEGLAB.
+EEGLAB_COMBOBOX_PADDING_LEFT = 4
 
 
 def eeglab_button_state_style(*selectors: str) -> str:

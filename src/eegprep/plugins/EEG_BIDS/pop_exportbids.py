@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
+from eegprep.functions.guifunc.macos import activate_application
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._file_io import channel_labels, events_to_records, write_json
 from eegprep.functions.popfunc._pop_utils import format_history_value
@@ -297,6 +298,7 @@ def _run_qt_export_dialog(spec: DialogSpec, datasets: list[dict[str, Any]]) -> d
         button = widgets.get(tag)
         if button is not None and hasattr(button, "clicked"):
             button.clicked.connect(lambda _checked=False, editor=editor: _edit(editor))
+    activate_application(_app)
     if dialog.exec() != QtDialogRenderer._QDialog().Accepted:
         return None
     return {tag: QtDialogRenderer._read_widget(widget) for tag, widget in widgets.items()}
