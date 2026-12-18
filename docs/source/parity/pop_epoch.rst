@@ -344,6 +344,9 @@ when epochs beyond 100 µV are rejected.
   `#1221 <https://github.com/sccn/eegprep/issues/1221>`__.
 - **macOS: the text of the buttons is dark blue in EEGPrep** and black in EEGLAB,
   and the buttons have square corners against rounded ones.
+- macOS: the title bar of the EEGPrep window is grey because the window was not
+  the active one when it was captured. This is the state of the desktop, not a
+  difference between the two programs (see :doc:`index`).
 - **Linux: the buttons are grey with square corners in EEGPrep**, light blue with
   rounded corners in EEGLAB. The EEGPrep title bar has no minimize and no
   maximize button.
@@ -368,9 +371,19 @@ scalp map at the latency of the largest variance, drawn by ``pop_timtopo``.
   ``Figure 1: timtopo()`` in EEGLAB and ``Figure 1`` in EEGPrep.
 - **The traces do not have the same colours**, and EEGPrep adds dotted
   horizontal grid lines.
-- **The colour bar is not at the same place**: beside the traces in EEGLAB, at
-  the top right in EEGPrep. The line that joins the map to the traces spans the
-  whole plot in EEGLAB and stops at the trace in EEGPrep.
+- **The colour bar is not at the same place**: just above the right end of the
+  traces in EEGLAB, higher and beside the map in EEGPrep, where it is also
+  taller. Its ``+`` and ``-`` are on its left in EEGLAB and on its right in
+  EEGPrep.
+- **The line that joins the map to the traces does not end at the same place.**
+  It reaches the head in EEGLAB. In EEGPrep it stops below the head and leaves
+  a gap. The vertical blue line under it spans the same range of the data in
+  both programs and is thicker in EEGPrep.
+- **EEGLAB draws tick marks on the four sides of the plot**, EEGPrep on the left
+  and bottom sides only.
+- **The text is not the same**: the font differs, the axis labels are larger in
+  EEGLAB, and the latency above the map (``430``) is bold in EEGPrep and regular
+  in EEGLAB.
 - **The background is white in EEGPrep** and light blue in EEGLAB.
 - MATLAB R2025b shows a new figure as a tab of its "Figures" window. For this
   page the figure is opened as a separate window, so that it can be captured.
