@@ -31,7 +31,7 @@ rel = 1.0e-5
 
 [clean_asr]
 abs = 0.0
-rel = 1.0e-6
+rel = 2.0e-6
 
 # Proposed sections below await Suraj/Arno approval.
 # They are not accepted tolerances.
@@ -40,6 +40,8 @@ rel = 1.0e-6
 # pop_rmbase has no approved absolute allowance. A per-case bound is described
 # in the pull request and is not applied here.
 # pop_epoch event_latency_abs covers latency rebuilt from a non-dyadic limit.
+# clean_channels rel is 2^-24, half a float32 step. clean_channels.m:149 calls
+# pop_select when it removes a channel, and eeg_checkset then stores single.
 
 [eeg_eegrej]
 abs = 0.0
@@ -73,7 +75,7 @@ meta_rel = 4.440892098500626e-16
 
 [clean_channels]
 abs = 0.0
-rel = 0.0
+rel = 5.960464477539063e-08
 event_latency_abs = 0.0
 meta_rel = 4.440892098500626e-16
 

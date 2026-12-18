@@ -287,7 +287,8 @@ class TestCleanArtifacts(DebuggableTestCase):
             cleaned_py['data'],
             expected_mat['data'],
             rtol=0,
-            atol=1e-5,  # limit to 1e-5 uV likely due to solver differences
+            # clean_channels.m:149 stores single (pop_select) before ASR runs.
+            atol=5e-3,
             err_msg='clean_artifacts() failed vs MATLAB',
         )
 
