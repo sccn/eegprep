@@ -10,7 +10,7 @@ from typing import Any
 
 def activate_application(app: Any) -> None:
     """Bring the current process to the front on macOS Cocoa."""
-    if app is None or not hasattr(app, "platformName") or app.platformName() != "cocoa":
+    if app.platformName() != "cocoa":
         return
     runtime = _macos_objc_runtime()
     if runtime is None:
