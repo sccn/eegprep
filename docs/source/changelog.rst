@@ -16,6 +16,13 @@ Unreleased
   opened from ``eegprep-console`` now activate the application so they appear in front
   of the terminal with keyboard focus. (#1212, #1211)
 
+- With ``BurstRejection`` on, ``clean_artifacts`` and ``pop_clean_rawdata`` keep the
+  samples from before ASR, as EEGLAB does (``clean_artifacts.m`` line 296). Before, the
+  kept samples were taken from the ASR output. A sample is kept when ASR changes it by
+  less than 1e-8 summed over channels, so the output moves only where the signal is that
+  small, such as a flat stretch after the high-pass filter. The 12 P300 recordings of
+  the EEGLAB comparison are identical bit for bit. (#1206)
+
 - ``std_precomp`` computes the spectrum of a continuous dataset (one trial) on 1 s
   epochs, one every 0.5 s, as EEGLAB ``std_spec`` does. Before, ``'psd'`` was a Welch
   estimate over the whole recording, 0.23 dB (median) and up to 5.0 dB from EEGLAB on
