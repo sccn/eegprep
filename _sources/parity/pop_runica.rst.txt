@@ -358,8 +358,12 @@ here.
   Picard entries after the two Infomax entries, because it ships them. EEGLAB
   lists them only when their plugins are installed, and a new clone of EEGLAB has
   neither. This difference is intended.
-- **macOS: the EEGPrep window is larger**, 838 × 399 points against 824 × 362,
-  and its list shows five full rows against four. On Linux both windows have the
+- **macOS: the EEGPrep window is shorter**, 838 × 275 points against 824 × 362,
+  and its list shows three full rows against four. EEGPrep gives a window the same
+  height on every system, the one EEGLAB gives it on Linux, while EEGLAB makes its
+  own windows 1.5 times taller on macOS. This difference is intended. The macOS
+  capture above is older (EEGPrep commit ``ac279a2ee``): it shows the earlier
+  window, 838 × 399 points with five full rows. On Linux both windows have the
   same size within one pixel (866 × 281 against 865 × 281).
 - **Linux: the selected row is blue in EEGPrep and grey in EEGLAB**, the buttons
   are grey against light blue, and the EEGLAB list has a horizontal scroll bar
