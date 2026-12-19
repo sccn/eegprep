@@ -16,6 +16,10 @@ Inputs:
 - `renderer`: dialog renderer used instead of the Qt window, for scripted or headless runs.
 - `engine`: `None` (default) classifies with EEGPrep's packaged network on `onnxruntime`.
   `'matlab'` or `'octave'` call an EEGLAB ICLabel checkout, which is also the only way to use `'lite'` or `'beta'`.
+- `num_threads`: number of threads `onnxruntime` runs the packaged network on. `None` (default) lets
+  `onnxruntime` start one thread per core; `OMP_NUM_THREADS` and `threadpoolctl` do not reach it.
+  It does not change the probabilities and is left out of the history command. `pop_iclabel_async` does not take it.
+  `get_session(n).get_session_options()` in `eegprep.plugins.ICLabel.iclabel_net_onnx` reports the counts a run used.
 - `return_com`: also return the history command, `EEG = pop_iclabel(EEG, 'default');`.
   For `pop_iclabel_async` it is `EEG = await pop_iclabel_async(EEG, 'default');`,
   which replays in `eegprep-console`.
@@ -51,6 +55,7 @@ Behavior:
 Errors:
 
 - `ValueError` when `icversion` is not one of the three versions or the dataset has no ICA decomposition.
+- `ValueError` when `num_threads` is not a positive integer, or is given with `engine='matlab'` or `'octave'`.
 - `NotImplementedError` when `'lite'` or `'beta'` is requested with `engine=None`.
 - `ImportError` naming `eegprep[iclabel]` when `onnxruntime` is not installed.
 - `RuntimeError` when a synchronous entry point is called under Pyodide/Emscripten.

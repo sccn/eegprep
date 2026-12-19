@@ -20,6 +20,12 @@ Unreleased
   now registers a POSIX Qt input hook that disables the notifier on its first
   activation. (#1220)
 
+- ``iclabel`` and ``pop_iclabel`` accept ``num_threads``, the number of threads ONNX Runtime
+  runs the ICLabel network on. Before, ONNX Runtime always chose its own thread pools, which
+  ``OMP_NUM_THREADS`` and ``threadpoolctl`` do not reach. ``get_session(num_threads)`` in
+  ``eegprep.plugins.ICLabel.iclabel_net_onnx`` returns the session, whose options report the
+  thread counts a run used. The probabilities do not change. (#763)
+
 - ``pop_chanedit(EEG, "transform", ...)`` now works on channel locations that store no
   ``sph_radius``, such as those of ``sample_data/eeglab_data.set``. It raised
   ``ValueError: pop_chanedit: invalid coordinate transform`` for any transform, ``X=-X``

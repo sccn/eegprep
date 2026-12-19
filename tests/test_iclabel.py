@@ -167,6 +167,35 @@ def test_native_iclabel_records_the_float32_network_that_ran(sample_ica_eeg):
         assert _icl(labeled)['network'] == _FLOAT32_NETWORK
 
 
+@pytest.mark.skipif(not has_optional_dependency('onnxruntime'), reason='install eegprep[iclabel] to run ICLabel')
+def test_iclabel_thread_count_reaches_the_session_and_keeps_the_probabilities(sample_ica_eeg):
+    default = _icl(iclabel(sample_ica_eeg))['classifications']
+    labeled, command = pop_iclabel_module.pop_iclabel(sample_ica_eeg, 'default', num_threads=2, return_com=True)
+
+    np.testing.assert_array_equal(_icl(iclabel(sample_ica_eeg, num_threads=1))['classifications'], default)
+    np.testing.assert_array_equal(_icl(labeled)['classifications'], default)
+    assert command == "EEG = pop_iclabel(EEG, 'default');"
+    # 0 is onnxruntime's own default. Each count keeps its own session, whichever is built first.
+    for num_threads, reported in ((None, 0), (1, 1), (2, 2)):
+        options = iclabel_onnx_module.get_session(num_threads).get_session_options()
+        assert (options.intra_op_num_threads, options.inter_op_num_threads) == (reported, reported)
+
+
+@pytest.mark.parametrize('num_threads', [0, -1, 1.5, True, '2'])
+def test_iclabel_rejects_a_thread_count_that_is_not_a_positive_integer(sample_ica_eeg, monkeypatch, num_threads):
+    monkeypatch.setattr(iclabel_module, '_prepare_features', lambda _eeg: pytest.fail('features were computed first'))
+    with pytest.raises(ValueError, match='num_threads must be a positive integer'):
+        iclabel(sample_ica_eeg, num_threads=num_threads)
+    with pytest.raises(ValueError, match='num_threads must be a positive integer'):
+        iclabel_onnx_module.get_session(num_threads)
+
+
+@pytest.mark.parametrize('engine', ['matlab', 'octave'])
+def test_iclabel_thread_count_is_refused_for_eeglab_engines(sample_ica_eeg, engine):
+    with pytest.raises(ValueError, match="num_threads applies only to engine=None"):
+        iclabel(sample_ica_eeg, engine=engine, num_threads=1)
+
+
 class _Buffer:
     """Stands in for the JsBuffer Pyodide makes of the bridge's ``modelBytes``."""
 

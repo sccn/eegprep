@@ -20,6 +20,7 @@ def pop_iclabel(
     gui: bool | None = None,
     renderer=None,
     engine=None,
+    num_threads: int | None = None,
     return_com: bool = False,
 ):
     """Classify independent components with ICLabel, EEGLAB style.
@@ -36,6 +37,10 @@ def pop_iclabel(
             default Qt renderer.
         engine: ``None`` for the packaged network, or ``'matlab'`` or
             ``'octave'``; see :func:`eegprep.plugins.ICLabel.iclabel.iclabel`.
+        num_threads: Number of threads onnxruntime runs the packaged network
+            on, ``None`` for its default; see
+            :func:`eegprep.plugins.ICLabel.iclabel.iclabel`. It does not change
+            the probabilities, so the history command leaves it out.
         return_com: Also return the history command.
 
     Returns:
@@ -47,8 +52,8 @@ def pop_iclabel(
 
     Raises:
         RuntimeError: Under Emscripten (Pyodide); use :func:`pop_iclabel_async`.
-        ValueError: If a dataset has no ICA decomposition or ``icversion`` is
-            not supported.
+        ValueError: If a dataset has no ICA decomposition, ``icversion`` is
+            not supported, or ``num_threads`` is not valid for ``engine``.
         NotImplementedError: If ``icversion`` is ``'lite'`` or ``'beta'`` with
             ``engine=None``.
         ImportError: If ``engine=None`` and onnxruntime is not installed; the
@@ -65,7 +70,9 @@ def pop_iclabel(
     if icversion is None:
         return (EEG, "") if return_com else EEG
     output = [
-        None if dataset is None else iclabel(dataset, algorithm=icversion, engine=engine, feature="pop_iclabel")
+        None
+        if dataset is None
+        else iclabel(dataset, algorithm=icversion, engine=engine, num_threads=num_threads, feature="pop_iclabel")
         for dataset in _datasets_with_ica(EEG)
     ]
     output = output if isinstance(EEG, list) else output[0]
