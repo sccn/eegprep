@@ -1,0 +1,7 @@
+   * - :doc:`pop_rmbase`
+     - Same labels, order and default values on macOS and Linux. The colour of the
+       text and the size of the window differ. Windows not captured yet.
+     - 0: the 6 test cases are identical to EEGLAB, within the bound of 1e-05.
+     - 2026-12-18
+     - `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__
+     - `d8cc1ad93 <https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87>`__
