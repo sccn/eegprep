@@ -72,10 +72,12 @@ For storage details, see :ref:`large_dataset_storage`.
 Data Precision
 ==============
 
-A dataset file stores its samples in single precision (``float32``). With
-``option_single`` set, which is the default, the dataset in memory holds the
-same numbers as the file, so saving a dataset between two steps and loading it
-again changes nothing:
+A two-file dataset (a ``.set`` header with a ``.fdt`` data file) always stores
+its samples in single precision (``float32``). A one-file ``.set`` stores them
+in the precision they have in memory. With ``option_single`` set, which is the
+default, the data in memory are single precision, so the dataset in memory
+holds the same numbers as either kind of file, and saving a dataset between two
+steps and loading it again changes nothing:
 
 * ``eeg_checkset`` rounds double precision ``EEG["data"]`` and
   ``EEG["icaact"]`` to single precision. Most functions end with it, so a
@@ -90,11 +92,13 @@ again changes nothing:
 * The ICA functions store the product of the unmixing matrix and the data in
   single precision, which is what loading a dataset computes.
 
-With ``option_single`` at ``0``, functions return what they computed, loading
-a dataset gives ``float64`` arrays, and saving still writes ``float32``. A
-dataset saved and reloaded between two steps can then differ from the one kept
-in memory, by up to 3.8e-4 microvolts after an ICA with Picard on the
-recordings we measured.
+With ``option_single`` at ``0``, functions return what they computed. A
+two-file dataset is then loaded as ``float64`` arrays and still saved as
+``float32``, so a dataset saved and reloaded between two steps can differ from
+the one kept in memory, by up to 3.8e-4 microvolts after an ICA with Picard on
+the recordings we measured. A one-file ``.set`` keeps the precision it was
+saved with: ``float64`` when it was saved with the option at ``0``,
+``float32`` when it was saved with the option set.
 
 .. code-block:: python
 

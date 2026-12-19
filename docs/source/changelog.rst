@@ -38,13 +38,16 @@ Unreleased
   that checks it. ``clean_drifts``, ``clean_channels``, ``clean_channels_nolocs``,
   ``clean_asr`` and ``eeg_interp`` return single precision samples for single
   precision input (before, double), and the ICA functions store the activations
-  that loading the dataset computes. ``clean_artifacts`` computes its stages in
-  double precision and rounds once at its end. ``eeg_interp`` computes the
-  interpolation in double precision whatever the precision of the data (before,
-  in the precision of the data), which moved the interpolated channels of 12
-  single precision recordings by up to 1.1e-5 microvolts. Set
-  ``pop_editoptions(option_single=0)`` to keep double precision; loading a dataset
-  then returns ``float64``. See :ref:`data_precision`. (#1182)
+  that loading the dataset computes. ``pop_runica`` on concatenated datasets
+  returns these activations in each dataset (before, none). ``clean_artifacts``
+  computes its stages in double precision and rounds once at its end.
+  ``eeg_interp`` computes the interpolation in double precision whatever the
+  precision of the data (before, in the precision of the data), which moved the
+  interpolated channels of 12 single precision recordings by up to 1.1e-5
+  microvolts. Set
+  ``pop_editoptions(option_single=0)`` to keep double precision; loading a two-file
+  dataset (``.fdt``) then returns ``float64``, and a one-file ``.set`` returns the
+  precision it was saved with. See :ref:`data_precision`. (#1182)
 
 - ``eeg_checkset`` keeps the ICA activations of a decomposition with fewer
   components than channels (``pcakeep``, a rank reduction). Before, it compared the
