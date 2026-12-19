@@ -54,6 +54,7 @@ from eegprep.extensions import (
 from eegprep.functions.adminfunc import console as console_module
 from eegprep.functions.adminfunc import eeglab as eeglab_module
 from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
@@ -647,7 +648,7 @@ def test_console_bare_pop_loadset_opens_the_file_chooser_and_records_history(qt_
     QtWidgets = qt_dialogs.qt.QtWidgets
     QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     path = SAMPLE_DATASET_PATH.resolve()
-    answers = [str(path), ""]
+    answers = [str(path), "", ""]
     monkeypatch.setattr(QtWidgets.QFileDialog, "getOpenFileName", lambda *_args, **_kwargs: (answers.pop(0), ""))
     session = EEGPrepSession()
     session.store_current(_demo_eeg(), new=True)
@@ -662,13 +663,37 @@ def test_console_bare_pop_loadset_opens_the_file_chooser_and_records_history(qt_
     assert session.LASTCOM == command
     assert session.ALLCOM[-1] == command
 
-    _run_console(workspace, "EEG = pop_loadset()")
+    for source in ("EEG = pop_loadset()", "EEG = pop_loadset(loadmode='info')"):
+        _run_console(workspace, source)
 
-    # Cancel leaves the datasets, the selection and the history as they were.
-    assert len(session.ALLEEG) == 2
-    assert session.CURRENTSET == [2]
-    assert workspace.namespace["EEG"] is session.EEG
-    assert session.ALLCOM[-1] == command
+        # Cancel leaves the datasets, the selection and the history as they were.
+        assert len(session.ALLEEG) == 2
+        assert session.CURRENTSET == [2]
+        assert workspace.namespace["EEG"] is session.EEG
+        assert session.ALLCOM[-1] == command
+
+
+@pytest.mark.gui
+def test_console_pop_loadset_chooser_follows_the_console_file_dialog_setting(qt_dialogs, monkeypatch):
+    QtWidgets = qt_dialogs.qt.QtWidgets
+    monkeypatch.setitem(EEG_OPTIONS, "option_native_dialogs", 1)
+    options = []
+    monkeypatch.setattr(
+        QtWidgets.QFileDialog,
+        "getOpenFileName",
+        lambda *_args, **kwargs: (options.append(kwargs.get("options")), ("", ""))[1],
+    )
+    session = EEGPrepSession()
+    # eegprep-console opens its window with Qt file dialogs unless --native-file-dialogs is given.
+    main = console_module.gui("full", session=session, native_menu_bar=False, native_file_dialogs=False)
+    workspace = EEGPrepConsoleWorkspace(session, window=main, exports={"pop_loadset": pop_loadset})
+    try:
+        _run_console(workspace, "EEG = pop_loadset()")
+    finally:
+        workspace.close()
+        main.window.close()
+
+    assert options == [QtWidgets.QFileDialog.Option.DontUseNativeDialog]
 
 
 def test_datasets_menu_lists_a_dataset_whose_name_is_an_empty_array():

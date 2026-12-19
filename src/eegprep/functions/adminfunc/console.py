@@ -29,6 +29,7 @@ from eegprep.extensions import ExtensionSourceType
 from eegprep.functions.adminfunc.eeglab import SAMPLE_RECORDINGS, gui, load_sample_dataset
 from eegprep.functions.adminfunc.logs import enable_eegprep_info_logging
 from eegprep.functions.adminfunc.pop_editoptions import load_eegprep_options
+from eegprep.functions.guifunc.file_dialogs import native_file_dialog_override
 from eegprep.functions.guifunc.session import (
     DatasetStateToken,
     EEGPrepSession,
@@ -290,7 +291,8 @@ class ConsolePopFunction(LazyWorkspaceExport):
             call_kwargs["command_callback"] = accept_browser_result
         if _accepts_return_com(function) and "return_com" not in call_kwargs:
             call_kwargs["return_com"] = True
-        result = function(*args, **call_kwargs)
+        with native_file_dialog_override(self.bridge._native_file_dialogs()):
+            result = function(*args, **call_kwargs)
         if self.name == "pop_eegplot" or self.name in _BROWSER_ACCEPT_POP_FUNCTIONS:
             _eeg, command = _extract_pop_eeg_and_command(result)
             if command:
@@ -312,7 +314,8 @@ class ConsolePopFunction(LazyWorkspaceExport):
         call_kwargs = dict(kwargs)
         if _accepts_return_com(function) and "return_com" not in call_kwargs:
             call_kwargs["return_com"] = True
-        result = await function(*args, **call_kwargs)
+        with native_file_dialog_override(self.bridge._native_file_dialogs()):
+            result = await function(*args, **call_kwargs)
         session = self.bridge.session
         session.require_dataset_state_unchanged(target_state, self.name)
         eeg, _command = _extract_pop_eeg_and_command(result)
@@ -651,9 +654,8 @@ class EEGPrepConsoleWorkspace:
             if command:
                 self.session.add_history(command)
                 self._pop_updated_session = True
-            elif not args and not kwargs and isinstance(result, tuple) and result and result[0] is None:
-                # Called without arguments, a pop_* function opens its window: (None, '') is Cancel,
-                # so `EEG = pop_loadset()` keeps the current EEG.
+            elif isinstance(result, tuple) and result and result[0] is None:
+                # (None, '') is a cancelled window, so `EEG = pop_loadset()` keeps the current EEG.
                 return ConsolePopResult(self.session.EEG, "", updated=False)
             return result
         should_store = bool(command) or eeg is not self.session.EEG
@@ -794,6 +796,11 @@ class EEGPrepConsoleWorkspace:
     def _refresh(self) -> None:
         if self.refresh is not None:
             self.refresh()
+
+    def _native_file_dialogs(self) -> bool | None:
+        # A pop_* call from the console opens the same file dialogs as the window's menus.
+        dispatcher = getattr(self.window, "dispatcher", None)
+        return getattr(dispatcher, "native_file_dialogs", None)
 
     def _echo_session_command(self, command: str) -> None:
         if self.command_echo is not None:

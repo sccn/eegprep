@@ -157,6 +157,8 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
 def _choose_dataset_file() -> str:
     try:
         from PySide6 import QtWidgets
+
+        from eegprep.functions.guifunc.questdlg2 import dialog_parent
     except ImportError as exc:
         raise RuntimeError(
             "pop_loadset: no file name was given and the file chooser needs PySide6. "
@@ -172,7 +174,10 @@ def _choose_dataset_file() -> str:
             "Call pop_loadset('path/to/file.set')."
         )
     QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    return choose_path(QtWidgets, QtWidgets.QApplication.activeWindow(), FILE_CHOOSER_TITLE, "", FILE_CHOOSER_FILTER)
+    # On macOS the native chooser needs a parent window to open as a sheet (#1090). The terminal of
+    # eegprep-console can hold the focus, so fall back to the visible EEGPrep main window.
+    parent = dialog_parent(QtWidgets.QApplication.activeWindow())
+    return choose_path(QtWidgets, parent, FILE_CHOOSER_TITLE, "", FILE_CHOOSER_FILTER)
 
 
 def _history_command(filename: str, filepath: str, loadmode, use_memmap: bool) -> str:
