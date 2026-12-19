@@ -2,6 +2,7 @@
 
 import logging
 import os
+import sys
 from pathlib import Path, PureWindowsPath
 
 import h5py
@@ -10,9 +11,15 @@ import scipy.io
 from scipy.io.matlab import MatReadError
 
 from eegprep.functions.adminfunc.storage import memmap_fdt, read_fdt
+from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.popfunc._file_io import ur_indices_to_zero_based
 from eegprep.functions.popfunc._matlab_fields import dataset_from_mat, normalize_icachansind
-from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_numeric_sequence
+from eegprep.functions.popfunc._pop_utils import (
+    format_history_value,
+    is_on,
+    parse_key_value_args,
+    parse_numeric_sequence,
+)
 from eegprep.functions.popfunc.pop_loadset_h5 import _read_set_h5
 
 logger = logging.getLogger(__name__)
@@ -20,6 +27,9 @@ logger = logging.getLogger(__name__)
 default_empty = np.array([])
 # Text fields that eeg_emptyset.m initializes to ''.
 TEXT_FIELDS = ("setname", "subject", "group", "condition", "comments", "history")
+# pop_loadset.m line 66: the uigetfile2 title used when pop_loadset is called without arguments.
+FILE_CHOOSER_TITLE = "Load dataset(s) -- pop_loadset()"
+FILE_CHOOSER_FILTER = "EEGPrep/EEGLAB datasets (*.set *.mat);;All files (*)"
 
 
 def loadset(file_path):
@@ -27,7 +37,7 @@ def loadset(file_path):
     return pop_loadset(file_path)
 
 
-def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, **kwargs):
+def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=False, **kwargs):
     """Load an EEGLAB dataset, its metadata, or selected channels.
 
     A numeric array stored in the ``.set`` file is the dataset. A ``.fdt``
@@ -36,21 +46,34 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, **kwargs):
 
     Parameters
     ----------
-    file_path : str
+    file_path : str, optional
         Path to the EEGLAB .set file. ``pop_loadset(filename, filepath)`` is
         the older two-argument form; ``filepath`` is ignored when ``filename``
-        is already absolute.
+        is already absolute. With no file name, a file chooser opens.
     loadmode : {"all", "info"} or int or sequence of int, optional
         Load all data, metadata without sample data, or selected channels.
         Channel numbers are 1-based, as in EEGLAB.
+    return_com : bool, optional
+        Also return the history command that reloads the same file.
 
     Returns
     -------
-    dict
-        EEGLAB dataset dictionary.
+    dict or tuple
+        EEGLAB dataset dictionary, or ``(EEG, command)`` with ``return_com``.
+        If the file chooser is cancelled, ``None`` or ``(None, "")``.
+
+    Raises
+    ------
+    RuntimeError
+        If no file name is given and the file chooser cannot open, because
+        PySide6 is not installed or no display is available.
     """
     from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 
+    if file_path is None and not args and not kwargs:
+        file_path = _choose_dataset_file()
+        if not file_path:
+            return (None, "") if return_com else None
     file_path, loadmode, use_memmap = _load_options(file_path, args, kwargs, loadmode, memmap)
     info_only = isinstance(loadmode, str) and loadmode == "info"
     channel_selection = [] if isinstance(loadmode, str) else loadmode
@@ -126,7 +149,40 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, **kwargs):
     EEG.pop("changes_not_saved", None)
     EEG["saved"] = "justloaded"
 
-    return EEG
+    if not return_com:
+        return EEG
+    return EEG, _history_command(EEG["filename"], EEG["filepath"], loadmode, use_memmap)
+
+
+def _choose_dataset_file() -> str:
+    try:
+        from PySide6 import QtWidgets
+    except ImportError as exc:
+        raise RuntimeError(
+            "pop_loadset: no file name was given and the file chooser needs PySide6. "
+            "Install eegprep[gui], or call pop_loadset('path/to/file.set')."
+        ) from exc
+    has_display = not sys.platform.startswith("linux") or bool(
+        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    )
+    if QtWidgets.QApplication.instance() is None and not has_display:
+        # Without a display, QApplication() stops the whole process instead of raising.
+        raise RuntimeError(
+            "pop_loadset: no file name was given and no display is available for the file chooser. "
+            "Call pop_loadset('path/to/file.set')."
+        )
+    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    return choose_path(QtWidgets, QtWidgets.QApplication.activeWindow(), FILE_CHOOSER_TITLE, "", FILE_CHOOSER_FILTER)
+
+
+def _history_command(filename: str, filepath: str, loadmode, use_memmap: bool) -> str:
+    # pop_loadset.m line 304 writes the 'filename' and 'filepath' options it loaded.
+    options = ["'filename'", format_history_value(filename), "'filepath'", format_history_value(filepath)]
+    if loadmode != "all":
+        options += ["'loadmode'", format_history_value(loadmode)]
+    if use_memmap:
+        options += ["'memmap'", "'on'"]
+    return f"EEG = pop_loadset({', '.join(options)});"
 
 
 def _join_comment_matrix(value):

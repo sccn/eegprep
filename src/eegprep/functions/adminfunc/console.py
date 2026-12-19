@@ -651,6 +651,10 @@ class EEGPrepConsoleWorkspace:
             if command:
                 self.session.add_history(command)
                 self._pop_updated_session = True
+            elif not args and not kwargs and isinstance(result, tuple) and result and result[0] is None:
+                # Called without arguments, a pop_* function opens its window: (None, '') is Cancel,
+                # so `EEG = pop_loadset()` keeps the current EEG.
+                return ConsolePopResult(self.session.EEG, "", updated=False)
             return result
         should_store = bool(command) or eeg is not self.session.EEG
         if not should_store:

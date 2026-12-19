@@ -643,6 +643,34 @@ def _run_console(workspace, source):
     workspace.after_execute(source)
 
 
+def test_console_bare_pop_loadset_opens_the_file_chooser_and_records_history(qt_dialogs, monkeypatch):
+    QtWidgets = qt_dialogs.qt.QtWidgets
+    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    path = SAMPLE_DATASET_PATH.resolve()
+    answers = [str(path), ""]
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getOpenFileName", lambda *_args, **_kwargs: (answers.pop(0), ""))
+    session = EEGPrepSession()
+    session.store_current(_demo_eeg(), new=True)
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_loadset": pop_loadset})
+    command = f"EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', '{path.parent}');"
+
+    _run_console(workspace, "EEG = pop_loadset()")
+
+    assert session.CURRENTSET == [2]
+    assert session.EEG["filename"] == "eeglab_data.set"
+    assert workspace.namespace["EEG"] is session.EEG
+    assert session.LASTCOM == command
+    assert session.ALLCOM[-1] == command
+
+    _run_console(workspace, "EEG = pop_loadset()")
+
+    # Cancel leaves the datasets, the selection and the history as they were.
+    assert len(session.ALLEEG) == 2
+    assert session.CURRENTSET == [2]
+    assert workspace.namespace["EEG"] is session.EEG
+    assert session.ALLCOM[-1] == command
+
+
 def test_datasets_menu_lists_a_dataset_whose_name_is_an_empty_array():
     """A dataset built outside pop_loadset can still carry MATLAB's empty name as an array."""
     session = EEGPrepSession()
