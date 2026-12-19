@@ -550,9 +550,13 @@ its issue. A comparison that fails is published as failing.</p>
 <h2>How a comparison is made<a class="headerlink" href="#how-a-comparison-is-made" title="Link to this heading">#</a></h2>
 <ol class="arabic simple">
 <li><p>EEGLAB and EEGPrep are cloned again from GitHub on each system, at the newest
-commit of their default branch. The same two commits run on every system.</p></li>
+commit of their default branch. The same two commits run on every system of
+one run. When a system is added by a later run, the page names the commits of
+each system.</p></li>
 <li><p>Both programs get the same input files, the sample datasets of EEGLAB. Their
-SHA-256 digests are checked on every system.</p></li>
+SHA-256 digests are checked on every system. The files are read from the Git
+repository as they were committed, because Git on Windows rewrites the line
+endings of a text file in a working copy.</p></li>
 <li><p>The real function is called in both programs with the same parameters. The
 calls are printed on the page.</p></li>
 <li><p>Each window is captured as the operating system draws it, with its title bar,
@@ -567,6 +571,10 @@ computing thread, so that the result does not depend on the number of cores.</p>
 yet keeps its row in the tables, and the row says so. In each table EEGLAB
 (MATLAB) is on the left and EEGPrep (Python) is on the right. All captures of one
 table are shown at one common scale.</p>
+<p>The Windows captures come from a Windows 11 virtual machine on an ARM processor.
+MATLAB is release R2024b there, against R2025b on macOS and Linux, and both
+programs run as Intel code under emulation. A number that differs on Windows only
+may come from either of these two causes.</p>
 <p>The tools that take the captures during development are described in
 <a class="reference internal" href="../user_guide/visual_parity.html"><span class="doc">Visual Parity Testing</span></a>.</p>
 </section>
@@ -629,83 +637,84 @@ products, reaches a distance of a few <span class="math notranslate nohighlight"
 </thead>
 <tbody>
 <tr class="row-even"><td><p><a class="reference internal" href="pop_chanedit.html"><span class="doc">pop_chanedit</span></a></p></td>
-<td><p>Same controls, order and default values on macOS and Linux. The shape of
-the menu and the size on macOS differ. Windows not captured yet.</p></td>
+<td><p>Same controls, order and default values on macOS, Linux and Windows. The
+shape of the menu and the size of the window differ. On Windows the last
+row of buttons of the EEGPrep window is cut.</p></td>
 <td><p><strong>Fails</strong> for 3 of 11 test cases (two calls that EEGLAB does not complete
 on the sample dataset, and the deletion of a channel). 3.9e-16 at most for
 the 8 others, within the bound of 1e-09.</p></td>
 <td><p>2026-12-19</p></td>
 <td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a></p></td>
+<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="pop_eegfiltnew.html"><span class="doc">pop_eegfiltnew</span></a></p></td>
-<td><p>Same controls, order and default values on macOS and Linux. The style of the
-buttons and the height on macOS differ. Windows not captured yet.</p></td>
-<td><p>7.1e-18 at most: the 8 test cases are within the bound of 1e-05, and 7 are
-identical to EEGLAB.</p></td>
+<td><p>Same controls, order and default values on macOS, Linux and Windows. The
+style of the buttons and the height of the window differ.</p></td>
+<td><p>2.6e-11 at most (one test case on Windows): the 8 test cases are within the
+bound of 1e-05, and 7 are identical to EEGLAB on macOS and Linux, 6 on
+Windows.</p></td>
 <td><p>2026-12-19</p></td>
 <td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a></p></td>
+<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="pop_epoch.html"><span class="doc">pop_epoch</span></a></p></td>
-<td><p>Same labels, order and default values on macOS and Linux. The colour of the
-text and the size of the window differ. Windows not captured yet.</p></td>
+<td><p>Same labels, order and default values on macOS, Linux and Windows. The colour
+of the text and the size of the window differ.</p></td>
 <td><p>0: the 6 test cases are identical to EEGLAB, within the bound of 1e-05.</p></td>
 <td><p>2026-12-19</p></td>
 <td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a></p></td>
+<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="pop_erpimage.html"><span class="doc">pop_erpimage</span></a></p></td>
-<td><p>Same controls, order and default values on macOS and Linux. The colour of
-the text and the size on macOS differ. Windows not captured yet.</p></td>
+<td><p>Same controls, order and default values on macOS, Linux and Windows. The
+colour of the text and the size of the window differ.</p></td>
 <td><p>2.1e-07 at most, because EEGLAB computes in single precision: the 9 test
 cases are within the bound of 1e-05, and 1 is identical to EEGLAB.</p></td>
 <td><p>2026-12-19</p></td>
 <td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a></p></td>
+<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="pop_loadset.html"><span class="doc">pop_loadset</span></a></p></td>
-<td><p>No window of its own: both programs open a standard file chooser. Windows
-not captured yet.</p></td>
-<td><p>3.7e-07 at most (ICA activations on Linux): the 9 test cases are within
-the bound of 1e-05, and 7 are identical to EEGLAB on both systems.</p></td>
+<td><p>No window of its own: both programs open a standard file chooser.</p></td>
+<td><p>3.7e-07 at most (ICA activations on Linux): the 9 test cases are within the
+bound of 1e-05, and 7 are identical to EEGLAB on the three systems.</p></td>
 <td><p>2026-12-19</p></td>
 <td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a></p></td>
+<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="pop_newtimef.html"><span class="doc">pop_newtimef</span></a></p></td>
-<td><p>Same controls, order and default values on macOS and Linux. The shape of
-the menus and the size on macOS differ. Windows not captured yet.</p></td>
+<td><p>Same controls, order and default values on macOS, Linux and Windows. The
+shape of the menus and the size of the window differ.</p></td>
 <td><p>3.1e-06 at most, because EEGLAB computes in single precision: the 9 test
 cases are within the bound of 1e-05, and none is identical to EEGLAB.</p></td>
 <td><p>2026-12-19</p></td>
 <td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a></p></td>
+<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="pop_reref.html"><span class="doc">pop_reref</span></a></p></td>
-<td><p>Same controls, order and default values on macOS and Linux. The colour of the
-text and the height on macOS differ. Windows not captured yet.</p></td>
+<td><p>Same controls, order and default values on macOS, Linux and Windows. The
+colour of the text and the height of the window differ.</p></td>
 <td><p>6.2e-08 at most: the 6 test cases are within the bound of 1e-05, and 5 are
 identical to EEGLAB.</p></td>
 <td><p>2026-12-19</p></td>
 <td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a></p></td>
+<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="pop_resample.html"><span class="doc">pop_resample</span></a></p></td>
-<td><p>Same title, label, default value and buttons on macOS and Linux. The colour
-of the text and the height on macOS differ. Windows not captured yet.</p></td>
+<td><p>Same title, label, default value and buttons on macOS, Linux and Windows. The
+colour of the text and the height of the window differ.</p></td>
 <td><p>0: the 6 test cases are identical to EEGLAB, within the bound of 1e-05.</p></td>
 <td><p>2026-12-19</p></td>
 <td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a></p></td>
+<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="pop_rmbase.html"><span class="doc">pop_rmbase</span></a></p></td>
-<td><p>Same labels, order and default values on macOS and Linux. The colour of the
-text and the size of the window differ. Windows not captured yet.</p></td>
+<td><p>Same labels, order and default values on macOS, Linux and Windows. The colour
+of the text and the size of the window differ.</p></td>
 <td><p>0: the 6 test cases are identical to EEGLAB, within the bound of 1e-05.</p></td>
 <td><p>2026-12-19</p></td>
 <td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a></p></td>
+<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="pop_runica.html"><span class="doc">pop_runica</span></a></p></td>
 <td><p>Same controls, order and default values on macOS and Linux. The list of
@@ -717,12 +726,12 @@ most for the 6 others, within the bound of 1e-03.</p></td>
 <td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a></p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="pop_select.html"><span class="doc">pop_select</span></a></p></td>
-<td><p>Same columns, rows, order and disabled controls on macOS and Linux. The style
-of the buttons and the size of the window differ. Windows not captured yet.</p></td>
+<td><p>Same columns, rows, order and disabled controls on macOS, Linux and Windows.
+The style of the buttons and the size of the window differ.</p></td>
 <td><p>0: the 9 test cases are identical to EEGLAB, within the bound of 1e-05.</p></td>
 <td><p>2026-12-19</p></td>
 <td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a></p></td>
+<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
 </tr>
 </tbody>
 </table>

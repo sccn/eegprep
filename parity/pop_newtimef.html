@@ -526,7 +526,7 @@ means is explained in <a class="reference internal" href="index.html"><span clas
 </colgroup>
 <tbody>
 <tr class="row-odd"><th class="stub"><p>Window</p></th>
-<td><p>Same title, labels, order and default values on macOS and Linux. The size
+<td><p>Same title, labels, order and default values on macOS, Linux and Windows. The size
 of the window, the shape of the menus and the colour of the text differ.</p></td>
 </tr>
 <tr class="row-even"><th class="stub"><p>Output</p></th>
@@ -534,13 +534,14 @@ of the window, the shape of the menus and the colour of the text differ.</p></td
 its tick marks and the width of its lines differ.</p></td>
 </tr>
 <tr class="row-odd"><th class="stub"><p>Numbers</p></th>
-<td><p>The 9 test cases are within the bound, on macOS and on Linux. None is
+<td><p>The 9 test cases are within the bound, on macOS, on Linux and on Windows. None is
 identical: EEGLAB computes in single precision by default. The largest
 distance is 3.1e-06.</p></td>
 </tr>
 <tr class="row-even"><th class="stub"><p>Windows</p></th>
-<td><p>Not captured yet. The Windows machine used for these comparisons was out of
-memory on December 17, 2026.</p></td>
+<td><p>Captured in a Windows 11 virtual machine on an ARM processor. MATLAB is
+release R2024b there, where macOS and Linux have R2025b, and MATLAB and
+Python both run as Intel code under emulation.</p></td>
 </tr>
 </tbody>
 </table>
@@ -577,8 +578,12 @@ memory on December 17, 2026.</p></td>
 </td>
 </tr>
 <tr class="row-even"><th class="stub"><p>Windows</p></th>
-<td><p>No capture yet. The Windows machine was out of memory on December 17, 2026.</p></td>
-<td><p>No capture yet. The Windows machine was out of memory on December 17, 2026.</p></td>
+<td><a class="reference internal image-reference" href="../_images/window_eeglab_windows4.png"><img alt="pop_newtimef window in EEGLAB (MATLAB) on Windows" src="../_images/window_eeglab_windows4.png" style="width: 96.1%;" />
+</a>
+</td>
+<td><a class="reference internal image-reference" href="../_images/window_eegprep_windows4.png"><img alt="pop_newtimef window in EEGPrep (Python) on Windows" src="../_images/window_eegprep_windows4.png" style="width: 99.6%;" />
+</a>
+</td>
 </tr>
 </tbody>
 </table>
@@ -617,8 +622,12 @@ memory on December 17, 2026.</p></td>
 </td>
 </tr>
 <tr class="row-even"><th class="stub"><p>Windows</p></th>
-<td><p>No capture yet. The Windows machine was out of memory on December 17, 2026.</p></td>
-<td><p>No capture yet. The Windows machine was out of memory on December 17, 2026.</p></td>
+<td><a class="reference internal image-reference" href="../_images/output_eeglab_windows5.png"><img alt="pop_newtimef output in EEGLAB (MATLAB) on Windows" src="../_images/output_eeglab_windows5.png" style="width: 40.0%;" />
+</a>
+</td>
+<td><a class="reference internal image-reference" href="../_images/output_eegprep_windows5.png"><img alt="pop_newtimef output in EEGPrep (Python) on Windows" src="../_images/output_eegprep_windows5.png" style="width: 51.4%;" />
+</a>
+</td>
 </tr>
 </tbody>
 </table>
@@ -776,7 +785,76 @@ memory on December 17, 2026.</p></td>
 </section>
 <section id="windows">
 <h3>Windows<a class="headerlink" href="#windows" title="Link to this heading">#</a></h3>
-<p>No numbers yet. The Windows machine was out of memory on December 17, 2026.</p>
+<p>Largest distance 3.1e-06, bound 1.0e-05: <strong>passes</strong>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Test case</p></th>
+<th class="head"><p>Largest difference</p></th>
+<th class="head"><p>Largest EEGLAB value</p></th>
+<th class="head"><p>Distance</p></th>
+<th class="head"><p>Within the bound</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">wavelet_ersp</span></code></p></td>
+<td><p>1.2e-06</p></td>
+<td><p>5.558</p></td>
+<td><p>2.1e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">wavelet_itc</span></code></p></td>
+<td><p>3.4e-07</p></td>
+<td><p>0.640</p></td>
+<td><p>5.4e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fft_ersp</span></code></p></td>
+<td><p>3.5e-06</p></td>
+<td><p>3.721</p></td>
+<td><p>9.4e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">fft_itc</span></code></p></td>
+<td><p>2.2e-06</p></td>
+<td><p>0.706</p></td>
+<td><p>3.1e-06</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">log_frequencies_ersp</span></code></p></td>
+<td><p>8.6e-07</p></td>
+<td><p>5.353</p></td>
+<td><p>1.6e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">no_baseline_ersp</span></code></p></td>
+<td><p>1.2e-06</p></td>
+<td><p>37.059</p></td>
+<td><p>3.2e-08</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">trial_baseline_ersp</span></code></p></td>
+<td><p>1.4e-06</p></td>
+<td><p>13.046</p></td>
+<td><p>1.1e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">sub_epoch_ersp</span></code></p></td>
+<td><p>7.3e-07</p></td>
+<td><p>2.823</p></td>
+<td><p>2.6e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">component_ersp</span></code></p></td>
+<td><p>1.1e-06</p></td>
+<td><p>4.905</p></td>
+<td><p>2.1e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="reference internal image-reference" href="../_images/numbers_windows5.png"><img alt="Distance between EEGLAB and EEGPrep for each pop_newtimef test case on Windows" src="../_images/numbers_windows5.png" style="width: 640px;" />
+</a>
 </section>
 </section>
 <section id="how-it-was-made">
@@ -784,7 +862,7 @@ memory on December 17, 2026.</p></td>
 <ul class="simple">
 <li><p><strong>Date:</strong> 2026-12-19 (UTC).</p></li>
 <li><p><strong>EEGLAB:</strong> commit <a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a> of the default branch, a clean clone on each system.</p></li>
-<li><p><strong>EEGPrep:</strong> commit <a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> of the default branch, a clean clone on each system.</p></li>
+<li><p><strong>EEGPrep:</strong> commit <a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, commit <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows, each of the default branch, a clean clone on each system.</p></li>
 <li><p><strong>Input files:</strong> <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data_epochs_ica.set</span></code> of that EEGLAB commit, with the <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> data file of each dataset. Their SHA-256 digests are the same on every system.</p></li>
 <li><p><strong>Threads:</strong> one computing thread in both programs.</p></li>
 <li><p><strong>EEGLAB options:</strong> <code class="docutils literal notranslate"><span class="pre">option_single</span></code> is 1 (1 is the default of EEGLAB: data in single precision).</p></li>
@@ -807,6 +885,11 @@ memory on December 17, 2026.</p></td>
 <td><p>Linux-6.8.0-149-generic-x86_64-with-glibc2.35 (x86_64)</p></td>
 <td><p>25.2.0.3360999 (R2025b) Update 7 (GLNXA64)</p></td>
 <td><p>3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.0</p></td>
+</tr>
+<tr class="row-even"><td><p>Windows</p></td>
+<td><p>Windows-11-10.0.26100-SP0 (ARM64)</p></td>
+<td><p>24.2.0.2923080 (R2024b) Update 6 (PCWIN64)</p></td>
+<td><p>3.12.16, 2.5.5, 1.18.1, 3.11.2, 6.12.0</p></td>
 </tr>
 </tbody>
 </table>
@@ -947,6 +1030,18 @@ memory on December 17, 2026.</p></td>
 <tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eegprep_linux.png</span></code></p></td>
 <td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">2846910e3b9d2389acccb7ca78172b86796febbbf12d822cc20d3db0dd9246e0</span></code></p></td>
 </tr>
+<tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eeglab_windows.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">03fbdad1547a7484f0d2d32240b245a85249ac08134f5ef992a5b766750c0980</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eeglab_windows.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">f53cdc8e14efc01157573b8ec0e49982ca0eb6d5a74963d9f955ba222110875b</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eegprep_windows.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">9665cd2ce10f20f901eab93dd8d5cf3d37668334adb5961ce46bef363d6f2d93</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eegprep_windows.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">e829d1279886f38e325f48de3a43fb806c63be066265f3c016a15af1c613902c</span></code></p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -964,19 +1059,22 @@ rounding. EEGLAB keeps the data of a dataset in single precision (its option
 <code class="docutils literal notranslate"><span class="pre">option_single</span></code>, on by default), and its decomposition is then computed in
 single precision. With that option off in EEGLAB, the same test cases were at
 about 1e-14 (measured on December 17, 2026).</p></li>
-<li><p><strong>The test case</strong> <code class="docutils literal notranslate"><span class="pre">component_ersp</span></code> <strong>is not at the same distance on the two
-systems</strong>: 1.7e-07 on macOS and 3.3e-07 on Linux. The eight other test cases
-have the same distance on both systems. The input of this test case is the
+<li><p><strong>The test case</strong> <code class="docutils literal notranslate"><span class="pre">component_ersp</span></code> <strong>is not at the same distance on the three
+systems</strong>: 1.7e-07 on macOS, 3.3e-07 on Linux and 2.1e-07 on Windows. The eight other
+test cases have the same distance on the three systems. The input of this test case is the
 activity of a component, which both programs compute in single precision when
 the file is loaded. Measured for the <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> page on the same day:
 after the load, that activity is identical in the two programs on macOS and
 differs by 3.7e-07 on Linux. The likely cause, not measured, is that MATLAB
-and NumPy do not use the same linear algebra library on Linux.</p></li>
+and NumPy do not use the same linear algebra library on Linux.
+On Windows the distance is 2.1e-07. There the activity after the load is
+identical in the two programs, as on macOS, so the load alone does not explain
+why the distance is not the one of macOS. The cause was not looked for.</p></li>
 </ul>
 <p><strong>Window</strong></p>
 <ul class="simple">
 <li><p><strong>The text in the edit boxes is dark blue in EEGPrep</strong> and black in EEGLAB, on
-both systems.</p></li>
+the three systems.</p></li>
 <li><p><strong>macOS: the EEGPrep window is 132 points shorter</strong> and 51 points wider, 1110 ×
 407 points against 1059 × 539. Its rows are closer together and its edit boxes
 are 22 points high against 30. A label sits 4 to 5 points above the middle of
@@ -1000,6 +1098,17 @@ no minimize and no maximize button. The EEGPrep window is 25 pixels wider
 than the other boxes. No box has one in the EEGPrep capture.</p></li>
 <li><p>macOS: the title bar of the EEGPrep window is grey. The window was not the
 active one when it was captured.</p></li>
+<li><p><strong>Windows: the EEGPrep window is 83 pixels taller</strong> and 80 pixels wider, 2220 ×
+818 pixels against 2140 × 735, at a display scale of 200 %. Its rows are further
+apart. This is the reverse of macOS: EEGPrep gives a window the same height on
+every system, and on Windows that height is larger than the one of EEGLAB. The
+height on Windows is followed in issue
+<a class="reference external" href="https://github.com/sccn/eegprep/issues/1221">#1221</a>.</p></li>
+<li><p><strong>Windows: the buttons are grey with a dark border in EEGPrep</strong>, nearly white
+with a thin border in EEGLAB. The EEGPrep title bar has no minimize and no
+maximize button.</p></li>
+<li><p>Windows: the three menus are flat with a thin arrow in EEGLAB, and have a border
+and a larger arrow in EEGPrep.</p></li>
 </ul>
 <p>The style of the controls is shared by all the windows of EEGPrep and is followed
 in issue <a class="reference external" href="https://github.com/sccn/eegprep/issues/745">#745</a>.
@@ -1033,6 +1142,14 @@ the colour bars are not bold.</p></li>
 page the figure is opened as a separate window, so that it can be captured.</p></li>
 <li><p>The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
 the Matplotlib toolbar. This difference is intended.</p></li>
+<li><p><strong>Windows: the EEGLAB figure is smaller.</strong> It is 1124 × 995 pixels against 1444
+× 1372 for EEGPrep, at a display scale of 200 %. MATLAB is release R2024b on
+that machine: its figure has the older default size, a menu bar and a toolbar
+where R2025b has a toolstrip, and it opens as a separate window by itself.</p></li>
+<li><p>Windows: the EEGPrep figure is as tall as the desktop of the test machine, 1372
+pixels, which may limit its height.</p></li>
+<li><p>Windows: the title bar and the toolbar of the EEGPrep figure are dark, and those
+of the EEGLAB figure are light.</p></li>
 </ul>
 <p>The figure differences are followed in issue
 <a class="reference external" href="https://github.com/sccn/eegprep/issues/1247">#1247</a>.</p>

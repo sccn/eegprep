@@ -35,9 +35,13 @@ How a comparison is made
 ========================
 
 1. EEGLAB and EEGPrep are cloned again from GitHub on each system, at the newest
-   commit of their default branch. The same two commits run on every system.
+   commit of their default branch. The same two commits run on every system of
+   one run. When a system is added by a later run, the page names the commits of
+   each system.
 2. Both programs get the same input files, the sample datasets of EEGLAB. Their
-   SHA-256 digests are checked on every system.
+   SHA-256 digests are checked on every system. The files are read from the Git
+   repository as they were committed, because Git on Windows rewrites the line
+   endings of a text file in a working copy.
 3. The real function is called in both programs with the same parameters. The
    calls are printed on the page.
 4. Each window is captured as the operating system draws it, with its title bar,
@@ -52,6 +56,11 @@ The aim is three systems: macOS, Linux and Windows. A system that is not capture
 yet keeps its row in the tables, and the row says so. In each table EEGLAB
 (MATLAB) is on the left and EEGPrep (Python) is on the right. All captures of one
 table are shown at one common scale.
+
+The Windows captures come from a Windows 11 virtual machine on an ARM processor.
+MATLAB is release R2024b there, against R2025b on macOS and Linux, and both
+programs run as Intel code under emulation. A number that differs on Windows only
+may come from either of these two causes.
 
 The tools that take the captures during development are described in
 :doc:`../user_guide/visual_parity`.
