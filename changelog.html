@@ -505,6 +505,12 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>Modal dialogs opened from a menu in <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> now respond at normal
+speed when typing, selecting text, or pressing buttons. Before, IPython’s Qt
+input hook left its pipe notifier active while the dialog ran its own event
+loop, which spun the main thread and delayed redraws on macOS. <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>
+now registers a POSIX Qt input hook that disables the notifier on its first
+activation. (#1220)</p></li>
 <li><p>Pop-up menus (<code class="docutils literal notranslate"><span class="pre">QComboBox</span></code>) in EEGPrep dialogs now leave a 4 px left gap before
 their text so the first character no longer touches the control border, matching
 EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs

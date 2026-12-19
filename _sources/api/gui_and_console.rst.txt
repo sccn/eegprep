@@ -13,7 +13,10 @@ application, dialog, and tagged widget mapping. ``supergui`` exposes the same
 renderer-level construction without showing or executing the dialog. On macOS,
 a modal dialog opened from ``eegprep-console`` activates the application and
 comes to the front of the terminal, while nonmodal previews and plots leave the
-terminal focused.
+terminal focused. On POSIX systems, ``eegprep-console`` registers its own Qt
+input hook with IPython so the terminal pipe notifier switches off after its
+first wake up. This keeps the main thread idle and redraws responsive while a
+modal dialog opened from a menu runs a nested Qt event loop.
 
 A ``DialogSpec`` with ``layout="supergui"`` is drawn from the parameters EEGLAB's
 ``supergui`` and ``inputgui`` take, with the same meaning and the same defaults:
