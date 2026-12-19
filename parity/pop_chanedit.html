@@ -1,0 +1,1174 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>pop_chanedit &#8212; EEGPrep manual</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "light";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=55c26ed414f5f8a31ebb" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=55c26ed414f5f8a31ebb" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/togglebutton.css?v=9c3e77be" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=fd6457a4" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=6dd95f85" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=55c26ed414f5f8a31ebb"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=55c26ed414f5f8a31ebb" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=55c26ed414f5f8a31ebb" />
+
+    <script src="../_static/documentation_options.js?v=8fa8b3e9"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=6dbb43f8"></script>
+    <script>let toggleHintShow = 'Click to show';</script>
+    <script>let toggleHintHide = 'Click to hide';</script>
+    <script>let toggleOpenOnPrint = 'true';</script>
+    <script src="../_static/togglebutton.js?v=b8b12719"></script>
+    <script src="../_static/design-tabs.js?v=f930bc37"></script>
+    <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'parity/pop_chanedit';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="icon" href="../_static/logo.jpg"/>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="pop_eegfiltnew" href="pop_eegfiltnew.html" />
+    <link rel="prev" title="Parity with EEGLAB" href="index.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.6.0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="light">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the EEGPrep manual..."
+         aria-label="Search the EEGPrep manual..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+    
+    
+    
+    <img src="../_static/logo.jpg" class="logo__image only-light" alt=""/>
+    <img src="../_static/logo.jpg" class="logo__image only-dark pst-js-only" alt=""/>
+  
+  
+    <p class="title logo__title">eegprep</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_guide/index.html">
+    User Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../auto_examples/index.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Parity with EEGLAB
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api/index.html">
+    Functions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../faq.html">
+    FAQ
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../references.html">
+    References
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing.html">
+    Contributing to EEGPrep
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../development.html">
+    Development Setup
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../releasing.html">
+    Releasing
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../changelog.html">
+    Changelog
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../pyodide_benchmark.html">
+    Pyodide browser execution, benchmarks, and ICLabel parity
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+      
+        <div class="navbar-item">
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button></div>
+      
+        <div class="navbar-item">
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/sccn/eegprep" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fab fa-github-square fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_guide/index.html">
+    User Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../auto_examples/index.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Parity with EEGLAB
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api/index.html">
+    Functions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../faq.html">
+    FAQ
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../references.html">
+    References
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing.html">
+    Contributing to EEGPrep
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../development.html">
+    Development Setup
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../releasing.html">
+    Releasing
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../changelog.html">
+    Changelog
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../pyodide_benchmark.html">
+    Pyodide browser execution, benchmarks, and ICLabel parity
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button></div>
+        
+          <div class="navbar-item">
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/sccn/eegprep" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fab fa-github-square fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar"><svg class="pst-icon svg-inline--fa" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1 current active"><a class="current reference internal" href="#">pop_chanedit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pop_eegfiltnew.html">pop_eegfiltnew</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pop_epoch.html">pop_epoch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pop_erpimage.html">pop_erpimage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pop_loadset.html">pop_loadset</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pop_newtimef.html">pop_newtimef</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pop_reref.html">pop_reref</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pop_resample.html">pop_resample</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pop_rmbase.html">pop_rmbase</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pop_runica.html">pop_runica</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pop_select.html">pop_select</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Parity with EEGLAB</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">pop_chanedit</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="pop-chanedit">
+<h1>pop_chanedit<a class="headerlink" href="#pop-chanedit" title="Link to this heading">#</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code> edits the locations of the channels: it looks them up in a
+template, reads them from a file, converts them between coordinate systems and
+transforms them (menu <strong>Edit &gt; Channel locations</strong>). This page compares its
+window, the figure of its <strong>Plot 2-D</strong> button, and the channel locations after
+eleven calls, in EEGLAB and in EEGPrep. How a comparison is made and what its
+bound means is explained in <a class="reference internal" href="index.html"><span class="doc">Parity with EEGLAB</span></a>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 14.0%" />
+<col style="width: 86.0%" />
+</colgroup>
+<tbody>
+<tr class="row-odd"><th class="stub"><p>Window</p></th>
+<td><p>Same title, labels, order and default values on macOS and Linux. The size
+of the window, the shape of the menu and the colour of the text differ.</p></td>
+</tr>
+<tr class="row-even"><th class="stub"><p>Output</p></th>
+<td><p>The same 30 channels are at the same places on the head. The size of the
+head, the text below it and the two axes differ.</p></td>
+</tr>
+<tr class="row-odd"><th class="stub"><p>Numbers</p></th>
+<td><p><strong>3 of 11 test cases fail</strong>, on macOS and on Linux: the two programs give
+no comparable result for these calls. The 8 others are within the bound,
+at 3.9e-16 at most.</p></td>
+</tr>
+<tr class="row-even"><th class="stub"><p>Windows</p></th>
+<td><p>Not captured yet. The Windows machine used for these comparisons was out of
+memory on December 17, 2026.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<section id="window">
+<h2>Window<a class="headerlink" href="#window" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="parity-figures table">
+<colgroup>
+<col style="width: 12.0%" />
+<col style="width: 44.0%" />
+<col style="width: 44.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head stub"></th>
+<th class="head"><p>EEGLAB (MATLAB)</p></th>
+<th class="head"><p>EEGPrep (Python)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><th class="stub"><p>macOS</p></th>
+<td><a class="reference internal image-reference" href="../_images/window_eeglab_mac.png"><img alt="pop_chanedit window in EEGLAB (MATLAB) on macOS" src="../_images/window_eeglab_mac.png" style="width: 95.1%;" />
+</a>
+</td>
+<td><a class="reference internal image-reference" href="../_images/window_eegprep_mac.png"><img alt="pop_chanedit window in EEGPrep (Python) on macOS" src="../_images/window_eegprep_mac.png" style="width: 97.1%;" />
+</a>
+</td>
+</tr>
+<tr class="row-odd"><th class="stub"><p>Linux</p></th>
+<td><a class="reference internal image-reference" href="../_images/window_eeglab_linux.png"><img alt="pop_chanedit window in EEGLAB (MATLAB) on Linux" src="../_images/window_eeglab_linux.png" style="width: 98.1%;" />
+</a>
+</td>
+<td><a class="reference internal image-reference" href="../_images/window_eegprep_linux.png"><img alt="pop_chanedit window in EEGPrep (Python) on Linux" src="../_images/window_eegprep_linux.png" style="width: 100.0%;" />
+</a>
+</td>
+</tr>
+<tr class="row-even"><th class="stub"><p>Windows</p></th>
+<td><p>No capture yet. The Windows machine was out of memory on December 17, 2026.</p></td>
+<td><p>No capture yet. The Windows machine was out of memory on December 17, 2026.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>All captures of this table are shown at one common scale. Click one to open the original.</p>
+</section>
+<section id="output">
+<h2>Output<a class="headerlink" href="#output" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="parity-figures table">
+<colgroup>
+<col style="width: 12.0%" />
+<col style="width: 44.0%" />
+<col style="width: 44.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head stub"></th>
+<th class="head"><p>EEGLAB (MATLAB)</p></th>
+<th class="head"><p>EEGPrep (Python)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><th class="stub"><p>macOS</p></th>
+<td><a class="reference internal image-reference" href="../_images/output_eeglab_mac.png"><img alt="pop_chanedit output in EEGLAB (MATLAB) on macOS" src="../_images/output_eeglab_mac.png" style="width: 79.1%;" />
+</a>
+</td>
+<td><a class="reference internal image-reference" href="../_images/output_eegprep_mac.png"><img alt="pop_chanedit output in EEGPrep (Python) on macOS" src="../_images/output_eegprep_mac.png" style="width: 45.6%;" />
+</a>
+</td>
+</tr>
+<tr class="row-odd"><th class="stub"><p>Linux</p></th>
+<td><a class="reference internal image-reference" href="../_images/output_eeglab_linux.png"><img alt="pop_chanedit output in EEGLAB (MATLAB) on Linux" src="../_images/output_eeglab_linux.png" style="width: 100.0%;" />
+</a>
+</td>
+<td><a class="reference internal image-reference" href="../_images/output_eegprep_linux.png"><img alt="pop_chanedit output in EEGPrep (Python) on Linux" src="../_images/output_eegprep_linux.png" style="width: 46.3%;" />
+</a>
+</td>
+</tr>
+<tr class="row-even"><th class="stub"><p>Windows</p></th>
+<td><p>No capture yet. The Windows machine was out of memory on December 17, 2026.</p></td>
+<td><p>No capture yet. The Windows machine was out of memory on December 17, 2026.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>All captures of this table are shown at one common scale. Click one to open the original.</p>
+</section>
+<section id="numbers">
+<h2>Numbers<a class="headerlink" href="#numbers" title="Link to this heading">#</a></h2>
+<p>One distance per test case, computed on the channel locations after the call: X, Y, Z, theta, radius, sph_theta, sph_phi and sph_radius of every channel: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.</p>
+<section id="macos">
+<h3>macOS<a class="headerlink" href="#macos" title="Link to this heading">#</a></h3>
+<p>Largest distance 3.9e-16, bound 1.0e-09: <strong>fails for 3 of 11 test cases</strong>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Test case</p></th>
+<th class="head"><p>Largest difference</p></th>
+<th class="head"><p>Largest EEGLAB value</p></th>
+<th class="head"><p>Distance</p></th>
+<th class="head"><p>Within the bound</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lookup_standard_1005</span></code></p></td>
+<td><p>7.1e-14</p></td>
+<td><p>179.946</p></td>
+<td><p>3.9e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lookup_besa</span></code></p></td>
+<td><p>3.6e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>2.0e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">load_locs_file</span></code></p></td>
+<td><p>7.1e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>3.9e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">convert_cart2all</span></code></p></td>
+<td><p>2.8e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>1.6e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">convert_topo2all</span></code></p></td>
+<td></td>
+<td></td>
+<td><p>shapes differ: EEGLAB (32, 4), EEGPrep (32, 8)</p></td>
+<td><p>no</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">transform_rotate</span></code></p></td>
+<td></td>
+<td></td>
+<td><p>missing in EEGPrep</p></td>
+<td><p>no</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cart2all_then_transform</span></code></p></td>
+<td><p>2.8e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>1.6e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">headrad_85</span></code></p></td>
+<td><p>3.6e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>2.0e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">delete_channel_3</span></code></p></td>
+<td></td>
+<td></td>
+<td><p>missing in EEGPrep</p></td>
+<td><p>no</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cart2all_changefield_topo2all</span></code></p></td>
+<td><p>2.8e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>1.6e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">forcelocs_cz</span></code></p></td>
+<td><p>2.8e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>1.6e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="reference internal image-reference" href="../_images/numbers_mac.png"><img alt="Distance between EEGLAB and EEGPrep for each pop_chanedit test case on macOS" src="../_images/numbers_mac.png" style="width: 640px;" />
+</a>
+</section>
+<section id="linux">
+<h3>Linux<a class="headerlink" href="#linux" title="Link to this heading">#</a></h3>
+<p>Largest distance 3.9e-16, bound 1.0e-09: <strong>fails for 3 of 11 test cases</strong>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Test case</p></th>
+<th class="head"><p>Largest difference</p></th>
+<th class="head"><p>Largest EEGLAB value</p></th>
+<th class="head"><p>Distance</p></th>
+<th class="head"><p>Within the bound</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lookup_standard_1005</span></code></p></td>
+<td><p>7.1e-14</p></td>
+<td><p>179.946</p></td>
+<td><p>3.9e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lookup_besa</span></code></p></td>
+<td><p>3.6e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>2.0e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">load_locs_file</span></code></p></td>
+<td><p>7.1e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>3.9e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">convert_cart2all</span></code></p></td>
+<td><p>2.8e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>1.6e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">convert_topo2all</span></code></p></td>
+<td></td>
+<td></td>
+<td><p>shapes differ: EEGLAB (32, 4), EEGPrep (32, 8)</p></td>
+<td><p>no</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">transform_rotate</span></code></p></td>
+<td></td>
+<td></td>
+<td><p>missing in EEGPrep</p></td>
+<td><p>no</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cart2all_then_transform</span></code></p></td>
+<td><p>2.8e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>1.6e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">headrad_85</span></code></p></td>
+<td><p>3.6e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>2.0e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">delete_channel_3</span></code></p></td>
+<td></td>
+<td></td>
+<td><p>missing in EEGPrep</p></td>
+<td><p>no</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cart2all_changefield_topo2all</span></code></p></td>
+<td><p>2.8e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>1.6e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">forcelocs_cz</span></code></p></td>
+<td><p>2.8e-14</p></td>
+<td><p>180.000</p></td>
+<td><p>1.6e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="reference internal image-reference" href="../_images/numbers_linux.png"><img alt="Distance between EEGLAB and EEGPrep for each pop_chanedit test case on Linux" src="../_images/numbers_linux.png" style="width: 640px;" />
+</a>
+</section>
+<section id="windows">
+<h3>Windows<a class="headerlink" href="#windows" title="Link to this heading">#</a></h3>
+<p>No numbers yet. The Windows machine was out of memory on December 17, 2026.</p>
+</section>
+</section>
+<section id="how-it-was-made">
+<h2>How it was made<a class="headerlink" href="#how-it-was-made" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><strong>Date:</strong> 2026-12-18 (UTC).</p></li>
+<li><p><strong>EEGLAB:</strong> commit <a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a> of the default branch, a clean clone on each system.</p></li>
+<li><p><strong>EEGPrep:</strong> commit <a class="reference external" href="https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87">d8cc1ad93</a> of the default branch, a clean clone on each system.</p></li>
+<li><p><strong>Input files:</strong> <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data.set</span></code> and <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_chan32.locs</span></code> of that EEGLAB commit, with the <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> data file of each dataset. Their SHA-256 digests are the same on every system.</p></li>
+<li><p><strong>Threads:</strong> one computing thread in both programs.</p></li>
+<li><p><strong>EEGLAB options:</strong> <code class="docutils literal notranslate"><span class="pre">option_single</span></code> is 1 (1 is the default of EEGLAB: data in single precision).</p></li>
+</ul>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>System</p></th>
+<th class="head"><p>Operating system</p></th>
+<th class="head"><p>MATLAB</p></th>
+<th class="head"><p>Python, NumPy, SciPy, Matplotlib, Qt</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>macOS</p></td>
+<td><p>macOS-14.6.1-arm64-arm-64bit (arm64)</p></td>
+<td><p>25.2.0.3055257 (R2025b) Update 2 (MACA64)</p></td>
+<td><p>3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.1</p></td>
+</tr>
+<tr class="row-odd"><td><p>Linux</p></td>
+<td><p>Linux-6.8.0-149-generic-x86_64-with-glibc2.35 (x86_64)</p></td>
+<td><p>25.2.0.3360999 (R2025b) Update 7 (GLNXA64)</p></td>
+<td><p>3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.0</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The calls in EEGLAB, where <code class="docutils literal notranslate"><span class="pre">fixtures</span></code> is the folder of the input files:</p>
+<div class="highlight-matlab notranslate"><div class="highlight"><pre><span></span><span class="c">% lookup_standard_1005</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;lookup&#39;</span><span class="p">,</span><span class="nb">fullfile</span><span class="p">(</span><span class="n">dipfit</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;standard_BEM&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;elec&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;standard_1005.elc&#39;</span><span class="p">));</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nb">cell2mat</span><span class="p">(</span><span class="nb">cellfun</span><span class="p">(@(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="p">[</span><span class="n">EEG</span><span class="p">.</span><span class="n">chanlocs</span><span class="p">.(</span><span class="n">f</span><span class="p">)]</span><span class="o">&#39;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="s">&#39;X&#39;</span><span class="w"> </span><span class="s">&#39;Y&#39;</span><span class="w"> </span><span class="s">&#39;Z&#39;</span><span class="w"> </span><span class="s">&#39;theta&#39;</span><span class="w"> </span><span class="s">&#39;radius&#39;</span><span class="w"> </span><span class="s">&#39;sph_theta&#39;</span><span class="w"> </span><span class="s">&#39;sph_phi&#39;</span><span class="w"> </span><span class="s">&#39;sph_radius&#39;</span><span class="p">},</span><span class="w"> </span><span class="s">&#39;UniformOutput&#39;</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">));</span>
+
+<span class="c">% lookup_besa</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;lookup&#39;</span><span class="p">,</span><span class="nb">fullfile</span><span class="p">(</span><span class="n">dipfit</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;standard_BESA&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;standard-10-5-cap385.elp&#39;</span><span class="p">));</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nb">cell2mat</span><span class="p">(</span><span class="nb">cellfun</span><span class="p">(@(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="p">[</span><span class="n">EEG</span><span class="p">.</span><span class="n">chanlocs</span><span class="p">.(</span><span class="n">f</span><span class="p">)]</span><span class="o">&#39;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="s">&#39;X&#39;</span><span class="w"> </span><span class="s">&#39;Y&#39;</span><span class="w"> </span><span class="s">&#39;Z&#39;</span><span class="w"> </span><span class="s">&#39;theta&#39;</span><span class="w"> </span><span class="s">&#39;radius&#39;</span><span class="w"> </span><span class="s">&#39;sph_theta&#39;</span><span class="w"> </span><span class="s">&#39;sph_phi&#39;</span><span class="w"> </span><span class="s">&#39;sph_radius&#39;</span><span class="p">},</span><span class="w"> </span><span class="s">&#39;UniformOutput&#39;</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">));</span>
+
+<span class="c">% load_locs_file</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;load&#39;</span><span class="p">,{</span><span class="nb">fullfile</span><span class="p">(</span><span class="n">fixtures</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_chan32.locs&#39;</span><span class="p">),</span><span class="s">&#39;filetype&#39;</span><span class="p">,</span><span class="s">&#39;autodetect&#39;</span><span class="p">});</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nb">cell2mat</span><span class="p">(</span><span class="nb">cellfun</span><span class="p">(@(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="p">[</span><span class="n">EEG</span><span class="p">.</span><span class="n">chanlocs</span><span class="p">.(</span><span class="n">f</span><span class="p">)]</span><span class="o">&#39;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="s">&#39;X&#39;</span><span class="w"> </span><span class="s">&#39;Y&#39;</span><span class="w"> </span><span class="s">&#39;Z&#39;</span><span class="w"> </span><span class="s">&#39;theta&#39;</span><span class="w"> </span><span class="s">&#39;radius&#39;</span><span class="w"> </span><span class="s">&#39;sph_theta&#39;</span><span class="w"> </span><span class="s">&#39;sph_phi&#39;</span><span class="w"> </span><span class="s">&#39;sph_radius&#39;</span><span class="p">},</span><span class="w"> </span><span class="s">&#39;UniformOutput&#39;</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">));</span>
+
+<span class="c">% convert_cart2all</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;convert&#39;</span><span class="p">,{</span><span class="s">&#39;cart2all&#39;</span><span class="p">});</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nb">cell2mat</span><span class="p">(</span><span class="nb">cellfun</span><span class="p">(@(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="p">[</span><span class="n">EEG</span><span class="p">.</span><span class="n">chanlocs</span><span class="p">.(</span><span class="n">f</span><span class="p">)]</span><span class="o">&#39;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="s">&#39;X&#39;</span><span class="w"> </span><span class="s">&#39;Y&#39;</span><span class="w"> </span><span class="s">&#39;Z&#39;</span><span class="w"> </span><span class="s">&#39;theta&#39;</span><span class="w"> </span><span class="s">&#39;radius&#39;</span><span class="w"> </span><span class="s">&#39;sph_theta&#39;</span><span class="w"> </span><span class="s">&#39;sph_phi&#39;</span><span class="w"> </span><span class="s">&#39;sph_radius&#39;</span><span class="p">},</span><span class="w"> </span><span class="s">&#39;UniformOutput&#39;</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">));</span>
+
+<span class="c">% convert_topo2all</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;convert&#39;</span><span class="p">,{</span><span class="s">&#39;topo2all&#39;</span><span class="p">});</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nb">cell2mat</span><span class="p">(</span><span class="nb">cellfun</span><span class="p">(@(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="p">[</span><span class="n">EEG</span><span class="p">.</span><span class="n">chanlocs</span><span class="p">.(</span><span class="n">f</span><span class="p">)]</span><span class="o">&#39;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="s">&#39;X&#39;</span><span class="w"> </span><span class="s">&#39;Y&#39;</span><span class="w"> </span><span class="s">&#39;Z&#39;</span><span class="w"> </span><span class="s">&#39;theta&#39;</span><span class="w"> </span><span class="s">&#39;radius&#39;</span><span class="w"> </span><span class="s">&#39;sph_theta&#39;</span><span class="w"> </span><span class="s">&#39;sph_phi&#39;</span><span class="w"> </span><span class="s">&#39;sph_radius&#39;</span><span class="p">},</span><span class="w"> </span><span class="s">&#39;UniformOutput&#39;</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">));</span>
+
+<span class="c">% transform_rotate</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;transform&#39;</span><span class="p">,</span><span class="s">&#39;TMP = X; X = -Y; Y = TMP&#39;</span><span class="p">);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nb">cell2mat</span><span class="p">(</span><span class="nb">cellfun</span><span class="p">(@(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="p">[</span><span class="n">EEG</span><span class="p">.</span><span class="n">chanlocs</span><span class="p">.(</span><span class="n">f</span><span class="p">)]</span><span class="o">&#39;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="s">&#39;X&#39;</span><span class="w"> </span><span class="s">&#39;Y&#39;</span><span class="w"> </span><span class="s">&#39;Z&#39;</span><span class="w"> </span><span class="s">&#39;theta&#39;</span><span class="w"> </span><span class="s">&#39;radius&#39;</span><span class="w"> </span><span class="s">&#39;sph_theta&#39;</span><span class="w"> </span><span class="s">&#39;sph_phi&#39;</span><span class="w"> </span><span class="s">&#39;sph_radius&#39;</span><span class="p">},</span><span class="w"> </span><span class="s">&#39;UniformOutput&#39;</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">));</span>
+
+<span class="c">% cart2all_then_transform</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;convert&#39;</span><span class="p">,{</span><span class="s">&#39;cart2all&#39;</span><span class="p">},</span><span class="s">&#39;transform&#39;</span><span class="p">,</span><span class="s">&#39;TMP = X; X = -Y; Y = TMP&#39;</span><span class="p">);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nb">cell2mat</span><span class="p">(</span><span class="nb">cellfun</span><span class="p">(@(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="p">[</span><span class="n">EEG</span><span class="p">.</span><span class="n">chanlocs</span><span class="p">.(</span><span class="n">f</span><span class="p">)]</span><span class="o">&#39;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="s">&#39;X&#39;</span><span class="w"> </span><span class="s">&#39;Y&#39;</span><span class="w"> </span><span class="s">&#39;Z&#39;</span><span class="w"> </span><span class="s">&#39;theta&#39;</span><span class="w"> </span><span class="s">&#39;radius&#39;</span><span class="w"> </span><span class="s">&#39;sph_theta&#39;</span><span class="w"> </span><span class="s">&#39;sph_phi&#39;</span><span class="w"> </span><span class="s">&#39;sph_radius&#39;</span><span class="p">},</span><span class="w"> </span><span class="s">&#39;UniformOutput&#39;</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">));</span>
+
+<span class="c">% headrad_85</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;headrad&#39;</span><span class="p">,</span><span class="mi">85</span><span class="p">);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nb">cell2mat</span><span class="p">(</span><span class="nb">cellfun</span><span class="p">(@(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="p">[</span><span class="n">EEG</span><span class="p">.</span><span class="n">chanlocs</span><span class="p">.(</span><span class="n">f</span><span class="p">)]</span><span class="o">&#39;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="s">&#39;X&#39;</span><span class="w"> </span><span class="s">&#39;Y&#39;</span><span class="w"> </span><span class="s">&#39;Z&#39;</span><span class="w"> </span><span class="s">&#39;theta&#39;</span><span class="w"> </span><span class="s">&#39;radius&#39;</span><span class="w"> </span><span class="s">&#39;sph_theta&#39;</span><span class="w"> </span><span class="s">&#39;sph_phi&#39;</span><span class="w"> </span><span class="s">&#39;sph_radius&#39;</span><span class="p">},</span><span class="w"> </span><span class="s">&#39;UniformOutput&#39;</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">));</span>
+
+<span class="c">% delete_channel_3</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;delete&#39;</span><span class="p">,</span><span class="mi">3</span><span class="p">);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nb">cell2mat</span><span class="p">(</span><span class="nb">cellfun</span><span class="p">(@(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="p">[</span><span class="n">EEG</span><span class="p">.</span><span class="n">chanlocs</span><span class="p">.(</span><span class="n">f</span><span class="p">)]</span><span class="o">&#39;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="s">&#39;X&#39;</span><span class="w"> </span><span class="s">&#39;Y&#39;</span><span class="w"> </span><span class="s">&#39;Z&#39;</span><span class="w"> </span><span class="s">&#39;theta&#39;</span><span class="w"> </span><span class="s">&#39;radius&#39;</span><span class="w"> </span><span class="s">&#39;sph_theta&#39;</span><span class="w"> </span><span class="s">&#39;sph_phi&#39;</span><span class="w"> </span><span class="s">&#39;sph_radius&#39;</span><span class="p">},</span><span class="w"> </span><span class="s">&#39;UniformOutput&#39;</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">));</span>
+
+<span class="c">% cart2all_changefield_topo2all</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;convert&#39;</span><span class="p">,{</span><span class="s">&#39;cart2all&#39;</span><span class="p">},</span><span class="s">&#39;changefield&#39;</span><span class="p">,{</span><span class="mi">2</span><span class="p">,</span><span class="s">&#39;theta&#39;</span><span class="p">,</span><span class="mi">20</span><span class="p">},</span><span class="s">&#39;convert&#39;</span><span class="p">,{</span><span class="s">&#39;topo2all&#39;</span><span class="p">});</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nb">cell2mat</span><span class="p">(</span><span class="nb">cellfun</span><span class="p">(@(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="p">[</span><span class="n">EEG</span><span class="p">.</span><span class="n">chanlocs</span><span class="p">.(</span><span class="n">f</span><span class="p">)]</span><span class="o">&#39;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="s">&#39;X&#39;</span><span class="w"> </span><span class="s">&#39;Y&#39;</span><span class="w"> </span><span class="s">&#39;Z&#39;</span><span class="w"> </span><span class="s">&#39;theta&#39;</span><span class="w"> </span><span class="s">&#39;radius&#39;</span><span class="w"> </span><span class="s">&#39;sph_theta&#39;</span><span class="w"> </span><span class="s">&#39;sph_phi&#39;</span><span class="w"> </span><span class="s">&#39;sph_radius&#39;</span><span class="p">},</span><span class="w"> </span><span class="s">&#39;UniformOutput&#39;</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">));</span>
+
+<span class="c">% forcelocs_cz</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;forcelocs&#39;</span><span class="p">,{</span><span class="mi">0</span><span class="p">,</span><span class="s">&#39;X&#39;</span><span class="p">,</span><span class="s">&#39;Cz&#39;</span><span class="p">});</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nb">cell2mat</span><span class="p">(</span><span class="nb">cellfun</span><span class="p">(@(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="p">[</span><span class="n">EEG</span><span class="p">.</span><span class="n">chanlocs</span><span class="p">.(</span><span class="n">f</span><span class="p">)]</span><span class="o">&#39;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="s">&#39;X&#39;</span><span class="w"> </span><span class="s">&#39;Y&#39;</span><span class="w"> </span><span class="s">&#39;Z&#39;</span><span class="w"> </span><span class="s">&#39;theta&#39;</span><span class="w"> </span><span class="s">&#39;radius&#39;</span><span class="w"> </span><span class="s">&#39;sph_theta&#39;</span><span class="w"> </span><span class="s">&#39;sph_phi&#39;</span><span class="w"> </span><span class="s">&#39;sph_radius&#39;</span><span class="p">},</span><span class="w"> </span><span class="s">&#39;UniformOutput&#39;</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">));</span>
+
+<span class="c">% output figure</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;lookup&#39;</span><span class="p">,</span><span class="w"> </span><span class="nb">fullfile</span><span class="p">(</span><span class="n">dipfit</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;standard_BEM&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;elec&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;standard_1005.elc&#39;</span><span class="p">));</span>
+<span class="nb">figure</span><span class="p">;</span><span class="w"> </span><span class="n">topoplot</span><span class="p">([],</span><span class="w"> </span><span class="n">EEG</span><span class="p">.</span><span class="n">chanlocs</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;style&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;blank&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;drawaxis&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;on&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;electrodes&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;labelpoint&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;plotrad&#39;</span><span class="p">,</span><span class="w"> </span><span class="p">[],</span><span class="w"> </span><span class="s">&#39;chaninfo&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">EEG</span><span class="p">.</span><span class="n">chaninfo</span><span class="p">);</span>
+</pre></div>
+</div>
+<p>The same calls in EEGPrep:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># lookup_standard_1005</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="s1">&#39;lookup&#39;</span><span class="p">,</span> <span class="s1">&#39;standard_1005.elc&#39;</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">chan</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="s1">&#39;Y&#39;</span><span class="p">,</span> <span class="s1">&#39;Z&#39;</span><span class="p">,</span> <span class="s1">&#39;theta&#39;</span><span class="p">,</span> <span class="s1">&#39;radius&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_theta&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_phi&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_radius&#39;</span><span class="p">)]</span> <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;chanlocs&#39;</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="n">chan</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="p">[]))])</span>
+
+<span class="c1"># lookup_besa</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="s1">&#39;lookup&#39;</span><span class="p">,</span> <span class="s1">&#39;standard-10-5-cap385.elp&#39;</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">chan</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="s1">&#39;Y&#39;</span><span class="p">,</span> <span class="s1">&#39;Z&#39;</span><span class="p">,</span> <span class="s1">&#39;theta&#39;</span><span class="p">,</span> <span class="s1">&#39;radius&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_theta&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_phi&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_radius&#39;</span><span class="p">)]</span> <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;chanlocs&#39;</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="n">chan</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="p">[]))])</span>
+
+<span class="c1"># load_locs_file</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="s1">&#39;load&#39;</span><span class="p">,</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_chan32.locs&#39;</span><span class="p">),</span> <span class="s1">&#39;filetype&#39;</span><span class="p">,</span> <span class="s1">&#39;autodetect&#39;</span><span class="p">])</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">chan</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="s1">&#39;Y&#39;</span><span class="p">,</span> <span class="s1">&#39;Z&#39;</span><span class="p">,</span> <span class="s1">&#39;theta&#39;</span><span class="p">,</span> <span class="s1">&#39;radius&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_theta&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_phi&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_radius&#39;</span><span class="p">)]</span> <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;chanlocs&#39;</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="n">chan</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="p">[]))])</span>
+
+<span class="c1"># convert_cart2all</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="s1">&#39;convert&#39;</span><span class="p">,</span> <span class="p">[</span><span class="s1">&#39;cart2all&#39;</span><span class="p">])</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">chan</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="s1">&#39;Y&#39;</span><span class="p">,</span> <span class="s1">&#39;Z&#39;</span><span class="p">,</span> <span class="s1">&#39;theta&#39;</span><span class="p">,</span> <span class="s1">&#39;radius&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_theta&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_phi&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_radius&#39;</span><span class="p">)]</span> <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;chanlocs&#39;</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="n">chan</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="p">[]))])</span>
+
+<span class="c1"># convert_topo2all</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="s1">&#39;convert&#39;</span><span class="p">,</span> <span class="p">[</span><span class="s1">&#39;topo2all&#39;</span><span class="p">])</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">chan</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="s1">&#39;Y&#39;</span><span class="p">,</span> <span class="s1">&#39;Z&#39;</span><span class="p">,</span> <span class="s1">&#39;theta&#39;</span><span class="p">,</span> <span class="s1">&#39;radius&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_theta&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_phi&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_radius&#39;</span><span class="p">)]</span> <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;chanlocs&#39;</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="n">chan</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="p">[]))])</span>
+
+<span class="c1"># transform_rotate</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="s1">&#39;transform&#39;</span><span class="p">,</span> <span class="s1">&#39;TMP = X; X = -Y; Y = TMP&#39;</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">chan</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="s1">&#39;Y&#39;</span><span class="p">,</span> <span class="s1">&#39;Z&#39;</span><span class="p">,</span> <span class="s1">&#39;theta&#39;</span><span class="p">,</span> <span class="s1">&#39;radius&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_theta&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_phi&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_radius&#39;</span><span class="p">)]</span> <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;chanlocs&#39;</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="n">chan</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="p">[]))])</span>
+
+<span class="c1"># cart2all_then_transform</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="s1">&#39;convert&#39;</span><span class="p">,</span> <span class="p">[</span><span class="s1">&#39;cart2all&#39;</span><span class="p">],</span> <span class="s1">&#39;transform&#39;</span><span class="p">,</span> <span class="s1">&#39;TMP = X; X = -Y; Y = TMP&#39;</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">chan</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="s1">&#39;Y&#39;</span><span class="p">,</span> <span class="s1">&#39;Z&#39;</span><span class="p">,</span> <span class="s1">&#39;theta&#39;</span><span class="p">,</span> <span class="s1">&#39;radius&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_theta&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_phi&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_radius&#39;</span><span class="p">)]</span> <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;chanlocs&#39;</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="n">chan</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="p">[]))])</span>
+
+<span class="c1"># headrad_85</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="s1">&#39;headrad&#39;</span><span class="p">,</span> <span class="mi">85</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">chan</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="s1">&#39;Y&#39;</span><span class="p">,</span> <span class="s1">&#39;Z&#39;</span><span class="p">,</span> <span class="s1">&#39;theta&#39;</span><span class="p">,</span> <span class="s1">&#39;radius&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_theta&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_phi&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_radius&#39;</span><span class="p">)]</span> <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;chanlocs&#39;</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="n">chan</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="p">[]))])</span>
+
+<span class="c1"># delete_channel_3</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="s1">&#39;delete&#39;</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">chan</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="s1">&#39;Y&#39;</span><span class="p">,</span> <span class="s1">&#39;Z&#39;</span><span class="p">,</span> <span class="s1">&#39;theta&#39;</span><span class="p">,</span> <span class="s1">&#39;radius&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_theta&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_phi&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_radius&#39;</span><span class="p">)]</span> <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;chanlocs&#39;</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="n">chan</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="p">[]))])</span>
+
+<span class="c1"># cart2all_changefield_topo2all</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="s1">&#39;convert&#39;</span><span class="p">,</span> <span class="p">[</span><span class="s1">&#39;cart2all&#39;</span><span class="p">],</span> <span class="s1">&#39;changefield&#39;</span><span class="p">,</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="s1">&#39;theta&#39;</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span> <span class="s1">&#39;convert&#39;</span><span class="p">,</span> <span class="p">[</span><span class="s1">&#39;topo2all&#39;</span><span class="p">])</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">chan</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="s1">&#39;Y&#39;</span><span class="p">,</span> <span class="s1">&#39;Z&#39;</span><span class="p">,</span> <span class="s1">&#39;theta&#39;</span><span class="p">,</span> <span class="s1">&#39;radius&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_theta&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_phi&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_radius&#39;</span><span class="p">)]</span> <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;chanlocs&#39;</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="n">chan</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="p">[]))])</span>
+
+<span class="c1"># forcelocs_cz</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="s1">&#39;forcelocs&#39;</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="s1">&#39;Cz&#39;</span><span class="p">])</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">chan</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="s1">&#39;Y&#39;</span><span class="p">,</span> <span class="s1">&#39;Z&#39;</span><span class="p">,</span> <span class="s1">&#39;theta&#39;</span><span class="p">,</span> <span class="s1">&#39;radius&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_theta&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_phi&#39;</span><span class="p">,</span> <span class="s1">&#39;sph_radius&#39;</span><span class="p">)]</span> <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;chanlocs&#39;</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="n">chan</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="p">[]))])</span>
+
+<span class="c1"># output figure</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_chanedit</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="s1">&#39;lookup&#39;</span><span class="p">,</span> <span class="s1">&#39;standard_1005.elc&#39;</span><span class="p">)</span>
+<span class="n">located</span> <span class="o">=</span> <span class="p">[</span><span class="n">chan</span> <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;chanlocs&#39;</span><span class="p">]</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="n">chan</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;X&#39;</span><span class="p">,</span> <span class="p">[]))]</span>
+<span class="n">figure</span><span class="p">,</span> <span class="n">axes</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">()</span>
+<span class="n">topoplot</span><span class="p">([],</span> <span class="n">located</span><span class="p">,</span> <span class="n">electrodes</span><span class="o">=</span><span class="s1">&#39;labelpoint&#39;</span><span class="p">,</span> <span class="n">axes</span><span class="o">=</span><span class="n">axes</span><span class="p">)</span>
+</pre></div>
+</div>
+<details class="sd-sphinx-override sd-dropdown sd-card sd-mb-3">
+<summary class="sd-summary-title sd-card-header">
+<span class="sd-summary-text">SHA-256 digest of each capture</span><span class="sd-summary-state-marker sd-summary-chevron-right"><svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.72 18.78a.75.75 0 0 1 0-1.06L14.44 12 8.72 6.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0Z"></path></svg></span></summary><div class="sd-summary-content sd-card-body docutils">
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p class="sd-card-text">File</p></th>
+<th class="head"><p class="sd-card-text">SHA-256</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eeglab_mac.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">db93ad1a6c32011426ec4bdb86f72a8ff94dd1824ec0119c3d1cd6d0eeca1649</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eeglab_mac.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">29eb6d59a4ed905eea9f3cbfe2b1b67fd7558fafaa99d72cfb8c457355af7ebd</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eegprep_mac.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">ca00344e4a8095cfb7749932c251882147f7fe668662c60823c98b9adee6785a</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eegprep_mac.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">62e243a24e324ff4b236e50429e2993fb486ca0448ff61cc6bda694c26ba31c2</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eeglab_linux.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">8cb5c47c169b219954a8ccf4a5ecc729f0a9ee310556fb68284d44a4cacda97a</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eeglab_linux.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">fae6afa4f0bbc7d14974ce95e7745452e1eaaa11635c4f2d82dd0516023dc0f3</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eegprep_linux.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">f88fcd6d8dd7dac12beb770872aa181964da5167dc10e9307d1922458fc0db06</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eegprep_linux.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">dd85c6d8a432218b29911f8a2db12aa4b4d78e2d71369a2e0c66f8d11783d196</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</details></section>
+<section id="known-differences">
+<h2>Known differences<a class="headerlink" href="#known-differences" title="Link to this heading">#</a></h2>
+<p>Every difference seen in the captures and in the numbers of this page is listed
+here.</p>
+<p><strong>Numbers</strong></p>
+<p>The bound of this page is 1e-09. It is stricter than for the data of a dataset,
+because channel locations are computed in double precision in both programs.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">convert_topo2all</span></code> <strong>fails: EEGLAB leaves the Cartesian coordinates empty.</strong>
+The sample dataset <code class="docutils literal notranslate"><span class="pre">eeglab_data.set</span></code> stores no spherical radius. Called on
+it, <code class="docutils literal notranslate"><span class="pre">pop_chanedit(EEG,</span> <span class="pre">'convert',</span> <span class="pre">{'topo2all'})</span></code> leaves <code class="docutils literal notranslate"><span class="pre">X</span></code>, <code class="docutils literal notranslate"><span class="pre">Y</span></code> and
+<code class="docutils literal notranslate"><span class="pre">Z</span></code> empty for every channel in EEGLAB. EEGPrep computes them on a sphere of
+radius 85. The two results do not have the same number of values, so no
+distance is computed. Once the radius is filled by <code class="docutils literal notranslate"><span class="pre">'convert',</span>
+<span class="pre">{'cart2all'}</span></code>, the same conversion agrees in the two programs (test case
+<code class="docutils literal notranslate"><span class="pre">cart2all_changefield_topo2all</span></code>, 1.6e-16).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">transform_rotate</span></code> <strong>fails: neither program applies the transform.</strong> On the
+same dataset, EEGLAB prints <code class="docutils literal notranslate"><span class="pre">Unknown</span> <span class="pre">error</span> <span class="pre">when</span> <span class="pre">applying</span> <span class="pre">transform</span></code>, changes
+values of the first channel only and returns. EEGPrep raises an error. Its
+message says that the transform is invalid, where the cause is the missing
+spherical radius. Once the radius is filled, both programs apply the same
+transform and agree (test case <code class="docutils literal notranslate"><span class="pre">cart2all_then_transform</span></code>, 1.6e-16).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">delete_channel_3</span></code> <strong>fails: the two programs do not refuse the call the same
+way.</strong> Neither program removes the location of a channel that has data. EEGLAB
+prints <code class="docutils literal notranslate"><span class="pre">Channel</span> <span class="pre">structure</span> <span class="pre">size</span> <span class="pre">not</span> <span class="pre">consistent</span> <span class="pre">with</span> <span class="pre">the</span> <span class="pre">data</span> <span class="pre">so</span> <span class="pre">changes</span> <span class="pre">will</span> <span class="pre">be</span>
+<span class="pre">ignored</span></code> and returns the dataset unchanged. EEGPrep raises an error, so there
+is no result to compare.</p></li>
+<li><p>The eight other test cases are at 3.9e-16 at most, the rounding of double
+precision numbers, with the same distances on both systems.</p></li>
+</ul>
+<p>The three failing test cases are followed in issue
+<a class="reference external" href="https://github.com/sccn/eegprep/issues/1252">#1252</a>.</p>
+<p><strong>Window</strong></p>
+<ul class="simple">
+<li><p><strong>The text in the edit boxes is dark blue in EEGPrep</strong> and black in EEGLAB, on
+both systems.</p></li>
+<li><p><strong>macOS: the EEGPrep window is 100 points taller</strong> and 18 points wider,
+890 × 1034 points against 872 × 934. The height of the EEGPrep windows is
+followed in issue <a class="reference external" href="https://github.com/sccn/eegprep/issues/1221">#1221</a>.</p></li>
+<li><p><strong>macOS: the menu</strong> <code class="docutils literal notranslate"><span class="pre">Nose</span> <span class="pre">along</span> <span class="pre">+X</span></code> <strong>does not have the same shape.</strong> EEGLAB
+draws it with rounded corners and a triangle, EEGPrep with square corners and a
+chevron.</p></li>
+<li><p><strong>macOS: the text of the buttons is dark blue in EEGPrep</strong> and black in EEGLAB,
+and the buttons have square corners against rounded ones. A checked box is
+drawn smaller in EEGPrep.</p></li>
+<li><p><strong>Linux: the buttons and the menu are grey or white with square corners in
+EEGPrep</strong>, light blue with rounded corners in EEGLAB. The EEGPrep title bar has
+no minimize and no maximize button. The EEGPrep window is 17 pixels wider
+(917 × 705 against 900 × 705).</p></li>
+<li><p>macOS: the title bars of the two windows are grey. Neither window was the
+active one when it was captured.</p></li>
+</ul>
+<p>The style of the controls is shared by all the windows of EEGPrep and is followed
+in issue <a class="reference external" href="https://github.com/sccn/eegprep/issues/745">#745</a>.
+The differences of this window are followed in issue
+<a class="reference external" href="https://github.com/sccn/eegprep/issues/1252">#1252</a>.</p>
+<p><strong>Output</strong></p>
+<p>The figure is what the <strong>Plot 2-D</strong> button of the window draws, after the
+locations are looked up in the template <code class="docutils literal notranslate"><span class="pre">standard_1005.elc</span></code>.</p>
+<ul class="simple">
+<li><p><strong>The figure does not have the same shape.</strong> EEGLAB uses the default figure
+size of MATLAB: 1111 × 725 points on macOS and 1404 × 902 pixels on Linux.
+EEGPrep opens a smaller figure: 640 × 552 points on macOS and 650 × 553
+pixels on Linux.</p></li>
+<li><p><strong>The head is much smaller in EEGPrep</strong>: about 210 pixels wide against 555 on
+Linux. The labels of the channels are closer together, and those at the edge
+run over the outline of the head.</p></li>
+<li><p><strong>The count of channels is not the same.</strong> EEGLAB writes <code class="docutils literal notranslate"><span class="pre">30</span> <span class="pre">of</span> <span class="pre">32</span> <span class="pre">electrode</span>
+<span class="pre">locations</span> <span class="pre">shown</span></code> and EEGPrep <code class="docutils literal notranslate"><span class="pre">30</span> <span class="pre">of</span> <span class="pre">30</span></code>. The dataset has 32 channels, and
+the template has no location for <code class="docutils literal notranslate"><span class="pre">EOG1</span></code> and <code class="docutils literal notranslate"><span class="pre">EOG2</span></code>.</p></li>
+<li><p><strong>EEGLAB draws the two axes</strong> <code class="docutils literal notranslate"><span class="pre">+X</span></code> <strong>and</strong> <code class="docutils literal notranslate"><span class="pre">+Y</span></code> at the top left of the
+figure. EEGPrep does not.</p></li>
+<li><p><strong>The two lines of text below the head are not at the same place.</strong> EEGLAB
+writes them at the left of the head, and the second one, <code class="docutils literal notranslate"><span class="pre">Click</span> <span class="pre">on</span> <span class="pre">electrodes</span>
+<span class="pre">to</span> <span class="pre">toggle</span> <span class="pre">name/number</span></code>, is cut by the bottom of the figure. EEGPrep centres
+them under the head and shows both.</p></li>
+<li><p><strong>The title is bold in EEGLAB</strong> and regular in EEGPrep. The background is white
+in EEGPrep and light blue in EEGLAB.</p></li>
+<li><p>MATLAB R2025b shows a new figure as a tab of its “Figures” window. For this
+page the figure is opened as a separate window, so that it can be captured.</p></li>
+<li><p>The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
+the Matplotlib toolbar. This difference is intended.</p></li>
+</ul>
+<p>The figure differences are followed in issue
+<a class="reference external" href="https://github.com/sccn/eegprep/issues/1252">#1252</a>.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="index.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Parity with EEGLAB</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="pop_eegfiltnew.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">pop_eegfiltnew</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=55c26ed414f5f8a31ebb"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=55c26ed414f5f8a31ebb"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2024-2026, EEGPrep contributors.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.1.0.
+    <br/>
+  </p>
+</div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>
