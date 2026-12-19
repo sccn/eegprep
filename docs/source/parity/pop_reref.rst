@@ -198,9 +198,9 @@ No numbers yet. The Windows machine was out of memory on December 17, 2026.
 How it was made
 ---------------
 
-- **Date:** 2026-12-18 (UTC).
+- **Date:** 2026-12-19 (UTC).
 - **EEGLAB:** commit `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__ of the default branch, a clean clone on each system.
-- **EEGPrep:** commit `d8cc1ad93 <https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87>`__ of the default branch, a clean clone on each system.
+- **EEGPrep:** commit `e7558a9a6 <https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7>`__ of the default branch, a clean clone on each system.
 - **Input files:** ``sample_data/eeglab_data.set`` and ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with their ``.fdt`` files. Their SHA-256 digests are the same on every system.
 - **Threads:** one computing thread in both programs.
 - **EEGLAB options:** ``option_single`` is 1 (1 is the default of EEGLAB: data in single precision).
@@ -307,13 +307,13 @@ The same calls in EEGPrep:
       * - File
         - SHA-256
       * - ``window_eeglab_mac.png``
-        - ``1d34a806c4c686a9c7c6ec393cf86348aff05c9bc2bb4505e9efb6197e4adf95``
+        - ``d9313eb36db71c48070ea250b89dc593e54dfea486cb684a97f41dc2d9ecb351``
       * - ``output_eeglab_mac.png``
-        - ``8a6705f1c53236f0021a7d9a7c304ffae1034abfd64e9c382e2fe1e5671b6a57``
+        - ``dcc4e0263774f99fcd56dc1490ac7f44c10dfafd3383fa2a05ba74dc0ca6b9a9``
       * - ``window_eegprep_mac.png``
-        - ``93dfea5eb1f05789444c6b882b4dfecd46fd3f63e3926f7b82ee947850641c1f``
+        - ``4300180b1651c37720eede637556953548885f29c40181d02d9677f6f0656a7c``
       * - ``output_eegprep_mac.png``
-        - ``9ab58c8cd5060f5f90077eb042bf90f146511c7dae1a0bd8e5a08ee1ebd235e3``
+        - ``7d31ea0951cbcb3f6bb5e220c959f74c749b3b8559c857910246691a9a7ded2b``
       * - ``window_eeglab_linux.png``
         - ``6121e8f94b69a3d96629c84b4b1442081e479666ed5bd68991e039f8cb9a899d``
       * - ``output_eeglab_linux.png``
@@ -351,8 +351,13 @@ here.
 
 - **The text in the edit boxes is dark blue in EEGPrep** and black in EEGLAB, on
   both systems.
-- **macOS: the EEGPrep window is 49 points taller** and 7 points narrower, 583 × 517 points
-  against 590 × 468. The height of the EEGPrep windows is followed in issue
+- **macOS: the EEGPrep window is 114 points shorter** and 7 points narrower, 583 ×
+  354 points against 590 × 468. Its rows are closer together and its edit boxes
+  are 22 points high against 30. A label sits 4 to 5 points above the middle of
+  its edit box, against 2 points below in EEGLAB. EEGPrep gives a window the same
+  height on every system, the one EEGLAB gives it on Linux, while EEGLAB makes its
+  own windows 1.5 times taller on macOS. This difference is intended and was
+  decided in issue
   `#1221 <https://github.com/sccn/eegprep/issues/1221>`__.
 - **macOS: the text of the buttons is dark blue in EEGPrep** and black in EEGLAB,
   and the buttons have square corners against rounded ones.

@@ -211,9 +211,9 @@ No numbers yet. The Windows machine was out of memory on December 17, 2026.
 How it was made
 ---------------
 
-- **Date:** 2026-12-18 (UTC).
+- **Date:** 2026-12-19 (UTC).
 - **EEGLAB:** commit `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__ of the default branch, a clean clone on each system.
-- **EEGPrep:** commit `d8cc1ad93 <https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87>`__ of the default branch, a clean clone on each system.
+- **EEGPrep:** commit `e7558a9a6 <https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7>`__ of the default branch, a clean clone on each system.
 - **Input files:** ``sample_data/eeglab_data.set`` and ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with their ``.fdt`` files. Their SHA-256 digests are the same on every system.
 - **Threads:** one computing thread in both programs.
 - **EEGLAB options:** ``option_single`` is 1 (1 is the default of EEGLAB: data in single precision).
@@ -330,9 +330,9 @@ The same calls in EEGPrep:
       * - File
         - SHA-256
       * - ``output_eeglab_mac.png``
-        - ``20a6f01a0785dd41faa499ae3d89a4ed22023e7d4993ad2d2967ff66d4bb3925``
+        - ``5bd2f7b55363db9267c2168ff608dba641df3bb853be8a0030f1c8a06669e945``
       * - ``output_eegprep_mac.png``
-        - ``60a4f582d90a405db3b22be0420752c204efa44a6895507198dedda74a492a7b``
+        - ``6502d1f9f69735514dc4a0782dc790b71c531bf8c7b630dc2789f694f74e685f``
       * - ``output_eeglab_linux.png``
         - ``25a1791124242d74711edae067065cd2344817c4ab5c1b400d2d1b04de55235c``
       * - ``output_eegprep_linux.png``
