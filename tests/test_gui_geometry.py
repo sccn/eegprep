@@ -276,10 +276,9 @@ def sample_eeg(samples):
 
 
 @pytest.mark.gui
-@pytest.mark.skipif(sys.platform != "linux", reason="the reference is MATLAB on Linux")
 @pytest.mark.parametrize("name", FILE_DIALOG_CALLS)
 def test_public_file_dialog_matches_matlab_height(name, sample_eeg):
-    """Open the public File menu form and compare its content height to the native MATLAB capture."""
+    """Open the public File menu form: on every system its content is as high as MATLAB's on Linux."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
     from eegprep.functions.guifunc.qt import QtDialogRenderer
@@ -300,7 +299,6 @@ def test_public_file_dialog_matches_matlab_height(name, sample_eeg):
 
 
 @pytest.mark.gui
-@pytest.mark.skipif(sys.platform != "linux", reason="the reference is MATLAB on Linux")
 @pytest.mark.parametrize("name", LOADER_SETTINGS_CASES)
 def test_public_loader_settings(name, tmp_path, sample_eeg):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -351,7 +349,6 @@ def test_layout_places_controls_where_matlab_does(name):
         controls,
         (help_button, *buttons),
         geomvert=record["geomvert"] or None,
-        platform="linux",
     )
 
     # MATLAB rounds some figure heights to a whole pixel, and widens a narrow figure by a little more
@@ -494,7 +491,6 @@ def test_headplot_without_spline_opens_a_notice_then_setup(samples):
 
 
 @pytest.mark.gui
-@pytest.mark.skipif(sys.platform != "linux", reason="the MATLAB reference positions were measured on Linux")
 @pytest.mark.parametrize("name", CASES)
 def test_drawn_dialog_has_matlab_rows_and_aligned_edit_boxes(name):
     """Rows, row heights and the vertical alignment of edit boxes do not depend on the font of the machine."""

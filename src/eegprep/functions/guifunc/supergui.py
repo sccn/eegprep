@@ -10,15 +10,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-import sys
 from typing import Any
 
 from .spec import BORDERS, INPUTGUI_MINWIDTH, SPACING, DialogSpec, GeomCell
 
 # Size in pixels of the MATLAB figure that supergui.m fills before it rescales it.
 FIGURE_SIZE = (560, 420)
-# supergui.m scales the figure height by 0.9, by 1.5 more on a Mac and by 1.08 more on Windows.
-HEIGHT_FACTOR = {"linux": 0.9, "darwin": 0.9 * 1.5, "win32": 0.9 * 1.08}
+# supergui.m scales the figure height by 0.9, by 1.5 more on a Mac and by 1.08 more on Windows (lines 417
+# to 432). EEGPrep keeps 0.9 on every system: its texts have the same height in pixels everywhere, so a
+# dialog is as tall on macOS and Windows as on Linux.
+HEIGHT_FACTOR = 0.9
 # adjustbuttons of inputgui.m: pixels between two buttons, around the row, and around a button label.
 BUTTON_GAP = 8
 BUTTON_MARGIN = 10
@@ -125,7 +126,6 @@ def supergui_layout(
     minwidth: float = INPUTGUI_MINWIDTH,
     adjust_button_width: bool = False,
     buttons: Sequence[tuple[int, bool]] = (),
-    platform: str = sys.platform,
 ) -> SuperguiLayout:
     """Place the controls of a dialog as EEGLAB's ``supergui`` and ``inputgui`` do.
 
@@ -140,7 +140,6 @@ def supergui_layout(
         adjust_button_width: Include pushbutton widths when scaling the figure width (``'adjustbuttonwidth', 'on'``).
         buttons: ``(index, align_left)`` of the Help, Cancel and Ok buttons that ``inputgui`` adds, in row
             order. They get the width of their label, at least 80 pixels, and the figure widens to hold them.
-        platform: ``sys.platform`` value that selects the height factor of supergui.m.
 
     Returns:
         The figure size and one rectangle ``(x, y, width, height)`` per control, in pixels from the top
@@ -184,7 +183,7 @@ def supergui_layout(
             factmulty = max(factmulty, control.extent[1] / (height * FIGURE_SIZE[1]))
     factmultx = max(factmultx * 1.1, 0.1)
     figure_width = max(FIGURE_SIZE[0] * factmultx, minwidth)
-    figure_height = FIGURE_SIZE[1] * factmulty * HEIGHT_FACTOR.get(platform, HEIGHT_FACTOR["linux"])
+    figure_height = FIGURE_SIZE[1] * factmulty * HEIGHT_FACTOR
     if figure_height <= 0:
         heights = ", ".join(
             f"{index + 1} ({control.style}): {control.extent[1]:g}"
@@ -230,7 +229,6 @@ def inputgui_layout(
     borders: Sequence[float] = BORDERS,
     spacing: Sequence[float] = SPACING,
     minwidth: float = INPUTGUI_MINWIDTH,
-    platform: str = sys.platform,
 ) -> SuperguiLayout:
     """Place the controls of a dialog and its Help, Cancel and Ok buttons as EEGLAB's ``inputgui`` does.
 
@@ -270,7 +268,6 @@ def inputgui_layout(
         spacing=spacing,
         minwidth=minwidth,
         buttons=button_cells,
-        platform=platform,
     )
 
 
