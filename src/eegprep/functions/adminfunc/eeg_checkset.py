@@ -486,7 +486,7 @@ def _refresh_icaact(EEG) -> None:
         or EEG['icasphere'].size == 0
     ):
         return
-    indices = EEG['icachansind']
+    indices = np.asarray(EEG.get('icachansind', []), dtype=int)
     ica_data = EEG['data'][indices, :] if indices.size else EEG['data']
 
     # eeg_checkset.m:997 compares the channels with the sphere columns. The

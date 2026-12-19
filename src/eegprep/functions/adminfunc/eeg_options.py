@@ -77,6 +77,11 @@ def double_precision_inside():
         _DOUBLE_PRECISION_INSIDE.reset(token)
 
 
+def rounds_to_single() -> bool:
+    """Whether a function rounds the dataset it returns to single precision."""
+    return bool(EEG_OPTIONS["option_single"]) and not _DOUBLE_PRECISION_INSIDE.get()
+
+
 def apply_option_single(EEG):
     """Round ``data`` and ``icaact`` to single precision when ``option_single`` is set.
 
@@ -86,7 +91,7 @@ def apply_option_single(EEG):
     each of the two fields is rounded on its own. The dataset is changed in
     place and returned.
     """
-    if _DOUBLE_PRECISION_INSIDE.get() or not EEG_OPTIONS["option_single"]:
+    if not rounds_to_single():
         return EEG
     for field in ("data", "icaact"):
         value = EEG.get(field)

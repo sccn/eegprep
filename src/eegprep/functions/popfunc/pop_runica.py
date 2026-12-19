@@ -10,6 +10,8 @@ from typing import Any, NoReturn
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _refresh_icaact
+from eegprep.functions.adminfunc.eeg_options import apply_option_single
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._ica_utils import flatten_ica_data, scale_ica_to_rms_microvolt
@@ -254,6 +256,8 @@ def _runica_on_dataset(EEG, icatype, options, *, reorder, chanind):
     output["icawinv"] = subset["icawinv"]
     output["icaact"] = subset["icaact"]
     output["icachansind"] = np.asarray(chanind)
+    # pop_runica.m:655 ends with eeg_checkset, which rounds every channel.
+    apply_option_single(output)
     return _finalize_ica_dataset(output, prepared), options
 
 
@@ -397,7 +401,9 @@ def _copy_ica_fields(EEG, source):
     for key in ["icaweights", "icasphere", "icawinv"]:
         output[key] = copy.deepcopy(source[key])
     output["icachansind"] = copy.deepcopy(source.get("icachansind", np.arange(int(output.get("nbchan", 0)))))
-    output["icaact"] = np.array([])
+    # pop_runica.m:653 ends with eeg_checkset, which rounds the data and computes the activations.
+    apply_option_single(output)
+    _refresh_icaact(output)
     return output
 
 

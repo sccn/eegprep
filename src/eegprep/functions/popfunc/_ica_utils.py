@@ -1,7 +1,7 @@
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import _refresh_icaact, option_scaleicarms
-from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, apply_option_single
+from eegprep.functions.adminfunc.eeg_options import apply_option_single, rounds_to_single
 from eegprep.functions.miscfunc.misc import finite_matmul, finite_pinv
 from eegprep.functions.miscfunc.pinv import pinv
 
@@ -82,7 +82,7 @@ def scale_ica_to_rms_microvolt(EEG):
     the class of the data), so a save and reload leaves them unchanged.
     """
     apply_option_single(_scale_ica_to_rms_microvolt(EEG))
-    if EEG_OPTIONS["option_single"] and np.asarray(EEG.get("icaact", [])).size:
+    if rounds_to_single() and np.asarray(EEG.get("icaact", [])).size:
         _refresh_icaact(EEG)
     return EEG
 
