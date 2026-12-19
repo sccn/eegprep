@@ -5,10 +5,18 @@
 Usage:
 
 ```python
+EEG = pop_loadset()  # choose the file in a window
 EEG = pop_loadset("sample.set")
+EEG, com = pop_loadset("sample.set", return_com=True)
 metadata = pop_loadset("sample.set", loadmode="info")
 channel_10 = pop_loadset("sample.set", loadmode=10)
 ```
+
+Called without a file name, `pop_loadset` opens the file chooser and returns
+`None` (or `(None, "")` with `return_com=True`) if it is cancelled. Without a
+display it raises an error that asks for the file name. `return_com=True` also
+returns the history command that reloads the same file, for example
+`EEG = pop_loadset('filename', 'sample.set', 'filepath', '/data');`.
 
 `loadmode="info"` loads the dataset metadata while leaving `EEG["data"]` as
 the stored data filename when that sidecar exists, or `"in set file"` when the
