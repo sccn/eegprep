@@ -1,0 +1,8 @@
+   * - :doc:`pop_eegfiltnew`
+     - Same controls, order and default values on macOS and Linux. The style of the
+       buttons and the height on macOS differ. Windows not captured yet.
+     - 7.1e-18 at most: the 8 test cases are within the bound of 1e-05, and 7 are
+       identical to EEGLAB.
+     - 2026-12-18
+     - `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__
+     - `d8cc1ad93 <https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87>`__
