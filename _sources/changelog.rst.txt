@@ -50,6 +50,30 @@ Unreleased
   small, such as a flat stretch after the high-pass filter. The 12 P300 recordings of
   the EEGLAB comparison are identical bit for bit. (#1206)
 
+- ``option_single`` now has an effect, and it is on by default. A dataset kept in
+  memory equals the same dataset saved and loaded again. Before, a save and reload
+  between two steps moved the final data by up to 3.8e-4 microvolts. ``eeg_checkset``
+  rounds double precision ``EEG["data"]`` and ``EEG["icaact"]`` to single precision,
+  as in EEGLAB, so a dataset built in double becomes single at the first function
+  that checks it. ``clean_drifts``, ``clean_channels``, ``clean_channels_nolocs``,
+  ``clean_asr`` and ``eeg_interp`` return single precision samples for single
+  precision input (before, double), and the ICA functions store the activations
+  that loading the dataset computes. ``pop_runica`` on concatenated datasets
+  returns these activations in each dataset (before, none). ``clean_artifacts``
+  computes its stages in double precision and rounds once at its end.
+  ``eeg_interp`` computes the interpolation in double precision whatever the
+  precision of the data (before, in the precision of the data), which moved the
+  interpolated channels of 12 single precision recordings by up to 1.1e-5
+  microvolts. Set
+  ``pop_editoptions(option_single=0)`` to keep double precision; loading a two-file
+  dataset (``.fdt``) then returns ``float64``, and a one-file ``.set`` returns the
+  precision it was saved with. See :ref:`data_precision`. (#1182)
+
+- ``eeg_checkset`` keeps the ICA activations of a decomposition with fewer
+  components than channels (``pcakeep``, a rank reduction). Before, it compared the
+  channels with the columns of ``icaweights``, not of ``icasphere``, and emptied
+  ``EEG["icaact"]``. (#1182)
+
 - ``std_precomp`` computes the spectrum of a continuous dataset (one trial) on 1 s
   epochs, one every 0.5 s, as EEGLAB ``std_spec`` does. Before, ``'psd'`` was a Welch
   estimate over the whole recording, 0.23 dB (median) and up to 5.0 dB from EEGLAB on

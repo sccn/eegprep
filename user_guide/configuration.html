@@ -603,13 +603,55 @@ native panel opens as a sheet attached to the requesting window.</p></td>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">option_scaleicarms</span></code></p></td>
 <td><p>Scale ICA component activations to RMS microvolt during checkset paths.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">option_cachesize</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">option_single</span></code></p></td>
+<td><p>Keep <code class="docutils literal notranslate"><span class="pre">EEG[&quot;data&quot;]</span></code> and <code class="docutils literal notranslate"><span class="pre">EEG[&quot;icaact&quot;]</span></code> in single precision (<code class="docutils literal notranslate"><span class="pre">1</span></code>,
+the default) or in double precision (<code class="docutils literal notranslate"><span class="pre">0</span></code>). See <a class="reference internal" href="#data-precision"><span class="std std-ref">Data Precision</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">option_cachesize</span></code></p></td>
 <td><p>STUDY cache size in MB for implemented STUDY measure workflows.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
 <p>For storage details, see <a class="reference internal" href="storage.html#large-dataset-storage"><span class="std std-ref">Large-Dataset Storage</span></a>.</p>
+</section>
+<section id="data-precision">
+<span id="id2"></span><h2>Data Precision<a class="headerlink" href="#data-precision" title="Link to this heading">#</a></h2>
+<p>A two-file dataset (a <code class="docutils literal notranslate"><span class="pre">.set</span></code> header with a <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> data file) always stores
+its samples in single precision (<code class="docutils literal notranslate"><span class="pre">float32</span></code>). A one-file <code class="docutils literal notranslate"><span class="pre">.set</span></code> stores them
+in the precision they have in memory. With <code class="docutils literal notranslate"><span class="pre">option_single</span></code> set, which is the
+default, the data in memory are single precision, so the dataset in memory
+holds the same numbers as either kind of file, and saving a dataset between two
+steps and loading it again changes nothing:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> rounds double precision <code class="docutils literal notranslate"><span class="pre">EEG[&quot;data&quot;]</span></code> and
+<code class="docutils literal notranslate"><span class="pre">EEG[&quot;icaact&quot;]</span></code> to single precision. Most functions end with it, so a
+dataset built in double precision (from NumPy or an importer) becomes single
+precision at the first of them.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">clean_drifts</span></code>, <code class="docutils literal notranslate"><span class="pre">clean_channels</span></code>, <code class="docutils literal notranslate"><span class="pre">clean_channels_nolocs</span></code>,
+<code class="docutils literal notranslate"><span class="pre">clean_asr</span></code>, <code class="docutils literal notranslate"><span class="pre">clean_windows</span></code> and <code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code> compute in double
+precision and return single precision samples when their input was single
+precision.
+<code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> runs these stages in double precision and rounds once at
+its end, because rounding between the stages would change the ASR output.</p></li>
+<li><p>The ICA functions store the product of the unmixing matrix and the data in
+single precision, which is what loading a dataset computes.</p></li>
+</ul>
+<p>With <code class="docutils literal notranslate"><span class="pre">option_single</span></code> at <code class="docutils literal notranslate"><span class="pre">0</span></code>, functions return what they computed. A
+two-file dataset is then loaded as <code class="docutils literal notranslate"><span class="pre">float64</span></code> arrays and still saved as
+<code class="docutils literal notranslate"><span class="pre">float32</span></code>, so a dataset saved and reloaded between two steps can differ from
+the one kept in memory, by up to 3.8e-4 microvolts after an ICA with Picard on
+the recordings we measured. A one-file <code class="docutils literal notranslate"><span class="pre">.set</span></code> keeps the precision it was
+saved with: <code class="docutils literal notranslate"><span class="pre">float64</span></code> when it was saved with the option at <code class="docutils literal notranslate"><span class="pre">0</span></code>,
+<code class="docutils literal notranslate"><span class="pre">float32</span></code> when it was saved with the option set.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">eegprep</span><span class="w"> </span><span class="kn">import</span> <span class="n">pop_editoptions</span>
+
+<span class="n">pop_editoptions</span><span class="p">(</span><span class="n">option_single</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>STUDY measures (spectra, ERPs) are stored in double precision with either
+setting. EEGLAB has the same option, in its Preferences window, and rounds
+STUDY measures to single precision as well.</p>
 </section>
 <section id="set-options-from-gui-or-console">
 <h2>Set Options From GUI or Console<a class="headerlink" href="#set-options-from-gui-or-console" title="Link to this heading">#</a></h2>
@@ -837,6 +879,7 @@ GUI refresh. A saved menu choice is restored on restart.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#common-global-options">Common Global Options</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#data-precision">Data Precision</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#set-options-from-gui-or-console">Set Options From GUI or Console</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#preprocessing-parameters">Preprocessing Parameters</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reusable-presets">Reusable Presets</a></li>

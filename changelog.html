@@ -540,6 +540,28 @@ kept samples were taken from the ASR output. A sample is kept when ASR changes i
 less than 1e-8 summed over channels, so the output moves only where the signal is that
 small, such as a flat stretch after the high-pass filter. The 12 P300 recordings of
 the EEGLAB comparison are identical bit for bit. (#1206)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">option_single</span></code> now has an effect, and it is on by default. A dataset kept in
+memory equals the same dataset saved and loaded again. Before, a save and reload
+between two steps moved the final data by up to 3.8e-4 microvolts. <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code>
+rounds double precision <code class="docutils literal notranslate"><span class="pre">EEG[&quot;data&quot;]</span></code> and <code class="docutils literal notranslate"><span class="pre">EEG[&quot;icaact&quot;]</span></code> to single precision,
+as in EEGLAB, so a dataset built in double becomes single at the first function
+that checks it. <code class="docutils literal notranslate"><span class="pre">clean_drifts</span></code>, <code class="docutils literal notranslate"><span class="pre">clean_channels</span></code>, <code class="docutils literal notranslate"><span class="pre">clean_channels_nolocs</span></code>,
+<code class="docutils literal notranslate"><span class="pre">clean_asr</span></code> and <code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code> return single precision samples for single
+precision input (before, double), and the ICA functions store the activations
+that loading the dataset computes. <code class="docutils literal notranslate"><span class="pre">pop_runica</span></code> on concatenated datasets
+returns these activations in each dataset (before, none). <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code>
+computes its stages in double precision and rounds once at its end.
+<code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code> computes the interpolation in double precision whatever the
+precision of the data (before, in the precision of the data), which moved the
+interpolated channels of 12 single precision recordings by up to 1.1e-5
+microvolts. Set
+<code class="docutils literal notranslate"><span class="pre">pop_editoptions(option_single=0)</span></code> to keep double precision; loading a two-file
+dataset (<code class="docutils literal notranslate"><span class="pre">.fdt</span></code>) then returns <code class="docutils literal notranslate"><span class="pre">float64</span></code>, and a one-file <code class="docutils literal notranslate"><span class="pre">.set</span></code> returns the
+precision it was saved with. See <a class="reference internal" href="user_guide/configuration.html#data-precision"><span class="std std-ref">Data Precision</span></a>. (#1182)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> keeps the ICA activations of a decomposition with fewer
+components than channels (<code class="docutils literal notranslate"><span class="pre">pcakeep</span></code>, a rank reduction). Before, it compared the
+channels with the columns of <code class="docutils literal notranslate"><span class="pre">icaweights</span></code>, not of <code class="docutils literal notranslate"><span class="pre">icasphere</span></code>, and emptied
+<code class="docutils literal notranslate"><span class="pre">EEG[&quot;icaact&quot;]</span></code>. (#1182)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> computes the spectrum of a continuous dataset (one trial) on 1 s
 epochs, one every 0.5 s, as EEGLAB <code class="docutils literal notranslate"><span class="pre">std_spec</span></code> does. Before, <code class="docutils literal notranslate"><span class="pre">'psd'</span></code> was a Welch
 estimate over the whole recording, 0.23 dB (median) and up to 5.0 dB from EEGLAB on

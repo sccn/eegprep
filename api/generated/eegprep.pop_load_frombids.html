@@ -713,7 +713,10 @@ files in <code class="docutils literal notranslate"><span class="pre">resources/
 montages that use the same naming system.</p></li>
 </ul>
 </dd>
-<dt>dtype<span class="classifier">np.dtype</span></dt><dd><p>The data type to use for the EEG data.</p>
+<dt>dtype<span class="classifier">np.dtype</span></dt><dd><p>The data type to use for the EEG data. With <code class="docutils literal notranslate"><span class="pre">option_single</span></code> set (the
+default), the returned data are single precision whatever this
+argument is; call <code class="docutils literal notranslate"><span class="pre">pop_editoptions(option_single=0)</span></code> first to get
+<code class="docutils literal notranslate"><span class="pre">float64</span></code>.</p>
 </dd>
 <dt>numeric_null<span class="classifier">Any</span></dt><dd><p>The value to use for empty numeric fields in the EEG data.</p>
 <p>The default is <code class="docutils literal notranslate"><span class="pre">np.array([])</span></code> for MATLAB/pop_loadset compatibility.</p>

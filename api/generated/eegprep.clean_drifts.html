@@ -591,7 +591,8 @@ transition as in (lo,hi)</p></li>
 </dd>
 </dl>
 <p>The input dataset is modified and returned. <code class="docutils literal notranslate"><span class="pre">data</span></code> is replaced with
-float64 samples, and <code class="docutils literal notranslate"><span class="pre">etc['clean_drifts_kernel']</span></code> stores the filter
+the samples filtered in float64, stored as float32 when the input was
+float32, and <code class="docutils literal notranslate"><span class="pre">etc['clean_drifts_kernel']</span></code> stores the filter
 coefficients. <code class="docutils literal notranslate"><span class="pre">etc</span></code> must already be a dict. Copy the dataset with
 <code class="docutils literal notranslate"><span class="pre">copy.deepcopy</span></code> before the call when the original recording must be
 preserved.</p>

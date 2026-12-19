@@ -59,10 +59,56 @@ Common Global Options
        native panel opens as a sheet attached to the requesting window.
    * - ``option_scaleicarms``
      - Scale ICA component activations to RMS microvolt during checkset paths.
+   * - ``option_single``
+     - Keep ``EEG["data"]`` and ``EEG["icaact"]`` in single precision (``1``,
+       the default) or in double precision (``0``). See :ref:`data_precision`.
    * - ``option_cachesize``
      - STUDY cache size in MB for implemented STUDY measure workflows.
 
 For storage details, see :ref:`large_dataset_storage`.
+
+.. _data_precision:
+
+Data Precision
+==============
+
+A two-file dataset (a ``.set`` header with a ``.fdt`` data file) always stores
+its samples in single precision (``float32``). A one-file ``.set`` stores them
+in the precision they have in memory. With ``option_single`` set, which is the
+default, the data in memory are single precision, so the dataset in memory
+holds the same numbers as either kind of file, and saving a dataset between two
+steps and loading it again changes nothing:
+
+* ``eeg_checkset`` rounds double precision ``EEG["data"]`` and
+  ``EEG["icaact"]`` to single precision. Most functions end with it, so a
+  dataset built in double precision (from NumPy or an importer) becomes single
+  precision at the first of them.
+* ``clean_drifts``, ``clean_channels``, ``clean_channels_nolocs``,
+  ``clean_asr``, ``clean_windows`` and ``eeg_interp`` compute in double
+  precision and return single precision samples when their input was single
+  precision.
+  ``clean_artifacts`` runs these stages in double precision and rounds once at
+  its end, because rounding between the stages would change the ASR output.
+* The ICA functions store the product of the unmixing matrix and the data in
+  single precision, which is what loading a dataset computes.
+
+With ``option_single`` at ``0``, functions return what they computed. A
+two-file dataset is then loaded as ``float64`` arrays and still saved as
+``float32``, so a dataset saved and reloaded between two steps can differ from
+the one kept in memory, by up to 3.8e-4 microvolts after an ICA with Picard on
+the recordings we measured. A one-file ``.set`` keeps the precision it was
+saved with: ``float64`` when it was saved with the option at ``0``,
+``float32`` when it was saved with the option set.
+
+.. code-block:: python
+
+   from eegprep import pop_editoptions
+
+   pop_editoptions(option_single=0)
+
+STUDY measures (spectra, ERPs) are stored in double precision with either
+setting. EEGLAB has the same option, in its Preferences window, and rounds
+STUDY measures to single precision as well.
 
 Set Options From GUI or Console
 ===============================

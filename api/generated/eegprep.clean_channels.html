@@ -624,8 +624,10 @@ is removed.</p></li>
 <dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>] | <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)">tuple</a>[<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>], <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>]]</p>
 </dd>
 </dl>
-<p>The input <code class="docutils literal notranslate"><span class="pre">data</span></code> array is replaced with float64. When nothing is
-removed, the same dataset object is returned and <code class="docutils literal notranslate"><span class="pre">etc</span></code> is unchanged.
+<p>The input <code class="docutils literal notranslate"><span class="pre">data</span></code> array is replaced with float64 for the computation,
+and the returned dataset stores float32 when the input was float32. When
+nothing is removed, the same dataset object is returned and <code class="docutils literal notranslate"><span class="pre">etc</span></code> is
+unchanged.
 When channels are removed, the returned dataset is new. The caller’s
 channel count and <code class="docutils literal notranslate"><span class="pre">etc</span></code> stay as they were, while the caller’s samples
 are the float64 array written before that copy. Copy the dataset with

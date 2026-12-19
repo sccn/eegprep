@@ -681,7 +681,8 @@ string:</p>
 <p><code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> returns four values. Scripts that only need the cleaned EEG
 should use the first value or call <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">clean_drifts</span></code> and the channel cleaners can replace the samples of the
-dataset passed in, including a float32 array becoming float64. <code class="docutils literal notranslate"><span class="pre">clean_windows</span></code>
+dataset passed in. They compute in float64 and return float32 samples when the
+input was float32. <code class="docutils literal notranslate"><span class="pre">clean_windows</span></code>
 leaves that dataset unchanged and returns a copy. Copy with <code class="docutils literal notranslate"><span class="pre">copy.deepcopy</span></code>
 before a call when the original recording must be preserved. The per-function
 behavior is in <a class="reference internal" href="plugins.html#cleaning-inputs"><span class="std std-ref">Copies, dtypes, and measured criteria</span></a>. <code class="docutils literal notranslate"><span class="pre">return_diagnostics=True</span></code> on

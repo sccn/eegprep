@@ -581,8 +581,11 @@ Python ports or explicit standalone boundaries.</p></td>
 </section>
 <section id="what-changes">
 <h2>What Changes<a class="headerlink" href="#what-changes" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">pop_select</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_selectevent</span></code> preserve the input data precision.
-Selecting imported BDF data in float64 does not round it to float32. Embedded
+<p><code class="docutils literal notranslate"><span class="pre">pop_select</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_selectevent</span></code> do not change the data precision
+themselves. With <code class="docutils literal notranslate"><span class="pre">option_single</span></code> set (the default), <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> rounds
+double precision data to single precision at the end of each function, as in
+EEGLAB. With <code class="docutils literal notranslate"><span class="pre">pop_editoptions(option_single=0)</span></code>, selecting imported BDF data
+in float64 does not round it to float32. See <a class="reference internal" href="configuration.html#data-precision"><span class="std std-ref">Data Precision</span></a>. Embedded
 <code class="docutils literal notranslate"><span class="pre">.set</span></code> save precision is a separate serialization policy; two-file <code class="docutils literal notranslate"><span class="pre">.fdt</span></code>
 storage uses float32. Release-readiness F50’s embedded-save policy is assigned
 to stream S1, outside the selection fixes.</p>
@@ -1382,9 +1385,9 @@ as <code class="docutils literal notranslate"><span class="pre">eeg_eegrej</span
 not start at time 0 is refused, paused or not, as in EEGLAB.</p>
 <p>These choices differ from the EEGLAB pin <code class="docutils literal notranslate"><span class="pre">8ac485f6</span></code> on purpose.</p>
 <ul class="simple">
-<li><p>Datasets stay <code class="docutils literal notranslate"><span class="pre">float64</span></code>. <code class="docutils literal notranslate"><span class="pre">option_single</span></code> is not shown in Preferences and
-has no effect. Applying it would change results that are already checked
-against EEGLAB.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">option_single</span></code> is not shown in Preferences. Scripts set it with
+<code class="docutils literal notranslate"><span class="pre">pop_editoptions(option_single=0)</span></code>. See <a class="reference internal" href="configuration.html#data-precision"><span class="std std-ref">Data Precision</span></a> for what it
+does.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_chanevent</span></code> accepts comparisons, arithmetic, <code class="docutils literal notranslate"><span class="pre">abs</span></code>, <code class="docutils literal notranslate"><span class="pre">round</span></code>,
 <code class="docutils literal notranslate"><span class="pre">bitand</span></code>, <code class="docutils literal notranslate"><span class="pre">&amp;</span></code>, <code class="docutils literal notranslate"><span class="pre">|</span></code>, and parentheses. It does not evaluate arbitrary
 MATLAB text. <code class="docutils literal notranslate"><span class="pre">pop_chanevent.m</span></code> line 225 prefixes <code class="docutils literal notranslate"><span class="pre">X</span> <span class="pre">=</span></code> only when the

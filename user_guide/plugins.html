@@ -717,9 +717,11 @@ previous <code class="docutils literal notranslate"><span class="pre">etc</span>
 samples in the input floating-point dtype. Its
 <code class="docutils literal notranslate"><span class="pre">etc['clean_sample_mask']</span></code> marks retained samples. <code class="docutils literal notranslate"><span class="pre">pop_eegfiltnew</span></code>
 filters in float64 and restores float32 when the input samples were float32.
-<code class="docutils literal notranslate"><span class="pre">pop_select</span></code> keeps the input dtype. <code class="docutils literal notranslate"><span class="pre">clean_drifts</span></code> leaves the returned
-samples in float64. <code class="docutils literal notranslate"><span class="pre">etc</span></code> must already be a dict; <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code>
-provides one.</p>
+<code class="docutils literal notranslate"><span class="pre">pop_select</span></code> keeps the input dtype unless <code class="docutils literal notranslate"><span class="pre">option_single</span></code> rounds it (see
+<a class="reference internal" href="configuration.html#data-precision"><span class="std std-ref">Data Precision</span></a>). <code class="docutils literal notranslate"><span class="pre">clean_drifts</span></code>, <code class="docutils literal notranslate"><span class="pre">clean_channels</span></code>,
+<code class="docutils literal notranslate"><span class="pre">clean_channels_nolocs</span></code> and <code class="docutils literal notranslate"><span class="pre">clean_asr</span></code> compute in float64 and return
+float32 samples when the input samples were float32. <code class="docutils literal notranslate"><span class="pre">etc</span></code> must already be a
+dict; <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> provides one.</p>
 <p><code class="docutils literal notranslate"><span class="pre">clean_channel_mask</span></code> records original channels that remain in the dataset.
 Pass <code class="docutils literal notranslate"><span class="pre">return_diagnostics=True</span></code> to <code class="docutils literal notranslate"><span class="pre">clean_channels</span></code>,
 <code class="docutils literal notranslate"><span class="pre">clean_channels_nolocs</span></code>, <code class="docutils literal notranslate"><span class="pre">clean_flatlines</span></code>, or <code class="docutils literal notranslate"><span class="pre">clean_windows</span></code> for the
