@@ -1,0 +1,9 @@
+   * - :doc:`pop_chanedit`
+     - Same controls, order and default values on macOS and Linux. The shape of
+       the menu and the size on macOS differ. Windows not captured yet.
+     - **Fails** for 3 of 11 test cases (two calls that EEGLAB does not complete
+       on the sample dataset, and the deletion of a channel). 3.9e-16 at most for
+       the 8 others, within the bound of 1e-09.
+     - 2026-12-18
+     - `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__
+     - `d8cc1ad93 <https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87>`__
