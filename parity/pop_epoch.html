@@ -742,9 +742,9 @@ memory on December 17, 2026.</p></td>
 <section id="how-it-was-made">
 <h2>How it was made<a class="headerlink" href="#how-it-was-made" title="Link to this heading">#</a></h2>
 <ul class="simple">
-<li><p><strong>Date:</strong> 2026-12-18 (UTC).</p></li>
+<li><p><strong>Date:</strong> 2026-12-19 (UTC).</p></li>
 <li><p><strong>EEGLAB:</strong> commit <a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a> of the default branch, a clean clone on each system.</p></li>
-<li><p><strong>EEGPrep:</strong> commit <a class="reference external" href="https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87">d8cc1ad93</a> of the default branch, a clean clone on each system.</p></li>
+<li><p><strong>EEGPrep:</strong> commit <a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> of the default branch, a clean clone on each system.</p></li>
 <li><p><strong>Input files:</strong> <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data.set</span></code> of that EEGLAB commit, with the <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> data file of each dataset. Their SHA-256 digests are the same on every system.</p></li>
 <li><p><strong>Threads:</strong> one computing thread in both programs.</p></li>
 <li><p><strong>EEGLAB options:</strong> <code class="docutils literal notranslate"><span class="pre">option_single</span></code> is 1 (1 is the default of EEGLAB: data in single precision).</p></li>
@@ -856,16 +856,16 @@ memory on December 17, 2026.</p></td>
 </thead>
 <tbody>
 <tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eeglab_mac.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">ce56ec3e086c81c2c7bdfbe07f0ad5d16e08195ef03707d762a9923ead121400</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">23f383d8ff7baef7bfc1315a8936680b9067dd2916603de0df956ea784196b96</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eeglab_mac.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">83da68021fe33fa9c41261167ffa23db3a8ece02d2e28c85c3371dfe21a59bc2</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">b9d1f1d5f8cfd5183cb84d629e920e098a93fa5d1e6952689913cf3c5069e857</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eegprep_mac.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">35b87c109fa4a64f5bd213b793ef890dfcbe9ce6635c0f6eedb2c29634ff01b6</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">f2bb0709b86ea4d6d159ed02e93c1d40a3471f57b870de4568fc828b5fee4c5d</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eegprep_mac.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">a55a754747cbbbc93826258c2e83c9b9a25f26a29a3ad92d3d3e7a7de41e353f</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">6656613ac72a464c9b62584050ca0c78f0d9acf4425301a43b0586239293c60b</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eeglab_linux.png</span></code></p></td>
 <td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">8b78df823a41f214ca93318958248fafd68c358e09e1d7031940f8ae027b8792</span></code></p></td>
@@ -897,8 +897,13 @@ when epochs beyond 100 µV are rejected.</p>
 <ul class="simple">
 <li><p><strong>The text in the edit boxes is dark blue in EEGPrep</strong> and black in EEGLAB, on
 both systems.</p></li>
-<li><p><strong>macOS: the EEGPrep window is 30 points taller</strong> and 18 points wider, 683 × 322 points
-against 665 × 292. The height of the EEGPrep windows is followed in issue
+<li><p><strong>macOS: the EEGPrep window is 68 points shorter</strong> and 18 points wider, 683 ×
+224 points against 665 × 292. Its rows are closer together and its edit boxes
+are 22 points high against 30. A label sits 4 to 5 points above the middle of
+its edit box, against 2 points below in EEGLAB. EEGPrep gives a window the same
+height on every system, the one EEGLAB gives it on Linux, while EEGLAB makes its
+own windows 1.5 times taller on macOS. This difference is intended and was
+decided in issue
 <a class="reference external" href="https://github.com/sccn/eegprep/issues/1221">#1221</a>.</p></li>
 <li><p><strong>macOS: the text of the buttons is dark blue in EEGPrep</strong> and black in EEGLAB,
 and the buttons have square corners against rounded ones.</p></li>

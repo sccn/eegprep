@@ -208,11 +208,12 @@ No numbers yet. MATLAB did not start on the Windows machine on December 17, 2026
 How it was made
 ---------------
 
-- **Date:** 2026-12-18 (UTC).
-- **EEGLAB:** commit `115e63f5d <https://github.com/sccn/eeglab/commit/115e63f5dac284645d3af13f060f09cf181c75a1>`__ of the default branch, a clean clone on each system.
-- **EEGPrep:** commit `ac279a2ee <https://github.com/sccn/eegprep/commit/ac279a2eee8a69d0b5e362ea3098c64bafefc02e>`__ of the default branch, a clean clone on each system.
+- **Date:** 2026-12-19 (UTC).
+- **EEGLAB:** commit `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__ of the default branch, a clean clone on each system.
+- **EEGPrep:** commit `e7558a9a6 <https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7>`__ of the default branch, a clean clone on each system.
 - **Input files:** ``sample_data/eeglab_data.set`` and ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with their ``.fdt`` files. Their SHA-256 digests are the same on every system.
 - **Threads:** one computing thread in both programs.
+- **EEGLAB options:** ``option_single`` is 1 (1 is the default of EEGLAB: data in single precision).
 
 .. list-table::
    :header-rows: 1
@@ -226,7 +227,7 @@ How it was made
      - 25.2.0.3055257 (R2025b) Update 2 (MACA64)
      - 3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.1
    * - Linux
-     - Linux-6.8.0-138-generic-x86_64-with-glibc2.35 (x86_64)
+     - Linux-6.8.0-149-generic-x86_64-with-glibc2.35 (x86_64)
      - 25.2.0.3360999 (R2025b) Update 7 (GLNXA64)
      - 3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.0
 
@@ -308,13 +309,13 @@ The same calls in EEGPrep:
       * - File
         - SHA-256
       * - ``window_eeglab_mac.png``
-        - ``bbfb09ec2c9a6de9c916ba448b02a03b4d3f38d4e59a6e52cb05d1c414d106f1``
+        - ``741e14b4092826fbac7f660e1970ad08df90e7790f086092bbc6ef58136f7880``
       * - ``output_eeglab_mac.png``
-        - ``7c4ff785c329fd1ee7ac71a039e4ef52a1ab4c41172e34de7c07d1a822b4fb0b``
+        - ``13a16656948dbe6c64ae8430d24c13f9e200ae54bdf60b03abe18754d3e57b42``
       * - ``window_eegprep_mac.png``
-        - ``94094609228b50d70c36674682c0a2044dcf79753da04c5e83401b0e4320277b``
+        - ``b07e7d8f614de87e2ddd2904fa64e0b795a061b3a76a6597612ddd47fde7d264``
       * - ``output_eegprep_mac.png``
-        - ``f4fffd30fcdd4d5f43ca882a716b39ce0b8832ff7c2d1dc0297821ae11c56480``
+        - ``d30325206dd9696baa09a736ae0a8b9551a67e68edba8ad8d33f533fcb186488``
       * - ``window_eeglab_linux.png``
         - ``2ccef8aa6b4615384678486096d90381ce238d1c28c0739b94d2d67c44e7fd23``
       * - ``output_eeglab_linux.png``
@@ -361,10 +362,8 @@ here.
 - **macOS: the EEGPrep window is shorter**, 838 × 275 points against 824 × 362,
   and its list shows three full rows against four. EEGPrep gives a window the same
   height on every system, the one EEGLAB gives it on Linux, while EEGLAB makes its
-  own windows 1.5 times taller on macOS. This difference is intended. The macOS
-  capture above is older (EEGPrep commit ``ac279a2ee``): it shows the earlier
-  window, 838 × 399 points with five full rows. On Linux both windows have the
-  same size within one pixel (866 × 281 against 865 × 281).
+  own windows 1.5 times taller on macOS. This difference is intended. On Linux
+  both windows have the same size within one pixel (866 × 281 against 865 × 281).
 - **Linux: the selected row is blue in EEGPrep and grey in EEGLAB**, the buttons
   are grey against light blue, and the EEGLAB list has a horizontal scroll bar
   that EEGPrep does not show. The EEGPrep title bar has no maximize button.

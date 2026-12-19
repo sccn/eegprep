@@ -782,9 +782,9 @@ memory on December 17, 2026.</p></td>
 <section id="how-it-was-made">
 <h2>How it was made<a class="headerlink" href="#how-it-was-made" title="Link to this heading">#</a></h2>
 <ul class="simple">
-<li><p><strong>Date:</strong> 2026-12-18 (UTC).</p></li>
+<li><p><strong>Date:</strong> 2026-12-19 (UTC).</p></li>
 <li><p><strong>EEGLAB:</strong> commit <a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a> of the default branch, a clean clone on each system.</p></li>
-<li><p><strong>EEGPrep:</strong> commit <a class="reference external" href="https://github.com/sccn/eegprep/commit/d8cc1ad93d647330b8bf26fad230b638f74bea87">d8cc1ad93</a> of the default branch, a clean clone on each system.</p></li>
+<li><p><strong>EEGPrep:</strong> commit <a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> of the default branch, a clean clone on each system.</p></li>
 <li><p><strong>Input files:</strong> <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data_epochs_ica.set</span></code> of that EEGLAB commit, with the <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> data file of each dataset. Their SHA-256 digests are the same on every system.</p></li>
 <li><p><strong>Threads:</strong> one computing thread in both programs.</p></li>
 <li><p><strong>EEGLAB options:</strong> <code class="docutils literal notranslate"><span class="pre">option_single</span></code> is 1 (1 is the default of EEGLAB: data in single precision).</p></li>
@@ -924,16 +924,16 @@ memory on December 17, 2026.</p></td>
 </thead>
 <tbody>
 <tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eeglab_mac.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">1f63934ecb6074a8cfe1558d509c3c7654fbc82e2028799adc3a33fd36cb4a8a</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">42f13868f671b822806c4a7fbf7bc6b97a85f00a8dd459a9a58e9bd928bd2bd7</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eeglab_mac.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">8bc3f8463d0f8f58a41bcfd583b8b09ad98540948ad062c838cb74825937e938</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">7a57666a540c9a3c5f0734755d2e8a326bd93fa4398802a00ae9f014cc940af9</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eegprep_mac.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">b88d5efff898659bc16319081933e6ce18b6b30597cea90e001f987f8459fc25</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">09702b338598fc0536262ff2985725f7b504317ca9a0d6592cb68c076862da14</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eegprep_mac.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">d5a7a8a6942760d77e91a3a31713f58a53b49aa8400ba1382a675fd427c0535c</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">7e26263bad19298f04b0c96b25c308e39e395fabcbd747dddd8e0d26a592e924</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eeglab_linux.png</span></code></p></td>
 <td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">47457675fb9a0daa11993accef21a143d26b608200786c47d075e94596511533</span></code></p></td>
@@ -977,9 +977,14 @@ and NumPy do not use the same linear algebra library on Linux.</p></li>
 <ul class="simple">
 <li><p><strong>The text in the edit boxes is dark blue in EEGPrep</strong> and black in EEGLAB, on
 both systems.</p></li>
-<li><p><strong>macOS: the EEGPrep window is 57 points taller</strong> and 51 points wider,
-1110 × 596 points against 1059 × 539. The height of the EEGPrep windows is
-followed in issue <a class="reference external" href="https://github.com/sccn/eegprep/issues/1221">#1221</a>.</p></li>
+<li><p><strong>macOS: the EEGPrep window is 132 points shorter</strong> and 51 points wider, 1110 ×
+407 points against 1059 × 539. Its rows are closer together and its edit boxes
+are 22 points high against 30. A label sits 4 to 5 points above the middle of
+its edit box, against 2 points below in EEGLAB. EEGPrep gives a window the same
+height on every system, the one EEGLAB gives it on Linux, while EEGLAB makes its
+own windows 1.5 times taller on macOS. This difference is intended and was
+decided in issue
+<a class="reference external" href="https://github.com/sccn/eegprep/issues/1221">#1221</a>.</p></li>
 <li><p><strong>macOS: the three menus do not have the same shape.</strong> EEGLAB draws them with
 rounded corners and a triangle, EEGPrep with square corners and a chevron. They
 are wider in EEGPrep: the third one reads <code class="docutils literal notranslate"><span class="pre">Use</span> <span class="pre">divisive</span> <span class="pre">baseline</span> <span class="pre">(DIV)</span></code> in
