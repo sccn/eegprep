@@ -19,11 +19,12 @@ what its bound means is explained in :doc:`index`.
      - The spectra and the scalp maps look the same. The shape and the background
        of the figure differ.
    * - Numbers
-     - 8 of 9 test cases are identical to EEGLAB, bit for bit, on macOS, and 7 of
-       9 on Linux. The others are at 3.7e-07 or below, within the bound.
+     - 8 of 9 test cases are identical to EEGLAB, bit for bit, on macOS and on
+       Windows, and 7 of 9 on Linux. The others are at 3.7e-07 or below, within the bound.
    * - Windows
-     - Not captured yet. The Windows machine used for these comparisons was out of
-       memory on December 17, 2026.
+     - Captured in a Windows 11 virtual machine on an ARM processor. MATLAB is
+       release R2024b there, where macOS and Linux have R2025b, and MATLAB and
+       Python both run as Intel code under emulation.
 
 Window
 ------
@@ -65,8 +66,12 @@ Output
           :width: 54.8%
           :alt: pop_loadset output in EEGPrep (Python) on Linux
    * - Windows
-     - No capture yet. The Windows machine was out of memory on December 17, 2026.
-     - No capture yet. The Windows machine was out of memory on December 17, 2026.
+     - .. image:: ../_static/parity/pop_loadset/output_eeglab_windows.png
+          :width: 40.0%
+          :alt: pop_loadset output in EEGLAB (MATLAB) on Windows
+     - .. image:: ../_static/parity/pop_loadset/output_eegprep_windows.png
+          :width: 54.3%
+          :alt: pop_loadset output in EEGPrep (Python) on Windows
 
 All captures of this table are shown at one common scale. Click one to open the original.
 
@@ -206,14 +211,72 @@ Largest distance 3.7e-07, bound 1.0e-05: **passes**.
 Windows
 ~~~~~~~
 
-No numbers yet. The Windows machine was out of memory on December 17, 2026.
+Largest distance 3.5e-16, bound 1.0e-05: **passes**.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Test case
+     - Largest difference
+     - Largest EEGLAB value
+     - Distance
+     - Within the bound
+   * - ``continuous_data``
+     - 0
+     - 534.521
+     - identical
+     - yes
+   * - ``continuous_event_latencies``
+     - 0
+     - 30305.485
+     - identical
+     - yes
+   * - ``continuous_channel_positions``
+     - 0
+     - 1.000
+     - identical
+     - yes
+   * - ``continuous_old_call``
+     - 0
+     - 534.521
+     - identical
+     - yes
+   * - ``continuous_information_only``
+     - 0
+     - 30504.000
+     - identical
+     - yes
+   * - ``epochs_data``
+     - 0
+     - 529.736
+     - identical
+     - yes
+   * - ``epochs_times``
+     - 0
+     - 1992.188
+     - identical
+     - yes
+   * - ``epochs_ica_weights``
+     - 4.4e-16
+     - 1.270
+     - 3.5e-16
+     - yes
+   * - ``epochs_ica_activations``
+     - 0
+     - 128.272
+     - identical
+     - yes
+
+.. image:: ../_static/parity/pop_loadset/numbers_windows.png
+   :width: 640px
+   :alt: Distance between EEGLAB and EEGPrep for each pop_loadset test case on Windows
 
 How it was made
 ---------------
 
 - **Date:** 2026-12-19 (UTC).
 - **EEGLAB:** commit `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__ of the default branch, a clean clone on each system.
-- **EEGPrep:** commit `e7558a9a6 <https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7>`__ of the default branch, a clean clone on each system.
+- **EEGPrep:** commit `e7558a9a6 <https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7>`__ on macOS and Linux, commit `a5e57027f <https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2>`__ on Windows, each of the default branch, a clean clone on each system.
 - **Input files:** ``sample_data/eeglab_data.set`` and ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with their ``.fdt`` files. Their SHA-256 digests are the same on every system.
 - **Threads:** one computing thread in both programs.
 - **EEGLAB options:** ``option_single`` is 1 (1 is the default of EEGLAB: data in single precision).
@@ -233,6 +296,10 @@ How it was made
      - Linux-6.8.0-149-generic-x86_64-with-glibc2.35 (x86_64)
      - 25.2.0.3360999 (R2025b) Update 7 (GLNXA64)
      - 3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.0
+   * - Windows
+     - Windows-11-10.0.26100-SP0 (ARM64)
+     - 24.2.0.2923080 (R2024b) Update 6 (PCWIN64)
+     - 3.12.16, 2.5.5, 1.18.1, 3.11.2, 6.12.0
 
 The calls in EEGLAB, where ``fixtures`` is the folder of the input files:
 
@@ -337,6 +404,10 @@ The same calls in EEGPrep:
         - ``25a1791124242d74711edae067065cd2344817c4ab5c1b400d2d1b04de55235c``
       * - ``output_eegprep_linux.png``
         - ``f3338dd5743a4fc0d43a6dcd528f0858ebca327d3c30de03d9b2847f0ea40777``
+      * - ``output_eeglab_windows.png``
+        - ``3c49aae54ffc056a064da1f13f5f01df394489adfc9293f72b4b2cfdad4775cf``
+      * - ``output_eegprep_windows.png``
+        - ``3ab0f207199099f727810138642c14028f5ab58a3e644090035a47e4afa53219``
 
 Known differences
 -----------------
@@ -348,7 +419,7 @@ here.
 
 - **On Linux, the ICA activations differ by single precision rounding.** In the
   test case ``epochs_ica_activations`` the distance is 3.7e-07 on Linux and 0 on
-  macOS. Both programs compute the activations when the file is loaded, as the
+  macOS and on Windows. Both programs compute the activations when the file is loaded, as the
   unmixing matrix times the data, in single precision. The likely cause is the
   linear algebra library that computes this product: it is not the same in
   MATLAB and in NumPy on Linux, and two libraries may add the terms in a
@@ -356,10 +427,10 @@ here.
   No issue: the test case passes.
 - **The product of the ICA matrices differs by rounding.** In the test case
   ``epochs_ica_weights`` (``icaweights`` times ``icasphere``, computed after the
-  load) the distance is 3.5e-16 on both systems, the rounding of double precision
+  load) the distance is 3.5e-16 on the three systems, the rounding of double precision
   numbers. The two matrices themselves are read from the file. No issue: the test
   case passes.
-- The seven other test cases are identical in the two programs on both systems:
+- The seven other test cases are identical in the two programs on the three systems:
   the data, the event latencies and the channel positions of the continuous file,
   the old calling format, the load of the information without the data, and the
   data and the time axis of the epoched file.
@@ -393,6 +464,17 @@ The figure is the spectrum of ``eeglab_data.set`` as loaded, drawn by
   page the figure is opened as a separate window, so that it can be captured.
 - The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
   the Matplotlib toolbar. This difference is intended.
+- **Windows: the EEGLAB figure is smaller.** It is 1124 × 995 pixels against 1524
+  × 1372 for EEGPrep, at a display scale of 200 %. MATLAB is release R2024b on
+  that machine: its figure has the older default size, a menu bar and a toolbar
+  where R2025b has a toolstrip, and it opens as a separate window by itself. In
+  the EEGLAB capture the label of the frequency axis is not visible and the label
+  of the power axis is cut by the edge of the window. The EEGPrep figure shows
+  both.
+- Windows: the EEGPrep figure is as tall as the desktop of the test machine, 1372
+  pixels, which may limit its height.
+- Windows: the title bar and the toolbar of the EEGPrep figure are dark, and those
+  of the EEGLAB figure are light.
 
 The figure differences are followed in issue
 `#1223 <https://github.com/sccn/eegprep/issues/1223>`__.

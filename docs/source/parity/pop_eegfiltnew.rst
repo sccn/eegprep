@@ -14,16 +14,18 @@ comparison is made and what its bound means is explained in :doc:`index`.
    :widths: 14 86
 
    * - Window
-     - Same title, controls, order and default values on macOS and Linux. The style
-       of the buttons and the height of the window on macOS differ.
+     - Same title, controls, order and default values on macOS, Linux and
+       Windows. The style of the buttons and the height of the window differ.
    * - Output
      - The spectra and the scalp maps look the same, with the same drop above 30 Hz. The shape and the background of the figure differ.
    * - Numbers
      - 7 of 8 test cases are identical to EEGLAB, bit for bit, on macOS and on
-       Linux. The eighth is at 7.1e-18, within the bound.
+       Linux, and 6 of 8 on Windows. The others are at 2.6e-11 or below, within the
+       bound.
    * - Windows
-     - Not captured yet. The Windows machine used for these comparisons was out of
-       memory on December 17, 2026.
+     - Captured in a Windows 11 virtual machine on an ARM processor. MATLAB is
+       release R2024b there, where macOS and Linux have R2025b, and MATLAB and
+       Python both run as Intel code under emulation.
 
 Window
 ------
@@ -52,8 +54,12 @@ Window
           :width: 100.0%
           :alt: pop_eegfiltnew window in EEGPrep (Python) on Linux
    * - Windows
-     - No capture yet. The Windows machine was out of memory on December 17, 2026.
-     - No capture yet. The Windows machine was out of memory on December 17, 2026.
+     - .. image:: ../_static/parity/pop_eegfiltnew/window_eeglab_windows.png
+          :width: 93.4%
+          :alt: pop_eegfiltnew window in EEGLAB (MATLAB) on Windows
+     - .. image:: ../_static/parity/pop_eegfiltnew/window_eegprep_windows.png
+          :width: 97.8%
+          :alt: pop_eegfiltnew window in EEGPrep (Python) on Windows
 
 All captures of this table are shown at one common scale. Click one to open the original.
 
@@ -84,8 +90,12 @@ Output
           :width: 54.8%
           :alt: pop_eegfiltnew output in EEGPrep (Python) on Linux
    * - Windows
-     - No capture yet. The Windows machine was out of memory on December 17, 2026.
-     - No capture yet. The Windows machine was out of memory on December 17, 2026.
+     - .. image:: ../_static/parity/pop_eegfiltnew/output_eeglab_windows.png
+          :width: 40.0%
+          :alt: pop_eegfiltnew output in EEGLAB (MATLAB) on Windows
+     - .. image:: ../_static/parity/pop_eegfiltnew/output_eegprep_windows.png
+          :width: 54.3%
+          :alt: pop_eegfiltnew output in EEGPrep (Python) on Windows
 
 All captures of this table are shown at one common scale. Click one to open the original.
 
@@ -213,14 +223,67 @@ Largest distance 7.1e-18, bound 1.0e-05: **passes**.
 Windows
 ~~~~~~~
 
-No numbers yet. The Windows machine was out of memory on December 17, 2026.
+Largest distance 2.6e-11, bound 1.0e-05: **passes**.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Test case
+     - Largest difference
+     - Largest EEGLAB value
+     - Distance
+     - Within the bound
+   * - ``highpass_1_hz``
+     - 0
+     - 508.914
+     - identical
+     - yes
+   * - ``lowpass_30_hz``
+     - 0
+     - 526.811
+     - identical
+     - yes
+   * - ``bandpass_1_30_hz``
+     - 0
+     - 507.358
+     - identical
+     - yes
+   * - ``bandstop_8_12_hz``
+     - 3.6e-15
+     - 503.380
+     - 7.1e-18
+     - yes
+   * - ``highpass_1_hz_order_212``
+     - 0
+     - 502.665
+     - identical
+     - yes
+   * - ``lowpass_30_hz_minimum_phase``
+     - 1.5e-08
+     - 563.440
+     - 2.6e-11
+     - yes
+   * - ``highpass_1_hz_two_channels``
+     - 0
+     - 508.914
+     - identical
+     - yes
+   * - ``lowpass_30_hz_epochs``
+     - 0
+     - 534.657
+     - identical
+     - yes
+
+.. image:: ../_static/parity/pop_eegfiltnew/numbers_windows.png
+   :width: 640px
+   :alt: Distance between EEGLAB and EEGPrep for each pop_eegfiltnew test case on Windows
 
 How it was made
 ---------------
 
 - **Date:** 2026-12-19 (UTC).
 - **EEGLAB:** commit `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__ of the default branch, a clean clone on each system.
-- **EEGPrep:** commit `e7558a9a6 <https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7>`__ of the default branch, a clean clone on each system.
+- **EEGPrep:** commit `e7558a9a6 <https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7>`__ on macOS and Linux, commit `a5e57027f <https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2>`__ on Windows, each of the default branch, a clean clone on each system.
 - **Input files:** ``sample_data/eeglab_data.set`` and ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with their ``.fdt`` files. Their SHA-256 digests are the same on every system.
 - **Threads:** one computing thread in both programs.
 - **EEGLAB options:** ``option_single`` is 1 (1 is the default of EEGLAB: data in single precision).
@@ -240,6 +303,10 @@ How it was made
      - Linux-6.8.0-149-generic-x86_64-with-glibc2.35 (x86_64)
      - 25.2.0.3360999 (R2025b) Update 7 (GLNXA64)
      - 3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.0
+   * - Windows
+     - Windows-11-10.0.26100-SP0 (ARM64)
+     - 24.2.0.2923080 (R2024b) Update 6 (PCWIN64)
+     - 3.12.16, 2.5.5, 1.18.1, 3.11.2, 6.12.0
 
 The calls in EEGLAB, where ``fixtures`` is the folder of the input files:
 
@@ -362,6 +429,14 @@ The same calls in EEGPrep:
         - ``491acd51e28ccc0a12c5d20f32127187c866ea926b9697ae9fc279487eb8c15b``
       * - ``output_eegprep_linux.png``
         - ``92459a16726c2750f9f8672df0529e0dd02935280c421e39583c5276885ebb0a``
+      * - ``window_eeglab_windows.png``
+        - ``4a31990f72eb5b78926ca6ad29d07788bf491e2708028cfd4f1e345c7a1608f2``
+      * - ``output_eeglab_windows.png``
+        - ``6da72801b122d6f359d16e522df48fd593ea87d04d442672ceaca1bd0b55243f``
+      * - ``window_eegprep_windows.png``
+        - ``914b0a95d668f3b8e5e26f9b822b31db48dd9dcaac3eb731556aa95910774683``
+      * - ``output_eegprep_windows.png``
+        - ``d335284f7e170853d9fe3b63dfd65ec0613b2b0bd09f46e57c600401396a5f81``
 
 Known differences
 -----------------
@@ -378,9 +453,16 @@ here.
   step for a value this close to zero. The next smallest value of the output is
   3.5e-05 µV, a thousand times larger, and every other sample is identical in
   the two programs. The sample and the two values are the same on macOS and on
-  Linux. For data that reach 503 µV this is a distance of 7.1e-18. No issue:
+  Linux, and the distance is the same on Windows. For data that reach 503 µV this is a distance of 7.1e-18. No issue:
   the test case passes.
-- The seven other test cases are identical in the two programs: high-pass,
+- **Windows: the minimum-phase case differs by 1.5e-08 µV.** In the test case
+  ``lowpass_30_hz_minimum_phase`` the distance is 2.6e-11 on Windows, for values
+  up to 563 µV. This test case is identical in the two programs on macOS and on
+  Linux. The Windows machine has MATLAB R2024b, against R2025b on the two other
+  systems, and runs both programs as Intel code under emulation. Which of these
+  explains the difference was not tested. No issue: the test case passes.
+- The seven other test cases are identical in the two programs on macOS and on
+  Linux, and six of them on Windows: high-pass,
   low-pass, band-pass, a filter order given by hand, a minimum-phase filter, a
   filter on two channels only, and a filter on epoched data.
 
@@ -405,6 +487,16 @@ here.
   maximize button.
   A checked box is drawn smaller in EEGPrep.
   The EEGPrep window is 6 pixels wider (692 × 413 against 686 × 413).
+- **Windows: the EEGPrep window is 83 pixels taller** and 62 pixels wider, 1354 ×
+  818 pixels against 1292 × 735, at a display scale of 200 %. Its rows are further
+  apart. This is the reverse of macOS: EEGPrep gives a window the same height on
+  every system, and on Windows that height is larger than the one of EEGLAB. The
+  height on Windows is followed in issue
+  `#1221 <https://github.com/sccn/eegprep/issues/1221>`__.
+- **Windows: the buttons are grey with a dark border in EEGPrep**, nearly white
+  with a thin border in EEGLAB. The EEGPrep title bar has no minimize and no
+  maximize button. An empty check box is larger and square in EEGPrep, smaller
+  with rounded corners in EEGLAB.
 
 The style of the controls is shared by all the windows of EEGPrep and is followed
 in issue `#745 <https://github.com/sccn/eegprep/issues/745>`__.
@@ -435,6 +527,17 @@ every 10 Hz in EEGPrep.
   page the figure is opened as a separate window, so that it can be captured.
 - The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
   the Matplotlib toolbar. This difference is intended.
+- **Windows: the EEGLAB figure is smaller.** It is 1124 × 995 pixels against 1524
+  × 1372 for EEGPrep, at a display scale of 200 %. MATLAB is release R2024b on
+  that machine: its figure has the older default size, a menu bar and a toolbar
+  where R2025b has a toolstrip, and it opens as a separate window by itself. In
+  the EEGLAB capture the label of the frequency axis is not visible and the label
+  of the power axis is cut by the edge of the window. The EEGPrep figure shows
+  both.
+- Windows: the EEGPrep figure is as tall as the desktop of the test machine, 1372
+  pixels, which may limit its height.
+- Windows: the title bar and the toolbar of the EEGPrep figure are dark, and those
+  of the EEGLAB figure are light.
 
 The figure differences are followed in issue
 `#1223 <https://github.com/sccn/eegprep/issues/1223>`__.
