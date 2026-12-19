@@ -1126,6 +1126,7 @@ def test_removed_ica_refuses_stale_component_labels():
         pop_viewprops(mismatched, 0, [1])
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_rejchanspec_average_reference_excludes_unselected_channel_numbers():
     eeg = _epoched_eeg()
     options = {"elec": [2], "freqlims": [1, 40], "stdthresh": 5, "indexonly": "on"}

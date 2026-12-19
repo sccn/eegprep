@@ -321,6 +321,7 @@ def test_pop_selectevent_matches_nonnumeric_event_types_without_selecting_every_
     assert [event["type"] for event in out["event"]] == ["target"]
 
 
+@pytest.mark.usefixtures("double_precision")
 @pytest.mark.parametrize("criterion", [255, "255", ["255"], "255.0"])
 def test_numeric_event_selection_records_numeric_history(criterion):
     eeg = _eeg()

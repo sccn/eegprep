@@ -8,7 +8,7 @@ from contextlib import contextmanager
 import numpy as np
 import os
 
-from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, apply_option_single
 from eegprep.functions.adminfunc.storage import MemmapData, OffloadedData
 from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list, restore_dataset_container, struct_records
@@ -486,14 +486,16 @@ def _refresh_icaact(EEG) -> None:
         or EEG['icasphere'].size == 0
     ):
         return
-    indices = EEG['icachansind']
+    indices = np.asarray(EEG.get('icachansind', []), dtype=int)
     ica_data = EEG['data'][indices, :] if indices.size else EEG['data']
 
-    expected_channels = EEG['icaweights'].shape[1]
+    # eeg_checkset.m:997 compares the channels with the sphere columns. The
+    # weights have fewer columns than that after a rank reduction.
+    expected_channels = EEG['icasphere'].shape[1]
     actual_channels = ica_data.shape[0]
     if expected_channels != actual_channels:
         logger.warning(
-            f"ICA dimension mismatch: icaweights expects {expected_channels} channels "
+            f"ICA dimension mismatch: icasphere expects {expected_channels} channels "
             f"but ica_data has {actual_channels} channels. Skipping ICA activation computation."
         )
         EEG['icaact'] = np.array([])
@@ -637,6 +639,12 @@ def eeg_checkset(EEG, *checks, load_data=True):
                 raise FileNotFoundError(f"Data file {file_name} not found")
         EEG['data'] = np.fromfile(file_name, dtype='float32').reshape(EEG['pnts'] * EEG['trials'], EEG['nbchan'])
         EEG['data'] = EEG['data'].T.reshape(EEG['nbchan'], EEG['trials'], EEG['pnts']).transpose(0, 2, 1)
+        if not EEG_OPTIONS['option_single']:
+            # eeg_getdatact.m:243 reads 'float32' into double without option_single.
+            EEG['data'] = EEG['data'].astype(np.float64)
+
+    # eeg_checkset.m:790-793
+    apply_option_single(EEG)
 
     _match_counts_to_data(EEG)
     _normalize_optional_fields(EEG)

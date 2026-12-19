@@ -59,6 +59,7 @@ def _event(latency: float, kind: str = "square") -> tuple:
     return (kind, latency, None, None, None)
 
 
+@pytest.mark.usefixtures("double_precision")
 @pytest.mark.parametrize(
     "option, selection",
     [

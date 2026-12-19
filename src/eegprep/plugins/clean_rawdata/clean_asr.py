@@ -251,7 +251,7 @@ def clean_asr(
     # shift signal content back (to compensate for processing delay)
     outdata = outdata[:, :S]
     EEG = deepcopy(EEG)
-    EEG['data'] = outdata
+    EEG['data'] = outdata.astype(np.float32) if np.asarray(EEG['data']).dtype == np.float32 else outdata
     logger.info('ASR cleaning finished.')
 
     return (EEG, state) if return_state else EEG

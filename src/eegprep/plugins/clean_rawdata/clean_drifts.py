@@ -32,7 +32,8 @@ def clean_drifts(
       method: the method to use for filtering ('fft' or 'fir')
 
     The input dataset is modified and returned. ``data`` is replaced with
-    float64 samples, and ``etc['clean_drifts_kernel']`` stores the filter
+    the samples filtered in float64, stored as float32 when the input was
+    float32, and ``etc['clean_drifts_kernel']`` stores the filter
     coefficients. ``etc`` must already be a dict. Copy the dataset with
     ``copy.deepcopy`` before the call when the original recording must be
     preserved.
@@ -41,6 +42,7 @@ def clean_drifts(
     -------
     EEG : the filtered EEG data structure
     """
+    single_input = np.asarray(EEG['data']).dtype == np.float32
     EEG['data'] = np.asarray(EEG['data'], dtype=np.float64)
 
     # design highpass FIR filter
@@ -53,5 +55,7 @@ def clean_drifts(
     for i in range(EEG['data'].shape[0]):
         EEG['data'][i, :] = op(B, 1, EEG['data'][i, :])
     EEG['etc']['clean_drifts_kernel'] = B
+    if single_input:
+        EEG['data'] = EEG['data'].astype(np.float32)
 
     return EEG
