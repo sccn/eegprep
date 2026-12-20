@@ -167,7 +167,7 @@ def test_load_existing_dataset_menu_opens_the_pop_loadset_chooser(qt_dialogs, mo
     )
 
 
-def test_load_existing_dataset_chooser_belongs_to_the_main_window_while_a_menu_is_open(qt_dialogs, monkeypatch):
+def test_pop_loadset_chooser_belongs_to_the_main_window_whatever_window_is_active(qt_dialogs, monkeypatch):
     QtWidgets = qt_dialogs.qt.QtWidgets
     parents = []
 
@@ -177,13 +177,22 @@ def test_load_existing_dataset_chooser_belongs_to_the_main_window_while_a_menu_i
 
     monkeypatch.setattr(QtWidgets.QFileDialog, "getOpenFileName", cancel)
     main = build_main_window(include_plugins=False, native_menu_bar=False, native_file_dialogs=False)
+    other = QtWidgets.QDialog()
     main.show()
     try:
-        # An open menu is Qt's active window, and it closes when the chooser opens.
-        main.open_menu("File")
+        menu = main.open_menu("File")
         main.dispatcher.dispatch("pop_loadset", main.window)
-        assert parents == [main.window]
+        menu.close()
+        other.show()
+        main.app.processEvents()
+        main.dispatcher.dispatch("pop_loadset", main.window)
+        assert parents == [main.window, main.window]
+
+        # Called from the console, the chooser finds an open main window itself.
+        pop_loadset()
+        assert parents[2].objectName() == main.window.objectName()
     finally:
+        other.close()
         main.window.close()
 
 

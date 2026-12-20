@@ -64,7 +64,7 @@ def test_dispatch_scopes_constructor_override_for_callback_dialogs(
     dispatcher = MenuActionDispatcher(EEGPrepSession(), native_file_dialogs=override)
     observed = {}
 
-    def inspect_callback_policy():
+    def inspect_callback_policy(_parent):
         observed.update(file_dialog_kwargs(_qt_widgets()))
 
     with mock.patch.object(dispatcher, "_loadset", side_effect=inspect_callback_policy):

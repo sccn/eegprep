@@ -14,7 +14,7 @@ Unreleased
   instead of raising ``ValueError``. ``pop_loadset`` accepts ``return_com=True``, so
   ``EEG = pop_loadset()`` in ``eegprep-console`` stores the dataset and records the same
   history command as File > Load existing dataset; Cancel leaves ``EEG`` as it was. The
-  menu now opens its chooser through ``pop_loadset``, with EEGLAB's title
+  menu now opens the same chooser, with EEGLAB's title
   ``Load dataset(s) -- pop_loadset()``. Without a display, the call raises an error that
   asks for a file name instead of stopping Python. (#1234)
 

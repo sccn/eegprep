@@ -71,7 +71,7 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
     from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 
     if file_path is None and not args and not kwargs:
-        file_path = _choose_dataset_file()
+        file_path = choose_dataset_file()
         if not file_path:
             return (None, "") if return_com else None
     file_path, loadmode, use_memmap = _load_options(file_path, args, kwargs, loadmode, memmap)
@@ -154,7 +154,13 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
     return EEG, _history_command(EEG["filename"], EEG["filepath"], loadmode, use_memmap)
 
 
-def _choose_dataset_file() -> str:
+def choose_dataset_file(parent=None) -> str:
+    """Open the dataset file chooser and return the chosen path, or ``""`` on cancel.
+
+    ``parent`` is the window the chooser belongs to. Without it, the chooser
+    belongs to the visible EEGPrep main window, or to the active window if
+    there is no main window.
+    """
     try:
         from PySide6 import QtWidgets
 
@@ -174,9 +180,8 @@ def _choose_dataset_file() -> str:
             "Call pop_loadset('path/to/file.set')."
         )
     QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    # On macOS the native chooser needs a parent window to open as a sheet (#1090). The terminal of
-    # eegprep-console can hold the focus, so fall back to the visible EEGPrep main window.
-    parent = dialog_parent(QtWidgets.QApplication.activeWindow())
+    # On macOS the native chooser needs a parent window to open as a sheet (#1090).
+    parent = dialog_parent(parent) or QtWidgets.QApplication.activeWindow()
     return choose_path(QtWidgets, parent, FILE_CHOOSER_TITLE, "", FILE_CHOOSER_FILTER)
 
 

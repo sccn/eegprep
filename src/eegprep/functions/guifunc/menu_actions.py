@@ -434,7 +434,7 @@ class MenuActionDispatcher:
             self._info(parent, message)
             return
         if base == "pop_loadset":
-            self._loadset()
+            self._loadset(parent)
             return
         if base in {
             "pop_biosig",
@@ -569,12 +569,13 @@ class MenuActionDispatcher:
             return
         warndlg2(message, "EEGPrep", parent=parent)
 
-    def _loadset(self) -> None:
-        from eegprep.functions.popfunc.pop_loadset import pop_loadset
+    def _loadset(self, parent: Any | None) -> None:
+        from eegprep.functions.popfunc.pop_loadset import choose_dataset_file, pop_loadset
 
-        eeg, command = pop_loadset(return_com=True)
-        if eeg is None:
+        filename = choose_dataset_file(parent)
+        if not filename:
             return
+        eeg, command = pop_loadset(filename, return_com=True)
         self._last_data_folder = eeg["filepath"]
         self._store_current_from_gui(eeg, new=True, command=command)
         self._refresh()
