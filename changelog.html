@@ -528,6 +528,16 @@ input hook left its pipe notifier active while the dialog ran its own event
 loop, which spun the main thread and delayed redraws on macOS. <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>
 now registers a POSIX Qt input hook that disables the notifier on its first
 activation. (#1220)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_interp</span></code> with <code class="docutils literal notranslate"><span class="pre">'invdist'</span></code> (or <code class="docutils literal notranslate"><span class="pre">'v4'</span></code>) now compute
+the biharmonic spline of MATLAB <code class="docutils literal notranslate"><span class="pre">griddata(...,</span> <span class="pre">'v4')</span></code> on the 2-D scalp
+positions in radians instead of a thin plate spline. On <code class="docutils literal notranslate"><span class="pre">F4</span></code> and <code class="docutils literal notranslate"><span class="pre">P7</span></code> of
+<code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data.set</span></code> the interpolated channels move by up to
+12.9 µV, and both <code class="docutils literal notranslate"><span class="pre">invdist</span></code> test cases on the sample continuous and epoched
+datasets match EEGLAB with the radian correction of sccn/eeglab#1057 bit for
+bit (distance 0, 0.0 µV difference). Two source channels at the same 2-D
+position (within MATLAB <code class="docutils literal notranslate"><span class="pre">griddata</span></code> merge tolerance) now raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
+instead of falling back to another interpolator, whereas EEGLAB averages them.
+(#1287)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_chanedit(EEG,</span> <span class="pre">&quot;transform&quot;,</span> <span class="pre">...)</span></code> now works on channel locations that store no
 <code class="docutils literal notranslate"><span class="pre">sph_radius</span></code>, such as those of <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data.set</span></code>. It raised
 <code class="docutils literal notranslate"><span class="pre">ValueError:</span> <span class="pre">pop_chanedit:</span> <span class="pre">invalid</span> <span class="pre">coordinate</span> <span class="pre">transform</span></code> for any transform, <code class="docutils literal notranslate"><span class="pre">X=-X</span></code>

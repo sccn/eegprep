@@ -588,7 +588,9 @@ no existing locations overlap, or remap data when existing channels are
 a subset of the requested channel structure.</p>
 </dd>
 <dt>method<span class="classifier">str, optional</span></dt><dd><p>Interpolation method (‘spherical’, ‘sphericalKang’, ‘sphericalCRD’,
-‘sphericalfast’, ‘invdist’/’v4’, or ‘spacetime’).</p>
+‘sphericalfast’, ‘invdist’/’v4’, or ‘spacetime’). ‘invdist’ (or ‘v4’,
+named inverse distance in EEGLAB) computes the biharmonic spline of
+MATLAB <code class="docutils literal notranslate"><span class="pre">griddata</span></code> <code class="docutils literal notranslate"><span class="pre">'v4'</span></code> on the 2-D scalp positions.</p>
 </dd>
 <dt>t_range<span class="classifier">tuple, optional</span></dt><dd><p>Time range for interpolation</p>
 </dd>
@@ -604,9 +606,11 @@ their own, so a collinear strip raises even when the filled-in
 channels sit off the strip. Two distinct source channels are not
 rejected for collinearity alone; the whole located montage is
 still classified and can raise or warn. Two identical source
-channels raise. Inverse-distance and space-time
-interpolation stay quiet on a planar layout and raise only when
-the flat coordinates are identical or collinear.</p>
+channels raise. For <code class="docutils literal notranslate"><span class="pre">'invdist'</span></code> (<code class="docutils literal notranslate"><span class="pre">'v4'</span></code>), two source channels
+at the same 2-D position also raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (EEGLAB averages
+them). <code class="docutils literal notranslate"><span class="pre">'invdist'</span></code> and <code class="docutils literal notranslate"><span class="pre">'spacetime'</span></code> stay quiet on a planar
+layout and raise when the flat coordinates are identical or
+collinear.</p>
 </dd>
 </dl>
 </section>

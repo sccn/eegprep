@@ -37,6 +37,17 @@ Unreleased
   now registers a POSIX Qt input hook that disables the notifier on its first
   activation. (#1220)
 
+- ``eeg_interp`` and ``pop_interp`` with ``'invdist'`` (or ``'v4'``) now compute
+  the biharmonic spline of MATLAB ``griddata(..., 'v4')`` on the 2-D scalp
+  positions in radians instead of a thin plate spline. On ``F4`` and ``P7`` of
+  ``sample_data/eeglab_data.set`` the interpolated channels move by up to
+  12.9 µV, and both ``invdist`` test cases on the sample continuous and epoched
+  datasets match EEGLAB with the radian correction of sccn/eeglab#1057 bit for
+  bit (distance 0, 0.0 µV difference). Two source channels at the same 2-D
+  position (within MATLAB ``griddata`` merge tolerance) now raise ``ValueError``
+  instead of falling back to another interpolator, whereas EEGLAB averages them.
+  (#1287)
+
 - ``pop_chanedit(EEG, "transform", ...)`` now works on channel locations that store no
   ``sph_radius``, such as those of ``sample_data/eeglab_data.set``. It raised
   ``ValueError: pop_chanedit: invalid coordinate transform`` for any transform, ``X=-X``

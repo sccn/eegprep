@@ -638,8 +638,10 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        translation and uniform scaling. A uniform hemispherical shell has
        thickness ratio 1/2; an axis below one quarter of that ratio is
        treated as missing. Inverse-distance and space-time interpolation
-       stay quiet on a planar cap and raise only when the flat coordinates
-       are identical or collinear. ``eeg_interp`` classifies the channels
+       stay quiet on a planar cap and raise when the flat coordinates
+       are identical or collinear. For ``invdist`` (``v4``), two source
+       channels at the same 2-D position also raise ``ValueError``, where
+       EEGLAB averages them. ``eeg_interp`` classifies the channels
        it interpolates from once three or more remain, so a collinear strip
        raises even when the filled-in channels sit off that strip. Two
        distinct source channels are not rejected for collinearity alone.

@@ -1236,8 +1236,10 @@ values of the centered position matrix, which are unchanged by
 translation and uniform scaling. A uniform hemispherical shell has
 thickness ratio 1/2; an axis below one quarter of that ratio is
 treated as missing. Inverse-distance and space-time interpolation
-stay quiet on a planar cap and raise only when the flat coordinates
-are identical or collinear. <code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code> classifies the channels
+stay quiet on a planar cap and raise when the flat coordinates
+are identical or collinear. For <code class="docutils literal notranslate"><span class="pre">invdist</span></code> (<code class="docutils literal notranslate"><span class="pre">v4</span></code>), two source
+channels at the same 2-D position also raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, where
+EEGLAB averages them. <code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code> classifies the channels
 it interpolates from once three or more remain, so a collinear strip
 raises even when the filled-in channels sit off that strip. Two
 distinct source channels are not rejected for collinearity alone.
