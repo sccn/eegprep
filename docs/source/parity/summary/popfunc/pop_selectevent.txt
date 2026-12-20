@@ -1,0 +1,9 @@
+   * - :doc:`pop_selectevent`
+     - Same title, rows, labels, order and default values on macOS, Linux and Windows,
+       and no label is cut in EEGPrep. The size of the window and the style of the
+       buttons differ. On Windows EEGLAB cuts the text of one button.
+     - :parity-pass:`Passes`. 0: the 9 test cases are identical to EEGLAB, within the
+       bound of 1e-09.
+     - 2026-12-20
+     - `522b54294 <https://github.com/sccn/eeglab/commit/522b542946229bf77a0907da3b1cfe1eb5eaea5d>`__
+     - `125200891 <https://github.com/sccn/eegprep/commit/125200891ecb0fa1103426a2864ce4cb9a6b6093>`__
