@@ -26,3 +26,7 @@ so they have no page.
 
 ``spec`` describes the controls of a window. It is not the EEGLAB function ``spec``,
 which computes a power spectrum.
+
+``coregister`` is in two folders of EEGPrep: its window is here and its computation is
+in ``functions/sigprocfunc``. Both port the one EEGLAB function ``coregister``, so it
+has one page, in :doc:`sigprocfunc`.

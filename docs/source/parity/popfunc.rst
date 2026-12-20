@@ -28,3 +28,6 @@ so they have no page.
 Five functions have their counterpart in an EEGLAB plugin and get a page as well:
 ``pop_loadbv`` (bva-io), ``pop_loadcnt`` and ``pop_loadeeg`` (neuroscanio),
 ``pop_mffimport`` (MFFMatlabIO) and ``pop_read_erpss`` (erpssimport).
+
+The ``pop_`` functions of the EEGLAB plugins that EEGPrep ports are listed in this
+section too. ``pop_eegfiltnew``, of the firfilt plugin in both programs, is the first.
