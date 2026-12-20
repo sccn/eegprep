@@ -112,7 +112,10 @@ Unreleased
   table a row is green when every test case of the function is within its bound
   and red when at least one fails. The functions are grouped in six sections, one
   per folder of EEGLAB functions, each with its summary table and the list of the
-  EEGPrep functions that have no counterpart in EEGLAB. (#1210, #1258)
+  EEGPrep functions that have no counterpart in EEGLAB. Nine functions have a new
+  page: ``pop_eegthresh``, ``pop_interp``, ``pop_jointprob``, ``pop_rejchan``,
+  ``pop_rejkurt``, ``pop_rmdat``, ``pop_selectevent``, ``pop_spectopo`` and
+  ``pop_subcomp``. (#1210, #1258)
 
 - In ``eegprep-console``, ``eegh()`` prints the session history with one
   numbered command per line, newest first. Before, it returned one string that
