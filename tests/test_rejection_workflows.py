@@ -29,6 +29,7 @@ from eegprep.functions.popfunc.pop_rejspec import pop_rejspec
 from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.functions.sigprocfunc.eegplot import eegplot
+from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 from eegprep.plugins.ICLabel.pop_viewprops import pop_viewprops
 from tests.eeglab_tests import assert_matlab_near, eeglab_test, load_matlab_test_fixture
 from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg, create_test_eeg_with_ica
@@ -756,6 +757,37 @@ def test_pop_rejchan_current_suite_probability_and_kurtosis_options():
     removed, rejected, _measure = pop_rejchan(removal_eeg, "measure", "std", "threshold", 5)
     assert rejected == [1]
     assert removed["nbchan"] == 1
+
+
+@pytest.mark.parametrize(
+    ("case", "dataset", "options"),
+    [
+        ("spec_norm", "eeglab_data.set", ("norm", "on", "threshold", 5, "freqrange", [1, 50])),
+        ("epochs_spec_norm", "eeglab_data_epochs_ica.set", ("norm", "on", "threshold", 5, "freqrange", [1, 50])),
+        ("spec_norm_two_thresholds", "eeglab_data.set", ("norm", "on", "threshold", [-2, 2], "freqrange", [1, 50])),
+        (
+            "spec_raw_two_thresholds",
+            "eeglab_data.set",
+            ("norm", "off", "threshold", [-7, 19.5], "freqrange", [2.4, 40.6]),
+        ),
+        ("spec_lowpass", "eeglab_data.set", ("norm", "on", "threshold", 2)),
+        ("std_two_thresholds", "eeglab_data.set", ("threshold", [25, 35])),
+    ],
+)
+def test_pop_rejchan_spectrum_and_std_match_eeglab(case, dataset, options):
+    # tests/matlab/pop_rejchan_reference.m computed the EEGLAB values.
+    reference = load_matlab_test_fixture(Path(__file__).parent / "matlab/pop_rejchan_reference.mat")
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.parent / dataset))
+    if case == "spec_lowpass":
+        eeg = pop_eegfiltnew(eeg, [], 20)
+    measure_name = "std" if case.startswith("std") else "spec"
+
+    _out, rejected, measure = pop_rejchan(eeg, "measure", measure_name, *options, "indexonly", "on")
+
+    expected = np.ravel(reference[case])
+    assert measure.shape == expected.shape
+    assert np.max(np.abs(measure - expected)) <= 1e-5 * np.max(np.abs(expected))
+    assert rejected == np.ravel(reference[case + "_rejected"]).astype(int).tolist()
 
 
 def test_rejection_component_threshold_recomputes_stale_stored_icaact():

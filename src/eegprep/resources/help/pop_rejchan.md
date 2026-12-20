@@ -10,6 +10,15 @@ Scripted calls use EEGLAB's default absolute threshold of `400` when
 default threshold of `5`.
 
 Supported measures are probability, kurtosis, spectrum, and standard deviation.
+The spectrum measure is the spectrum `pop_spectopo` computes (one-second windows,
+in dB, one value per Hz), kept from the frequency nearest to the lower limit of
+`freqrange` to the one nearest to its upper limit. Frequencies from about 10 Hz
+before the point where the mean spectrum falls below -20 dB are dropped as filtered
+out. The measure of a channel is its highest value, normalized over the channels
+when `norm` is `"on"`. With two thresholds, `[min max]`, a channel is rejected when
+its lowest value is below `min` or its highest value is above `max`.
+The standard deviation measure uses the channels of `elec` only, where EEGLAB uses
+every channel of the dataset.
 Use `indexonly="on"` to return candidate channel indices without removing them.
 
 Channel indices in commands and dialogs are EEGLAB-facing 1-based indices.
