@@ -38,7 +38,7 @@
     <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
     <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=6dd95f85" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=06db72ef" />
   
   <!-- So that users can add custom icons -->
   <script defer src="../_static/scripts/fontawesome.js?digest=55c26ed414f5f8a31ebb"></script>
@@ -65,7 +65,7 @@
     <link rel="icon" href="../_static/logo.jpg"/>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="pop_chanedit" href="pop_chanedit.html" />
+    <link rel="next" title="Pop functions" href="popfunc.html" />
     <link rel="prev" title="Channel Interpolation for Bad Channel Recovery" href="../auto_examples/plot_channel_interpolation.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
@@ -452,17 +452,12 @@
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="pop_chanedit.html">pop_chanedit</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_eegfiltnew.html">pop_eegfiltnew</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_epoch.html">pop_epoch</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_erpimage.html">pop_erpimage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_loadset.html">pop_loadset</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_newtimef.html">pop_newtimef</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_reref.html">pop_reref</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_resample.html">pop_resample</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_rmbase.html">pop_rmbase</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_runica.html">pop_runica</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_select.html">pop_select</a></li>
+<li class="toctree-l1"><a class="reference internal" href="popfunc.html">Pop functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adminfunc.html">Admin functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sigprocfunc.html">Signal processing functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guifunc.html">GUI functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="miscfunc.html">Miscellaneous functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="statistics.html">Statistics functions</a></li>
 </ul>
 </div>
 </nav></div>
@@ -519,19 +514,16 @@
 close the two programs are today. Each page puts the EEGLAB window next to the
 EEGPrep window, the EEGLAB figure next to the EEGPrep figure, and gives the
 numbers that both programs compute from the same file.</p>
+<p>The functions are grouped in six sections, one per folder of EEGLAB functions.
+Each section has its summary table and the list of its pages.</p>
 <div class="toctree-wrapper compound">
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="pop_chanedit.html">pop_chanedit</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_eegfiltnew.html">pop_eegfiltnew</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_epoch.html">pop_epoch</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_erpimage.html">pop_erpimage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_loadset.html">pop_loadset</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_newtimef.html">pop_newtimef</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_reref.html">pop_reref</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_resample.html">pop_resample</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_rmbase.html">pop_rmbase</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_runica.html">pop_runica</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pop_select.html">pop_select</a></li>
+<li class="toctree-l1"><a class="reference internal" href="popfunc.html">Pop functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adminfunc.html">Admin functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sigprocfunc.html">Signal processing functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guifunc.html">GUI functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="miscfunc.html">Miscellaneous functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="statistics.html">Statistics functions</a></li>
 </ul>
 </div>
 <section id="what-parity-means">
@@ -625,117 +617,15 @@ products, reaches a distance of a few <span class="math notranslate nohighlight"
 </section>
 <section id="summary">
 <h2>Summary<a class="headerlink" href="#summary" title="Link to this heading">#</a></h2>
-<div class="pst-scrollable-table-container"><table class="table">
-<thead>
-<tr class="row-odd"><th class="head"><p>Function</p></th>
-<th class="head"><p>Window</p></th>
-<th class="head"><p>Largest numerical difference</p></th>
-<th class="head"><p>Date</p></th>
-<th class="head"><p>EEGLAB commit</p></th>
-<th class="head"><p>EEGPrep commit</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><a class="reference internal" href="pop_chanedit.html"><span class="doc">pop_chanedit</span></a></p></td>
-<td><p>Same controls, order and default values on macOS, Linux and Windows. The
-shape of the menu and the size of the window differ. On Windows the last
-row of buttons of the EEGPrep window is cut.</p></td>
-<td><p><strong>Fails</strong> for 3 of 11 test cases (two calls that EEGLAB does not complete
-on the sample dataset, and the deletion of a channel). 3.9e-16 at most for
-the 8 others, within the bound of 1e-09.</p></td>
-<td><p>2026-12-19</p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="pop_eegfiltnew.html"><span class="doc">pop_eegfiltnew</span></a></p></td>
-<td><p>Same controls, order and default values on macOS, Linux and Windows. The
-style of the buttons and the height of the window differ.</p></td>
-<td><p>2.6e-11 at most (one test case on Windows): the 8 test cases are within the
-bound of 1e-05, and 7 are identical to EEGLAB on macOS and Linux, 6 on
-Windows.</p></td>
-<td><p>2026-12-19</p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="pop_epoch.html"><span class="doc">pop_epoch</span></a></p></td>
-<td><p>Same labels, order and default values on macOS, Linux and Windows. The colour
-of the text and the size of the window differ.</p></td>
-<td><p>0: the 6 test cases are identical to EEGLAB, within the bound of 1e-05.</p></td>
-<td><p>2026-12-19</p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="pop_erpimage.html"><span class="doc">pop_erpimage</span></a></p></td>
-<td><p>Same controls, order and default values on macOS, Linux and Windows. The
-colour of the text and the size of the window differ.</p></td>
-<td><p>2.1e-07 at most, because EEGLAB computes in single precision: the 9 test
-cases are within the bound of 1e-05, and 1 is identical to EEGLAB.</p></td>
-<td><p>2026-12-19</p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="pop_loadset.html"><span class="doc">pop_loadset</span></a></p></td>
-<td><p>No window of its own: both programs open a standard file chooser.</p></td>
-<td><p>3.7e-07 at most (ICA activations on Linux): the 9 test cases are within the
-bound of 1e-05, and 7 are identical to EEGLAB on the three systems.</p></td>
-<td><p>2026-12-19</p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="pop_newtimef.html"><span class="doc">pop_newtimef</span></a></p></td>
-<td><p>Same controls, order and default values on macOS, Linux and Windows. The
-shape of the menus and the size of the window differ.</p></td>
-<td><p>3.1e-06 at most, because EEGLAB computes in single precision: the 9 test
-cases are within the bound of 1e-05, and none is identical to EEGLAB.</p></td>
-<td><p>2026-12-19</p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="pop_reref.html"><span class="doc">pop_reref</span></a></p></td>
-<td><p>Same controls, order and default values on macOS, Linux and Windows. The
-colour of the text and the height of the window differ.</p></td>
-<td><p>6.2e-08 at most: the 6 test cases are within the bound of 1e-05, and 5 are
-identical to EEGLAB.</p></td>
-<td><p>2026-12-19</p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="pop_resample.html"><span class="doc">pop_resample</span></a></p></td>
-<td><p>Same title, label, default value and buttons on macOS, Linux and Windows. The
-colour of the text and the height of the window differ.</p></td>
-<td><p>0: the 6 test cases are identical to EEGLAB, within the bound of 1e-05.</p></td>
-<td><p>2026-12-19</p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="pop_rmbase.html"><span class="doc">pop_rmbase</span></a></p></td>
-<td><p>Same labels, order and default values on macOS, Linux and Windows. The colour
-of the text and the size of the window differ.</p></td>
-<td><p>0: the 6 test cases are identical to EEGLAB, within the bound of 1e-05.</p></td>
-<td><p>2026-12-19</p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="pop_runica.html"><span class="doc">pop_runica</span></a></p></td>
-<td><p>Same controls, order and default values on macOS and Linux. The list of
-algorithms and the size on macOS differ. Windows not captured yet.</p></td>
-<td><p>0.90: <strong>fails</strong> for 1 of 7 test cases (component signs with PCA). 2.0e-04 at
-most for the 6 others, within the bound of 1e-03.</p></td>
-<td><p>2026-12-19</p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a></p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="pop_select.html"><span class="doc">pop_select</span></a></p></td>
-<td><p>Same columns, rows, order and disabled controls on macOS, Linux and Windows.
-The style of the buttons and the size of the window differ.</p></td>
-<td><p>0: the 9 test cases are identical to EEGLAB, within the bound of 1e-05.</p></td>
-<td><p>2026-12-19</p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
-</tr>
-</tbody>
-</table>
-</div>
+<p>Each section has a summary table with one row per function: <a class="reference internal" href="popfunc.html"><span class="doc">Pop functions</span></a>,
+<a class="reference internal" href="adminfunc.html"><span class="doc">Admin functions</span></a>, <a class="reference internal" href="sigprocfunc.html"><span class="doc">Signal processing functions</span></a>, <a class="reference internal" href="guifunc.html"><span class="doc">GUI functions</span></a>, <a class="reference internal" href="miscfunc.html"><span class="doc">Miscellaneous functions</span></a> and
+<a class="reference internal" href="statistics.html"><span class="doc">Statistics functions</span></a>.</p>
+<p>A row is green when every test case of the function is within its bound. It is
+red when at least one test case fails. The result is also written at the start of
+the third column, <em>Passes</em> or <em>Fails</em>, for readers who do not see the colours. A
+row that fails links the issue that follows it.</p>
+<p>A function of EEGPrep that has no counterpart in EEGLAB has no page. Each section
+lists these functions at its end.</p>
 </section>
 </section>
 
@@ -759,11 +649,11 @@ The style of the buttons and the size of the window differ.</p></td>
       </div>
     </a>
     <a class="right-next"
-       href="pop_chanedit.html"
+       href="popfunc.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">pop_chanedit</p>
+        <p class="prev-next-title">Pop functions</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
