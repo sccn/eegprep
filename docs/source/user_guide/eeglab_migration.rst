@@ -302,15 +302,6 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        evaluation. EEGLAB pins ``8ac485f6`` and ``d0963be9`` share unrestricted
        ``eval`` of the transform string, with the same logic and line ranges
        (``pop_chanedit.m`` lines 599-643).
-   * - Channel-location count mismatch
-     - ``pop_chanedit`` raises ``ValueError`` when the number of data-channel
-       locations differs from the data's channel count, leaving the input
-       unchanged. Use ``pop_select`` to remove data channels, or mark added
-       reference locations as non-data channels. EEGLAB pins ``8ac485f6`` and
-       ``d0963be9`` share the same logic and line ranges: a count differing
-       from the original ``nbchan`` causes edits to be ignored with a console
-       warning (``pop_chanedit.m`` lines 1095-1110); GUI **Ok** also warns about
-       the mismatch (lines 485-492).
    * - BIDS TSV bytes
      - TSV sidecars are decoded as UTF-8, and a leading UTF-8 BOM is removed.
        A file that is not valid UTF-8 is decoded as Latin-1, so ``0xB5`` stays
@@ -647,8 +638,10 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        translation and uniform scaling. A uniform hemispherical shell has
        thickness ratio 1/2; an axis below one quarter of that ratio is
        treated as missing. Inverse-distance and space-time interpolation
-       stay quiet on a planar cap and raise only when the flat coordinates
-       are identical or collinear. ``eeg_interp`` classifies the channels
+       stay quiet on a planar cap and raise when the flat coordinates
+       are identical or collinear. For ``invdist`` (``v4``), two source
+       channels at the same 2-D position also raise ``ValueError``, where
+       EEGLAB averages them. ``eeg_interp`` classifies the channels
        it interpolates from once three or more remain, so a collinear strip
        raises even when the filled-in channels sit off that strip. Two
        distinct source channels are not rejected for collinearity alone.

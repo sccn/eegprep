@@ -7,9 +7,17 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.storage import dataset_with_loaded_data, offload_storedisk_datasets
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.storage import dataset_with_loaded_data, offload_storedisk_datasets, storedisk_enabled
 from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list, matlab_ints
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+
+
+def _retrieve_dataset(dataset: dict[str, Any], *, load_string_data: bool) -> dict[str, Any]:
+    loaded = dataset_with_loaded_data(dataset)
+    if load_string_data and isinstance(loaded.get("data"), str) and loaded["data"]:
+        loaded = eeg_checkset(loaded, "loaddata")
+    return loaded
 
 
 def eeg_retrieve(
@@ -26,14 +34,15 @@ def eeg_retrieve(
     index = _normalize_requested_index(index)
     if isinstance(index, (list, tuple)):
         indices = [int(item) for item in index]
-        datasets = [dataset_with_loaded_data(_dataset_at(alleeg, item)) for item in indices]
+        load_string_data = len(indices) <= 1 or not storedisk_enabled()
+        datasets = [_retrieve_dataset(_dataset_at(alleeg, item), load_string_data=load_string_data) for item in indices]
         for item, dataset in zip(indices, datasets):
             if _is_occupied(alleeg, item):
                 alleeg[item - 1] = deepcopy(dataset)
         offload_storedisk_datasets(alleeg, set(indices))
         return datasets, alleeg, indices
     current = int(index)
-    dataset = dataset_with_loaded_data(_dataset_at(alleeg, current))
+    dataset = _retrieve_dataset(_dataset_at(alleeg, current), load_string_data=True)
     if _is_occupied(alleeg, current):
         alleeg[current - 1] = deepcopy(dataset)
     offload_storedisk_datasets(alleeg, {current})

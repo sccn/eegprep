@@ -547,7 +547,12 @@ because channel locations are computed in double precision in both programs.
   way.** Neither program removes the location of a channel that has data. EEGLAB
   prints ``Channel structure size not consistent with the data so changes will be
   ignored`` and returns the dataset unchanged. EEGPrep raises an error, so there
-  is no result to compare.
+  is no result to compare. Since pull request
+  `#1260 <https://github.com/sccn/eegprep/pull/1260>`__ EEGPrep prints the same
+  lines and returns the dataset unchanged: measured on macOS on December 19,
+  2026, the distance is 0. The tables of this page date from the commits named
+  above and still count this test case as failing until the page is measured
+  again on the three systems.
 - The eight other test cases are at 3.9e-16 at most, the rounding of double
   precision numbers, with the same distances on the three systems.
 

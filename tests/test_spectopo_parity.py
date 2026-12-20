@@ -30,7 +30,7 @@ import numpy as np
 import pytest
 import scipy.io
 
-from eegprep import pop_loadset, pop_saveset
+from eegprep import pop_loadset, pop_saveset, pop_select
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.popfunc.pop_spectopo import pop_spectopo
 from eegprep.functions.sigprocfunc.spectopo import spectopo
@@ -167,7 +167,8 @@ def test_pop_spectopo_plotchans_empty_defaults_and_freqfac():
     # plotchans in component mode is ignored (spectopo.m:263) and never leaks to topoplot.
     comp = pop_spectopo(eeg, 0, [0, 1000], "EEG", "freq", [10], "plotchans", [1, 2, 3], "nicamaps", 2, plot="off")
     try:
-        assert comp["spectra"].shape[0] == 4
+        assert comp["spectra"].shape[0] == 6
+        assert comp["speccomp"].shape[0] == 4
     finally:
         plt.close(comp["figure"])
 
@@ -215,6 +216,154 @@ def test_pop_spectopo_plotchans_empty_defaults_and_freqfac():
 
     with pytest.raises(ValueError, match="freqfac must be a positive integer"):
         pop_spectopo(eeg, 1, [0, 1000], "EEG", "freqfac", 0, plot="off")
+
+
+# The values of the three tests below come from EEGLAB 4ef2319ec in MATLAB R2025b, default options.
+
+
+def test_pop_spectopo_erp_averages_the_epochs_in_the_precision_of_the_data():
+    # pop_spectopo.m line 337: mean(SIGTMP,3) on the data as stored, single by default
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data_epochs_ica.set"))
+    assert eeg["data"].dtype == np.float32
+
+    spectra = pop_spectopo(eeg, 1, [], "ERP", plot="off")["spectra"]
+
+    # channel 12 at 64 Hz, the lowest value of the ERP spectrum, moved by 6e-4 dB with a double precision mean
+    np.testing.assert_allclose(spectra[11, 64], -59.256742255790755, rtol=0, atol=5e-5)
+    np.testing.assert_allclose(spectra[0, 10], -5.024880787637862, rtol=0, atol=5e-5)
+
+
+def test_pop_spectopo_components_return_channel_spectra_first_and_component_spectra_third():
+    # spectopo.m lines 376-458 and 620-624: [eegspecdB, freqs, compeegspecdB, resvar]
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data_epochs_ica.set"))
+    limits = [eeg["xmin"] * 1000, eeg["xmax"] * 1000]
+
+    channels = pop_spectopo(eeg, 1, [], "EEG", plot="off")
+    result = pop_spectopo(eeg, 0, limits, "EEG", freq=10, plotchan=0, icacomps=[2, 5, 9], nicamaps=2, plot="off")
+
+    np.testing.assert_array_equal(result["spectra"], channels["spectra"])
+    assert result["speccomp"].shape == (32, 65)
+    np.testing.assert_array_equal(np.flatnonzero(np.abs(result["speccomp"]).sum(axis=1)), [1, 4, 8])
+    # the activations are a single precision product, as in EEGLAB (eeg_checkset with option_single)
+    np.testing.assert_allclose(
+        result["speccomp"][[1, 4, 8], 10],
+        [3.794815559233803, 6.939192573892997, 3.174179364843692],
+        rtol=0,
+        atol=5e-5,
+    )
+    np.testing.assert_allclose(result["contrib"], [4.893306527468396, 10.093461324021384, 4.24168879872079], rtol=1e-5)
+
+
+def test_pop_spectopo_components_use_the_channels_of_the_decomposition():
+    # pop_spectopo.m: chaninds = EEG.icachansind for components
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data_epochs_ica.set"))
+    channels = pop_spectopo(eeg, 1, [], "EEG", plot="off")["spectra"]
+    keep = np.r_[0, 2:5, 6:32]  # the 30 channels with a location
+    eeg["icaweights"] = (eeg["icaweights"] @ eeg["icasphere"])[:30][:, keep]
+    eeg["icasphere"] = np.eye(30)
+    eeg["icawinv"] = np.linalg.pinv(eeg["icaweights"])
+    eeg["icachansind"] = keep
+    eeg["icaact"] = np.array([])
+    limits = [eeg["xmin"] * 1000, eeg["xmax"] * 1000]
+
+    result = pop_spectopo(eeg, 0, limits, "EEG", freq=10, plotchan=0, icacomps=[2, 5, 9], nicamaps=2, plot="off")
+
+    np.testing.assert_array_equal(result["spectra"], channels[keep])
+    assert result["speccomp"].shape == (30, 65)
+    # EEGLAB computes the activations of this decomposition in single precision
+    np.testing.assert_allclose(result["contrib"], [19.3207470397035, 12.559832938335433, 9.785514616433314], rtol=1e-5)
+
+
+def test_pop_spectopo_components_of_the_erp():
+    # pop_spectopo.m line 337 and spectopo.m line 424: the weights are applied to the average of the epochs
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data_epochs_ica.set"))
+    limits = [eeg["xmin"] * 1000, eeg["xmax"] * 1000]
+
+    channels = pop_spectopo(eeg, 1, [], "ERP", plot="off")
+    result = pop_spectopo(eeg, 0, limits, "ERP", freq=10, plotchan=0, icacomps=[2, 5, 9], nicamaps=2, plot="off")
+
+    np.testing.assert_array_equal(result["spectra"], channels["spectra"])
+    np.testing.assert_allclose(
+        result["speccomp"][[1, 4, 8], 10],
+        [-19.13297073847964, -12.030298303128218, -15.447104776117575],
+        rtol=0,
+        atol=5e-5,
+    )
+    np.testing.assert_allclose(result["contrib"], [1.123288275017921, 5.764457867116748, 2.6246888235377632], rtol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "removed, timerange, percent, expected",
+    [
+        # spectra(1, [1 11 65]) and spectra(32, [1 11 65]) of pop_spectopo(EEG, 1, timerange, 'EEG', 'percent', percent)
+        (
+            [[10, 20], [100, 130]],
+            [],
+            100,
+            [28.72467203321043, 12.349243131491349, -19.037239049469076]
+            + [24.796600600301648, 16.384108707394624, -21.966380974980787],
+        ),
+        (
+            [[10, 20], [100, 130]],
+            [5000, 150000],
+            100,
+            [28.286502216813187, 12.61358583845949, -20.760680850456474]
+            + [24.958613770119285, 16.550724989322674, -23.171963899337754],
+        ),
+        (
+            [[10, 20], [100, 130]],
+            [],
+            30,
+            [26.606127465788436, 10.630359844044843, -18.22212357632491]
+            + [25.65952970502755, 15.616537698823524, -20.387918317357574],
+        ),
+        # the portion between the two boundaries has 63 points, less than one window: it is left out
+        (
+            [[10, 20], [20.5, 30]],
+            [],
+            100,
+            [28.168488414693954, 12.333184759947395, -19.514817084820578]
+            + [24.65997755893384, 16.712173982944538, -22.528096421974418],
+        ),
+    ],
+)
+def test_pop_spectopo_computes_the_spectrum_of_each_continuous_portion(removed, timerange, percent, expected):
+    # pop_spectopo.m lines 304-316 and the 'boundaries' loop of spectcomp in spectopo.m
+    eeg = pop_select(pop_loadset(os.path.join(local_url, "eeglab_data.set")), rmtime=removed)
+
+    spectra = pop_spectopo(eeg, 1, timerange, "EEG", percent=percent, plot="off")["spectra"]
+
+    # EEGLAB computes this path in single precision: on double data it gives the values of EEGPrep within 2e-15
+    np.testing.assert_allclose(spectra[[0, 31]][:, [0, 10, 64]].ravel(), expected, rtol=0, atol=5e-5)
+
+
+def test_pop_spectopo_finds_the_boundaries_of_an_event_structure(tmp_path):
+    eeg = pop_select(pop_loadset(os.path.join(local_url, "eeglab_data.set")), rmtime=[[10, 20], [100, 130]])
+    expected = pop_spectopo(eeg, 1, [], "EEG", plot="off")["spectra"]
+    events = [(event["type"], event["latency"]) for event in eeg["event"]]
+    scipy.io.savemat(tmp_path / "event.mat", {"event": np.array(events, dtype=[("type", "O"), ("latency", "O")])})
+
+    eeg["event"] = scipy.io.loadmat(tmp_path / "event.mat", squeeze_me=True)["event"].reshape(1, -1)
+    structure = pop_spectopo(eeg, 1, [], "EEG", plot="off")["spectra"]
+    boundaries = [{"type": kind, "latency": latency} for kind, latency in events if kind == "boundary"]
+    eeg["event"] = boundaries
+    two_events = pop_spectopo(eeg, 1, [15000, 150000], "EEG", plot="off")["spectra"]
+    eeg["event"] = boundaries[1]
+    one_event = pop_spectopo(eeg, 1, [15000, 150000], "EEG", plot="off")["spectra"]
+
+    np.testing.assert_array_equal(structure, expected)
+    np.testing.assert_array_equal(one_event, two_events)
+
+
+def test_pop_spectopo_takes_the_samples_of_a_time_range_as_eeglab():
+    # pop_spectopo.m lines 288-289: round((ms/1000 - xmin)*srate) + 1, so 10003 ms is the sample of 10000 ms
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data.set"))
+
+    on_sample = pop_spectopo(eeg, 1, [10000, 60000], "EEG", plot="off")
+    between_samples = pop_spectopo(eeg, 1, [10003, 60003], "EEG", plot="off")
+
+    np.testing.assert_array_equal(between_samples["spectra"], on_sample["spectra"])
+    assert between_samples["times"][[0, -1]].tolist() == [10000.0, 60000.0]
 
 
 if __name__ == "__main__":

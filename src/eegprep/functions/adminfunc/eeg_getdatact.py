@@ -90,7 +90,7 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
             raise ValueError("interp cannot be used with component extraction")
         selected = _component_data(EEG, None, components, pnts, trials)
     else:
-        data3d = _as_3d(_dataset_data(EEG), pnts, trials)
+        data3d = _as_3d(dataset_data(EEG), pnts, trials)
         select_after_interpolation = interpolation_locations is not None
         channel_indices = (
             list(range(data3d.shape[0]))
@@ -126,7 +126,8 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
     return selected, _continuous_boundaries(EEG, options.get("samples"))
 
 
-def _dataset_data(EEG: dict[str, Any]) -> np.ndarray:
+def dataset_data(EEG: dict[str, Any]) -> np.ndarray:
+    """Return the samples of a dataset, read from disk when ``data`` is a file name or ``'in set file'``."""
     data = EEG.get("data")
     if not isinstance(data, str):
         array = np.asarray(data)
@@ -134,6 +135,8 @@ def _dataset_data(EEG: dict[str, Any]) -> np.ndarray:
             raise ValueError("EEG.data is empty")
         return array
 
+    if not data:
+        raise ValueError("EEG.data is empty")
     filepath = Path(str(EEG.get("filepath", "")))
     if data.casefold() == "in set file":
         set_file = filepath / str(EEG.get("filename", ""))
@@ -145,9 +148,9 @@ def _dataset_data(EEG: dict[str, Any]) -> np.ndarray:
             raise ValueError(f"EEG dataset does not contain readable sample data: {set_file}")
         return loaded_data
     filename = filepath / data
-    if not filename.exists() and str(EEG.get("filename", "")):
+    if not filename.is_file() and str(EEG.get("filename", "")):
         filename = filepath / Path(str(EEG["filename"])).with_suffix(".fdt")
-    if not filename.exists():
+    if not filename.is_file():
         raise FileNotFoundError(f"EEG data file not found: {filename}")
     nbchan = int(EEG["nbchan"])
     pnts = int(EEG["pnts"])
@@ -208,7 +211,7 @@ def _component_data(
         cached3d = _as_3d(cached, pnts, trials)
         return np.array(cached3d[component_indices], copy=True)
     if data is None:
-        data = _as_3d(_dataset_data(EEG), pnts, trials)
+        data = _as_3d(dataset_data(EEG), pnts, trials)
     weights, sphere, _inverse, ica_channels = _ica_matrices(EEG, require_inverse=False)
     flattened = np.asarray(data[ica_channels]).reshape(len(ica_channels), -1, order="F")
     activations = matlab_mtimes(matlab_mtimes(weights[component_indices], sphere), flattened)

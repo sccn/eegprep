@@ -64,7 +64,10 @@ def pop_chanevent(
     if duration and edge != "leading":
         raise ValueError("duration extraction requires leading edges")
     channels = _channel_indices(chan)
-    data = np.asarray(EEG["data"])
+    out = deepcopy(EEG)
+    if isinstance(out.get("data"), str):
+        out = eeg_checkset(out, "loaddata")
+    data = np.asarray(out["data"])
     if data.ndim != 2:
         raise ValueError("pop_chanevent currently supports continuous 2-D data")
     if any(channel < 1 or channel > data.shape[0] for channel in channels):
@@ -86,7 +89,6 @@ def pop_chanevent(
                 named_type=named_type,
             )
         )
-    out = deepcopy(EEG)
     delete_events = str(options.get("delevent", "on")).lower() in {"on", "yes", "true", "1"}
     if delete_events:
         imported_events, imported_urevents = _events_with_new_urevents(events, 0)

@@ -116,3 +116,39 @@ def test_pop_savestudy_keeps_an_unmodified_dataset_offloaded(tmp_path: Path):
     assert isinstance(datasets[0]["data"], OffloadedData)
     assert (tmp_path / "storedisk.study").exists()
     assert command.startswith("[STUDY ALLEEG] = pop_savestudy(")
+
+
+def test_eeg_store_keeps_header_only_dataset_on_disk_until_eeg_retrieve(tmp_path: Path):
+    set_one = tmp_path / "one.set"
+    set_two = tmp_path / "two.set"
+    pop_saveset(_eeg("one"), set_one, savemode="twofiles")
+    pop_saveset(_eeg("two", 10), set_two, savemode="twofiles")
+
+    info_one = pop_loadset(set_one, loadmode="info")
+    info_two = pop_loadset(set_two, loadmode="info")
+    alleeg, stored_one, current_set = eeg_store([], info_one, 0)
+    alleeg, stored_two, current_set = eeg_store(alleeg, info_two, 0)
+
+    assert current_set == 2
+    assert stored_one["data"] == "one.fdt"
+    assert stored_two["data"] == "two.fdt"
+    assert alleeg[0]["data"] == "one.fdt"
+    assert alleeg[1]["data"] == "two.fdt"
+
+    EEG_OPTIONS["option_storedisk"] = 1
+    multi_storedisk, alleeg, indices = eeg_retrieve(alleeg, [1, 2])
+    assert indices == [1, 2]
+    assert multi_storedisk[0]["data"] == "one.fdt"
+    assert multi_storedisk[1]["data"] == "two.fdt"
+
+    EEG_OPTIONS["option_storedisk"] = 0
+    retrieved, alleeg, retrieved_set = eeg_retrieve(alleeg, 1)
+    assert retrieved_set == 1
+    assert isinstance(retrieved["data"], np.ndarray)
+    np.testing.assert_allclose(retrieved["data"], _eeg("one")["data"])
+    assert alleeg[1]["data"] == "two.fdt"
+
+    multi_loaded, alleeg, indices = eeg_retrieve(alleeg, [1, 2])
+    assert indices == [1, 2]
+    np.testing.assert_allclose(multi_loaded[0]["data"], _eeg("one")["data"])
+    np.testing.assert_allclose(multi_loaded[1]["data"], _eeg("two", 10)["data"])

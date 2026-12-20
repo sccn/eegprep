@@ -116,7 +116,8 @@ def _kstest_h(values: np.ndarray, mean: float, std: float) -> int:
         return -1
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        _statistic, pvalue = stats.kstest(values, "norm", args=(mean, std))
+        # EEGLAB signalstat.m lines 229 to 231: normcdf(data, cte, sigmahat)
+        _statistic, pvalue = stats.kstest(values, stats.norm(mean, std).cdf)
     return int(pvalue < 0.05)
 
 
