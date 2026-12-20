@@ -103,7 +103,7 @@ Writing a plugin
 ----------------
 
 A plugin is a Python package with a manifest file. Copy
-``examples/extensions/eeglab_plugin_example`` to start. It has three parts.
+``examples/extensions/eeglab_example`` to start. It has three parts.
 
 1. ``eeglab_plugin.json``, the manifest, inside the package. It names the plugin
    and lists each function with the menu where it appears:

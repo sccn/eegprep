@@ -2030,7 +2030,7 @@ def test_extension_pop_namespace_updates_session_and_remains_console_local(
 @pytest.mark.gui
 def test_plugin_installed_or_removed_in_the_manager_reaches_the_console(tmp_path, monkeypatch):
     pytest.importorskip("PySide6.QtWidgets")
-    package = "eeglab_plugin_example"
+    package = "eeglab_example"
     session = EEGPrepSession()
     session.store_current(_demo_eeg(), new=True)
     main = console_module.gui("full", session=session, native_menu_bar=False, native_file_dialogs=True)

@@ -24,8 +24,8 @@ from eegprep.functions.adminfunc.plugin_menu import _build_plugin_dialog, _count
 from eegprep.functions.adminfunc.plugin_remove import plugin_remove
 
 REPO = Path(__file__).resolve().parents[1]
-EXAMPLE = REPO / "examples" / "extensions" / "eeglab_plugin_example"
-PLUGIN = "eeglab_plugin_example"
+EXAMPLE = REPO / "examples" / "extensions" / "eeglab_example"
+PLUGIN = "eeglab_example"
 UV = shutil.which("uv")
 
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(UV is None, reason="uv builds the test environment")]
