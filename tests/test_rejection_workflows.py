@@ -25,11 +25,14 @@ from eegprep.functions.popfunc.pop_rejchan import pop_rejchan
 from eegprep.functions.popfunc.pop_rejchanspec import pop_rejchanspec
 from eegprep.functions.popfunc.pop_rejcont import pop_rejcont
 from eegprep.functions.popfunc.pop_rejepoch import pop_rejepoch
+from eegprep.functions.popfunc.pop_rejkurt import pop_rejkurt
 from eegprep.functions.popfunc.pop_rejmenu import pop_rejmenu
 from eegprep.functions.popfunc.pop_rejspec import pop_rejspec
+from eegprep.functions.popfunc.pop_rejtrend import pop_rejtrend
 from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.functions.sigprocfunc.eegplot import eegplot
+from eegprep.functions.sigprocfunc.ica_helpers import eeg_pvaf
 from eegprep.plugins.ICLabel.pop_viewprops import pop_viewprops
 from tests.eeglab_tests import assert_matlab_near, eeglab_test, load_matlab_test_fixture
 from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg, create_test_eeg_with_ica
@@ -521,30 +524,125 @@ def test_jointprob_global_marks_match_eeglab_trial_rows_for_duplicate_channels()
     assert not row_marks[1].any()
 
 
+def _epoched_ica_sample():
+    return pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+
+
+def _assert_flags_match_eeglab(reject, reference, prefix, fields):
+    for field in fields:
+        np.testing.assert_array_equal(np.squeeze(reject[field]), np.squeeze(reference[prefix + field]) != 0)
+
+
+# The component scores equal EEGLAB's to 1.5e-13 where NumPy's BLAS sums the single precision
+# product (icaweights*icasphere)*data in MATLAB's order (Accelerate on macOS). OpenBLAS on the
+# Linux and Windows runners rounds the last bit of most activations differently, realproba puts
+# some of those samples in the next bin, and the scores move by up to 0.0088.
+_JOINTPROB_COMPONENT_ATOL = 0.03
+
+
 @pytest.mark.parametrize(
-    ("icacomp", "elecrange", "threshold", "prefix"),
+    ("icacomp", "elecrange", "threshold", "prefix", "atol"),
     [
-        (1, list(range(1, 33)), 3, "all_channels_"),
-        (1, list(range(1, 11)), 3, "ten_channels_"),
-        (0, list(range(1, 33)), 5, "all_components_"),
-        (0, [3, 8, 12], 2, "three_components_"),
+        (1, list(range(1, 33)), 3, "all_channels_", 1e-12),
+        (1, list(range(1, 11)), 3, "ten_channels_", 1e-12),
+        (0, list(range(1, 33)), 5, "all_components_", _JOINTPROB_COMPONENT_ATOL),
+        (0, [3, 8, 12], 2, "three_components_", _JOINTPROB_COMPONENT_ATOL),
     ],
 )
-def test_pop_jointprob_stats_match_eeglab(icacomp, elecrange, threshold, prefix):
+def test_pop_jointprob_stats_match_eeglab(icacomp, elecrange, threshold, prefix, atol):
     # tests/matlab/pop_jointprob_reference.m computed the EEGLAB values.
     reference = load_matlab_test_fixture(Path(__file__).parent / "matlab/pop_jointprob_reference.mat")
-    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
 
-    out, *_ = pop_jointprob(eeg, icacomp, elecrange, threshold, threshold, 0, 0)
+    out, *_ = pop_jointprob(_epoched_ica_sample(), icacomp, elecrange, threshold, threshold, 0, 0)
 
     ica = "" if icacomp else "ica"
     for field in (f"{ica}jpE", f"{ica}jp"):
-        expected = np.squeeze(reference[prefix + field])
-        actual = np.squeeze(out["stats"][field])
-        assert actual.shape == expected.shape
-        assert np.max(np.abs(actual - expected)) <= 1e-5 * np.max(np.abs(expected))
-    for field in (f"{ica}rejjp", f"{ica}rejjpE"):
-        np.testing.assert_array_equal(np.squeeze(out["reject"][field]), np.squeeze(reference[prefix + field]) != 0)
+        np.testing.assert_allclose(
+            np.squeeze(out["stats"][field]), np.squeeze(reference[prefix + field]), rtol=0, atol=atol
+        )
+    _assert_flags_match_eeglab(out["reject"], reference, prefix, (f"{ica}rejjp", f"{ica}rejjpE"))
+
+
+# tests/matlab/rejection_component_reference.m computed the EEGLAB values of the component mode tests below.
+_COMPONENT_REFERENCE = Path(__file__).parent / "matlab/rejection_component_reference.mat"
+_ALL_COMPONENTS = list(range(1, 33))
+
+
+@pytest.mark.parametrize(
+    ("prefix", "elecrange", "threshold", "window"),
+    [
+        ("eegthresh_all_", _ALL_COMPONENTS, 10, None),
+        ("eegthresh_three_", [3, 8, 12], 8, (0, 1)),
+    ],
+)
+def test_pop_eegthresh_component_flags_match_eeglab(prefix, elecrange, threshold, window):
+    reference = load_matlab_test_fixture(_COMPONENT_REFERENCE)
+    eeg = _epoched_ica_sample()
+    start, end = window or (eeg["xmin"], eeg["xmax"])
+
+    out, _ = pop_eegthresh(eeg, 0, elecrange, -threshold, threshold, start, end, 0, 0)
+
+    _assert_flags_match_eeglab(out["reject"], reference, prefix, ("icarejthresh", "icarejthreshE"))
+
+
+def test_pop_rejtrend_component_flags_match_eeglab():
+    reference = load_matlab_test_fixture(_COMPONENT_REFERENCE)
+
+    out = pop_rejtrend(_epoched_ica_sample(), 0, _ALL_COMPONENTS, 128, 5, 0.3, 0, 0)
+
+    _assert_flags_match_eeglab(out["reject"], reference, "rejtrend_all_", ("icarejconst", "icarejconstE"))
+
+
+def test_pop_rejspec_component_fft_spectrum_and_flags_match_eeglab():
+    reference = load_matlab_test_fixture(_COMPONENT_REFERENCE)
+
+    out, _ = pop_rejspec(
+        _epoched_ica_sample(),
+        0,
+        "elecrange",
+        _ALL_COMPONENTS,
+        "threshold",
+        [-25, 25],
+        "freqlimits",
+        [0, 50],
+        "method",
+        "fft",
+        "eegplotreject",
+        0,
+        "eegplotplotallrej",
+        0,
+    )
+
+    _assert_flags_match_eeglab(out["reject"], reference, "rejspec_fft_", ("icarejfreq", "icarejfreqE"))
+    # The reference holds components 3, 8 and 12 in the first ten trials. Both spectra are
+    # single precision FFTs, which agree to 0.0009 dB at most over three ways to round the activations.
+    spectrum = np.asarray(out["specicaact"])[[2, 7, 11], :, :10]
+    np.testing.assert_allclose(spectrum, reference["rejspec_fft_specicaact"], rtol=0, atol=5e-3)
+
+
+def test_pop_rejkurt_component_stats_match_eeglab():
+    reference = load_matlab_test_fixture(_COMPONENT_REFERENCE)
+
+    out, *_ = pop_rejkurt(_epoched_ica_sample(), 0, _ALL_COMPONENTS, 5, 5, 0, 0)
+
+    # rejkurt.m works in single precision: its scores carry about seven digits.
+    np.testing.assert_allclose(out["stats"]["icakurtE"], reference["rejkurt_all_icakurtE"], rtol=0, atol=2e-5)
+    np.testing.assert_allclose(
+        np.squeeze(out["stats"]["icakurt"]), np.squeeze(reference["rejkurt_all_icakurt"]), rtol=0, atol=1e-4
+    )
+    _assert_flags_match_eeglab(out["reject"], reference, "rejkurt_all_", ("icarejkurt", "icarejkurtE"))
+
+
+def test_eeg_pvaf_with_recomputed_activations_matches_eeglab():
+    reference = load_matlab_test_fixture(_COMPONENT_REFERENCE)
+    eeg = _epoched_ica_sample()
+    eeg["icaact"] = np.array([])
+
+    pvaf, pvafs, _ = eeg_pvaf(eeg, [1, 2, 3])
+
+    # eeg_pvaf.m projects the single precision activations: about seven digits.
+    np.testing.assert_allclose(pvaf, np.squeeze(reference["pvaf_three_pvaf"]), rtol=0, atol=1e-4)
+    np.testing.assert_allclose(pvafs, np.squeeze(reference["pvaf_three_pvafs"]), rtol=0, atol=2e-4)
 
 
 def test_jointprob_three_dimensional_scores_match_upstream():

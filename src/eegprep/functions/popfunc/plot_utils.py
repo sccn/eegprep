@@ -147,8 +147,9 @@ def component_activations(EEG: dict[str, Any], *, use_stored: bool = True) -> np
     """Return ICA activations as ``components x points x trials``.
 
     When ``use_stored`` is true, a non-empty ``EEG['icaact']`` is returned as-is.
-    Rejection scoring passes ``use_stored=False`` to always recompute from the
-    weight and sphere matrices, matching EEGLAB's rejection path.
+    Otherwise the activations are recomputed from the weight and sphere matrices,
+    in double precision. Rejection scoring has its own recompute, which keeps the
+    precision of the data (``_rejection.component_activations``).
     """
     icaact = EEG.get("icaact")
     if use_stored and icaact is not None and np.asarray(icaact).size:
