@@ -1049,8 +1049,9 @@ def test_pop_spectopo_blackman_harris_matches_welch_and_component_mode(epoched_e
     expected = 10 * np.log10(np.mean(powers, axis=0))
     np.testing.assert_allclose(channel["freqs"], frequencies)
     np.testing.assert_allclose(channel["spectra"], expected, rtol=1e-12, atol=1e-12)
-    assert component["spectra"].shape[0] == 2
-    assert np.isfinite(component["spectra"]).all()
+    assert component["spectra"].shape[0] == epoched_eeg["nbchan"]
+    assert np.count_nonzero(np.abs(component["speccomp"]).sum(axis=1)) == 2
+    assert np.isfinite(component["speccomp"]).all()
     with pytest.raises(ValueError, match="whole-scalp component spectra"):
         pop_spectopo(epoched_eeg, 0, None, "EEG", freq=[10], plotchan=3, icacomps=[1, 2])
     with pytest.raises(ValueError, match="data-comp"):

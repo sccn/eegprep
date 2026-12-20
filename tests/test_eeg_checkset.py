@@ -5,6 +5,7 @@ This module tests the eeg_checkset function that validates and normalizes
 EEG data structures, ensuring required fields exist and have correct types.
 """
 
+import copy
 import logging
 import math
 import unittest
@@ -16,13 +17,20 @@ from scipy.io import whosmat
 # Add src to path for imports
 sys.path.insert(0, 'src')
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset, strict_mode
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.miscfunc.pinv import pinv
 from eegprep.functions.popfunc._matlab_fields import normalize_icachansind
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
+from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
+from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.sigprocfunc.ica_helpers import eeg_getica
 from eegprep.utils.testing import DebuggableTestCase
 
 
@@ -535,6 +543,93 @@ def test_checkset_accepts_nested_list_icaact():
 
     assert np.array_equal(checked['icaweights'], icaweights)
     assert np.array_equal(checked['icaact'], expected_icaact)
+
+
+def test_onefile_info_mode_keeps_in_set_file_until_loaddata(tmp_path, caplog):
+    eeg = pop_loadset('sample_data/eeglab_data.set')
+    expected = eeg['data'].copy()
+    set_path = tmp_path / 'onefile.set'
+    pop_saveset(eeg, str(set_path), savemode='onefile')
+
+    with caplog.at_level(logging.WARNING, logger=CHECKSET_LOGGER):
+        info = pop_loadset(str(set_path), loadmode='info')
+        assert info['data'] == 'in set file'
+        checked = eeg_checkset(copy.deepcopy(info))
+        assert checked['data'] == 'in set file'
+        loaded = eeg_checkset(copy.deepcopy(info), 'loaddata')
+
+    assert _field_warnings(caplog) == []
+    np.testing.assert_array_equal(loaded['data'], expected)
+
+
+@pytest.mark.parametrize('dataset_path', ['sample_data/eeglab_data.set', 'sample_data/eeglab_data_epochs_ica.set'])
+@pytest.mark.parametrize('option_single', [0, 1])
+def test_loaddata_reader_is_bit_equal_to_full_load_for_both_precisions(monkeypatch, dataset_path, option_single):
+    monkeypatch.setitem(EEG_OPTIONS, 'option_single', option_single)
+    full = pop_loadset(dataset_path)
+    info = pop_loadset(dataset_path, loadmode='info')
+
+    loaded = eeg_checkset(copy.deepcopy(info), 'loaddata')
+
+    assert loaded['data'].dtype == full['data'].dtype
+    np.testing.assert_array_equal(loaded['data'], full['data'])
+
+
+def test_eeg_getica_on_header_only_matches_full_load():
+    full = pop_loadset('sample_data/eeglab_data_epochs_ica.set')
+    info = pop_loadset('sample_data/eeglab_data_epochs_ica.set', loadmode='info')
+
+    activations = eeg_getica(info)
+
+    np.testing.assert_array_equal(activations, eeg_getica(full))
+    assert info['data'] == 'eeglab_data_epochs_ica.fdt'
+    assert np.asarray(info['icaact']).size == 0
+
+
+@pytest.mark.parametrize(
+    'name,run_op',
+    [
+        (
+            'pop_select',
+            lambda info, full: (
+                pop_select(info, channel=[0, 2], time=[0, 5]),
+                pop_select(full, channel=[0, 2], time=[0, 5]),
+            ),
+        ),
+        (
+            'pop_epoch',
+            lambda info, full: (pop_epoch(info, ['square'], [-1, 2])[0], pop_epoch(full, ['square'], [-1, 2])[0]),
+        ),
+        ('pop_reref', lambda info, full: (pop_reref(info, []), pop_reref(full, []))),
+        (
+            'pop_mergeset',
+            lambda info, full: (
+                pop_mergeset(info, info),
+                pop_mergeset(full, full),
+            ),
+        ),
+        (
+            'pop_chanevent',
+            lambda info, full: (
+                pop_chanevent(info, 1, 'edge', 'leading'),
+                pop_chanevent(full, 1, 'edge', 'leading'),
+            ),
+        ),
+    ],
+)
+def test_sample_needing_pop_functions_load_header_only_copy_without_mutating_input(name, run_op):
+    del name
+    full = pop_loadset('sample_data/eeglab_data.set')
+    info = pop_loadset('sample_data/eeglab_data.set', loadmode='info')
+
+    out_info, out_full = run_op(info, full)
+
+    assert info['data'] == 'eeglab_data.fdt'
+    np.testing.assert_array_equal(out_info['data'], out_full['data'])
+    assert out_info['nbchan'] == out_full['nbchan']
+    assert out_info['pnts'] == out_full['pnts']
+    assert out_info['trials'] == out_full['trials']
+    assert len(out_info['event']) == len(out_full['event'])
 
 
 if __name__ == '__main__':

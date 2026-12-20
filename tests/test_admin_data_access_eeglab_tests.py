@@ -102,6 +102,53 @@ def test_upstream_eeg_getdatact_double_precision_read(eeglab_backend, eeglab_sui
     np.testing.assert_array_equal(eeg["data"], reference.astype(np.float64))
 
 
+def test_parity_header_only_checkset_and_loaddata(eeglab_backend, eeglab_suite_root, eeglab_options_directory):
+    sample_data = eeglab_suite_root / "eeglab/sample_data"
+    eeglab_backend("pop_editoptions", "option_single", 1.0, nargout=0)
+    info = eeglab_backend(
+        "pop_loadset", "filename", "eeglab_data_epochs_ica.set", "filepath", str(sample_data), "loadmode", "info"
+    )
+    assert info["data"] == "eeglab_data_epochs_ica.fdt"
+    assert np.asarray(info["icaact"]).size == 0
+
+    checked = eeglab_backend("eeg_checkset", info)
+    assert checked["data"] == "eeglab_data_epochs_ica.fdt"
+    assert np.asarray(checked["icaact"]).size == 0
+
+    loaded = eeglab_backend("eeg_checkset", info, "loaddata")
+    reference = np.fromfile(sample_data / "eeglab_data_epochs_ica.fdt", dtype="<f4").reshape(32, 384, 80, order="F")
+    assert loaded["data"].dtype == np.float32
+    np.testing.assert_array_equal(loaded["data"], reference)
+    assert loaded["icaact"].shape == (32, 384, 80)
+
+
+def test_parity_header_only_sample_and_metadata_callers(eeglab_backend, eeglab_suite_root, eeglab_options_directory):
+    sample_data = eeglab_suite_root / "eeglab/sample_data"
+    eeglab_backend("pop_editoptions", "option_single", 1.0, nargout=0)
+    reference = np.fromfile(sample_data / "eeglab_data_epochs_ica.fdt", dtype="<f4").reshape(32, 384, 80, order="F")
+    info = eeglab_backend(
+        "pop_loadset", "filename", "eeglab_data_epochs_ica.set", "filepath", str(sample_data), "loadmode", "info"
+    )
+
+    selected = eeglab_backend("pop_select", info, "channel", np.array([["F3", "FC5"]], dtype=object))
+    assert selected["data"].dtype == np.float32
+    np.testing.assert_array_equal(selected["data"], reference[[2, 6]])
+
+    cont_info = eeglab_backend(
+        "pop_loadset", "filename", "eeglab_data.set", "filepath", str(sample_data), "loadmode", "info"
+    )
+    cont_full = eeglab_backend("pop_loadset", "filename", "eeglab_data.set", "filepath", str(sample_data))
+    types = np.array([["square"]], dtype=object)
+    limits = np.array([[-1.0, 2.0]])
+    ep_info = eeglab_backend("pop_epoch", cont_info, types, limits)
+    ep_full = eeglab_backend("pop_epoch", cont_full, types, limits)
+    np.testing.assert_array_equal(ep_info["data"], ep_full["data"])
+
+    edited = eeglab_backend("pop_editset", info, "setname", "x")
+    assert edited["data"] == "eeglab_data_epochs_ica.fdt"
+    assert edited["setname"] == "x"
+
+
 def _eeg(*, epoched: bool = False) -> dict:
     data = np.arange(3 * 20, dtype=float).reshape(3, 20)
     pnts = 5 if epoched else 20

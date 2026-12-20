@@ -711,3 +711,43 @@ def test_empty_etc_round_trip_is_a_dict(tmp_path):
     again = pop_loadset(saved)
     assert isinstance(again["etc"], dict)
     np.testing.assert_allclose(again["etc"]["clean_drifts_kernel"], drifted["etc"]["clean_drifts_kernel"])
+
+
+def test_pop_loadset_onefile_info_mode_leaves_icaact_as_stored(tmp_path):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    onefile = tmp_path / "ica_onefile.set"
+    pop_saveset(eeg, onefile, savemode="onefile")
+
+    info = pop_loadset(onefile, loadmode="info")
+    assert info["data"] == "in set file"
+    assert np.asarray(info["icaact"]).size == 0
+
+    stored_icaact = np.full((2, 4), 7.5, dtype=np.float32)
+    weights = np.array([[0.5, -0.5], [0.25, 0.75]], dtype=np.float64)
+    sphere = np.eye(2, dtype=np.float64)
+    custom_set = tmp_path / "ica_stored_act.set"
+    scipy.io.savemat(
+        custom_set,
+        {
+            "setname": "stored_ica",
+            "filename": custom_set.name,
+            "filepath": str(tmp_path),
+            "nbchan": 2.0,
+            "pnts": 4.0,
+            "trials": 1.0,
+            "srate": 100.0,
+            "xmin": 0.0,
+            "xmax": 0.03,
+            "data": np.arange(8, dtype=np.float32).reshape(2, 4),
+            "icaweights": weights,
+            "icasphere": sphere,
+            "icawinv": np.linalg.pinv(weights @ sphere),
+            "icachansind": np.array([[1.0, 2.0]]),
+            "icaact": stored_icaact,
+        },
+        appendmat=False,
+    )
+
+    custom_info = pop_loadset(custom_set, loadmode="info")
+    assert custom_info["data"] == "in set file"
+    np.testing.assert_array_equal(custom_info["icaact"], stored_icaact)

@@ -33,6 +33,7 @@ def compute_spectra(
     wintype: str = "hamming",
     blckhn: int = 2,
     detrend: Literal["constant", "linear", False] = False,
+    boundaries: Any = None,
 ) -> tuple[np.ndarray, np.ndarray, None]:
     """Return Welch power-spectral-density spectra in dB, shaped ``channels x frequencies``.
 
@@ -61,6 +62,12 @@ def compute_spectra(
     ``False`` matches EEGLAB, which does not detrend; ``"constant"`` removes each
     window's mean and ``"linear"`` its least-squares line. ``"constant"`` is not
     EEGLAB's ``rmdc``, which removes the mean of the whole record.
+
+    ``boundaries`` holds the limits of the continuous portions of continuous data,
+    in samples, from 0 to the number of samples (EEGLAB ``spectopo`` option
+    ``'boundaries'``). The spectrum of each portion at least one window long is
+    computed on its own, and the portions are added with EEGLAB's weights,
+    ``(length + 1) / last limit``. A shorter portion is left out.
     """
     values = np.asarray(data, dtype=float)
     if values.ndim == 3:
@@ -81,6 +88,10 @@ def compute_spectra(
 
     if percent <= 0 or percent > 100:
         raise ValueError("percent must be in the range (0, 100]")
+    limits = [] if boundaries is None else [int(round_mat(limit)) for limit in np.ravel(boundaries)]
+    if limits and trials > 1:
+        raise ValueError("compute_spectra: boundaries apply to continuous data only")
+    use_boundaries = bool(limits)
     if percent < 100:
         if trials > 1:
             keep_trials = max(1, int(round(trials * percent / 100.0)))
@@ -90,6 +101,9 @@ def compute_spectra(
             keep = max(1, int(round_mat(pnts * percent / 100.0)))
             epochs = epochs[:, :keep, :]
             pnts = keep
+            if use_boundaries:
+                # spectopo.m lines 322-325
+                limits = [limit for limit in limits if limit <= keep] + [keep]
 
     window_type = str(wintype).strip().lower()
     if window_type not in {"hamming", "blackmanharris"}:
@@ -113,11 +127,24 @@ def compute_spectra(
         nfft = (1 << int(np.ceil(np.log2(nperseg)))) * factor
     elif nfft is None and factor > 1:
         nfft = nperseg * factor
+    if use_boundaries:
+        # spectcomp in spectopo.m: a portion shorter than one window is ignored
+        portions = [
+            (epochs[:, start:stop, 0], (stop - start + 1) / limits[-1])
+            for start, stop in zip(limits[:-1], limits[1:])
+            if stop - start >= nperseg
+        ]
+        if not portions:
+            raise ValueError(
+                f"compute_spectra: no continuous portion holds one window of {nperseg} samples; pass a smaller winsize"
+            )
+    else:
+        portions = [(epochs[:, :, index], 1.0) for index in range(trials)]
     freqs = None
     psd_sum: np.ndarray | None = None
-    for index in range(trials):
+    for portion, weight in portions:
         freqs, power = welch(
-            epochs[:, :, index],
+            portion,
             fs=float(srate),
             window=window,
             nperseg=nperseg,
@@ -129,7 +156,7 @@ def compute_spectra(
         )
         if psd_sum is None:
             psd_sum = np.zeros_like(power)
-        psd_sum += power
+        psd_sum += power * weight
     psd_mean = psd_sum / trials
     if mapnorm is not None:
         psd_mean = psd_mean * np.sqrt(np.mean(np.asarray(mapnorm, dtype=float) ** 4))

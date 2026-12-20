@@ -10,6 +10,58 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_spectopo`` follows EEGLAB in four more places. For components
+  (``dataflag=0``) the result now holds the spectra of the channels of the
+  decomposition in ``spectra``, the
+  component spectra in ``speccomp`` (one row per component, zeros for those left out)
+  and their percent relative variance in ``contrib``. Before, ``spectra`` held the
+  component spectra and ``speccomp`` was empty: read ``speccomp`` instead. With
+  ``'ERP'`` the epochs are averaged in the precision of the data in memory, and the
+  component spectra are those of the averaged epochs. On
+  continuous data with boundary events the spectrum of each continuous portion is
+  computed on its own, where it was computed across the boundaries. The samples of
+  a time range are counted from ``xmin`` at the sampling rate, so a limit between two
+  samples goes to the nearest one. (#1271)
+
+- ``pop_jointprob`` now gives EEGLAB's joint probability of the channels to 1.1e-13
+  on ``eeglab_data_epochs_ica.set``, where it differed in the fourth digit. The values
+  are sorted into their 1000 bins in the precision of the data (single precision
+  for a dataset loaded from EEGLAB), and the component activations used by the
+  rejection functions are computed as EEGLAB's ``eeg_getica`` does, in single
+  precision when the data are single. The joint probability of the components then
+  equals EEGLAB's to 1.5e-13 on macOS. On Linux and Windows it differs by up to
+  0.009, with the same marked epochs: the linear algebra library of NumPy there
+  rounds the last bit of the single precision activations differently from MATLAB.
+  In component mode ``pop_eegthresh``, ``pop_rejtrend``, ``pop_rejspec`` and
+  ``pop_rejkurt`` mark the same epochs as EEGLAB on that dataset, before and after
+  this change. With a subset of channels or components,
+  ``EEG.stats.jp`` and ``icajp`` now come from every channel or component of the
+  dataset, and ``EEG.stats.jpE`` and ``icajpE`` keep one row per channel or
+  component, as in EEGLAB. The subset still selects the rows whose single-channel
+  measure can mark an epoch. (#1266)
+
+- ``pop_rejspec`` now uses symmetric Slepian tapers in the multitaper method,
+  maps FFT frequency limits to spectrum positions with EEGLAB's ``eegthresh`` rule,
+  and computes both FFT and multitaper spectra in double precision, matching EEGLAB
+  after sccn/eeglab#1052 (sccn/eeglab#1062). On ``eeglab_data_epochs_ica.set``,
+  multitaper spectra move by up to 1.85 dB while rejection flags stay unchanged in
+  the tested calls, and a 0.5 to 4 Hz FFT band at ±30 dB now also tests the 0.333 Hz
+  position (17 epochs marked, 16 before), while the upper limit can likewise include
+  the position just above it (by up to ``srate / (2 * pnts)``). An FFT band below
+  ``srate / (2 * pnts)``, above ``srate / 2``, or with ``high < low`` now raises
+  ``ValueError`` instead of marking nothing. For odd ``pnts``, the FFT spectrum keeps
+  ``(pnts - 1) // 2`` positive frequency positions, whereas EEGLAB errors on a
+  fractional index. (#1286)
+
+- After ``pop_loadset(..., loadmode="info")``, sample data now stays on disk as
+  a filename or ``"in set file"`` through ``eeg_checkset(EEG)`` and
+  ``eeg_store``, matching EEGLAB, instead of being loaded on the first
+  ``eeg_checkset`` call. Pass ``eeg_checkset(EEG, "loaddata")`` to load the
+  samples, and ``icaact`` and ICA RMS weight scaling wait until the data is
+  loaded. ``pop_select``, ``pop_epoch``, ``pop_reref``, ``pop_mergeset``,
+  ``pop_chanevent``, ``eeg_getica``, and ``eeg_retrieve`` load the samples on a
+  working copy when given a header only dataset. (#1285)
+
 Version 0.6.0
 =============
 

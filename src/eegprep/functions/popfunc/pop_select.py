@@ -151,6 +151,8 @@ def _pop_select_apply(EEG, **kwargs):
     """
     source_data = EEG.get("data")
     EEG = copy.deepcopy(EEG)
+    if isinstance(EEG.get("data"), str):
+        EEG = eeg_checkset(EEG, "loaddata")
     # shallow options with MATLAB-compatible aliases
     g = {
         'time': kwargs.get('time', []),  # seconds; can be Nx2 for continuous
