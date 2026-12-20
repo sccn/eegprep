@@ -1,11 +1,15 @@
+import io
 from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.io import savemat
+from scipy.io.matlab._mio5 import MatFile5Writer, VarWriter5
+from scipy.io.matlab._mio5_params import miUINT16, mxCHAR_CLASS
 
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
-from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
+from eegprep.functions.studyfunc.pop_loadstudy import _normalize_loaded_study, pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.pop_addindepvar import pop_addindepvar
@@ -13,6 +17,7 @@ from eegprep.functions.studyfunc.pop_importgroupvar import pop_importgroupvar
 from eegprep.functions.studyfunc.pop_listfactors import pop_listfactors
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
 from eegprep.functions.studyfunc.std_builddesignmat import std_builddesignmat
+from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
@@ -88,6 +93,186 @@ def test_std_editset_accepts_nested_command_groups_and_list_values():
         std_editset(study, alleeg, commands=["index", 1, "subject"])
 
 
+def test_std_editset_defers_remove_until_end_of_commands():
+    study, alleeg = pop_study(
+        None,
+        [_eeg("one", subject="S01"), _eeg("two", subject="S02"), _eeg("three", subject="S03")],
+        name="Three",
+    )
+
+    edited, edited_alleeg = std_editset(study, alleeg, commands=[["remove", 1], ["remove", 2]])
+
+    assert [info["subject"] for info in edited["datasetinfo"]] == ["S03"]
+    assert [eeg["setname"] for eeg in edited_alleeg] == ["three"]
+
+
+def test_std_editset_dipselect_inbrain_and_return_commands(caplog):
+    from eegprep.functions.popfunc.eeg_dipselect import eeg_dipselect
+
+    weights = np.eye(3)
+    sphere = np.eye(3)
+    s1_a = _eeg("s1_a", subject="S01", condition="a")
+    s1_a.update({"icaweights": weights, "icasphere": sphere})
+    s1_b = _eeg("s1_b", subject="S01", condition="b")
+    s1_b.update(
+        {
+            "icaweights": weights.copy(),
+            "icasphere": sphere.copy(),
+            "dipfit": {"model": [{"rv": 0.05}, {"rv": 0.25}, {"rv": 0.12}]},
+        }
+    )
+    s2 = _eeg("s2", subject="S02", condition="a")
+    s2.update({"icaweights": weights.copy(), "icasphere": sphere.copy()})
+
+    assert eeg_dipselect(s1_b, 15, "rv") == [1, 3]
+    with pytest.raises(ValueError):
+        eeg_dipselect(s1_b, 120, "rv")
+
+    study, alleeg = pop_study(None, [s1_a, s1_b, s2], name="Dipoles")
+    study["cluster"].append({"name": "Cls 1", "sets": [[1]], "comps": [1]})
+
+    selected, _alleeg = std_editset(study, alleeg, commands=["dipselect", 0.15])
+    assert selected["datasetinfo"][0]["comps"] == [1, 3]
+    assert selected["datasetinfo"][1]["comps"] == [1, 3]
+    assert selected["datasetinfo"][2]["comps"] == [1, 2, 3]
+    assert "dipselect" not in selected["datasetinfo"][0]
+    assert len(selected["cluster"]) <= 1
+
+    all_comps, _alleeg = std_editset(selected, alleeg, commands=["dipselect", 1])
+    assert all_comps["datasetinfo"][0]["comps"] == [1, 2, 3]
+
+    caplog.clear()
+    inbrain_study, _alleeg = std_editset(study, alleeg, inbrain="on")
+    assert inbrain_study["datasetinfo"][0]["comps"] == [1, 3]
+    assert any("brain" in record.message.lower() for record in caplog.records)
+
+    early, _alleeg = std_editset(
+        study,
+        alleeg,
+        commands=["inbrain", "off", "dipselect", 0.10, "return", "index", 1, "subject", "IGNORED"],
+    )
+    assert early["datasetinfo"][0]["comps"] == [1]
+    assert early["datasetinfo"][0]["subject"] == "S01"
+
+
+def test_std_editset_updates_alleeg_and_saved_flag_only_for_changed_fields(tmp_path):
+    d1 = _eeg("one", subject="S01", condition="target", session=1, run=1, group="g1")
+    d2 = _eeg("two", subject="S02", condition="standard", session=1, run=1, group="g1")
+    d1["saved"] = "yes"
+    d2["saved"] = "yes"
+    study, alleeg = pop_study(None, [d1, d2], name="SavedFlags")
+    alleeg[0]["saved"] = "yes"
+    alleeg[1]["saved"] = "yes"
+
+    edited, edited_alleeg = std_editset(
+        study,
+        alleeg,
+        commands=["index", 1, "condition", "oddball", "comps", [1, 2], "site", "UCSD"],
+        updatedat="on",
+    )
+
+    assert edited["datasetinfo"][0]["condition"] == "oddball"
+    assert edited["datasetinfo"][0]["comps"] == [1, 2]
+    assert edited["datasetinfo"][0]["site"] == "UCSD"
+    assert edited_alleeg[0]["condition"] == "oddball"
+    assert edited_alleeg[0]["saved"] == "no"
+    assert "comps" not in edited_alleeg[0]
+    assert "site" not in edited_alleeg[0]
+    assert edited_alleeg[1]["saved"] == "yes"
+
+    path = tmp_path / "loaded.set"
+    pop_saveset(d1, str(path))
+    _loaded_study, loaded_alleeg = std_editset(
+        None,
+        [],
+        commands=["index", 1, "load", str(path)],
+        updatedat="on",
+    )
+    assert loaded_alleeg[0]["saved"] == "yes"
+
+    empty1 = _eeg("empty1", subject="")
+    empty2 = _eeg("empty2", subject="")
+    empty1["saved"] = "yes"
+    empty2["saved"] = "yes"
+    default_study, default_alleeg = std_editset(None, [empty1, empty2], name="x")
+    renamed_study, renamed_alleeg = std_editset(default_study, default_alleeg, name="y")
+    assert renamed_study["name"] == "y"
+    assert [eeg["subject"] for eeg in renamed_alleeg] == ["", ""]
+    assert [eeg["saved"] for eeg in renamed_alleeg] == ["yes", "yes"]
+
+    _explicit_study, explicit_alleeg = std_editset(
+        renamed_study,
+        renamed_alleeg,
+        commands=["index", 1, "subject", "S1"],
+    )
+    assert [eeg["subject"] for eeg in explicit_alleeg] == ["S1", ""]
+    assert [eeg["saved"] for eeg in explicit_alleeg] == ["no", "yes"]
+
+
+def test_std_editset_and_pop_study_keep_empty_and_existing_study_text():
+    unnamed, alleeg = pop_study(None, [_eeg("one", subject="S01")])
+    assert unnamed["name"] == ""
+
+    named, alleeg = std_editset(unnamed, alleeg, name="MyStudy", task="Oddball", notes="Initial notes")
+    kept, _alleeg = std_editset(named, alleeg, name="", task="", notes="")
+    assert (kept["name"], kept["task"], kept["notes"]) == ("MyStudy", "Oddball", "Initial notes")
+
+
+def test_std_editset_rmclust_and_nonempty_commands_clear_clusters():
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01")], name="Clusters")
+    study["cluster"] = [
+        {"name": "ParentCluster", "sets": [[1]], "comps": [1], "child": ["Cls 1"]},
+        {"name": "Cls 1", "sets": [[1]], "comps": [1], "child": []},
+    ]
+    study["cache"] = [{"cached": 1}]
+    study["changrp"] = [{"name": "Ch1", "channels": ["Ch1"]}]
+
+    cleared_by_default, _alleeg = std_editset(study, alleeg, name="Renamed")
+    assert [c["name"] for c in cleared_by_default["cluster"]] == ["ParentCluster"]
+    assert cleared_by_default["cache"] == []
+    assert len(cleared_by_default["changrp"]) == 1
+
+    kept, _alleeg = std_editset(study, alleeg, name="Kept", rmclust="off")
+    assert [c["name"] for c in kept["cluster"]] == ["ParentCluster", "Cls 1"]
+    assert kept["cache"] == [{"cached": 1}]
+    assert len(kept["changrp"]) == 1
+
+    cleared_by_cmd, _alleeg = std_editset(study, alleeg, commands=["index", 1, "condition", "new"], rmclust="off")
+    assert [c["name"] for c in cleared_by_cmd["cluster"]] == ["ParentCluster"]
+    assert cleared_by_cmd["changrp"] == []
+    assert cleared_by_cmd["cache"] == [{"cached": 1}]
+
+
+def test_std_editset_channel_locations_savedat_and_resave(tmp_path):
+    from eegprep.functions.popfunc.pop_loadset import pop_loadset
+
+    has_locs = _eeg("has", subject="S01")
+    no_locs = _eeg("none", subject="S02")
+    no_locs["chanlocs"] = []
+    with pytest.raises(ValueError, match="Some datasets have channel locations"):
+        std_editset(None, [has_locs, no_locs])
+
+    d1 = _eeg("d1", subject="S01")
+    d2 = _eeg("d2", subject="S02")
+    d1["chanlocs"] = []
+    d2["chanlocs"] = []
+    p1 = tmp_path / "d1.set"
+    p2 = tmp_path / "d2.set"
+    d1 = pop_saveset(d1, str(p1))
+    d2 = pop_saveset(d2, str(p2))
+
+    saved_study, saved_alleeg = std_editset(None, [d1, d2], name="AutoLabels", filename="auto.study", filepath=tmp_path)
+    assert [loc["labels"] for loc in saved_alleeg[0]["chanlocs"]] == ["1", "2", "3", "4"]
+    assert saved_alleeg[0]["saved"] == "yes"
+    reloaded_d1 = pop_loadset(str(p1))
+    assert [loc["labels"] for loc in reloaded_d1["chanlocs"]] == ["1", "2", "3", "4"]
+    assert (tmp_path / "auto.study").is_file()
+
+    std_editset(saved_study, saved_alleeg, name="UpdatedName", resave="on")
+    reloaded_study, _ = pop_loadstudy("auto.study", filepath=tmp_path, load_datasets="off")
+    assert reloaded_study["name"] == "UpdatedName"
+
+
 def test_std_makedesign_selects_1_based_design_and_validates_variables():
     study, alleeg = pop_study(
         None,
@@ -156,16 +341,16 @@ def test_std_makedesign_accepts_numpy_subject_selection():
 def test_pop_savestudy_resave_uses_existing_study_path(tmp_path):
     eeg = _eeg("saved", subject="S01", condition="target")
     study, alleeg = pop_study(None, [eeg], name="Initial study")
-    saved, _save_command = pop_savestudy(study, alleeg, filename="saved.study", filepath=tmp_path, return_com=True)
+    saved, _datasets, _save_command = pop_savestudy(study, alleeg, filename="saved.study", filepath=tmp_path)
 
     saved["name"] = "Resaved study"
-    resaved, command = pop_savestudy(saved, alleeg, savemode="resave", return_com=True)
+    resaved, _datasets, command = pop_savestudy(saved, alleeg, savemode="resave")
     reloaded, _loaded_alleeg = pop_loadstudy("saved.study", filepath=tmp_path, load_datasets="off")
 
     assert resaved["filename"] == "saved.study"
     assert Path(resaved["filepath"]) == tmp_path
     assert reloaded["name"] == "Resaved study"
-    assert "savemode='resave'" in command
+    assert "'savemode', 'resave'" in command
 
 
 def test_pop_savestudy_resavedatasets_writes_loaded_dataset_files(tmp_path):
@@ -174,8 +359,8 @@ def test_pop_savestudy_resavedatasets_writes_loaded_dataset_files(tmp_path):
     eeg["saved"] = "no"
     study, alleeg = pop_study(None, [eeg], name="Dataset resave study")
 
-    saved, command = pop_savestudy(
-        study, alleeg, filename="saved.study", filepath=tmp_path, resavedatasets="on", return_com=True
+    saved, _datasets, command = pop_savestudy(
+        study, alleeg, filename="saved.study", filepath=tmp_path, resavedatasets="on"
     )
     reloaded, loaded_alleeg = pop_loadstudy(saved["filename"], filepath=saved["filepath"])
 
@@ -183,7 +368,170 @@ def test_pop_savestudy_resavedatasets_writes_loaded_dataset_files(tmp_path):
     assert alleeg[0]["saved"] == "no"
     assert loaded_alleeg[0]["setname"] == "saved"
     assert reloaded["name"] == "Dataset resave study"
-    assert "resavedatasets='on'" in command
+    assert "'resavedatasets', 'on'" in command
+
+
+class _Latin1CharWriter(VarWriter5):
+    """Write MATLAB char arrays as uint16 code points, which is what EEGLAB saves."""
+
+    def write_char(self, arr, codec="ascii"):
+        text = arr.item() if getattr(arr, "shape", None) == () else "".join(map(str, np.atleast_1d(arr).reshape(-1)))
+        if text.isascii():
+            return super().write_char(arr, codec)
+        codes = np.array([ord(character) for character in text], dtype="<u2")
+        self.write_header((1, codes.size), mxCHAR_CLASS)
+        self.write_element(codes, mdtype=miUINT16)
+
+
+def _write_uint16_study(path: Path, study: dict) -> None:
+    buffer = io.BytesIO()
+    writer = MatFile5Writer(buffer, do_compression=False, unicode_strings=False)
+    writer.write_file_header()
+    writer._matrix_writer = _Latin1CharWriter(writer)
+    writer._matrix_writer.write_top(study, b"STUDY", False)
+    path.write_bytes(buffer.getvalue())
+
+
+def test_pop_loadstudy_decodes_mat_uint16_chars_as_latin1(tmp_path):
+    # MATLAB char is uint16. scipy's default utf-8 codec turns 0xE4/0xB8 into
+    # U+FFFD or raises; EEGLAB keeps the Latin-1 characters.
+    path = tmp_path / "latin.study"
+    _write_uint16_study(
+        path,
+        {
+            "name": "ä¸",
+            "notes": "café",
+            "filename": "latin.study",
+            "filepath": "/old/study",
+            "design": {"name": "Design ä", "variable": []},
+        },
+    )
+
+    study, alleeg = pop_loadstudy(path, load_datasets=False)
+
+    assert alleeg == []
+    assert study["name"] == "ä¸"
+    assert study["notes"] == "café"
+    assert study["design"][0]["name"] == "Design ä"
+    assert study["etc"]["oldfilepath"] == "/old/study"
+
+
+def test_pop_loadstudy_keeps_ragged_measure_cells(tmp_path):
+    # EEGLAB stores changrp.erpdata as a cell array whose cells have different
+    # column counts. A rectangular numeric conversion cannot represent that.
+    erpdata = np.empty((2, 1), dtype=object)
+    erpdata[0, 0] = np.array([1.0, 2.0])
+    erpdata[1, 0] = np.array([3.0, 4.0, 5.0, 6.0, 7.0])
+    path = tmp_path / "ragged.study"
+    savemat(
+        path,
+        {
+            "STUDY": {
+                "name": "Ragged",
+                "filename": "ragged.study",
+                "filepath": str(tmp_path),
+                "changrp": {"name": "Cz", "erpdata": erpdata},
+            }
+        },
+        do_compression=False,
+    )
+
+    study, alleeg = pop_loadstudy(path, load_datasets=False)
+
+    assert alleeg == []
+    saved = study["changrp"][0]["erpdata"]
+    assert [int(np.asarray(row).size) for row in saved] == [2, 5]
+    _ok, report = std_checkfiles(study, alleeg, return_report=True)
+    erp_shapes = [entry["shape"] for entry in report["measure_cache"]["checked"] if entry["field"] == "erpdata"]
+    assert erp_shapes == [[2], [5]]
+    assert report["measure_cache"]["problems"] == []
+
+
+def test_pop_loadstudy_rebases_a_moved_study_onto_its_new_directory(tmp_path):
+    dataset_dir = tmp_path / "s02"
+    dataset_dir.mkdir()
+    pop_saveset(_eeg("saved", subject="S01", condition="target"), str(dataset_dir / "saved.set"))
+    old_root = "C:\\recordings\\study"
+    study_path = tmp_path / "moved.study"
+    savemat(
+        study_path,
+        {
+            "STUDY": {
+                "name": "Moved",
+                "filename": "moved.study",
+                "filepath": old_root,
+                "datasetinfo": {
+                    "filename": "saved.set",
+                    "filepath": old_root + "\\s02",
+                    "subject": "S01",
+                    "condition": "target",
+                    "index": np.array([[1.0]]),
+                },
+            }
+        },
+        do_compression=False,
+    )
+
+    study, alleeg = pop_loadstudy(study_path)
+
+    assert study["filepath"] == str(tmp_path)
+    assert study["etc"]["oldfilepath"] == old_root
+    assert Path(alleeg[0]["filepath"]) == dataset_dir
+    assert alleeg[0]["setname"] == "saved"
+    assert study["datasetinfo"][0]["subject"] == "S01"
+    assert study["datasetinfo"][0]["filepath"] == str(dataset_dir)
+
+
+def test_pop_loadstudy_finds_a_dataset_by_its_parent_folder_name(tmp_path):
+    dataset_dir = tmp_path / "s02"
+    dataset_dir.mkdir()
+    pop_saveset(_eeg("saved", subject="S02"), str(dataset_dir / "saved.set"))
+    study_path = tmp_path / "fallback.study"
+    savemat(
+        study_path,
+        {
+            "STUDY": {
+                "name": "Fallback",
+                "filename": "fallback.study",
+                "filepath": "/old/study",
+                "datasetinfo": {
+                    "filename": "saved.set",
+                    "filepath": "/elsewhere/s02",
+                    "subject": "S02",
+                    "index": np.array([[1.0]]),
+                },
+            }
+        },
+        do_compression=False,
+    )
+
+    _study, alleeg = pop_loadstudy(study_path)
+
+    assert Path(alleeg[0]["filepath"]) == dataset_dir
+
+
+def test_pop_loadstudy_missing_mat_dataset_names_the_file(tmp_path):
+    study_path = tmp_path / "missing.study"
+    savemat(
+        study_path,
+        {
+            "STUDY": {
+                "name": "Missing",
+                "filename": "missing.study",
+                "filepath": str(tmp_path),
+                "datasetinfo": {
+                    "filename": "missing.set",
+                    "filepath": str(tmp_path),
+                    "subject": "S01",
+                    "index": np.array([[1.0]]),
+                },
+            }
+        },
+        do_compression=False,
+    )
+
+    with pytest.raises(FileNotFoundError, match="missing.set"):
+        pop_loadstudy(study_path)
 
 
 def test_pop_loadstudy_missing_dataset_fails_without_realigning_metadata(tmp_path):
@@ -377,6 +725,31 @@ def test_pop_savestudy_after_a_delete_writes_each_dataset_with_its_own_metadata(
 
     pop_savestudy(study, alleeg, filename="gaps.study", filepath=tmp_path)
     reloaded, _alleeg = pop_loadstudy("gaps.study", filepath=tmp_path, load_datasets="off")
-
     rows = [(info["index"], info["setname"], info["subject"]) for info in reloaded["datasetinfo"]]
     assert rows == [(1, "one", "S01"), (2, "three", "S03")]
+
+
+def test_loaded_cluster_sets_keep_one_column_per_component():
+    study = _normalize_loaded_study(
+        {
+            "cluster": [
+                {
+                    "name": "ParentCluster",
+                    "sets": np.array([[1, 1, 2], [1, 2, 2]]),
+                    "comps": np.array([[3, 4, 5]]),
+                },
+                {
+                    "name": "One component",
+                    "sets": np.array([[1], [2]]),
+                    "comps": np.array([7]),
+                },
+            ]
+        }
+    )
+    sets = np.asarray(study["cluster"][0]["sets"])
+    comps = np.asarray(study["cluster"][0]["comps"]).ravel()
+    assert sets.shape == (2, 3)
+    assert sets.shape[1] == comps.size
+    one_column = np.asarray(study["cluster"][1]["sets"])
+    assert one_column.shape == (2, 1)
+    assert one_column.shape[1] == np.asarray(study["cluster"][1]["comps"]).size

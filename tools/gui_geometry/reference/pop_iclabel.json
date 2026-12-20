@@ -1,0 +1,99 @@
+{
+  "name": "pop_iclabel",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 371.29523809523812,
+    "height": 147
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Select which icversion of ICLabel to use:",
+      "tag": "",
+      "position": [
+        19.240000000000002,
+        101.52413793103447,
+        334.40000000000003,
+        26.666666666666671
+      ],
+      "extent": [
+        0,
+        0,
+        304,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "string": [
+        "Default (recommended)",
+        "Lite                 ",
+        "Beta                 "
+      ],
+      "tag": "\"Default\" and \"Lite\" are validated in the 'ICLabel publication. Beta is included 'only to maintain the repoducibility of any studies 'which may have used it",
+      "position": [
+        19.240000000000002,
+        74.0574712643678,
+        334.40000000000003,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        178.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        185.6400000000001,
+        20.72413793103448,
+        80,
+        23.999999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        57.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        273.6400000000001,
+        20.72413793103448,
+        80,
+        23.999999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

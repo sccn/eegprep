@@ -1,0 +1,172 @@
+{
+  "title": "Create headmodel from MRI - pop_dipfit_headmodel",
+  "geometry": [
+    [
+      3,
+      0.5,
+      0.5
+    ],
+    [
+      2,
+      1.5,
+      0.5
+    ],
+    [
+      2,
+      1.5,
+      0.5
+    ],
+    [
+      2,
+      1.5,
+      0.5
+    ],
+    [
+      2,
+      1.5,
+      0.5
+    ],
+    [
+      2,
+      1.5,
+      0.5
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Parameters to calculate head model from MRI",
+      "fontweight",
+      "bold"
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "plot"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "MRI file"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "single_subj_T1.nii",
+      "tag",
+      "mrifile"
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Nasion X, Y, Z (MRI voxels space)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "enable",
+      "off",
+      "tag",
+      "nasion"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "tag",
+      "plotnasion"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Left ear (LPA) X, Y, Z (MRI voxels space)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "enable",
+      "off",
+      "tag",
+      "lpa"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "tag",
+      "plotlpa"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Right ear (RPA) X, Y, Z (MRI voxels space)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "enable",
+      "off",
+      "tag",
+      "rpa"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "tag",
+      "plotrpa"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Select EEG (3 surfaces) or MEG (1 surface)"
+    ],
+    [
+      "style",
+      "popupmenu",
+      "string",
+      [
+        "EEG",
+        "MEG"
+      ],
+      "value",
+      1,
+      "tag",
+      "meeg"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "tag",
+      "plotsurf"
+    ]
+  ],
+  "name": "pop_dipfit_headmodel",
+  "source": "plugins/dipfit/pop_dipfit_headmodel.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

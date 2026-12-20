@@ -1,0 +1,78 @@
+{
+  "title": "Import ERPLAB info files -- pop_importerplab()",
+  "geometry": [
+    [
+      2,
+      2,
+      0.5
+    ],
+    [
+      2,
+      2,
+      0.5
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Select an event list text file "
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "file1"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "..."
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Select a bin text file "
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "file2"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "..."
+    ],
+    [],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Import all bins including non-contrast bins",
+      "tag",
+      "ncbins"
+    ]
+  ],
+  "name": "pop_importerplab",
+  "source": "functions/popfunc/pop_importerplab.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

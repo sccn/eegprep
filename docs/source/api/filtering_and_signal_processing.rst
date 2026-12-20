@@ -5,6 +5,10 @@ Filtering and Signal Processing
 
 FIR filter design, filtering helpers, and window functions.
 
+``pop_xfirws`` enables the beta field for Kaiser windows in the windowed sinc
+filter exporter. Changing the window clears the previous beta. The deviation
+from the beta estimator is passed to the filter order estimator.
+
 ``dftfilt3`` accepts ``cycleinc``, ``winsize``, and ``timesupport`` as keywords
 or positional name/value pairs. Defaults are linear cycle spacing, a
 variable-length Morlet wavelet, and a time support of seven standard
@@ -17,6 +21,7 @@ deviations. ``type`` is not an option.
    eegprep.dftfilt
    eegprep.dftfilt2
    eegprep.dftfilt3
+   eegprep.design_eegfiltnew
    eegprep.eegfilt
    eegprep.env
    eegprep.fir_filterdcpadded

@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from copy import deepcopy
 from typing import Any
+import warnings
 
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list
 from eegprep.functions.guifunc.inputgui import inputgui
-from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec, field_text
 from eegprep.functions.popfunc._event_utils import (
+    event_description_rows,
     event_field_names,
     events_as_list,
     is_boundary_event,
@@ -26,6 +29,9 @@ from eegprep.functions.popfunc._pop_utils import (
 from eegprep.functions.popfunc.eeg_point2lat import eeg_point2lat
 from eegprep.functions.popfunc.pop_select import pop_select
 
+# The label of the "Set=NOT THESE" checkboxes in pop_selectevent.m.
+_NOT_LABEL = "    "
+
 
 def pop_selectevent(
     EEG: dict[str, Any] | list[dict[str, Any]],
@@ -36,6 +42,8 @@ def pop_selectevent(
     **kwargs: Any,
 ):
     """Select, rename, or delete events using EEGLAB ``pop_selectevent`` semantics."""
+    if isinstance(EEG, np.ndarray) and EEG.dtype.names:
+        EEG = as_dataset_list(EEG)
     options = parse_key_value_args(args, kwargs)
     if gui is None:
         gui = not bool(options)
@@ -44,6 +52,7 @@ def pop_selectevent(
         if result is None:
             return (EEG, "") if return_com else (EEG, [])
         options.update(result)
+    options = _numeric_type_criteria(EEG, options)
     if isinstance(EEG, list):
         outputs = []
         indices = []
@@ -54,8 +63,32 @@ def pop_selectevent(
         command = _history_command(options)
         return (outputs, command) if return_com else (outputs, indices)
     output, selected = _apply_selectevent_one(EEG, options)
+    if gui and int(EEG.get("trials", 1) or 1) > 1 and not _confirm_epoch_selection(EEG, output):
+        return (EEG, "") if return_com else (EEG, [])
     command = _history_command(options)
     return (output, command) if return_com else (output, selected)
+
+
+def _numeric_type_criteria(EEG, options):
+    datasets = EEG if isinstance(EEG, list) else [EEG]
+    event_types = [
+        event.get("type")
+        for dataset in datasets
+        for event in events_as_list(dataset.get("event"))
+        if not is_boundary_event(event)
+    ]
+    if not event_types or not all(isinstance(value, (int, float, np.number)) for value in event_types):
+        return options
+    options = dict(options)
+    for key in ("type", "omittype"):
+        if key not in options:
+            continue
+        value = options[key]
+        if isinstance(value, (list, tuple, np.ndarray)):
+            options[key] = [number if (number := _to_float(item)) is not None else item for item in value]
+        elif (number := _to_float(value)) is not None:
+            options[key] = number
+    return options
 
 
 def pop_selectevent_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
@@ -69,27 +102,29 @@ def pop_selectevent_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         ControlSpec("text", "Selection", font_weight="bold"),
         ControlSpec("text", "Set=NOT THESE", font_weight="bold"),
     ]
-    geometry: list[tuple[float, ...]] = [(0.6, 0.8, 2.1, 0.8)]
+    geometry: list[tuple[float, ...]] = [(0.6, 2.1, 1.2, 0.8)]
     for field in fields:
-        description = _field_description(EEG, fields, field)
+        description = _field_description(EEG, field)
         if field in {"latency", "duration"}:
             controls.extend(
                 [
                     ControlSpec("text", _display_field_label(EEG, field)),
-                    ControlSpec("pushbutton", description, enabled=False),
+                    _field_help_button(field, description, _description_label(EEG, field)),
                     ControlSpec("text", "min"),
                     ControlSpec("edit", tag=f"min_{field}", value=""),
                     ControlSpec("text", "max"),
                     ControlSpec("edit", tag=f"max_{field}", value=""),
-                    ControlSpec("checkbox", tag=f"not_{field}", value=False),
+                    ControlSpec("spacer"),
+                    ControlSpec("checkbox", _NOT_LABEL, tag=f"not_{field}", value=False),
+                    ControlSpec("spacer"),
                 ]
             )
-            geometry.append((0.55, 0.65, 0.3, 0.35, 0.3, 0.35, 0.22))
+            geometry.append((0.55, 0.65, 0.3, 0.35, 0.3, 0.35, 0.1, 0.22, 0.1))
         elif field == "type":
             controls.extend(
                 [
                     ControlSpec("text", "type"),
-                    ControlSpec("pushbutton", description, enabled=False),
+                    _field_help_button("type", description, _description_label(EEG, field)),
                     ControlSpec("edit", tag="type", value=""),
                     ControlSpec(
                         "pushbutton",
@@ -101,31 +136,32 @@ def pop_selectevent_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                         ),
                     ),
                     ControlSpec("spacer"),
+                    ControlSpec("checkbox", _NOT_LABEL, tag="not_type", value=False),
                     ControlSpec("spacer"),
-                    ControlSpec("checkbox", tag="not_type", value=False),
                 ]
             )
-            geometry.append((0.55, 0.65, 0.95, 0.35, 0.1, 0.1, 0.22))
+            geometry.append((0.55, 0.65, 0.95, 0.35, 0.1, 0.22, 0.1))
         else:
             controls.extend(
                 [
                     ControlSpec("text", field),
-                    ControlSpec("pushbutton", description, enabled=False),
+                    _field_help_button(field, description, _description_label(EEG, field)),
                     ControlSpec("edit", tag=field, value=""),
                     ControlSpec("spacer"),
+                    ControlSpec("checkbox", _NOT_LABEL, tag=f"not_{field}", value=False),
                     ControlSpec("spacer"),
-                    ControlSpec("spacer"),
-                    ControlSpec("checkbox", tag=f"not_{field}", value=False),
                 ]
             )
-            geometry.append((0.55, 0.65, 1.3, 0.1, 0.1, 0.1, 0.22))
+            geometry.append((0.55, 0.65, 1.3, 0.1, 0.22, 0.1))
     controls.extend(
         [
             ControlSpec("text", "Event indices"),
             ControlSpec("spacer"),
             ControlSpec("edit", tag="indices", value=""),
             ControlSpec("spacer"),
-            ControlSpec("checkbox", tag="not_indices", value=False),
+            ControlSpec("checkbox", _NOT_LABEL, tag="not_indices", value=False),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
             ControlSpec("text", "Event selection", font_weight="bold"),
             ControlSpec("spacer"),
             ControlSpec(
@@ -135,26 +171,35 @@ def pop_selectevent_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 value=False,
             ),
             ControlSpec("spacer"),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
             ControlSpec(
                 "checkbox",
                 "Keep only selected events and remove all other events",
                 tag="deleteevents",
                 value=int(EEG.get("trials", 1) or 1) == 1,
             ),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
             ControlSpec("text", "Rename selected event type(s) as type:"),
             ControlSpec("edit", tag="renametype", value=""),
-            ControlSpec("text", "Retain old event type name(s) in field named:"),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
+            ControlSpec("text", "Retain old event type name(s) in (new) field named:"),
             ControlSpec("edit", tag="oldtypefield", value=""),
+            ControlSpec("spacer"),
         ]
     )
     geometry.extend(
         [
-            (0.55, 0.65, 1.3, 0.1, 0.22),
+            (0.55, 0.65, 1.3, 0.1, 0.22, 0.1),
             (1,),
-            (0.1, 3.2, 0.5),
             (1,),
-            (1.6, 1),
-            (1.6, 1),
+            (0.1, 2, 0.3, 0.2),
+            (0.1, 1.5, 0.5, 0.5),
+            (0.1, 1, 0.5, 1),
+            (0.1, 1, 0.5, 1),
         ]
     )
     if int(EEG.get("trials", 1) or 1) > 1:
@@ -167,22 +212,57 @@ def pop_selectevent_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 ),
                 ControlSpec("spacer"),
                 ControlSpec("spacer"),
+                ControlSpec("spacer"),
                 ControlSpec("checkbox", "Invert epoch selection", tag="invertepochs", value=False),
+                ControlSpec("spacer"),
                 ControlSpec("spacer"),
             ]
         )
-        geometry.extend([(1,), (0.1, 2, 0.5), (0.1, 2, 0.5)])
+        geometry.extend([(1,), (0.1, 2, 0.5, 0.5), (0.1, 2, 0.5, 0.5)])
     return DialogSpec(
         title="Select events -- pop_selectevent()",
         function_name="pop_selectevent",
         eeglab_source="functions/popfunc/pop_selectevent.m",
-        size=(960, max(500, 210 + 34 * len(fields))),
-        content_margins=(42, 26, 42, 30),
-        row_spacing=6,
+        layout="supergui",
         help_text="pophelp('pop_selectevent')",
         geometry=tuple(geometry),
         controls=tuple(controls),
     )
+
+
+def _description_label(EEG: dict[str, Any], field: str) -> str:
+    # pop_selectevent.m lines 139-147: the first stored row, cut after 15 characters past 15 rows
+    rows = event_description_rows(EEG, field)
+    if not rows:
+        return "no description"
+    return rows[0][:15] + "..." if len(rows) > 15 else rows[0]
+
+
+def _field_help_button(field: str, description: str, label: str) -> ControlSpec:
+    return ControlSpec(
+        "pushbutton",
+        label,
+        tag=f"help_{field}",
+        callback=CallbackSpec(
+            "show_message",
+            params={"button": f"help_{field}", "title": field, "message": description or field},
+        ),
+    )
+
+
+def _confirm_epoch_selection(original: dict[str, Any], output: dict[str, Any]) -> bool:
+    from eegprep.functions.guifunc.questdlg2 import questdlg2
+
+    kept = int(output.get("trials", 0) or 0)
+    removed = int(original.get("trials", 0) or 0) - kept
+    answer = questdlg2(
+        f"Warning: keep {kept} epochs (delete {removed} unreferenced epochs)",
+        "Confirmation",
+        "Cancel",
+        "Ok",
+        "Ok",
+    )
+    return answer.lower() == "ok"
 
 
 def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> dict[str, Any] | None:
@@ -238,6 +318,13 @@ def _apply_selectevent_one(EEG: dict[str, Any], options: dict[str, Any]) -> tupl
     selected -= omitted
     if str(options.get("select", "normal")).lower() in {"inverse", "remove"}:
         selected = set(range(len(events))) - selected
+    if not selected:
+        warnings.warn(
+            "pop_selectevent: no events matched the selection. Check event type names or numeric codes "
+            "and widen the field ranges, or clear the selection filters.",
+            UserWarning,
+            stacklevel=3,
+        )
     boundary = {index for index, event in enumerate(events) if is_boundary_event(event)}
     if int(EEG.get("trials", 1) or 1) == 1 and str(options.get("deleteevents", "off")).lower() in {"on", "yes"}:
         selected |= boundary
@@ -353,17 +440,17 @@ def _display_field_label(EEG: dict[str, Any], field: str) -> str:
     return field
 
 
-def _field_description(EEG: dict[str, Any], fields: list[str], field: str) -> str:
+def _field_description(EEG: dict[str, Any], field: str) -> str:
     descriptions = EEG.get("eventdescription")
     if isinstance(descriptions, dict):
-        text = descriptions.get(field, "")
-        return str(text) if text else "No description"
+        return field_text(descriptions.get(field)) or "No description"
     if isinstance(descriptions, np.ndarray):
         descriptions = descriptions.tolist()
+    fields = event_field_names(EEG.get("event"), include_urevent=True)
     if isinstance(descriptions, list) and field in fields:
         index = fields.index(field)
-        if index < len(descriptions) and descriptions[index]:
-            return str(descriptions[index])
+        if index < len(descriptions):
+            return field_text(descriptions[index]) or "No description"
     return "No description"
 
 

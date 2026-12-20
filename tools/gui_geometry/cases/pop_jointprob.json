@@ -1,0 +1,146 @@
+{
+  "title": "Reject improbable data -- pop_jointprob()",
+  "geometry": [
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.1,
+      0.75
+    ],
+    [
+      1,
+      0.26,
+      0.9
+    ],
+    [
+      1
+    ],
+    [
+      1,
+      0.22,
+      0.85
+    ],
+    [
+      1,
+      0.22,
+      0.85
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Electrode (indices; Ex: 2 6:8 10):"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1:32",
+      "tag",
+      "cpnum"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Single-channel limit(s) (std. dev(s).: Ex: 2 2 2.5):"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "3",
+      "tag",
+      "singlelimit"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "All-channel limit(s) (std. dev(s).: Ex: 2 2.1 2):"
+    ],
+    [],
+    [
+      "Style",
+      "edit",
+      "string",
+      "3",
+      "tag",
+      "alllimit"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Visualization type"
+    ],
+    [],
+    [
+      "Style",
+      "popupmenu",
+      "string",
+      [
+        "REJECTTRIALS",
+        "EEGPLOT"
+      ],
+      "tag",
+      "specmethod",
+      "value",
+      2
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Display previous rejection marks"
+    ],
+    [],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      " ",
+      "value",
+      1,
+      "tag",
+      "rejmarks"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Reject marked trial(s)"
+    ],
+    [],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      " ",
+      "value",
+      0,
+      "tag",
+      "rejtrials"
+    ]
+  ],
+  "name": "pop_jointprob",
+  "source": "functions/popfunc/pop_jointprob.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

@@ -35,6 +35,15 @@ The same workflow in Python can reuse the sample epoched ICA dataset:
    STUDY, ALLEEG, com = pop_study(None, ALLEEG, name="Tutorial study", return_com=True)
    STUDY, ALLEEG, com = pop_precomp(STUDY, ALLEEG, "channels", erp="on", return_com=True)
 
+While it runs, precomputation logs one line per channel (``std_precomp: channel
+3/32 (Cz)``), or for components one line per measure and dataset
+(``std_precomp: component erp dataset 2/10 (S02)``), and a final ``std_precomp:
+done`` line. ``eegprep-console`` and the terminal that started ``eegprep-gui``
+show these messages. In a script, enable them with
+``logging.basicConfig(level=logging.INFO, force=True)`` after ``import eegprep``
+(``force=True`` replaces the warning-level handler that ``import eegprep``
+installs).
+
 Implemented Workflows
 =====================
 
@@ -45,6 +54,24 @@ Create a STUDY from loaded datasets:
    from eegprep import pop_study
 
    STUDY, ALLEEG, com = pop_study(None, ALLEEG, name="My study", return_com=True)
+
+In the ``pop_study`` dialog (``File > Create study > Using all loaded datasets``
+and ``Study > Edit study info``), browsing for a ``.set`` file loads its header
+and populates subject, session, run, condition, and group immediately. Use
+**Select by r.v.** (or ``eeg_dipselect`` and the ``dipselect`` command in
+``std_editset``) to pre-select ICA components whose dipole residual variance is
+below a percentage threshold; in-brain volume filtering is not implemented yet
+and falls back to residual variance with a warning. Editing metadata with
+``updatedat="on"`` copies changed ``subject``, ``condition``, ``session``,
+``run``, ``group``, and ``task`` fields back to ``ALLEEG`` and marks only
+modified datasets ``saved="no"``. ``rmclust`` defaults to ``"on"`` in
+``std_editset``, and datasets without channel locations can have numeric labels
+generated and resaved via ``addchannellabels="on"`` and ``savedat="on"``. A raw
+BIDS file outside ``derivatives/`` is never overwritten: when every dataset of the
+STUDY has a ``channels.tsv`` that lists all its channels, the labels come from there, standard
+coordinates are added when the labels match a known montage, and the dataset is
+saved under ``derivatives/eeglab`` at the same relative path, where the STUDY and
+``ALLEEG`` then point.
 
 Create a simple ERP STUDY:
 
@@ -74,14 +101,30 @@ Build and inspect design variables:
        expanding=True,
    )
 
-Load and save EEGPrep ``.study`` files:
+EEGPrep saves a ``.study`` file in MATLAB v6 format and falls back to v7.3
+if the study exceeds the v6 size limit. To write JSON, pass
+``fileformat='json'`` or use a ``.json`` filename. Resaving at the existing
+path with ``savemode='resave'`` writes MATLAB. In both formats,
+``std_rmalldatafields`` strips cached measures from the channel groups and
+component clusters on disk. The returned ``STUDY`` keeps those measures.
+``pop_loadstudy`` reads MATLAB and JSON, decodes MATLAB character arrays as
+Latin-1, and rebases dataset paths when the STUDY directory has moved.
 
 .. code-block:: python
 
    from eegprep import pop_loadstudy, pop_savestudy
 
-   STUDY, com = pop_savestudy(STUDY, EEG, "analysis.study", return_com=True)
+   STUDY, ALLEEG, com = pop_savestudy(STUDY, ALLEEG, "analysis.study")
    STUDY, ALLEEG, com = pop_loadstudy("analysis.study", return_com=True)
+
+To save edited datasets with the STUDY, pass ``resavedatasets="on"`` or choose
+**Yes** when **File > Save current study** asks to resave modified datasets.
+EEGPrep writes only datasets marked ``saved="no"`` and marks each one
+``"yes"`` in the returned ``ALLEEG`` after saving it. Datasets marked
+``"yes"`` or ``"justloaded"`` are skipped, so you can save edited derivatives
+in a study that also contains raw BIDS recordings.
+EEGLAB resaves a dataset marked ``"justloaded"``, but EEGPrep skips it
+because it has not changed since loading.
 
 Precompute and plot STUDY measures:
 
@@ -116,9 +159,65 @@ cached arrays. Cached measure fields follow EEGLAB names such as ``erpdata``,
 in each measure group's metadata. EEGPrep stores dataset-level averages, and
 optionally single-trial values, in the current standalone cache rather than
 EEGLAB sidecar measure files.
+
+Channel precomputation matches channels by label across datasets in the merged
+montage order from ``eeg_mergelocs``, and raises an error when a requested
+channel is missing from any dataset (run ``std_interp`` first to add missing
+channels) or when a dataset repeats a channel label. A study precomputed with
+an earlier version of EEGPrep whose datasets do not share the same channel order
+must be recomputed with ``recompute='on'``, because ``recompute='off'`` keeps
+the cached values.
+
+``specparams`` selects the spectrum with ``specmode``. Without it, or with
+``'psd'``, each trial gets a Welch power spectral density. The ``pop_precomp``
+dialog proposes ``'psd'`` when a dataset has a single trial and ``'fft'``
+otherwise. With ``'fft'``, each epoch is detrended, tapered with
+a Hamming window over its whole length and transformed, and the power is the
+squared magnitude of the transform at ``k * srate / nfft`` for ``k`` from 1 to
+``nfft // 2 - 1``, without the 0 Hz and Nyquist values, as EEGLAB ``std_spec``
+computes it. ``logtrials`` sets the average over trials stored in ``specdata``:
+``'on'`` (the default for ``'fft'``) averages the decibels of the trials and
+``'off'`` (the default for ``'psd'``) converts the average power to decibels.
+``'pmtm'``, ``'pburg'`` and ``'ft_freqanalysis'`` raise an error.
+
+A dataset with a single trial (continuous data) is first cut into 1 s epochs,
+one every 0.5 s, as EEGLAB ``std_spec`` does, and the spectrum (``'psd'`` or
+``'fft'``) is computed on these epochs. An epoch that contains a boundary
+event or runs past the end of the recording is left out, and a recording
+that leaves no epoch, for example one shorter than 1 s, raises an error.
+With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
+continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
+over the whole recording: recompute it with ``recompute='on'``.
+
+Channel and component precomputation open separate dialogs. Select a measure
+to edit its parameters. Component precomputation can include all components or
+restrict the calculation to those selected for the study.
+
+Next to each parameter box, **...** opens a small dialog for the parameters of
+that measure and writes the text back into the box. **Test**, for the power
+spectrum and for ERSPs and ITCs, plots the measure for the first dataset over
+its first 20 trials (the spectrum of every channel, or the ERSP of the first
+channel), so you can check the parameters before the full run. **Ok** keeps the dialog open and says why when EEGPrep cannot do
+what is checked: no measure selected, one of the two ICA removal boxes, datasets
+that do not have the same channels, a spectral method other than ``'fft'``
+and ``'psd'``, or ERPs, ERSPs, ITCs or the ``'fft'`` spectrum asked for a
+dataset with a single trial. For such a dataset
+write ``'specmode', 'psd'`` in the parameter box of the power spectrum.
+
+In the channel plot dialog each row names one channel across subjects. Select
+several rows or use **Sel. all** to include every channel. The subject list names
+the subjects of the current design. The measure buttons show which cached results
+are available.
+
 ``pop_chanplot`` reads cached channel and component measures through the same
 ``std_readdata``/``std_erpplot``/``std_erspplot`` cache contract used by scripts,
 so GUI and console plots slice axes and cached channel groups consistently.
+
+Each enabled plot button in the dialog opens a figure right away on top of the
+dialog and leaves the dialog open so you can inspect several channels or
+measures one after another. **Ok** closes the window and records one
+``pop_chanplot`` history line for each plot you opened, while **Cancel** records
+no history and leaves open figures on screen.
 
 Tutorial-scale workflows
 ------------------------
@@ -135,9 +234,9 @@ assertions at each processing boundary.
 Two optional boundaries remain explicit. ``pop_iclabel`` needs the ICLabel
 model runtime; callers that already have compatible seven-class probabilities
 can use ``pop_icflag`` and ``pop_subcomp`` independently. Dataset-level
-spherical DIPFIT fitting and leadfield construction run standalone, while
-MRI/BEM/LORETA workflows that require FieldTrip fail clearly until an external
-source-analysis backend is configured.
+DIPFIT fitting runs standalone for the packaged MNI boundary-element model and
+for the four-shell ``standardBESA`` model. MRI head-model creation and eLORETA still fail
+clearly.
 
 Store reusable plot and statistics choices on the STUDY before plotting:
 
@@ -162,9 +261,11 @@ Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
 cells. ``erpdatatrials`` stores baseline-corrected amplitudes;
-``specdatatrials`` stores linear spectral density; ``erspdatatrials`` stores
+``specdatatrials`` stores linear power (spectral density for ``'psd'``, squared
+FFT magnitude for ``'fft'``); ``erspdatatrials`` stores
 linear, baseline-corrected power; and ``itcdatatrials`` stores phase in radians.
-Spectrum and ERSP power are averaged before conversion to decibels, while ITC
+For the cells of a trial-level design, spectrum and ERSP power are averaged
+before conversion to decibels, also when ``logtrials`` is ``'on'``, while ITC
 uses circular phase averaging. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
@@ -184,7 +285,7 @@ Use ``std_checkfiles``, ``std_checkdatasession``, ``std_uniformfiles``, and
 ``std_uniformsetinds`` to audit loaded dataset consistency and cached measure
 shapes before saving or plotting group-level results. ``std_savedat`` writes
 explicit EEGPrep-owned JSON or MATLAB-compatible measure sidecars when a
-workflow needs a durable array file outside the ``.study`` JSON.
+workflow needs a durable array file alongside the ``.study`` file.
 
 Select datasets or trials from STUDY metadata:
 
@@ -255,9 +356,13 @@ the ``kmeans`` numbering.
 DIPFIT Source Localization
 ==========================
 
-EEGPrep includes standalone DIPFIT-compatible spherical workflows for ICA
-component source localization. Configure DIPFIT metadata first, then run a
-coarse grid search, nonlinear refinement, and dipole plotting:
+EEGPrep includes standalone DIPFIT workflows for ICA component source
+localization. The default head model is the packaged MNI boundary-element
+volume. ``standardBESA`` uses the four-shell BESA leadfield. A custom
+head-model file is read as a boundary-element volume when it contains
+``bnd``, ``mat``, and ``cond`` with type dipoli, bemcp, or openmeeg.
+Configure DIPFIT metadata first, then run a coarse grid search, nonlinear
+refinement, and dipole plotting:
 
 .. code-block:: python
 
@@ -279,27 +384,40 @@ coarse grid search, nonlinear refinement, and dipole plotting:
    EEG, com = pop_dipfit_nonlinear(EEG, component=1, return_com=True)
    figures, com = pop_dipplot(EEG, [1], summary="on", projlines="on", return_com=True)
 
-The spherical backend fits an average-referenced leadfield, stores
+The selected head model produces an average-referenced leadfield. ``standardBESA``
+uses the four-shell BESA model. Fitting stores
 ``posxyz``, ``momxyz``, ``rv``, ``diffmap``, ``sourcepot``, and ``datapot`` in
-``EEG.dipfit.model``, and keeps command history replayable from
-``eegprep-console``. ``pop_multifit`` chains grid search, nonlinear fitting,
-RV rejection, optional outside-head removal, and optional dipole plotting.
+``EEG.dipfit.model``. Command history stays replayable from
+``eegprep-console``. ``pop_multifit`` chains the DIPFIT 24 by 24 by 12 grid
+search, nonlinear fitting, RV rejection, optional outside-head removal, and
+optional dipole plotting. MNI boundary-element settings do not use that
+four-shell model.
+
 The deprecated EEGLAB aliases ``pop_dipfit_batch`` and ``pop_dipfit_manual``
 remain available for script compatibility.
 
-``pop_leadfield`` can compute spherical leadfields for explicit source points
-provided as an ``Nx3`` array, ``{"pos": ...}`` dictionary, or simple file with
-source positions. MRI-derived BEM headmodel creation, AFNI atlas clipping, and
-LORETA source analysis remain explicit backend limits and fail clearly rather
-than producing placeholder source-localization outputs.
+``pop_leadfield`` computes leadfields for explicit source points provided as
+an ``Nx3`` array, ``{"pos": ...}`` dictionary, or simple file with source
+positions. ``standardBEM`` uses the packaged dipoli model and ``standardBESA``
+uses the four-shell BESA model. MRI-derived BEM headmodel creation, AFNI atlas
+clipping, and LORETA source analysis remain explicit backend limits and fail
+clearly rather than producing placeholder source-localization outputs.
 
 Session Synchronization
 =======================
 
 The GUI and ``eegprep-console`` share ``STUDY`` and ``CURRENTSTUDY`` through
 ``EEGPrepSession``. Creating or loading a STUDY from the GUI sets
-``CURRENTSTUDY`` to ``1``. Retrieving a dataset from the Datasets menu returns
-``CURRENTSTUDY`` to ``0`` and records that transition in history.
+``CURRENTSTUDY`` to ``1``, and the Datasets menu checks **Select the study
+set**. Retrieving a dataset from the Datasets menu returns ``CURRENTSTUDY`` to
+``0`` and records that transition in history; **Select the study set** switches
+back to the STUDY.
+
+While the STUDY is selected, every STUDY dataset is selected too: ``EEG`` holds
+all of them and ``CURRENTSET`` lists all their indices. Creating, loading, or
+importing a STUDY selects them, and so does **Datasets > Select the study
+set**. Processing menus such as **Tools > Change sampling rate** then apply to
+every dataset, as in EEGLAB.
 
 Integration Notes
 =================
@@ -390,3 +508,12 @@ the EEGPrep DIPFIT workflow. The broader FieldTrip-dependent
 
 See the :ref:`interactive_console` guide for mixed GUI plus console usage and
 the :ref:`gui_help_menus` guide for menu inventory behavior.
+
+In the simple ERP STUDY wizard, prepare one dataset per subject and condition
+before entering the subject and condition counts.
+
+
+The cluster editor supports creating and naming a cluster, renaming a selected
+child, and moving selected components to another cluster. Choose the action
+and click **Ok** to enter its options. With localized components, the dipole
+buttons plot the selected clusters or components.

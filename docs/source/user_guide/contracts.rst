@@ -18,6 +18,20 @@ Stored EEG dictionaries are normalized through ``eeg_checkset`` or an
 invariants. If you build a dataset dictionary by hand, pass it through
 ``eeg_checkset`` before handing it to other functions.
 
+You can supply lists or NumPy arrays for original event and channel records
+(``urevent``, ``urchanlocs``), event and epoch descriptions, spectral caches
+(``specdata``, ``specicaact``), and ICA channel indices. The checked dataset
+stores these sequences as arrays. A multiline description keeps its place as
+one entry. Missing ``session`` and ``run`` labels become empty strings in Python
+and are saved as MATLAB ``[]``. Text labels such as ``"01"`` keep their spelling.
+
+``icachansind`` contains integer indices from zero through ``nbchan - 1``.
+An empty list becomes an empty integer array. Fractional, nonfinite, or
+negative values raise a ``ValueError``. An index above ``nbchan - 1`` raises
+while the dataset holds ICA weights. After the weights are removed, for
+example when re-referencing drops a channel of a partial decomposition, the
+old indices may remain and are ignored, as in EEGLAB.
+
 Channel locations can be normalized independently with
 ``eeg_checkchanlocs``. It fills the standard location fields, converts
 compatible coordinate systems, moves fiducials and ``IGNORE`` entries to
@@ -29,7 +43,9 @@ data, or component backprojections without mutating the dataset. Its selector
 arguments are 1-based at the public API boundary, while stored
 ``icachansind`` values remain 0-based. The default result is always
 ``(signals, samples, trials)``; ``reshape="2d"`` concatenates trials in
-column-major order for EEGLAB-compatible numerical workflows.
+column-major order for EEGLAB-compatible numerical workflows. A missing
+``icaact``, an empty ``icaact``, and ``icaact`` set to ``None`` all compute
+component activity from ``icaweights``, ``icasphere``, and the channel data.
 
 ``event`` entries keep EEGLAB-facing ``latency`` values and, when available,
 ``urevent`` pointers back to ``urevent`` entries. ``urevent`` is the
@@ -67,22 +83,71 @@ dataset or keep the result as a new one. Actions that only update metadata,
 marks, history, ICA fields, or STUDY state may store directly, matching
 EEGLAB's callback behavior.
 
-``eegprep-console`` and the GUI share one session. GUI command echoes show
-replayable Python input before progress messages or warnings from the same
-action. ``eegh`` presents history newest-first like EEGLAB, while
-``EEGPrepSession.ALLCOM`` stays chronological internally.
+``eegprep-console`` and the GUI share one session. Progress messages and
+warnings are printed as they are produced, and each GUI command is echoed as
+replayable Python input when its function returns. ``eegh()`` prints history
+newest-first like EEGLAB, one numbered command per line, while ``EEGPrepSession.ALLCOM`` stays chronological
+internally.
 ``eegh(n)`` for a positive ``n`` runs that history entry in the console and
 records the same command once. ``disp`` is available there for history
 commands that only display a value.
 When one command is applied to a multi-dataset selection, each selected EEG
 history records it with the ``% multiple datasets command:`` marker used by
 EEGLAB, while the session records the command once in ``ALLCOM``.
+A command that is one ``LHS = await pop_NAME_async(ARGS);`` statement,
+such as ``EEG = await pop_iclabel_async(EEG, 'default');``, stays in that awaitable form in
+``ALLCOM`` and ``LASTCOM`` so that ``await eegh(n)`` can replay it,
+but each dataset's own ``history`` receives the EEGLAB form, ``EEG = pop_iclabel(EEG, 'default');``,
+through ``eeglab_history_command`` in ``eegprep.functions.guifunc.session``.
+A saved ``.set`` file carries the dataset history into MATLAB EEGLAB, which has no ``await``.
+Any other command, including one that only mentions ``await`` inside a string, is recorded unchanged.
 
 EEGPrep does not emulate EEGLAB's one-dataset-in-memory ``option_storedisk``
 behavior. Saved non-current datasets are represented by explicit offloaded disk
 handles and rehydrated through the shared storage path via ``eeg_store`` and
 ``eeg_retrieve``. Unsaved resident datasets stay resident, or fail clearly,
 until you save them.
+
+Asynchronous Results
+====================
+
+An awaited computation, such as ICLabel in a browser runtime,
+can finish after the GUI or the console has changed the session.
+Code that stores such a result captures ``token = session.dataset_state_token()`` before awaiting
+and calls ``session.require_dataset_state_unchanged(token, function_name)`` before storing.
+The second call raises ``RuntimeError`` naming ``function_name`` when the result would overwrite data it was not computed from,
+and says whether the dataset selection changed or a selected dataset was modified.
+The GUI ICLabel action and the console wrapper for any coroutine ``pop_*`` function follow this contract;
+functions that return a result without storing it, such as ``iclabel_async``, need no check.
+
+The token is a ``DatasetStateToken`` holding ``CURRENTSET``
+and a BLAKE2b digest of the current ``EEG`` and the selected ``ALLEEG`` entries, each object hashed once.
+It compares content, not identity or change notifications,
+so it detects edits made through any alias, including in-place NumPy writes.
+Capturing a token reads the selected data once, in fixed-size chunks and without copying the arrays;
+an awaited call costs two such passes, because ``require_dataset_state_unchanged`` captures a second token to compare.
+Dictionaries, lists, tuples, NumPy arrays, and memory-mapped data are hashed by content.
+Any other value, such as a SciPy sparse matrix stored in a dataset field, is hashed by its ``repr``,
+so an in-place edit that does not change the ``repr`` is not detected:
+replace such objects instead of editing them in place.
+
+The digest skips the top-level ``history`` and ``saved`` fields,
+because recording a command or marking the dataset saved does not change the data a result was computed from.
+Nested fields with those names are hashed, and unselected datasets are ignored.
+Setting the ``saved`` flag alone therefore keeps an in-flight result,
+but a Save that assigns a new ``filename`` or ``filepath``, such as the first Save of a dataset,
+changes hashed fields and discards it.
+An edit that is reverted before the check is not reported, because the content is the same again.
+
+The result of an awaited call still holds the dataset history from before the call.
+Code that stores it in place of the current datasets calls ``session.carry_current_history(result)`` after the check and before storing,
+which copies the current datasets' ``history`` into the result,
+so a command recorded in the dataset history while the call ran is not overwritten.
+The GUI ICLabel action does this, and so does the console wrapper when the call's first ``EEG`` argument is the session's current ``EEG``.
+A console result computed from another dataset is stored as a new dataset and keeps its own history.
+
+Under Emscripten, ``MenuActionDispatcher.dispatch_gui`` returns the ``dispatch_gui_async`` coroutine for ICLabel instead of running it.
+The main window schedules it on the running asyncio event loop, and shows a warning when no loop is running.
 
 Standalone Runtime Boundary
 ===========================

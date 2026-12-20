@@ -1,0 +1,151 @@
+{
+  "title": "Automatic artifact rejection -- pop_autorej()",
+  "geometry": [
+    [
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      2,
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Detection of extremely large fluctuations (channels only)",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Threshold limit (microV)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "1000"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      " "
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Detection of improbable activity (channels or ICA)",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Do not use these channel indices (default=all)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Use these ICA components instead of data channels"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Probability threshold (std. dev.)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "5"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Maximum % of total trials to reject per iteration"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "5"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      " "
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Check box for visual inspection of results"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "value",
+      1
+    ]
+  ],
+  "name": "pop_autorej",
+  "source": "functions/popfunc/pop_autorej.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

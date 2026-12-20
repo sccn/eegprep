@@ -50,6 +50,7 @@ _OPTION_NAMES = {
     "children",
     "noui",
     "show",
+    "data2_color",
 }
 
 
@@ -135,6 +136,7 @@ class BrowserState:
     noui: bool = False
     accepted: bool = False
     cancelled: bool = False
+    data2_color: tuple[float, float, float] = (210 / 255, 35 / 255, 35 / 255)
 
     def clamp_to_data(self, browser_data: BrowserData) -> None:
         """Clamp visible time and channel offsets to the available data."""
@@ -250,6 +252,9 @@ def build_eegplot_model(data: Any, **kwargs: Any) -> BrowserModel:
         mark_color=_normalize_rgb(options["wincolor"], "wincolor"),
         setelectrode=bool(options["setelectrode"]),
         noui=_on_off(options["noui"], "noui"),
+        data2_color=_normalize_rgb(options["data2_color"], "data2_color")
+        if options.get("data2_color") is not None
+        else (210 / 255, 35 / 255, 35 / 255),
     )
     state.clamp_to_data(browser_data)
     return BrowserModel(browser_data, state)
@@ -334,8 +339,8 @@ def browser_max_channel_offset(browser_data: BrowserData, state: BrowserState) -
 def visible_sample_bounds(browser_data: BrowserData, state: BrowserState) -> tuple[int, int]:
     """Return 0-based half-open sample bounds for the visible window."""
     multiplier = browser_data.pnts if browser_data.epoched else state.srate
-    start = int(round(float(state.time) * float(multiplier)))
-    stop = int(round((float(state.time) + float(state.winlength)) * float(multiplier)))
+    start = int(round_mat(float(state.time) * float(multiplier)))
+    stop = int(round_mat((float(state.time) + float(state.winlength)) * float(multiplier)))
     start = max(0, min(start, browser_data.total_samples - 1))
     stop = max(start + 1, min(stop, browser_data.total_samples))
     return start, stop
@@ -344,7 +349,7 @@ def visible_sample_bounds(browser_data: BrowserData, state: BrowserState) -> tup
 def time_to_sample(time_value: float, browser_data: BrowserData, state: BrowserState) -> int:
     """Convert a browser time in seconds or epochs to a 0-based sample index."""
     multiplier = browser_data.pnts if browser_data.epoched else state.srate
-    return max(0, min(int(round(float(time_value) * float(multiplier))), browser_data.total_samples - 1))
+    return max(0, min(int(round_mat(float(time_value) * float(multiplier))), browser_data.total_samples - 1))
 
 
 def event_latency_to_sample(latency: float, browser_data: BrowserData) -> int:
@@ -549,8 +554,6 @@ def add_winrej_region(
     end_value = int(round(float(end)))
     if end_value < start_value:
         start_value, end_value = end_value, start_value
-    if start_value == end_value:
-        return toggle_winrej_at_sample(regions, start_value, n_channels=n_channels, channel_index=channel_index)
     if pnts is not None:
         return _add_epoched_winrej(
             regions,
@@ -562,6 +565,8 @@ def add_winrej_region(
             color,
             channel_index,
         )
+    if start_value == end_value:
+        return toggle_winrej_at_sample(regions, start_value, n_channels=n_channels, channel_index=channel_index)
     start_value = max(1, min(start_value, int(total_samples)))
     end_value = max(1, min(end_value, int(total_samples)))
     mask = _new_mask(n_channels, channel_index)

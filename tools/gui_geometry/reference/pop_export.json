@@ -1,0 +1,515 @@
+{
+  "name": "pop_export",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 800.5311971517579,
+    "height": 325.92592592592644
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Output file name",
+      "tag": "",
+      "position": [
+        40.42728971962615,
+        284.61481481481525,
+        186.40793438870864,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        126.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "tagedit",
+      "position": [
+        254.99757390806778,
+        283.81481481481524,
+        400.9782185771502,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Browse",
+      "tag": "",
+      "position": [
+        684.138142284951,
+        283.81481481481524,
+        79.1227922944878,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        61.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Export ICA activities instead of EEG data:",
+      "tag": "",
+      "position": [
+        40.42728971962615,
+        257.9481481481485,
+        364.66632432987564,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        309.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "",
+      "tag": "",
+      "position": [
+        433.2559638492347,
+        257.1481481481485,
+        29.60657286638599,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Export ERP average instead of trials:",
+      "tag": "",
+      "position": [
+        40.42728971962615,
+        231.28148148148185,
+        364.66632432987564,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        276,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "",
+      "tag": "",
+      "position": [
+        433.2559638492347,
+        230.48148148148184,
+        29.60657286638599,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Transpose matrix (elec -> cols):",
+      "tag": "",
+      "position": [
+        40.42728971962615,
+        204.6148148148151,
+        364.66632432987564,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        236,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "",
+      "tag": "",
+      "position": [
+        433.2559638492347,
+        203.81481481481512,
+        29.60657286638599,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Export channel labels/component numbers:",
+      "tag": "",
+      "position": [
+        40.42728971962615,
+        177.94814814814842,
+        364.66632432987564,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        324,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "",
+      "tag": "",
+      "position": [
+        433.2559638492347,
+        177.1481481481484,
+        29.60657286638599,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Use comma separator (csv) instead of tab:",
+      "tag": "",
+      "position": [
+        40.42728971962615,
+        151.28148148148173,
+        364.66632432987564,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        313.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "",
+      "tag": "",
+      "position": [
+        433.2559638492347,
+        150.48148148148172,
+        29.60657286638599,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Export time values:",
+      "tag": "",
+      "position": [
+        40.42728971962615,
+        124.61481481481502,
+        364.66632432987564,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        144,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "",
+      "tag": "",
+      "position": [
+        433.2559638492347,
+        123.81481481481501,
+        29.60657286638599,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Unit (re. sec)",
+      "tag": "",
+      "position": [
+        491.0248865153536,
+        124.61481481481502,
+        133.5906336654,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        98.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "1E-3",
+      "tag": "",
+      "position": [
+        652.7778699804866,
+        123.81481481481501,
+        110.48306459895241,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Number of significant digits to output:",
+      "tag": "",
+      "position": [
+        40.42728971962615,
+        97.9481481481483,
+        413.59999999999997,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        276,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "4",
+      "tag": "",
+      "position": [
+        482.189639519359,
+        97.1481481481483,
+        74.91553182020465,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Apply an expression to the output (see 'expr' help):",
+      "tag": "",
+      "position": [
+        40.42728971962615,
+        71.28148148148158,
+        413.59999999999997,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        376,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        482.189639519359,
+        70.48148148148158,
+        266.345883400089,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        40.42728971962615,
+        17.148148148148177,
+        80,
+        24.000000000000046
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        595.260934579439,
+        17.148148148148177,
+        80,
+        24.000000000000046
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        683.260934579439,
+        17.148148148148177,
+        80,
+        24.000000000000046
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

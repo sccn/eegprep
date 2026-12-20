@@ -46,13 +46,13 @@ def eegrej(
         if events_out and all("latency" in ev for ev in events_out):
             events_out.sort(key=lambda ev: ev.get("latency", float("inf")))
         boundevents = np.array([], dtype=float)
-        return x, float(timelength), events_out, boundevents
+        return x, timelength, events_out, boundevents
 
     if r.ndim != 2 or r.shape[1] != 2:
         raise ValueError("regions must be of shape (n_regions, 2)")
 
     # Round, clamp to [1, n], sort each row then sort rows (EEGLAB parity)
-    r = np.rint(r).astype(int)
+    r = np.asarray(round_mat(r), dtype=int)
     r[:, 0] = np.clip(r[:, 0], 1, n)
     r[:, 1] = np.clip(r[:, 1], 1, n)
     r.sort(axis=1)
@@ -68,7 +68,7 @@ def eegrej(
         if events_out and all("latency" in ev for ev in events_out):
             events_out.sort(key=lambda ev: ev.get("latency", float("inf")))
         boundevents = np.array([], dtype=float)
-        return x, float(timelength), events_out, boundevents
+        return x, timelength, events_out, boundevents
 
     # Build reject mask (convert 1-based to 0-based slices)
     # MATLAB: reject(beg:end) = 1  (includes both beg and end, 1-based)

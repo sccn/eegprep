@@ -8,9 +8,13 @@ from contextlib import contextmanager
 import numpy as np
 import os
 
-from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, apply_option_single
 from eegprep.functions.adminfunc.storage import MemmapData, OffloadedData
+from eegprep.functions.miscfunc.linspace import linspace
+from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list, restore_dataset_container, struct_records
 from eegprep.functions.miscfunc.misc import matlab_mtimes, round_mat
+from eegprep.functions.miscfunc.pinv import pinv
+from eegprep.functions.popfunc._matlab_fields import apply_field_rules, normalize_icachansind
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +25,47 @@ option_scaleicarms = True
 
 # Context variable for strict mode (default True)
 _strict_mode_var = contextvars.ContextVar('strict_mode', default=True)
+
+_REJECT_MARK_FIELDS = (
+    'rejjp',
+    'rejkurt',
+    'rejmanual',
+    'rejthresh',
+    'rejconst',
+    'rejfreq',
+    'icarejjp',
+    'icarejkurt',
+    'icarejmanual',
+    'icarejthresh',
+    'icarejconst',
+    'icarejfreq',
+)
+_REJECT_COLOR_DEFAULTS = (
+    ('rejmanualcol', (1.0, 1.0, 0.783)),
+    ('rejthreshcol', (0.8487, 1.0, 0.5008)),
+    ('rejconstcol', (0.6940, 1.0, 0.7008)),
+    ('rejjpcol', (1.0, 0.6991, 0.7537)),
+    ('rejkurtcol', (0.6880, 0.7042, 1.0)),
+    ('rejfreqcol', (0.9596, 0.7193, 1.0)),
+)
+_REJECT_THRESHOLD_DEFAULT = (0.8, 0.8, 0.8)
+_REJECT_SCALAR_THRESHOLDS = ('threshentropy', 'threshkurtact', 'threshkurtdist')
+_REJECT_SCALAR_THRESHOLD_DEFAULT = 600.0
+_STATS_EMPTY_FIELDS = (
+    'jp',
+    'jpE',
+    'icajp',
+    'icajpE',
+    'kurt',
+    'kurtE',
+    'icakurt',
+    'icakurtE',
+    'compenta',
+    'compentr',
+    'compkurta',
+    'compkurtr',
+    'compkurtdist',
+)
 
 
 class DummyException(Exception):
@@ -69,7 +114,15 @@ def _eventconsistency(EEG):
         return EEG
 
     if isinstance(events, np.ndarray):
-        events = list(events)
+        records = struct_records(events)
+        if records is not None:
+            events = [dict(event) for event in records]
+        elif events.dtype == object:
+            events = list(events.ravel(order="F"))
+        else:
+            events = list(events)
+
+    _stringify_mixed_event_types(events, limit=None)
 
     if len(events) == 0:
         return EEG
@@ -158,6 +211,84 @@ def _eventconsistency(EEG):
     return EEG
 
 
+def _stringify_mixed_event_types(events, *, limit: int | None):
+    """Turn a mix of text and numeric event types into text.
+
+    ``eeg_checkset.m`` line 395 inspects every event. Lines 1236-1242
+    inspect the first 100. Either way, a mix converts every typed event.
+    """
+    rows = _event_dict_rows(events)
+    typed = [event for event in rows if "type" in event]
+    sample = typed if limit is None else typed[:limit]
+    if not sample:
+        return
+    if all(_event_type_is_text(event["type"]) for event in sample):
+        return
+    if all(_event_type_is_number(event["type"]) for event in sample):
+        return
+    logger.warning("eeg_checkset: converting all event types to strings")
+    for event in typed:
+        event["type"] = _matlab_num2str(event["type"])
+
+
+def _event_dict_rows(events):
+    if events is None:
+        return []
+    records = struct_records(events)
+    if records is not None:
+        return records
+    if isinstance(events, np.ndarray):
+        events = list(events.ravel())
+    elif not isinstance(events, list):
+        return []
+    rows = []
+    for event in events:
+        if isinstance(event, np.ndarray) and event.shape == ():
+            event = event.item()
+        if isinstance(event, dict):
+            rows.append(event)
+    return rows
+
+
+def _event_type_is_text(value) -> bool:
+    return isinstance(value, (str, bytes))
+
+
+def _event_type_is_number(value) -> bool:
+    return _real_number(value) is not None
+
+
+def _matlab_num2str(value) -> str:
+    if isinstance(value, bytes):
+        value = value.decode("latin-1")
+    if isinstance(value, str):
+        return value
+    number = _real_number(value)
+    if number is None:
+        if value is None or (isinstance(value, np.ndarray) and value.size == 0):
+            return ""
+        return str(value)
+    if math.isnan(number):
+        return "NaN"
+    if math.isinf(number):
+        return "Inf" if number > 0 else "-Inf"
+    magnitude = abs(number)
+    if number == math.trunc(number) and math.ulp(magnitude) <= 1:
+        return str(int(number))
+    return format(number, f".{_num2str_significant_digits(magnitude)}g")
+
+
+def _num2str_significant_digits(magnitude: float) -> int:
+    """``num2str`` precision: ``min(12, max(1, floor(log10(|x|))+1)) + 4``."""
+    exponent = math.floor(math.log10(magnitude))
+    power = 10.0**exponent
+    if power > magnitude:
+        exponent -= 1
+    elif 10.0 ** (exponent + 1) <= magnitude:
+        exponent += 1
+    return min(12, max(1, exponent + 1)) + 4
+
+
 def _is_checkset_boundary(event):
     """Return whether one event matches ``eeg_isboundary`` (exact, case-insensitive)."""
     event_type = event.get('type')
@@ -243,6 +374,107 @@ def _event_sort_key(event):
     return (0 if epoch is None else epoch, 0 if latency is None else latency)
 
 
+def _array_is_empty(value) -> bool:
+    return value is None or np.asarray(value).size == 0
+
+
+def _matlab_length(value) -> int:
+    if value is None:
+        return 0
+    array = np.asarray(value)
+    if array.size == 0:
+        return 0
+    return max(array.shape) if array.ndim else 1
+
+
+def _fill_reject_stats_defaults(EEG) -> None:
+    """Populate missing ``reject`` and ``stats`` fields (``eeg_checkset.m`` lines 1285-1350)."""
+    raw_reject = EEG.get('reject')
+    reject = {} if not isinstance(raw_reject, dict) and _array_is_empty(raw_reject) else dict(raw_reject)
+    raw_stats = EEG.get('stats')
+    stats = {} if not isinstance(raw_stats, dict) and _array_is_empty(raw_stats) else dict(raw_stats)
+
+    for name in _REJECT_MARK_FIELDS:
+        elec_field = f'{name}E'
+        if elec_field not in reject:
+            reject[elec_field] = np.array([])
+        if name not in reject:
+            reject[name] = np.array([])
+        elif not _array_is_empty(reject[name]) and _array_is_empty(reject[elec_field]):
+            # eeg_checkset.m:1300 checks strcmp(name, 'ica'), which is never true for listf.
+            reject[elec_field] = np.zeros((EEG['nbchan'], _matlab_length(reject[name])))
+
+    if 'rejglobal' not in reject:
+        reject['rejglobal'] = np.array([])
+    if 'rejglobalE' not in reject:
+        reject['rejglobalE'] = np.array([])
+
+    for field, rgb in _REJECT_COLOR_DEFAULTS:
+        if field not in reject:
+            reject[field] = np.array(rgb, dtype=float)
+    if 'disprej' not in reject:
+        reject['disprej'] = np.array([], dtype=object)
+
+    for field in _STATS_EMPTY_FIELDS:
+        if field not in stats:
+            stats[field] = np.array([])
+
+    if 'threshold' not in reject:
+        reject['threshold'] = np.array(_REJECT_THRESHOLD_DEFAULT, dtype=float)
+    for field in _REJECT_SCALAR_THRESHOLDS:
+        if field not in reject:
+            reject[field] = _REJECT_SCALAR_THRESHOLD_DEFAULT
+    if 'gcompreject' not in reject:
+        reject['gcompreject'] = np.array([])
+    weights = EEG.get('icaweights')
+    ncomp = 0 if _array_is_empty(weights) else np.asarray(weights).shape[0]
+    if _matlab_length(reject['gcompreject']) != ncomp:
+        reject['gcompreject'] = np.zeros(ncomp)
+
+    EEG['reject'] = reject
+    EEG['stats'] = stats
+
+
+def _normalize_optional_fields(EEG):
+    for field in ('session', 'run'):
+        value = EEG.get(field)
+        if isinstance(value, (np.ndarray, list, np.number)):
+            array = np.asarray(value)
+            if array.size == 0:
+                value = None
+            elif array.size == 1:
+                value = array.item()
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        EEG[field] = '' if value is None else value
+
+    for field in ('urchanlocs', 'urevent'):
+        value = EEG.get(field, [])
+        if isinstance(value, list):
+            value = np.asarray(value, dtype=object) if value else np.array([])
+        elif isinstance(value, dict):
+            value = np.asarray([value], dtype=object)
+        elif isinstance(value, np.ndarray) and value.size and (value.dtype.names or value.ndim != 1):
+            records = struct_records(value)
+            if records is not None:
+                value = np.asarray(records, dtype=object)
+        EEG[field] = value
+
+    for field in ('eventdescription', 'epochdescription'):
+        value = EEG.get(field, [])
+        if isinstance(value, np.ndarray) and value.ndim == 1 and value.dtype.kind == 'U':
+            value = value.tolist()
+        EEG[field] = apply_field_rules(field, value) if isinstance(value, list) else value
+
+    for field in ('specdata', 'specicaact'):
+        value = EEG.get(field, [])
+        if isinstance(value, dict) and not value:
+            value = []
+        if isinstance(value, (list, np.ndarray, int, float, np.number)):
+            value = np.atleast_1d(value)
+        EEG[field] = value
+
+
 def _refresh_icaact(EEG) -> None:
     """Recompute stored activations from the current data array."""
     if (
@@ -254,30 +486,16 @@ def _refresh_icaact(EEG) -> None:
         or EEG['icasphere'].size == 0
     ):
         return
-    if (
-        'icachansind' in EEG
-        and EEG['icachansind'] is not None
-        and hasattr(EEG['icachansind'], '__len__')
-        and len(EEG['icachansind']) > 0
-    ):
-        icachansind = np.array(EEG['icachansind'], dtype=int)
-        n_channels = EEG['data'].shape[0]
-        if np.any(icachansind < 0) or np.any(icachansind >= n_channels):
-            logger.warning(
-                f"icachansind contains out-of-bounds indices (valid range: 0-{n_channels - 1}). "
-                "Using all channels instead."
-            )
-            ica_data = EEG['data']
-        else:
-            ica_data = EEG['data'][icachansind, :]
-    else:
-        ica_data = EEG['data']
+    indices = np.asarray(EEG.get('icachansind', []), dtype=int)
+    ica_data = EEG['data'][indices, :] if indices.size else EEG['data']
 
-    expected_channels = EEG['icaweights'].shape[1]
+    # eeg_checkset.m:997 compares the channels with the sphere columns. The
+    # weights have fewer columns than that after a rank reduction.
+    expected_channels = EEG['icasphere'].shape[1]
     actual_channels = ica_data.shape[0]
     if expected_channels != actual_channels:
         logger.warning(
-            f"ICA dimension mismatch: icaweights expects {expected_channels} channels "
+            f"ICA dimension mismatch: icasphere expects {expected_channels} channels "
             f"but ica_data has {actual_channels} channels. Skipping ICA activation computation."
         )
         EEG['icaact'] = np.array([])
@@ -303,6 +521,63 @@ def _ica_activation_matrix(EEG, ica_data):
     return np.reshape(product, (components, pnts, trials), order="F")
 
 
+def _empty_coord_transform(stored):
+    if stored is None:
+        return True
+    try:
+        return np.asarray(stored, dtype=float).size == 0
+    except (TypeError, ValueError):
+        return True
+
+
+def _normalise_empty_dipfit_transform(EEG):
+    dipfit = EEG.get("dipfit")
+    if not isinstance(dipfit, dict) or not dipfit:
+        return
+    if "coord_transform" not in dipfit or _empty_coord_transform(dipfit.get("coord_transform")):
+        dipfit["coord_transform"] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+
+
+def _match_counts_to_data(EEG):
+    """Set ``nbchan``, ``pnts`` and ``trials`` from the size of the data (eeg_checkset.m lines 804-847)."""
+    data = EEG.get('data')
+    if not isinstance(data, np.ndarray) or data.dtype == object or data.ndim < 2 or data.size == 0:
+        return
+    if data.shape[0] != EEG['nbchan']:
+        logger.warning(
+            'eeg_checkset warning: number of rows in data (%d) does not match the number of channels (%d): corrected',
+            data.shape[0],
+            EEG['nbchan'],
+        )
+        EEG['nbchan'] = data.shape[0]
+    if data.ndim < 3 and EEG['pnts'] > 1:
+        columns = data.shape[1]
+        if columns % EEG['pnts']:
+            logger.warning('eeg_checkset error: binary data file likely truncated, importing anyway...')
+            if EEG['trials'] > 1:
+                EEG['trials'] = columns // EEG['pnts']
+                EEG['data'] = data = data[:, : EEG['trials'] * EEG['pnts']]
+            else:
+                EEG['pnts'] = columns
+        elif columns != EEG['pnts']:
+            EEG['data'] = data = data.reshape(EEG['nbchan'], EEG['pnts'], columns // EEG['pnts'], order='F')
+    trials = data.shape[2] if data.ndim > 2 else 1
+    if trials != EEG['trials']:
+        logger.warning(
+            'eeg_checkset warning: 3rd dimension size of data (%d) does not match the number of epochs (%d), corrected',
+            trials,
+            EEG['trials'],
+        )
+        EEG['trials'] = trials
+    if data.shape[1] != EEG['pnts']:
+        logger.warning(
+            'eeg_checkset warning: number of columns in data (%d) does not match the number of points (%d): corrected',
+            data.shape[1],
+            EEG['pnts'],
+        )
+        EEG['pnts'] = data.shape[1]
+
+
 def eeg_checkset(EEG, *checks, load_data=True):
     """Validate and set up EEG dataset structure.
 
@@ -312,6 +587,11 @@ def eeg_checkset(EEG, *checks, load_data=True):
     # In strict mode (True), we catch DummyException (never raised) so exceptions propagate
     # In non-strict mode (False), we catch Exception and handle gracefully
     exception_type = DummyException if _strict_mode_var.get() else Exception
+
+    if isinstance(EEG, np.ndarray) and getattr(EEG.dtype, "names", None):
+        records = as_dataset_list(EEG)
+        checked = [eeg_checkset(record, *checks, load_data=load_data) for record in records]
+        return restore_dataset_container(EEG, checked)
 
     if 'nbchan' in EEG:
         EEG['nbchan'] = int(EEG['nbchan'])
@@ -348,8 +628,7 @@ def eeg_checkset(EEG, *checks, load_data=True):
     if 'chaninfo' not in EEG:
         EEG['chaninfo'] = {}
 
-    if 'reject' not in EEG:
-        EEG['reject'] = {}
+    _normalise_empty_dipfit_transform(EEG)
 
     if 'data' in EEG and isinstance(EEG['data'], str) and load_data:
         file_name = EEG['filepath'] + os.sep + EEG['data']
@@ -360,10 +639,37 @@ def eeg_checkset(EEG, *checks, load_data=True):
                 raise FileNotFoundError(f"Data file {file_name} not found")
         EEG['data'] = np.fromfile(file_name, dtype='float32').reshape(EEG['pnts'] * EEG['trials'], EEG['nbchan'])
         EEG['data'] = EEG['data'].T.reshape(EEG['nbchan'], EEG['trials'], EEG['pnts']).transpose(0, 2, 1)
+        if not EEG_OPTIONS['option_single']:
+            # eeg_getdatact.m:243 reads 'float32' into double without option_single.
+            EEG['data'] = EEG['data'].astype(np.float64)
+
+    # eeg_checkset.m:790-793
+    apply_option_single(EEG)
+
+    _match_counts_to_data(EEG)
+    _normalize_optional_fields(EEG)
+    # eeg_checkset.m:952-963 keeps icachansind once the weights are empty, and
+    # pop_reref.m:431-437 leaves it stale. The range matters at eeg_checkset.m:1024.
+    nbchan = None if _array_is_empty(EEG.get('icaweights')) else EEG['nbchan']
+    try:
+        EEG['icachansind'] = normalize_icachansind(EEG.get('icachansind'), nbchan=nbchan)
+    except exception_type as e:
+        logger.error("Error checking ICA channel indices: " + str(e))
+        EEG['icachansind'] = np.array([], dtype=int)
+
+    # eeg_checkset.m:1013
+    icaact = EEG.get('icaact')
+    icaact_stale = (
+        _array_is_empty(icaact)
+        or _array_is_empty(EEG.get('icaweights'))
+        or not hasattr(EEG.get('data'), 'shape')
+        or np.shape(icaact)[:2] != (np.shape(EEG['icaweights'])[0], EEG['data'].shape[1])
+    )
 
     # Scale ICA components to RMS microvolt (matches MATLAB's option_scaleicarms)
     if (
-        option_scaleicarms
+        icaact_stale
+        and option_scaleicarms
         and 'icaweights' in EEG
         and 'icasphere' in EEG
         and 'icawinv' in EEG
@@ -407,10 +713,26 @@ def eeg_checkset(EEG, *checks, load_data=True):
         logger.error("Error computing ICA activations: " + str(e))
         EEG['icaact'] = np.array([])
 
+    try:
+        weights = EEG.get('icaweights')
+        sphere = EEG.get('icasphere')
+        if not _array_is_empty(weights) and not _array_is_empty(sphere) and _array_is_empty(EEG.get('icawinv')):
+            EEG['icawinv'] = pinv(np.asarray(weights, dtype=float) @ np.asarray(sphere, dtype=float))
+    except exception_type as e:
+        logger.error("Error computing ICA inverse weights: " + str(e))
+
     # Handle optional check modes (matches MATLAB's eeg_checkset(EEG, 'mode') API)
     for check in checks:
         if isinstance(check, str) and check.lower() == 'eventconsistency':
             EEG = _eventconsistency(EEG)
+
+    _stringify_mixed_event_types(EEG.get('event'), limit=100)
+
+    event = EEG.get('event')
+    if isinstance(event, np.ndarray):
+        records = struct_records(event)
+        if records is not None:
+            EEG['event'] = np.asarray([dict(item) for item in records], dtype=object)
 
     # Build epoch structure from events (for epoched data)
     # This matches MATLAB's eeg_checkset behavior (lines 611-670 in eeg_checkset.m)
@@ -464,6 +786,8 @@ def eeg_checkset(EEG, *checks, load_data=True):
                         field_values = []
                         for idx in event_idx_list:
                             val = tmpevent[idx].get(fname, None)
+                            if val is None:
+                                val = np.array([])
 
                             # Special handling for latency: convert to epoch-relative time in ms
                             if fname == 'latency' and val is not None:
@@ -472,7 +796,7 @@ def eeg_checkset(EEG, *checks, load_data=True):
                                 epoch_start_sample = k * EEG['pnts']
                                 rel_sample = val - epoch_start_sample - 1  # -1 because latencies are 1-based
                                 rel_time_ms = (rel_sample / EEG['srate']) * 1000 + EEG['xmin'] * 1000
-                                val = round(rel_time_ms * 1e8) / 1e8  # Round to match MATLAB precision
+                                val = float(round_mat(rel_time_ms * 1e8)) / 1e8
 
                             # Special handling for duration: convert to ms
                             elif fname == 'duration' and val is not None:
@@ -487,9 +811,17 @@ def eeg_checkset(EEG, *checks, load_data=True):
 
     # Single-trial data carries no epoch structure and no event.epoch field
     # (eeg_checkset.m, "check if only one epoch").
-    if int(EEG.get('trials', 1) or 1) == 1:
+    if int(EEG.get('trials', 1) or 1) == 1 and EEG.get('event') is not None:
+        records = struct_records(EEG['event'])
+        if records is not None:
+            EEG['event'] = [dict(event) for event in records]
+        elif isinstance(EEG['event'], np.ndarray) and EEG['event'].dtype == object:
+            EEG['event'] = list(EEG['event'].ravel(order='F'))
         for ev in EEG['event']:
-            ev.pop('epoch', None)
+            if isinstance(ev, dict):
+                ev.pop('epoch', None)
+        if isinstance(EEG['event'], list):
+            EEG['event'] = np.asarray(EEG['event'], dtype=object)
         EEG['epoch'] = np.array([], dtype=object)
 
     # check if EEG['data'] is 3D
@@ -512,13 +844,15 @@ def eeg_checkset(EEG, *checks, load_data=True):
     if all(key in EEG for key in ('srate', 'xmin', 'xmax', 'pnts')):
         if EEG['srate'] == 0:
             EEG['srate'] = 1.0
-        # eeg_checkset.m:849. Half away from zero, so an even n+0.5 rounds up.
+        # eeg_checkset.m:862. Half away from zero, so an even n+0.5 rounds up.
         expected_pnts = int(round_mat(EEG['srate'] * (EEG['xmax'] - EEG['xmin']) + 1))
         if expected_pnts != EEG['pnts']:
             EEG['xmax'] = (EEG['pnts'] - 1) / EEG['srate'] + EEG['xmin']
             logger.info('eeg_checkset: xmax adjusted to match pnts, xmin, and srate')
         if EEG['pnts'] > 0:
-            EEG['times'] = np.linspace(EEG['xmin'] * 1000, EEG['xmax'] * 1000, EEG['pnts'])
+            EEG['times'] = linspace(EEG['xmin'] * 1000, EEG['xmax'] * 1000, EEG['pnts'])
+
+    _fill_reject_stats_defaults(EEG)
 
     expected_types = {
         'setname': str,
@@ -548,13 +882,13 @@ def eeg_checkset(EEG, *checks, load_data=True):
         'ref': str,
         'event': np.ndarray,  # Expecting numpy array of dictionaries
         'urevent': np.ndarray,  # Expecting numpy array of dictionaries
-        'eventdescription': np.ndarray,  # Expecting numpy array of strings
+        'eventdescription': (np.ndarray, dict),
         'epoch': np.ndarray,  # Expecting numpy array of dictionaries
         'epochdescription': np.ndarray,  # Expecting numpy array of strings
         'reject': dict,
         'stats': dict,
-        'specdata': dict,
-        'specicaact': dict,
+        'specdata': np.ndarray,
+        'specicaact': np.ndarray,
         'splinefile': str,
         'icasplinefile': str,
         'dipfit': dict,
@@ -565,6 +899,13 @@ def eeg_checkset(EEG, *checks, load_data=True):
         'run': (str, int),
         'roi': dict,
     }
+
+    # eeg_emptyset.m:83 sets etc to []. eeg_checkset.m:1298 writes
+    # EEG.etc.eeglabvers, so the returned value is a struct. EEGPrep uses {}
+    # and leaves eeglabvers unset.
+    etc_value = EEG.get('etc')
+    if etc_value is None or (isinstance(etc_value, np.ndarray) and etc_value.size == 0):
+        EEG['etc'] = {}
 
     for field, expected_type in expected_types.items():
         if field not in EEG:
@@ -602,11 +943,8 @@ def eeg_checkset(EEG, *checks, load_data=True):
                     logger.warning(
                         f"Field '{field}' is expected to be a numpy array of floats but has dtype {value.dtype}."
                     )
-            elif field in ['icachansind']:
-                if not np.issubdtype(value.dtype, np.integer):
-                    logger.warning(
-                        f"Field '{field}' is expected to be a numpy array of integers but has dtype {value.dtype}."
-                    )
+            elif field in ('specdata', 'specicaact') and value.dtype.kind not in 'iuf':
+                logger.warning(f"Field '{field}' is expected to contain a real numeric spectrum.")
             elif field in ['chanlocs', 'urchanlocs', 'event', 'urevent', 'epoch']:
                 if not all(isinstance(item, dict) for item in value):
                     logger.warning(

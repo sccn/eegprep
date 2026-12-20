@@ -57,9 +57,7 @@ def pop_rmdat_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         title="Remove data portions around events - pop_rmdat()",
         function_name="pop_rmdat",
         eeglab_source="functions/popfunc/pop_rmdat.m",
-        size=(616, 221),
-        content_margins=(42, 30, 42, 30),
-        row_spacing=8,
+        layout="supergui",
         help_text="pophelp('pop_rmdat')",
         geometry=((2, 1, 1.2), (2, 1, 1.2)),
         controls=(
@@ -71,7 +69,12 @@ def pop_rmdat_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
                 tag="events_button",
                 callback=CallbackSpec(
                     "select_event_types",
-                    params={"button": "events_button", "target": "events", "event_types": event_types},
+                    params={
+                        "button": "events_button",
+                        "target": "events",
+                        "event_types": event_types,
+                        "selectionmode": "multiple",
+                    },
                 ),
             ),
             ControlSpec("text", "Time limits [start, end] in sec."),

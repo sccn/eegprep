@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.value_parsing import parse_numeric_sequence
 from eegprep.functions.timefreqfunc.tf_cycle_calc import WIDTH_UNITS
 
 WIDTH_LABELS = (
@@ -53,16 +52,15 @@ def tf_cycle_calc_dialog_spec(
         function_name="tf_cycle_calc",
         eeglab_source="functions/timefreqfunc/tf_cycle_calc.m",
         help_text="pophelp('tf_cycle_calc')",
-        size=(587, 179),
-        row_spacing=4,
+        layout="supergui",
     )
 
 
 def _format_vector(value: Any) -> str:
-    if value is None:
-        return ""
-    values = np.asarray(value, dtype=float).ravel()
-    if values.size == 0:
+    try:
+        values = parse_numeric_sequence(value)
+    except ValueError:
+        # EEGLAB's parent uses str2num, which leaves unparseable input blank.
         return ""
     return " ".join(f"{item:g}" for item in values)
 

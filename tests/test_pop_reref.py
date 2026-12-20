@@ -10,6 +10,7 @@ import unittest
 import sys
 import tempfile
 import warnings
+import pytest
 import numpy as np
 import scipy.io
 
@@ -21,6 +22,8 @@ from eegprep.functions.sigprocfunc.reref import reref
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.utils.testing import DebuggableTestCase
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
+from tests.fuzz.catalog import freeze_params
+from tests.fuzz.harness import EEGSpec, FuzzCase, dispatch_python, materialize_eeg
 import importlib
 
 eeg_checkset_module = importlib.import_module('eegprep.functions.adminfunc.eeg_checkset')
@@ -68,13 +71,61 @@ def test_pop_reref_current_suite_standard_method_with_multiple_references():
         "icachansind": np.array([], dtype=int),
     }
 
-    output = pop_reref(eeg, [0, 1], "method", "standard")
+    output = pop_reref(eeg, [1, 2], "method", "standard")
 
     expected_reference = eeg["data"][[0, 1]].mean(axis=0)
     np.testing.assert_allclose(output["data"], eeg["data"][[2]] - expected_reference)
 
 
+def test_pop_reref_keeps_a_nan_on_its_channel():
+    """Subtraction keeps a NaN on its channel. EEGLAB's refmatrix spreads 0*NaN."""
+    data = np.array(
+        [
+            [1.0, np.nan, 3.0],
+            [4.0, 5.0, 6.0],
+            [7.0, 8.0, 9.0],
+        ]
+    )
+    eeg = {
+        "data": data,
+        "nbchan": 3,
+        "pnts": 3,
+        "trials": 1,
+        "srate": 100.0,
+        "xmin": 0.0,
+        "xmax": 0.02,
+        "times": np.arange(3) / 100.0,
+        "chanlocs": [{"labels": f"Ch{index + 1}"} for index in range(3)],
+        "event": [],
+        "urevent": [],
+        "epoch": [],
+        "icaweights": np.array([]),
+        "icasphere": np.array([]),
+        "icawinv": np.array([]),
+        "icaact": np.array([]),
+        "icachansind": np.array([], dtype=int),
+    }
+    output = pop_reref(eeg, [3])
+    reference = data[2]
+    np.testing.assert_allclose(output["data"], data[:2] - reference, equal_nan=True)
+    assert np.isnan(output["data"][0, 1])
+    assert np.isfinite(output["data"][1]).all()
+
+    refmatrix = np.eye(3)
+    refmatrix[:, 2] -= 1.0
+    with np.errstate(invalid="ignore"):
+        spread = refmatrix @ data
+    assert np.isnan(spread[:, 1]).all()
+
+
 @eeglab_test("unittesting_sigprocfunc/reref/sigprocfunc_reref_wrapperTest.m", "test_test_reref")
+def _one_location(locations, index):
+    """Return one channel location, whether it is a struct row or a record list."""
+    if isinstance(locations, np.ndarray) and locations.dtype.names:
+        return locations[:, index : index + 1]
+    return np.asarray(locations, dtype=object).reshape(-1)[index : index + 1]
+
+
 def test_reference_reref(eeglab_backend, eeglab_suite_root):
     references = np.array([[2, 5, 26]], dtype=float)
     excluded = np.array([[1, 32]], dtype=float)
@@ -83,7 +134,12 @@ def test_reference_reref(eeglab_backend, eeglab_suite_root):
         data = eeg["data"]
         average = eeglab_backend("reref", data, np.empty((0, 0)), "keepref", "on")
         explicit = eeglab_backend("reref", data, np.arange(1.0, 33.0)[None, :], "keepref", "on")
-        assert_matlab_near(average, explicit)
+        # EEGLAB sums an average reference in double precision since sccn/eeglab#998 and multiplies an
+        # explicit reference in the precision of the data: on single data the two are 2 units of single
+        # precision apart (1.2e-4 for values up to 530), where they were equal bit for bit before.
+        np.testing.assert_allclose(
+            average, explicit, rtol=0, atol=2 * float(np.spacing(np.float32(np.abs(data).max())))
+        )
         output = eeglab_backend("reref", data, references, "keepref", "off")
         assert_matlab_near([output.shape], [[29, *data.shape[1:]]])
         output = eeglab_backend("reref", data, 5.0, "keepref", "on")
@@ -106,7 +162,7 @@ def test_reference_reref(eeglab_backend, eeglab_suite_root):
         "elocs",
         eeg["chanlocs"],
         "refloc",
-        eeg["chanlocs"][:, 1:2],
+        _one_location(eeg["chanlocs"], 1),
     )
     assert_matlab_near([output.shape], [[30, data.shape[1] * data.shape[2]]])
 
@@ -138,6 +194,88 @@ def test_reref_nan_stays_on_channels_that_depend_on_it():
     assert np.isnan(excluded[0, 2])
     assert np.isfinite(excluded[1:, 2]).all()
     assert np.isnan(excluded[1:, 1]).all()
+
+
+def exact_float32_average_reference(data: np.ndarray) -> np.ndarray:
+    """Return the average reference rounded once to float32.
+
+    Each finite sample is an integer multiple of one power of two. Those
+    integers form ``channels * sample - sum(sample)``, and long double divides
+    by the channel count. The channel count must be a power of two so that
+    division is exact, and the numerator must fit in the long double significand.
+    """
+    values = np.ascontiguousarray(np.asarray(data), dtype=np.float32)
+    if values.ndim < 2:
+        raise AssertionError("average reference expects channel-major data")
+    channels = int(values.shape[0])
+    if channels < 1 or channels & (channels - 1):
+        raise AssertionError("exact float32 average reference expects a power-of-two channel count")
+    flat = values.reshape(channels, -1)
+    if not np.isfinite(flat).all():
+        raise AssertionError("exact float32 average reference expects finite samples")
+    nonzero = flat[flat != 0]
+    if nonzero.size == 0:
+        return np.zeros_like(values)
+
+    exponent = int(np.frexp(np.min(np.abs(nonzero)))[1])
+    shift = 24 - exponent
+    scaled = np.ldexp(flat.astype(np.float64), shift)
+    recovered = np.rint(scaled)
+    if not np.array_equal(scaled, recovered):
+        raise AssertionError("float32 samples are not integer multiples of the scale")
+    ints = recovered.astype(np.int64)
+    if not np.array_equal(np.ldexp(ints.astype(np.float64), -shift), flat):
+        raise AssertionError("scaled integers do not recover the float32 samples")
+    if int(np.max(np.abs(ints))) > np.iinfo(np.int64).max // (2 * channels):
+        raise AssertionError("scaled samples do not fit the int64 numerator")
+    numerators = channels * ints - ints.sum(axis=0, dtype=np.int64)
+    peak = max(abs(int(np.max(numerators))), abs(int(np.min(numerators))))
+    if peak.bit_length() > int(np.finfo(np.longdouble).nmant):
+        raise AssertionError("numerator does not fit exactly in long double")
+    places = channels.bit_length() - 1
+    exact = np.ldexp(numerators.astype(np.longdouble), -shift - places)
+    return np.asarray(exact, dtype=np.float32).reshape(values.shape)
+
+
+def _adversarial_float32_channels(channels: int, samples: int) -> np.ndarray:
+    """Large float32 values whose float32 channel sum is not the real sum."""
+    data = np.full((channels, samples), np.float32(2**22 + 3), dtype=np.float32)
+    steps = np.arange(1, samples + 1, dtype=np.float32)
+    data[0, :] = np.float32(2**22 + 3) + steps
+    data[1, :] = np.float32(2**22 + 3) - steps
+    return data
+
+
+def test_float32_average_reference_matches_exact_rounding():
+    """Float32 average reference equals one rounding of the real mean."""
+    known = np.array([[1.0, 4.0], [3.0, 8.0]], dtype=np.float32)
+    known_oracle = exact_float32_average_reference(known)
+    np.testing.assert_array_equal(known_oracle, np.array([[-1.0, -2.0], [1.0, 2.0]], dtype=np.float32))
+
+    data = _adversarial_float32_channels(256, 8)
+    oracle = exact_float32_average_reference(data)
+    naive = (data - data.mean(axis=0, dtype=np.float32)).astype(np.float32)
+    assert not np.array_equal(naive, oracle)
+
+    result, *_rest = reref(data, [])
+    assert result.dtype == np.float32
+    np.testing.assert_array_equal(result, oracle)
+
+    epoched, *_rest = reref(data.reshape(256, 2, 4), [])
+    assert epoched.dtype == np.float32
+    np.testing.assert_array_equal(epoched, oracle.reshape(256, 2, 4))
+
+    excluded_source = np.vstack([np.full((1, data.shape[1]), np.float32(2**20), dtype=np.float32), data])
+    excluded, *_rest = reref(excluded_source, [], exclude=[0])
+    assert excluded.dtype == np.float32
+    np.testing.assert_array_equal(excluded[0], excluded_source[0])
+    np.testing.assert_array_equal(excluded[1:], oracle)
+
+    restored_source = _adversarial_float32_channels(127, 4)
+    restored, *_rest = reref(restored_source, [], refloc={"labels": "old"})
+    augmented = np.vstack([restored_source, np.zeros((1, restored_source.shape[1]), dtype=np.float32)])
+    assert restored.dtype == np.float32
+    np.testing.assert_array_equal(restored, exact_float32_average_reference(augmented))
 
 
 def test_python_regression_low_level_reref_continuous_and_epoched_contracts():
@@ -175,7 +313,8 @@ def test_python_regression_low_level_reref_continuous_and_epoched_contracts():
         elocs=locs,
         refloc={"labels": "old-reference"},
     )
-    assert restored.shape == (30, *data.shape[1:])
+    # reref.m rereads size after appending refloc to the flattened matrix.
+    assert restored.shape == (30, int(np.prod(data.shape[1:])))
     assert len(restored_locs) == 30
 
 
@@ -437,7 +576,7 @@ class TestPopReref(DebuggableTestCase):
         EEG = self.create_test_eeg(nbchan=4, pnts=20)
         original_data = EEG['data'].copy()
 
-        result = pop_reref(EEG, ref=1)
+        result = pop_reref(EEG, ref=2)
 
         expected = original_data - original_data[1:2, :, :]
         expected = np.delete(expected, 1, axis=0)
@@ -471,7 +610,7 @@ class TestPopReref(DebuggableTestCase):
         EEG['chanlocs'] = []
         EEG['urchanlocs'] = []
 
-        result = pop_reref(EEG, ref=1)
+        result = pop_reref(EEG, ref=2)
 
         self.assertEqual(result['nbchan'], 3)
         self.assertEqual(result['data'].shape[0], 3)
@@ -503,7 +642,7 @@ class TestPopReref(DebuggableTestCase):
         """Test EEGLAB edge case where excluded ICA channels invalidate ICA."""
         EEG = self.create_test_eeg(nbchan=4, pnts=20)
 
-        result = pop_reref(EEG, ref=[], exclude=[0])
+        result = pop_reref(EEG, ref=[], exclude=[1])
 
         self.assertEqual(result['icawinv'].size, 0)
         self.assertEqual(result['icaweights'].size, 0)
@@ -566,7 +705,7 @@ class TestPopReref(DebuggableTestCase):
     def test_history_command_formats_numeric_channels_as_matlab_indices(self):
         EEG = self.create_simple_eeg(nbchan=4, pnts=20)
 
-        _out, com = pop_reref(EEG, ref=[0], exclude=[3], return_com=True)
+        _out, com = pop_reref(EEG, ref=[1], exclude=[4], return_com=True)
 
         self.assertEqual(com, "EEG = pop_reref( EEG, [1], 'exclude', [4]);")
 
@@ -615,7 +754,7 @@ class TestPopReref(DebuggableTestCase):
                 return {
                     "huberef": True,
                     "huberval": "25",
-                    "exclude": "1",
+                    "exclude": "2",
                 }
 
         EEG = self.create_simple_eeg(nbchan=2, pnts=20)
@@ -625,12 +764,12 @@ class TestPopReref(DebuggableTestCase):
 
         np.testing.assert_allclose(out['data'][1], original_excluded)
 
-    def test_gui_numeric_reference_text_is_zero_based_like_python_api(self):
+    def test_gui_numeric_reference_text_is_one_based_like_python_api(self):
         class Renderer:
             def run(self, spec, initial_values=None):
                 return {
                     "rerefstr": True,
-                    "reref": "0",
+                    "reref": "1",
                     "keepref": True,
                 }
 
@@ -691,7 +830,7 @@ class TestPopReref(DebuggableTestCase):
         """Test MATLAB parity for explicit common reference with keepref."""
         EEG = self.create_simple_eeg(nbchan=4, pnts=20)
 
-        py_result = pop_reref(EEG, ref=1, keepref='on')
+        py_result = pop_reref(EEG, ref=2, keepref='on')
         ml_result = self._matlab_pop_reref(EEG, "2", ", 'keepref', 'on'")
 
         np.testing.assert_allclose(py_result['data'], ml_result['data_ml'], rtol=1e-6, atol=1e-6)
@@ -701,7 +840,7 @@ class TestPopReref(DebuggableTestCase):
         """Test MATLAB parity for explicit common reference with default ref removal."""
         EEG = self.create_simple_eeg(nbchan=4, pnts=20)
 
-        py_result = pop_reref(EEG, ref=1)
+        py_result = pop_reref(EEG, ref=2)
         ml_result = self._matlab_pop_reref(EEG, "2")
 
         np.testing.assert_allclose(py_result['data'], ml_result['data_ml'], rtol=1e-6, atol=1e-6)
@@ -711,7 +850,7 @@ class TestPopReref(DebuggableTestCase):
         """Test MATLAB parity for average reference with excluded channels."""
         EEG = self.create_simple_eeg(nbchan=4, pnts=20)
 
-        py_result = pop_reref(EEG, ref=[], exclude=[3])
+        py_result = pop_reref(EEG, ref=[], exclude=[4])
         ml_result = self._matlab_pop_reref(EEG, "[]", ", 'exclude', 4")
 
         np.testing.assert_allclose(py_result['data'], ml_result['data_ml'], rtol=1e-6, atol=1e-6)
@@ -821,3 +960,149 @@ class TestPopReref(DebuggableTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_reref_gui_excludes_exactly_the_typed_channels_and_records_them():
+    eeg = TestPopReref().create_simple_eeg()
+    eeg["data"] = np.arange(320, dtype=float).reshape(8, 40)
+    eeg["nbchan"] = 8
+    eeg["chanlocs"] = [{"labels": f"Ch{i + 1}"} for i in range(8)]
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            return {"ave": True, "exclude": "2 6"}
+
+    out, command = pop_reref(eeg, gui=True, renderer=Renderer(), return_com=True)
+    included = [0, 2, 3, 4, 6, 7]
+    expected = eeg["data"].copy()
+    expected[included] -= expected[included].mean(axis=0)
+    np.testing.assert_allclose(out["data"], expected)
+    assert command == "EEG = pop_reref( EEG, [], 'exclude', [2 6]);"
+    by_api = pop_reref(eeg, [], exclude=[2, 6])
+    np.testing.assert_array_equal(out["data"], by_api["data"])
+
+
+@pytest.mark.parametrize("empty", [None, "", [], np.array([])])
+def test_reref_empty_reference_header_is_unknown(empty):
+    eeg = TestPopReref().create_simple_eeg()
+    eeg["ref"] = empty
+    for loc in eeg["chanlocs"]:
+        loc["ref"] = empty
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            assert spec.controls[0].string == "Current data reference state is: unknown"
+            return None
+
+    pop_reref(eeg, gui=True, renderer=Renderer())
+
+
+@pytest.mark.parametrize("key", ["ref", "exclude", "refloc", "interpchan"])
+@pytest.mark.parametrize("value", [0, 5, 1.5, np.nan])
+def test_reref_rejects_invalid_one_based_identifiers(key, value):
+    eeg = TestPopReref().create_simple_eeg()
+    eeg["urchanlocs"] = eeg["chanlocs"]
+    eeg["chaninfo"] = {"nodatchans": eeg["chanlocs"]}
+    kwargs = {key: [value]}
+    kwargs.setdefault("ref", [])
+    with pytest.raises(ValueError, match=r"pop_reref:.*1\.\.4"):
+        pop_reref(eeg, **kwargs)
+
+
+def _fuzz_reref_case(channels, start, length, decimate, params, **spec_kwargs):
+    fields = {"nan_channel": -1, "nan_start": 0, "nan_length": 0}
+    fields.update(spec_kwargs)
+    spec = EEGSpec(tuple(channels), start, length, decimate, **fields)
+    return FuzzCase("pop_reref", spec, freeze_params(params))
+
+
+def test_pop_reref_refloc_on_empty_loaded_nodatchans_reports_missing_reference():
+    case = _fuzz_reref_case(
+        range(13, 25),
+        8,
+        41,
+        2,
+        {"ref": (), "keepref": "off", "exclude": (6, 9), "refloc": "oldref"},
+    )
+    eeg = materialize_eeg(case)
+    nodatchans = eeg["chaninfo"]["nodatchans"]
+    assert isinstance(nodatchans, np.ndarray)
+    assert nodatchans.size == 0
+    with pytest.raises(
+        ValueError,
+        match=r"Missing reference channel information\. Edit channels and add reference first\.",
+    ):
+        dispatch_python(case, eeg)
+
+
+def test_pop_reref_keepref_on_keeps_a_four_sample_nan_on_its_channel():
+    """Subtraction keeps a NaN span. EEGLAB's refmatrix spreads it with 0*NaN."""
+    case = _fuzz_reref_case(
+        range(10, 22),
+        20295,
+        36,
+        2,
+        {"exclude": (), "keepref": "on", "ref": (0, 5)},
+        nan_channel=6,
+        nan_start=28,
+        nan_length=4,
+        flat_channel=8,
+    )
+    eeg = materialize_eeg(case)
+    data = np.asarray(eeg["data"], dtype=np.float64)
+    assert data.shape == (12, 36)
+    assert float(eeg["srate"]) == 64.0
+    assert np.all(data[8] == 0.0)
+    assert int(np.isnan(data).sum()) == 4
+    assert np.isnan(data[6, 28:32]).all()
+
+    output = np.asarray(dispatch_python(case, eeg)["data"], dtype=np.float64)
+    reference = data[[0, 5]].mean(axis=0)
+    np.testing.assert_allclose(output, data - reference, equal_nan=True)
+    assert int(np.isnan(output).sum()) == 4
+    assert np.isnan(output[6, 28:32]).all()
+    assert np.isfinite(np.delete(output, 6, axis=0)).all()
+
+    refmatrix = np.eye(data.shape[0])
+    refmatrix[:, [0, 5]] -= 0.5
+    with np.errstate(invalid="ignore"):
+        spread = refmatrix @ data
+    assert int(np.isnan(spread).sum()) == 48
+    assert int((np.isnan(output) != np.isnan(spread)).sum()) == 44
+
+
+def test_average_reference_with_every_channel_excluded_returns_the_dataset_unchanged():
+    eeg = TestPopReref().create_test_eeg(nbchan=4, pnts=20)
+    data = eeg["data"].copy()
+    icaweights = eeg["icaweights"].copy()
+    icawinv = eeg["icawinv"].copy()
+
+    result, com = pop_reref(eeg, [], exclude=[1, 2, 3, 4], keepref="off", return_com=True)
+
+    np.testing.assert_array_equal(result["data"], data)
+    assert [chan["ref"] for chan in result["chanlocs"]] == ["common"] * 4
+    assert result["ref"] == "common"
+    np.testing.assert_array_equal(result["icaweights"], icaweights)
+    np.testing.assert_array_equal(result["icawinv"], icawinv)
+    assert com == "EEG = pop_reref( EEG, [], 'exclude', [1 2 3 4]);"
+    low_level, _locs, removed, _mean = reref(data, [], exclude=[0, 1, 2, 3])
+    np.testing.assert_array_equal(low_level, data)
+    assert removed == []
+
+
+@pytest.mark.usefixtures("double_precision")
+def test_average_reference_with_one_eligible_channel_zeroes_it():
+    eeg = TestPopReref().create_simple_eeg()
+
+    result = pop_reref(eeg, [], exclude=[1, 2, 3])
+
+    np.testing.assert_array_equal(result["data"][3], 0.0)
+    np.testing.assert_array_equal(result["data"][:3], eeg["data"][:3])
+    low_level, *_ = reref(eeg["data"], [], exclude=[0, 1, 2])
+    np.testing.assert_array_equal(low_level, result["data"])
+
+
+def test_excluded_reference_still_raises_when_every_channel_is_excluded():
+    eeg = TestPopReref().create_simple_eeg()
+    with pytest.raises(ValueError, match="cannot also be excluded"):
+        pop_reref(eeg, [1], exclude=[1, 2, 3, 4])

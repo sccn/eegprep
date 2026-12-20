@@ -1,5 +1,6 @@
 import copy
 import logging
+import math
 import re
 from typing import Any
 
@@ -11,6 +12,7 @@ from eegprep.functions.miscfunc.misc import finite_pinv
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc._event_utils import events_as_list
 from eegprep.functions.popfunc._pop_utils import (
     format_history_value,
     parse_key_value_args,
@@ -25,8 +27,93 @@ from eegprep.functions.popfunc.eeg_eegrej import eeg_eegrej
 logger = logging.getLogger(__name__)
 
 
+def _matlab_round(value: float) -> int:
+    """Round half away from zero, matching MATLAB ``round``."""
+    return math.floor(value + 0.5) if value >= 0 else math.ceil(value - 0.5)
+
+
+def _reject_disjoint_time(mat: np.ndarray, xmin: float, xmax: float) -> None:
+    """Refuse a time window that does not overlap the data.
+
+    EEGLAB clips such a window and continues. EEGPrep leaves the caller's
+    dataset unchanged and names the range that fits.
+    """
+    if mat.size == 0:
+        return
+    for t0, t1 in mat:
+        lo, hi = (float(t0), float(t1)) if t0 <= t1 else (float(t1), float(t0))
+        if hi < xmin or lo > xmax:
+            raise ValueError(
+                f"pop_select: time range [{lo:g} {hi:g}] s does not overlap the data "
+                f"[{xmin:g} {xmax:g}] s. Enter a range inside that interval. The dataset was not changed."
+            )
+
+
+def _reject_disjoint_point(mat: np.ndarray, pnts: int) -> None:
+    """Refuse a point window that does not overlap the data."""
+    if mat.size == 0:
+        return
+    for p0, p1 in mat:
+        lo, hi = (float(p0), float(p1)) if p0 <= p1 else (float(p1), float(p0))
+        if pnts < 1 or hi < 1 or lo > pnts:
+            raise ValueError(
+                f"pop_select: point range [{lo:g} {hi:g}] does not overlap the data "
+                f"[1 {pnts}]. Enter a range inside that interval. The dataset was not changed."
+            )
+
+
+def _drop_removal_ranges_after_end(mat: np.ndarray, after: np.ndarray, end: float, unit: str) -> np.ndarray:
+    """Drop the continuous-data removal ranges flagged as starting after the last sample.
+
+    Matches EEGLAB after sccn/eeglab#1012, which replaced the whole-second
+    upper check of pop_select.m with a test on the start of each range.
+    """
+    if mat.size == 0:
+        return mat
+    for start, stop in mat[after]:
+        logger.warning(
+            "pop_select: removal range [%g %g]%s starts after the end of the data (%g%s), nothing removed for it",
+            start,
+            stop,
+            unit,
+            end,
+            unit,
+        )
+    return mat[~after]
+
+
+def _clip_time_matrix(mat: np.ndarray, xmin: float, xmax: float) -> np.ndarray:
+    if mat.size == 0:
+        return mat
+    mat = mat.copy()
+    mat[mat > xmax] = xmax
+    mat[mat < xmin] = xmin
+    return mat
+
+
+def _epoch_item(value: Any) -> Any:
+    names = getattr(getattr(value, "dtype", None), "names", None)
+    if names:
+        return {name: value[name] for name in names}
+    return value
+
+
 def pop_select(EEG, *args, gui=None, renderer=None, return_com=False, **kwargs):
-    """Select EEG data using EEGLAB ``pop_select`` semantics."""
+    """Select EEG data using EEGLAB ``pop_select`` semantics.
+
+    The input dataset is deep-copied and is not modified. The returned
+    dataset keeps the input sample dtype.
+
+    Numeric ``channel``, ``nochannel``, and ``rmchannel`` arguments use
+    zero-based Python indices. The GUI uses one-based channel numbers.
+    Channel labels can be used in either interface.
+
+    With ``sorttrial='off'``, a repeated trial is kept at its first position.
+    ``trial=[5, 4, 3, 2, 1, 5]`` stays ``[5, 4, 3, 2, 1]``. EEGLAB
+    ``pop_select.m`` lines 282-286 call ``unique_bc``
+    (``unique(..., 'legacy')``), which keeps the last copy, so the same
+    input becomes ``[4, 3, 2, 1, 5]``.
+    """
     options = parse_key_value_args(args, kwargs)
     if not isinstance(EEG, list) and EEG.get("data") is None:
         raise ValueError('EEG["data"] is required')
@@ -140,7 +227,9 @@ def _pop_select_apply(EEG, **kwargs):
         g['sorttrial'] = 'on' if g['sort'] else 'off'
 
     trial_set = np.array(g['trial'], dtype=int)
-    notrial_set = np.array(g['notrial'], dtype=int) if g['notrial'] else np.array([], dtype=int)
+    notrial = g['notrial']
+    has_notrial = notrial.size > 0 if isinstance(notrial, np.ndarray) else bool(notrial)
+    notrial_set = np.array(notrial, dtype=int) if has_notrial else np.array([], dtype=int)
 
     if g['sorttrial'].lower() == 'on':
         keep = np.setdiff1d(trial_set, notrial_set, assume_unique=False)
@@ -181,8 +270,13 @@ def _pop_select_apply(EEG, **kwargs):
 
     def _numeric_channel_indices(values):
         inds = [int(value) for value in values]
-        if any(index < 0 or index >= nbchan for index in inds):
-            raise ValueError("Wrong channel range")
+        invalid = [index for index in inds if index < 0 or index >= nbchan]
+        if invalid:
+            raise ValueError(
+                f"pop_select: channel indices {invalid} are out of range for nbchan={nbchan}. "
+                f"Use Python 0-based indices 0..{nbchan - 1}; EEGLAB/GUI uses 1-based 1..{nbchan} "
+                "(subtract 1 before calling Python), or pass channel labels."
+            )
         return inds
 
     chan_selected_flag = np.ones(nbchan, dtype=bool)  # default keep all
@@ -229,8 +323,6 @@ def _pop_select_apply(EEG, **kwargs):
             chan_selected_flag[np.array(inds, dtype=int)] = False
 
     g['channel'] = np.where(chan_selected_flag)[0].tolist()
-    if len(g['channel']) == 0:
-        raise ValueError('Empty channel selection')
 
     def _normalize_range_matrix(x):
         x = np.asarray(x) if isinstance(x, (list, tuple, np.ndarray)) else np.array([])
@@ -268,17 +360,34 @@ def _pop_select_apply(EEG, **kwargs):
     time_mat = _normalize_range_matrix(g['time'])
     notime_mat = _normalize_range_matrix(g['notime'])
 
-    # constrain ranges to dataset bounds
-    def _clip_time_matrix(mat):
-        if mat.size == 0:
-            return mat
-        mat = mat.copy()
-        mat[mat > xmax] = xmax
-        mat[mat < xmin] = xmin
-        return mat
+    if not epoched and (point_mat.size or nopoint_mat.size):
+        # A range given in points stays in points on continuous data: the times
+        # computed above with eeg_point2lat are rounded to 1e-9 s, so that at
+        # some sampling rates (300, 1024, 2048, 30000 Hz...) a limit converted
+        # back with eeg_lat2point fell 1e-7 sample after the end of the data,
+        # and the last sample was kept (pop_select.m, same branch).
+        if nopoint_mat.size:
+            point_mat = np.empty((0, 2))
+            if pnts >= 1:
+                nopoint_mat = _drop_removal_ranges_after_end(nopoint_mat, nopoint_mat[:, 0] > pnts, float(pnts), "")
+        _reject_disjoint_point(point_mat, pnts)
+        _reject_disjoint_point(nopoint_mat, pnts)
+        point_mat = _clip_time_matrix(point_mat, 1.0, float(pnts))
+        nopoint_mat = _clip_time_matrix(nopoint_mat, 1.0, float(pnts))
+        time_mat = np.empty((0, 2))
+        notime_mat = np.empty((0, 2))
 
-    time_mat = _clip_time_matrix(time_mat)
-    notime_mat = _clip_time_matrix(notime_mat)
+    if not epoched and pnts >= 1 and notime_mat.size:
+        # Same round-off tolerance as eeg_lat2point (pop_select.m after
+        # sccn/eeglab#1012): 2499 * (1 / 100) is one ulp above xmax = 24.99 but
+        # still starts on the last sample, which it removes once clamped to xmax.
+        tol = min(16.0 * float(np.spacing(max(float(pnts), abs(xmin) * srate, abs(xmax) * srate))), 0.5)
+        after = (notime_mat[:, 0] - xmin) * srate + 1.0 > pnts + tol
+        notime_mat = np.minimum(_drop_removal_ranges_after_end(notime_mat, after, xmax, " s"), xmax)
+    _reject_disjoint_time(time_mat, xmin, xmax)
+    _reject_disjoint_time(notime_mat, xmin, xmax)
+    time_mat = _clip_time_matrix(time_mat, xmin, xmax)
+    notime_mat = _clip_time_matrix(notime_mat, xmin, xmax)
 
     # notime → equivalent keep time for epoched only when boundary aligned
     if notime_mat.size:
@@ -288,7 +397,11 @@ def _pop_select_apply(EEG, **kwargs):
         else:
             # must touch epoch boundary
             if not (np.any(np.isclose(notime_mat[:, 0], xmin)) or np.any(np.isclose(notime_mat[:, 1], xmax))):
-                raise ValueError('Wrong notime range for epoched data; must include an epoch boundary')
+                raise ValueError(
+                    "pop_select: notime on epoched data must include the epoch start "
+                    f"({xmin}) or the epoch end ({xmax}). A span in the middle of an "
+                    "epoch cannot be removed; include one of those edges, or remove trials."
+                )
 
             # convert notime to keep time when aligned to boundaries
             if np.any(np.isclose(notime_mat[:, 1], xmax)) and np.any(np.isclose(notime_mat[:, 0], xmin)):
@@ -300,7 +413,11 @@ def _pop_select_apply(EEG, **kwargs):
                 elif np.any(np.isclose(notime_mat[:, 0], xmin)):
                     time_mat = np.array([[float(notime_mat[0, 1]), xmax]], dtype=float)
                 else:
-                    raise ValueError('Wrong notime range. Cannot remove a central slice from epoched data.')
+                    raise ValueError(
+                        "pop_select: notime on epoched data must include the epoch start "
+                        f"({xmin}) or the epoch end ({xmax}). A span in the middle of an "
+                        "epoch cannot be removed; include one of those edges, or remove trials."
+                    )
 
     # 4) Informational prints (optional)
     if len(g['trial']) != trials:
@@ -309,6 +426,7 @@ def _pop_select_apply(EEG, **kwargs):
         logger.info("Removing %s channel(s)...", nbchan - len(g['channel']))
 
     if len(g['trial']) != trials and (EEG.get('event') is not None and len(EEG.get('event', [])) > 0):
+        EEG['event'] = events_as_list(EEG.get('event'))
         if not any('epoch' in ev for ev in EEG['event']):
             logger.warning("Bad event format with epoch dataset, removing events")
             EEG['event'] = []
@@ -334,7 +452,7 @@ def _pop_select_apply(EEG, **kwargs):
                 logger.info("Removing %s unreferenced events", diffevent.size)
                 EEG['event'] = [EEG['event'][i] for i in range(len(EEG['event'])) if i in keepevent]
 
-    if time_mat.size or notime_mat.size:
+    if time_mat.size or notime_mat.size or point_mat.size or nopoint_mat.size:
         if epoched:
             # epoched: crop epoch time window uniformly across epochs
             if time_mat.size == 0:
@@ -351,36 +469,57 @@ def _pop_select_apply(EEG, **kwargs):
             if time_mat.shape[0] != 1:
                 raise ValueError('Epoched data requires a single [tmin tmax] window')
             tmin, tmax = float(time_mat[0, 0]), float(time_mat[0, 1])
-            # convert to points (1-based like EEGLAB)
-            pts, _ = eeg_lat2point([tmin, tmax], [1, 1], srate, [xmin, xmax])
-            a, b = int(pts[0]), int(pts[1])
-            if a < 1:
-                a = 1
-            if b > pnts:
-                b = pnts
-            if b < a:
-                raise ValueError('Invalid time window mapped to points')
-
-            if data.ndim == 3:
-                data = data[:, a - 1 : b, :]  # convert to 0-based
+            time0 = 1.0 - xmin * srate
+            if point_mat.size:
+                first = int(round(float(point_mat[0, 0])))
+                last = int(round(float(point_mat[0, 1])))
+                start = first - 1
+                stop = last
+                reallim1 = start - int(math.floor(time0)) + 1
+                reallim2 = stop - int(math.floor(time0))
             else:
-                # rare case: epoched flagged but data is 2D with trials meta
-                data = data[:, a - 1 : b]
+                reallim1 = _matlab_round(tmin * srate)
+                reallim2 = _matlab_round(tmax * srate - 1.0)
+                start = int(math.floor(time0) + reallim1 - 1)
+                stop = int(math.floor(time0) + reallim2)
+            if start < 0 or stop > pnts or stop < start:
+                raise ValueError(
+                    f"pop_select: time range [{tmin:g} {tmax:g}] s maps to samples {start + 1}:{stop} "
+                    f"which is outside this epoch of {pnts} points ({xmin:g} to {xmax:g} s). "
+                    "Enter a range inside that interval."
+                )
+            if data.ndim == 3:
+                data = data[:, start:stop, :]
+            else:
+                data = data[:, start:stop]
             EEG['data'] = data
-            EEG['xmin'] = tmin
-            EEG['xmax'] = tmax
+            EEG['xmin'] = reallim1 / srate
+            EEG['xmax'] = reallim2 / srate
+            old_pnts = pnts
             EEG['pnts'] = data.shape[1]
             pnts = EEG['pnts']
+            if _has_content(EEG.get('icaact')):
+                EEG['icaact'] = EEG['icaact'][:, start:stop, :]
 
             if _has_content(EEG.get('event')):
+                if point_mat.size:
+                    lim1 = float(reallim1)
+                    lim2 = float(reallim2) + 1.0
+                else:
+                    lim1 = tmin * srate
+                    lim2 = tmax * srate
                 newevents = []
                 for ev in EEG['event']:
-                    if 'epoch' in ev and 'latency' in ev:
-                        # within-epoch latency shift by (a-1) samples
-                        ev['latency'] = ev['latency'] - (a - 1)
-                        # keep only events that remain inside the cropped window
-                        if 1 <= ev['latency'] <= pnts * len(g['trial']):
-                            newevents.append(ev)
+                    if 'epoch' not in ev or 'latency' not in ev:
+                        continue
+                    epoch_index = int(ev['epoch']) - 1
+                    locking = time0 + epoch_index * old_pnts
+                    pos0 = math.floor(locking)
+                    latency = float(ev['latency'])
+                    if latency < pos0 + lim1 or latency >= pos0 + lim2:
+                        continue
+                    ev['latency'] = latency - locking - reallim1 + 1 + pnts * epoch_index
+                    newevents.append(ev)
                 EEG['event'] = newevents
 
             # erase epoch-level event fields
@@ -390,6 +529,35 @@ def _pop_select_apply(EEG, **kwargs):
                     new_ep = {k: v for k, v in ep.items() if not k.startswith('event')}
                     new_epoch.append(new_ep)
                 EEG['epoch'] = new_epoch
+
+        elif point_mat.size or nopoint_mat.size:
+            # continuous, range given in points: the regions to reject are built
+            # as for the times below, with sample 1, sample pnts and a step of
+            # one sample
+            pts = nopoint_mat
+            if point_mat.size:
+                bounds = []
+                p_sorted = point_mat[np.argsort(point_mat[:, 0])]
+                cur = 1.0
+                for row in p_sorted:
+                    p0, p1 = float(row[0]), float(row[1])
+                    if p0 > cur:
+                        bounds.append([cur, p0])
+                    cur = max(cur, p1)
+                if cur < pnts:
+                    bounds.append([cur, float(pnts)])
+                pts = np.array(bounds, dtype=float) if bounds else np.empty((0, 2))
+                for i in range(pts.shape[0]):
+                    if pts[i, 0] != 1.0:
+                        pts[i, 0] += 1.0
+                    if pts[i, 1] != pnts:
+                        pts[i, 1] -= 1.0
+            if pts.size:
+                EEG = eeg_eegrej(EEG, pts)
+                data = EEG['data']
+                pnts = EEG['pnts']
+                xmin = EEG['xmin']
+                xmax = EEG['xmax']
 
         else:
             # continuous: build notime segments to reject if only keep time was provided
@@ -418,10 +586,11 @@ def _pop_select_apply(EEG, **kwargs):
             if notime_mat.size:
                 # map to 1-based sample indices
                 nbtimes = notime_mat.size
-                pts, _ = eeg_lat2point(notime_mat.reshape(-1), np.ones(nbtimes), srate, [xmin, xmax])
+                pts, flag = eeg_lat2point(notime_mat.reshape(-1), np.ones(nbtimes), srate, [xmin, xmax])
                 pts = pts.reshape((-1, 2))
-                keep_rows = (pts[:, 1] - pts[:, 0]) != 0
-                pts = pts[keep_rows]
+                # pop_select.m:592-594: a last region clamped to zero length is not a rejection.
+                if flag and pts[-1, 0] == pts[-1, 1]:
+                    pts = pts[:-1]
                 if pts.size:
                     EEG = eeg_eegrej(EEG, pts)
                     data = EEG['data']
@@ -454,8 +623,8 @@ def _pop_select_apply(EEG, **kwargs):
             EEG['icaact'] = ia[:, :, trial_idx_0]
 
     # chanlocs bookkeeping
-    chanlocs = EEG.get('chanlocs')
-    if _has_content(chanlocs):
+    chanlocs = chanlocs_as_list(EEG.get('chanlocs'))
+    if chanlocs:
         chaninfo = EEG.get("chaninfo")
         if not isinstance(chaninfo, dict):
             chaninfo = {}
@@ -469,7 +638,11 @@ def _pop_select_apply(EEG, **kwargs):
         else:
             removedchans = list(removedchans) if removedchans else []
         removed = np.setdiff1d(np.arange(nbchan), chan_idx)
-        removedchans.extend(copy.deepcopy(chanlocs[int(index)]) for index in removed.tolist())
+        # pop_select.m lines 648-658 stop storing removed channels at the first one
+        # without a location, as with EGI event rows appended after the chanlocs
+        if removed.size and removed[-1] >= len(chanlocs):
+            logger.info("There was an issue storing removed channels in pop_select")
+        removedchans.extend(copy.deepcopy(chanlocs[int(index)]) for index in removed.tolist() if index < len(chanlocs))
         chaninfo["removedchans"] = removedchans
         EEG["chaninfo"] = chaninfo
         EEG['chanlocs'] = [chanlocs[i] for i in chan_idx.tolist()]
@@ -480,8 +653,12 @@ def _pop_select_apply(EEG, **kwargs):
     EEG['nbchan'] = len(chan_idx)
 
     # epoch metadata
-    if _has_content(EEG.get('epoch')):
-        EEG['epoch'] = [EEG['epoch'][i] for i in trial_idx_0.tolist()]
+    epoch = EEG.get('epoch')
+    if isinstance(epoch, np.ndarray) and epoch.ndim >= 2 and epoch.shape[0] == 1:
+        flat = epoch.ravel(order="F")
+        EEG['epoch'] = [_epoch_item(flat[int(i)]) for i in np.asarray(trial_idx_0).reshape(-1)]
+    elif _has_content(epoch):
+        EEG['epoch'] = [epoch[i] for i in trial_idx_0.tolist()]
 
     # ICA channel bookkeeping
     icachansind = EEG.get('icachansind')
@@ -563,9 +740,8 @@ def pop_select_dialog_spec(EEG) -> DialogSpec:
     chanlocs = chanlocs_as_list(EEG.get("chanlocs"))
     channel_labels = tuple(str(chan.get("labels", "")) for chan in chanlocs if isinstance(chan, dict))
     channel_types = tuple(
-        value
-        for value in dict.fromkeys(
-            str(chan.get("type", "")) for chan in chanlocs if isinstance(chan, dict) and chan.get("type", "") != ""
+        dict.fromkeys(
+            value for chan in chanlocs if isinstance(chan, dict) and (value := _channel_type_text(chan.get("type")))
         )
     )
     type_enabled = bool(channel_types)
@@ -583,7 +759,7 @@ def pop_select_dialog_spec(EEG) -> DialogSpec:
             (1,),
             (1, 1, 1),
         ),
-        size=(695, 404),
+        layout="supergui",
         geomvert=(1, 1, 1, 1, 1, 1, 1, 1),
         help_text="pophelp('pop_select')",
         controls=(
@@ -661,6 +837,10 @@ def pop_select_dialog_spec(EEG) -> DialogSpec:
     )
 
 
+def _channel_type_text(value) -> str:
+    return "".join(str(part) for part in np.asarray(value).reshape(-1) if part is not None).strip()
+
+
 def _scroll_dataset_enabled(EEG) -> bool:
     data = EEG.get("data") if isinstance(EEG, dict) else None
     return data is not None and np.asarray(data).size > 0
@@ -677,6 +857,14 @@ def _run_gui(EEG, renderer=None):
     _add_range_option(options, result, "trial", "rmtrial")
     _add_text_option(options, result, "chans", "rmchannel", keep_key="channel", remove_key="rmchannel")
     _add_text_option(options, result, "chantype", "rmchantype", keep_key="chantype", remove_key="rmchantype")
+    nbchan = int(EEG["nbchan"])
+    channels = options.get("channel", options.get("rmchannel", []))
+    invalid = [number for number in channels if isinstance(number, int) and not 1 <= number <= nbchan]
+    if invalid:
+        raise ValueError(
+            f"pop_select: channel numbers {invalid} are out of range for nbchan={nbchan}. "
+            f"Use GUI/EEGLAB 1-based numbers 1..{nbchan}, or pass channel labels."
+        )
     return options or None
 
 

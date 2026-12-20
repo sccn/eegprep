@@ -54,7 +54,7 @@ BibTeX.
        Delorme, A., Ranganath, S., Kothe, C., Jaiswal, A., Makeig, S., &amp; Aristimunha, B. (2026). EEGPrep: a validated Python implementation of the EEGLAB preprocessing pipeline. arXiv:2607.16647.
        <span class="eegprep-cite-links"><a href="https://arxiv.org/abs/2607.16647">arXiv</a> | <a href="https://openalex.org/W7169837262">OpenAlex</a></span>
        <button class="eegprep-cite-copy" data-citation="Delorme, A., Ranganath, S., Kothe, C., Jaiswal, A., Makeig, S., &amp; Aristimunha, B. (2026). EEGPrep: a validated Python implementation of the EEGLAB preprocessing pipeline. arXiv:2607.16647.">Copy APA</button>
-       <button class="eegprep-cite-copy" data-citation="@misc{delorme2026eegprep,&#10;  author = {Delorme, Arnaud and Ranganath, Suraj and Kothe, Christian and Jaiswal, Aman and Makeig, Scott and Aristimunha, Bruno},&#10;  title = {EEGPrep: a validated Python implementation of the EEGLAB preprocessing pipeline},&#10;  year = {2026},&#10;  eprint = {2607.16647},&#10;  archivePrefix = {arXiv},&#10;  doi = {10.48550/arXiv.2607.16647}&#10;}">Copy BibTeX</button>
+       <button class="eegprep-cite-copy" data-citation="@misc{delorme2026eegprep,&#10;  author = {Delorme, Arnaud and Ranganath, Suraj and Kothe, Christian and Jaiswal, Aman and Makeig, Scott and Aristimunha, Bruno},&#10;  title = {EEGPrep: a validated Python implementation of the EEGLAB preprocessing pipeline},&#10;  year = {2026},&#10;  eprint = {2607.16647},&#10;  archivePrefix = {arXiv},&#10;  primaryClass = {eess.SP},&#10;  doi = {10.48550/arXiv.2607.16647},&#10;  url = {https://arxiv.org/abs/2607.16647}&#10;}">Copy BibTeX</button>
      </p>
    </div>
 
@@ -115,5 +115,29 @@ BibTeX.
        <span class="eegprep-cite-links"><a href="https://pubmed.ncbi.nlm.nih.gov/31239435/">PubMed</a> | <a href="https://openalex.org/W2956069845">OpenAlex</a></span>
        <button class="eegprep-cite-copy" data-citation="Pernet, C. R., Appelhoff, S., Gorgolewski, K. J., Flandin, G., Phillips, C., Delorme, A., &amp; Oostenveld, R. (2019). EEG-BIDS, an extension to the brain imaging data structure for electroencephalography. Scientific Data, 6, 103.">Copy APA</button>
        <button class="eegprep-cite-copy" data-citation="@article{pernet2019eegbids,&#10;  author = {Pernet, Cyril R. and Appelhoff, Stefan and Gorgolewski, Krzysztof J. and Flandin, Guillaume and Phillips, Christophe and Delorme, Arnaud and Oostenveld, Robert},&#10;  title = {EEG-BIDS, an extension to the brain imaging data structure for electroencephalography},&#10;  journal = {Scientific Data},&#10;  volume = {6},&#10;  pages = {103},&#10;  year = {2019},&#10;  doi = {10.1038/s41597-019-0104-8}&#10;}">Copy BibTeX</button>
+     </p>
+   </div>
+
+.. raw:: html
+
+   <div class="eegprep-citation">
+     <p><strong>Zapline-plus</strong></p>
+     <p>
+       Klug, M., &amp; Kloosterman, N. A. (2022). Zapline-plus: A Zapline extension for automatic and adaptive removal of frequency-specific noise artifacts in M/EEG. Human Brain Mapping, 43(9), 2743-2758.
+       <span class="eegprep-cite-links"><a href="https://doi.org/10.1002/hbm.25832">DOI</a></span>
+       <button class="eegprep-cite-copy" data-citation="Klug, M., &amp; Kloosterman, N. A. (2022). Zapline-plus: A Zapline extension for automatic and adaptive removal of frequency-specific noise artifacts in M/EEG. Human Brain Mapping, 43(9), 2743-2758.">Copy APA</button>
+       <button class="eegprep-cite-copy" data-citation="@article{klug2022zaplineplus,&#10;  author = {Klug, Marius and Kloosterman, Niels A.},&#10;  title = {Zapline-plus: A Zapline extension for automatic and adaptive removal of frequency-specific noise artifacts in M/EEG},&#10;  journal = {Human Brain Mapping},&#10;  volume = {43},&#10;  number = {9},&#10;  pages = {2743--2758},&#10;  year = {2022},&#10;  doi = {10.1002/hbm.25832}&#10;}">Copy BibTeX</button>
+     </p>
+   </div>
+
+.. raw:: html
+
+   <div class="eegprep-citation">
+     <p><strong>ZapLine</strong></p>
+     <p>
+       de Cheveigné, A. (2020). ZapLine: A simple and effective method to remove power line artifacts. NeuroImage, 207, 116356.
+       <span class="eegprep-cite-links"><a href="https://doi.org/10.1016/j.neuroimage.2019.116356">DOI</a></span>
+       <button class="eegprep-cite-copy" data-citation="de Cheveigné, A. (2020). ZapLine: A simple and effective method to remove power line artifacts. NeuroImage, 207, 116356.">Copy APA</button>
+       <button class="eegprep-cite-copy" data-citation="@article{decheveigne2020zapline,&#10;  author = {de Cheveign{\'e}, Alain},&#10;  title = {ZapLine: A simple and effective method to remove power line artifacts},&#10;  journal = {NeuroImage},&#10;  volume = {207},&#10;  pages = {116356},&#10;  year = {2020},&#10;  doi = {10.1016/j.neuroimage.2019.116356}&#10;}">Copy BibTeX</button>
      </p>
    </div>

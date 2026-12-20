@@ -1,0 +1,355 @@
+{
+  "title": "Plot channel time frequency -- pop_newtimef()",
+  "geometry": [
+    [
+      1,
+      0.3,
+      0.25,
+      0.75
+    ],
+    [
+      1,
+      0.3,
+      0.6,
+      0.4
+    ],
+    [
+      1,
+      0.3,
+      0.6,
+      0.4
+    ],
+    [
+      1,
+      0.3,
+      0.6,
+      0.4
+    ],
+    [
+      1,
+      0.3,
+      0.6,
+      0.4
+    ],
+    [
+      1,
+      0.3,
+      0.6,
+      0.4
+    ],
+    [
+      1,
+      0.3,
+      0.6,
+      0.4
+    ],
+    [
+      1,
+      0.3,
+      0.6,
+      0.4
+    ],
+    [
+      0.975,
+      1.27
+    ],
+    [
+      1
+    ],
+    [
+      1.2,
+      1,
+      1.2
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Channel number",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1",
+      "tag",
+      "chan"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "...",
+      "enable",
+      "on"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Sub epoch time limits [min max] (msec)",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "0 238305",
+      "tag",
+      "tlimits"
+    ],
+    [
+      "Style",
+      "popupmenu",
+      "string",
+      "Use 50 time points|Use 100 time points|Use 150 time points|Use 200 time points|Use 300 time points|Use 400 time points",
+      "tag",
+      "ntimesout",
+      "value",
+      4
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Frequency limits [min max] (Hz) or sequence",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "freqs"
+    ],
+    [
+      "Style",
+      "popupmenu",
+      "string",
+      "Use limits, padding 1|Use limits, padding 2|Use limits, padding 4|Use actual freqs.",
+      "tag",
+      "nfreqs"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "Log spaced",
+      "value",
+      0,
+      "tag",
+      "freqscale"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Baseline limits [min max] (msec) (0->pre-stim.)",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "0",
+      "tag",
+      "baseline"
+    ],
+    [
+      "Style",
+      "popupmenu",
+      "string",
+      "Use divisive baseline (DIV)|Use standard deviation (STD)|Use single trial DIV baseline|Use single trial STD baseline",
+      "tag",
+      "basenorm"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "No baseline",
+      "tag",
+      "nobase"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Wavelet cycles [min max/fact] or sequence",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "3 0.8",
+      "tag",
+      "cycle"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "Use FFT",
+      "value",
+      0,
+      "tag",
+      "fft"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "String",
+      "tf cycle calc",
+      "Tag",
+      "calcpush"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "ERSP color limits [max] (min=-max)",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "erspmax"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "see log power (set)",
+      "tag",
+      "scale",
+      "value",
+      1
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "ITC color limits [max]",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "itcmax"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "plot ITC phase (set)",
+      "tag",
+      "plotphase"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Bootstrap significance level (Ex: 0.01 -> 1%)",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "alpha"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "string",
+      "FDR correct (set)",
+      "tag",
+      "fdr"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Optional newtimef() arguments (see Help)",
+      "fontweight",
+      "bold",
+      "tooltipstring",
+      "See newtimef() help via the Help button on the right..."
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "options"
+    ],
+    [],
+    [
+      "Style",
+      "checkbox",
+      "value",
+      true,
+      "string",
+      "Plot Event Related Spectral Power",
+      "tooltipstring",
+      "Plot log spectral perturbation image in the upper panel",
+      "tag",
+      "plotersp"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "value",
+      true,
+      "string",
+      "Plot Inter Trial Coherence",
+      "tooltipstring",
+      "Plot the inter-trial coherence image in the lower panel",
+      "tag",
+      "plotitc"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "value",
+      0,
+      "string",
+      "Plot curve at each frequency",
+      "tag",
+      "plotcurve"
+    ]
+  ],
+  "name": "pop_newtimef.continuous",
+  "source": "functions/popfunc/pop_newtimef.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

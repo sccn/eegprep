@@ -10,15 +10,19 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from hypothesis import strategies as st
+import scipy.io
 
 from eegprep.functions.adminfunc.eeglabcompat import MatlabWrapper
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_rmbase import pop_rmbase
+from eegprep.functions.popfunc.pop_select import pop_select
+from tests.fixtures import create_test_eeg
+from eegprep.plugins.clean_rawdata.asr_calibrate import ASRCalibrationError
 from eegprep.plugins.clean_rawdata.clean_asr import clean_asr
+from eegprep.plugins.clean_rawdata.private.windows import matlab_window_offsets
 from tests.fuzz.harness import (
     EEGSpec,
     FuzzCase,
-    MatlabBackend,
     Outcome,
     PythonBackend,
     SideResult,
@@ -35,13 +39,17 @@ from tests.fuzz.harness import (
     load_tolerances,
     materialize_eeg,
     nightly_seed,
-    resume_eeg_options,
     run_repro,
     run_session,
+    write_repro,
+    side_from_call,
+    side_from_eeg,
     side_from_error,
-    suspend_option_single,
     thaw_params,
     tolerance_for,
+    _InputObserver,
+    _caught_evidence,
+    _seen_input,
 )
 from tests.fuzz.issues import (
     FUNCTION_ROWS,
@@ -82,6 +90,17 @@ class _Backend:
         try:
             data = np.asarray(self.fn(case, eeg), dtype=float)
             return SideResult(True, data, float(eeg["srate"]), None, None)
+        except Exception as exc:
+            return side_from_error(exc)
+
+
+class _CallBackend:
+    def __init__(self, fn):
+        self.fn = fn
+
+    def run(self, case, eeg):
+        try:
+            return side_from_call(self.fn(case, eeg))
         except Exception as exc:
             return side_from_error(exc)
 
@@ -199,6 +218,81 @@ def test_compare_respects_tolerance_shape_and_nan_mask():
     assert index_error.diverged is True
 
 
+def test_compare_data_scales_relative_error_by_the_oracle_rms():
+    """A flat-channel residue is not a relative error of 1 against a normal recording."""
+    level = 30.0 * np.sqrt(4.0 / 3.0)
+    oracle = np.vstack([np.geomspace(1e-17, 1e-13, 256), np.full((3, 256), level)])
+    rms = float(np.sqrt(np.mean(np.square(oracle))))
+    assert rms == pytest.approx(30.0)
+    python = np.array(oracle, copy=True)
+    python[0] = 0.0
+    tolerance = Tolerance(0.0, 1e-6)
+    diverged, error_class, max_abs, max_rel, _detail = compare_data(python, oracle, 128.0, 128.0, tolerance)
+    assert diverged is False
+    assert error_class == "match"
+    assert max_abs == pytest.approx(1e-13, rel=1e-9, abs=0.0)
+    assert max_rel == pytest.approx(max_abs / rms, rel=1e-9, abs=0.0)
+    assert max_rel < 1e-6
+
+    signal = np.full((2, 64), 30.0)
+    shifted = np.array(signal, copy=True)
+    shifted[1, 3] *= 1.0 + 1e-5
+    diverged, error_class, max_abs, max_rel, _detail = compare_data(shifted, signal, 128.0, 128.0, tolerance)
+    assert diverged is True
+    assert error_class == "numeric"
+    assert max_abs == pytest.approx(30.0 * 1e-5)
+    assert max_rel == pytest.approx(1e-5)
+
+    beside_inf = np.array([[30.0, np.inf]])
+    moved = np.array([[30.0 * (1.0 + 1e-5), np.inf]])
+    diverged, error_class, *_rest = compare_data(moved, beside_inf, 128.0, 128.0, tolerance)
+    assert diverged is True
+    assert error_class == "numeric"
+
+    zeros = np.zeros((2, 4))
+    diverged, error_class, max_abs, max_rel, _detail = compare_data(zeros, zeros, 1.0, 1.0, tolerance)
+    assert diverged is False
+    assert error_class == "match"
+    assert max_abs == 0.0
+    assert max_rel == 0.0
+    bumped = np.array(zeros, copy=True)
+    bumped[0, 1] = 1e-9
+    diverged, error_class, max_abs, max_rel, _detail = compare_data(bumped, zeros, 1.0, 1.0, tolerance)
+    assert diverged is True
+    assert error_class == "numeric"
+    assert max_abs == pytest.approx(1e-9)
+    assert max_rel == pytest.approx(max_abs / 1e-300)
+    within = compare_data(bumped, zeros, 1.0, 1.0, Tolerance(1e-6, 1e-6))
+    assert within[0] is False
+    assert within[1] == "match"
+
+
+def test_numeric_repro_saves_compared_outputs(tmp_path):
+    case = _reref_case(2)
+    eeg = _ones(case)
+
+    def plus(_case, dataset):
+        return np.asarray(dataset["data"]) + 1.0
+
+    outcome = evaluate_case(
+        case,
+        lambda _case: eeg,
+        _Backend(_identity),
+        _Backend(plus),
+        load_tolerances(),
+    )
+    assert outcome.diverged is True
+    path = write_repro(tmp_path, outcome, 1, eeg)
+    payload = json.loads(path.read_text())
+    python_out = np.load(tmp_path / payload["python_output"])
+    oracle_out = np.load(tmp_path / payload["oracle_output"])
+    np.testing.assert_array_equal(np.load(path.with_suffix(".npy")), eeg["data"])
+    np.testing.assert_array_equal(python_out, eeg["data"])
+    np.testing.assert_array_equal(oracle_out, np.asarray(eeg["data"]) + 1.0)
+    assert payload["python_output"] == f"{path.stem}.python.npy"
+    assert payload["oracle_output"] == f"{path.stem}.oracle.npy"
+
+
 def _matrix_reref(data: np.ndarray, ref: int) -> np.ndarray:
     """EEGLAB reref.m's ``refmatrix * data``, which spreads NaNs through explicit zeros."""
     refmatrix = np.eye(data.shape[0])
@@ -263,6 +357,62 @@ def test_explicit_reref_numeric_error_still_diverges_when_nans_match():
     assert outcome.diverged is True
 
 
+def _kept_reference_matrix(data: np.ndarray, refs: tuple[int, ...]) -> np.ndarray:
+    refmatrix = np.eye(data.shape[0])
+    refmatrix[:, list(refs)] -= 1.0 / len(refs)
+    with np.errstate(invalid="ignore"):
+        return refmatrix @ np.asarray(data, dtype=np.float64)
+
+
+def test_keepref_on_two_reference_nan_spread_is_not_filed():
+    """Issue #645 is the same refmatrix NaN spread, with both references kept."""
+    case = FuzzCase(
+        "pop_reref",
+        EEGSpec(
+            channels=tuple(range(10, 22)),
+            start=20295,
+            length=36,
+            decimate=2,
+            nan_channel=6,
+            nan_start=28,
+            nan_length=4,
+            flat_channel=8,
+        ),
+        freeze_params({"exclude": (), "keepref": "on", "ref": (0, 5)}),
+    )
+    eeg = materialize_eeg(case)
+    data = np.asarray(eeg["data"], dtype=np.float64)
+    assert data.shape == (12, 36)
+    assert float(eeg["srate"]) == 64.0
+    assert np.all(data[8] == 0.0)
+    python_data = np.asarray(dispatch_python(case, eeg)["data"])
+    matrix = _kept_reference_matrix(data, (0, 5))
+    diverged, error_class, count, rel, _detail = compare_data(python_data, matrix, 64.0, 64.0, Tolerance(1e-6, 1e-6))
+    assert diverged is True
+    assert error_class == "nan-mask"
+    assert count == 44.0
+    assert rel == 0.0
+
+    outcome = evaluate_case(
+        case,
+        lambda _case: eeg,
+        PythonBackend(),
+        _Backend(lambda _case, dataset: _kept_reference_matrix(dataset["data"], (0, 5))),
+        load_tolerances(),
+    )
+    assert outcome.diverged is False
+    assert outcome.error_class == "match"
+
+    def shifted(_case, dataset):
+        out = _kept_reference_matrix(dataset["data"], (0, 5))
+        out = np.array(out, copy=True)
+        out[1, 0] += 1.0
+        return out
+
+    filed = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(shifted), load_tolerances())
+    assert filed.diverged is True
+
+
 def _asr_case(*, length: int, start: int) -> FuzzCase:
     return FuzzCase(
         "clean_asr",
@@ -304,6 +454,88 @@ def test_clean_asr_short_recording_numeric_error_still_diverges():
         return np.zeros_like(np.asarray(_asr_all_data(dataset)))
 
     outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(zeros), load_tolerances())
+    assert outcome.diverged is True
+
+
+_ISSUE_526_SHA256 = "5f90669b03649cfc1fbd82a6cdabd4cda1b3dc43d7adb22db5bbaba07fd19569"
+
+
+def _issue_526_case(*, entry: str = "clean_rawdata", length: int = 89, start: int = 49, channels=tuple(range(10, 31))):
+    return FuzzCase(
+        "clean_asr",
+        EEGSpec(channels, start, length, 1, -1, 0, 0),
+        freeze_params({"entry": entry, "cutoff": 5.0, "ref_maxbadchannels": "off", "window_len": None}),
+    )
+
+
+def test_two_window_clean_rawdata_returning_the_input_is_not_a_divergence():
+    """89 samples at 128 Hz are two RMS windows. Both sides leave that input."""
+    case = _issue_526_case()
+    eeg = materialize_eeg(case)
+    original = np.asarray(eeg["data"], dtype=np.float64)
+    assert data_sha256(original) == _ISSUE_526_SHA256
+    with pytest.raises(ASRCalibrationError, match="fit width"):
+        clean_asr(copy.deepcopy(eeg), cutoff=5.0, ref_maxbadchannels="off")
+    popped = np.asarray(dispatch_python(case, eeg)["data"])
+    np.testing.assert_array_equal(popped, original)
+
+    def unchanged(_case, dataset):
+        return np.array(dataset["data"], dtype=np.float64, copy=True)
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(unchanged), load_tolerances())
+    assert outcome.diverged is False
+    assert outcome.error_class == "match"
+
+
+def test_two_window_clean_rawdata_shifted_oracle_still_diverges():
+    case = _issue_526_case()
+    eeg = materialize_eeg(case)
+
+    def shifted(_case, dataset):
+        out = np.array(dataset["data"], dtype=np.float64, copy=True)
+        out[0, 0] += 1.0
+        return out
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(shifted), load_tolerances())
+    assert outcome.diverged is True
+
+
+def test_two_window_clean_rawdata_wrong_python_result_still_diverges():
+    case = _issue_526_case()
+    eeg = materialize_eeg(case)
+
+    class _Zeros:
+        def run(self, _case, dataset):
+            return SideResult(
+                True, np.zeros_like(np.asarray(dataset["data"], dtype=float)), float(dataset["srate"]), None, None
+            )
+
+    def unchanged(_case, dataset):
+        return np.array(dataset["data"], dtype=np.float64, copy=True)
+
+    outcome = evaluate_case(case, lambda _case: eeg, _Zeros(), _Backend(unchanged), load_tolerances())
+    assert outcome.diverged is True
+
+
+def test_long_clean_rawdata_returning_the_input_still_diverges():
+    case = _issue_526_case(length=1024, start=0, channels=tuple(range(11)))
+    eeg = materialize_eeg(case)
+
+    def unchanged(_case, dataset):
+        return np.array(dataset["data"], dtype=np.float64, copy=True)
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(unchanged), load_tolerances())
+    assert outcome.diverged is True
+
+
+def test_two_window_direct_clean_asr_returning_the_input_still_diverges():
+    case = _issue_526_case(entry="clean_asr")
+    eeg = materialize_eeg(case)
+
+    def unchanged(_case, dataset):
+        return np.array(dataset["data"], dtype=np.float64, copy=True)
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(unchanged), load_tolerances())
     assert outcome.diverged is True
 
 
@@ -495,18 +727,22 @@ _REFERENCE_DATA_ERROR = (
 
 @pytest.mark.parametrize("case", [_REREF_2E5, _REREF_1E5])
 def test_average_reref_survey_compares_the_float64_product(case):
-    """The filed 1e-5 gap is the float32 product. The survey compares float64."""
+    """A float32 crop stays within the float64 survey tolerance.
+
+    The nightly survey compares float64 with EEGLAB. Average reference of
+    the same crop stored as float32 used to miss that float64 result by
+    about 1e-5. The float64 sum, cast once to float32, stays inside the
+    approved pop_reref tolerance.
+    """
     eeg = materialize_eeg(case)
     assert eeg["data"].dtype == np.float64
     wide = np.asarray(dispatch_python(case, eeg)["data"], dtype=np.float64)
-    narrow = np.asarray(
-        dispatch_python(case, {**eeg, "data": np.asarray(eeg["data"], dtype=np.float32)})["data"],
-        dtype=np.float64,
-    )
+    narrow_eeg = dispatch_python(case, {**eeg, "data": np.asarray(eeg["data"], dtype=np.float32)})
+    assert np.asarray(narrow_eeg["data"]).dtype == np.float32
+    narrow = np.asarray(narrow_eeg["data"], dtype=np.float64)
     tolerance = load_tolerances()["pop_reref"]
-    diverged, _, max_abs, _, _ = compare_data(narrow, wide, 128.0, 128.0, tolerance)
-    assert diverged is True
-    assert 1e-6 < max_abs < 1e-3
+    diverged, _, _max_abs, _, detail = compare_data(narrow, wide, 128.0, 128.0, tolerance)
+    assert diverged is False, detail
     assert compare_data(wide, wide, 128.0, 128.0, tolerance)[0] is False
 
 
@@ -524,6 +760,56 @@ def test_minphase_fftfilt_nan_stays_in_one_block():
     time_case = FuzzCase(_MINPHASE_NAN.function, _MINPHASE_NAN.spec, freeze_params(params))
     time = np.asarray(dispatch_python(time_case, eeg)["data"])
     np.testing.assert_allclose(out[0], time[0], atol=1e-8, rtol=1e-8)
+
+
+def _reference_shorter_than_one_rms_window():
+    srate = 128.0
+    samples = 1024
+    window = int(srate)
+    offsets = matlab_window_offsets(samples, float(window), window * 0.34).astype(int)
+    quiet = np.zeros(samples, dtype=bool)
+    for index in (0, 7, 14):
+        quiet[int(offsets[index]) : int(offsets[index]) + window] = True
+    rng = np.random.default_rng(0)
+    data = rng.standard_normal((4, samples)) * 5.0
+    data[:, quiet] = rng.standard_normal((4, int(np.count_nonzero(quiet)))) * 0.5
+    return {
+        "data": data,
+        "srate": srate,
+        "nbchan": 4,
+        "pnts": samples,
+        "trials": 1,
+        "xmin": 0.0,
+        "xmax": (samples - 1) / srate,
+        "event": [],
+    }
+
+
+def test_short_selected_reference_is_the_same_failure_as_eeglab():
+    """Line 191 is both sides failing. It is not an oracle-only asr_calibrate finding."""
+    eeg = _reference_shorter_than_one_rms_window()
+    case = FuzzCase(
+        "clean_asr",
+        EEGSpec(tuple(range(4)), 0, 1024, 1, -1, 0, 0),
+        freeze_params({"entry": "clean_asr", "cutoff": 5.0, "ref_maxbadchannels": 0.075, "window_len": None}),
+    )
+
+    def oracle_error(_case, _dataset):
+        raise RuntimeError(_REFERENCE_DATA_ERROR)
+
+    outcome = evaluate_case(
+        case,
+        lambda _case: eeg,
+        PythonBackend(),
+        _Backend(oracle_error),
+        load_tolerances(),
+    )
+    assert outcome.diverged is False
+    assert outcome.error_class == "both-error"
+    assert outcome.cause == "both-error"
+    assert "Not enough calibration data" in outcome.detail
+    assert "needs 64" in outcome.detail
+    assert "No enough reference data" in outcome.detail
 
 
 def test_one_rms_window_is_the_same_failure_as_eeglab():
@@ -548,34 +834,462 @@ def test_one_rms_window_is_the_same_failure_as_eeglab():
     assert "No enough reference data" in outcome.detail
 
 
-class _OptionsFileEngine:
-    def __init__(self, path: Path):
-        self.path = path
-
-    def eval(self, statement, nargout=0):
-        if statement in {"eeglab_options;", "clear functions"}:
-            return None
-        if statement == "char(option_file)":
-            return str(self.path)
-        if statement.startswith("pop_editoptions"):
-            self.path.write_bytes(b"% EEGLAB full options\noption_single = 0;\n")
-            return None
-        raise AssertionError(statement)
+def _zero_trial_recording():
+    return {
+        "data": np.ones((20, 600), dtype=np.float64),
+        "nbchan": 20,
+        "pnts": 600,
+        "trials": 1,
+        "srate": 200.0,
+        "xmin": 0.0,
+        "xmax": 599 / 200,
+        "event": [{"type": "65", "latency": 10.0}],
+    }
 
 
-def test_matlab_backend_restores_eeg_options_bytes(tmp_path):
-    path = tmp_path / "eeg_options.m"
-    original = b"% local note\noption_single = 1;\n"
-    path.write_bytes(original)
-    raw = _OptionsFileEngine(path)
-    backend = MatlabBackend()
-    backend._engine = SimpleNamespace(engine=raw)
-    backend._options = suspend_option_single(raw)
-    assert path.read_bytes() != original
-    backend.close()
-    assert path.read_bytes() == original
-    backend.close()
-    assert path.read_bytes() == original
+def _zero_trial_pipeline():
+    epoch = freeze_params({"types": ["65"], "lim": [-1.0, 2.0]})
+    select = freeze_params({"trial": [1, 2, 3], "sorttrial": "on"})
+    return FuzzCase(
+        "pipeline",
+        EEGSpec(tuple(range(20)), 0, 600, 1, -1, 0, 0),
+        freeze_params({}),
+        pipeline=(("pop_epoch", epoch), ("pop_select", select)),
+    )
+
+
+def test_zero_trial_epoch_stops_the_pipeline():
+    called = []
+
+    def oracle(case, dataset):
+        called.append(case.function)
+        return dispatch_python(case, dataset)
+
+    outcome = evaluate_case(
+        _zero_trial_pipeline(),
+        lambda _case: _zero_trial_recording(),
+        PythonBackend(),
+        _CallBackend(oracle),
+        load_tolerances(),
+    )
+    assert called == ["pop_epoch"]
+    assert outcome.diverged is False
+    assert outcome.error_class == "match"
+    assert outcome.detail == "pop_epoch: 0 trials"
+
+
+@pytest.mark.parametrize(
+    ("mutate", "error_class", "detail"),
+    [
+        ("trials", "pop_epoch:meta", "trials 0 != 1"),
+        ("pnts", "pop_epoch:meta", "pnts 600 != 10"),
+        ("event", "pop_epoch:event-count", "event count 0 != 1"),
+        ("shape", "pop_epoch:shape", "shape (20, 600, 0) != (20, 600, 1)"),
+    ],
+)
+def test_zero_trial_epoch_disagreement_stays_on_pop_epoch(mutate, error_class, detail):
+    called = []
+
+    def oracle(case, dataset):
+        called.append(case.function)
+        output = dispatch_python(case, dataset)
+        eeg = copy.deepcopy(output[0] if isinstance(output, tuple) else output)
+        if mutate == "trials":
+            eeg["trials"] = 1
+        elif mutate == "pnts":
+            eeg["pnts"] = 10
+        elif mutate == "event":
+            eeg["event"] = [{"type": "65", "latency": 1.0, "epoch": 1}]
+        else:
+            eeg["data"] = np.zeros((20, 600, 1), dtype=np.float64)
+            eeg["trials"] = 1
+        return eeg
+
+    outcome = evaluate_case(
+        _zero_trial_pipeline(),
+        lambda _case: _zero_trial_recording(),
+        PythonBackend(),
+        _CallBackend(oracle),
+        load_tolerances(),
+    )
+    assert called == ["pop_epoch"]
+    assert outcome.diverged is True
+    assert outcome.error_class == error_class
+    assert detail in outcome.detail
+
+
+def _scalar_valuelim_eeg():
+    eeg = create_test_eeg(n_channels=29, n_samples=200, srate=64.0)
+    eeg["data"] = np.full((29, 200), 10.0)
+    eeg["event"] = [
+        {"type": "rt", "latency": 80.0},
+        {"type": "rt", "latency": 140.0},
+    ]
+    return eeg
+
+
+def _scalar_valuelim_case(valuelim, *, pipeline=False):
+    params = freeze_params({"types": ["rt"], "lim": [-0.5, -0.1], "valuelim": valuelim})
+    spec = EEGSpec(tuple(range(29)), 0, 200, 1, -1, 0, 0, srate_hz=64.0)
+    if not pipeline:
+        return FuzzCase("pop_epoch", spec, params)
+    return FuzzCase(
+        "pipeline",
+        spec,
+        freeze_params({}),
+        pipeline=(
+            ("pop_epoch", params),
+            ("pop_select", freeze_params({"trial": [1], "sorttrial": "on"})),
+        ),
+    )
+
+
+def _reject_every_epoch(_case, dataset):
+    output = dispatch_python(_case, dataset)
+    eeg = copy.deepcopy(output[0] if isinstance(output, tuple) else output)
+    data = np.asarray(eeg["data"])
+    eeg["data"] = np.zeros((data.shape[0], data.shape[1], 0), dtype=np.float64)
+    eeg["pnts"] = data.shape[1]
+    eeg["trials"] = 0
+    return eeg
+
+
+def test_scalar_valuelim_empty_oracle_is_not_filed():
+    case = _scalar_valuelim_case([50.0])
+    outcome = evaluate_case(
+        case,
+        lambda _case: _scalar_valuelim_eeg(),
+        PythonBackend(),
+        _CallBackend(_reject_every_epoch),
+        load_tolerances(),
+    )
+    assert outcome.diverged is False
+    assert outcome.error_class == "match"
+    assert "symmetric bound" in outcome.detail
+
+    shifted = _scalar_valuelim_case([50.0])
+
+    def different_window(_case, dataset):
+        eeg = _reject_every_epoch(_case, dataset)
+        eeg["data"] = np.zeros((eeg["data"].shape[0], eeg["pnts"] + 1, 0), dtype=np.float64)
+        eeg["pnts"] += 1
+        return eeg
+
+    filed = evaluate_case(
+        shifted,
+        lambda _case: _scalar_valuelim_eeg(),
+        PythonBackend(),
+        _CallBackend(different_window),
+        load_tolerances(),
+    )
+    assert filed.diverged is True
+    assert filed.error_class == "shape"
+
+    interval = evaluate_case(
+        _scalar_valuelim_case([-50.0, 50.0]),
+        lambda _case: _scalar_valuelim_eeg(),
+        PythonBackend(),
+        _CallBackend(_reject_every_epoch),
+        load_tolerances(),
+    )
+    assert interval.diverged is True
+    assert interval.error_class == "shape"
+
+    def outside_bound(_case, dataset):
+        output = dispatch_python(_case, dataset)
+        eeg = copy.deepcopy(output[0] if isinstance(output, tuple) else output)
+        eeg["data"] = np.full(np.asarray(eeg["data"]).shape, 60.0)
+        return eeg
+
+    outlier = evaluate_case(
+        _scalar_valuelim_case([50.0]),
+        lambda _case: _scalar_valuelim_eeg(),
+        _CallBackend(outside_bound),
+        _CallBackend(_reject_every_epoch),
+        load_tolerances(),
+    )
+    assert outlier.diverged is True
+    assert outlier.error_class == "shape"
+
+
+def test_pipeline_scalar_valuelim_continues_from_python():
+    seen = []
+
+    class _Oracle:
+        def run_raw(self, step, dataset):
+            if step.function != "pop_epoch":
+                seen.append((int(dataset["trials"]), np.asarray(dataset["data"]).shape))
+                return dispatch_python(step, dataset)
+            return _reject_every_epoch(step, dataset)
+
+    outcome = evaluate_case(
+        _scalar_valuelim_case([50.0], pipeline=True),
+        lambda _case: _scalar_valuelim_eeg(),
+        PythonBackend(),
+        _Oracle(),
+        load_tolerances(),
+    )
+    assert outcome.diverged is False
+    assert seen[0][0] == 2
+    assert seen[0][1][:2] == (29, 26)
+
+
+def test_duplicate_trial_order_is_not_filed():
+    eeg = create_test_eeg(n_channels=1, n_samples=4, srate=100.0, n_trials=5)
+    data = np.zeros((1, 4, 5))
+    for trial in range(5):
+        data[0, :, trial] = trial + 1
+    eeg["data"] = data
+    case = FuzzCase(
+        "pop_select",
+        EEGSpec((0,), 0, 5, 1, -1, 0, 0),
+        freeze_params({"trial": [5, 4, 3, 2, 1, 5], "sorttrial": "off"}),
+    )
+
+    def oracle(_case, dataset):
+        return pop_select(dataset, trial=[4, 3, 2, 1, 5], sorttrial="off", gui=False)
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _CallBackend(oracle), load_tolerances())
+    assert outcome.diverged is False
+    assert "first copy" in outcome.detail
+
+
+def test_rmbase_mean_nan_spread_is_not_filed():
+    eeg = create_test_eeg(n_channels=1, n_samples=64, srate=128.0, n_trials=1)
+    channel = np.arange(64, dtype=float)
+    channel[:4] = np.nan
+    eeg["data"] = channel[None, :]
+    eeg["event"] = []
+    case = FuzzCase(
+        "pop_rmbase",
+        EEGSpec((0,), 0, 64, 1, -1, 0, 0),
+        freeze_params({"timerange": [], "pointrange": list(range(1, 31)), "chanlist": []}),
+    )
+
+    def oracle(_case, dataset):
+        data = np.array(dataset["data"], dtype=float, copy=True)
+        data -= np.mean(data[:, :30], axis=1)[:, None]
+        copied = copy.deepcopy(dataset)
+        copied["data"] = data
+        return copied
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _CallBackend(oracle), load_tolerances())
+    assert outcome.diverged is False
+    assert "mean()" in outcome.detail
+
+
+@pytest.mark.parametrize("pipeline", [False, True])
+@pytest.mark.parametrize("gap, accepted", [(7.105427357601002e-15, True), (1e-12, False)])
+def test_rmbase_542_roundoff_acceptance(pipeline, gap, accepted):
+    eeg = create_test_eeg(n_channels=1, n_samples=4, srate=128, n_trials=2)
+    eeg["data"] = 8 * np.arange(8, dtype=np.float64).reshape(1, 4, 2)
+    params = freeze_params({"pointrange": [1, 2]})
+    case = FuzzCase(
+        "pipeline" if pipeline else "pop_rmbase",
+        _spec(),
+        freeze_params({}) if pipeline else params,
+        pipeline=(("pop_rmbase", params),) if pipeline else (),
+    )
+
+    def oracle(_case, dataset):
+        output = pop_rmbase(dataset, pointrange=[1, 2], gui=False)
+        output["data"][0, 0, 0] += gap
+        return output
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _CallBackend(oracle), load_tolerances())
+
+    assert outcome.diverged is not accepted
+    if accepted:
+        assert outcome.error_class == "match"
+        assert "platform-specific" in outcome.detail
+        assert "#542" in outcome.detail
+        assert outcome.max_abs == gap
+    else:
+        assert outcome.error_class == ("pop_rmbase:numeric" if pipeline else "numeric")
+
+
+@pytest.mark.parametrize("function", ["pop_rmbase", "pop_select"])
+@pytest.mark.parametrize("magnitude", [1e-6, 1.0, 64.0])
+@pytest.mark.parametrize("eps_factor", [3.5, 4.0, 4.5])
+def test_rmbase_542_bound_and_target(function, magnitude, eps_factor):
+    data = np.array([[-magnitude, 0.0, magnitude]])
+    shifted = data.copy()
+    shifted[0, 1] = eps_factor * np.finfo(np.float64).eps * max(1.0, magnitude)
+    python = side_from_eeg({"data": data, "srate": 128.0})
+    oracle = side_from_eeg({"data": shifted, "srate": 128.0})
+    case = FuzzCase(function, _spec(), freeze_params({}))
+
+    outcome = judge(python, oracle, Tolerance(0.0, 0.0), case, "bound")
+
+    assert outcome.diverged is not (function == "pop_rmbase" and eps_factor <= 4)
+    assert compare_data(data, shifted, 128.0, 128.0, Tolerance(0.0, 0.0))[0]
+
+
+@pytest.mark.parametrize("pipeline", [False, True])
+@pytest.mark.parametrize("mismatch", ["shape", "nan-mask", "srate", "events", "meta", "exception"])
+def test_rmbase_542_roundoff_keeps_other_mismatches(pipeline, mismatch):
+    eeg = create_test_eeg(n_channels=1, n_samples=4, srate=128, n_trials=2)
+    eeg["data"] = 8 * np.arange(8, dtype=np.float64).reshape(1, 4, 2)
+    eeg["event"] = []
+    params = freeze_params({"pointrange": [1, 2]})
+    case = FuzzCase(
+        "pipeline" if pipeline else "pop_rmbase",
+        _spec(),
+        freeze_params({}) if pipeline else params,
+        pipeline=(("pop_rmbase", params),) if pipeline else (),
+    )
+
+    def oracle(_case, dataset):
+        output = pop_rmbase(dataset, pointrange=[1, 2], gui=False)
+        output["data"][0, 0, 0] += 7.105427357601002e-15
+        if mismatch == "shape":
+            output["data"] = output["data"][:, :2, :]
+        elif mismatch == "nan-mask":
+            output["data"][0, 1, 0] = np.nan
+        elif mismatch == "srate":
+            output["srate"] = 256.0
+        elif mismatch == "events":
+            output["event"] = [{"type": "stim", "latency": 1.0}]
+        elif mismatch == "meta":
+            output["nbchan"] = 2
+        else:
+            raise RuntimeError("baseline failed")
+        return output
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _CallBackend(oracle), load_tolerances())
+
+    assert outcome.diverged
+    expected = {"exception": "oracle-only:RuntimeError", "events": "event-count"}.get(mismatch, mismatch)
+    assert outcome.error_class == (f"pop_rmbase:{expected}" if pipeline else expected)
+
+
+@pytest.mark.parametrize("nonfinite, accepted", [(np.nan, True), (np.inf, False), (-np.inf, False)])
+def test_rmbase_542_matching_nonfinite_values(nonfinite, accepted):
+    python = side_from_eeg({"data": np.array([[np.nan, 1.0]]), "srate": 128.0})
+    oracle = side_from_eeg({"data": np.array([[nonfinite, np.nextafter(1.0, 2.0)]]), "srate": 128.0})
+    case = FuzzCase("pop_rmbase", _spec(), freeze_params({}))
+
+    outcome = judge(python, oracle, Tolerance(0.0, 0.0), case, "nonfinite")
+
+    assert outcome.diverged is not accepted
+
+
+def test_int64_event_type_matches_float_type():
+    base = create_test_eeg(n_channels=1, n_samples=4, srate=100.0, n_trials=1)
+    base["event"] = [{"type": np.int64(65), "latency": 1.0}]
+    other = copy.deepcopy(base)
+    other["event"] = [{"type": 65.0, "latency": 1.0}]
+
+    outcome = judge(
+        side_from_eeg(base),
+        side_from_eeg(other),
+        Tolerance(0.0, 0.0),
+        FuzzCase("pop_eegfiltnew", EEGSpec((0,), 0, 4, 1, -1, 0, 0), freeze_params({})),
+        "abc",
+    )
+    assert outcome.diverged is False
+    assert outcome.error_class == "match"
+
+
+def test_epoched_notime_is_the_same_failure_as_eeglab():
+    case = FuzzCase("pop_select", EEGSpec((0,), 0, 2, 1, -1, 0, 0), freeze_params({}))
+    outcome = judge(
+        side_from_error(
+            ValueError(
+                "pop_select: notime on epoched data must include the epoch start (-1.0) or the epoch end (2.0). "
+                "A span in the middle of an epoch cannot be removed; include one of those edges, or remove trials."
+            )
+        ),
+        side_from_error(
+            RuntimeError(
+                "Wrong notime range. Remember that it is not possible to remove a slice of time for data epochs."
+            )
+        ),
+        Tolerance(0.0, 1e-6),
+        case,
+        "abc",
+    )
+    assert outcome.diverged is False
+    assert outcome.error_class == "both-error"
+
+
+@pytest.mark.parametrize(
+    "oracle_message, equivalent",
+    [
+        ("Channel index out of range", True),
+        ("EEGLAB eeg_decodechan: channel index out of range", True),
+        ("Wrong trial range", False),
+        ("Channel labels not found", False),
+    ],
+)
+def test_select_channel_range_failures_match_semantically(oracle_message, equivalent):
+    eeg = create_test_eeg(n_channels=26, n_samples=8)
+    case = FuzzCase("pop_select", _spec(26), freeze_params({"channel": [1, 1, 32, 2]}))
+    python = PythonBackend().run(case, eeg)
+    assert not python.ok
+
+    outcome = judge(
+        python,
+        side_from_error(RuntimeError(oracle_message)),
+        tolerance_for("pop_select", load_tolerances()),
+        case,
+        "abc",
+    )
+
+    assert outcome.diverged is not equivalent
+    if equivalent:
+        assert outcome.error_class == "both-error"
+
+
+def test_select_channel_range_match_does_not_hide_other_python_errors():
+    case = FuzzCase("pop_select", _spec(), freeze_params({}))
+    outcome = judge(
+        side_from_error(ValueError("pop_select: channel labels not found")),
+        side_from_error(RuntimeError("Channel index out of range")),
+        tolerance_for("pop_select", load_tolerances()),
+        case,
+        "abc",
+    )
+    assert outcome.diverged
+
+
+def test_eventindices_past_the_end_is_the_same_failure_as_eeglab():
+    case = FuzzCase("pop_epoch", EEGSpec((0,), 0, 8, 1, -1, 0, 0), freeze_params({}))
+    outcome = judge(
+        side_from_error(
+            ValueError("pop_epoch: eventindices [1, 2] are outside 1..1. Pass 1-based indices that exist in EEG.event.")
+        ),
+        side_from_error(RuntimeError("Index exceeds the number of array elements. Index must not exceed 1.")),
+        Tolerance(0.0, 1e-6),
+        case,
+        "abc",
+    )
+    assert outcome.diverged is False
+    assert outcome.error_class == "both-error"
+
+
+@pytest.mark.parametrize(
+    ("params", "indices", "same"),
+    [
+        ({"types": ["sq.*"], "eventindices": [1000000]}, "[1000000]", True),
+        ({"types": [], "eventindices": [1000000]}, "[1000000]", False),
+        ({"types": ["sq.*"], "eventindices": [1, 1000000]}, "[1, 1000000]", False),
+    ],
+)
+def test_filtered_eventindices_past_the_end_match_eeglab_empty_epoch_range(params, indices, same):
+    case = FuzzCase("pop_epoch", _spec(), freeze_params(params))
+    outcome = judge(
+        side_from_error(
+            ValueError(
+                f"pop_epoch: eventindices {indices} are outside 1..10. Pass 1-based indices that exist in EEG.event."
+            )
+        ),
+        side_from_error(RuntimeError("pop_epoch(): empty epoch range (no epochs were found).")),
+        Tolerance(0.0, 1e-6),
+        case,
+        "abc",
+    )
+    assert outcome.diverged is not same
 
 
 def test_one_rms_window_message_does_not_hide_a_different_error():
@@ -588,6 +1302,63 @@ def test_one_rms_window_message_does_not_hide_a_different_error():
         side_from_error(RuntimeError("Index in position 1 is invalid.")),
         Tolerance(0.0, 1e-6),
         _ONE_WINDOW_ASR,
+        "abc",
+    )
+    assert outcome.diverged is True
+
+
+def _zero_window_fit_error():
+    from tests.matlab_batch_engine import MatlabExecutionError
+
+    return MatlabExecutionError(
+        "Index in position 1 exceeds array bounds.",
+        identifier="MATLAB:badsubscript",
+        stack=(
+            "  asr_calibrate>fit_eeg_distribution (line 388)\n"
+            "  asr_calibrate>asr_calibrate (line 206)\n"
+            "  clean_asr>clean_asr (line 180)\n"
+        ),
+    )
+
+
+def _zero_window_python_error():
+    return ASRCalibrationError(
+        "asr_calibrate: Fewer than 2 calibration windows: got 0 from 64 samples with window length 64. "
+        "Two 0.5 s RMS windows at 128 Hz need at least 87 samples; "
+        "use a longer recording or set BurstCriterion='off'."
+    )
+
+
+def test_zero_rms_windows_match_the_fit_subscript():
+    case = FuzzCase(
+        "clean_asr",
+        EEGSpec((0, 1, 2, 3), 0, 64, 1, -1, 0, 0),
+        freeze_params({"entry": "clean_asr", "cutoff": 10.0, "ref_maxbadchannels": 0.075, "window_len": None}),
+    )
+    outcome = judge(
+        side_from_error(_zero_window_python_error()),
+        side_from_error(_zero_window_fit_error()),
+        Tolerance(0.0, 1e-6),
+        case,
+        "abc",
+    )
+    assert outcome.diverged is False
+    assert outcome.error_class == "both-error"
+    assert "got 0 from 64 samples" in outcome.detail
+    assert "Index in position 1 exceeds array bounds" in outcome.detail
+
+
+def test_zero_rms_windows_do_not_match_a_bare_index_error():
+    case = FuzzCase(
+        "clean_asr",
+        EEGSpec((0, 1, 2, 3), 0, 64, 1, -1, 0, 0),
+        freeze_params({"entry": "clean_asr", "cutoff": 10.0, "ref_maxbadchannels": 0.075, "window_len": None}),
+    )
+    outcome = judge(
+        side_from_error(_zero_window_python_error()),
+        side_from_error(RuntimeError("Index in position 1 exceeds array bounds.")),
+        Tolerance(0.0, 1e-6),
+        case,
         "abc",
     )
     assert outcome.diverged is True
@@ -660,40 +1431,40 @@ def test_replay_20261016_fuzz_mismatches(eeglab_matlab_engine, tmp_path):
         print(f"option_file={option_file}")
         assert option_file.resolve().is_relative_to(options_dir.resolve())
         assert not option_file.is_file()
-        snapshot = suspend_option_single(eeglab_matlab_engine)
-        try:
-            eeglab_matlab_engine.eval("eeglab_options;", nargout=0)
-            savetwo = int(eeglab_matlab_engine.eval("option_savetwofiles", nargout=1))
-            print(f"option_savetwofiles={savetwo}")
-            assert savetwo == 0
-            tolerances = load_tolerances()
-            for name, case in (
-                ("pop_eegfiltnew", _FILT_SHAPE_20261016),
-                ("pop_reref", _REREF_SHAPE_20261016),
-                ("pop_resample", _RESAMPLE_SHAPE_20261016),
-                ("clean_asr", _ASR_SHAPE_20261016),
-            ):
-                eeg = materialize_eeg(case)
-                digest = data_sha256(np.asarray(eeg["data"]))
-                assert digest == _SHAPE_INPUT_SHA256
-                python_eeg = dispatch_python(case, copy.deepcopy(eeg))
-                oracle_eeg = dispatch_matlab(engine, case, copy.deepcopy(eeg))
-                python = np.asarray(python_eeg["data"], dtype=np.float64)
-                oracle = np.asarray(oracle_eeg["data"], dtype=np.float64)
-                diverged, error_class, max_abs, max_rel, detail = compare_data(
-                    python,
-                    oracle,
-                    float(python_eeg["srate"]),
-                    float(oracle_eeg["srate"]),
-                    tolerance_for(case.function, tolerances),
-                )
-                print(
-                    f"{name} diverged={diverged} class={error_class} abs={max_abs} rel={max_rel} "
-                    f"python_shape={python.shape} oracle_shape={oracle.shape} {detail}"
-                )
-                assert diverged is False, detail
-        finally:
-            resume_eeg_options(eeglab_matlab_engine, snapshot)
+        eeglab_matlab_engine.eval(
+            "pop_editoptions('option_savetwofiles', 0); clear functions; clear eeg_options; eeglab_options;",
+            nargout=0,
+        )
+        savetwo = int(eeglab_matlab_engine.eval("option_savetwofiles", nargout=1))
+        print(f"option_savetwofiles={savetwo}")
+        assert savetwo == 0
+        assert int(eeglab_matlab_engine.eval("option_single", nargout=1)) == 1
+        tolerances = load_tolerances()
+        for name, case in (
+            ("pop_eegfiltnew", _FILT_SHAPE_20261016),
+            ("pop_reref", _REREF_SHAPE_20261016),
+            ("pop_resample", _RESAMPLE_SHAPE_20261016),
+            ("clean_asr", _ASR_SHAPE_20261016),
+        ):
+            eeg = materialize_eeg(case)
+            digest = data_sha256(np.asarray(eeg["data"]))
+            assert digest == _SHAPE_INPUT_SHA256
+            python_eeg = dispatch_python(case, copy.deepcopy(eeg))
+            oracle_eeg = dispatch_matlab(engine, case, copy.deepcopy(eeg))
+            python = np.asarray(python_eeg["data"], dtype=np.float64)
+            oracle = np.asarray(oracle_eeg["data"], dtype=np.float64)
+            diverged, error_class, max_abs, max_rel, detail = compare_data(
+                python,
+                oracle,
+                float(python_eeg["srate"]),
+                float(oracle_eeg["srate"]),
+                tolerance_for(case.function, tolerances),
+            )
+            print(
+                f"{name} diverged={diverged} class={error_class} abs={max_abs} rel={max_rel} "
+                f"python_shape={python.shape} oracle_shape={oracle.shape} {detail}"
+            )
+            assert diverged is False, detail
     finally:
         eeglab_matlab_engine.path(original_path, nargout=0)
         eeglab_matlab_engine.eval("clear icadefs eeg_options; eeglab_options;", nargout=0)
@@ -703,25 +1474,7 @@ def test_replay_20261016_fuzz_mismatches(eeglab_matlab_engine, tmp_path):
 def test_replay_20261015_fuzz_mismatches(eeglab_matlab_engine):
     """Replay the 20261015 filings against EEGLAB. Run with --eeglab-backend=matlab -s."""
     engine = MatlabWrapper(eeglab_matlab_engine)
-    eeglab_matlab_engine.eval("eeglab_options;", nargout=0)
-    before = eeglab_matlab_engine.eval("option_single", nargout=1)
-    print(f"option_single={before}")
-    snapshot = suspend_option_single(eeglab_matlab_engine)
-    eeglab_matlab_engine.eval("eeglab_options;", nargout=0)
-    option_single = eeglab_matlab_engine.eval("option_single", nargout=1)
-    print(f"option_single={option_single}")
-    assert int(option_single) == 0
-    tolerances = load_tolerances()
-    path, original = snapshot
-
-    try:
-        _replay_cases(engine, tolerances)
-    finally:
-        resume_eeg_options(eeglab_matlab_engine, snapshot)
-    if path is None or original is None:
-        pytest.fail(f"eeglab_options did not load an options file to restore (path={path})")
-    print(f"eeg_options path={path} bytes={len(original)}")
-    assert path.read_bytes() == original
+    _replay_cases(engine, load_tolerances())
 
 
 def _replay_cases(engine, tolerances):
@@ -787,7 +1540,6 @@ def test_same_seed_draws_the_same_cases():
 
 
 def test_shrink_reduces_channel_count_to_the_failure_boundary(tmp_path):
-    strategy = st.integers(1, 8).map(lambda n: _reref_case(n))
     result = run_session(
         seed_value=7,
         output_dir=tmp_path,
@@ -796,7 +1548,7 @@ def test_shrink_reduces_channel_count_to_the_failure_boundary(tmp_path):
         max_shrinks=2,
         python_backend=_Backend(_identity),
         oracle_backend=_Backend(_diverge_over_two_channels),
-        strategies={"pop_reref": strategy},
+        strategies={"pop_reref": lambda draw: _reref_case(draw.integers(1, 8))},
         sanity=[_reref_case(1, sanity=True)],
         materialize=_ones,
     )
@@ -822,7 +1574,7 @@ def test_sanity_failure_does_not_file_divergence_issues(tmp_path):
         examples=3,
         python_backend=_Backend(_identity),
         oracle_backend=_Backend(explode),
-        strategies={"pop_reref": st.just(_reref_case(2))},
+        strategies={"pop_reref": lambda draw: _reref_case(2)},
         sanity=[_reref_case(1, sanity=True)],
         materialize=_ones,
         tracker=tracker,
@@ -850,7 +1602,7 @@ def test_publish_dedupes_and_caps_new_issues():
         _finding("clean_asr", 20.0),
         _finding("pop_reref", 3.0),
     ]
-    # The fifth new signature shares a function with the existing one but not a magnitude.
+    findings[-1].error_class = "shape"
     functions = _counts()
     for finding in findings:
         functions[finding.report]["divergences"] += 1
@@ -924,6 +1676,71 @@ def test_github_tracker_sends_signature_and_labels():
     assert "fuzz-unconfirmed" in create
 
 
+def test_matlab_refloc_sent_to_the_batch_session_has_chanloc_fields():
+    case = FuzzCase(
+        "pop_reref",
+        EEGSpec(tuple(range(32)), 0, 32, 1, -1, 0, 0),
+        freeze_params({"ref": (), "keepref": "off", "exclude": (6, 9), "refloc": "oldref"}),
+    )
+    eeg = materialize_eeg(case)
+    captured = {}
+
+    class _Engine:
+        def pop_reref(self, *args):
+            captured["args"] = args
+            return eeg
+
+    dispatch_matlab(_Engine(), case, eeg)
+    args = captured["args"]
+    refloc = next(args[index + 1] for index, value in enumerate(args) if isinstance(value, str) and value == "refloc")
+    template = eeg["chanlocs"][0]
+    template = template.item() if isinstance(template, np.ndarray) and template.shape == () else template
+    assert set(template) <= set(refloc)
+    assert np.isfinite(float(refloc["sph_theta"]))
+    assert refloc["labels"] == "oldref"
+    assert refloc["type"] == "REF"
+
+
+def test_reproduce_matched_error_exits_zero_and_a_divergence_exits_one(tmp_path):
+    from tests.fuzz.__main__ import main
+
+    shared = {
+        "function": "pop_eegfiltnew",
+        "params": {
+            "filtorder": 101,
+            "hicutoff": None,
+            "locutoff": 1.0,
+            "minphase": False,
+            "revfilt": False,
+            "usefftfilt": False,
+        },
+        "spec": {
+            "channels": [0, 1],
+            "decimate": 1,
+            "length": 64,
+            "nan_channel": -1,
+            "nan_length": 0,
+            "nan_start": 0,
+            "start": 0,
+        },
+    }
+    repro = tmp_path / "odd-order.json"
+    repro.write_text(json.dumps(shared))
+    assert main(["reproduce", str(repro), "--oracle", "fake", "--fake-mode", "match"]) == 0
+
+    numeric = tmp_path / "average.json"
+    numeric.write_text(
+        json.dumps(
+            {
+                "function": "pop_reref",
+                "params": {"exclude": [], "keepref": "off", "ref": []},
+                "spec": shared["spec"],
+            }
+        )
+    )
+    assert main(["reproduce", str(numeric), "--oracle", "fake", "--fake-mode", "survey-diverge"]) == 1
+
+
 def test_reproduce_reruns_and_rejects_a_changed_input_hash(tmp_path):
     python = _Backend(_identity)
     oracle = _Backend(_diverge_over_two_channels)
@@ -934,7 +1751,7 @@ def test_reproduce_reruns_and_rejects_a_changed_input_hash(tmp_path):
         shrink_budget=2,
         python_backend=python,
         oracle_backend=oracle,
-        strategies={"pop_reref": st.just(_reref_case(4))},
+        strategies={"pop_reref": lambda draw: _reref_case(4)},
         sanity=[_reref_case(1, sanity=True)],
         materialize=_ones,
     )
@@ -986,3 +1803,531 @@ def test_workflow_schedules_the_matlab_batch_job():
     assert "MLM_LICENSE_TOKEN" in text
     assert "matlab-batch" in text
     assert "eegprep_batch_engine_serve" in text
+    assert "fuzz-out/matlab-server.log" in text
+
+
+def _fit_error():
+    from tests.matlab_batch_engine import MatlabExecutionError
+
+    return MatlabExecutionError(
+        "Index in position 1 is invalid. Array indices must be positive integers or logical values.",
+        identifier="MATLAB:badsubscript",
+        stack="  asr_calibrate.m>fit_eeg_distribution (line 395)\n",
+    )
+
+
+class _TransportBackend:
+    def __init__(self, seen, fn):
+        observer = _InputObserver(None)
+        observer.last_input_data = seen
+        self._engine = SimpleNamespace(engine=observer)
+        self._fn = fn
+
+    def run(self, case, eeg):
+        try:
+            return side_from_call(self._fn(case, eeg))
+        except Exception as exc:
+            return side_from_error(exc)
+
+
+def test_compare_splits_nan_and_infinities():
+    tolerance = Tolerance(0.0, 0.0)
+    diverged, error_class, _count, _rel, detail = compare_data(
+        np.array([[np.nan]]), np.array([[np.inf]]), 1.0, 1.0, tolerance
+    )
+    assert diverged is True
+    assert error_class == "nan-mask"
+    assert "NaN" in detail
+    diverged, error_class, _count, _rel, detail = compare_data(
+        np.array([[np.inf]]), np.array([[-np.inf]]), 1.0, 1.0, tolerance
+    )
+    assert error_class == "nan-mask"
+    assert "+Inf" in detail
+
+
+def test_transport_mismatch_is_not_a_numeric_divergence():
+    case = FuzzCase("clean_channels", EEGSpec((0, 1), 0, 8, 1, -1, 0, 0), freeze_params({}))
+    eeg = materialize_eeg(case)
+    original = np.asarray(eeg["data"], dtype=np.float64)
+    seen = original.astype(np.float32)
+    outcome = evaluate_case(
+        case,
+        lambda _case: eeg,
+        _Backend(lambda _case, dataset: np.array(dataset["data"], copy=True)),
+        _TransportBackend(seen, lambda _case, dataset: np.array(dataset["data"], copy=True)),
+        load_tolerances(),
+    )
+    assert outcome.diverged is True
+    assert outcome.error_class == "transport"
+    assert outcome.cause == "transport"
+
+
+def test_observer_records_the_restored_input_and_the_target_error():
+    signal = np.array([[np.float64(1.25), np.nan], [np.inf, -np.inf]])
+
+    class _Inner:
+        def __init__(self):
+            self.evals = []
+            self.last_caught_error = {"identifier": "STALE", "message": "stale", "stack": "", "printed": ""}
+
+        def eval(self, code, nargout=0):
+            del nargout
+            self.evals.append(code)
+            if "eegprep_seen_data = EEG.data" in code:
+                path = code.split("save('", 1)[1].split("'", 1)[0]
+                scipy.io.savemat(path, {"eegprep_seen_data": signal}, do_compression=False)
+                self.last_caught_error = None
+                return None
+            if "OUT = pop_clean_rawdata" in code:
+                self.last_caught_error = {
+                    "identifier": "MATLAB:badsubscript",
+                    "message": "Index in position 1 is invalid.",
+                    "stack": "  asr_calibrate.m>fit_eeg_distribution (line 395)\n",
+                    "printed": "",
+                }
+                return None
+            self.last_caught_error = None
+            return None
+
+    inner = _Inner()
+    observer = _InputObserver(inner)
+    observer.eval("args = load('args.mat');", nargout=0)
+    observer.eval("EEG = pop_loadset('input.set');", nargout=0)
+    observer.eval(
+        "eegprep_input = load('input.mat'); EEG.data = eegprep_input.eegprep_input_data; clear eegprep_input",
+        nargout=0,
+    )
+    observer.eval("OUT = pop_clean_rawdata(EEG,args.args);", nargout=0)
+    observer.eval("pop_saveset(OUT, 'result.set');", nargout=0)
+
+    restore_at = next(
+        index for index, code in enumerate(inner.evals) if "EEG.data = eegprep_input.eegprep_input_data" in code
+    )
+    capture_at = next(index for index, code in enumerate(inner.evals) if "eegprep_seen_data = EEG.data" in code)
+    target_at = next(index for index, code in enumerate(inner.evals) if "OUT = pop_clean_rawdata" in code)
+    assert restore_at < capture_at < target_at
+    seen = observer.last_input_data
+    assert isinstance(seen, np.ndarray)
+    assert seen.dtype == np.dtype(np.float64)
+    assert np.array_equal(seen, signal, equal_nan=True)
+    assert inner.last_caught_error is None
+    caught = observer.last_caught_error
+    assert isinstance(caught, dict)
+    assert caught["identifier"] == "MATLAB:badsubscript"
+
+    backend = SimpleNamespace(_engine=SimpleNamespace(engine=observer))
+    assert _seen_input(backend) is observer.last_input_data
+    identifier, stack = _caught_evidence(backend)
+    assert identifier == "MATLAB:badsubscript"
+    assert "fit_eeg_distribution" in stack
+
+    inner.last_caught_error = {"identifier": "STALE", "message": "stale", "stack": "other", "printed": ""}
+    wrapper = MatlabWrapper(inner)
+    assert _caught_evidence(SimpleNamespace(_engine=wrapper)) == ("", "")
+    observer.eval("args = load('next.mat');", nargout=0)
+    assert observer.last_input_data is None
+    assert observer.last_caught_error is None
+
+
+def test_identity_signal_uses_values_float32_cannot_store():
+    from tests.fuzz.harness import _identity_case
+
+    eeg = materialize_eeg(_identity_case())
+    data = np.asarray(eeg["data"])
+    flat = data.reshape(-1)
+    assert flat[0] != np.float64(np.float32(flat[0]))
+    assert flat[1] != flat[2]
+    assert np.isnan(flat[3]) and np.isposinf(flat[4]) and np.isneginf(flat[5])
+    narrowed = flat.astype(np.float32).astype(np.float64)
+    assert flat[1] != narrowed[1]
+
+
+def test_auto_reference_zero_width_needs_the_fit_stack():
+    case = FuzzCase(
+        "clean_asr",
+        EEGSpec((0, 1), 0, 124, 1, -1, 0, 0),
+        freeze_params({"entry": "clean_asr", "cutoff": 5.0, "ref_maxbadchannels": 0.075, "window_len": None}),
+    )
+    eeg = materialize_eeg(case)
+
+    def fail(_case, _dataset):
+        raise _fit_error()
+
+    matched = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(fail), load_tolerances())
+    assert matched.diverged is False
+    assert "#582" in matched.detail
+    assert matched.oracle_identifier == "MATLAB:badsubscript"
+    assert "fit_eeg_distribution" in matched.oracle_stack
+
+    def bare(_case, _dataset):
+        raise RuntimeError("Index in position 1 is invalid. Array indices must be positive integers or logical values.")
+
+    unmatched = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(bare), load_tolerances())
+    assert unmatched.diverged is True
+
+
+def test_wrapper_three_window_reference_returning_the_input_is_not_a_divergence():
+    case = FuzzCase(
+        "clean_asr",
+        EEGSpec((0, 1), 0, 124, 1, -1, 0, 0),
+        freeze_params({"entry": "clean_rawdata", "cutoff": 5.0, "ref_maxbadchannels": 0.075, "window_len": None}),
+    )
+    eeg = materialize_eeg(case)
+
+    def unchanged(_case, dataset):
+        return np.array(dataset["data"], dtype=np.float64, copy=True)
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(unchanged), load_tolerances())
+    assert outcome.diverged is False
+    assert outcome.error_class == "match"
+    np.testing.assert_array_equal(np.asarray(dispatch_python(case, eeg)["data"]), np.asarray(eeg["data"]))
+
+
+def test_one_channel_sort_defect_is_not_a_divergence(tmp_path):
+    # Saved #583 repro: channel 20 of eeglab_data, samples 1338:2196.
+    # The channel-axis selection keeps 37 samples, so calibration needs 64.
+    case = FuzzCase(
+        "clean_asr",
+        EEGSpec((20,), 1338, 858, 1, -1, 0, 0),
+        freeze_params({"entry": "clean_asr", "cutoff": 5.0, "ref_maxbadchannels": 0.075, "window_len": None}),
+    )
+    eeg = materialize_eeg(case)
+
+    def fail(_case, _dataset):
+        raise _fit_error()
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(fail), load_tolerances())
+    assert outcome.diverged is False
+    assert outcome.error_class == "match"
+    assert "#583" in outcome.detail
+    assert "37" in outcome.detail and "64" in outcome.detail
+    assert outcome.reference_samples == 37
+    assert outcome.oracle_identifier == "MATLAB:badsubscript"
+    assert "fit_eeg_distribution" in outcome.oracle_stack
+    saved = json.loads(write_repro(tmp_path, outcome, 1, eeg).read_text())
+    assert saved["oracle_identifier"] == "MATLAB:badsubscript"
+    assert "fit_eeg_distribution" in saved["oracle_stack"]
+    assert saved["reference_samples"] == 37
+
+    longer = FuzzCase(
+        "clean_asr",
+        EEGSpec((0,), 0, 1024, 1, -1, 0, 0),
+        freeze_params(thaw_params(case.params)),
+    )
+    longer_eeg = materialize_eeg(longer)
+    succeeded = evaluate_case(longer, lambda _case: longer_eeg, PythonBackend(), _Backend(fail), load_tolerances())
+    assert succeeded.diverged is False
+    assert "#583" in succeeded.detail
+    assert succeeded.oracle_identifier == "MATLAB:badsubscript"
+
+    def unrelated(_case, _dataset):
+        raise ValueError("unrelated")
+
+    other_error = evaluate_case(case, lambda _case: eeg, _Backend(unrelated), _Backend(fail), load_tolerances())
+    assert other_error.diverged is True
+
+    two = FuzzCase(
+        "clean_asr",
+        EEGSpec((0, 1), 0, 1024, 1, -1, 0, 0),
+        freeze_params(thaw_params(case.params)),
+    )
+    two_eeg = materialize_eeg(two)
+    other = evaluate_case(two, lambda _case: two_eeg, PythonBackend(), _Backend(fail), load_tolerances())
+    assert other.diverged is True
+
+
+def test_batch_response_keeps_a_caught_lasterror(tmp_path):
+    import scipy.io
+
+    from tests.matlab_batch_engine import _caught_from_response
+
+    path = tmp_path / "caught.mat"
+    scipy.io.savemat(
+        path,
+        {
+            "caught": {
+                "identifier": "MATLAB:badsubscript",
+                "message": "Index in position 1 is invalid.",
+                "stack": "  asr_calibrate.m>fit_eeg_distribution (line 395)\n",
+                "printed": "Index in position 1 is invalid.\n",
+            }
+        },
+    )
+    caught = _caught_from_response(scipy.io.loadmat(path, squeeze_me=False))
+    assert caught is not None
+    assert caught["identifier"] == "MATLAB:badsubscript"
+    assert "fit_eeg_distribution" in caught["stack"]
+    empty = tmp_path / "empty.mat"
+    scipy.io.savemat(
+        empty,
+        {"caught": {"identifier": "", "message": "", "stack": "", "printed": "Detecting flat line...\n"}},
+    )
+    assert _caught_from_response(scipy.io.loadmat(empty, squeeze_me=False)) is None
+
+
+def test_repro_keeps_the_oracle_identifier_and_stack(tmp_path):
+    case = FuzzCase("clean_asr", EEGSpec((0,), 0, 8, 1, -1, 0, 0), freeze_params({}))
+    outcome = Outcome(case, True, False, "oracle-only:MatlabExecutionError", 0.0, 0.0, "index")
+    outcome.oracle_identifier = "MATLAB:badsubscript"
+    outcome.oracle_stack = "  asr_calibrate.m>fit_eeg_distribution (line 395)\n"
+    outcome.input_sha256 = "ab" * 32
+    path = write_repro(tmp_path, outcome, 1, {"data": np.zeros((1, 8))})
+    saved = json.loads(path.read_text())
+    assert saved["oracle_identifier"] == "MATLAB:badsubscript"
+    assert "fit_eeg_distribution" in saved["oracle_stack"]
+    assert saved["cause"].startswith("oracle:")
+
+
+def _judged(function: str, python: SideResult, oracle: SideResult, digest: str) -> Outcome:
+    case = FuzzCase(function, _spec(1), freeze_params({}))
+    return judge(python, oracle, Tolerance(0.0, 0.0), case, digest)
+
+
+def test_signature_is_stable_for_one_defect_and_distinct_for_two():
+    values = (
+        np.array([[1.0]], dtype=float),
+        np.array([[4.0]], dtype=float),
+    )
+    zeros = SideResult(True, np.zeros((1, 1)), 128.0, None, None)
+    first = _judged("pop_reref", SideResult(True, values[0], 128.0, None, None), zeros, "a" * 64)
+    second = _judged("pop_reref", SideResult(True, values[1], 128.0, None, None), zeros, "b" * 64)
+    assert first.signature == second.signature == "pop_reref|numeric|data"
+    assert "a" * 64 not in first.signature
+    assert "1e" not in first.signature
+
+    shape = _judged(
+        "pop_reref",
+        SideResult(True, np.zeros((1, 2)), 128.0, None, None),
+        SideResult(True, np.zeros((1, 3)), 128.0, None, None),
+        "c" * 64,
+    )
+    assert shape.signature == "pop_reref|shape|data"
+    assert shape.signature != first.signature
+
+    finite = SideResult(True, np.zeros((1, 1)), 128.0, None, None)
+    nan = _judged("pop_reref", SideResult(True, np.array([[np.nan]]), 128.0, None, None), finite, "d" * 64)
+    positive = _judged("pop_reref", SideResult(True, np.array([[np.inf]]), 128.0, None, None), finite, "e" * 64)
+    assert nan.signature == "pop_reref|nan-mask|NaN"
+    assert positive.signature == "pop_reref|nan-mask|+Inf"
+    assert nan.signature != positive.signature
+
+    mismatch = _finding("clean_asr", 0.0)
+    mismatch.error_class = "exception-mismatch:ASRCalibrationError/MatlabExecutionError"
+    other_mismatch = _finding("clean_asr", 0.0)
+    other_mismatch.error_class = "exception-mismatch:ValueError/MatlabExecutionError"
+    other_mismatch.input_sha256 = "f" * 64
+    assert mismatch.signature == "clean_asr|exception-mismatch:ASRCalibrationError/MatlabExecutionError"
+    assert mismatch.signature != other_mismatch.signature
+
+    oracle = _finding("clean_asr", 0.0)
+    oracle.error_class = "oracle-only:MatlabExecutionError"
+    oracle.oracle_identifier = "MATLAB:badsubscript"
+    oracle.oracle_stack = "  asr_calibrate.m>fit_eeg_distribution (line 395)\n"
+    repeated = _finding("clean_asr", 0.0)
+    repeated.error_class = oracle.error_class
+    repeated.oracle_identifier = oracle.oracle_identifier
+    repeated.oracle_stack = oracle.oracle_stack
+    repeated.input_sha256 = "1" * 64
+    assert oracle.signature == repeated.signature == "clean_asr|oracle:MATLAB:badsubscript:fit_eeg_distribution"
+    other_frame = _finding("clean_asr", 0.0)
+    other_frame.error_class = oracle.error_class
+    other_frame.oracle_identifier = oracle.oracle_identifier
+    other_frame.oracle_stack = "  clean_windows.m (line 115)\n"
+    assert other_frame.signature != oracle.signature
+
+    tracker = MemoryIssueTracker()
+    result = publish_findings(
+        seed=20261110,
+        functions=_counts(),
+        findings=[first, second],
+        tracker=tracker,
+        cap=3,
+        run_url="",
+        harness_ok=True,
+    )
+    assert result.created == [1]
+    assert result.commented == [1]
+    comment = tracker.issues[0].comments[0]
+    assert second.input_sha256 in comment
+    assert first.signature in tracker.issues[0].body
+
+
+def test_survey_shrinks_one_signature_for_one_defect(tmp_path):
+    result = run_session(
+        seed_value=11,
+        output_dir=tmp_path,
+        examples=8,
+        shrink_budget=2,
+        max_shrinks=4,
+        python_backend=_Backend(_identity),
+        oracle_backend=_Backend(_diverge_over_two_channels),
+        strategies={"pop_reref": lambda draw: draw.choice((_reref_case(3), _reref_case(6)))},
+        sanity=[_reref_case(1, sanity=True)],
+        materialize=_ones,
+    )
+    assert result.harness_ok
+    assert result.functions["pop_reref"]["divergences"] >= 2
+    assert len(result.divergences) == 1
+    assert result.divergences[0].signature == "pop_reref|numeric|data"
+
+
+def _flat_case(channels, start, length, flat_channel, params) -> tuple[FuzzCase, dict]:
+    case = FuzzCase(
+        "clean_asr",
+        EEGSpec(channels, start, length, 1, -1, 0, 0, flat_channel=flat_channel),
+        freeze_params(params),
+    )
+    return case, materialize_eeg(case)
+
+
+def test_flat_channel_roundoff_is_not_a_divergence():
+    case, eeg = _flat_case(
+        tuple(range(17, 32)),
+        324,
+        564,
+        11,
+        {"entry": "clean_rawdata", "cutoff": 10.0, "ref_maxbadchannels": 0.2, "window_len": 1.0},
+    )
+    produced = np.asarray(dispatch_python(case, eeg)["data"], dtype=np.float64)
+    assert np.all(produced[11] == 0.0)
+    residual = produced.copy()
+    residual[11, 0] = 5.787370582766016e-12
+
+    def oracle(_case, _dataset):
+        return residual
+
+    accepted = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(oracle), load_tolerances())
+    assert accepted.diverged is False
+    assert accepted.error_class == "match"
+    assert "#642" not in accepted.detail
+
+    def also_real(_case, _dataset):
+        data = residual.copy()
+        data[6, 541] += 1.0
+        return data
+
+    rejected = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(also_real), load_tolerances())
+    assert rejected.diverged is True
+
+    def large_flat(_case, _dataset):
+        data = produced.copy()
+        data[11, 0] = 1.0
+        return data
+
+    written = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(large_flat), load_tolerances())
+    assert written.diverged is True
+
+
+_GUI_CLEAN = {
+    "entry": "clean_rawdata",
+    "FlatlineCriterion": 5.0,
+    "Highpass": "off",
+    "ChannelCriterion": 0.8,
+    "LineNoiseCriterion": 4.0,
+    "BurstCriterion": 20.0,
+    "WindowCriterion": 0.25,
+    "BurstRejection": "on",
+    "WindowCriterionTolerances": ("-inf", 7.0),
+    "ChannelCriterionMaxBadTime": 0.5,
+    "Distance": "euclidian",
+}
+
+
+def _gui_clean_case(start: int) -> FuzzCase:
+    return FuzzCase(
+        "clean_asr",
+        EEGSpec(tuple(range(32)), start, 1024, 1, -1, 0, 0),
+        freeze_params(_GUI_CLEAN),
+    )
+
+
+def _bsxfun_fit_error():
+    from tests.matlab_batch_engine import MatlabExecutionError
+
+    return MatlabExecutionError(
+        "Non-singleton dimensions of the two input arrays must match each other.",
+        identifier="MATLAB:bsxfun:arrayDimensionsMustMatch",
+        stack=(
+            "  fit_eeg_distribution>fit_eeg_distribution (line 126)\n"
+            "  clean_windows>clean_windows (line 106)\n"
+            "  clean_artifacts>clean_artifacts (line 320)\n"
+            "  pop_clean_rawdata>pop_clean_rawdata (line 212)\n"
+        ),
+    )
+
+
+def test_channel_cleaned_short_calibration_return_is_not_a_divergence():
+    """Issue 663: EEGLAB returns the 26 by 1024 channel-cleaned recording.
+
+    The calibration section has 28 samples, so asr_calibrate.m line 190
+    errors and clean_artifacts.m lines 270-275 return before window removal.
+    EEGPrep still removes windows.
+    """
+    case = _gui_clean_case(1034)
+    eeg = materialize_eeg(case)
+    from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
+
+    options = dict(_GUI_CLEAN)
+    options.pop("entry")
+    stopped = pop_clean_rawdata(eeg, gui=False, **{**options, "BurstCriterion": "off", "WindowCriterion": "off"})
+    pre = np.asarray(stopped["data"], dtype=np.float64)
+    assert pre.shape == (26, 1024)
+
+    def oracle(_case, _dataset):
+        return pre
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(oracle), load_tolerances())
+    assert outcome.diverged is False
+    assert "#663" in outcome.detail
+    assert "28 samples" in outcome.detail
+    assert "clean_artifacts.m lines 270-275" in outcome.detail
+
+    def original(_case, dataset):
+        return np.asarray(dataset["data"], dtype=np.float64)
+
+    missed = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(original), load_tolerances())
+    assert missed.diverged is True
+    assert missed.error_class == "shape"
+
+
+def test_final_window_row_histogram_is_not_a_divergence():
+    """Issue 664: five windows after burst rejection crash EEGLAB at the bsxfun.
+
+    fit_eeg_distribution.m line 126 cannot broadcast histc's one-row result.
+    clean_windows raises ValueError and names the remedy.
+    """
+    case = _gui_clean_case(1183)
+    eeg = materialize_eeg(case)
+
+    def crash(_case, _dataset):
+        raise _bsxfun_fit_error()
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(crash), load_tolerances())
+    assert outcome.diverged is False
+    assert "#664" in outcome.detail
+    assert outcome.oracle_identifier == "MATLAB:bsxfun:arrayDimensionsMustMatch"
+    python = PythonBackend().run(case, eeg)
+    assert not python.ok
+    assert "clean_windows: Too few windows (5)" in (python.error_message or "")
+    assert "WindowCriterion" in (python.error_message or "")
+
+    def other(_case, _dataset):
+        from tests.matlab_batch_engine import MatlabExecutionError
+
+        raise MatlabExecutionError(
+            "Index in position 1 is invalid.",
+            identifier="MATLAB:badsubscript",
+            stack="  fit_eeg_distribution>fit_eeg_distribution (line 115)\n  clean_windows>clean_windows (line 106)\n",
+        )
+
+    indexed = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(other), load_tolerances())
+    assert indexed.diverged is True
+
+    def wrong_count(_case, _dataset):
+        raise ValueError(
+            "clean_windows: Too few windows (99) to fit the EEG distribution: "
+            "round(n * width) is 1 and must be greater than 1."
+        )
+
+    counted = evaluate_case(case, lambda _case: eeg, _Backend(wrong_count), _Backend(crash), load_tolerances())
+    assert counted.diverged is True

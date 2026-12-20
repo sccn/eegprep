@@ -9,7 +9,6 @@ import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
-from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.plugins.ICLabel.eeg_icalabelstat import eeg_icalabelstat
 from eegprep.plugins.ICLabel.eeg_icflag import eeg_icflag
 
@@ -100,13 +99,11 @@ def pop_icflag_dialog_spec() -> DialogSpec:
         geometry.append((2.0, 0.4, 0.4))
 
     return DialogSpec(
-        title="Flag components using ICLabel -- pop_icflag()",
+        title="",
         function_name="pop_icflag",
         eeglab_source="plugins/ICLabel/pop_icflag.m",
         geometry=tuple(geometry),
-        size=(467, 440),
-        content_margins=(23, 37, 23, 13),
-        row_spacing=16,
+        layout="supergui",
         controls=tuple(controls),
     )
 
@@ -157,12 +154,8 @@ def _threshold_text(value: float) -> str:
 
 
 def _history_command(thresholds: np.ndarray) -> str:
-    return f"EEG = pop_icflag(EEG, thresholds={_history_thresholds(thresholds)});"
-
-
-def _history_thresholds(thresholds: np.ndarray) -> str:
-    values = [
-        [None if np.isnan(value) else float(value) for value in row]
-        for row in np.asarray(thresholds, dtype=float).tolist()
-    ]
-    return format_history_value(values, cell_for_sequence=None)
+    rows = []
+    for row in np.asarray(thresholds, dtype=float):
+        cells = ["NaN" if np.isnan(value) else f"{float(value):g}" for value in row]
+        rows.append(" ".join(cells))
+    return "EEG = pop_icflag(EEG, [" + ";".join(rows) + "]);"

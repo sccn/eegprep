@@ -6,6 +6,7 @@ import math
 import numpy as np
 
 from eegprep.functions.miscfunc.misc import finite_matmul, finite_pinv
+from eegprep.functions.popfunc._ica_utils import scale_ica_to_rms_microvolt
 
 from ._eeg_mne import _mne_epochs_to_eeg_events, _mne_subject, _rebuild_epoch_structure
 
@@ -180,7 +181,7 @@ def eeg_mne2eeg_epochs(epochs, ica):
 
     d_list = np.array(d_list)
     eeglab_dict['chanlocs'] = d_list
-    return _rebuild_epoch_structure(eeglab_dict)
+    return scale_ica_to_rms_microvolt(_rebuild_epoch_structure(eeglab_dict))
 
 
 def _mne_ica_to_eeglab_fields(ica, data, n_times, n_epochs):

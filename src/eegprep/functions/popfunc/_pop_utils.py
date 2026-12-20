@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+from collections.abc import Mapping
 from pathlib import PurePath
 from typing import Any, Callable
 
@@ -14,6 +16,40 @@ from eegprep.functions.miscfunc.value_parsing import (
     parse_numeric_sequence as parse_numeric_sequence,
     parse_text_tokens as parse_text_tokens,
 )
+
+
+_ARRAY_CONSTRUCTORS = {
+    "array": np.array,
+    "zeros": np.zeros,
+    "ones": np.ones,
+    "full": np.full,
+    "arange": np.arange,
+    "linspace": np.linspace,
+}
+
+
+def resolve_array_expression(source: str, workspace: Mapping[str, Any] | None) -> tuple[Any, str]:
+    """Resolve an import dialog's array input and return its expression for history."""
+    node = ast.parse(source, mode="eval").body
+    if isinstance(node, ast.Name):
+        value = (workspace if workspace is not None else {})[node.id]
+    elif isinstance(node, ast.Call):
+        func = node.func
+        if not (
+            isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and func.value.id == "np"
+            and func.attr in _ARRAY_CONSTRUCTORS
+        ):
+            raise ValueError("unsupported constructor")
+        args = [ast.literal_eval(arg) for arg in node.args]
+        kwargs = {kw.arg: ast.literal_eval(kw.value) for kw in node.keywords}
+        if None in kwargs or len(kwargs) != len(node.keywords):
+            raise ValueError("invalid constructor arguments")
+        value = _ARRAY_CONSTRUCTORS[func.attr](*args, **kwargs)
+    else:
+        value = ast.literal_eval(node)
+    return value, ast.unparse(node)
 
 
 def format_history_value(
@@ -74,6 +110,14 @@ def format_history_value(
     return str(value)
 
 
+def format_history_comments(comments: str) -> str:
+    """Format dataset comments for history, multi-line text as a cell of lines."""
+    if "\n" not in comments:
+        return format_history_value(comments)
+    lines = [line if line else " " for line in comments.split("\n")]
+    return format_history_value(lines, cell_for_sequence="always")
+
+
 def _is_nested_sequence(value: Any) -> bool:
     return isinstance(value, np.ndarray) or (isinstance(value, (list, tuple)) and not isinstance(value, (str, bytes)))
 
@@ -106,6 +150,8 @@ def _format_history_number(value: Any, formatter: Callable[[Any], str] | None) -
     if isinstance(value, str):
         return format_history_value(value)
     if isinstance(value, float):
+        if np.isnan(value):
+            return "NaN"
         if np.isneginf(value):
             return "-Inf"
         if np.isposinf(value):

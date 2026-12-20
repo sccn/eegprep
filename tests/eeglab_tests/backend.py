@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import inspect
 from pathlib import Path
 import tempfile
 import warnings
@@ -12,6 +13,8 @@ from numpy.exceptions import ComplexWarning
 import pytest
 from scipy.io import loadmat, savemat
 from scipy.sparse import issparse
+
+from tests.eeglab_tests.matlab_output_transport import adapt_matlab_output
 
 _MAT_INLINE_LIMIT = 2**30
 _MAT_PART_LIMIT = 2**28
@@ -119,10 +122,56 @@ def _python_outputs(name, result, nargout):
     return result
 
 
+# These functions return the history command only when asked. MATLAB nargout
+# greater than one is that request. Other pop_* functions are left alone: their
+# extra outputs are data, not the command string.
+_NARGOUT_COMMAND = frozenset(
+    {
+        "pop_adjustevents",
+        "pop_comments",
+        "pop_copyset",
+        "pop_editeventfield",
+        "pop_rejtrend",
+        "pop_rmbase",
+        "pop_subcomp",
+    }
+)
+# Optional Python flags that correspond to a MATLAB output count.
+_NARGOUT_FLAGS = {
+    "openbdf": ("return_header", 2),
+    "rmbase": ("return_mean", 2),
+    "runica": ("return_activations", 7),
+}
+
+
 def call_python(name, *args, nargout=1, **kwargs):
     """Resolve lazily, treating tuples and declared result objects as multiple outputs."""
     function = getattr(importlib.import_module("eegprep"), name)
-    return _python_outputs(name, function(*args, **kwargs), nargout)
+    if nargout > 1 and name in _NARGOUT_COMMAND and "return_com" not in kwargs and _accepts_return_com(function):
+        kwargs["return_com"] = True
+    flag = _NARGOUT_FLAGS.get(name)
+    if flag is not None and nargout >= flag[1] and flag[0] not in kwargs:
+        kwargs[flag[0]] = True
+    if name == "pop_rejchan" and nargout >= 4 and "return_com" not in kwargs:
+        rejected = function(*args, return_com=True, **kwargs)
+        result = adapt_matlab_output(
+            name,
+            (rejected[0], rejected.indices, rejected.measure, rejected[1]),
+            args,
+            kwargs,
+            nargout,
+        )
+        return _python_outputs(name, result, nargout)
+    result = adapt_matlab_output(name, function(*args, **kwargs), args, kwargs, nargout)
+    return _python_outputs(name, result, nargout)
+
+
+def _accepts_return_com(function) -> bool:
+    try:
+        parameters = inspect.signature(function).parameters
+    except (TypeError, ValueError):
+        return False
+    return "return_com" in parameters
 
 
 def _decode(value, typed, directory=None):

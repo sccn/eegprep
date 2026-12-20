@@ -3,25 +3,36 @@
 from __future__ import annotations
 
 import inspect
+import json
 import logging
+import urllib.request
 import webbrowser
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Coroutine, Mapping
 from functools import wraps
 from pathlib import Path
 from typing import Any
+from importlib.metadata import version
+from packaging.version import Version
 
 from eegprep.extension_runtime import ExtensionRuntime
-from eegprep.functions.guifunc.file_dialogs import file_dialog_kwargs, native_file_dialog_override
+from eegprep.functions.guifunc.file_dialogs import choose_path, native_file_dialog_override
 from eegprep.functions.guifunc.long_task import LongTaskHandle, run_long_task
 from eegprep.functions.guifunc.menu_placeholders import PLACEHOLDER_ACTIONS, is_placeholder_action, placeholder_message
 from eegprep.functions.guifunc.pophelp import pophelp
-from eegprep.functions.guifunc.session import EEGPrepSession, has_eeg_data
+from eegprep.functions.guifunc.questdlg2 import questdlg2
+from eegprep.functions.guifunc.session import EEGPrepSession, has_eeg_data, _ica_absent
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.adminfunc.eegh import eegh, eegh_find
 from eegprep.functions.popfunc._coming_soon import coming_soon
 from eegprep.functions.popfunc.pop_newset import pop_newset
+from eegprep.functions.adminfunc.pop_editoptions import pop_editoptions
+from eegprep.functions.popfunc._pop_utils import format_history_value
+from eegprep.plugins.ICLabel.iclabel import IS_EMSCRIPTEN
 
 
 logger = logging.getLogger(__name__)
+# The only menu action whose backend is an awaitable JavaScript Promise under Emscripten.
+_ASYNC_ICLABEL_ACTION = "pop_iclabel"
 
 
 def _with_file_dialog_override(method: Callable[..., Any]) -> Callable[..., Any]:
@@ -75,17 +86,16 @@ IMPLEMENTED_ACTIONS = {
     "pop_epoch",
     "pop_erpimage",
     "pop_eventstat",
-    "pop_eventinfo",
     "pop_expevents",
     "pop_expica",
     "pop_export",
-    "pop_exportbids",
-    "pop_fileio",
-    "pop_fileio_brainvision",
-    "pop_fileio_brainvision_mat",
-    "pop_fileio_cnt",
-    "pop_fileio_eeg",
-    "pop_fileio_mff",
+    "pop_readedf",
+    "pop_readegi",
+    "pop_loadbv",
+    "pop_loadbva",
+    "pop_loadcnt",
+    "pop_loadeeg",
+    "pop_mffimport",
     "pop_firma",
     "pop_firpm",
     "pop_firws",
@@ -94,6 +104,7 @@ IMPLEMENTED_ACTIONS = {
     "pop_iclabel",
     "pop_jointprob",
     "pop_leadfield",
+    "pop_mneio",
     "pop_importbids",
     "pop_importdata",
     "pop_importepoch",
@@ -135,17 +146,14 @@ IMPLEMENTED_ACTIONS = {
     "pop_studywizard",
     "pop_subcomp",
     "pop_timtopo",
-    "pop_taskinfo",
     "pop_topoplot",
     "pop_viewprops",
-    "pop_participantinfo",
     "pop_mergeset",
     "pop_multifit",
     "pop_newcrossf",
     "pop_newtimef",
     "pop_writeeeg",
     "pop_signalstat",
-    "bids_exporter",
     "plugin_menu",
     "quit",
     "retrieve_dataset",
@@ -154,7 +162,6 @@ IMPLEMENTED_ACTIONS = {
     "topoplot",
     "tutorial",
     "updates",
-    "validate_bids",
 }
 
 EEGPREP_REPO_URL = "https://github.com/sccn/eegprep"
@@ -222,6 +229,7 @@ _NEWSET_COMMIT_ACTIONS = {
     "pop_reref",
     "pop_rmbase",
     "pop_rmdat",
+    "pop_rejepoch",
     "pop_select",
     "pop_selectevent",
     "pop_subcomp",
@@ -268,18 +276,55 @@ class MenuActionDispatcher:
         *,
         native_file_dialogs: bool | None = None,
         extension_runtime: ExtensionRuntime | None = None,
+        reload_extensions: Callable[[], ExtensionRuntime] | None = None,
     ):
         self.session = session
         self.refresh = refresh
         self.native_file_dialogs = native_file_dialogs
         self.extension_runtime = extension_runtime or ExtensionRuntime.empty()
+        self.reload_extensions = reload_extensions
         self._long_tasks: list[LongTaskHandle] = []
+        self._last_data_folder = ""
 
-    def dispatch_gui(self, action: str, parent: Any | None = None) -> None:
-        """Run a menu action from Qt and show user-facing errors."""
+    def dispatch_gui(self, action: str, parent: Any | None = None) -> Coroutine[Any, Any, None] | None:
+        """Run a menu action from Qt and show user-facing errors.
+
+        Returns ``None`` after running the action. Under Emscripten, ICLabel awaits a
+        JavaScript Promise and cannot run synchronously, so for that action the
+        :meth:`dispatch_gui_async` coroutine is returned instead and the caller must
+        schedule it on the running event loop.
+        """
+        if IS_EMSCRIPTEN and action.partition(":")[0] == _ASYNC_ICLABEL_ACTION:
+            return self.dispatch_gui_async(action, parent)
         with self.session.gui_action(action):
             try:
                 self.dispatch(action, parent)
+            except Exception as exc:
+                logger.exception("EEGPrep GUI menu action failed: %s", action)
+                if parent is None:
+                    raise
+                self._warn(parent, str(exc))
+
+    async def dispatch_gui_async(
+        self,
+        action: str,
+        parent: Any | None = None,
+        *,
+        renderer: Any | None = None,
+    ) -> None:
+        """Run a menu action from an asyncio host and show user-facing errors.
+
+        ICLabel awaits ``pop_iclabel_async`` and stores the result only if the
+        selected datasets did not change meanwhile; other actions run synchronously
+        through :meth:`dispatch_gui`. ``renderer`` replaces the Qt renderer of the
+        ICLabel version dialog, for example in headless hosts and tests.
+        """
+        if action.partition(":")[0] != _ASYNC_ICLABEL_ACTION:
+            self.dispatch_gui(action, parent)
+            return
+        with self.session.gui_action(action):
+            try:
+                await self._run_pop_iclabel_async(parent, renderer=renderer)
             except Exception as exc:
                 logger.exception("EEGPrep GUI menu action failed: %s", action)
                 if parent is None:
@@ -290,11 +335,57 @@ class MenuActionDispatcher:
     def dispatch(self, action: str, parent: Any | None = None) -> None:
         """Run a menu action."""
         base, _sep, variant = action.partition(":")
+        needs_ica = (
+            variant in {"components", "ica", "reject_ica"}
+            or base in {"pop_subcomp", "pop_selectcomps", "pop_iclabel", "pop_icflag", "pop_envtopo"}
+            or (base in {"pop_topoplot", "pop_headplot"} and variant != "erp")
+        )
+        if needs_ica:
+            selection = self.session.current_eeg()
+            datasets = selection if isinstance(selection, list) else [selection]
+            if any(_ica_absent(eeg) for eeg in datasets):
+                self._warn(
+                    parent,
+                    f"{base}: EEG.icaweights is empty for a selected dataset. "
+                    "Run Tools > Decompose data by ICA (pop_runica) first, or select a dataset with ICA.",
+                )
+                return
         if action_kind(action, extension_runtime=self.extension_runtime) == "placeholder":
             self.show_coming_soon(action, parent)
             return
         if base == "quit":
             if parent is not None:
+                unsaved = [eeg for eeg in self.session.ALLEEG if eeg and eeg.get("saved") != "yes"]
+                if unsaved:
+                    choice = questdlg2(
+                        "Some datasets are unsaved. Save them before quitting?",
+                        "Quit EEGPrep",
+                        "Cancel",
+                        "No",
+                        "Yes",
+                        "Cancel",
+                        parent=parent,
+                    )
+                    if choice in {"", "Cancel"}:
+                        return
+                    if choice == "Yes":
+                        from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+                        for eeg in unsaved:
+                            target = _resave_set_path(eeg)
+                            if not target:
+                                name = eeg.get("setname") or "untitled"
+                                self._warn(
+                                    parent,
+                                    f"quit: {name} has never been saved as a .set file. "
+                                    "Use File > Save current dataset as, then quit again.",
+                                )
+                                return
+                            try:
+                                pop_saveset(eeg, savemode="resave")
+                            except ValueError as exc:
+                                self._warn(parent, str(exc))
+                                return
                 parent.close()
             return
         if base == "clear_study":
@@ -323,20 +414,39 @@ class MenuActionDispatcher:
             webbrowser.open(_tutorial_url())
             return
         if base == "updates":
-            webbrowser.open(f"{EEGPREP_REPO_URL}/releases")
+            installed = version("eegprep")
+            try:
+                with urllib.request.urlopen("https://pypi.org/pypi/eegprep/json", timeout=5) as response:
+                    latest = str(json.load(response)["info"]["version"])
+                if Version(latest) > Version(installed):
+                    message = (
+                        f"EEGPrep {latest} is available. You are using {installed}.\n"
+                        "Update with: pip install --upgrade eegprep"
+                    )
+                else:
+                    message = f"You are using the latest version of EEGPrep ({installed})."
+            except (OSError, ValueError, KeyError) as exc:
+                self._warn(
+                    parent,
+                    f"Check for updates: could not read the release version. Check your connection and try again.\n{exc}",
+                )
+                return
+            self._info(parent, message)
             return
         if base == "pop_loadset":
             self._loadset(parent)
             return
         if base in {
             "pop_biosig",
-            "pop_fileio",
-            "pop_fileio_brainvision",
-            "pop_fileio_brainvision_mat",
-            "pop_fileio_cnt",
-            "pop_fileio_eeg",
-            "pop_fileio_mff",
+            "pop_readedf",
+            "pop_readegi",
+            "pop_loadbv",
+            "pop_loadbva",
+            "pop_loadcnt",
+            "pop_loadeeg",
+            "pop_mffimport",
             "pop_importbids",
+            "pop_mneio",
             "pop_importdata",
         }:
             self._import_dataset(base, parent)
@@ -344,15 +454,14 @@ class MenuActionDispatcher:
         if base in {"pop_importepoch", "pop_importevent", "pop_chanevent", "pop_importpres", "pop_importerplab"}:
             self._import_current_dataset_metadata(base, parent)
             return
-        if base in {"pop_export", "pop_expica", "pop_expevents", "pop_writeeeg", "pop_exportbids", "bids_exporter"}:
+        if base in {"pop_export", "pop_expica", "pop_expevents", "pop_writeeeg"}:
             self._export_current_dataset(base, variant, parent)
             return
         if base == "pop_saveset":
             self._saveset(parent, resave=variant == "resave")
             return
         if base == "pop_delset":
-            self.session.delete_current()
-            self._refresh()
+            self._delete_datasets(parent)
             return
         if base == "retrieve_dataset":
             self._retrieve_dataset(int(variant))
@@ -391,9 +500,6 @@ class MenuActionDispatcher:
             return
         if base == "pop_runscript":
             self._run_script(parent)
-            return
-        if base in {"pop_taskinfo", "pop_participantinfo", "pop_eventinfo", "validate_bids"}:
-            self._bids_tool_action(base, parent)
             return
         if base in _SIMPLE_POP_ACTIONS:
             self._run_pop_function(base, parent)
@@ -458,28 +564,68 @@ class MenuActionDispatcher:
     def show_coming_soon(self, action: str, parent: Any | None = None) -> None:
         """Show the shared placeholder dialog."""
         message = placeholder_message(action)
-        qt_widgets = _qt_widgets()
-        if qt_widgets is None:
+        if _qt_widgets() is None:
             coming_soon(action)
             return
-        qt_widgets.QMessageBox.information(parent, "EEGPrep", message)
+        warndlg2(message, "EEGPrep", parent=parent)
 
     def _loadset(self, parent: Any | None) -> None:
         from eegprep.functions.popfunc.pop_loadset import pop_loadset
 
         qt_widgets = _require_qt_widgets()
-        filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
+        filename = choose_path(
+            qt_widgets,
             parent,
             "Load existing dataset",
             "",
             "EEGPrep/EEGLAB datasets (*.set *.mat);;All files (*)",
-            **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+            native_file_dialogs=self.native_file_dialogs,
         )
         if not filename:
             return
-        command = f"EEG = pop_loadset({filename!r});"
+        loaded = Path(filename)
+        command = (
+            f"EEG = pop_loadset('filename', {format_history_value(loaded.name)}, "
+            f"'filepath', {format_history_value(str(loaded.parent))});"
+        )
+        self._last_data_folder = str(loaded.parent)
         eeg = pop_loadset(filename)
         self._store_current_from_gui(eeg, new=True, command=command)
+        self._refresh()
+
+    def _delete_datasets(self, parent: Any | None) -> None:
+        # pop_delset.m:52-70
+        loaded = [index for index, eeg in enumerate(self.session.ALLEEG, start=1) if eeg]
+        if len(loaded) < 2:
+            self._warn(
+                parent,
+                "pop_delset cannot delete the only loaded dataset. "
+                "Use File > Clear study / Clear all to remove every dataset.",
+            )
+            return
+        from eegprep.functions.guifunc.inputdlg2 import inputdlg2
+        from eegprep.functions.miscfunc.value_parsing import parse_numeric_sequence
+
+        default = " ".join(str(index) for index in self.session.CURRENTSET) or "1"
+        answers = inputdlg2(
+            ["Dataset(s) to delete:"],
+            "Delete dataset -- pop_delset()",
+            1,
+            [default],
+            "pop_delset",
+        )
+        if not answers or not str(answers[0]).strip():
+            return
+        try:
+            indices = [int(value) for value in parse_numeric_sequence(answers[0], dtype=int)]
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"pop_delset: '{answers[0]}' is not a list of dataset numbers. "
+                "Enter numbers such as 2 or 1 3, or a range such as 1:3."
+            ) from exc
+        if not indices:
+            return
+        self.session.delete_indices(indices)
         self._refresh()
 
     def _saveset(self, parent: Any | None, *, resave: bool = False) -> None:
@@ -487,96 +633,169 @@ class MenuActionDispatcher:
         if selection is None:
             return
         datasets = selection if isinstance(selection, list) else [selection]
-        filenames = [_existing_dataset_filename(eeg) if resave else "" for eeg in datasets]
+        filenames = [_resave_set_path(eeg) if resave else "" for eeg in datasets]
         if resave and len(datasets) > 1 and not all(filenames):
-            self._warn(parent, "Cannot resave multiple datasets until every selected dataset has a filename.")
+            self._warn(
+                parent,
+                "pop_saveset cannot resave these datasets because one has never been saved as a .set file. "
+                "Save each dataset with File > Save current dataset as, then resave.",
+            )
             return
         filename = filenames[0] if len(datasets) == 1 else ""
+        prompted = False
         if len(datasets) == 1 and not filename:
+            prompted = True
             qt_widgets = _require_qt_widgets()
-            filename, _filter = qt_widgets.QFileDialog.getSaveFileName(
+            filename = choose_path(
+                qt_widgets,
                 parent,
                 "Save current dataset as",
-                str(datasets[0].get("filename") or ""),
+                _save_as_suggestion(datasets[0]),
                 "EEGPrep/EEGLAB datasets (*.set);;All files (*)",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                mode="save",
+                native_file_dialogs=self.native_file_dialogs,
+                confirm_overwrite=False,
             )
+            if filename:
+                filename = _confirm_set_overwrite(parent, filename)
             filenames = [filename]
         if len(datasets) == 1 and not filename:
             return
         from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
+        written: list[str] = []
         for eeg, filename in zip(datasets, filenames):
             pop_saveset(eeg, filename)
-            _apply_save_metadata(eeg, filename)
+            actual = _existing_dataset_filename(eeg)
+            _apply_save_metadata(eeg, actual)
+            written.append(actual)
         stored = datasets if isinstance(selection, list) else datasets[0]
-        command = (
-            "EEG = pop_saveset(EEG, 'savemode', 'resave');" if resave else f"EEG = pop_saveset(EEG, {filenames[0]!r});"
-        )
-        self._store_current_from_gui(stored, command=command, mark_saved=True)
+        if resave and not prompted:
+            command = "EEG = pop_saveset(EEG, 'savemode', 'resave');"
+        else:
+            # EEGLAB history form: separate 'filename' and 'filepath' (F27).
+            first = datasets[0]
+            command = (
+                f"EEG = pop_saveset(EEG, 'filename', {format_history_value(first['filename'])}, "
+                f"'filepath', {format_history_value(first['filepath'])});"
+            )
+        self._store_current_from_gui(stored, command=command, mark_saved=True, record_dataset_history=False)
         self._refresh()
 
     def _import_dataset(self, action: str, parent: Any | None) -> None:
         qt_widgets = _require_qt_widgets()
+        if action in {"pop_biosig", "pop_mneio"}:
+            from eegprep.functions.adminfunc.plugin_menu import ensure_reader_installed
+
+            if not ensure_reader_installed("biosig" if action == "pop_biosig" else "mne", parent):
+                return
         if action == "pop_importbids":
-            source = qt_widgets.QFileDialog.getExistingDirectory(
+            source = choose_path(
+                qt_widgets,
                 parent,
                 "Import BIDS folder structure",
-                "",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs, directories=True),
+                getattr(self, "_last_data_folder", ""),
+                mode="directory",
+                native_file_dialogs=self.native_file_dialogs,
             )
             if not source:
                 return
             from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids
 
-            eeg_out, command = pop_importbids(source, return_com=True)
+            study, datasets, command = pop_importbids(source, gui=True, return_study=True, return_com=True)
+            if not command:
+                return
+            self.session.echo_command(command)
+            loaded = datasets if isinstance(datasets, list) else [datasets]
+            self.session.set_study(study, loaded, command=command)
+            self._refresh()
+            return
+        elif action == "pop_mneio":
+            from eegprep.functions.popfunc.pop_mneio import pop_mneio
+
+            eeg_out, command = pop_mneio(gui=True, return_com=True)
+            filename = str(Path(eeg_out["filepath"]) / eeg_out["filename"]) if command else ""
         else:
-            filename = self._open_import_filename(action, parent)
-            if not filename:
+            filename = "" if action == "pop_importdata" else self._open_import_filename(action, parent)
+            if not filename and action != "pop_importdata":
                 return
             if action == "pop_importdata":
-                srate = self._ask_float(parent, "Import data", "Data sampling rate (Hz)", 1.0)
-                if srate is None:
-                    return
                 from eegprep.functions.popfunc.pop_importdata import pop_importdata
 
-                eeg_out, command = pop_importdata("data", filename, "srate", srate, return_com=True)
+                eeg_out, command = pop_importdata(
+                    gui=True, datasets=self.session.ALLEEG, workspace=self.session.console_namespace, return_com=True
+                )
             elif action == "pop_biosig":
                 from eegprep.functions.popfunc.pop_biosig import pop_biosig
 
-                eeg_out, command = pop_biosig(filename, return_com=True)
-            elif action == "pop_fileio_brainvision_mat":
-                from eegprep.functions.popfunc.pop_fileio_brainvision_mat import pop_fileio_brainvision_mat
+                eeg_out, command = pop_biosig(filename, gui=True, return_com=True)
+            elif action == "pop_readedf":
+                from eegprep.functions.popfunc.pop_readedf import pop_readedf
 
-                eeg_out, command = pop_fileio_brainvision_mat(filename, return_com=True)
-            elif action == "pop_fileio_brainvision":
+                eeg_out, command = pop_readedf(filename, return_com=True)
+            elif action == "pop_loadbva":
+                from eegprep.functions.popfunc.pop_fileio_brainvision_mat import pop_loadbva
+
+                eeg_out, command = pop_loadbva(filename, return_com=True)
+            elif action == "pop_loadbv":
                 from eegprep.functions.popfunc.pop_loadbv import pop_loadbv
 
-                eeg_out, command = pop_loadbv(filename, return_com=True)
-            else:
-                from eegprep.functions.popfunc.pop_fileio import pop_fileio
+                eeg_out, command = pop_loadbv(filename, gui=True, return_com=True)
+            elif action == "pop_loadcnt":
+                from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
 
-                eeg_out, command = pop_fileio(filename, return_com=True)
-        self._store_current_from_gui(eeg_out, new=True, command=command)
+                eeg_out, command = pop_loadcnt(filename, gui=True, return_com=True)
+            elif action == "pop_readegi":
+                from eegprep.functions.popfunc.pop_readegi import pop_readegi
+
+                eeg_out, command = pop_readegi(filename, gui=True, return_com=True)
+            elif action == "pop_loadeeg":
+                from eegprep.functions.popfunc.pop_loadeeg import pop_loadeeg
+
+                eeg_out, command = pop_loadeeg(filename, gui=True, return_com=True)
+            else:
+                from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+                eeg_out, command = pop_mffimport(filename, gui=True, return_com=True)
+        if not command:
+            return
+        self._last_data_folder = str(Path(filename).parent) if filename else getattr(self, "_last_data_folder", "")
+        # Each importer already writes its command into EEG.history.
+        self._commit_processed_dataset_from_gui(
+            eeg_out, command=command, parent=parent, new=True, record_dataset_history=False
+        )
         self._refresh()
 
     def _open_import_filename(self, action: str, parent: Any | None) -> str:
         qt_widgets = _require_qt_widgets()
+        if action == "pop_mffimport":
+            return choose_path(
+                qt_widgets,
+                parent,
+                "Select an EGI MFF folder",
+                "",
+                mode="directory",
+                native_file_dialogs=self.native_file_dialogs,
+            )
         filters = {
             "pop_importdata": "Data arrays (*.txt *.csv *.tsv *.mat *.npy *.npz *.fdt);;All files (*)",
-            "pop_biosig": "BIOSIG files (*.bdf *.edf *.gdf);;All files (*)",
-            "pop_fileio_mff": "EGI MFF (*.mff);;All files (*)",
-            "pop_fileio_cnt": "Neuroscan CNT (*.cnt);;All files (*)",
-            "pop_fileio_eeg": "Neuroscan/BrainVision EEG (*.eeg);;All files (*)",
-            "pop_fileio_brainvision": "BrainVision header (*.vhdr);;All files (*)",
-            "pop_fileio_brainvision_mat": "BrainVision Analyzer MATLAB (*.mat);;All files (*)",
+            "pop_biosig": "BioSig files (*.bdf *.edf *.gdf);;All files (*)",
+            "pop_readedf": "EDF and BDF files (*.edf *.bdf *.EDF *.BDF);;All files (*)",
+            "pop_readegi": "EGI Simple Binary (*.raw *.RAW);;All files (*)",
+            "pop_loadcnt": "Neuroscan CNT (*.cnt);;All files (*)",
+            "pop_loadeeg": "Neuroscan EEG (*.eeg *.EEG);;All files (*)",
+            "pop_loadbv": "BrainVision header (*.vhdr *.ahdr);;All files (*)",
+            "pop_loadbva": "BrainVision Analyzer MATLAB (*.mat);;All files (*)",
         }
-        filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
+        filename = choose_path(
+            qt_widgets,
             parent,
             "Import data",
-            "",
-            filters.get(action, "EEG files (*.set *.edf *.bdf *.gdf *.vhdr *.mff *.cnt *.eeg);;All files (*)"),
-            **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+            getattr(self, "_last_data_folder", ""),
+            filters.get(
+                action, "EEG files (*.set *.edf *.bdf *.gdf *.vhdr *.ahdr *.mff *.cnt *.eeg *.EEG *.raw);;All files (*)"
+            ),
+            native_file_dialogs=self.native_file_dialogs,
         )
         return filename
 
@@ -586,97 +805,95 @@ class MenuActionDispatcher:
             return
         qt_widgets = _require_qt_widgets()
         if action == "pop_chanevent":
-            channel, ok = qt_widgets.QInputDialog.getInt(parent, "Import event info", "Event channel index", 1, 1)
-            if not ok:
-                return
             from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
 
-            eeg_out, command = pop_chanevent(selection, channel, return_com=True)
+            eeg_out, command = pop_chanevent(selection, gui=True, return_com=True)
+        elif action == "pop_importepoch":
+            from eegprep.functions.popfunc.pop_importepoch import pop_importepoch
+
+            eeg_out, command = pop_importepoch(selection, gui=True, return_com=True)
+        elif action == "pop_importevent":
+            from eegprep.functions.popfunc.pop_importevent import pop_importevent
+
+            eeg_out, command = pop_importevent(
+                selection, gui=True, workspace=self.session.console_namespace, return_com=True
+            )
+        elif action == "pop_importerplab":
+            from eegprep.functions.popfunc.pop_importerplab import pop_importerplab
+
+            eeg_out, command = pop_importerplab(selection, gui=True, return_com=True)
         else:
-            filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
+            filename = choose_path(
+                qt_widgets,
                 parent,
                 "Import event/epoch info",
                 "",
                 "Text tables (*.txt *.tsv *.csv *.log);;All files (*)",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                native_file_dialogs=self.native_file_dialogs,
             )
             if not filename:
                 return
-            if action == "pop_importepoch":
-                from eegprep.functions.popfunc.pop_importepoch import pop_importepoch
-
-                eeg_out, command = pop_importepoch(selection, filename, return_com=True)
-            elif action == "pop_importpres":
+            if action == "pop_importpres":
                 from eegprep.functions.popfunc.pop_importpres import pop_importpres
 
-                eeg_out, command = pop_importpres(selection, filename, return_com=True)
-            elif action == "pop_importerplab":
-                from eegprep.functions.popfunc.pop_importerplab import pop_importerplab
-
-                eeg_out, command = pop_importerplab(selection, filename, return_com=True)
+                eeg_out, command = pop_importpres(selection, filename, gui=True, return_com=True)
             else:
                 from eegprep.functions.popfunc.pop_importevent import pop_importevent
 
                 eeg_out, command = pop_importevent(selection, "event", filename, "append", "no", return_com=True)
+        if not command:
+            return
         self._store_current_from_gui(eeg_out, command=command)
         self._refresh()
 
     def _export_current_dataset(self, action: str, variant: str, parent: Any | None) -> None:
-        allow_multiple = action in {"pop_exportbids", "bids_exporter"}
-        selection = self._current_selection_or_warn(parent, allow_multiple=allow_multiple)
+        selection = self._current_selection_or_warn(parent)
         if selection is None:
             return
-        qt_widgets = _require_qt_widgets()
-        if action in {"pop_exportbids", "bids_exporter"}:
-            directory = qt_widgets.QFileDialog.getExistingDirectory(
-                parent,
-                "Export to BIDS folder structure",
-                "",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs, directories=True),
-            )
-            if not directory:
-                return
-            from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
+        if action == "pop_export":
+            from eegprep.functions.popfunc.pop_export import pop_export
 
-            _output, command = pop_exportbids(selection, directory, return_com=True)
+            command = pop_export(selection)
+        elif action == "pop_writeeeg":
+            from eegprep.functions.popfunc.pop_writeeeg import pop_writeeeg
+
+            command = pop_writeeeg(selection)
         else:
-            filename, _filter = qt_widgets.QFileDialog.getSaveFileName(
+            qt_widgets = _require_qt_widgets()
+            filename = choose_path(
+                qt_widgets,
                 parent,
                 "Export data",
                 "",
                 _export_filter(action),
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                mode="save",
+                native_file_dialogs=self.native_file_dialogs,
             )
             if not filename:
                 return
-            if action == "pop_export":
-                from eegprep.functions.popfunc.pop_export import pop_export
-
-                command = pop_export(selection, filename, "transpose", "on")
-            elif action == "pop_expica":
+            if action == "pop_expica":
                 from eegprep.functions.popfunc.pop_expica import pop_expica
 
-                command = pop_expica(selection, filename, variant or "weights")
-            elif action == "pop_expevents":
+                command = pop_expica(selection, variant or "weights", filename)
+            else:
                 from eegprep.functions.popfunc.pop_expevents import pop_expevents
 
                 command = pop_expevents(selection, filename)
-            else:
-                from eegprep.functions.popfunc.pop_writeeeg import pop_writeeeg
-
-                command = pop_writeeeg(selection, filename)
+        if not command:
+            return
         self._add_history_from_gui(command)
         self._refresh()
 
     def _study_action(self, action: str, variant: str, parent: Any | None) -> None:
         if action == "pop_loadstudy":
             qt_widgets = _require_qt_widgets()
-            filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
+            filename = choose_path(
+                qt_widgets,
                 parent,
                 "Load existing study",
                 "",
                 "STUDY files (*.study *.json);;All files (*)",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                native_file_dialogs=self.native_file_dialogs,
             )
             if not filename:
                 return
@@ -694,22 +911,44 @@ class MenuActionDispatcher:
                 return
             filename = _existing_study_filename(self.session.STUDY) if variant == "resave" else ""
             if not filename:
-                filename, _filter = qt_widgets.QFileDialog.getSaveFileName(
+                filename = choose_path(
+                    qt_widgets,
                     parent,
                     "Save current study as",
                     "",
                     "STUDY files (*.study);;All files (*)",
-                    **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                    mode="save",
+                    native_file_dialogs=self.native_file_dialogs,
                 )
             if not filename:
                 return
             from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 
-            study, command = pop_savestudy(
-                self.session.STUDY, self.session.ALLEEG, filename, savemode=variant or None, return_com=True
+            resavedatasets = "off"
+            unsaved = [eeg for eeg in self.session.ALLEEG if isinstance(eeg, dict) and eeg.get("saved") == "no"]
+            if unsaved and parent is not None:
+                choice = questdlg2(
+                    "Some datasets have been modified, do you want to resave them?",
+                    "Save study",
+                    "Cancel",
+                    "No",
+                    "Yes",
+                    "Yes",
+                    parent=parent,
+                )
+                if choice in {"", "Cancel"}:
+                    return
+                if choice == "Yes":
+                    resavedatasets = "on"
+            study, _datasets, command = pop_savestudy(
+                self.session.STUDY,
+                self.session.ALLEEG,
+                filename,
+                savemode=variant or None,
+                **({"resavedatasets": "on"} if resavedatasets == "on" else {}),
             )
             self.session.echo_command(command)
-            self.session.set_study(study, command=command)
+            self.session.set_study(study, _datasets if resavedatasets == "on" else None, command=command)
             self._refresh()
             return
         if action == "pop_studydesign":
@@ -786,23 +1025,17 @@ class MenuActionDispatcher:
             self._refresh()
             return
         if action == "pop_studywizard":
-            qt_widgets = _require_qt_widgets()
-            filenames, _filter = qt_widgets.QFileDialog.getOpenFileNames(
-                parent,
-                "Browse for datasets",
-                "",
-                "EEGPrep/EEGLAB datasets (*.set *.mat);;All files (*)",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
-            )
-            if not filenames:
-                return
             from eegprep.functions.studyfunc.pop_studywizard import pop_studywizard
 
-            study, alleeg, command = pop_studywizard(filenames, return_com=True)
+            study, alleeg, command = pop_studywizard(gui=True, return_com=True)
+            if not command:
+                return
         elif action == "pop_studyerp":
             from eegprep.functions.studyfunc.pop_studyerp import pop_studyerp
 
-            study, alleeg, command = pop_studyerp(self.session.ALLEEG, return_com=True)
+            study, alleeg, command = pop_studyerp(self.session.ALLEEG, gui=True, return_com=True)
+            if not command:
+                return
         elif action == "pop_study" and variant == "edit":
             if not self.session.STUDY:
                 self._warn(parent, "Create or load a STUDY before editing study info")
@@ -826,60 +1059,27 @@ class MenuActionDispatcher:
         self._refresh()
 
     def _edit_options(self, parent: Any | None) -> None:
-        from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
-        from eegprep.functions.adminfunc.pop_editoptions import pop_editoptions
-
-        allmenus_val = int(EEG_OPTIONS.get("option_allmenus", 0))
-        native_dialogs_val = int(EEG_OPTIONS.get("option_native_dialogs", 1))
-
-        if parent is None:
-            allmenus_val = int(not bool(allmenus_val))
-        else:
-            qt_widgets = _require_qt_widgets()
-            dialog = qt_widgets.QDialog(parent)
-            dialog.setWindowTitle("EEGPrep preferences")
-            layout = qt_widgets.QVBoxLayout(dialog)
-
-            allmenus_cb = qt_widgets.QCheckBox("Show advanced legacy menu items?")
-            allmenus_cb.setChecked(bool(allmenus_val))
-            layout.addWidget(allmenus_cb)
-
-            group_box = qt_widgets.QGroupBox("Experimental Features")
-            group_layout = qt_widgets.QVBoxLayout(group_box)
-            native_dialogs_cb = qt_widgets.QCheckBox("Use Native OS Dialogs")
-            native_dialogs_cb.setChecked(bool(native_dialogs_val))
-            group_layout.addWidget(native_dialogs_cb)
-            layout.addWidget(group_box)
-
-            button_box = qt_widgets.QDialogButtonBox(
-                qt_widgets.QDialogButtonBox.Ok | qt_widgets.QDialogButtonBox.Cancel
-            )
-            button_box.accepted.connect(dialog.accept)
-            button_box.rejected.connect(dialog.reject)
-            layout.addWidget(button_box)
-
-            if dialog.exec() != qt_widgets.QDialog.Accepted:
-                return
-
-            allmenus_val = int(allmenus_cb.isChecked())
-            native_dialogs_val = int(native_dialogs_cb.isChecked())
-
-        command = pop_editoptions(option_allmenus=allmenus_val, option_native_dialogs=native_dialogs_val)
+        command = pop_editoptions(gui=True)
+        if not command:
+            return
         self._add_history_from_gui(command)
-        self._info(
-            parent,
-            "Preferences updated. File-dialog changes apply immediately; reopen the main window to rebuild menus.",
-        )
         self._refresh()
 
     def _save_history(self, variant: str, parent: Any | None) -> None:
         qt_widgets = _require_qt_widgets()
-        filename, _filter = qt_widgets.QFileDialog.getSaveFileName(
+        suggestion = "eegprephist.m"
+        if variant == "dataset" and isinstance(self.session.EEG, dict):
+            folder = str(self.session.EEG.get("filepath") or "").strip()
+            if folder:
+                suggestion = str(Path(folder) / "eegprephist.m")
+        filename = choose_path(
+            qt_widgets,
             parent,
             "Save history script",
-            "eegprephist.m",
-            "MATLAB scripts (*.m);;All files (*)",
-            **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+            suggestion,
+            "History scripts (*.m *.py);;MATLAB scripts (*.m);;Python scripts (*.py);;All files (*)",
+            mode="save",
+            native_file_dialogs=self.native_file_dialogs,
         )
         if not filename:
             return
@@ -897,12 +1097,13 @@ class MenuActionDispatcher:
 
     def _run_script(self, parent: Any | None) -> None:
         qt_widgets = _require_qt_widgets()
-        filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
+        filename = choose_path(
+            qt_widgets,
             parent,
             "Run history script",
             "",
             "Scripts (*.py *.m *.txt);;All files (*)",
-            **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+            native_file_dialogs=self.native_file_dialogs,
         )
         if not filename:
             return
@@ -929,44 +1130,13 @@ class MenuActionDispatcher:
             "command": command,
         }
         script_eeg = namespace.get("EEG", self.session.EEG)
+        if not state["alleeg"] and has_eeg_data(script_eeg):
+            # eeglab.m:1522-1523, 1681-1691: redraw stores an unstored EEG into empty ALLEEG and selects set 1.
+            state["alleeg"] = [script_eeg]
+            state["currentset"] = 1
         if script_eeg is not self.session.EEG:
             state["eeg"] = script_eeg
         self.session.apply_workspace_state(**state)
-        self._refresh()
-
-    def _bids_tool_action(self, action: str, parent: Any | None) -> None:
-        if action == "validate_bids":
-            qt_widgets = _require_qt_widgets()
-            directory = qt_widgets.QFileDialog.getExistingDirectory(
-                parent,
-                "Validate BIDS dataset",
-                "",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs, directories=True),
-            )
-            if not directory:
-                return
-            from eegprep.plugins.EEG_BIDS.bids_tools import validate_bids
-
-            report = validate_bids(directory)
-            self._info(
-                parent, f"BIDS validation complete: {len(report['errors'])} errors, {len(report['warnings'])} warnings."
-            )
-            return
-        target = self.session.STUDY if self.session.CURRENTSTUDY == 1 and self.session.STUDY else self.session.EEG
-        if isinstance(target, list):
-            self._warn(parent, "Select one dataset or a study before editing BIDS metadata")
-            return
-        metadata = self._ask_metadata(parent, action)
-        if metadata is None:
-            return
-        from eegprep.plugins.EEG_BIDS import bids_tools
-
-        updated, command = getattr(bids_tools, action)(target, **metadata)
-        if self.session.CURRENTSTUDY == 1 and self.session.STUDY:
-            self.session.echo_command(command)
-            self.session.set_study(updated, command=command)
-        else:
-            self._store_current_from_gui(updated, command=command)
         self._refresh()
 
     def _show_extension_manager(self, parent: Any | None) -> None:
@@ -974,12 +1144,17 @@ class MenuActionDispatcher:
 
         show_dialog = parent is not None and _qt_widgets() is not None
         plugin_menu(parent=parent if show_dialog else None, session=self.session, show=show_dialog)
+        # Plugins may have been installed or removed in the manager: their menus follow.
+        if show_dialog and self.reload_extensions is not None:
+            self.extension_runtime = self.reload_extensions()
+            self._refresh()
 
     def _run_extension_action(self, action: Any, name: str, _variant: str, parent: Any | None) -> None:
         target = action.load()
         capabilities = tuple(getattr(action, "capabilities", ()) or ())
         result = self._call_extension_target(target, name, parent, capabilities=capabilities)
-        self._apply_extension_result(result)
+        imported = any(capability in capabilities for capability in ("file-import", "imports-eeg"))
+        self._apply_extension_result(result, parent, new=imported)
 
     def _call_extension_target(
         self,
@@ -1045,24 +1220,27 @@ class MenuActionDispatcher:
     ) -> str:
         qt_widgets = _require_qt_widgets()
         if any(capability in capabilities for capability in ("file-export", "exports-eeg")):
-            filename, _filter = qt_widgets.QFileDialog.getSaveFileName(
+            filename = choose_path(
+                qt_widgets,
                 parent,
                 "Export data",
                 "",
                 "All files (*)",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                mode="save",
+                native_file_dialogs=self.native_file_dialogs,
             )
         else:
-            filename, _filter = qt_widgets.QFileDialog.getOpenFileName(
+            filename = choose_path(
+                qt_widgets,
                 parent,
                 "Import data",
                 "",
                 "All files (*)",
-                **file_dialog_kwargs(qt_widgets, native_file_dialogs=self.native_file_dialogs),
+                native_file_dialogs=self.native_file_dialogs,
             )
         return filename
 
-    def _apply_extension_result(self, result: Any) -> None:
+    def _apply_extension_result(self, result: Any, parent: Any | None, *, new: bool = False) -> None:
         # Imported here to break the menu_actions <-> console import cycle; the
         # console owns the canonical pop-result interpretation contract.
         from eegprep.functions.adminfunc.console import _extract_pop_dataset_state, _extract_pop_eeg_and_command
@@ -1076,7 +1254,10 @@ class MenuActionDispatcher:
             return
         eeg_out, command = _extract_pop_eeg_and_command(result)
         if eeg_out is not None:
-            self._store_current_from_gui(eeg_out, command=command)
+            if new and command:
+                self._commit_processed_dataset_from_gui(eeg_out, command=command, parent=parent, new=True)
+            else:
+                self._store_current_from_gui(eeg_out, command=command, new=new)
             self._refresh()
             return
         if command:
@@ -1087,6 +1268,22 @@ class MenuActionDispatcher:
         selection = self._current_selection_or_warn(parent, allow_multiple=name in _MULTIPLE_DATASET_ACTIONS)
         if selection is None:
             return
+        if parent is not None and isinstance(selection, list) and len(selection) > 1:
+            if (
+                questdlg2(
+                    "When processing multiple datasets, it is not possible to enter new names "
+                    "for the newly created datasets and old datasets are overwritten.\n"
+                    "You may still cancel this operation.",
+                    "Multiple dataset warning",
+                    "Cancel",
+                    "Proceed",
+                    "Proceed",
+                    parent=parent,
+                )
+                != "Proceed"
+            ):
+                return
+        leading_command = ""
         if name == "pop_adjustevents":
             from eegprep.functions.popfunc.pop_adjustevents import pop_adjustevents
 
@@ -1099,7 +1296,7 @@ class MenuActionDispatcher:
         elif name == "pop_editset":
             from eegprep.functions.popfunc.pop_editset import pop_editset
 
-            out = pop_editset(selection, return_com=True)
+            out = pop_editset(selection, alleeg=self.session.ALLEEG, return_com=True)
         elif name == "pop_editeventfield":
             from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield
 
@@ -1199,27 +1396,37 @@ class MenuActionDispatcher:
 
             def accept_eegplot(eeg_out: Any, command: str) -> None:
                 with self.session.gui_action("pop_eegplot"):
-                    if command:
-                        store_new = eegplot_accept_creates_dataset(selection, eeg_out, reject)
-                        store_command = "" if command in recorded_commands else command
-                        recorded_commands.add(command)
-                        store_index = None if store_new else target_index
-                        self._store_current_from_gui(
-                            eeg_out,
-                            new=store_new,
-                            command=store_command,
-                            index=store_index,
-                        )
+                    if not command:
+                        self._store_current_from_gui(eeg_out, command="", index=target_index)
                         self._refresh()
+                        return
+                    store_new = eegplot_accept_creates_dataset(selection, eeg_out, reject)
+                    if store_new and parent is not None:
+                        self._commit_processed_dataset_from_gui(eeg_out, command=command, parent=parent)
+                        self._refresh()
+                        return
+                    store_command = "" if command in recorded_commands else command
+                    recorded_commands.add(command)
+                    store_index = None if store_new else target_index
+                    self._store_current_from_gui(
+                        eeg_out,
+                        new=store_new,
+                        command=store_command,
+                        index=store_index,
+                    )
+                    self._refresh()
 
-            out = pop_eegplot(
-                selection,
-                icacomp=icacomp,
-                superpose=superpose,
-                reject=reject,
-                command_callback=accept_eegplot,
-                return_com=True,
-            )
+            plot_kwargs: dict[str, Any] = {
+                "icacomp": icacomp,
+                "command_callback": accept_eegplot,
+                "return_com": True,
+            }
+            # eeglab.m calls pop_eegplot(EEG, icacomp) for both Reject by inspection entries,
+            # so pop_eegplot asks how to apply marks before the browser opens.
+            if variant in {"channels", "components"}:
+                plot_kwargs["superpose"] = superpose
+                plot_kwargs["reject"] = reject
+            out = pop_eegplot(selection, **plot_kwargs)
             command = out[1] if isinstance(out, tuple) and len(out) > 1 else ""
             if command:
                 self._add_history_from_gui(command)
@@ -1259,6 +1466,8 @@ class MenuActionDispatcher:
             command = out[1] if isinstance(out, tuple) and len(out) > 1 else ""
             eeg_out = out[0] if isinstance(out, tuple) and out else out
             if name == "pop_rejcont":
+                if command:
+                    self._add_history_from_gui(command)
                 return
             if command:
                 self._store_current_from_gui(eeg_out, command=command)
@@ -1270,13 +1479,19 @@ class MenuActionDispatcher:
 
             out = pop_rejchan(selection, return_com=True)
         elif name == "pop_rejepoch":
+            from eegprep.functions.popfunc.eeg_rejsuperpose import eeg_rejsuperpose
             from eegprep.functions.popfunc.pop_rejepoch import pop_rejepoch
 
             if isinstance(selection, list):
                 self._warn(parent, "Select one dataset before rejecting marked epochs.")
                 return
-            marks = (selection.get("reject") or {}).get("rejglobal", [])
-            out = pop_rejepoch(selection, marks, return_com=True)
+            # eeglab.m:663-664 (data) and eeglab.m:676-677 (ICA) superpose before pop_rejepoch.
+            if parent is not None and not _confirm_reject_epochs(parent):
+                return
+            typerej = 0 if variant == "ica" else 1
+            superposed, superpose_command = eeg_rejsuperpose(selection, typerej, 1, 1, 1, 1, 1, 1, 1, return_com=True)
+            out = pop_rejepoch(superposed, return_com=True)
+            leading_command = superpose_command
         elif name == "pop_rejmenu":
             from eegprep.functions.popfunc.pop_rejmenu import pop_rejmenu
 
@@ -1313,11 +1528,33 @@ class MenuActionDispatcher:
             self._refresh()
             return
         if command:
-            if name in _NEWSET_COMMIT_ACTIONS:
-                self._commit_processed_dataset_from_gui(eeg_out, command=command, parent=parent)
+            commit_newset = name in _NEWSET_COMMIT_ACTIONS or (
+                name == "pop_rejmenu"
+                and isinstance(selection, dict)
+                and isinstance(eeg_out, dict)
+                and int(eeg_out.get("trials", 1) or 1) < int(selection.get("trials", 1) or 1)
+            )
+            if commit_newset:
+                self._commit_processed_dataset_from_gui(
+                    eeg_out, command=command, parent=parent, leading_command=leading_command
+                )
             else:
                 self._store_current_from_gui(eeg_out, command=command)
             self._refresh()
+
+    async def _run_pop_iclabel_async(self, parent: Any | None, *, renderer: Any | None = None) -> None:
+        selection = self._current_selection_or_warn(parent, allow_multiple=True)
+        if selection is None:
+            return
+        from eegprep.plugins.ICLabel.pop_iclabel import pop_iclabel_async
+
+        target_state = self.session.dataset_state_token()
+        eeg_out, command = await pop_iclabel_async(selection, renderer=renderer, return_com=True)
+        if not command:
+            return
+        self.session.require_dataset_state_unchanged(target_state, "ICLabel")
+        self._store_current_from_gui(self.session.carry_current_history(eeg_out), command=command)
+        self._refresh()
 
     def _run_pop_runica_long_task(
         self,
@@ -1426,9 +1663,17 @@ class MenuActionDispatcher:
         if not self.session.STUDY:
             self._warn(parent, "No current STUDY")
             return
-        command = "CURRENTSTUDY = 1"
+        # EEGLAB eeglab.m "Select the study set" retrieves every STUDY dataset.
+        indices = [index for index, eeg in enumerate(self.session.ALLEEG, start=1) if eeg]
+        command = "CURRENTSTUDY = 1;"
+        if indices:
+            previous = format_history_value(self.session.current_set_value())
+            command = (
+                f"[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, {previous}, "
+                f"'retrieve', {format_history_value(indices)}, 'study', 1);{command}"
+            )
         self.session.echo_command(command)
-        self.session.select_study(command=command)
+        self.session.select_study(indices, command=command)
         self._refresh()
 
     def _copy_current_dataset(self, parent: Any | None) -> None:
@@ -1456,7 +1701,7 @@ class MenuActionDispatcher:
         default_indices = selected if len(selected) >= 2 else None
         eeg_out, command = pop_mergeset(self.session.ALLEEG, default_indices, gui=True, return_com=True)
         if command:
-            self._store_current_from_gui(eeg_out, new=True, command=command)
+            self._commit_processed_dataset_from_gui(eeg_out, command=command, parent=parent, new=True)
             self._refresh()
 
     def _run_rejsuperpose(self, variant: str, parent: Any | None) -> None:
@@ -1465,9 +1710,19 @@ class MenuActionDispatcher:
             return
         from eegprep.functions.popfunc.eeg_rejsuperpose import eeg_rejsuperpose
 
-        typerej = 0 if variant == "data_to_ica" else 1
+        # eeglab.m:661-662 exports data marks onto icarejmanual; lines 674-675 export ICA marks onto rejmanual.
+        typerej = 1 if variant == "data_to_ica" else 0
         eeg_out, command = eeg_rejsuperpose(selection, typerej, 1, 1, 1, 1, 1, 1, 1, return_com=True)
-        self._store_current_from_gui(eeg_out, command=command)
+        reject = eeg_out.setdefault("reject", {})
+        copied = reject["rejglobal"].copy()
+        if variant == "data_to_ica":
+            reject["icarejmanual"] = copied
+            copy_command = "EEG.reject.icarejmanual = EEG.reject.rejglobal;"
+        else:
+            reject["rejmanual"] = copied
+            copy_command = "EEG.reject.rejmanual = EEG.reject.rejglobal;"
+        self._add_history_from_gui(command)
+        self._store_current_from_gui(eeg_out, command=copy_command)
         self._refresh()
 
     def _run_dipfit_function(self, name: str, parent: Any | None) -> None:
@@ -1584,6 +1839,13 @@ class MenuActionDispatcher:
             # Like EEGLAB's menu, the dialog reopens with the last matching command's values.
             lastcom = eegh_find(self.session.ALLCOM, f"pop_erpimage(EEG, {typeplot},")
             _result, command = pop_erpimage(selection, typeplot, lastcom=lastcom, return_com=True)
+        elif name == "pop_envtopo" and variant == "compare":
+            from eegprep.functions.popfunc.pop_envtopo import pop_envtopo
+
+            alleeg = list(self.session.ALLEEG)
+            if len(alleeg) < 2:
+                raise ValueError("pop_envtopo: Need at least 2 datasets")
+            _result, command = pop_envtopo(alleeg, return_com=True)
         elif name == "pop_envtopo":
             from eegprep.functions.popfunc.pop_envtopo import pop_envtopo
 
@@ -1636,32 +1898,56 @@ class MenuActionDispatcher:
     def _store_current_from_gui(self, eeg: Any, **kwargs: Any) -> Any:
         command = kwargs.get("command")
         self.session.echo_command(command)
-        return self.session.store_current(eeg, **kwargs)
+        index = self.session.store_current(eeg, **kwargs)
+        if command and kwargs.get("new"):
+            self._add_history_from_gui("[ALLEEG EEG CURRENTSET] = eeg_store(ALLEEG, EEG, 0);")
+        return index
 
-    def _commit_processed_dataset_from_gui(self, eeg: Any, *, command: str, parent: Any | None) -> None:
+    def _commit_processed_dataset_from_gui(
+        self,
+        eeg: Any,
+        *,
+        command: str,
+        parent: Any | None,
+        leading_command: str = "",
+        new: bool = False,
+        record_dataset_history: bool = True,
+    ) -> None:
         if not command:
             return
+        if any(not has_eeg_data(dataset) for dataset in (eeg if isinstance(eeg, list) else [eeg])):
+            function = command.split("=", 1)[-1].strip().split("(", 1)[0]
+            raise ValueError(
+                f"{function}: EEG.data is empty. Choose a selection containing at least one channel, sample, and epoch."
+            )
         old_currentset = self.session.current_set_value()
         old_selection = list(self.session.CURRENTSET)
         gui = parent is not None and not isinstance(eeg, list)
         if isinstance(eeg, list):
             for offset, _dataset in enumerate(eeg, start=1):
                 logger.info("Processing group dataset %s of %s.", offset, len(eeg))
+        study = int(bool(self.session.STUDY))
+        newset_options = (
+            {"study": study}
+            if isinstance(eeg, list)
+            else {"gui": "on" if gui else "off", "overwrite": "off" if gui or new else "on", "study": study}
+        )
         alleeg, current, current_set, newset_command = pop_newset(
             self.session.ALLEEG,
             eeg,
             old_currentset,
-            "gui",
-            "on" if gui else "off",
-            "overwrite",
-            "on" if isinstance(eeg, list) or not gui else "off",
+            **newset_options,
         )
         if not newset_command:
             if old_selection:
                 self.session.retrieve(old_selection if len(old_selection) > 1 else old_selection[0])
             return
+        if leading_command:
+            self.session.echo_command(leading_command)
+            self.session.add_history(leading_command, notify=False)
+        # An asynchronous command stored through here must pass through eeglab_history_command first.
         for dataset in current if isinstance(current, list) else [current]:
-            if isinstance(dataset, dict):
+            if isinstance(dataset, dict) and record_dataset_history:
                 eegh(command, dataset)
         self.session.echo_command(command)
         self.session.add_history(command, notify=False)
@@ -1674,8 +1960,12 @@ class MenuActionDispatcher:
 
     def _retrieve_dataset(self, index: int) -> None:
         was_study = self.session.CURRENTSTUDY == 1
+        previous = format_history_value(self.session.current_set_value())
         self.session.retrieve(index)
-        command = f"[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, 'retrieve', {index});"
+        command = (
+            f"[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, {previous}, "
+            f"'retrieve', {index}, 'study', {int(bool(self.session.STUDY))});"
+        )
         if was_study:
             self.session.apply_workspace_state(currentstudy=0)
             command = f"CURRENTSTUDY = 0;{command}"
@@ -1708,39 +1998,26 @@ class MenuActionDispatcher:
         return None
 
     def _warn(self, parent: Any | None, message: str) -> None:
-        qt_widgets = _qt_widgets()
-        if qt_widgets is not None:
-            qt_widgets.QMessageBox.warning(parent, "EEGPrep", message)
+        action = self.session.active_gui_action().partition(":")[0]
+        if action and not message.startswith(action):
+            if action in {"pop_loadset", "pop_loadeeg", "pop_biosig"}:
+                message = (
+                    f"{action}: the dataset was not loaded, for the reason below. If the file cannot be read, "
+                    f"check the filename and file format; re-export the file if it is damaged.\n{message}"
+                )
+            else:
+                message = f"{action}: {message}"
+        if _qt_widgets() is not None:
+            warndlg2(message, "EEGPrep", parent=parent)
 
     def _info(self, parent: Any | None, message: str) -> None:
-        qt_widgets = _qt_widgets()
-        if qt_widgets is not None:
-            qt_widgets.QMessageBox.information(parent, "EEGPrep", message)
+        if _qt_widgets() is not None:
+            warndlg2(message, "EEGPrep", parent=parent)
 
     def _ask_float(self, parent: Any | None, title: str, label: str, value: float) -> float | None:
         qt_widgets = _require_qt_widgets()
         result, ok = qt_widgets.QInputDialog.getDouble(parent, title, label, value, 0.0)
         return float(result) if ok else None
-
-    def _ask_metadata(self, parent: Any | None, action: str) -> dict[str, str] | None:
-        qt_widgets = _require_qt_widgets()
-        text, ok = qt_widgets.QInputDialog.getMultiLineText(
-            parent,
-            "BIDS metadata",
-            "Enter one key=value pair per line",
-            _default_bids_metadata(action),
-        )
-        if not ok:
-            return None
-        metadata = {}
-        for line in text.splitlines():
-            if not line.strip():
-                continue
-            if "=" not in line:
-                raise ValueError("BIDS metadata lines must use key=value syntax")
-            key, value = line.split("=", 1)
-            metadata[key.strip()] = value.strip()
-        return metadata
 
     def _refresh(self) -> None:
         if self.refresh is not None:
@@ -1753,6 +2030,57 @@ def _existing_dataset_filename(eeg: dict[str, Any]) -> str:
     if filepath and filename:
         return str(Path(filepath) / filename)
     return filename
+
+
+def _resave_set_path(eeg: dict[str, Any]) -> str:
+    path = _existing_dataset_filename(eeg)
+    if path and Path(path).suffix.lower() == ".set":
+        return path
+    return ""
+
+
+def _confirm_reject_epochs(parent: Any | None) -> bool:
+    # pop_rejepoch.m:78-80
+    if _qt_widgets() is None or parent is None:
+        return True
+    return (
+        questdlg2(
+            "Are you sure, you want to reject the labeled trials ?",
+            "Reject pre-labelled epochs -- pop_rejepoch()",
+            "NO",
+            "YES",
+            "YES",
+            parent=parent,
+        )
+        == "YES"
+    )
+
+
+def _confirm_set_overwrite(parent: Any | None, filename: str) -> str:
+    # pop_saveset.m:126-127
+    target = Path(filename).with_suffix(".set")
+    if not target.is_file():
+        return str(target)
+    answer = questdlg2(
+        f"{target} already exists.\nDo you want to replace it?",
+        "Save current dataset as",
+        "No",
+        "Yes",
+        "No",
+        parent=parent,
+    )
+    return str(target) if answer == "Yes" else ""
+
+
+def _save_as_suggestion(eeg: dict[str, Any]) -> str:
+    existing = _resave_set_path(eeg)
+    if existing:
+        return existing
+    filename = str(eeg.get("filename") or "")
+    filepath = str(eeg.get("filepath") or "")
+    stem = Path(filename).stem if filename else str(eeg.get("setname") or "dataset")
+    suggestion = f"{stem}.set"
+    return str(Path(filepath) / suggestion) if filepath else suggestion
 
 
 def _existing_study_filename(study: dict[str, Any]) -> str:
@@ -1777,14 +2105,6 @@ def _export_filter(action: str) -> str:
     if action == "pop_expevents":
         return "Text tables (*.tsv *.txt);;All files (*)"
     return "Text files (*.txt *.tsv *.csv);;All files (*)"
-
-
-def _default_bids_metadata(action: str) -> str:
-    if action == "pop_taskinfo":
-        return "TaskName=eeg"
-    if action == "pop_participantinfo":
-        return "participant_id=sub-01"
-    return "trial_type=event"
 
 
 def _icacomp_from_variant(variant: str) -> int:
@@ -1827,8 +2147,6 @@ def _required_extension_parameters(
 
 
 def _pop_eegplot_variant_options(variant: str) -> tuple[int, int, int]:
-    # Mirrors eeglab.m callbacks: cb_eegplot/cb_eegplotrej* omit optional args,
-    # while Plot scroll actions explicitly call pop_eegplot(EEG, icacomp, 1, 1).
     if variant == "components":
         return 0, 1, 1
     if variant == "reject_ica":
@@ -1842,7 +2160,6 @@ def _apply_save_metadata(eeg: dict[str, Any], filename: str) -> None:
     path = Path(filename)
     eeg["filename"] = path.name
     eeg["filepath"] = str(path.parent)
-    eeg["saved"] = "yes"
 
 
 def _docs_url(path: str = "") -> str:

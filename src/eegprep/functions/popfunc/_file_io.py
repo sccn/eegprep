@@ -17,7 +17,10 @@ from eegprep.extras import import_optional_dependency
 if TYPE_CHECKING:
     import mne
 
+from eegprep.functions.adminfunc.eeg_checkchanlocs import eeg_checkchanlocs
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset, strict_mode
+from eegprep.functions.miscfunc.linspace import linspace
+from eegprep.functions.miscfunc.matlab_inputs import struct_records
 from eegprep.functions.popfunc._matlab_fields import matlab_index
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 
@@ -26,18 +29,6 @@ TEXT_EXTENSIONS = {".asc", ".csv", ".dat", ".text", ".tsv", ".txt"}
 MATLAB_EXTENSIONS = {".mat"}
 NUMPY_EXTENSIONS = {".npy", ".npz"}
 FLOAT32_FORMATS = {"float32", "float32le", "float32be"}
-
-
-def normalize_icachansind(value: Any, *, matlab_one_based: bool) -> np.ndarray:
-    """Return EEGPrep's zero-based integer ICA channel indices."""
-    if value is None:
-        return np.array([], dtype=int)
-    indices = np.asarray(value, dtype=float)
-    if indices.size == 0:
-        return np.array([], dtype=int)
-    if matlab_one_based:
-        indices = indices - 1
-    return indices.flatten().astype(int)
 
 
 def ur_indices_to_zero_based(EEG: dict[str, Any]) -> None:
@@ -182,7 +173,7 @@ def eeg_from_data(
             "srate": srate,
             "xmin": float(xmin),
             "xmax": xmax,
-            "times": np.linspace(float(xmin) * 1000, xmax * 1000, pnts) if pnts else np.array([]),
+            "times": linspace(float(xmin) * 1000, xmax * 1000, pnts) if pnts else np.array([]),
             "data": array,
             "chanlocs": _default_chanlocs(nbchan) if chanlocs is None else chanlocs,
             "ref": ref,
@@ -246,25 +237,40 @@ def events_to_records(events: Any) -> list[dict[str, Any]]:
     """Normalize EEG event containers to a list of dictionaries."""
     if events is None:
         return []
+    records = struct_records(events)
+    if records is not None:
+        return [dict(record) for record in records]
     if isinstance(events, np.ndarray):
-        events = events.tolist()
+        events = list(events.ravel(order="F"))
     if isinstance(events, dict):
         return [dict(events)]
     return [dict(event) for event in events]
 
 
+def _mne_chanloc(channel: dict[str, Any], kind: str) -> dict[str, Any]:
+    chanloc = {"labels": channel["ch_name"], "type": kind.upper()}
+    x, y, z = channel["loc"][:3]
+    if np.all(np.isfinite([x, y, z])) and np.any([x, y, z]):
+        # MNE head coordinates are RAS metres; EEGLAB's default nosedir +X is ALS (as in MNE's EEGLAB export).
+        chanloc.update(X=float(y), Y=float(-x), Z=float(z))
+    return chanloc
+
+
 def mne_raw_to_eeg(raw: mne.io.BaseRaw, *, setname: str = "", filename: str = "") -> dict[str, Any]:
     """Convert an MNE Raw object to an EEGPrep EEG dict."""
-    try:
-        data = raw.get_data(units="uV")
-    except TypeError:
-        data = raw.get_data() * 1_000_000.0
+    channel_types = raw.get_channel_types()
+    voltage_types = {"eeg", "eog", "ecg", "emg", "seeg", "ecog", "dbs", "bio"}
+    data = raw.get_data(units={kind: "uV" for kind in voltage_types.intersection(channel_types)})
+    # EEGLAB imports run eeg_checkchanlocs, which strips "EEG " label prefixes (eeg_checkchanlocs.m line 220).
+    chanlocs, _chaninfo, _all_locations = eeg_checkchanlocs(
+        [_mne_chanloc(channel, kind) for channel, kind in zip(raw.info["chs"], channel_types)]
+    )
     eeg = eeg_from_data(
         data,
         srate=float(raw.info["sfreq"]),
         setname=setname,
         nbchan=len(raw.ch_names),
-        chanlocs=[{"labels": name, "type": "EEG"} for name in raw.ch_names],
+        chanlocs=chanlocs,
         filename=Path(filename).name if filename else "",
         filepath=str(Path(filename).parent) if filename else "",
     )
@@ -272,8 +278,9 @@ def mne_raw_to_eeg(raw: mne.io.BaseRaw, *, setname: str = "", filename: str = ""
     if annotations is not None and len(annotations):
         eeg["event"] = [
             {
-                "type": str(annotation["description"]),
-                "latency": float(annotation["onset"]) * float(raw.info["sfreq"]) + 1,
+                "type": str(annotation["description"]).strip() or "boundary",
+                # MNE onsets count from first_samp=0, so remove raw.first_time to index the imported data.
+                "latency": (float(annotation["onset"]) - raw.first_time) * float(raw.info["sfreq"]) + 1,
                 "duration": float(annotation["duration"]) * float(raw.info["sfreq"]),
             }
             for annotation in annotations
@@ -306,7 +313,7 @@ def eeg_to_mne_raw(eeg: dict[str, Any]) -> mne.io.RawArray:
 
 def write_json(path: str | Path, payload: dict[str, Any]) -> None:
     """Write JSON using EEGPrep-safe conversion for NumPy containers."""
-    with Path(path).open("w", encoding="utf-8") as stream:
+    with Path(path).open("w", encoding="utf-8", newline="\n") as stream:
         json.dump(json_safe(payload), stream, indent=2, sort_keys=True)
         stream.write("\n")
 

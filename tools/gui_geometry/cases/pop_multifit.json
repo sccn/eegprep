@@ -1,0 +1,111 @@
+{
+  "title": "Fit multiple ICA components -- pop_multifit()",
+  "geometry": [
+    [
+      1.91,
+      1
+    ],
+    [
+      1.91,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ],
+    [
+      0.5,
+      1.5,
+      1.5,
+      0.8
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Component indices (default:all)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Rejection threshold RV (%)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "100"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Remove dipoles outside the head",
+      "value",
+      0
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Fit bilateral dipoles (check)",
+      "value",
+      0
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Plot resulting dipoles using dipplot (check)",
+      "value",
+      0,
+      "enable",
+      "on"
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "plotting options",
+      "enable",
+      "off"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "'normlen' 'on'",
+      "enable",
+      "off"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "Help",
+      "enable",
+      "off"
+    ]
+  ],
+  "name": "pop_multifit",
+  "source": "plugins/dipfit/pop_multifit.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

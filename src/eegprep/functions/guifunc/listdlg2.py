@@ -11,6 +11,8 @@ from eegprep.functions.guifunc.theme import (
     EEGLAB_CONTROL_BACKGROUND,
     EEGLAB_CONTROL_BORDER,
     EEGLAB_TEXT,
+    eeglab_button_state_style,
+    set_window_stylesheet,
 )
 
 try:  # pragma: no cover - depends on optional GUI dependency
@@ -182,7 +184,8 @@ def _normalise_initial(
 
 
 def _apply_listdlg_style(dialog: Any) -> None:
-    dialog.setStyleSheet(
+    set_window_stylesheet(
+        dialog,
         f"""
         QDialog {{
             background: {EEGLAB_BACKGROUND};
@@ -210,5 +213,6 @@ def _apply_listdlg_style(dialog: Any) -> None:
             color: {EEGLAB_TEXT};
             font-size: 16px;
         }}
-        """
+        {eeglab_button_state_style()}
+        """,
     )

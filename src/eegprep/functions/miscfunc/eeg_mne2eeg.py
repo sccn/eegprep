@@ -33,8 +33,10 @@ def _mne_events_to_eeglab_events(raw_or_epochs):
         and raw_or_epochs.annotations is not None
         and len(raw_or_epochs.annotations) > 0
     ):
+        first_samp = int(getattr(raw_or_epochs, 'first_samp', 0) or 0)
         for ann in raw_or_epochs.annotations:
-            latency = int(ann['onset'] * sfreq) + 1  # EEGLAB is 1-based
+            # MNE annotation onsets count from first_samp=0, so remove first_samp to index the imported data.
+            latency = int(round(float(ann['onset']) * sfreq - first_samp)) + 1  # EEGLAB is 1-based
             event = {'latency': latency, 'type': ann['description']}
             if ann['duration']:
                 event['duration'] = _duration_samples(ann['duration'], sfreq)

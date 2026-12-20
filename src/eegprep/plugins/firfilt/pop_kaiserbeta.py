@@ -44,7 +44,7 @@ def pop_kaiserbeta_dialog_spec() -> DialogSpec:
         eeglab_source="plugins/firfilt/pop_kaiserbeta.m",
         geometry=((1, 1),),
         geomvert=(1,),
-        size=(420, 144),
+        layout="supergui",
         help_text="pophelp('pop_kaiserbeta')",
         controls=(
             ControlSpec("text", "Max passband deviation/ripple:"),

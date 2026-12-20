@@ -2,24 +2,30 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.linspace import linspace
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list, channel_has_coordinates
+from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import (
     component_activations,
     component_map_data,
     data_time_slice,
+    dialog_time_range,
     history_command,
     numeric_vector,
     parse_plot_options_text,
     selected_indices,
     show_figures,
 )
-from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.sigprocfunc.spectopo import plot_component_spectra, spectopo
+
+logger = logging.getLogger(__name__)
 
 
 def pop_spectopo(
@@ -63,12 +69,19 @@ def pop_spectopo(
     freqs = numeric_vector(options.pop("freqs", options.pop("freq", []))).tolist()
     freqrange = numeric_vector(options.pop("freqrange", [])).tolist()
     percent = float(options.pop("percent", 100))
+    title = str(options.pop("title", "") or "")
 
     if dataflag:
         nicamaps = np.asarray([], dtype=int)
         icamaps = np.asarray([], dtype=int)
-        spectral_options, topoplot_options = _split_spectopo_options(options)
+        spectral_options, plot_options, topoplot_options = _split_spectopo_options(options)
         plot_data = _channel_spectral_data(data, process)
+        channel_locations = chanlocs_as_list(EEG.get("chanlocs", []))
+        if freqs and not any(channel_has_coordinates(loc) for loc in channel_locations):
+            logger.info(
+                "pop_spectopo: topographic plot options ignored. Import a channel location file to draw scalp maps."
+            )
+            channel_locations = []
         spectra, frequency_values, speccomp, contrib, specstd, figure = spectopo(
             plot_data,
             int(plot_data.shape[1]),
@@ -76,10 +89,11 @@ def pop_spectopo(
             percent=percent,
             freqs=freqs,
             freqrange=freqrange,
-            chanlocs=EEG.get("chanlocs", []),
+            chanlocs=channel_locations,
             topoplot_options=topoplot_options,
-            title="",  # EEGLAB spectopo adds no default suptitle
+            title=title,  # EEGLAB spectopo adds no default suptitle unless requested
             **spectral_options,
+            **plot_options,
         )
     else:
         _raise_for_unsupported_component_options(options)
@@ -87,11 +101,14 @@ def pop_spectopo(
         icawinv, chanlocs = component_map_data(EEG)
         nicamaps = numeric_vector(options.pop("nicamaps", []), dtype=int)
         icamaps = numeric_vector(options.pop("icamaps", []), dtype=int)
-        spectral_options, topoplot_options = _split_spectopo_options(options)
+        spectral_options, plot_options, topoplot_options = _split_spectopo_options(options)
+        # Component mode computes spectra from activations directly; reref/mapnorm/plotchans are channel-only.
+        comp_spectral = {k: v for k, v in spectral_options.items() if k not in {"reref", "mapnorm", "plotchans"}}
+        chan_spectral = {k: v for k, v in spectral_options.items() if k not in {"mapnorm", "plotchans"}}
         # EEGLAB rescales each component's whole-scalp spectrum by its projection
         # strength: add 10*log10(sqrt(mean(icawinv_col^4))) (spectopo 'normal' icamode).
         comp_spectra, frequency_values, speccomp, contrib, specstd, _ = spectopo(
-            comp_data, int(comp_data.shape[1]), srate, percent=percent, plot="off", **spectral_options
+            comp_data, int(comp_data.shape[1]), srate, percent=percent, plot="off", **comp_spectral
         )
         projection = np.asarray(icawinv, dtype=float)[:, component_numbers - 1]
         comp_spectra = comp_spectra + (10.0 * np.log10(np.sqrt(np.nanmean(projection**4, axis=0))))[:, None]
@@ -102,7 +119,7 @@ def pop_spectopo(
             srate,
             percent=percent,
             plot="off",
-            **spectral_options,
+            **chan_spectral,
         )
         figure = plot_component_spectra(
             comp_spectra,
@@ -114,9 +131,11 @@ def pop_spectopo(
             channel_chanlocs=EEG.get("chanlocs", []),
             freq=freqs,
             freqrange=freqrange,
+            limits=plot_options.get("limits"),
             nicamaps=int(nicamaps[0]) if nicamaps.size else 5,
             icamaps=icamaps.tolist() if icamaps.size else None,
             topoplot_options=topoplot_options,
+            title=title,
         )
         spectra = comp_spectra
 
@@ -129,12 +148,17 @@ def pop_spectopo(
         "figure": figure,
         "times": times,
     }
+    if "freqs" in history_options:
+        history_options["freq"] = history_options.pop("freqs")
+    history_range = timerange
+    if history_range is None or history_range == []:
+        history_range = [float(times[0]), float(times[-1])] if len(times) else []
     command = history_command(
         "pop_spectopo",
-        eeg_name="EEG",
-        dataflag=dataflag,
-        timerange=timerange,
-        process=None if process == "EEG" else process,
+        int(dataflag),
+        history_range,
+        process,
+        leading_figure=True,
         **history_options,
     )
     show_figures(figure, plot=plot)
@@ -144,11 +168,10 @@ def pop_spectopo(
 def pop_spectopo_dialog_spec(EEG: dict[str, Any], *, dataflag: int = 1) -> DialogSpec:
     """Return the EEGLAB-like dialog spec for ``pop_spectopo``."""
     continuous = int(EEG.get("trials", 1) or 1) == 1
+    has_locations = any(channel_has_coordinates(loc) for loc in chanlocs_as_list(EEG.get("chanlocs", [])))
     controls = [
         ControlSpec("text", "Epoch time range to analyze [min_ms max_ms]:"),
-        ControlSpec(
-            "edit", tag="timerange", value=f"{float(EEG.get('xmin', 0)) * 1000:g} {float(EEG.get('xmax', 0)) * 1000:g}"
-        ),
+        ControlSpec("edit", tag="timerange", value=dialog_time_range(EEG)),
     ]
     if dataflag:
         controls.extend(
@@ -156,7 +179,12 @@ def pop_spectopo_dialog_spec(EEG: dict[str, Any], *, dataflag: int = 1) -> Dialo
                 ControlSpec("text", "Percent data to sample (1 to 100):"),
                 ControlSpec("edit", tag="percent", value="100"),
                 ControlSpec("text", "Frequencies to plot as scalp maps (Hz):"),
-                ControlSpec("edit", tag="freqs", value="6 10 22"),
+                ControlSpec(
+                    "edit",
+                    tag="freqs",
+                    value="6 10 22" if has_locations else "",
+                    enabled=has_locations,
+                ),
             ]
         )
         if not continuous:
@@ -191,7 +219,7 @@ def pop_spectopo_dialog_spec(EEG: dict[str, Any], *, dataflag: int = 1) -> Dialo
             ControlSpec("text", "Plotting frequency range [lo_Hz hi_Hz]:"),
             ControlSpec("edit", tag="freqrange", value="2 25"),
             ControlSpec("text", "Spectral and scalp map options (see topoplot):"),
-            ControlSpec("edit", tag="options", value="electrodes='off'"),
+            ControlSpec("edit", tag="options", value="'electrodes','off'"),
         ]
     )
     return DialogSpec(
@@ -201,7 +229,7 @@ def pop_spectopo_dialog_spec(EEG: dict[str, Any], *, dataflag: int = 1) -> Dialo
         function_name="pop_spectopo",
         eeglab_source="functions/popfunc/pop_spectopo.m",
         help_text="pophelp('pop_spectopo')",
-        size=(646, 299) if dataflag else (937, 476),
+        layout="supergui",
     )
 
 
@@ -252,7 +280,7 @@ def _component_spectral_data(EEG: dict[str, Any], timerange: Any, components: An
     if timerange is not None:
         _data, times = data_time_slice(EEG, timerange)
     if times.size:
-        full_times = np.linspace(float(EEG.get("xmin", 0)) * 1000.0, float(EEG.get("xmax", 0)) * 1000.0, acts.shape[1])
+        full_times = linspace(float(EEG.get("xmin", 0)) * 1000.0, float(EEG.get("xmax", 0)) * 1000.0, acts.shape[1])
         mask = (full_times >= times[0]) & (full_times <= times[-1])
         acts = acts[:, mask, :]
     indices = selected_indices(components, acts.shape[0])
@@ -286,23 +314,62 @@ def _raise_for_unsupported_component_options(options: dict[str, Any]) -> None:
             )
 
 
-def _split_spectopo_options(options: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    spectral_keys = {"winsize", "overlap", "nfft", "wintype", "blckhn"}
+# EEGLAB spectopo.m options (lines 179-211) not yet implemented in EEGPrep;
+# reject them here instead of leaking them into topoplot().
+_UNIMPLEMENTED_SPECTOPO_OPTIONS = frozenset(
+    {
+        "boundaries",
+        "chanlocs",
+        "freqdata",
+        "icachansind",
+        "icawinv",
+        "mapchans",
+        "mapframes",
+        "specdata",
+        "weights",
+    }
+)
+
+
+def _split_spectopo_options(options: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    for key in options:
+        if key in _UNIMPLEMENTED_SPECTOPO_OPTIONS:
+            raise ValueError(f"pop_spectopo: '{key}' is an EEGLAB spectopo option that EEGPrep does not implement yet.")
+    if "memory" in options and str(options["memory"]).strip().lower() not in {"low", "high"}:
+        raise ValueError(f"pop_spectopo: 'memory' must be 'low' or 'high', got {options['memory']!r}")
+    spectral_keys = {
+        "winsize",
+        "overlap",
+        "nfft",
+        "wintype",
+        "blckhn",
+        "freqfac",
+        "mapnorm",
+        "reref",
+        "rmdc",
+        "plotchans",
+    }
+    plot_keys = {"limits", "plotmean"}
+    consumed_keys = (
+        spectral_keys | plot_keys | {"memory", "verbose", "icacomps", "icamaps", "nicamaps", "plotchan", "icamode"}
+    )
     spectral = {key: options[key] for key in spectral_keys if key in options}
-    if "winsize" in spectral:
-        spectral["winsize"] = int(numeric_vector(spectral["winsize"])[0])
-    if "overlap" in spectral:
-        spectral["overlap"] = int(numeric_vector(spectral["overlap"])[0])
-    if "nfft" in spectral:
-        spectral["nfft"] = int(numeric_vector(spectral["nfft"])[0])
+    for int_key in ("winsize", "overlap", "nfft", "blckhn", "freqfac"):
+        if int_key in spectral:
+            vec = numeric_vector(spectral[int_key])
+            if vec.size == 0:
+                spectral.pop(int_key)
+            else:
+                spectral[int_key] = int(vec[0])
     if "wintype" in spectral:
         spectral["wintype"] = str(spectral["wintype"])
-    if "blckhn" in spectral:
-        spectral["blckhn"] = int(numeric_vector(spectral["blckhn"])[0])
-    topoplot = {key: value for key, value in options.items() if key not in spectral_keys}
-    for unused in {"icacomps", "icamaps", "nicamaps", "plotchan", "icamode"}:
-        topoplot.pop(unused, None)
-    return spectral, topoplot
+    if "reref" in spectral:
+        spectral["reref"] = str(spectral["reref"])
+    if "mapnorm" in spectral and numeric_vector(spectral["mapnorm"]).size == 0:
+        spectral.pop("mapnorm")
+    plot_options = {key: options[key] for key in plot_keys if key in options}
+    topoplot = {key: value for key, value in options.items() if key not in consumed_keys}
+    return spectral, plot_options, topoplot
 
 
 __all__ = ["pop_spectopo", "pop_spectopo_dialog_spec"]

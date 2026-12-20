@@ -4,11 +4,13 @@ import unittest
 import numpy as np
 import pytest
 
+from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.popfunc.eeg_interp import eeg_interp, spheric_spline, computeg
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_select import pop_select
 from tests.eeglab_tests import eeglab_test
+from tests.eeglab_tests.matlab_output_transport import present_compared_output
 
 # Test Case	(Python vs. MATLAB)         Max Absolute	Max Relative	Scenario
 # test_parity_multiple_trials	        5.11e-04	1.99e-02 (1.99%)	3 trials, 3 channels, 1 trial
@@ -19,7 +21,7 @@ from tests.eeglab_tests import eeglab_test
 # test_parity_custom_time_range	        2.49e-04	2.02e-03 (0.20%)	Custom time range, 3 channels
 
 
-def test_spherical_interpolation_follows_the_input_dtype():
+def test_spherical_interpolation_computes_in_double_and_keeps_the_input_dtype():
     coords = np.array(
         [
             [1.0, 0.0, 0.0],
@@ -33,9 +35,9 @@ def test_spherical_interpolation_follows_the_input_dtype():
         {"labels": f"E{index + 1}", "X": float(x), "Y": float(y), "Z": float(z)}
         for index, (x, y, z) in enumerate(coords)
     ]
-    values = np.random.RandomState(5).standard_normal((5, 40)) * 80.0
-    eeg64 = {
-        "data": values.astype(np.float64),
+    values = (np.random.RandomState(5).standard_normal((5, 40)) * 80.0).astype(np.float32)
+    eeg32 = {
+        "data": values,
         "nbchan": 5,
         "pnts": 40,
         "trials": 1,
@@ -44,17 +46,17 @@ def test_spherical_interpolation_follows_the_input_dtype():
         "xmax": 0.39,
         "chanlocs": chanlocs,
     }
-    eeg32 = copy.deepcopy(eeg64)
-    eeg32["data"] = values.astype(np.float32)
+    eeg64 = copy.deepcopy(eeg32)
+    eeg64["data"] = values.astype(np.float64)
 
-    out64 = eeg_interp(eeg64, [0])
-    out32 = eeg_interp(eeg32, [0])
-    explicit64 = eeg_interp(eeg64, [0], dtype="float64")
+    out32 = eeg_interp(eeg32, [1])
+    out64 = eeg_interp(eeg64, [1])
+    single_computation = eeg_interp(eeg32, [1], dtype="float32")
 
-    assert out64["data"].dtype == np.float64
     assert out32["data"].dtype == np.float32
-    np.testing.assert_allclose(out64["data"], explicit64["data"])
-    assert np.max(np.abs(out64["data"][0] - out32["data"][0].astype(np.float64))) > 0
+    assert out64["data"].dtype == np.float64
+    np.testing.assert_array_equal(out32["data"], out64["data"].astype(np.float32))
+    assert np.max(np.abs(single_computation["data"][0] - out32["data"][0])) > 0
 
 
 def test_current_suite_checkinterp_preserves_existing_channels_when_restoring_montage():
@@ -71,6 +73,59 @@ def test_current_suite_checkinterp_preserves_existing_channels_when_restoring_mo
     for reduced_index, label in enumerate(reduced_labels):
         restored_index = restored_labels.index(label)
         np.testing.assert_array_equal(restored["data"][restored_index], reduced["data"][reduced_index])
+
+
+@pytest.mark.parametrize(
+    "method, first, last",
+    [
+        # EEGLAB 4ef2319ec, MATLAB R2025b: pop_interp(EEG, [3 11 28], method), EEG.data(3, 1:3, 1) and (28, end-2:end, 80)
+        ("spherical", [3.7650812, 20.935234, 12.156916], [-4.3911514, 3.4472926, -2.9878838]),
+        ("sphericalKang", [3.6159534, 20.69146, 12.006569], [-4.4803, 3.3543127, -3.0622766]),
+    ],
+)
+def test_channels_without_location_are_left_out(method, first, last):
+    # eeg_interp.m lines 221-226: a channel without location is neither a source nor a target
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    original = eeg["data"].copy()
+    labels = [loc["labels"] for loc in eeg["chanlocs"]]
+    assert [label for label, loc in zip(labels, eeg["chanlocs"]) if np.size(loc["X"]) == 0] == ["EOG1", "EOG2"]
+
+    out = eeg_interp(eeg, [3, 11, 28], method=method)
+
+    kept = np.setdiff1d(np.arange(32), [2, 10, 27])
+    np.testing.assert_array_equal(out["data"][kept], original[kept])
+    np.testing.assert_allclose(out["data"][2, :3, 0], first, rtol=1e-6)
+    np.testing.assert_allclose(out["data"][27, -3:, 79], last, rtol=1e-6)
+
+
+@pytest.mark.parametrize("method", ["spherical", "invdist", "spacetime"])
+def test_request_for_a_channel_without_location_returns_the_dataset_unchanged(method):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    original = eeg["data"].copy()
+
+    out = eeg_interp(eeg, ["EOG1"], method=method)
+
+    assert out["nbchan"] == 32
+    np.testing.assert_array_equal(out["data"], original)
+
+
+def test_own_channel_locations_with_unlocated_channels_return_the_dataset_unchanged():
+    # eeg_interp.m line 146: the same number of channels is a return before any interpolation
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    original = eeg["data"].copy()
+
+    out = eeg_interp(eeg, eeg["chanlocs"])
+
+    assert out["nbchan"] == 32
+    np.testing.assert_array_equal(out["data"], original)
+
+
+def test_dataset_without_any_channel_location_is_refused():
+    # eeg_interp.m lines 106-108: isempty([tmplocs.X]) is an error before the request is read
+    eeg = pop_select(pop_loadset("sample_data/eeglab_data_epochs_ica.set"), channel=["EOG1", "EOG2"])
+
+    with pytest.raises(RuntimeError, match="Channel locations required"):
+        eeg_interp(eeg, [1])
 
 
 @eeglab_test("unittesting_popfunc/eeg_interp/popfunc_eeg_interp_wrapperTest.m", "test_test_eeg_interp")
@@ -101,6 +156,8 @@ def test_reference_interp_original_methods_and_shuffled_montage(eeglab_backend, 
 
 
 def _reference_checkinterp(first, second):
+    first = present_compared_output("eeg_interp", first)
+    second = present_compared_output("eeg_interp", second)
     first_labels = first["chanlocs"]["labels"].ravel(order="F").tolist()
     second_labels = second["chanlocs"]["labels"].ravel(order="F").tolist()
     if len(first_labels) > len(second_labels):
@@ -150,10 +207,50 @@ class TestEegInterpPlanarGeometry(unittest.TestCase):
             loc["theta"] = []
             loc["radius"] = []
 
-        by_theta = eeg_interp(eeg_theta, [0], method="invdist")
-        by_xy = eeg_interp(eeg_xy, [0], method="invdist")
+        by_theta = eeg_interp(eeg_theta, [1], method="invdist")
+        by_xy = eeg_interp(eeg_xy, [1], method="invdist")
 
         np.testing.assert_allclose(by_theta["data"], by_xy["data"], rtol=1e-12, atol=1e-12)
+
+    def test_invdist_matches_matlab_griddata_v4_reference(self):
+        # Reference values from tests/matlab/eeg_interp_invdist_reference.m.
+        theta = [-140, -75, -20, 35, 90, 160, 10, -110]
+        radius = [0.42, 0.31, 0.48, 0.20, 0.37, 0.45, 0.12, 0.26]
+        t = np.arange(4.0)
+        ch = np.arange(1.0, 9.0)[:, None]
+        data = 30 * np.sin(0.7 * ch + 0.9 * t) + 5 * ch - 2 * t
+        chanlocs = [
+            {
+                "labels": f"Ch{index + 1}",
+                "theta": float(th),
+                "radius": float(rad),
+                "X": float(rad * np.sin(np.deg2rad(th))),
+                "Y": float(rad * np.cos(np.deg2rad(th))),
+                "Z": 0.5,
+            }
+            for index, (th, rad) in enumerate(zip(theta, radius, strict=True))
+        ]
+        eeg = {
+            "data": data.copy(),
+            "nbchan": 8,
+            "pnts": 4,
+            "trials": 1,
+            "srate": 100,
+            "xmin": 0.0,
+            "xmax": 0.03,
+            "chanlocs": chanlocs,
+        }
+        expected = np.array(
+            [
+                [19.293392274206361, 12.459539788326644, 18.446712421667883, 31.405583222582891],
+                [19.049689241564323, 19.391389774225093, 29.296517434036119, 39.989660193181265],
+            ]
+        )
+
+        result = eeg_interp(eeg, [4, 7], method="invdist")
+
+        np.testing.assert_allclose(result["data"][[3, 6]], expected, rtol=1e-10)
+        np.testing.assert_array_equal(result["data"][[0, 1, 2, 4, 5, 7]], data[[0, 1, 2, 4, 5, 7]])
 
 
 @pytest.mark.matlab_oracle
@@ -179,7 +276,7 @@ class TestEegInterpParity(unittest.TestCase):
             'srate': 500,
             'xmin': -1.0,
             'xmax': 1.0,
-            'times': np.linspace(-1.0, 1.0, n_timepoints),
+            'times': linspace(-1.0 * 1000.0, 1.0 * 1000.0, n_timepoints),
             'chanlocs': [],
             # Required fields for pop_saveset
             'icaact': np.array([]),
@@ -262,11 +359,11 @@ class TestEegInterpParity(unittest.TestCase):
 
     def test_parity_spherical_basic(self):
         """Test parity for basic spherical interpolation with channel indices"""
-        bad_chans = [0, 1, 2]  # First 3 channels (0-based for Python)
+        bad_chans = [0, 1, 2]  # NumPy rows of the first three channels
         bad_chans_matlab = [1, 2, 3]  # 1-based for MATLAB
 
         # Python interpolation
-        py_result = eeg_interp(self.test_EEG, bad_chans, method='spherical')
+        py_result = eeg_interp(self.test_EEG, np.asarray(bad_chans) + 1, method='spherical')
 
         # MATLAB interpolation
         ml_result = self.eeglab.eeg_interp(self.test_EEG, bad_chans_matlab, 'spherical')
@@ -278,7 +375,7 @@ class TestEegInterpParity(unittest.TestCase):
         bad_chans = [5, 10]
         bad_chans_matlab = [6, 11]  # 1-based for MATLAB
 
-        py_result = eeg_interp(self.test_EEG, bad_chans, method='sphericalKang')
+        py_result = eeg_interp(self.test_EEG, np.asarray(bad_chans) + 1, method='sphericalKang')
         ml_result = self.eeglab.eeg_interp(self.test_EEG, bad_chans_matlab, 'sphericalKang')
 
         # Compare results using the helper method
@@ -289,7 +386,7 @@ class TestEegInterpParity(unittest.TestCase):
         bad_chans = [3, 7]
         bad_chans_matlab = [4, 8]  # 1-based for MATLAB
 
-        py_result = eeg_interp(self.test_EEG, bad_chans, method='sphericalCRD')
+        py_result = eeg_interp(self.test_EEG, np.asarray(bad_chans) + 1, method='sphericalCRD')
         ml_result = self.eeglab.eeg_interp(self.test_EEG, bad_chans_matlab, 'sphericalCRD')
 
         # Compare results using the helper method
@@ -301,7 +398,7 @@ class TestEegInterpParity(unittest.TestCase):
         bad_chans_matlab = [2, 5]  # 1-based for MATLAB
         custom_params = (1e-6, 3, 10)
 
-        py_result = eeg_interp(self.test_EEG, bad_chans, params=custom_params)
+        py_result = eeg_interp(self.test_EEG, np.asarray(bad_chans) + 1, params=custom_params)
 
         # Convert tuple to numpy array for MATLAB
         custom_params_array = np.array(custom_params)
@@ -311,19 +408,36 @@ class TestEegInterpParity(unittest.TestCase):
         self._compare_eeg_results(py_result, ml_result)
 
     def test_parity_custom_time_range(self):
-        """Test parity with custom time range"""
         bad_chans = [2, 8]
-        bad_chans_matlab = [3, 9]  # 1-based for MATLAB
+        bad_chans_matlab = [3, 9]
         t_range = (-0.5, 0.5)
+        times_ms = linspace(
+            self.test_EEG["xmin"] * 1000.0,
+            self.test_EEG["xmax"] * 1000.0,
+            self.test_EEG["pnts"],
+        )
+        inside = (times_ms >= t_range[0] * 1000.0) & (times_ms <= t_range[1] * 1000.0)
 
-        py_result = eeg_interp(self.test_EEG, bad_chans, method='spherical', t_range=t_range)
+        py_partial = eeg_interp(self.test_EEG, np.asarray(bad_chans) + 1, method="spherical", t_range=t_range)
+        py_full = eeg_interp(self.test_EEG, np.asarray(bad_chans) + 1, method="spherical")
+        ml_full = self.eeglab.eeg_interp(self.test_EEG, bad_chans_matlab, "spherical")
+        ml_partial = self.eeglab.eeg_interp(self.test_EEG, bad_chans_matlab, "spherical", np.array(t_range))
 
-        # Convert tuple to numpy array for MATLAB
-        t_range_array = np.array(t_range)
-        ml_result = self.eeglab.eeg_interp(self.test_EEG, bad_chans_matlab, 'spherical', t_range_array)
+        py_data = py_partial["data"][:, :, 0] if py_partial["data"].ndim == 3 else py_partial["data"]
+        full_data = py_full["data"][:, :, 0] if py_full["data"].ndim == 3 else py_full["data"]
+        original = self.test_EEG["data"][:, :, 0]
+        np.testing.assert_array_equal(py_data[np.ix_(bad_chans, ~inside)], original[np.ix_(bad_chans, ~inside)])
+        np.testing.assert_array_equal(py_data[:, inside], full_data[:, inside])
 
-        # Compare results using the helper method
-        self._compare_eeg_results(py_result, ml_result)
+        ml_partial_data = np.asarray(ml_partial["data"])
+        if ml_partial_data.ndim == 3:
+            ml_partial_data = ml_partial_data[:, :, 0]
+        self._compare_eeg_results(py_full, ml_full)
+        self._compare_eeg_results(py_partial, ml_partial)
+        # the samples outside the range are the original ones in EEGLAB too (single precision through the bridge)
+        np.testing.assert_allclose(
+            ml_partial_data[np.ix_(bad_chans, ~inside)], original[np.ix_(bad_chans, ~inside)], rtol=0, atol=1e-5
+        )
 
     def test_parity_multiple_trials(self):
         """Test parity with multiple trials (epochs)"""
@@ -334,7 +448,7 @@ class TestEegInterpParity(unittest.TestCase):
         bad_chans = [0, 5, 10]
         bad_chans_matlab = [1, 6, 11]  # 1-based for MATLAB
 
-        py_result = eeg_interp(multi_trial_EEG, bad_chans, method='spherical')
+        py_result = eeg_interp(multi_trial_EEG, np.asarray(bad_chans) + 1, method='spherical')
         ml_result = self.eeglab.eeg_interp(multi_trial_EEG, bad_chans_matlab, 'spherical')
 
         # Compare results using the helper method

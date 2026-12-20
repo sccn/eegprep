@@ -1,14 +1,18 @@
 import copy
 from pathlib import Path
 
+import matplotlib.figure
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
 import eegprep.functions.popfunc._eegplot_rejection as eegplot_rejection_module
 import eegprep.functions.popfunc.pop_rejcont as pop_rejcont_module
-from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace, _console_python_command
+from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc.eeg_rejsuperpose import eeg_rejsuperpose
 from eegprep.functions.popfunc._rejection import (
+    _normalize_scores,
     jointprob,
     jointprob_marks,
     kurtosis_marks,
@@ -17,15 +21,19 @@ from eegprep.functions.popfunc._rejection import (
 from eegprep.functions.popfunc.pop_eegthresh import pop_eegthresh
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_rejchan import pop_rejchan
+from eegprep.functions.popfunc.pop_rejchanspec import pop_rejchanspec
 from eegprep.functions.popfunc.pop_rejcont import pop_rejcont
+from eegprep.functions.popfunc.pop_rejkurt import pop_rejkurt
 from eegprep.functions.popfunc.pop_rejepoch import pop_rejepoch
 from eegprep.functions.popfunc.pop_rejmenu import pop_rejmenu
 from eegprep.functions.popfunc.pop_rejspec import pop_rejspec
 from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps
+from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.functions.sigprocfunc.eegplot import eegplot
+from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 from eegprep.plugins.ICLabel.pop_viewprops import pop_viewprops
 from tests.eeglab_tests import assert_matlab_near, eeglab_test, load_matlab_test_fixture
-from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg, create_test_eeg_with_ica
 
 
 def _source_epoch_sample(backend, suite_root):
@@ -376,10 +384,24 @@ def test_pop_eegthresh_marks_epochs_and_emits_replayable_python():
     assert out["reject"]["rejthreshE"][0].tolist() == [False, True, False, False, False]
     assert component_rejected == [2]
     assert component_out["reject"]["icarejthresh"].tolist() == [False, True, False, False, False]
-    assert _console_python_command(com) == (
-        "EEG = pop_eegthresh(EEG, icacomp=1, elecrange=[1], negthresh=[-10], "
-        "posthresh=[10], starttime=[0], endtime=[0.79], superpose=0, reject=0)"
-    )
+    assert com == "EEG = pop_eegthresh(EEG,1,1,-10,10,0,0.79,0,0);"
+
+
+def test_pop_eegthresh_reject_one_history_replays_dropped_epochs():
+    eeg = _epoched_eeg()
+    out, command = pop_eegthresh(eeg, 1, [1], -10, 10, 0, 0.79, 0, 1, return_com=True)
+    session = EEGPrepSession()
+    session.store_current(eeg, new=True)
+    session.add_history(command)
+    workspace = EEGPrepConsoleWorkspace(session)
+
+    workspace.execute_history_command(command)
+
+    assert command == "EEG = pop_eegthresh(EEG,1,1,-10,10,0,0.79,0,1);"
+    assert out["trials"] == 4
+    assert session.EEG["trials"] == out["trials"]
+    np.testing.assert_array_equal(np.asarray(session.EEG["data"]), np.asarray(out["data"]))
+    workspace.close()
 
 
 def test_eegplot_accepts_epoched_data_after_spectral_rejection_marks():
@@ -473,8 +495,9 @@ def test_pop_rejcont_display_defers_history_command_until_browser_accept(monkeyp
     )
 
     assert out is eeg
-    assert command == ""
-    assert accepted[0][1].startswith("EEG = pop_rejcont(EEG, ")
+    assert command.startswith("% the command below does the automated rejection")
+    assert "eegplot" not in command
+    assert accepted[0][1].startswith("EEG = pop_select( EEG, 'nopoint',[")
 
 
 def test_jointprob_global_marks_match_eeglab_trial_rows_for_duplicate_channels():
@@ -532,6 +555,27 @@ def test_jointprob_computed_and_precomputed_thresholds_match_upstream():
     np.testing.assert_allclose(reused, expected)
     np.testing.assert_array_equal(rejected, [[False], [False], [True]])
     np.testing.assert_array_equal(reused_rejected, rejected)
+
+
+def test_jointprob_trim_rounds_a_half_count_away_from_zero():
+    values = np.arange(25, dtype=float) ** 2
+    scores = values.reshape(1, -1)
+    # 25 * 0.1 is 2.5. Epoch rows trim with round_mat, so the kept samples are
+    # [3:22]. A 2-D signal instead trims the score column (rejkurt.m:112-113).
+    normalized = _normalize_scores(scores, 2, signal_ndim=3)
+    baseline = values[3:22]
+    expected = (values[0] - baseline.mean()) / baseline.std(ddof=1)
+    assert normalized[0, 0] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(("count", "minind", "maxind"), [(5, 1, 4), (15, 2, 13), (25, 3, 22)])
+def test_channel_score_trim_rounds_a_half_count_away_from_zero(count, minind, maxind):
+    values = np.arange(count, dtype=float) ** 2
+    scores = values[::-1].reshape(-1, 1)
+    normalized = _normalize_scores(scores, 2, signal_ndim=2)
+    baseline = values[minind - 1 : maxind]
+    expected = (scores - baseline.mean()) / baseline.std(ddof=1)
+    np.testing.assert_allclose(normalized, expected)
 
 
 def test_jointprob_uses_matlab_sample_standard_deviation_for_normalization():
@@ -604,8 +648,9 @@ def test_kurtosis_global_marks_match_eeglab_trial_rows_for_duplicate_channels():
     reject, row_marks, local_scores, global_scores = kurtosis_marks(data, elecrange, 0.6, 0.6)
 
     selected = [1, 0, 1]
-    expected_local_scores, expected_local = rejkurt(data[selected], 0.6, normalize=1)
-    global_data = data[selected].transpose(2, 0, 1).reshape(data.shape[2], -1)
+    expected_local_scores, _ = rejkurt(data, normalize=1)
+    _, expected_local = rejkurt(data[selected], 0.6, expected_local_scores[selected])
+    global_data = data.transpose(2, 0, 1).reshape(data.shape[2], -1)
     expected_global_scores, expected_global = rejkurt(global_data, 0.6, normalize=1)
     expected_reject = expected_local.any(axis=0) | expected_global.ravel()
 
@@ -614,6 +659,28 @@ def test_kurtosis_global_marks_match_eeglab_trial_rows_for_duplicate_channels():
     np.testing.assert_array_equal(reject, expected_reject)
     np.testing.assert_array_equal(row_marks[0], expected_local[1])
     np.testing.assert_array_equal(row_marks[1], expected_local[2])
+    assert not row_marks[2].any()
+
+
+@pytest.mark.parametrize(
+    ("icacomp", "elecrange", "threshold", "prefix"),
+    [(1, list(range(1, 11)), 3, "channels_"), (0, [3, 8, 12], 2, "components_")],
+)
+def test_pop_rejkurt_subset_stats_match_eeglab(icacomp, elecrange, threshold, prefix):
+    # tests/matlab/pop_rejkurt_reference.m computed the EEGLAB values.
+    reference = load_matlab_test_fixture(Path(__file__).parent / "matlab/pop_rejkurt_reference.mat")
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+
+    out, *_ = pop_rejkurt(eeg, icacomp, elecrange, threshold, threshold, 0, 0)
+
+    ica = "" if icacomp else "ica"
+    for field in (f"{ica}kurtE", f"{ica}kurt"):
+        expected = np.squeeze(reference[prefix + field])
+        actual = np.squeeze(out["stats"][field])
+        assert actual.shape == expected.shape
+        assert np.max(np.abs(actual - expected)) <= 1e-5 * np.max(np.abs(expected))
+    for field in (f"{ica}rejkurt", f"{ica}rejkurtE"):
+        np.testing.assert_array_equal(np.squeeze(out["reject"][field]), np.squeeze(reference[prefix + field]) != 0)
 
 
 def test_kurtosis_global_threshold_can_reject_when_local_threshold_does_not():
@@ -642,7 +709,7 @@ def test_eeg_rejsuperpose_and_pop_rejepoch_remove_marked_epochs():
     removed, reject_com = pop_rejepoch(copy.deepcopy(marked), marked["reject"]["rejglobal"], 0, return_com=True)
     assert removed["trials"] == 3
     assert _console_python_command(com) == "EEG = eeg_rejsuperpose(EEG, 1, 1, 0, 0, 0, 0, 0, 0)"
-    assert _console_python_command(reject_com) == "EEG = pop_rejepoch(EEG, tmprej=[2, 5], confirm=0)"
+    assert reject_com == "EEG = pop_rejepoch( EEG, [2 5] ,0);"
 
 
 def test_eeg_rejsuperpose_only_crosses_trial_marks_between_data_and_ica_families():
@@ -716,6 +783,61 @@ def test_pop_rejchan_current_suite_probability_and_kurtosis_options():
     assert removed["nbchan"] == 1
 
 
+# reshape(mod((1:32*20)*7, 13), 32, 20) with column 5 set to 3, as in tests/matlab/pop_rejchan_reference.m
+_PRECOMP_WITH_CONSTANT_BIN = np.reshape((np.arange(1, 32 * 20 + 1) * 7) % 13, (32, 20), order="F").astype(float)
+_PRECOMP_WITH_CONSTANT_BIN[:, 4] = 3
+
+
+@pytest.mark.parametrize(
+    ("case", "dataset", "options"),
+    [
+        ("spec_norm", "eeglab_data.set", ("norm", "on", "threshold", 5, "freqrange", [1, 50])),
+        ("epochs_spec_norm", "eeglab_data_epochs_ica.set", ("norm", "on", "threshold", 5, "freqrange", [1, 50])),
+        ("spec_norm_two_thresholds", "eeglab_data.set", ("norm", "on", "threshold", [-2, 2], "freqrange", [1, 50])),
+        (
+            "spec_raw_two_thresholds",
+            "eeglab_data.set",
+            ("norm", "off", "threshold", [-7, 19.5], "freqrange", [2.4, 40.6]),
+        ),
+        ("spec_lowpass", "eeglab_data.set", ("norm", "on", "threshold", 2)),
+        ("std_two_thresholds", "eeglab_data.set", ("threshold", [25, 35])),
+        (
+            "spec_precomp_constant_bin",
+            "eeglab_data.set",
+            ("norm", "on", "threshold", [-1.65, 1.6], "precomp", _PRECOMP_WITH_CONSTANT_BIN),
+        ),
+    ],
+)
+def test_pop_rejchan_spectrum_and_std_match_eeglab(case, dataset, options):
+    # tests/matlab/pop_rejchan_reference.m computed the EEGLAB values.
+    reference = load_matlab_test_fixture(Path(__file__).parent / "matlab/pop_rejchan_reference.mat")
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.parent / dataset))
+    if case == "spec_lowpass":
+        eeg = pop_eegfiltnew(eeg, [], 20)
+    measure_name = "std" if case.startswith("std") else "spec"
+
+    _out, rejected, measure = pop_rejchan(eeg, "measure", measure_name, *options, "indexonly", "on")
+
+    expected = np.ravel(reference[case])
+    assert measure.shape == expected.shape
+    assert np.max(np.abs(measure - expected)) <= 1e-5 * np.max(np.abs(expected))
+    assert rejected == np.ravel(reference[case + "_rejected"]).astype(int).tolist()
+
+
+def test_pop_rejchan_std_scores_only_the_channels_of_elec():
+    # EEGLAB scores every channel whatever 'elec' says (pop_rejchan.m:155); EEGPrep keeps 'elec'.
+    reference = load_matlab_test_fixture(Path(__file__).parent / "matlab/pop_rejchan_reference.mat")
+    every_channel = np.ravel(reference["std_two_thresholds"])
+    elec = [1, 3, 9, 15, 22]
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+
+    _out, rejected, measure = pop_rejchan(eeg, "measure", "std", "elec", elec, "threshold", [25, 35], "indexonly", "on")
+
+    expected = every_channel[np.asarray(elec) - 1]
+    assert np.max(np.abs(measure - expected)) <= 1e-5 * np.max(np.abs(expected))
+    assert rejected == [1, 15]
+
+
 def test_rejection_component_threshold_recomputes_stale_stored_icaact():
     eeg = _epoched_eeg()
     eeg["icaweights"] = 2.0 * np.eye(4)
@@ -760,10 +882,13 @@ def test_pop_rejcont_history_replays_effectful_mode_and_overlap_options():
         return_com=True,
     )
 
-    assert _console_python_command(command) == (
-        "EEG = pop_rejcont(EEG, elecrange=[1], freqlimit=[20, 40], threshold=1000000000, "
-        "epochlength=0.5, overlap=0.1, mode='mean', onlyreturnselection='on')"
-    )
+    assert command.startswith("% the command below does the automated rejection")
+    assert "'elecrange',1" in command
+    assert "'freqlimit',[20 40] " in command
+    assert "'threshold',1000000000" in command
+    assert "'mode','mean'" in command
+    assert "'onlyreturnselection','on'" in command
+    assert not any(line.startswith("EEG = pop_select") for line in command.splitlines())
 
 
 def test_component_selection_and_viewprops_are_replayable_without_scrolling_browser():
@@ -778,3 +903,315 @@ def test_component_selection_and_viewprops_are_replayable_without_scrolling_brow
     assert _console_python_command(props_com) == (
         "pop_viewprops(EEG, typecomp=0, chanorcomp=[1, 2], spec_opt=[], erp_opt=[], scroll_event=1, classifier_name='')"
     )
+
+
+@pytest.mark.modal_dialogs
+def test_selectcomps_map_click_stores_rejection_on_ok():
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QPushButton
+
+    app = QApplication.instance() or QApplication([])
+    eeg = create_test_eeg_with_ica(n_channels=4, n_samples=32, n_components=2)
+    stage = {"prop": False, "clicked": False, "app": app}
+
+    def visible(name: str):
+        return [widget for widget in app.allWidgets() if widget.objectName() == name and widget.isVisible()]
+
+    def drive() -> None:
+        properties = visible("pop_prop")
+        if properties:
+            properties[-1].findChild(QPushButton, "accept_reject").click()
+            stage["prop"] = True
+            properties[-1].findChild(QPushButton, "ok").click()
+            QTimer.singleShot(20, drive)
+            return
+        browsers = [
+            widget for widget in visible("pop_selectcomps") if widget.findChild(QPushButton, "comp1") is not None
+        ]
+        prompts = [widget for widget in visible("pop_selectcomps") if widget.findChild(QPushButton, "comp1") is None]
+        if browsers and not stage["clicked"]:
+            stage["clicked"] = True
+            QTimer.singleShot(30, drive)
+            browsers[-1].findChild(QPushButton, "comp1").click()
+            return
+        if browsers and stage["prop"]:
+            browsers[-1].findChild(QPushButton, "ok").click()
+            return
+        if prompts:
+            prompts[-1].findChild(QPushButton, "ok").click()
+            QTimer.singleShot(20, drive)
+            return
+        QTimer.singleShot(20, drive)
+
+    QTimer.singleShot(20, drive)
+    out, command = pop_selectcomps(eeg, return_com=True)
+
+    assert stage["prop"]
+    assert int(out["reject"]["gcompreject"][0]) == 1
+    original_flags = (eeg.get("reject") or {}).get("gcompreject")
+    assert original_flags is None or int(np.asarray(original_flags).ravel()[0]) == 0
+    assert "pop_selectcomps" in command
+    assert "eeg_store" in command
+
+
+@pytest.mark.modal_dialogs
+def test_selectcomps_property_window_commits_mark_only_on_ok():
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QPushButton
+
+    app = QApplication.instance() or QApplication([])
+    eeg = create_test_eeg_with_ica(n_channels=4, n_samples=32, n_components=2)
+    property_steps = ["cancel", "ok", "ok"]
+    seen_labels: list[str] = []
+
+    def visible(name: str):
+        return [widget for widget in app.allWidgets() if widget.objectName() == name and widget.isVisible()]
+
+    def drive() -> None:
+        properties = visible("pop_prop")
+        if properties:
+            status = properties[-1].findChild(QPushButton, "accept_reject")
+            seen_labels.append(status.text())
+            step = property_steps.pop(0)
+            if property_steps:
+                status.click()
+            QTimer.singleShot(20, drive)
+            properties[-1].findChild(QPushButton, step).click()
+            return
+        browsers = [
+            widget for widget in visible("pop_selectcomps") if widget.findChild(QPushButton, "comp1") is not None
+        ]
+        if browsers and property_steps:
+            QTimer.singleShot(30, drive)
+            browsers[-1].findChild(QPushButton, "comp1").click()
+            return
+        if browsers:
+            browsers[-1].findChild(QPushButton, "ok").click()
+            return
+        prompts = visible("pop_selectcomps")
+        if prompts:
+            prompts[-1].findChild(QPushButton, "ok").click()
+        QTimer.singleShot(20, drive)
+
+    QTimer.singleShot(20, drive)
+    out = pop_selectcomps(eeg)
+
+    assert seen_labels == ["ACCEPT", "ACCEPT", "REJECT"]
+    assert np.asarray(out["reject"]["gcompreject"]).astype(int).tolist() == [1, 0]
+
+
+@pytest.mark.modal_dialogs
+def test_selectcomps_pages_past_thirty_five_components_and_draws_maps():
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+
+    QApplication.instance() or QApplication([])
+    eeg = create_test_eeg_with_ica(n_channels=4, n_samples=32, n_components=36)
+    seen = {"map": False, "prompt_rows": []}
+
+    def drive() -> None:
+        dialog = QApplication.activeModalWidget()
+        if dialog is None:
+            QTimer.singleShot(20, drive)
+            return
+        if dialog.objectName() == "questdlg2":
+            seen["prompt_rows"] = [label.text() for label in dialog.findChildren(QLabel)]
+            for button in dialog.findChildren(QPushButton):
+                if button.text() == "Ok":
+                    button.click()
+                    QTimer.singleShot(20, drive)
+                    return
+        if dialog.objectName() != "pop_selectcomps":
+            QTimer.singleShot(20, drive)
+            return
+        last = dialog.findChild(QPushButton, "comp36")
+        if last is not None:
+            pixmap = dialog.findChild(QLabel, "map36").pixmap()
+            seen["map"] = pixmap is not None and not pixmap.isNull()
+            dialog.findChild(QPushButton, "ok").click()
+            return
+        dialog.findChild(QPushButton, "ok").click()
+        QTimer.singleShot(20, drive)
+
+    QTimer.singleShot(20, drive)
+    pop_selectcomps(eeg)
+    assert seen["prompt_rows"] == [
+        "More than 35 components so",
+        "this function will pop-up several windows",
+    ]
+    assert seen["map"]
+
+
+@pytest.mark.modal_dialogs
+def test_subcomp_lists_flagged_components_and_offers_erp_and_trial_plots():
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtGui import QFontInfo
+    from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+
+    QApplication.instance() or QApplication([])
+    eeg = create_test_eeg_with_ica(n_channels=4, n_samples=32, n_components=3)
+    eeg["reject"] = {"gcompreject": np.array([0, 1, 1])}
+    prompts = []
+
+    def drive() -> None:
+        dialog = QApplication.activeModalWidget()
+        if dialog is None:
+            QTimer.singleShot(20, drive)
+            return
+        rows = [item.text() for item in dialog.findChildren(QLabel)]
+        buttons = [button.text() for button in dialog.findChildren(QPushButton)]
+        # Without fonts (the Windows CI job) Qt draws the box font and the width means nothing.
+        width = dialog.width() if QFontInfo(dialog.font()).pixelSize() > 0 else None
+        prompts.append((rows, buttons, width))
+        for label in ("Yes", "Accept"):
+            button = next((item for item in dialog.findChildren(QPushButton) if item.text() == label), None)
+            if button is not None:
+                button.click()
+                if label != "Accept":
+                    QTimer.singleShot(20, drive)
+                return
+        QTimer.singleShot(20, drive)
+
+    QTimer.singleShot(20, drive)
+    out = pop_subcomp(eeg)
+    expected_flagged_rows = [
+        "Components [2,3] flagged for rejection.",
+        "Do you want to remove these components?",
+        "",
+        "Note: we recommend removing components in STUDY instead",
+        "(in the STUDY channel pre-computing interface, select",
+        '"Remove ICA artifactual components pre-tagged in each dataset")',
+    ]
+    assert any(rows == expected_flagged_rows and (width is None or width < 900) for rows, _buttons, width in prompts)
+    assert any(
+        buttons[:4] == ["Cancel", "Plot ERPs", "Plot single trials", "Accept"] for _rows, buttons, _width in prompts
+    )
+    assert out["icaweights"].shape[0] == 1
+
+
+def test_selectcomps_draws_a_map_for_a_pop_loadset_dataset():
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from eegprep.functions.popfunc.pop_selectcomps import _component_map_pixmap
+
+    QApplication.instance() or QApplication([])
+    from PySide6 import QtGui
+
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+    assert isinstance(eeg["chanlocs"], np.ndarray)
+    pixmap = _component_map_pixmap(eeg, 1, QtGui)
+    assert pixmap is not None
+    assert pixmap.width() > 0
+    assert pixmap.height() > 0
+
+
+def test_subcomp_erp_plot_is_a_per_channel_grid(monkeypatch):
+    from eegprep.functions.popfunc import pop_subcomp as subcomp_module
+
+    shown = []
+    monkeypatch.setattr(subcomp_module, "show_figures", lambda figures, **_kwargs: shown.append(figures))
+    original = create_test_eeg_with_ica(n_channels=4, n_samples=16, n_components=2)
+    original["trials"] = 2
+    original["data"] = np.ones((4, 16, 2))
+    output = copy.deepcopy(original)
+    output["data"] = np.zeros((4, 16, 2))
+
+    subcomp_module._plot_subcomp_erps(original, output)
+
+    figure = shown[0]
+    assert len(figure.axes) == 4
+    assert len(figure.axes[0].lines) == 2
+    assert figure.axes[0].lines[0].get_color() == "b"
+    assert figure.axes[0].lines[1].get_color() == "r"
+    plt.close(figure)
+
+
+def _classified_component_eeg(rows: int = 3) -> dict:
+    eeg = create_test_eeg(n_channels=4, n_samples=32)
+    eeg["icaweights"] = np.eye(rows, 4)
+    eeg["icasphere"] = np.eye(4)
+    eeg["icawinv"] = np.eye(4, rows)
+    eeg["icachansind"] = np.arange(4)
+    classifications = np.zeros((rows, 7))
+    classifications[:, 0] = 1.0
+    if rows:
+        classifications[0] = [0.02, 0.96, 0.0, 0.0, 0.0, 0.0, 0.02]
+    eeg["etc"] = {"ic_classification": {"ICLabel": {"classifications": classifications, "classes": ["Brain"] * 7}}}
+    return eeg
+
+
+def test_property_windows_are_shown_and_maps_open_a_component(monkeypatch):
+    shown = []
+
+    def record_show(self):
+        shown.append(self)
+
+    monkeypatch.setattr(matplotlib.figure.Figure, "show", record_show)
+    monkeypatch.setattr("eegprep.functions.popfunc.plot_utils.backend_can_display", lambda: True)
+    try:
+        channels = pop_viewprops(create_test_eeg(n_channels=3, n_samples=32), 1, [1, 2])
+        channel_titles = {axis.get_title() for figure in channels for axis in figure.axes}
+        assert "Channel Activity Power Spectrum" in channel_titles
+        assert any(figure in shown for figure in channels)
+
+        components = pop_viewprops(_classified_component_eeg(2), 0, [1, 2])
+        component_titles = {axis.get_title() for figure in components for axis in figure.axes}
+        assert "ICLabel" in component_titles
+        assert "IC1 Activity Power Spectrum" in component_titles
+        grid = next(figure for figure in components if hasattr(figure, "eegprep_open_property"))
+        opened = grid.eegprep_open_property(2)
+        assert "IC2" in {axis.get_title() for axis in opened.axes}
+        assert opened in shown
+    finally:
+        plt.close("all")
+
+
+def test_component_properties_without_ica_name_the_missing_decomposition():
+    eeg = create_test_eeg(n_channels=3, n_samples=32)
+    eeg["etc"] = {"ic_classification": {"ICLabel": {"classifications": np.ones((2, 7))}}}
+    with pytest.raises(ValueError, match="pop_viewprops"):
+        pop_viewprops(eeg, 0)
+
+
+def test_removed_ica_refuses_stale_component_labels():
+    removed = _classified_component_eeg()
+    for key in ("icaweights", "icasphere", "icawinv", "icaact"):
+        removed[key] = np.array([])
+    with pytest.raises(ValueError, match="pop_runica"):
+        pop_viewprops(removed, 0, [1])
+
+    mismatched = _classified_component_eeg(3)
+    mismatched["etc"]["ic_classification"]["ICLabel"]["classifications"] = np.zeros((2, 7))
+    with pytest.raises(ValueError, match="pop_iclabel"):
+        pop_viewprops(mismatched, 0, [1])
+
+
+@pytest.mark.usefixtures("double_precision")
+def test_rejchanspec_average_reference_excludes_unselected_channel_numbers():
+    eeg = _epoched_eeg()
+    options = {"elec": [2], "freqlims": [1, 40], "stdthresh": 5, "indexonly": "on"}
+    _, _, actual, _ = pop_rejchanspec(eeg, averef="on", **options)
+    expected_eeg = copy.deepcopy(eeg)
+    expected_eeg["data"][1] = 0
+    _, _, expected, _ = pop_rejchanspec(expected_eeg, averef="off", **options)
+    np.testing.assert_array_equal(actual, expected)

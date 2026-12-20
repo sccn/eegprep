@@ -14,13 +14,24 @@ Dataset indices are EEGLAB-style 1-based values.
 Deleting empties the dataset's slot in place instead of shifting the later
 datasets down, so the remaining dataset numbers stay valid in the Datasets menu,
 in `CURRENTSET`, and in recorded history commands. Deleting dataset 2 of three
-leaves datasets 1 and 3, and an empty slot at 2. Trailing empty slots are
-dropped, and the next dataset you create fills the lowest empty slot. Asking for
-a dataset number that does not exist raises an error.
+leaves datasets 1 and 3, and an empty slot at 2. Deleting the last dataset
+leaves an empty slot at the end too: the list that `pop_delset` returns keeps
+its length, as in EEGLAB. The main window and `eegprep-console` then drop the
+empty slots at the end of `ALLEEG`, as EEGLAB does when it redraws its main
+window. The next dataset you create fills the lowest empty slot. Asking for a
+dataset number that does not exist raises an error.
 
 The main-window "Clear dataset(s)" and "Delete dataset(s) from memory" actions
-use the shared session helpers so `EEG`, `ALLEEG`, and `CURRENTSET` stay
-synchronized with the console. After a delete the selection moves to the nearest
-remaining dataset.
+ask which datasets to delete before changing anything. The dialog title is
+"Delete dataset -- pop_delset()" and the field is "Dataset(s) to delete:".
+It starts with the current dataset number. Cancel leaves every dataset in
+place. With only one dataset loaded, the menu does not delete it: use
+File > Clear study / Clear all. EEGLAB's `pop_delset.m` lines 52-54 raise
+"Restart EEGLAB" for that case, including for a direct call. A direct
+`pop_delset(ALLEEG, index)` call here still deletes the last dataset.
+
+The actions use the shared session helpers so `EEG`, `ALLEEG`, and `CURRENTSET`
+stay synchronized with the console. After a delete the selection moves to the
+nearest remaining dataset.
 
 See also: EEG_STORE, EEG_RETRIEVE

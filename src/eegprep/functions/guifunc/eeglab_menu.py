@@ -8,7 +8,6 @@ from eegprep.functions.guifunc.menu_spec import MenuItemSpec, menu_item, visible
 ON = "study:on"
 ON_NO_STUDY = ""
 ON_DATA = "startup:off"
-ON_DATA_ICA = "startup:off;ica:on"
 ON_DATA_NO_ROI = "startup:off;roi:off"
 ON_EPOCH = "startup:off;continuous:off"
 ON_EPOCH_ICA = "startup:off;continuous:off;ica:on"
@@ -41,13 +40,21 @@ def eeglab_core_menus() -> tuple[MenuItemSpec, ...]:
                             menu_item(
                                 "(for more use menu File > Manage EEGPrep extensions)", userdata=OFF, enabled=False
                             ),
-                            menu_item("From ASCII/float file or MATLAB array", action="pop_importdata", separator=True),
+                            menu_item("From ASCII/float file or array", action="pop_importdata", separator=True),
                             menu_item("From Biosemi BDF file (BIOSIG toolbox)", action="pop_biosig", separator=True),
                             menu_item("From EDF/EDF+/GDF files (BIOSIG toolbox)", action="pop_biosig"),
+                            # EEGPrep's own reader, after EEGLAB's two BIOSIG entries so their order is kept.
+                            menu_item("From EDF/EDF+/BDF/BDF+ files (EEGPrep reader)", action="pop_readedf"),
+                            menu_item("From Brain Vis. Rec. .vhdr or .ahdr file", action="pop_loadbv", separator=True),
+                            menu_item("From Brain Vis. Anal. Matlab file", action="pop_loadbva"),
+                            menu_item("Import Magstim/EGI .mff file", action="pop_mffimport", separator=True),
+                            menu_item("From EGI .RAW file", action="pop_readegi"),
+                            menu_item("From Neuroscan .CNT file", action="pop_loadcnt", separator=True),
+                            menu_item("From Neuroscan .EEG file", action="pop_loadeeg"),
                         ],
                     ),
-                    menu_item("Using the FILE-IO interface", action="pop_fileio", separator=True),
                     menu_item("Using the BIOSIG interface", action="pop_biosig"),
+                    menu_item("Using the MNE-IO interface", action="pop_mneio"),
                     menu_item("Troubleshooting data formats...", action="help:troubleshooting_data_formats"),
                 ],
             ),
@@ -62,7 +69,7 @@ def eeglab_core_menus() -> tuple[MenuItemSpec, ...]:
                 tag="import event",
                 userdata=ON_DATA,
                 children=[
-                    menu_item("From MATLAB array or ASCII file", action="pop_importevent"),
+                    menu_item("From array or ASCII file", action="pop_importevent"),
                     menu_item("From data channel", action="pop_chanevent"),
                     menu_item("From Presentation .LOG file", action="pop_importpres"),
                     menu_item("From E-Prime ASCII (text) file", action="pop_importevent"),
@@ -247,7 +254,7 @@ def eeglab_core_menus() -> tuple[MenuItemSpec, ...]:
             menu_item(
                 "Component activations (scroll)",
                 action="pop_eegplot:components",
-                userdata=ON_DATA_ICA,
+                userdata=ON_DATA,
                 separator=True,
             ),
             menu_item("Component spectra and maps", action="pop_spectopo:components", userdata=ON_DATA_NO_ROI),

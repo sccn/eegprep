@@ -17,6 +17,7 @@ from eegprep.functions.sigprocfunc.eegplot import (
     eegplot2event,
     eegplot2trial,
     event_latency_to_sample,
+    time_to_sample,
     normalize_events,
     toggle_winrej_at_sample,
     trial2eegplot,
@@ -32,6 +33,19 @@ SAMPLE_DATASET = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_d
 _EEGPLOT_SOURCE = "unittesting_sigprocfunc/eegplot/sigprocfunc_eegplot_wrapperTest.m"
 _EEGPLOT2EVENT_SOURCE = "unittesting_sigprocfunc/eegplot2event/sigprocfunc_eegplot2event_wrapperTest.m"
 _EEGPLOT2TRIAL_SOURCE = "unittesting_sigprocfunc/eegplot2trial/sigprocfunc_eegplot2trial_wrapperTest.m"
+_EVENT_DURATION_SOURCE = "regression_tests/t_eegplot_event_duration.m"
+_EVENT_DURATION_WINDOWS = (0, 18, 22)
+_MATLAB_EVENT_DURATION_PLOT = """
+EEG = eeg_emptyset; EEG.nbchan = 2; EEG.trials = 1; EEG.srate = 500; EEG.pnts = EEG.srate*120;
+EEG.xmin = 0; EEG.xmax = (EEG.pnts-1)/EEG.srate; EEG.data = zeros(2, EEG.pnts, 'single');
+EEG.event = struct('type', 'long', 'latency', 20*EEG.srate+1, 'duration', 10*EEG.srate);
+EEG = eeg_checkset(EEG, 'eventconsistency');
+eegplot(EEG.data, 'srate', EEG.srate, 'events', EEG.event, 'ploteventdur', 'on', 'winlength', 5);
+eegprep_event_duration_fig = gcf;
+"""
+_MATLAB_EVENT_DURATION_PATCHES = (
+    "numel(findobj(findobj(eegprep_event_duration_fig, 'tag', 'backeeg'), 'type', 'patch'))"
+)
 
 
 def _reference_plot_eeg(backend, *, epoched=False):
@@ -61,6 +75,46 @@ def test_reference_eegplot_original_display_calls(eeglab_backend, request, subte
             matlab = request.config.getoption("--eeglab-backend") == "matlab"
             window = eeglab_backend("eegplot", *arguments, nargout=0 if matlab else 1)
             close_reference_gui(eeglab_backend, request, window=window)
+
+
+def _matlab_event_duration_patch_counts(engine):
+    engine.eval(_MATLAB_EVENT_DURATION_PLOT, nargout=0)
+    counts = []
+    for seconds in _EVENT_DURATION_WINDOWS:
+        if seconds:
+            engine.eval(
+                f"set(findobj(eegprep_event_duration_fig, 'tag', 'EPosition'), 'string', '{seconds}');"
+                "set(groot, 'CurrentFigure', eegprep_event_duration_fig); eegplot('drawp', 0);",
+                nargout=0,
+            )
+        counts.append(int(engine.eval(_MATLAB_EVENT_DURATION_PATCHES, nargout=1)))
+    engine.eval("clear eegprep_event_duration_fig EEG", nargout=0)
+    return counts
+
+
+def _python_event_duration_patch_counts(eeglab_backend):
+    region_type = pytest.importorskip("pyqtgraph").LinearRegionItem
+    srate = 500
+    event = {"type": "long", "latency": 20 * srate + 1, "duration": 10 * srate}
+    data = np.zeros((2, srate * 120), dtype=np.float32)
+    window = eeglab_backend("eegplot", data, "srate", srate, "events", [event], "ploteventdur", "on", "winlength", 5)
+    counts = []
+    for seconds in _EVENT_DURATION_WINDOWS:
+        window.controls.position.setValue(seconds)
+        # Event-duration shading is the only region layer drawn above the rejection marks (z -20).
+        counts.append(sum(isinstance(item, region_type) and item.zValue() == -5 for item in window.canvas._items))
+    window.close()
+    return counts
+
+
+@pytest.mark.gui
+@eeglab_test(_EVENT_DURATION_SOURCE, "testCurrentImplementation")
+def test_reference_eegplot_shades_event_duration_in_every_overlapping_window(eeglab_backend, request):
+    if request.config.getoption("--eeglab-backend") == "matlab":
+        counts = _matlab_event_duration_patch_counts(request.getfixturevalue("eeglab_matlab_engine"))
+    else:
+        counts = _python_event_duration_patch_counts(eeglab_backend)
+    assert counts == [0, 1, 1]
 
 
 @eeglab_test(_EEGPLOT2TRIAL_SOURCE, "test_pass_general")
@@ -125,6 +179,12 @@ def test_epoched_data_flattens_in_eeglab_trial_order_and_clamps_window() -> None
     assert model.data.mode == "epoched"
     assert model.state.limits == (0.0, 750.0)
     assert visible_sample_bounds(model.data, model.state) == (4, 8)
+
+
+def test_visible_window_half_sample_rounds_away_from_zero() -> None:
+    model = build_eegplot_model(np.zeros((1, 20)), srate=2, winlength=1, time=1.25, spacing=1, show=False)
+    assert visible_sample_bounds(model.data, model.state) == (3, 5)
+    assert time_to_sample(1.25, model.data, model.state) == 3
 
 
 def test_event_latency_conversion_uses_eeglab_one_based_samples() -> None:
@@ -247,7 +307,7 @@ def test_pop_eegplot_returns_unchanged_eeg_and_history_command() -> None:
 
     assert out is eeg
     np.testing.assert_array_equal(eeg["data"], data_before)
-    assert command == "pop_eegplot(EEG, 1, 0, 1)"
+    assert command == "pop_eegplot(EEG, 1, 0, 1);"
 
 
 def test_pop_eegplot_return_com_with_callback_does_not_return_stale_eeg(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -261,10 +321,10 @@ def test_pop_eegplot_return_com_with_callback_does_not_return_stale_eeg(monkeypa
 
     monkeypatch.setattr(pop_eegplot_module, "eegplot", fake_eegplot)
 
-    out, command = pop_eegplot(eeg, return_com=True, command_callback=lambda _eeg, _command: None)
+    out, command = pop_eegplot(eeg, reject=1, return_com=True, command_callback=lambda _eeg, _command: None)
 
     assert out is None
-    assert command == "pop_eegplot(EEG, 1, 0, 1)"
+    assert command == "pop_eegplot(EEG, 1, 0, 1);"
     assert callable(captured["command_callback"])
 
 
@@ -283,7 +343,61 @@ def test_apply_eegplot_rejections_removes_continuous_regions_and_inserts_boundar
     assert out["event"][0]["latency"] == 2.5
     assert out["event"][0]["duration"] == 3.0
     assert out["event"][1]["latency"] == 5.0
-    assert command == "pop_eegplot(EEG, 1, 0, 1)"
+    assert command == "EEG = eeg_eegrej( EEG, [3 5] );"
+
+
+def test_reject_zero_epoch_update_stores_marks_without_a_dialog(monkeypatch: pytest.MonkeyPatch) -> None:
+    eeg = create_test_eeg(n_channels=2, n_samples=4, n_trials=3, srate=10)
+    eeg["data"] = np.arange(24, dtype=float).reshape(2, 4, 3)
+    captured: dict[str, Any] = {}
+
+    def fake_eegplot(_eeg, *args, **kwargs):
+        del args
+        captured["callback"] = kwargs["command_callback"]
+        return "window"
+
+    def fail_dialog(*_args, **_kwargs):
+        raise AssertionError("questdlg2")
+
+    monkeypatch.setattr(pop_eegplot_module, "eegplot", fake_eegplot)
+    monkeypatch.setattr(pop_eegplot_module, "questdlg2", fail_dialog)
+    stored: dict[str, Any] = {}
+    pop_eegplot(
+        eeg,
+        reject=0,
+        command_callback=lambda eeg_out, command: stored.update(eeg=eeg_out, command=command),
+    )
+    rows = trial2eegplot([False, True, False], np.zeros((2, 3), dtype=bool), 4, [1.0, 0.9, 0.9])
+    captured["callback"](rows)
+
+    np.testing.assert_array_equal(stored["eeg"]["reject"]["rejmanual"], [False, True, False])
+    assert stored["eeg"]["trials"] == 3
+    assert "pop_rejepoch" not in stored["command"]
+
+
+def test_clearing_every_epoch_mark_stores_rejmanual_without_history(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
+    from eegprep.functions.guifunc.session import EEGPrepSession
+
+    eeg = create_test_eeg(n_channels=2, n_samples=4, n_trials=3, srate=10)
+    eeg["reject"]["rejmanual"] = np.array([True, False, True])
+    session = EEGPrepSession()
+    session.store_current(eeg, new=True)
+    captured: dict[str, Any] = {}
+
+    def fake_eegplot(_eeg, *args, **kwargs):
+        del args
+        captured["callback"] = kwargs["command_callback"]
+        return "window"
+
+    monkeypatch.setattr(pop_eegplot_module, "eegplot", fake_eegplot)
+    monkeypatch.setattr(pop_eegplot_module, "pop_eegplot_epoch_options", lambda _icacomp: (0, 1))
+    MenuActionDispatcher(session).dispatch("pop_eegplot:reject_data")
+    captured["callback"](np.zeros((0, 7)))
+
+    np.testing.assert_array_equal(session.EEG["reject"]["rejmanual"], [False, False, False])
+    assert session.EEG["trials"] == 3
+    assert session.ALLCOM == ["pop_eegplot(EEG, 1, 0, 1);"]
 
 
 def test_apply_eegplot_rejections_updates_continuous_mark_only_rows() -> None:
@@ -292,7 +406,7 @@ def test_apply_eegplot_rejections_updates_continuous_mark_only_rows() -> None:
 
     out, command = apply_eegplot_rejections(eeg, rows, reject=0, return_com=True)
 
-    assert command == "pop_eegplot(EEG, 1, 0, 0)"
+    assert command == "pop_eegplot(EEG, 1, 0, 0);"
     np.testing.assert_array_equal(out["data"], eeg["data"])
     np.testing.assert_array_equal(out["reject"]["rejmanualwinrej"], rows)
     np.testing.assert_array_equal(out["reject"]["rejmanualcol"], [1.0, 0.9, 0.9])
@@ -332,6 +446,18 @@ def test_apply_eegplot_rejections_empty_winrej_clears_epoch_marks() -> None:
 
     np.testing.assert_array_equal(out["reject"]["rejmanual"], [False, False, False])
     np.testing.assert_array_equal(out["reject"]["rejmanualE"], np.zeros((2, 3), dtype=bool))
+
+
+def test_pop_eegplot_epoch_options_skipped_without_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    # pop_eegplot.m asks its two questions only when EEG.event is not empty.
+    eeg = create_test_eeg(n_channels=2, n_samples=4, n_trials=3, srate=10)
+    eeg["event"] = []
+    asked = []
+    monkeypatch.setattr(pop_eegplot_module, "pop_eegplot_epoch_options", lambda icacomp: asked.append(icacomp))
+    monkeypatch.setattr(pop_eegplot_module, "eegplot", lambda _eeg, *args, **kwargs: "window")
+
+    assert pop_eegplot(eeg, 1) == "window"
+    assert asked == []
 
 
 def test_pop_eegplot_superpose_two_passes_method_specific_color_rows(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+from decimal import Decimal, ROUND_HALF_UP
 import ctypes
-import ctypes.util
+import logging
 import sys
+from collections import Counter
+from collections.abc import Coroutine
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -12,11 +17,25 @@ import numpy as np
 from eegprep.extension_runtime import ExtensionRuntime
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
+from eegprep.functions.guifunc.macos import (
+    _macos_objc_runtime,
+    _macos_shared_application,
+    _objc_class,
+    _objc_msg_send,
+    _objc_selector,
+    activate_application,
+)
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.menu_placeholders import is_placeholder_action
 from eegprep.functions.guifunc.menu_spec import MenuItemSpec, menu_enabled
 from eegprep.functions.guifunc.session import EEGPrepSession
-from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT, eeglab_floating_dialog_stylesheet
+from eegprep.functions.guifunc.theme import (
+    EEGLAB_BACKGROUND,
+    EEGLAB_TEXT,
+    eeglab_floating_dialog_stylesheet,
+    set_window_stylesheet,
+)
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 
 try:  # pragma: no cover - optional GUI dependency
     from PySide6 import QtCore, QtGui, QtWidgets
@@ -33,6 +52,7 @@ APP_NAME = "EEGPrep"
 _MACOS_MENU_BRANDING_RETRY_MS = 100
 COMING_SOON_SUFFIX = " (coming soon)"
 COMING_SOON_TOOLTIP = "This workflow is not available in EEGPrep yet."
+logger = logging.getLogger(__name__)
 
 
 def _require_qt() -> tuple[Any, Any, Any]:
@@ -67,6 +87,7 @@ class EEGPrepMainWindow:
         self.app.setApplicationDisplayName(APP_NAME)
         self.session = session or EEGPrepSession()
         self.all_menus = bool(EEG_OPTIONS.get("option_allmenus", 0)) if all_menus is None else bool(all_menus)
+        self._menu_option = bool(EEG_OPTIONS["option_allmenus"])
         self.include_plugins = include_plugins
         self.extension_runtime = (
             extension_runtime
@@ -75,10 +96,11 @@ class EEGPrepMainWindow:
         )
         self.window = qt_widgets.QMainWindow()
         self.window.setObjectName(APP_NAME)
+        self.window.eegprep_main_window = self  # read back by open_main_window()
         self.window.setWindowTitle(APP_NAME)
         self.window.resize(520, 380)
         self.window.setMinimumSize(460, 340)
-        self.window.setStyleSheet(_main_window_stylesheet())
+        set_window_stylesheet(self.window, _main_window_stylesheet())
         use_native_menu_bar = sys.platform == "darwin" if native_menu_bar is None else bool(native_menu_bar)
         self.window.menuBar().setNativeMenuBar(use_native_menu_bar)
         self.dispatcher = MenuActionDispatcher(
@@ -86,7 +108,10 @@ class EEGPrepMainWindow:
             refresh=self.refresh,
             native_file_dialogs=native_file_dialogs,
             extension_runtime=self.extension_runtime,
+            reload_extensions=self.reload_extensions,
         )
+        self._async_menu_tasks: set[asyncio.Task[None]] = set()
+        self._menu_refs: list[Any] = []
         self._build_central_widget()
         self.refresh()
 
@@ -97,13 +122,31 @@ class EEGPrepMainWindow:
         self._queue_application_branding()
         return self
 
+    def bring_to_front(self) -> None:
+        """Restore the window and give it focus when redraw is requested from the console."""
+        if self.window.isMinimized():
+            self.window.setWindowState(self.window.windowState() & ~self._qt_core.Qt.WindowState.WindowMinimized)
+        self.show()
+        # Qt can focus the window within EEGPrep while the terminal remains the active macOS app.
+        activate_application(self.app)
+        self.window.activateWindow()
+
     def exec(self) -> int:
         """Show the window and run the Qt event loop."""
         self.show()
         return self.app.exec()
 
+    def reload_extensions(self) -> ExtensionRuntime:
+        """Discover the installed plugins again, after one was installed or removed."""
+        self.extension_runtime = ExtensionRuntime.discover(include_plugins=self.include_plugins)
+        return self.extension_runtime
+
     def refresh(self) -> None:
         """Refresh menus and summary text from session state."""
+        option = bool(EEG_OPTIONS["option_allmenus"])
+        if option != self._menu_option:
+            self.all_menus = option
+            self._menu_option = option
         self._build_menus()
         self._update_summary()
 
@@ -157,8 +200,8 @@ class EEGPrepMainWindow:
             label.setObjectName("startup_title" if index == 0 else "startup_line")
             _configure_eeglab_label(label, qt_widgets)
             self.startup_labels.append(label)
-            startup_layout.addWidget(label)
-        startup_layout.addStretch(1)
+            # eeglab.m lays out the startup rows across the full figure height.
+            startup_layout.addWidget(label, 1)
         self.stack.addWidget(startup)
 
         data_panel = qt_widgets.QWidget()
@@ -192,13 +235,42 @@ class EEGPrepMainWindow:
 
     def _build_menus(self) -> None:
         menubar = self.window.menuBar()
-        menubar.clear()
+        kept: list[Any] = []
         statuses = self.session.menu_statuses()
-        for spec in self._current_menu_specs():
-            action = self._add_top_menu(menubar, spec, statuses)
-            if spec.label == "Study" and "multiple_datasets" in statuses:
-                _set_menu_enabled(action.menu(), action, False)
+        specs = self._current_menu_specs()
+        if not menubar.actions():
+            for spec in specs:
+                self._add_top_menu(menubar, spec, statuses, kept)
+        else:
+            for action, spec in zip(menubar.actions(), specs):
+                menu = action.menu()
+                kept.append(menu)
+                _set_menu_enabled(menu, action, menu_enabled(spec, statuses))
+                self._refresh_menu(menu, spec.children, statuses, kept)
+        self._menu_refs = kept
         _set_macos_application_menu_title(APP_NAME)
+
+    def _refresh_menu(self, menu: Any, specs: tuple[MenuItemSpec, ...], statuses: set[str], kept: list[Any]) -> None:
+        actions = [action for action in menu.actions() if not action.isSeparator()]
+        keys = [(action.property("eegprep_label"), action.data()) for action in actions]
+        if keys != [(spec.label, spec.action) for spec in specs]:
+            for action in actions:
+                if action.menu() is not None:
+                    action.menu().deleteLater()
+            menu.clear()
+            for spec in specs:
+                self._add_menu_item(menu, spec, statuses, kept)
+            return
+        for action, spec in zip(actions, specs):
+            submenu = action.menu()
+            if submenu is not None:
+                kept.append(submenu)
+                _set_menu_enabled(submenu, action, menu_enabled(spec, statuses))
+                self._refresh_menu(submenu, spec.children, statuses, kept)
+            else:
+                action.setEnabled(menu_enabled(spec, statuses) and not _is_coming_soon_item(spec))
+                action.setCheckable(spec.checked or bool(spec.action and spec.action.startswith("retrieve_dataset:")))
+                action.setChecked(spec.checked)
 
     def _apply_application_branding(self) -> None:
         self.app.setApplicationName(APP_NAME)
@@ -221,9 +293,38 @@ class EEGPrepMainWindow:
 
     def _dispatch_menu_action(self, action_id: str) -> None:
         try:
-            self.dispatcher.dispatch_gui(action_id, self.window)
+            pending = self.dispatcher.dispatch_gui(action_id, self.window)
+            if pending is not None:
+                self._schedule_async_menu_action(action_id, pending)
         finally:
             self._queue_application_branding()
+
+    def _schedule_async_menu_action(self, action_id: str, coroutine: Coroutine[Any, Any, None]) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            # Exceptions cannot propagate out of a Qt slot, so tell the user directly.
+            coroutine.close()
+            warndlg2(
+                f"Cannot run {action_id}: it waits for an asynchronous backend, and no asyncio event loop is running.",
+                APP_NAME,
+                parent=self.window,
+            )
+            return
+        task = loop.create_task(coroutine)
+        # The loop keeps only weak references to tasks; hold this one until it finishes.
+        self._async_menu_tasks.add(task)
+        task.add_done_callback(self._finish_async_menu_action)
+
+    def _finish_async_menu_action(self, task: asyncio.Task[None]) -> None:
+        self._async_menu_tasks.discard(task)
+        if task.cancelled():
+            return
+        # The dispatcher already shows action errors to the user; anything that
+        # reaches here escaped that handling, so record it instead of losing it.
+        exception = task.exception()
+        if exception is not None:
+            logger.error("Asynchronous EEGPrep GUI menu action failed: %s", exception, exc_info=exception)
 
     def _current_menu_specs(self) -> tuple[MenuItemSpec, ...]:
         specs = []
@@ -234,6 +335,8 @@ class EEGPrepMainWindow:
         ):
             if spec.label == "Datasets":
                 spec = spec.with_children(self._dataset_menu_items())
+                if self.session.dataset_summaries():
+                    spec = replace(spec, userdata="study:on")
             specs.append(spec)
         return tuple(specs)
 
@@ -241,44 +344,56 @@ class EEGPrepMainWindow:
         summaries = self.session.dataset_summaries()
         if not summaries:
             return (MenuItemSpec("Select multiple datasets", action="select_multiple_datasets", separator=True),)
+        study_selected = self.session.CURRENTSTUDY == 1 and bool(self.session.STUDY)
         items = [
             MenuItemSpec(
                 label,
                 action=f"retrieve_dataset:{index}",
                 userdata="study:on",
                 enabled=True,
-                checked=_selected,
+                checked=selected and not study_selected,
             )
-            for index, label, _selected in summaries
+            for index, label, selected in summaries
         ]
-        if len(summaries) > 1:
+        items.append(
+            MenuItemSpec(
+                "Select multiple datasets", action="select_multiple_datasets", userdata="study:on", separator=True
+            )
+        )
+        if self.session.STUDY:
             items.append(
                 MenuItemSpec(
-                    "Select multiple datasets", action="select_multiple_datasets", userdata="study:on", separator=True
+                    "Select the study set",
+                    action="select_study_set",
+                    userdata="study:on",
+                    separator=True,
+                    checked=study_selected,
                 )
-            )
-        if self.session.CURRENTSTUDY == 1 and self.session.STUDY:
-            items.append(
-                MenuItemSpec("Select the study set", action="select_study_set", userdata="study:on", separator=True)
             )
         return tuple(items)
 
-    def _add_top_menu(self, menubar: Any, spec: MenuItemSpec, statuses: set[str]) -> Any:
-        menu = menubar.addMenu(spec.label)
+    def _add_top_menu(self, menubar: Any, spec: MenuItemSpec, statuses: set[str], kept: list[Any]) -> Any:
+        menu = self._qt_widgets.QMenu(spec.label, menubar)
+        menu.setToolTipsVisible(True)
+        menubar.addMenu(menu)
+        kept.append(menu)
         action = menu.menuAction()
         _apply_action_metadata(action, spec, self._qt_gui)
         _set_menu_enabled(menu, action, menu_enabled(spec, statuses))
         if spec.tag:
             menu.setObjectName(spec.tag)
         for child in spec.children:
-            self._add_menu_item(menu, child, statuses)
+            self._add_menu_item(menu, child, statuses, kept)
         return action
 
-    def _add_menu_item(self, menu: Any, spec: MenuItemSpec, statuses: set[str]) -> Any:
+    def _add_menu_item(self, menu: Any, spec: MenuItemSpec, statuses: set[str], kept: list[Any]) -> Any:
         if spec.separator:
             menu.addSeparator()
         if spec.children:
-            submenu = menu.addMenu(spec.label)
+            submenu = self._qt_widgets.QMenu(spec.label, menu)
+            submenu.setToolTipsVisible(True)
+            menu.addMenu(submenu)
+            kept.append(submenu)
             if spec.tag:
                 submenu.setObjectName(spec.tag)
             action = submenu.menuAction()
@@ -287,7 +402,7 @@ class EEGPrepMainWindow:
             if spec.origin != "core":
                 action.setIconText(spec.label)
             for child in spec.children:
-                self._add_menu_item(submenu, child, statuses)
+                self._add_menu_item(submenu, child, statuses, kept)
             return action
         coming_soon = _is_coming_soon_item(spec)
         action = menu.addAction(_display_menu_label(spec))
@@ -308,7 +423,7 @@ class EEGPrepMainWindow:
 
     def _update_summary(self) -> None:
         statuses = self.session.menu_statuses()
-        if "startup" in statuses:
+        if "startup" in statuses and not self.session.CURRENTSET:
             self.stack.setCurrentIndex(0)
             self.heading.setText("No current dataset")
             return
@@ -350,6 +465,24 @@ def build_main_window(
     )
 
 
+def open_main_window(session: EEGPrepSession | None = None) -> EEGPrepMainWindow | None:
+    """Find a visible main window, or a closed window retained by the requested session."""
+    _qt_core, _qt_gui, qt_widgets = _require_qt()
+    app = qt_widgets.QApplication.instance()
+    if app is None:
+        return None
+    closed = None
+    for widget in app.topLevelWidgets():
+        window = getattr(widget, "eegprep_main_window", None)
+        if window is None or (session is not None and window.session is not session):
+            continue
+        if widget.isVisible():
+            return window
+        if session is not None:
+            closed = window
+    return closed
+
+
 def _summary_for_session(session: EEGPrepSession) -> tuple[str, str, list[tuple[str, str]]]:
     eeg = session.current_eeg()
     if session.CURRENTSTUDY == 1 and session.STUDY:
@@ -387,7 +520,7 @@ def _summary_for_session(session: EEGPrepSession) -> tuple[str, str, list[tuple[
                 ("Channel locations", _study_channel_locations(eeg)),
                 ("Events (total)", str(sum(_collection_len(item.get("event")) for item in eeg))),
                 ("Sampling rate (Hz)", _unique_values(eeg, "srate")),
-                ("ICA weights", _yes_no(all(not _empty_array(item.get("icaweights")) for item in eeg))),
+                ("ICA weights", _ica_weight_state(eeg)),
                 ("Identical ICA", _identical_ica(eeg)),
                 ("Total size (Mb)", _size_mb(eeg)),
             ],
@@ -396,14 +529,16 @@ def _summary_for_session(session: EEGPrepSession) -> tuple[str, str, list[tuple[
         eeg = eeg[0] if eeg else {}
     setname = str(eeg.get("setname") or "(no dataset name)")
     prefix = f"#{session.CURRENTSET[0]}: " if session.CURRENTSET else ""
+    limits = [float(eeg.get(key, 0) or 0) for key in ("xmin", "xmax")]
+    integral_limits = all(value.is_integer() for value in limits)
     rows = [
         ("Channels per frame", str(int(eeg.get("nbchan", 0) or 0))),
         ("Frames per epoch", str(int(eeg.get("pnts", 0) or 0))),
         ("Epochs", str(int(eeg.get("trials", 0) or 0))),
         ("Events", "none" if _collection_len(eeg.get("event")) == 0 else str(_collection_len(eeg.get("event")))),
         ("Sampling rate (Hz)", str(int(round(float(eeg.get("srate", 0) or 0))))),
-        ("Epoch start (sec)", _format_time(eeg.get("xmin", 0))),
-        ("Epoch end (sec)", _format_time(eeg.get("xmax", 0))),
+        ("Epoch start (sec)", _format_time(limits[0], integral_limits)),
+        ("Epoch end (sec)", _format_time(limits[1], integral_limits)),
         ("Reference", _reference_state(eeg)),
         ("Channel locations", _channel_location_state(eeg)),
         ("ICA weights", _yes_no(not _empty_array(eeg.get("icasphere")))),
@@ -441,17 +576,17 @@ def _main_window_stylesheet() -> str:
         background: {BACKEEGLABCOLOR};
         color: {GUITEXTCOLOR};
     }}
-    QLabel {{
+    QWidget#main_panel QLabel {{
         background: transparent;
         color: {GUITEXTCOLOR};
         font-family: "Courier New", Courier, monospace;
         font-size: 13px;
     }}
-    QLabel#win0 {{
+    QWidget#main_panel QLabel#win0 {{
         font-weight: bold;
         font-size: 16px;
     }}
-    QLabel#startup_title {{
+    QWidget#main_panel QLabel#startup_title {{
         font-weight: bold;
     }}
     QMenuBar {{
@@ -610,11 +745,7 @@ def _macos_application_menu_title() -> str | None:
 
 
 def _macos_application_menu_item(runtime: tuple[Any, Any, Any]) -> Any:
-    ctypes, _objc, _foundation = runtime
-    app = _objc_msg_send(runtime, ctypes.c_void_p)(
-        _objc_class(runtime, "NSApplication"),
-        _objc_selector(runtime, "sharedApplication"),
-    )
+    app = _macos_shared_application(runtime)
     menu = _objc_msg_send(runtime, ctypes.c_void_p)(app, _objc_selector(runtime, "mainMenu"))
     if not menu:
         return None
@@ -623,45 +754,6 @@ def _macos_application_menu_item(runtime: tuple[Any, Any, Any]) -> Any:
         _objc_selector(runtime, "itemAtIndex:"),
         0,
     )
-
-
-def _macos_objc_runtime() -> tuple[Any, Any, Any] | None:
-    if sys.platform != "darwin":
-        return None
-    try:
-        objc_path = ctypes.util.find_library("objc")
-        foundation_path = ctypes.util.find_library("Foundation")
-        if objc_path is None or foundation_path is None:
-            return None
-        objc = ctypes.cdll.LoadLibrary(objc_path)
-        foundation = ctypes.cdll.LoadLibrary(foundation_path)
-    except Exception:
-        return None
-    objc.objc_getClass.restype = ctypes.c_void_p
-    objc.objc_getClass.argtypes = [ctypes.c_char_p]
-    objc.sel_registerName.restype = ctypes.c_void_p
-    objc.sel_registerName.argtypes = [ctypes.c_char_p]
-    foundation.CFStringCreateWithCString.restype = ctypes.c_void_p
-    foundation.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
-    foundation.CFRelease.restype = None
-    foundation.CFRelease.argtypes = [ctypes.c_void_p]
-    return ctypes, objc, foundation
-
-
-def _objc_class(runtime: tuple[Any, Any, Any], name: str) -> Any:
-    _ctypes, objc, _foundation = runtime
-    return objc.objc_getClass(name.encode("utf-8"))
-
-
-def _objc_selector(runtime: tuple[Any, Any, Any], name: str) -> Any:
-    _ctypes, objc, _foundation = runtime
-    return objc.sel_registerName(name.encode("utf-8"))
-
-
-def _objc_msg_send(runtime: tuple[Any, Any, Any], restype: Any, *argtypes: Any) -> Any:
-    ctypes, objc, _foundation = runtime
-    prototype = ctypes.CFUNCTYPE(restype, ctypes.c_void_p, ctypes.c_void_p, *argtypes)
-    return prototype(("objc_msgSend", objc))
 
 
 def _macos_nsstring(runtime: tuple[Any, Any, Any], text: str) -> Any:
@@ -680,6 +772,9 @@ def _apply_action_metadata(action: Any, spec: MenuItemSpec, qt_gui: Any) -> None
     action.setProperty("eegprep_checked", bool(spec.checked))
     if spec.action:
         action.setData(spec.action)
+    if spec.tooltip:
+        action.setToolTip(spec.tooltip)
+        action.setStatusTip(spec.tooltip)
 
 
 def _set_menu_enabled(menu: Any | None, action: Any, enabled: bool) -> None:
@@ -735,17 +830,14 @@ def _truncate(text: str, max_chars: int) -> str:
     return text if len(text) <= max_chars else text[: max_chars - 3] + "..."
 
 
-def _format_time(value: Any) -> str:
-    numeric = float(value or 0)
-    return str(int(numeric)) if numeric == round(numeric) else f"{numeric:6.3f}"
+def _format_time(value: float, integral: bool) -> str:
+    return str(int(value)) if integral else f"{value:6.3f}"
 
 
 def _reference_state(eeg: dict[str, Any]) -> str:
     chanlocs = _as_list(eeg.get("chanlocs"))
-    refs = [
-        _display_scalar(chan.get("ref")) for chan in chanlocs if isinstance(chan, dict) and _has_value(chan.get("ref"))
-    ]
-    return refs[0] if refs else (_display_scalar(eeg.get("ref")) or "unknown")
+    refs = Counter(_display_scalar(chan.get("ref")) for chan in chanlocs if isinstance(chan, dict))
+    return (max(sorted(refs), key=refs.get) or "unknown") if refs else "unknown"
 
 
 def _channel_location_state(eeg: dict[str, Any]) -> str:
@@ -766,6 +858,8 @@ def _has_value(value: Any) -> bool:
 
 
 def _display_scalar(value: Any) -> str:
+    if isinstance(value, (list, tuple)) and not value:
+        return ""
     if isinstance(value, np.ndarray):
         if value.size == 0:
             return ""
@@ -836,6 +930,11 @@ def _identical_ica(eeg_list: list[dict[str, Any]]) -> str:
     return "yes"
 
 
+def _ica_weight_state(eeg_list: list[dict[str, Any]]) -> str:
+    states = {not _empty_array(eeg.get("icaweights")) for eeg in eeg_list}
+    return "mixed, yes and no" if len(states) > 1 else _yes_no(True in states)
+
+
 def _study_status(eeg_list: list[dict[str, Any]]) -> str:
     has_ica = all(not _empty_array(eeg.get("icaweights")) for eeg in eeg_list)
     return "Ready to precluster" if has_ica else "Missing ICA dec."
@@ -881,10 +980,22 @@ def _collection_len(value: Any) -> int:
 
 
 def _size_mb(value: Any) -> str:
-    if isinstance(value, list):
-        return str(round(sum(float(_size_mb(item)) for item in value), 1))
+    number = Decimal(_memory_bytes(value, set())) / Decimal("1000000")
+    return str(number.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def _memory_bytes(value: Any, seen: set[int]) -> int:
+    if id(value) in seen:
+        return 0
+    seen.add(id(value))
+    size = sys.getsizeof(value)
     if isinstance(value, dict):
-        data = value.get("data")
-        if isinstance(data, np.ndarray):
-            return str(round(data.nbytes / 1e6, 1))
-    return "0"
+        return size + sum(_memory_bytes(key, seen) + _memory_bytes(item, seen) for key, item in value.items())
+    if isinstance(value, (list, tuple)):
+        return size + sum(_memory_bytes(item, seen) for item in value)
+    if isinstance(value, np.ndarray):
+        if value.base is not None:
+            size += _memory_bytes(value.base, seen)
+        if value.dtype.hasobject:
+            size += sum(_memory_bytes(item, seen) for item in value.flat)
+    return size

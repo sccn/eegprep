@@ -50,8 +50,8 @@ def pop_reref(
 ):
     """Convert an EEG dataset to average or common-reference data.
 
-    Numeric channel indices are 0-based to match existing EEGPrep channel
-    selection APIs. String channel labels are resolved case-insensitively
+    Numeric channel indices are 1-based, matching EEGLAB. String channel labels
+    are resolved case-insensitively
     against ``EEG["chanlocs"]``. Calling ``pop_reref(EEG)`` launches the GUI;
     pass ``ref=[]`` or ``ref=None`` for command-line average reference. A NaN
     stays on a channel only when that channel's sample or its reference is NaN.
@@ -59,7 +59,7 @@ def pop_reref(
     Args:
         EEG: EEG dictionary, or a list of EEG dictionaries.
         ref: ``None``/``[]`` for average reference, or reference channel label
-            or 0-based index/index sequence for common reference.
+            or 1-based index/index sequence for common reference.
         *args: EEGLAB-style key/value options.
         gui: Force or suppress the GUI entrypoint.
         renderer: Optional GUI renderer for tests.
@@ -113,6 +113,15 @@ def pop_reref(
     source_data = EEG["data"]
     EEG_out: dict[str, Any] = copy.deepcopy(EEG)
     resolved = _resolve_options(EEG_out, ref, options)
+    com = _history_command(ref, resolved["history_options"])
+    if _no_eligible_channels(EEG_out, resolved):
+        # EEGLAB leaves the samples unchanged but still relabels the legacy
+        # reference and drops ICA; EEGPrep keeps the dataset as it was.
+        logger.warning(
+            "pop_reref: every channel is excluded, so the data were not re-referenced. "
+            "At least one channel must be eligible to apply an average reference."
+        )
+        return (EEG_out, com) if return_com else EEG_out
 
     original_nbchan = int(EEG_out["data"].shape[0])
     original_chanlocs = _chanlocs_as_list(EEG_out.get("chanlocs", []))
@@ -147,7 +156,6 @@ def pop_reref(
     _normalise_checkset_types(EEG_out)
     EEG_out = eeg_checkset(EEG_out)
     EEG_out["data"] = mapped_output_like(source_data, EEG_out["data"])
-    com = _history_command(ref, resolved["history_options"])
     return (EEG_out, com) if return_com else EEG_out
 
 
@@ -175,7 +183,7 @@ def pop_reref_dialog_spec(
         function_name="pop_reref",
         eeglab_source="functions/popfunc/pop_reref.m",
         geometry=geometry,
-        size=(616, 281),
+        layout="supergui",
         help_text="pophelp('pop_reref')",
         controls=(
             ControlSpec("text", f"Current data reference state is: {current_ref}"),
@@ -183,6 +191,7 @@ def pop_reref_dialog_spec(
                 "checkbox",
                 "Compute average reference",
                 tag="ave",
+                fit_width=False,
                 value=True,
                 callback=CallbackSpec(
                     "set_reref_mode",
@@ -194,6 +203,7 @@ def pop_reref_dialog_spec(
                 "checkbox",
                 "Huber average ref. with threshold",
                 tag="huberef",
+                fit_width=False,
                 value=False,
                 callback=CallbackSpec(
                     "set_reref_mode",
@@ -207,6 +217,7 @@ def pop_reref_dialog_spec(
                 "checkbox",
                 "Re-reference data to channel(s):",
                 tag="rerefstr",
+                fit_width=False,
                 value=False,
                 callback=CallbackSpec(
                     "set_reref_mode",
@@ -230,12 +241,13 @@ def pop_reref_dialog_spec(
                     matlab_callback="pop_chansel({tmpchanlocs.labels}, 'withindex', 'on')",
                 ),
             ),
-            ControlSpec("checkbox", "Interpolate removed channel(s)", tag="interp", value=False),
+            ControlSpec("checkbox", "Interpolate removed channel(s)", tag="interp", value=False, fit_width=False),
             ControlSpec("spacer"),
             ControlSpec(
                 "checkbox",
                 "Retain ref. channel(s) in data (will be flat for single-channel ref.)",
                 tag="keepref",
+                fit_width=False,
                 value=False,
                 enabled=False,
             ),
@@ -255,7 +267,7 @@ def pop_reref_dialog_spec(
                     matlab_callback="pop_chansel({tmpchanlocs.labels}, 'withindex', 'on')",
                 ),
             ),
-            ControlSpec("text", "Add old ref. channel back to the data", tag="reflocstr"),
+            ControlSpec("text", "Add old ref. channel back to the data", tag="reflocstr", fit_width=False),
             ControlSpec("edit", tag="refloc", value=""),
             ControlSpec(
                 "pushbutton",
@@ -360,23 +372,40 @@ def _resolve_channels(EEG: dict, channels: Any) -> list[int]:
         if isinstance(value, str) and not _is_int_text(value):
             matches = [idx for idx, label in enumerate(labels) if label == value.strip().lower()]
             if not matches:
-                raise ValueError(f"Channel '{value}' not found")
+                raise ValueError(
+                    f"pop_reref: channel '{value}' was not found. Use a label from EEG['chanlocs'] or a number in 1..{nchan}."
+                )
             indices.extend(matches)
             continue
-        index = int(value)
-        if index < 0 or index >= nchan:
-            raise ValueError("Channel index out of range")
-        indices.append(index)
+        indices.append(_channel_index(value, nchan))
     return sorted(set(indices))
+
+
+def _channel_index(value: Any, length: int) -> int:
+    number = float(value)
+    if not np.isfinite(number) or not number.is_integer():
+        raise ValueError(
+            f"pop_reref: channel indices must be whole numbers in 1..{length}. Use channel 1 for the first channel."
+        )
+    index = int(number)
+    if index < 1 or index > length:
+        raise ValueError(
+            f"pop_reref: channel index {index} is outside 1..{length}. Use channel 1 for the first channel."
+        )
+    return index - 1
 
 
 def _normalise_channel_values(channels: Any) -> list[Any]:
     if isinstance(channels, np.ndarray):
-        channels = channels.tolist()
+        channels = (
+            channels.reshape(-1).tolist()
+            if np.issubdtype(channels.dtype, np.number)
+            else channels.ravel(order="F").tolist()
+        )
     if isinstance(channels, (int, np.integer)):
         return [int(channels)]
-    if isinstance(channels, float) and channels.is_integer():
-        return [int(channels)]
+    if isinstance(channels, (float, np.floating)):
+        return [channels]
     if isinstance(channels, (str, bytes)):
         text = channels.decode("utf-8") if isinstance(channels, bytes) else channels
         text = text.strip()
@@ -423,7 +452,7 @@ def _remove_refloc_from_removed_channels(EEG: dict, refloc: Any) -> None:
         return
     chaninfo = EEG.get("chaninfo", {})
     nodatchans = chaninfo.get("nodatchans", [])
-    if not nodatchans:
+    if _is_empty(nodatchans):
         raise ValueError("Missing reference channel information. Edit channels and add reference first.")
     labels = {str(loc.get("labels", "")).lower() for loc in _normalise_reflocs(refloc)}
     if not labels:
@@ -515,13 +544,12 @@ def _resolve_locs_from_identifiers(
         if isinstance(value, str) and not _is_int_text(value):
             matches = [idx for idx, loc_label in enumerate(labels) if loc_label == value.lower()]
             if not matches:
-                raise ValueError(f"{label.capitalize()} '{value}' not found")
+                raise ValueError(
+                    f"pop_reref: {label} '{value}' was not found. Use a listed label or a number in 1..{len(locs)}."
+                )
             out.extend(copy.deepcopy(locs[idx]) for idx in matches)
         else:
-            index = int(value)
-            if index < 0 or index >= len(locs):
-                raise ValueError(f"{label.capitalize()} index out of range")
-            out.append(copy.deepcopy(locs[index]))
+            out.append(copy.deepcopy(locs[_channel_index(value, len(locs))]))
     return [loc for loc in out if _has_xyz(loc) or label == "reference location"]
 
 
@@ -543,6 +571,15 @@ def _is_referenceable_eeg(chan: dict[str, Any], require_eeg_type: bool) -> bool:
     if require_eeg_type:
         return chan_type == "eeg"
     return chan_type != "fid"
+
+
+def _no_eligible_channels(EEG: dict, resolved: dict[str, Any]) -> bool:
+    return (
+        not resolved["ref_indices"]
+        and _is_empty(resolved["refloc"])
+        and not resolved["interpchan"]
+        and len(resolved["exclude_indices"]) == np.shape(EEG["data"])[0]
+    )
 
 
 def _update_legacy_ref(EEG: dict, ref_indices: list[int]) -> None:
@@ -629,6 +666,7 @@ def _update_ica(
         return
     EEG["icaweights"] = np.linalg.pinv(EEG["icawinv"])
     EEG["icasphere"] = np.eye(len(EEG["icachansind"]))
+    EEG["icaact"] = np.array([])
 
 
 def _clear_ica(EEG: dict) -> None:
@@ -694,23 +732,10 @@ def _parse_gui_channel_text(text: str) -> list[int | str]:
 
 
 def _gui_reflocs(EEG: dict, text: str) -> list[dict[str, Any]]:
-    requested = _parse_gui_channel_text(text)
     locs = _reference_nodatchans(EEG)
     if not locs:
-        raise ValueError("There are no Reference channel defined, add it using the channel location editor")
-    labels = [str(loc.get("labels", "")).lower() for loc in locs]
-    out = []
-    for value in requested:
-        if isinstance(value, int):
-            if value < 0 or value >= len(locs):
-                raise ValueError("Reference location index out of range")
-            out.append(locs[value])
-        else:
-            matches = [idx for idx, label in enumerate(labels) if label == str(value).lower()]
-            if not matches:
-                raise ValueError(f"Reference location '{value}' not found")
-            out.extend(locs[idx] for idx in matches)
-    return out
+        raise ValueError("pop_reref: no reference locations exist. Add one using Edit > Channel locations.")
+    return _resolve_locs_from_identifiers(locs, text, "reference location")
 
 
 def _reference_nodatchans(EEG: dict) -> list[dict[str, Any]]:
@@ -720,10 +745,10 @@ def _reference_nodatchans(EEG: dict) -> list[dict[str, Any]]:
 
 def _current_reference(EEG: dict) -> str:
     chanlocs = _chanlocs_as_list(EEG.get("chanlocs", []))
-    refs = [str(chan.get("ref", "")) for chan in chanlocs if "ref" in chan]
-    refs = [ref if ref else "unknown" for ref in refs]
+    refs = ["unknown" if _is_empty(chan["ref"]) else str(chan["ref"]) for chan in chanlocs if "ref" in chan]
     if not refs:
-        return str(EEG.get("ref", "unknown") or "unknown")
+        ref = EEG.get("ref")
+        return "unknown" if _is_empty(ref) else str(ref)
     return max(set(refs), key=refs.count)
 
 
@@ -745,12 +770,12 @@ def _format_channel_history_value(channels: Any) -> str:
         if _is_empty(channels):
             return "[]"
         if _is_int_text(channels):
-            return _format_history_number(int(channels) + 1)
+            return _format_history_number(int(channels))
         return _format_reref_history_value([channels])
     if isinstance(channels, (int, np.integer)):
-        return _format_history_number(int(channels) + 1)
+        return _format_history_number(int(channels))
     if isinstance(channels, (float, np.floating)) and float(channels).is_integer():
-        return _format_history_number(int(channels) + 1)
+        return _format_history_number(int(channels))
     if isinstance(channels, dict):
         return _format_history_struct([channels])
     if isinstance(channels, (list, tuple)):
@@ -760,8 +785,8 @@ def _format_channel_history_value(channels: Any) -> str:
         if all(isinstance(item, dict) for item in values):
             return _format_history_struct(values)
         if all(_is_channel_number(item) for item in values):
-            shifted = [int(item) + 1 for item in values]
-            return "[" + " ".join(_format_history_number(item) for item in shifted) + "]"
+            numbers = [int(item) for item in values]
+            return "[" + " ".join(_format_history_number(item) for item in numbers) + "]"
         if any(isinstance(item, str) for item in values):
             return "{" + ",".join(_format_reref_history_value(item) for item in values) + "}"
     return _format_reref_history_value(channels)

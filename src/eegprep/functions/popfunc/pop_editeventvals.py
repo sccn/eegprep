@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._event_utils import event_field_names, events_as_list, normalize_one_based_indices
@@ -50,24 +52,46 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
     fields = event_field_names(events)
     current = events[0] if events else {}
     field_tags = {field: f"field_{field}" for field in fields}
-    field_displays = tuple(
-        {field_tags[field]: _display_event_value(EEG, event, field) for field in fields} for event in events
-    )
+    field_displays = [
+        {
+            **{field_tags[field]: _display_event_value(EEG, event, field) for field in fields},
+            "original": _original_text(event, number),
+        }
+        for number, event in enumerate(events, start=1)
+    ]
+    structure_ops: list[tuple[str, int]] = []
     nav_enabled = len(events) > 1
     _nav_base = {
         "eventnum_tag": "eventnum",
         "max_index": len(events),
         "field_displays": field_displays,
+        "structure_ops": structure_ops,
     }
+
+    def _structure(action: str) -> CallbackSpec:
+        return CallbackSpec(
+            "edit_event_structure",
+            params={**_nav_base, "action": action, "button": f"{action}_button"},
+        )
 
     def _nav(tag: str, delta: int) -> CallbackSpec | None:
         if not nav_enabled:
             return None
         return CallbackSpec(name="navigate_event", params={**_nav_base, "delta": delta, "source": tag})
 
+    eventnum_callback = (
+        CallbackSpec(name="navigate_event", params={**_nav_base, "delta": 0, "source": "eventnum"}) if events else None
+    )
+
     controls: list[ControlSpec] = [
         ControlSpec("text", f"Edit event field values (currently {len(events)} events)", font_weight="bold"),
-        ControlSpec("pushbutton", "Delete event", tag="delete_button", enabled=False),
+        ControlSpec(
+            "pushbutton",
+            "Delete event",
+            tag="delete_button",
+            enabled=bool(events),
+            callback=_structure("delete") if events else None,
+        ),
     ]
     geometry: list[tuple[float, ...]] = [(2, 0.5)]
     for field in fields:
@@ -75,7 +99,19 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         controls.extend(
             [
                 ControlSpec("spacer"),
-                ControlSpec("pushbutton", label, enabled=False),
+                ControlSpec(
+                    "pushbutton",
+                    _field_button_text(EEG, field),
+                    tag=f"desc_{field}",
+                    callback=CallbackSpec(
+                        "show_message",
+                        params={
+                            "button": f"desc_{field}",
+                            "title": field,
+                            "message": f"{label}. This is the {field} field.",
+                        },
+                    ),
+                ),
                 ControlSpec("edit", tag=field_tags[field], value=_display_event_value(EEG, current, field)),
                 ControlSpec("spacer"),
             ]
@@ -86,24 +122,45 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec("spacer"),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
+            ControlSpec("spacer"),
             ControlSpec("text", "Event Num", font_weight="bold"),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
-            ControlSpec("pushbutton", "Insert event", tag="insert_button", enabled=False),
+            ControlSpec(
+                "pushbutton",
+                "Insert event",
+                tag="insert_button",
+                tooltip="Insert event before the current event",
+                enabled=bool(events),
+                callback=_structure("insert") if events else None,
+            ),
             ControlSpec("pushbutton", "<<", tag="back10", enabled=nav_enabled, callback=_nav("back10", -10)),
             ControlSpec("pushbutton", "<", tag="back1", enabled=nav_enabled, callback=_nav("back1", -1)),
-            ControlSpec("edit", tag="eventnum", value="1"),
+            ControlSpec("edit", tag="eventnum", value="1", callback=eventnum_callback),
             ControlSpec("pushbutton", ">", tag="next1", enabled=nav_enabled, callback=_nav("next1", 1)),
             ControlSpec("pushbutton", ">>", tag="next10", enabled=nav_enabled, callback=_nav("next10", 10)),
-            ControlSpec("pushbutton", "Append event", tag="append_button", enabled=False),
+            ControlSpec(
+                "pushbutton",
+                "Append event",
+                tag="append_button",
+                tooltip="Append event after the current event",
+                enabled=bool(events),
+                callback=_structure("append") if events else None,
+            ),
             ControlSpec("spacer"),
-            ControlSpec("text", "Original value below", tag="original"),
+            ControlSpec(
+                "text",
+                field_displays[0]["original"] if events else " ",
+                tag="original",
+                tooltip="Original index of the event (in EEG.urevent table)",
+            ),
             ControlSpec("spacer"),
         ]
     )
     geometry.extend(
         [
+            (1,),
             (1.2, 0.6, 0.6, 1, 0.6, 0.6, 1.2),
             (1.2, 0.6, 0.6, 1, 0.6, 0.6, 1.2),
             (2, 1, 2),
@@ -113,14 +170,14 @@ def pop_editeventvals_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         title="Edit event values -- pop_editeventvals()",
         function_name="pop_editeventvals",
         eeglab_source="functions/popfunc/pop_editeventvals.m",
-        size=(680, max(360, 170 + 34 * len(fields))),
-        content_margins=(42, 26, 42, 30),
-        row_spacing=7,
+        layout="supergui",
         help_text="pophelp('pop_editeventvals')",
         geometry=tuple(geometry),
         controls=tuple(controls),
         known_differences=(
-            "EEGPrep edits one event per dialog submission; navigation refreshes the form for the targeted event but Delete/Insert/Append remain disabled.",
+            "Event numbers outside the dataset, including 999, jump to the last event. Field buttons show the field description. Sort is command-line only and keeps other edits.",
+            "After Delete, Insert or Append, the 'originally N' line keeps the text each event had when the dialog "
+            "opened; EEGLAB works it out again from the event's new position.",
         ),
     )
 
@@ -130,18 +187,87 @@ def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> list[tuple[
     if not events:
         raise ValueError("Getevent: cannot deal with empty event structure")
     fields = event_field_names(events)
-    result = inputgui(pop_editeventvals_dialog_spec(EEG), renderer=renderer)
+    spec = pop_editeventvals_dialog_spec(EEG)
+    result = inputgui(spec, renderer=renderer)
     if result is None:
         return None
-    event_index = int(float(result.get("eventnum") or 1))
-    current = events[event_index - 1]
-    options: list[tuple[str, Any]] = []
-    for field in fields:
-        tag = f"field_{field}"
-        value = _parse_gui_value(result.get(tag))
-        if value != _display_event_value(EEG, current, field):
-            options.append(("changefield", [event_index, field, value]))
+    if "field_displays" in result or "structure_ops" in result:
+        displays = result.get("field_displays") or []
+        structure_ops = list(result.get("structure_ops") or [])
+    else:
+        displays = _indexed_field_displays(spec, "navigate_event")
+        structure_ops = _structure_operations(spec)
+    limit = len(displays) if displays else len(events)
+    try:
+        event_index = int(float(result.get("eventnum") or 1))
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            "pop_editeventvals: the event number must be an integer from 1 to "
+            f"{limit}. Type an event number in that range and press Enter."
+        ) from exc
+    if event_index < 1 or event_index > limit:
+        raise ValueError(
+            f"pop_editeventvals: event number {event_index} is outside 1 to {limit}. "
+            "Type an event number in that range and press Enter."
+        )
+    projected = _events_after_structure(events, structure_ops)
+    options: list[tuple[str, Any]] = list(structure_ops)
+    for index, event in enumerate(projected, start=1):
+        source = result if index == event_index else _display_row(displays, index)
+        if source is None:
+            continue
+        for field in fields:
+            value = _parse_gui_value(source.get(f"field_{field}"))
+            if value != _display_event_value(EEG, event, field):
+                options.append(("changefield", [index, field, value]))
     return options
+
+
+def _structure_operations(spec: DialogSpec) -> list[tuple[str, int]]:
+    for control in spec.controls:
+        callback = control.callback
+        if callback is not None and callback.name == "edit_event_structure":
+            return list(callback.params.get("structure_ops") or [])
+    return []
+
+
+def _short_number(value: Any) -> int | float:
+    number = float(value)
+    if number.is_integer():
+        return int(number)
+    return float(format(number, ".5g"))
+
+
+def _indexed_field_displays(spec: DialogSpec, callback_name: str) -> Any:
+    for control in spec.controls:
+        callback = control.callback
+        if callback is not None and callback.name == callback_name:
+            return callback.params.get("field_displays")
+    return None
+
+
+def _display_row(displays: Any, index: int) -> Mapping[str, Any] | None:
+    if not displays or index < 1 or index > len(displays):
+        return None
+    row = displays[index - 1]
+    return row if isinstance(row, Mapping) else None
+
+
+def _events_after_structure(events: list[dict[str, Any]], structure_ops: list[tuple[str, Any]]) -> list[dict[str, Any]]:
+    projected = [dict(event) for event in events]
+    for key, value in structure_ops:
+        action = str(key).lower()
+        if action == "delete":
+            for event_index in sorted(
+                normalize_one_based_indices(value, len(projected), label="event index"), reverse=True
+            ):
+                projected.pop(event_index)
+        elif action in {"insert", "append", "add"}:
+            event_index, new_event = _insert_args(projected, value)
+            if action == "append":
+                event_index += 1
+            projected.insert(max(0, min(event_index, len(projected))), new_event)
+    return projected
 
 
 def _apply_options(EEG: dict[str, Any], options: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -214,20 +340,35 @@ def _display_event_value(EEG: dict[str, Any], event: dict[str, Any], field: str)
         return ""
     if field == "latency":
         if int(EEG.get("trials", 1) or 1) > 1:
-            return float(
-                eeg_point2lat(
-                    float(value),
-                    event.get("epoch", 1),
-                    float(EEG.get("srate", 1)),
-                    [float(EEG.get("xmin", 0)) * 1000, float(EEG.get("xmax", 0)) * 1000],
-                    1e-3,
-                ).item()
-            )
-        return (float(value) - 1) / float(EEG.get("srate", 1)) + float(EEG.get("xmin", 0))
+            latency_ms = eeg_point2lat(
+                float(value),
+                event.get("epoch", 1),
+                float(EEG.get("srate", 1)),
+                [float(EEG.get("xmin", 0)) * 1000, float(EEG.get("xmax", 0)) * 1000],
+                1e-3,
+            ).item()
+            return _short_number(latency_ms)
+        return _short_number((float(value) - 1) / float(EEG.get("srate", 1)) + float(EEG.get("xmin", 0)))
     if field == "duration":
         scale = float(EEG.get("srate", 1)) / (1000 if int(EEG.get("trials", 1) or 1) > 1 else 1)
-        return float(value) / scale
+        return _short_number(float(value) / scale)
     return value
+
+
+def _field_button_text(EEG: dict[str, Any], field: str) -> str:
+    # pop_editeventvals.m lines 524-531; supergui then writes it with a capital first letter
+    if field in {"latency", "duration"}:
+        return f"{field} (ms)" if int(EEG.get("trials", 1) or 1) > 1 else f"{field} (sec)"
+    return field
+
+
+def _original_text(event: Mapping[str, Any], number: int) -> str:
+    # pop_editeventvals.m lines 199-204: the urevent index when it is not the event number;
+    # memory keeps urevent 0-based (pop_loadset.py)
+    urevent = event.get("urevent")
+    if isinstance(urevent, (int, float, np.integer, np.floating)) and np.isfinite(urevent) and urevent + 1 != number:
+        return f"originally {int(urevent) + 1}"
+    return " "
 
 
 def _display_field_label(EEG: dict[str, Any], field: str) -> str:
@@ -247,6 +388,8 @@ def _ordered_options(args: tuple[Any, ...], kwargs: dict[str, Any]) -> list[tupl
 
 
 def _change_args(value: Any) -> tuple[int, str, Any]:
+    if is_cell(value):
+        value = cell_items(value)
     if not isinstance(value, (list, tuple)) or len(value) != 3:
         raise ValueError("changefield requires [event_index, field, value]")
     return int(value[0]), str(value[1]), value[2]
@@ -301,7 +444,9 @@ def _allocate_inserted_urevent(output: dict[str, Any], events: list[dict[str, An
 
 
 def _parse_gui_value(value: Any) -> Any:
-    text = str(value or "").strip()
+    if value is None:
+        return ""
+    text = str(value).strip()
     if not text:
         return ""
     try:

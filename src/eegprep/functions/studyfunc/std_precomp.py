@@ -7,7 +7,13 @@ import logging
 from typing import Any
 
 import numpy as np
+from scipy.signal import detrend
 
+from eegprep.functions.miscfunc.event_utils import boundary_event_indices
+from eegprep.functions.popfunc._event_utils import events_as_list
+from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+from eegprep.functions.popfunc.eeg_mergelocs import eeg_mergelocs
+from eegprep.functions.popfunc.eeg_regepochs import eeg_regepochs
 from eegprep.functions.popfunc.plot_utils import (
     channel_labels,
     component_activations,
@@ -17,7 +23,7 @@ from eegprep.functions.popfunc.plot_utils import (
     python_literal,
 )
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_text_tokens
-from eegprep.functions.sigprocfunc.spectopo import compute_spectra
+from eegprep.functions.sigprocfunc.spectra import compute_spectra
 from eegprep.functions.studyfunc._study_utils import (
     as_alleeg_list,
     build_python_call,
@@ -32,6 +38,13 @@ from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbase
 
 MEASURE_NAMES = ("erp", "spec", "ersp", "itc")
 logger = logging.getLogger(__name__)
+
+# std_spec.m defaults of 'epochrecur' and 'epochlim', in seconds.
+_SPEC_EPOCH_RECURRENCE = 0.5
+_SPEC_EPOCH_LIMITS = [0, 1]
+_NO_SPEC_EPOCH_ERROR = (
+    "std_precomp: a continuous dataset holds no 1 s epoch without a boundary event, cannot compute its spectrum"
+)
 
 
 def std_precomp(
@@ -57,7 +70,15 @@ def std_precomp(
     """Precompute ERP, spectrum, ERSP, and ITC measures for a STUDY.
 
     Measures are stored directly in ``STUDY.changrp`` for channels and in the
-    parent ``STUDY.cluster`` entry for components. ``savetrials='on'`` also
+    parent ``STUDY.cluster`` entry for components. Channels are matched across
+    datasets by label in the merged montage order from ``eeg_mergelocs``, and
+    numeric channel selections use positions starting at 1 in that merged list.
+    In ``specparams``, ``specmode`` selects the spectrum: ``'psd'`` (default,
+    Welch) or ``'fft'`` (the Hamming-tapered FFT of each detrended epoch).
+    ``logtrials`` averages the decibels of the trials (``'on'``, default for
+    ``'fft'``) or their power (``'off'``). A dataset with one trial (continuous
+    data) is cut into 1 s epochs, one every 0.5 s, before its spectrum is
+    computed, and these epochs are its trials. ``savetrials='on'`` also
     retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
     and ITC phase. Field names follow EEGLAB's cached-measure names without
     runtime sidecar dependencies.
@@ -87,10 +108,12 @@ def std_precomp(
     if unsupported:
         raise ValueError(f"Unknown std_precomp option(s): {', '.join(unsupported)}")
 
+    kind = _measure_kind(chanorcomp)
     computed = _selected_measures(erp=erp, spec=spec, ersp=ersp, itc=itc)
+    if kind == "components" and is_on(scalp):
+        computed.append("scalp")
     if not computed:
         raise ValueError("std_precomp requires at least one measure enabled")
-    kind = _measure_kind(chanorcomp)
     force = is_on(recompute)
     if kind == "channels":
         study["changrp"] = _precompute_channels(
@@ -134,6 +157,7 @@ def std_precomp(
         "recompute": "on" if is_on(recompute) else "off",
     }
     study["saved"] = "no"
+    logger.info("std_precomp: done (%s)", ", ".join(computed))
     command = _history_command(
         chanorcomp,
         computed,
@@ -162,11 +186,50 @@ def _precompute_channels(
     erspparams: dict[str, Any],
     savetrials: bool,
 ) -> list[dict[str, Any]]:
-    labels = channel_labels(datasets[0])
+    dataset_labels = [channel_labels(eeg) for eeg in datasets]
+    lookups: list[dict[str, int]] = []
+    duplicates: dict[str, tuple[str, list[str]]] = {}
+    for dataset_num, ds_labels in enumerate(dataset_labels, start=1):
+        lookup: dict[str, int] = {}
+        seen_duplicates: set[str] = set()
+        for row, label in enumerate(ds_labels):
+            key = label.lower()
+            if key not in lookup:
+                lookup[key] = row
+            elif key not in seen_duplicates:
+                seen_duplicates.add(key)
+                _, sets = duplicates.setdefault(key, (ds_labels[lookup[key]], []))
+                sets.append(str(dataset_num))
+        lookups.append(lookup)
+    if duplicates:
+        duplicate_items = [
+            f"{label} ({'dataset' if len(sets) == 1 else 'datasets'} {', '.join(sets)})"
+            for label, sets in duplicates.values()
+        ]
+        raise ValueError(f"Duplicate channel label(s) in STUDY datasets: {', '.join(duplicate_items)}.")
+    merged_locs, _ = eeg_mergelocs(*([{"labels": label} for label in ds_labels] for ds_labels in dataset_labels))
+    labels = [str(loc["labels"]) for loc in merged_locs]
     selected = _channel_indices(chanorcomp, labels)
-    groups = []
+    rows_by_channel: list[list[int]] = []
+    missing: list[str] = []
     for channel_index in selected:
         label = labels[channel_index]
+        key = label.lower()
+        missing_sets = [str(idx) for idx, lookup in enumerate(lookups, start=1) if key not in lookup]
+        if missing_sets:
+            noun = "dataset" if len(missing_sets) == 1 else "datasets"
+            missing.append(f"{label} ({noun} {', '.join(missing_sets)})")
+        else:
+            rows_by_channel.append([lookup[key] for lookup in lookups])
+    if missing:
+        raise ValueError(
+            f"Channel(s) missing from STUDY datasets: {', '.join(missing)}. "
+            "Run std_interp first or pass a channel list common to all datasets."
+        )
+    groups = []
+    for position, (channel_index, channel_rows) in enumerate(zip(selected, rows_by_channel), start=1):
+        label = labels[channel_index]
+        logger.info("std_precomp: channel %d/%d (%s)", position, len(selected), label)
         prior = cached.get(label, {})
         entry: dict[str, Any] = {
             "name": label,
@@ -186,7 +249,7 @@ def _precompute_channels(
             if erp_cached:
                 _carry(entry, prior, ("erpdata", "erptimes", "erpdatatrials", "erptrialinfo"))
             else:
-                erpdata, erptimes, erptrials = _channel_erp(datasets, channel_index, erpparams)
+                erpdata, erptimes, erptrials = _channel_erp(datasets, channel_rows, erpparams)
                 entry["erpdata"], entry["erptimes"] = erpdata, erptimes
                 if savetrials:
                     entry["erpdatatrials"] = erptrials
@@ -196,7 +259,7 @@ def _precompute_channels(
             if spec_cached:
                 _carry(entry, prior, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
             else:
-                specdata, specfreqs, spectrials = _channel_spec(datasets, channel_index, specparams)
+                specdata, specfreqs, spectrials = _channel_spec(datasets, channel_rows, specparams)
                 entry["specdata"], entry["specfreqs"] = specdata, specfreqs
                 if savetrials:
                     entry["specdatatrials"] = spectrials
@@ -212,7 +275,7 @@ def _precompute_channels(
             else True
         )
         if ("ersp" in computed and not ersp_cached) or ("itc" in computed and not itc_cached):
-            tf = _channel_time_frequency(datasets, channel_index, erspparams, savetrials=savetrials)
+            tf = _channel_time_frequency(datasets, channel_rows, erspparams, savetrials=savetrials)
         else:
             tf = None
         if "ersp" in computed:
@@ -259,7 +322,7 @@ def _precompute_channels(
             if "erp" in computed:
                 trial_cache["erpdatatrials"] = "baseline-corrected amplitude"
             if "spec" in computed:
-                trial_cache["specdatatrials"] = "linear power spectral density"
+                trial_cache["specdatatrials"] = _spec_trial_unit(specparams)
             if "ersp" in computed:
                 trial_cache["erspdatatrials"] = "linear baseline-corrected power"
             if "itc" in computed:
@@ -305,6 +368,12 @@ def _precompute_components(
             "components": (selected + 1).tolist(),
         },
     }
+    logger.info(
+        "std_precomp: computing %s for %d components in %d datasets",
+        ", ".join(computed),
+        len(selected),
+        len(datasets),
+    )
     if scalp:
         cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
     if "erp" in computed:
@@ -381,7 +450,7 @@ def _precompute_components(
         if "erp" in computed:
             trial_cache["erpdatatrials"] = "baseline-corrected amplitude"
         if "spec" in computed:
-            trial_cache["specdatatrials"] = "linear power spectral density"
+            trial_cache["specdatatrials"] = _spec_trial_unit(specparams)
         if "ersp" in computed:
             trial_cache["erspdatatrials"] = "linear baseline-corrected power"
         if "itc" in computed:
@@ -391,14 +460,14 @@ def _precompute_components(
 
 
 def _channel_erp(
-    datasets: list[dict[str, Any]], channel_index: int, params: dict[str, Any]
+    datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any]
 ) -> tuple[list[list[float]], list[float], list[Any]]:
     times = _shared_times(datasets)
     baseline = params.get("rmbase")
     values = []
     trials = []
-    for eeg in datasets:
-        data = eeg_epoch_data(eeg)[channel_index, :, :]
+    for eeg, row in zip(datasets, channel_rows):
+        data = eeg_epoch_data(eeg)[row, :, :]
         data = _remove_baseline(data, times, baseline)
         values.append(np.nanmean(data, axis=1))
         trials.append(data)
@@ -417,6 +486,7 @@ def _component_erp(
     values = []
     trials = []
     for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
+        _log_component_dataset("erp", dataset_index, datasets)
         maps = np.asarray(eeg.get("icawinv", []), dtype=float)
         dataset_values = []
         dataset_trials = []
@@ -439,16 +509,16 @@ def _component_erp(
 
 
 def _channel_spec(
-    datasets: list[dict[str, Any]], channel_index: int, params: dict[str, Any]
+    datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any]
 ) -> tuple[list[list[float]], list[float], list[Any]]:
     spectra = []
     trials = []
     freqs = None
-    for eeg in datasets:
-        data = eeg_epoch_data(eeg)[channel_index : channel_index + 1, :, :]
+    for eeg, row in zip(datasets, channel_rows):
+        data = eeg_epoch_data(eeg)[row : row + 1, :, :]
         trial_power, frequency_values = _single_trial_spectra(data, eeg, params)
         freqs = _check_axis(freqs, frequency_values, "spectrum frequencies")
-        spectra.append(_power_to_db(np.nanmean(trial_power, axis=-1))[0])
+        spectra.append(_trial_average_db(trial_power, params)[0])
         trials.append(trial_power[0])
     return (
         np.asarray(spectra, dtype=float).tolist(),
@@ -468,6 +538,7 @@ def _component_spec(
     trials: list[list[np.ndarray | None]] = []
     freqs = None
     for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
+        _log_component_dataset("spec", dataset_index, datasets)
         dataset_values = []
         dataset_trials = []
         for component_position, component_index in enumerate(selected):
@@ -481,7 +552,7 @@ def _component_spec(
                 params,
             )
             freqs = _check_axis(freqs, frequency_values, "spectrum frequencies")
-            dataset_values.append(_power_to_db(np.nanmean(trial_power, axis=-1))[0])
+            dataset_values.append(_trial_average_db(trial_power, params)[0])
             dataset_trials.append(trial_power[0])
         spectra.append(dataset_values)
         trials.append(dataset_trials)
@@ -497,6 +568,13 @@ def _component_spec(
 def _single_trial_spectra(
     data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]
 ) -> tuple[np.ndarray, np.ndarray]:
+    specmode = _specmode(params)
+    if specmode not in {"fft", "psd"}:
+        raise ValueError(f"std_precomp: the spectral method '{specmode}' is not available, use 'fft' or 'psd'")
+    if data.shape[-1] == 1:
+        data = _one_second_epochs(data, eeg)
+    if specmode == "fft":
+        return _fft_trial_power(data, float(eeg.get("srate", 1.0) or 1.0), _optional_int(params.get("nfft")))
     powers = []
     freqs = None
     for trial_index in range(data.shape[-1]):
@@ -513,12 +591,77 @@ def _single_trial_spectra(
     return np.stack(powers, axis=-1), np.asarray(freqs, dtype=float)
 
 
+def _one_second_epochs(data: np.ndarray, eeg: dict[str, Any]) -> np.ndarray:
+    """Cut a dataset with one trial into the 1 s epochs of std_spec.m (lines 265 to 303).
+
+    One epoch starts every 0.5 s. As in EEGLAB, only the boundary events are kept
+    for the epoching, which drops the epochs that contain one or run past the end.
+    When no epoch is left, EEGLAB stops with an error that depends on the recording
+    (eeg_regepochs.m line 106, pop_select.m line 278, std_spec.m lines 443 and 485).
+    """
+    events = events_as_list(eeg.get("event"))
+    continuous = eeg_emptyset()
+    continuous.update(
+        data=data[:, :, 0],
+        nbchan=data.shape[0],
+        pnts=data.shape[1],
+        trials=1,
+        srate=float(eeg["srate"]),
+        xmin=0.0,
+        xmax=(data.shape[1] - 1) / float(eeg["srate"]),
+        event=[{"type": "boundary", "latency": events[index]["latency"]} for index in boundary_event_indices(events)],
+    )
+    try:
+        epochs = eeg_epoch_data(eeg_regepochs(continuous, _SPEC_EPOCH_RECURRENCE, _SPEC_EPOCH_LIMITS))
+    except ValueError as error:
+        raise ValueError(_NO_SPEC_EPOCH_ERROR) from error
+    if epochs.shape[-1] == 0:
+        raise ValueError(_NO_SPEC_EPOCH_ERROR)
+    return epochs
+
+
+def _specmode(params: dict[str, Any]) -> str:
+    return str(params.get("specmode", "psd")).lower()
+
+
+def _spec_trial_unit(params: dict[str, Any]) -> str:
+    return "linear power" if _specmode(params) == "fft" else "linear power spectral density"
+
+
+def _fft_trial_power(data: np.ndarray, srate: float, nfft: int | None) -> tuple[np.ndarray, np.ndarray]:
+    """Return the single-trial power of the 'fft' mode of std_spec.m (lines 435 to 466).
+
+    Each epoch is detrended, tapered with a Hamming window over its whole length
+    and transformed. The power is the squared magnitude, without normalization,
+    at ``(1:floor(nfft/2)-1) * srate / nfft``: no DC and no Nyquist bin.
+    """
+    tapered = detrend(data, axis=1) * np.hamming(data.shape[1])[:, np.newaxis]
+    spectrum = np.fft.fft(tapered, n=nfft, axis=1)
+    count = spectrum.shape[1]
+    kept = spectrum[:, 1 : count // 2, :]
+    return kept.real**2 + kept.imag**2, np.arange(1, count // 2) * srate / count
+
+
+def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
+    """Average single-trial power into decibels as std_readdata.m (lines 277 to 283) does.
+
+    With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 307),
+    the decibels of each trial are averaged. Otherwise the power is averaged first.
+    """
+    logtrials = params.get("logtrials", "notset")
+    if isinstance(logtrials, str) and logtrials.lower() == "notset":
+        logtrials = _specmode(params) == "fft"
+    if is_on(logtrials):
+        return np.nanmean(_power_to_db(power), axis=-1)
+    return _power_to_db(np.nanmean(power, axis=-1))
+
+
 def _power_to_db(power: np.ndarray) -> np.ndarray:
     return 10.0 * np.log10(np.maximum(power, np.finfo(float).tiny))
 
 
 def _channel_time_frequency(
-    datasets: list[dict[str, Any]], channel_index: int, params: dict[str, Any], *, savetrials: bool
+    datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any], *, savetrials: bool
 ) -> dict[str, Any]:
     values = []
     itc_values = []
@@ -527,8 +670,8 @@ def _channel_time_frequency(
     freqs = None
     trial_power = []
     trial_phase = []
-    for eeg in datasets:
-        result = _newtimef(eeg_epoch_data(eeg)[channel_index, :, :], eeg, params)
+    for eeg, row in zip(datasets, channel_rows):
+        result = _newtimef(eeg_epoch_data(eeg)[row, :, :], eeg, params)
         times = _check_axis(times, result.times, "time-frequency times")
         freqs = _check_axis(freqs, result.freqs, "time-frequency frequencies")
         values.append(result.ersp)
@@ -566,6 +709,7 @@ def _component_time_frequency(
     trial_power: list[list[np.ndarray | None]] = []
     trial_phase: list[list[np.ndarray | None]] = []
     for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
+        _log_component_dataset("ersp/itc", dataset_index, datasets)
         dataset_ersp = []
         dataset_itc = []
         dataset_powbase = []
@@ -725,6 +869,7 @@ def _newtimef(data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]):
         nfreqs=params.get("nfreqs", 40),
         freqscale=params.get("freqscale"),
         timesout=params.get("timesout", 80),
+        ntimesout=params.get("ntimesout"),
         padratio=params.get("padratio"),
         baseline=params.get("baseline", 0),
         plot="off",
@@ -736,6 +881,7 @@ def _component_topographies(
 ) -> list[Any]:
     topographies = []
     for dataset_index, eeg in enumerate(datasets):
+        _log_component_dataset("scalp", dataset_index, datasets)
         maps = np.asarray(eeg.get("icawinv", []), dtype=float)
         if maps.size == 0:
             raise ValueError("scalp component precompute requires EEG.icawinv")
@@ -749,6 +895,16 @@ def _component_topographies(
             dataset_maps.append(maps[:, component_index])
         topographies.append(np.asarray(dataset_maps, dtype=float))
     return np.asarray(topographies, dtype=float).tolist()
+
+
+def _log_component_dataset(measure: str, dataset_index: int, datasets: list[dict[str, Any]]) -> None:
+    logger.info(
+        "std_precomp: component %s dataset %d/%d (%s)",
+        measure,
+        dataset_index + 1,
+        len(datasets),
+        datasets[dataset_index].get("setname") or "",
+    )
 
 
 def _keep_cached(prior: dict[str, Any], data_field: str, force: bool) -> bool:

@@ -14,14 +14,15 @@ from eegprep.functions.adminfunc.eeg_store import eeg_store
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.adminfunc.pop_editoptions import pop_editoptions
 from eegprep.functions.miscfunc.misc import finite_matmul
-from eegprep.functions.popfunc.eeg_lat2point import eeg_lat2point
+from eegprep.functions.popfunc._file_io import events_to_records
 from eegprep.functions.popfunc.pop_adjustevents import pop_adjustevents
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_expica import pop_expica
 from eegprep.functions.popfunc.pop_export import pop_export
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording, pop_fileio
+from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_importepoch import pop_importepoch
 from eegprep.functions.popfunc.pop_importerplab import pop_importerplab
@@ -57,7 +58,7 @@ from eegprep.plugins.clean_rawdata.clean_asr import clean_asr
 from eegprep.plugins.clean_rawdata.clean_channels import clean_channels
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
 from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
-from tests.eeglab_tests import assert_matlab_near, eeglab_test
+from tests.eeglab_tests import assert_matlab_equal, assert_matlab_near, eeglab_test
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 
 
@@ -121,22 +122,20 @@ def test_pop_loadset_current_suite_info_channel_and_eeg_modes():
     np.testing.assert_array_equal(from_eeg["data"], full["data"])
 
 
-def test_pop_fileio_loads_sample_set_and_records_replayable_history(sample_eeg_base):
-    eeg, command = pop_fileio(SAMPLE_SET, return_com=True)
+def test_native_import_loads_the_sample_set(sample_eeg_base):
+    eeg = _read_recording(SAMPLE_SET)
 
     assert eeg["data"].shape == sample_eeg_base["data"].shape
     assert eeg["event"][0]["type"] == "square"
-    assert eeg["history"] == command
-    assert command == "EEG = pop_fileio('sample_data/eeglab_data.set');"
 
 
-def test_pop_fileio_current_suite_channel_sample_and_trial_ranges():
+def test_recording_import_channel_sample_and_trial_ranges():
     path = Path("sample_data/eeglab_data_epochs_ica.set")
-    full = pop_fileio(path)
-    all_selected = pop_fileio(path, channels="1:32", samples=[1, 384])
-    selected, command = pop_fileio(path, channels="1:16", trials=[2, 50], return_com=True)
+    full = _read_recording(path)
+    all_selected = _read_recording(path, channels="1:32", samples=[1, 384])
+    selected = _read_recording(path, channels="1:16", trials=[2, 50])
 
-    positional = pop_fileio(
+    positional = _read_recording(
         path,
         "channels",
         np.arange(1, 17, dtype=float)[None, :],
@@ -149,9 +148,6 @@ def test_pop_fileio_current_suite_channel_sample_and_trial_ranges():
     assert selected["data"].shape == (16, 384, 49)
     assert selected["nbchan"] == 16
     assert selected["trials"] == 49
-    assert selected["history"] == command
-    assert "'channels', '1:16'" in command
-    assert "'trials', [2 50]" in command
 
 
 def test_pop_select_keeps_named_sample_channels(sample_eeg):
@@ -174,13 +170,134 @@ def test_reference_select_original_time_trials_and_channel(eeglab_backend, eegla
     )
 
 
+@eeglab_test("unittesting_popfunc/pop_select/popfunc_pop_select_wrapperTest.m", "test_pass_lastsample")
+def test_reference_select_point_range_ending_one_sample_before_the_end(eeglab_backend):
+    n = 10
+    for srate in (100.0, 250.0, 256.0, 500.0, 1000.0):
+        eeg = eeglab_backend("eeg_emptyset")
+        eeg["data"] = np.arange(n, dtype=float).reshape(1, n)
+        eeg["srate"] = srate
+        eeg = eeglab_backend("eeg_checkset", eeg)
+        for first in (1, 2, 3):
+            selected = eeglab_backend("pop_select", eeg, "point", np.array([[first, n - 1]], dtype=float))
+            np.testing.assert_array_equal(np.ravel(selected["data"]), np.arange(first - 1, n - 1))
+        # a range that ends at the last sample keeps it
+        selected = eeglab_backend("pop_select", eeg, "point", np.array([[2.0, n]]))
+        np.testing.assert_array_equal(np.ravel(selected["data"]), np.arange(1, n))
+
+
+def _select_event_float(value) -> float:
+    if isinstance(value, np.ndarray):
+        value = value.reshape(-1)[0]
+    return float(value)
+
+
+@eeglab_test("unittesting_popfunc/pop_select/popfunc_pop_select_wrapperTest.m", "test_pass_point2lat")
+def test_pass_point2lat(eeglab_backend):
+    for srate in (300.0, 1024.0, 2048.0, 30000.0):
+        for n in (10, 37):
+            eeg = eeglab_backend("eeg_emptyset")
+            eeg["data"] = np.arange(n, dtype=float).reshape(1, n)
+            eeg["srate"] = srate
+            eeg = eeglab_backend("eeg_checkset", eeg)
+
+            for first in (1, 2, 3):
+                out = eeglab_backend("pop_select", eeg, "point", np.array([[float(first), float(n - 1)]]))
+                assert_matlab_equal(out["data"], np.arange(first - 1, n - 1, dtype=float).reshape(1, -1))
+
+            out = eeglab_backend("pop_select", eeg, "point", np.array([[3, n - 1]], dtype=np.int32))
+            assert_matlab_equal(out["data"], np.arange(2, n - 1, dtype=float).reshape(1, -1))
+            events = events_to_records(out["event"])
+            assert len(events) == 2
+            assert [_select_event_float(ev["latency"]) for ev in events] == [0.5, n - 2.5]
+            assert [_select_event_float(ev["duration"]) for ev in events] == [2.0, 1.0]
+
+            out = eeglab_backend("pop_select", eeg, "point", np.array([[3.0, float(n)]]))
+            assert_matlab_equal(out["data"], np.arange(2, n, dtype=float).reshape(1, -1))
+            events = events_to_records(out["event"])
+            assert len(events) == 1
+            assert _select_event_float(events[0]["latency"]) == 0.5
+            assert _select_event_float(events[0]["duration"]) == 2.0
+
+            for key in ("nopoint", "rmpoint"):
+                out = eeglab_backend("pop_select", eeg, key, np.array([[float(n), float(n)]]))
+                assert_matlab_equal(out["data"], np.arange(0, n - 1, dtype=float).reshape(1, -1))
+
+            out = eeglab_backend("pop_select", eeg, "nopoint", np.array([[float(n + 1), float(n + 1)]]))
+            assert_matlab_equal(out["data"], np.arange(0, n, dtype=float).reshape(1, -1))
+
+            eeg2 = copy.deepcopy(eeg)
+            eeg2["event"] = np.array([[("a", 2.0)]], dtype=[("type", object), ("latency", object)])
+            eeg2 = eeglab_backend("eeg_checkset", eeg2, "eventconsistency")
+            out = eeglab_backend("pop_select", eeg2, "nopoint", np.array([[2.0, 4.0]]))
+            assert_matlab_equal(out["data"], np.r_[0, np.arange(4, n)].astype(float).reshape(1, -1))
+            events = events_to_records(out["event"])
+            assert len(events) == 1
+            assert _select_event_float(events[0]["latency"]) == 1.5
+            assert _select_event_float(events[0]["duration"]) == 3.0
+
+    # Removal ranges after the end of continuous data longer than 1 s remove
+    # nothing, whatever whole second follows xmax (sccn/eeglab issue 1012). The
+    # upstream warning check reads MATLAB's lastwarn, so it stays in test_pop_select.py.
+    eegs = {}
+    for n in (1000, 1050, 2500):
+        eeg = eeglab_backend("eeg_emptyset")
+        eeg["data"] = np.arange(n, dtype=float).reshape(1, n)
+        eeg["srate"] = 100.0
+        eegs[n] = eeglab_backend("eeg_checkset", eeg)
+
+    def _unchanged(n, *args):
+        out = eeglab_backend("pop_select", eegs[n], *args)
+        assert_matlab_equal(out["data"], np.arange(n, dtype=float).reshape(1, -1))
+        assert len(events_to_records(out["event"])) == 0
+        assert float(out["xmax"]) == float(eegs[n]["xmax"])
+
+    def _kept(n, kept, *args):
+        out = eeglab_backend("pop_select", eegs[n], *args)
+        assert_matlab_equal(out["data"], np.asarray(kept, dtype=float).reshape(1, -1))
+
+    for key in ("nopoint", "rmpoint"):
+        _unchanged(1000, key, np.array([[1001.0, 1001.0]]))
+    for row in ([1051, 1051], [1100, 1100], [1101, 1101]):
+        _unchanged(1050, "nopoint", np.array([row], dtype=float))
+    for row in ([10.495, 10.6], [10.5, 10.6], [11, 12]):
+        _unchanged(1050, "notime", np.array([row], dtype=float))
+    _unchanged(1050, "rmtime", np.array([[11.0, 12.0]]))
+    _unchanged(1000, "notime", np.array([[10.0, 10.5]]))
+
+    _kept(1000, np.arange(10, 1000), "nopoint", np.array([[1.0, 10.0], [1001.0, 1005.0]]))
+    _kept(1000, np.arange(10, 1000), "nopoint", np.array([[1001.0, 1005.0], [1.0, 10.0]]))
+    _kept(1050, np.arange(10, 1050), "nopoint", np.array([[1051.0, 1055.0], [1.0, 10.0]]))
+    _kept(1050, np.arange(10, 1050), "notime", np.array([[10.5, 10.6], [0.0, 0.09]]))
+    _unchanged(1050, "nopoint", np.array([[1051.0, 1055.0], [1101.0, 1105.0]]))
+
+    _kept(1050, np.arange(0, 1039), "nopoint", np.array([[1040.0, 1060.0]]))
+    _kept(1050, np.arange(10, 1039), "nopoint", np.array([[1040.0, 1200.0], [1.0, 10.0]]))
+    _kept(1050, np.arange(0, 1049), "nopoint", np.array([[1050.0, 1050.0]]))
+    # 2499 * (1 / 100) is one ulp above xmax = 24.99, still the last sample.
+    last = 2499 * (1 / 100)
+    _kept(2500, np.arange(0, 2499), "notime", np.array([[last, last]]))
+    with pytest.raises(Exception, match="exceed lower data limits|does not overlap"):
+        eeglab_backend("pop_select", eegs[1050], "nopoint", np.array([[-5.0, 0.0]]))
+
+    epoched = eeglab_backend("eeg_emptyset")
+    epoched["data"] = np.zeros((1, 100, 3))
+    epoched["srate"] = 100.0
+    epoched = eeglab_backend("eeg_checkset", epoched)
+    for key, row in (("notime", [1.5, 2.0]), ("nopoint", [101.0, 110.0])):
+        with pytest.raises(Exception, match="Wrong notime range|does not overlap"):
+            eeglab_backend("pop_select", epoched, key, np.array([row]))
+
+
 def test_pop_select_current_suite_combines_time_trial_and_channel_selection():
     eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
 
     selected = pop_select(eeg, time=[0.5, 1.0], notrial=[2, 3, 4], nochannel=[30])
 
-    points, _ = eeg_lat2point([0.5, 1.0], [1, 1], eeg["srate"], [eeg["xmin"], eeg["xmax"]])
-    start, stop = int(points[0]) - 1, int(points[1])
+    srate = float(eeg["srate"])
+    time0 = int(1.0 - float(eeg["xmin"]) * srate)
+    start = time0 + int(round(0.5 * srate)) - 1
+    stop = time0 + int(round(srate - 1))
     keep_channels = [index for index in range(eeg["nbchan"]) if index != 30]
     keep_trials = [index for index in range(eeg["trials"]) if index not in {1, 2, 3}]
     expected = eeg["data"][keep_channels, start:stop, :][:, :, keep_trials]
@@ -188,7 +305,7 @@ def test_pop_select_current_suite_combines_time_trial_and_channel_selection():
     assert selected["nbchan"] == eeg["nbchan"] - 1
     assert selected["trials"] == eeg["trials"] - 3
     assert selected["xmin"] == 0.5
-    assert selected["xmax"] == 1.0
+    assert selected["xmax"] == 127 / 128
 
 
 def test_pop_resample_halves_sample_rate_and_event_latencies(sample_eeg):
@@ -256,14 +373,47 @@ def test_pop_chanevent_adds_edges_from_sample_channel_without_deleting_channel(s
     assert imported["nbchan"] == sample_eeg["nbchan"]
     assert imported["data"].shape == sample_eeg["data"].shape
     assert len(imported["event"]) > len(sample_eeg["event"])
-    assert imported["urevent"]
+    assert len(imported["urevent"]) > len(sample_eeg["urevent"])
     assert "pop_chanevent" in command
+
+
+def test_pop_chanevent_deleted_channel_is_removed_from_ica_fields(sample_eeg):
+    eeg = copy.deepcopy(sample_eeg)
+    nbchan = int(eeg["nbchan"])
+    eeg["icaweights"] = np.random.default_rng(0).standard_normal((nbchan, nbchan))
+    eeg["icasphere"] = np.eye(nbchan)
+    eeg["icawinv"] = np.linalg.pinv(eeg["icaweights"])
+    eeg["icachansind"] = np.arange(nbchan)
+
+    imported = pop_chanevent(eeg, nbchan, "oper", "X>0", "edge", "leading", "delevent", "off")
+
+    assert imported["nbchan"] == nbchan - 1
+    assert imported["icaweights"].shape[1] == nbchan - 1
+    assert np.array_equal(imported["icachansind"], np.arange(nbchan - 1))
+
+
+def test_pop_chanevent_deletes_the_event_channel_of_a_dataset_with_ica(sample_eeg_with_ica):
+    imported = pop_chanevent(sample_eeg_with_ica, 32, "edge", "leading", "delevent", "off")
+
+    assert imported["nbchan"] == 31
+    assert len(imported["event"]) > len(sample_eeg_with_ica["event"])
+
+
+def test_pop_reref_can_drop_a_reference_channel_of_a_partial_ica(sample_eeg):
+    # pop_reref.m:433-437 empties the weights and leaves icachansind as it was.
+    sample_eeg["icachansind"] = np.arange(22, 32)
+    sample_eeg["icaweights"] = sample_eeg["icasphere"] = sample_eeg["icawinv"] = np.eye(10)
+
+    rereferenced = pop_reref(sample_eeg, [32])
+
+    assert rereferenced["nbchan"] == 31
+    assert rereferenced["icaweights"].size == 0
 
 
 def test_pop_interp_reconstructs_selected_sample_channel_without_runtime_warnings(sample_eeg):
     with warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
-        interpolated = pop_interp(sample_eeg, [0], "spherical")
+        interpolated = pop_interp(sample_eeg, [1], "spherical")
 
     assert interpolated["data"].shape == sample_eeg["data"].shape
     assert np.isfinite(interpolated["data"]).all()
@@ -431,7 +581,7 @@ def test_pop_subcomp_removes_requested_sample_component(sample_eeg_with_ica):
     assert out["icaweights"].shape == (31, 32)
     assert out["icawinv"].shape == (32, 31)
     assert np.isfinite(out["data"]).all()
-    assert command == "EEG = pop_subcomp(EEG, [1], 0);"
+    assert command == "EEG = pop_subcomp(EEG, [1], 0, 0);"
 
 
 def test_pop_subcomp_empty_component_list_tolerates_an_empty_reject_array(sample_eeg_with_ica):
@@ -485,11 +635,11 @@ def test_pop_expica_exports_sample_ica_matrices(sample_eeg_with_ica, tmp_path):
 
     with warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
-        weights_command = pop_expica(sample_eeg_with_ica, weights_file)
-        inverse_command = pop_expica(sample_eeg_with_ica, inverse_file, "inv")
+        weights_command = pop_expica(sample_eeg_with_ica, "weights", weights_file)
+        inverse_command = pop_expica(sample_eeg_with_ica, "inv", inverse_file)
 
-    exported_weights = np.loadtxt(weights_file, delimiter="\t")
-    exported_inverse = np.loadtxt(inverse_file, delimiter="\t")
+    exported_weights = np.loadtxt(weights_file)
+    exported_inverse = np.loadtxt(inverse_file)
     np.testing.assert_allclose(
         exported_weights,
         finite_matmul(sample_eeg_with_ica["icaweights"], sample_eeg_with_ica["icasphere"]),
@@ -550,11 +700,14 @@ def test_pop_expevents_writes_all_sample_events(tmp_path, sample_eeg):
     command = pop_expevents(sample_eeg, output_file)
 
     lines = output_file.read_text(encoding="utf-8").splitlines()
-    assert lines[0] == "latency\tposition\ttype\turevent"
+    header = lines[0].split("\t")
+    assert header[0] == "number"
+    assert "urevent" in header
     assert len(lines) == len(sample_eeg["event"]) + 1
     assert "square" in lines[1]
     # Exported urevent is 1-based like EEGLAB; in memory it is 0-based.
-    exported_urevents = [int(line.split("\t")[3]) for line in lines[1:]]
+    urevent_index = header.index("urevent")
+    exported_urevents = [int(float(line.split("\t")[urevent_index])) for line in lines[1:]]
     assert exported_urevents == [int(event["urevent"]) + 1 for event in sample_eeg["event"]]
     assert exported_urevents[0] == 1
     assert "pop_expevents" in command
@@ -587,14 +740,20 @@ def test_pop_importevent_replaces_sample_events_from_table(tmp_path, sample_eeg)
     assert "pop_importevent" in command
 
 
-def test_pop_importerplab_imports_sample_event_table(tmp_path, sample_eeg):
+def test_pop_importerplab_maps_sample_events(tmp_path, sample_eeg):
+    sample_eeg['event'] = [dict(event, type=index + 1) for index, event in enumerate(sample_eeg['event'])]
     event_file = tmp_path / "erplab_events.txt"
-    event_file.write_text("12 erpstim\n", encoding="utf-8")
+    codes = sorted({float(event['type']) for event in sample_eeg['event']})
+    event_file.write_text('\n'.join(f'{code} "Event {code}" {index}' for index, code in enumerate(codes, 1)))
+    bin_file = tmp_path / 'bins.txt'
+    bin_file.write_text('b1 = (1) label First\n')
 
-    imported, command = pop_importerplab(sample_eeg, event_file, return_com=True)
+    imported, command = pop_importerplab(sample_eeg, event_file, bin_file, return_com=True)
 
-    assert imported["event"][0]["type"] == "erpstim"
-    assert imported["event"][0]["latency"] == 12
+    assert len(imported['event']) == len(sample_eeg['event'])
+    assert imported["event"][0]["type"] == sample_eeg['event'][0]['type']
+    assert imported["event"][0]["latency"] == sample_eeg['event'][0]['latency']
+    assert imported['event'][0]['newtype'] == f"Event {float(sample_eeg['event'][0]['type'])}"
     assert "pop_importerplab" in command
 
 
@@ -615,7 +774,7 @@ def test_pop_importepoch_updates_sample_epoch_metadata(tmp_path, sample_eeg):
     rows = ["condition"] + [f"square_{index}" for index in range(1, int(epoched["trials"]) + 1)]
     epoch_file.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
-    imported, command = pop_importepoch(epoched, epoch_file, return_com=True)
+    imported, command = pop_importepoch(epoched, epoch_file, ['condition'], headerlines=1, return_com=True)
 
     assert len(imported["epoch"]) == epoched["trials"]
     assert imported["epoch"][0]["condition"] == "square_1"
@@ -673,7 +832,7 @@ def test_pop_study_records_sample_dataset_info(sample_eeg):
     assert study["datasetinfo"][0]["index"] == 1
     assert study["datasetinfo"][0]["setname"] == sample_eeg["setname"]
     assert alleeg[0]["data"].shape == sample_eeg["data"].shape
-    assert command.startswith("STUDY, ALLEEG = pop_study(")
+    assert command.startswith("[STUDY ALLEEG] = std_editset(")
 
 
 def test_pop_studyerp_marks_sample_study_as_erp(sample_eeg):
@@ -682,13 +841,13 @@ def test_pop_studyerp_marks_sample_study_as_erp(sample_eeg):
     assert study["name"] == "Simple ERP STUDY"
     assert study["design"][0]["name"] == "ERP"
     assert alleeg[0]["data"].shape == sample_eeg["data"].shape
-    assert command == "STUDY, ALLEEG = pop_studyerp(ALLEEG)"
+    assert command == "[STUDY ALLEEG] = pop_studyerp(ALLEEG);"
 
 
 def test_pop_savestudy_and_pop_loadstudy_roundtrip_sample_study(tmp_path, sample_eeg):
     study, _alleeg = pop_study(None, [sample_eeg], name="Sample study")
 
-    saved, save_command = pop_savestudy(study, sample_eeg, tmp_path / "sample.study", return_com=True)
+    saved, _datasets, save_command = pop_savestudy(study, sample_eeg, tmp_path / "sample.study")
     loaded, loaded_alleeg, load_command = pop_loadstudy(tmp_path / "sample.study", return_com=True)
 
     assert saved["filename"] == "sample.study"
@@ -720,7 +879,8 @@ def test_pop_studywizard_builds_study_from_saved_sample_set(tmp_path, sample_eeg
     assert study["datasetinfo"][0]["index"] == 1
     assert study["datasetinfo"][0]["setname"] == sample_eeg["setname"]
     assert alleeg[0]["data"].shape == sample_eeg["data"].shape
-    assert command.startswith("STUDY, ALLEEG = pop_studywizard(")
+    assert command.startswith("[STUDY ALLEEG] = std_editset(")
+    assert "'subject'" in command
 
 
 @eeglab_test("unittesting_popfunc/pop_saveh/popfunc_pop_saveh_wrapperTest.m", "test_test_pop_saveh")
@@ -738,15 +898,15 @@ def test_reference_saveh_original_global_and_recording_history(
 
 def test_pop_saveh_writes_sample_history_commands(tmp_path):
     command = pop_saveh(
-        ["EEG = pop_fileio('sample_data/eeglab_data.set');", "EEG = pop_reref( EEG, []);"],
+        ["EEG = pop_loadset('sample_data/eeglab_data.set');", "EEG = pop_reref( EEG, []);"],
         "sample_hist.m",
         tmp_path,
     )
 
     lines = (tmp_path / "sample_hist.m").read_text(encoding="utf-8").splitlines()
-    assert "EEG = pop_fileio('sample_data/eeglab_data.set');" in lines
+    assert "EEG = pop_loadset('sample_data/eeglab_data.set');" in lines
     assert "EEG = pop_reref( EEG, []);" in lines
-    assert lines.index("EEG = pop_fileio('sample_data/eeglab_data.set');") < lines.index("EEG = pop_reref( EEG, []);")
+    assert lines.index("EEG = pop_loadset('sample_data/eeglab_data.set');") < lines.index("EEG = pop_reref( EEG, []);")
     assert "pop_saveh" in command
 
 
@@ -788,7 +948,7 @@ def test_pop_writeeeg_current_suite_edf_bdf_and_gdf_roundtrip(tmp_path, sample_e
     for suffix in ("edf", "bdf", "gdf"):
         output = tmp_path / f"sample.{suffix}"
         command = pop_writeeeg(eeg, output, "TYPE", suffix.upper())
-        imported = pop_fileio(output)
+        imported = pop_biosig(output)
         stored_ranges = np.ceil(np.max(eeg["data"], axis=1)) - np.floor(np.min(eeg["data"], axis=1))
         if suffix == "gdf":
             quantization = np.finfo(np.float64).eps * max(1, float(np.max(np.abs(eeg["data"]))))
@@ -815,7 +975,8 @@ def test_pop_exportbids_writes_valid_bids_dataset_from_sample(tmp_path, sample_e
 def test_pop_importbids_reads_sample_bids_export(tmp_path, sample_eeg):
     root, _command = pop_exportbids(sample_eeg, tmp_path / "bids", return_com=True)
 
-    imported, command = pop_importbids(root, return_com=True)
+    _study, datasets, command = pop_importbids(root, return_com=True)
+    imported = datasets[0]
 
     assert imported["data"].shape == sample_eeg["data"].shape
     assert imported["event"][0]["type"] == sample_eeg["event"][0]["type"]
@@ -845,9 +1006,9 @@ def test_eeg_store_retrieve_newset_and_delset_use_sample_dataset_indices(sample_
     assert retrieved["data"].shape == sample_eeg["data"].shape
     assert retrieved_set == 1
     assert newset_command == (
-        "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, 'setname', 'Stored sample', 'overwrite', 'on');"
+        "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'setname', 'Stored sample', 'overwrite', 'on', 'gui', 'off');"
     )
-    assert alleeg == []
+    assert alleeg == [{}]
     assert del_command == "ALLEEG = pop_delset( ALLEEG, [1] );"
 
 
@@ -863,7 +1024,7 @@ def test_pop_editoptions_and_bids_metadata_helpers_are_history_recording(sample_
     assert eeg["etc"]["bids"]["task"]["TaskName"] == "sample-task"
     assert eeg["etc"]["bids"]["participant"]["participant_id"] == "sub-01"
     assert eeg["etc"]["bids"]["event"]["trial_type"] == "square"
-    assert edit_command == "LASTCOM = pop_editoptions();"
+    assert edit_command == "pop_editoptions('option_allmenus', 1);"
     assert "pop_taskinfo" in task_command
     assert "pop_participantinfo" in participant_command
     assert "pop_eventinfo" in event_command
@@ -957,6 +1118,10 @@ def test_upstream_pop_fileio_original_sample_options(eeglab_backend, request, ee
         engine = request.getfixturevalue("eeglab_matlab_engine")
         skip_without_matlab_plugin(engine, "ft_read_data", "Fileio")
         skip_without_matlab_plugin(engine, "ft_deleteopt", "Fieldtrip-lite")
+    else:
+        with pytest.raises(NotImplementedError, match="FieldTrip"):
+            pop_fileio(eeglab_suite_root / "eeglab/sample_data/eeglab_data_epochs_ica.set")
+        return
     filename = str(eeglab_suite_root / "eeglab/sample_data/eeglab_data_epochs_ica.set")
     eeglab_backend("pop_fileio", filename)
     eeglab_backend(

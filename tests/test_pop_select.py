@@ -10,13 +10,14 @@ import scipy.io
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
+from eegprep.functions.miscfunc.pinv import pinv
+from eegprep.functions.popfunc._file_io import eeg_from_data
 from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
-from tests.eeg_options_snapshot import eeg_options_snapshot, restore_eeg_options
-from tests.fixtures import SAMPLE_DATASET_PATH
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg
 
 # where the test resources
 web_root = 'https://sccntestdatasets.s3.us-east-2.amazonaws.com/'
@@ -41,6 +42,29 @@ def _chan_labels(EEG):
             # EEGLAB uses 'labels'
             labs.append(ch.get('labels') or ch.get('label') or '')
     return labs
+
+
+def test_channel_range_error_explains_zero_based_fix():
+    eeg = create_test_eeg(n_channels=4, n_samples=8)
+
+    with pytest.raises(ValueError) as exc:
+        pop_select(eeg, gui=False, channel=[-1, 0, 4])
+
+    message = str(exc.value)
+    for detail in ("pop_select", "[-1, 4]", "nbchan=4", "0..3", "1..4", "subtract 1", "labels"):
+        assert detail in message
+
+
+@pytest.mark.usefixtures("double_precision")
+@pytest.mark.parametrize("option", ["channel", "nochannel"])
+def test_numeric_channels_stay_zero_based_and_deduplicate(option):
+    eeg = create_test_eeg(n_channels=4, n_samples=8)
+    expected = [0, 1, 3] if option == "channel" else [2]
+
+    out = pop_select(eeg, gui=False, **{option: [0, 0, 3, 1]})
+
+    np.testing.assert_array_equal(out["data"], eeg["data"][expected])
+    assert _chan_labels(out) == [_chan_labels(eeg)[index] for index in expected]
 
 
 @pytest.mark.matlab_oracle
@@ -123,6 +147,141 @@ class TestPopSelectContinuousRemoval(unittest.TestCase):
 
         EEG_out = pop_select(copy.deepcopy(self.EEG), time=[2.15, 4.1])
         self._check(EEG_out, 251, [(0.5, 275.0), (251.5, 29978.0)])
+
+    def test_point_keep_range_drops_single_edge_samples(self):
+        EEG_out = pop_select(copy.deepcopy(self.EEG), point=[2, 30503])
+        self._check(EEG_out, 30502, [(0.5, 1.0), (30502.5, 1.0)])
+        np.testing.assert_array_equal(EEG_out['data'], self.EEG['data'][:, 1:30503])
+
+    def test_point_keep_range_when_sample_period_is_inexact(self):
+        # 1/2048 s is not exact once eeg_point2lat rounds times. MATLAB R2025b
+        # returns samples 2:5000 and 1000:122882 of a 122882-sample recording.
+        EEG = eeg_from_data(np.arange(122882, dtype=float).reshape(1, -1), srate=2048, xmin=0)
+        EEG_out = pop_select(copy.deepcopy(EEG), point=[2, 5000])
+        np.testing.assert_array_equal(EEG_out['data'], EEG['data'][:, 1:5000])
+        EEG_out = pop_select(copy.deepcopy(EEG), point=[1000, 122882])
+        np.testing.assert_array_equal(EEG_out['data'], EEG['data'][:, 999:])
+
+    def test_one_sample_regions_match_eeglab(self):
+        # Kept values of pop_select on data 0:9 in MATLAB R2025b, at 100 and 2048 Hz.
+        cases = [
+            ({'nopoint': [5, 5]}, [0, 1, 2, 3, 5, 6, 7, 8, 9]),
+            ({'rmpoint': [1, 1]}, [1, 2, 3, 4, 5, 6, 7, 8, 9]),
+            ({'nopoint': [10, 10]}, [0, 1, 2, 3, 4, 5, 6, 7, 8]),
+            ({'nopoint': [[10, 10], [3, 4]]}, [0, 1, 4, 5, 6, 7, 8]),
+            ({'nopoint': [[2, 2], [7, 7]]}, [0, 2, 3, 4, 5, 7, 8, 9]),
+            ({'point': [[1, 3], [5, 8]]}, [0, 1, 2, 4, 5, 6, 7]),
+            ({'point': [[2, 3], [4, 9]]}, [1, 4, 5, 6, 7, 8]),
+        ]
+        for srate in (100, 2048):
+            EEG = eeg_from_data(np.arange(10, dtype=float).reshape(1, -1), srate=srate, xmin=0)
+            for kwargs, kept in cases:
+                with self.subTest(srate=srate, **kwargs):
+                    EEG_out = pop_select(copy.deepcopy(EEG), **kwargs)
+                    np.testing.assert_array_equal(np.ravel(EEG_out['data']), kept)
+
+    def test_adjacent_keep_ranges_match_eeglab(self):
+        # MATLAB R2025b keeps 0,1,4,5,6,7 of 0:9: the two samples where the keep
+        # ranges touch are removed. sccn/eegprep#864 fixes EEGLAB and EEGPrep together.
+        for srate in (100, 2048):
+            with self.subTest(srate=srate):
+                EEG = eeg_from_data(np.arange(10, dtype=float).reshape(1, -1), srate=srate, xmin=0)
+                EEG_out = pop_select(EEG, point=[[1, 3], [4, 8]])
+                np.testing.assert_array_equal(np.ravel(EEG_out['data']), [0, 1, 4, 5, 6, 7])
+
+    def test_point_ranges_do_not_keep_last_sample_from_1e9_time_rounding(self):
+        # At 300, 1024, 2048 and 30000 Hz, eeg_point2lat's 1e-9 s rounding used to
+        # push (n-1) + 1 sample ~1e-7 sample past xmax (keeping sample n) or push
+        # sample n past xmax on n=10 at 1024 Hz (refusing nopoint=[10, 10]).
+        # Expected data, pnts, xmax and boundary events match fixed EEGLAB (R2025b).
+        for srate in (300, 1024, 2048, 30000):
+            for n in (10, 37):
+                EEG = eeg_from_data(np.arange(n, dtype=float).reshape(1, -1), srate=srate, xmin=0)
+                with self.subTest(srate=srate, n=n, case='point_3_n_minus_1'):
+                    EEG_out = pop_select(copy.deepcopy(EEG), point=[3, n - 1])
+                    self._check(EEG_out, n - 3, [(0.5, 2.0), (n - 2.5, 1.0)])
+                    np.testing.assert_array_equal(np.ravel(EEG_out['data']), np.arange(2, n - 1, dtype=float))
+                    self.assertAlmostEqual(EEG_out['xmax'], ((n - 1) / srate) * ((n - 3) / n), places=15)
+                with self.subTest(srate=srate, n=n, case='point_1_n_minus_1'):
+                    EEG_out = pop_select(copy.deepcopy(EEG), point=[1, n - 1])
+                    self._check(EEG_out, n - 1, [(n - 0.5, 1.0)])
+                    np.testing.assert_array_equal(np.ravel(EEG_out['data']), np.arange(0, n - 1, dtype=float))
+                with self.subTest(srate=srate, n=n, case='point_3_n'):
+                    EEG_out = pop_select(copy.deepcopy(EEG), point=[3, n])
+                    self._check(EEG_out, n - 2, [(0.5, 2.0)])
+                    np.testing.assert_array_equal(np.ravel(EEG_out['data']), np.arange(2, n, dtype=float))
+                for key in ('nopoint', 'rmpoint'):
+                    with self.subTest(srate=srate, n=n, case=key):
+                        EEG_out = pop_select(copy.deepcopy(EEG), **{key: [n, n]})
+                        self._check(EEG_out, n - 1, [(n - 0.5, 1.0)])
+                        np.testing.assert_array_equal(np.ravel(EEG_out['data']), np.arange(0, n - 1, dtype=float))
+                with self.subTest(srate=srate, n=n, case='event_on_first_removed_sample'):
+                    # EEGLAB kept this event at 1024 Hz before the fix: the region
+                    # started 1e-7 sample after the event.
+                    EEG_ev = copy.deepcopy(EEG)
+                    EEG_ev['event'] = [{'type': 'a', 'latency': 2.0}]
+                    EEG_out = pop_select(EEG_ev, nopoint=[2, 4])
+                    self._check(EEG_out, n - 3, [(1.5, 3.0)])
+                    self.assertEqual(len(EEG_out['event']), 1)
+                with self.subTest(srate=srate, n=n, case='disjoint_point_refused'):
+                    with self.assertRaisesRegex(ValueError, 'does not overlap'):
+                        pop_select(EEG, point=[n + 5, n + 10])
+
+    def test_removal_ranges_past_end_remove_nothing_and_warn(self):
+        # EEGLAB 8d269059 (pop_select.m lines 371 to 373) raised only once the range
+        # started in a later whole second than xmax. sccn/eeglab#1012 makes every
+        # removal range wholly after the end remove nothing, with a warning.
+        cases = [
+            (1000, {'nopoint': [1001, 1001]}),
+            (1000, {'rmpoint': [1100, 1100]}),
+            (1050, {'nopoint': [1101, 1101]}),
+            (1000, {'notime': [10.0, 10.5]}),
+            (1050, {'notime': [10.5, 10.6]}),
+            (1050, {'rmtime': [11.0, 11.1]}),
+        ]
+        for pnts, kwargs in cases:
+            EEG = eeg_from_data(np.arange(pnts, dtype=float).reshape(1, -1), srate=100, xmin=0)
+            with self.subTest(pnts=pnts, **kwargs):
+                with self.assertLogs('eegprep.functions.popfunc.pop_select', 'WARNING') as logs:
+                    EEG_out = pop_select(copy.deepcopy(EEG), **kwargs)
+                self._check(EEG_out, pnts, [])
+                np.testing.assert_array_equal(EEG_out['data'], EEG['data'])
+                self.assertIn('after the end of the data', logs.output[0])
+
+    def test_past_end_removal_range_is_dropped_next_to_a_valid_one(self):
+        EEG = eeg_from_data(np.arange(1000, dtype=float).reshape(1, -1), srate=100, xmin=0)
+        for key, valid, past in (('nopoint', [1, 10], [1001, 1001]), ('notime', [0, 0.095], [10.5, 10.6])):
+            with self.subTest(key=key):
+                expected = pop_select(copy.deepcopy(EEG), **{key: valid})
+                with self.assertLogs('eegprep.functions.popfunc.pop_select', 'WARNING'):
+                    EEG_out = pop_select(copy.deepcopy(EEG), **{key: [valid, past]})
+                self._check(EEG_out, expected['pnts'], _boundary_events(expected))
+                self.assertLess(expected['pnts'], 1000)
+                np.testing.assert_array_equal(EEG_out['data'], expected['data'])
+
+    def test_range_starting_on_last_sample_removes_it_without_warning(self):
+        # 2499 * (1 / 100) lands one ulp above xmax = 2499 / 100: still the last
+        # sample, within the eeg_lat2point round-off tolerance (sccn/eeglab#1012).
+        last = 2499 * (1 / 100)
+        for pnts, kwargs in ((2500, {'notime': [last, last]}), (1050, {'nopoint': [1050, 1050]})):
+            EEG = eeg_from_data(np.arange(pnts, dtype=float).reshape(1, -1), srate=100, xmin=0)
+            with self.subTest(pnts=pnts, **kwargs):
+                with self.assertNoLogs('eegprep.functions.popfunc.pop_select', 'WARNING'):
+                    EEG_out = pop_select(copy.deepcopy(EEG), **kwargs)
+                np.testing.assert_array_equal(EEG_out['data'], EEG['data'][:, :-1])
+
+    def test_selection_and_before_start_ranges_outside_data_still_raise(self):
+        EEG = eeg_from_data(np.arange(1000, dtype=float).reshape(1, -1), srate=100, xmin=0)
+        for kwargs in ({'point': [1001, 1001]}, {'time': [10.5, 10.6]}, {'notime': [-2, -1]}):
+            with self.subTest(**kwargs):
+                with self.assertRaisesRegex(ValueError, 'does not overlap'):
+                    pop_select(copy.deepcopy(EEG), **kwargs)
+        # EEGLAB still raises "Wrong notime range" for epoched data (sccn/eeglab#1012).
+        epoched = eeg_from_data(np.zeros((1, 100, 3)), srate=100, xmin=0)
+        for kwargs in ({'notime': [1.5, 2]}, {'nopoint': [101, 110]}):
+            with self.subTest(epoched=True, **kwargs):
+                with self.assertRaises(ValueError):
+                    pop_select(copy.deepcopy(epoched), **kwargs)
 
 
 class TestPopSelectFunctional(unittest.TestCase):
@@ -380,7 +539,7 @@ class TestPopSelectEventConsistency(unittest.TestCase):
         self.assertEqual(_event_rows(out), [('first', 30.0, 0.0), ('second', 5.0, 0.0)])
         np.testing.assert_array_equal(out['data'], eeg['data'][0:1])
 
-    def test_numeric_boundary_type_follows_option_boundary99(self):
+    def test_mixed_numeric_boundary_is_text_before_the_boundary_check(self):
         eeg = _dataset(
             [
                 {'type': -99, 'latency': 0.5, 'duration': 0},
@@ -394,7 +553,8 @@ class TestPopSelectEventConsistency(unittest.TestCase):
             out = pop_select(eeg, channel=['Fz'])
         finally:
             EEG_OPTIONS['option_boundary99'] = previous
-        self.assertEqual(_event_rows(out), [('stim', 8.0, 0.0)])
+        # eeg_checkset.m:395-400 converts the mix before eeg_isboundary, so '-99' stays.
+        self.assertEqual(_event_rows(out), [('-99', 0.5, 0.0), ('stim', 8.0, 0.0)])
 
     def test_numeric_boundary_duplicates_are_merged(self):
         eeg = _dataset(
@@ -564,17 +724,6 @@ def _assert_matlab_match(python_eeg, saved):
     np.testing.assert_allclose(python_data, matlab_data, rtol=0, atol=1e-7, equal_nan=True)
 
 
-@pytest.fixture
-def eventconsistency_matlab(eeglab_matlab_engine):
-    options_path, original = eeg_options_snapshot(eeglab_matlab_engine)
-    eeglab_matlab_engine.eval("pop_editoptions('option_single', 0);", nargout=0)
-    try:
-        yield eeglab_matlab_engine
-    finally:
-        restore_eeg_options(options_path, original)
-        eeglab_matlab_engine.eval('clear functions', nargout=0)
-
-
 def _matlab_event_rows(saved, *, with_epoch=False):
     event_types = _matlab_strings(saved['event_type'])
     latency = np.asarray(saved['event_latency'], dtype=float).ravel()
@@ -668,12 +817,12 @@ _EPOCH_SORT_CASES = {
 
 
 @pytest.mark.parametrize('case_name', list(SYNTHETIC_CASES))
-def test_pop_select_synthetic_events_match_matlab(case_name, eventconsistency_matlab, tmp_path):
-    _save_and_compare(eventconsistency_matlab, SYNTHETIC_CASES[case_name](), tmp_path, case_name)
+def test_pop_select_synthetic_events_match_matlab(case_name, eeglab_matlab_engine, tmp_path):
+    _save_and_compare(eeglab_matlab_engine, SYNTHETIC_CASES[case_name](), tmp_path, case_name)
 
 
 @pytest.mark.parametrize('case_name', list(_EPOCH_SORT_CASES))
-def test_epoched_sort_differs_from_eeglab(case_name, eventconsistency_matlab, tmp_path):
+def test_epoched_sort_differs_from_eeglab(case_name, eeglab_matlab_engine, tmp_path):
     events, python_order, matlab_order = _EPOCH_SORT_CASES[case_name]
     eeg = _dataset(events, trials=3, pnts=50)
     _require_empty_saved_epoch(eeg, case_name)
@@ -681,12 +830,12 @@ def test_epoched_sort_differs_from_eeglab(case_name, eventconsistency_matlab, tm
     pop_saveset(eeg, str(set_path))
     labels = _eeg_channel_labels(pop_loadset(str(set_path)))
     python_rows = _epoch_rows(pop_select(pop_loadset(str(set_path)), channel=labels))
-    saved = _matlab_pop_select(eventconsistency_matlab, set_path, labels, tmp_path / f'{case_name}.mat')
+    saved = _matlab_pop_select(eeglab_matlab_engine, set_path, labels, tmp_path / f'{case_name}.mat')
     assert python_rows == python_order
     assert _matlab_event_rows(saved, with_epoch=True) == matlab_order
 
 
-def test_numeric_boundary_merge_differs_from_eeglab(eventconsistency_matlab, tmp_path):
+def test_numeric_boundary_merge_differs_from_eeglab(eeglab_matlab_engine, eeglab_options_directory, tmp_path):
     eeg = _dataset(
         [
             {'type': -99, 'latency': 20, 'duration': 1},
@@ -696,16 +845,16 @@ def test_numeric_boundary_merge_differs_from_eeglab(eventconsistency_matlab, tmp
     previous = EEG_OPTIONS['option_boundary99']
     EEG_OPTIONS['option_boundary99'] = 1
     try:
-        eventconsistency_matlab.eval("pop_editoptions('option_boundary99', 1);", nargout=0)
+        eeglab_matlab_engine.eval("pop_editoptions('option_boundary99', 1);", nargout=0)
         _require_empty_saved_epoch(eeg, 'numeric_boundary')
         set_path = tmp_path / 'numeric_boundary.set'
         pop_saveset(eeg, str(set_path))
         labels = _eeg_channel_labels(pop_loadset(str(set_path)))
         python_eeg = pop_select(pop_loadset(str(set_path)), channel=labels)
-        saved = _matlab_pop_select(eventconsistency_matlab, set_path, labels, tmp_path / 'numeric_boundary.mat')
+        saved = _matlab_pop_select(eeglab_matlab_engine, set_path, labels, tmp_path / 'numeric_boundary.mat')
     finally:
         EEG_OPTIONS['option_boundary99'] = previous
-        eventconsistency_matlab.eval(f"pop_editoptions('option_boundary99', {int(previous)});", nargout=0)
+        eeglab_matlab_engine.eval(f"pop_editoptions('option_boundary99', {int(previous)});", nargout=0)
 
     def _numeric_rows(rows):
         return [(float(event_type), latency, duration) for event_type, latency, duration in rows]
@@ -715,7 +864,7 @@ def test_numeric_boundary_merge_differs_from_eeglab(eventconsistency_matlab, tmp
 
 
 @pytest.mark.parametrize('run', [1, 2])
-def test_ds003061_sub001_pop_select_matches_matlab(run, eventconsistency_matlab, eeglab_suite_root, tmp_path):
+def test_ds003061_sub001_pop_select_matches_matlab(run, eeglab_matlab_engine, eeglab_suite_root, tmp_path):
     directory = Path(eeglab_suite_root) / 'ds003061' / 'sub-001' / 'eeg'
     matches = sorted(directory.glob(f'*_run-{run}_eeg.set'))
     if len(matches) != 1:
@@ -734,8 +883,272 @@ def test_ds003061_sub001_pop_select_matches_matlab(run, eventconsistency_matlab,
     set_path = tmp_path / matches[0].name
     pop_saveset(imported, str(set_path))
     python_eeg = pop_select(pop_loadset(str(set_path)), channel=labels)
-    saved = _matlab_pop_select(eventconsistency_matlab, set_path, labels, tmp_path / f'run-{run}.mat')
+    saved = _matlab_pop_select(eeglab_matlab_engine, set_path, labels, tmp_path / f'run-{run}.mat')
     _assert_matlab_match(python_eeg, saved)
+
+
+def test_sorttrial_off_keeps_the_first_copy_of_a_duplicate():
+    eeg = create_test_eeg(n_channels=1, n_samples=4, srate=100.0, n_trials=5)
+    data = np.zeros((1, 4, 5))
+    for trial in range(5):
+        data[0, :, trial] = trial + 1
+    eeg['data'] = data
+
+    out = pop_select(eeg, trial=[5, 4, 3, 2, 1, 5], sorttrial='off')
+
+    assert out['data'][0, 0, :].tolist() == [5, 4, 3, 2, 1]
+
+
+@pytest.mark.usefixtures("double_precision")
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_selection_preserves_input_precision(dtype):
+    eeg = create_test_eeg(n_channels=2, n_samples=20, srate=10)
+    eeg["data"] = np.linspace(-1000, 1000, 40, dtype=dtype).reshape(2, 20)
+
+    out = pop_select(eeg, time=[0.2, 0.6], channel=[0])
+
+    assert out["data"].dtype == dtype
+    np.testing.assert_array_equal(out["data"], eeg["data"][:1, 2:7])
+
+
+def test_notime_inside_an_epoch_names_the_fix():
+    eeg = create_test_eeg(n_channels=1, n_samples=8, srate=100.0, n_trials=2)
+    eeg['xmin'] = -0.04
+    eeg['xmax'] = 0.03
+    with pytest.raises(ValueError, match="pop_select: notime on epoched data"):
+        pop_select(eeg, notime=[[-0.02, 0.01]])
+
+
+def test_tutorial_epoch_crop_matches_epoch_half_open_window():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+
+    out = pop_select(eeg, time=[-0.5, 0.5], trial=[1, 3, 5, 7, 9])
+
+    # epoch.m: reallim = [round(-64), round(64 - 1)] = [-64, 63] at 128 Hz.
+    assert out["pnts"] == 128
+    assert len(out["event"]) == 8
+    assert out["xmax"] == 63 / 128
+    assert out["xmin"] == -0.5
+    np.testing.assert_array_equal(out["data"], eeg["data"][:, 64:192, [0, 2, 4, 6, 8]])
+    assert [event["epoch"] for event in out["event"]] == [1, 2, 2, 3, 4, 4, 5, 5]
+    assert [event["type"] for event in out["event"]] == [
+        "square",
+        "square",
+        "rt",
+        "square",
+        "square",
+        "rt",
+        "square",
+        "rt",
+    ]
+    assert [len(epoch["event"]) for epoch in out["epoch"]] == [1, 2, 1, 2, 2]
+
+
+def test_epoched_point_range_keeps_the_event_on_the_last_sample():
+    eeg = create_test_eeg(n_channels=1, n_samples=128, n_trials=2, srate=128.0)
+    eeg["xmin"] = -0.5
+    eeg["xmax"] = -0.5 + 127 / 128
+    eeg["event"] = [
+        {"type": "end", "latency": 64.0, "epoch": 1},
+        {"type": "past", "latency": 65.0, "epoch": 1},
+    ]
+
+    out = pop_select(eeg, point=[1, 64])
+
+    assert out["pnts"] == 64
+    assert [event["type"] for event in out["event"]] == ["end"]
+
+
+def test_time_range_outside_the_data_raises_and_keeps_the_dataset():
+    eeg = create_test_eeg(n_channels=1, n_samples=20, srate=100.0)
+    original = eeg["data"].copy()
+
+    with pytest.raises(ValueError, match="pop_select: time range \\[60 100\\] s does not overlap"):
+        pop_select(eeg, time=[60, 100])
+
+    np.testing.assert_array_equal(eeg["data"], original)
+
+
+@pytest.mark.usefixtures("double_precision")
+@pytest.mark.parametrize("trials", [[1, 2], [2]])
+def test_epoch_crop_event_endpoints_and_cached_ica(trials):
+    eeg = create_test_eeg(n_channels=1, n_samples=6, n_trials=2, srate=10)
+    eeg.update(
+        xmin=-0.2,
+        xmax=0.3,
+        icaweights=np.eye(1),
+        icasphere=np.eye(1),
+        icawinv=np.eye(1),
+        icachansind=np.array([0]),
+        icaact=eeg["data"].copy(),
+    )
+    eeg["event"] = [
+        {"type": label, "latency": point + epoch * 6, "epoch": epoch + 1}
+        for epoch in range(2)
+        for point, label in [(1, "before"), (2, "left"), (4, "right"), (5, "after")]
+    ]
+
+    out = pop_select(eeg, time=[-0.1, 0.1], trial=trials)
+
+    assert out["pnts"] == 2
+    if len(trials) > 1:
+        assert out["xmin"] == -0.1
+        assert out["xmax"] == 0.0
+    assert [event["type"] for event in out["event"]] == ["left"] * len(trials)
+    assert [event["latency"] for event in out["event"]] == [1 + 2 * epoch for epoch in range(len(trials))]
+    expected_ica = eeg["icaact"][:, 1:3, np.asarray(trials) - 1]
+    if len(trials) == 1:
+        expected_ica = expected_ica[:, :, 0]
+    np.testing.assert_array_equal(out["icaact"], expected_ica)
+
+
+EXPECTED_REJECT_KEYS = {
+    "rejjp",
+    "rejjpE",
+    "rejkurt",
+    "rejkurtE",
+    "rejmanual",
+    "rejmanualE",
+    "rejthresh",
+    "rejthreshE",
+    "rejconst",
+    "rejconstE",
+    "rejfreq",
+    "rejfreqE",
+    "icarejjp",
+    "icarejjpE",
+    "icarejkurt",
+    "icarejkurtE",
+    "icarejmanual",
+    "icarejmanualE",
+    "icarejthresh",
+    "icarejthreshE",
+    "icarejconst",
+    "icarejconstE",
+    "icarejfreq",
+    "icarejfreqE",
+    "rejglobal",
+    "rejglobalE",
+    "rejmanualcol",
+    "rejthreshcol",
+    "rejconstcol",
+    "rejjpcol",
+    "rejkurtcol",
+    "rejfreqcol",
+    "disprej",
+    "threshold",
+    "threshentropy",
+    "threshkurtact",
+    "threshkurtdist",
+    "gcompreject",
+}
+
+EXPECTED_STATS_KEYS = {
+    "jp",
+    "jpE",
+    "icajp",
+    "icajpE",
+    "kurt",
+    "kurtE",
+    "icakurt",
+    "icakurtE",
+    "compenta",
+    "compentr",
+    "compkurta",
+    "compkurtr",
+    "compkurtdist",
+}
+
+
+def test_rmchannel_refills_reject_and_stats_fields(tmp_path):
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+
+    out = pop_select(eeg, rmchannel=[31])
+
+    assert set(out["reject"].keys()) == EXPECTED_REJECT_KEYS
+    assert set(out["stats"].keys()) == EXPECTED_STATS_KEYS
+    np.testing.assert_array_equal(out["reject"]["gcompreject"], np.zeros(32))
+
+    saved_path = tmp_path / "removed_chan.set"
+    pop_saveset(out, str(saved_path))
+    reloaded = pop_loadset(str(saved_path))
+
+    assert set(reloaded["reject"].keys()) == EXPECTED_REJECT_KEYS
+    assert set(reloaded["stats"].keys()) == EXPECTED_STATS_KEYS
+    np.testing.assert_array_equal(reloaded["reject"]["gcompreject"], np.zeros(32))
+
+
+def _assert_struct_fields_match_matlab(python_struct: dict, matlab_struct_arr: np.ndarray, label: str) -> None:
+    matlab_names = set(matlab_struct_arr.dtype.names or ())
+    assert set(python_struct.keys()) == matlab_names, f"{label} keys differ: {set(python_struct.keys()) ^ matlab_names}"
+    for field in matlab_struct_arr.dtype.names or ():
+        py_val = python_struct[field]
+        mat_val = matlab_struct_arr[field][0, 0]
+        py_arr = np.asarray(py_val)
+        if mat_val.size == 0:
+            assert py_arr.size == 0, f"{label}.{field}: expected empty, got {py_val!r}"
+        else:
+            np.testing.assert_allclose(
+                np.asarray(py_val, dtype=float).ravel(),
+                np.asarray(mat_val, dtype=float).ravel(),
+                rtol=0,
+                atol=0,
+                err_msg=f"{label}.{field} mismatch",
+            )
+
+
+@pytest.mark.parametrize(
+    "case_name",
+    ["ica_rmchannel", "no_ica_rmchannel", "ica_trial_keep_flags"],
+)
+def test_parity_pop_select_reject_and_stats_match_matlab(case_name, eeglab_matlab_engine, tmp_path):
+    mat_path = tmp_path / f"{case_name}.mat"
+    if case_name == "ica_rmchannel":
+        set_path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+        python_eeg = pop_select(pop_loadset(str(set_path)), rmchannel=[31])
+        matlab_cmd = (
+            f"EEG = pop_loadset('filename', '{_matlab_literal(set_path)}'); EEG = pop_select(EEG, 'rmchannel', 32);"
+        )
+    elif case_name == "no_ica_rmchannel":
+        set_path = SAMPLE_DATASET_PATH
+        python_eeg = pop_select(pop_loadset(str(set_path)), rmchannel=[31])
+        matlab_cmd = (
+            f"EEG = pop_loadset('filename', '{_matlab_literal(set_path)}'); EEG = pop_select(EEG, 'rmchannel', 32);"
+        )
+    else:
+        set_path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+        loaded = pop_loadset(str(set_path))
+        loaded["reject"]["gcompreject"][2] = 1
+        python_eeg = pop_select(loaded, trial=[1, 2, 3])
+        matlab_cmd = (
+            f"EEG = pop_loadset('filename', '{_matlab_literal(set_path)}'); "
+            "EEG.reject.gcompreject(3) = 1; "
+            "EEG = pop_select(EEG, 'trial', [1 2 3]);"
+        )
+
+    eeglab_matlab_engine.eval(
+        f"{matlab_cmd} "
+        "reject = EEG.reject; stats = EEG.stats; "
+        f"save('{_matlab_literal(mat_path)}', 'reject', 'stats', '-v7'); "
+        "clear EEG reject stats;",
+        nargout=0,
+    )
+    saved = scipy.io.loadmat(mat_path, squeeze_me=False)
+    _assert_struct_fields_match_matlab(python_eeg["reject"], saved["reject"], "reject")
+    _assert_struct_fields_match_matlab(python_eeg["stats"], saved["stats"], "stats")
+
+
+def test_pop_select_nochannel_keeps_unrescaled_sliced_icawinv():
+    set_path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    loaded = pop_loadset(str(set_path))
+    expected_icawinv = loaded["icawinv"][3:].copy()
+    with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        expected_icaweights = pinv(expected_icawinv)
+
+    selected = pop_select(loaded, nochannel=[0, 1, 2])
+
+    np.testing.assert_array_equal(selected["icawinv"], expected_icawinv)
+    np.testing.assert_allclose(selected["icaweights"], expected_icaweights, rtol=1e-12, atol=0.0)
 
 
 if __name__ == '__main__':

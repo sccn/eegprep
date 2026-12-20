@@ -66,13 +66,13 @@ def pop_autorej_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         function_name="pop_autorej",
         eeglab_source="functions/popfunc/pop_autorej.m",
         help_text="pophelp('pop_autorej')",
-        size=(610, 404),
+        layout="supergui",
         geometry=((1,), (2, 1), (1,), (1,), (2, 1), (2, 1), (2, 1), (2, 1), (1,), (2, 1)),
         controls=(
             ControlSpec("text", "Detection of extremely large fluctuations (channels only)", font_weight="bold"),
             ControlSpec("text", "Threshold limit (microV)"),
             ControlSpec("edit", tag="threshold", value="1000"),
-            ControlSpec("spacer"),
+            ControlSpec("text", " "),
             ControlSpec("text", "Detection of improbable activity (channels or ICA)", font_weight="bold"),
             ControlSpec("text", "Do not use these channel indices (default=all)"),
             ControlSpec("edit", tag="exclude", value=""),
@@ -82,7 +82,7 @@ def pop_autorej_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec("edit", tag="startprob", value="5"),
             ControlSpec("text", "Maximum % of total trials to reject per iteration"),
             ControlSpec("edit", tag="maxrej", value="5"),
-            ControlSpec("spacer"),
+            ControlSpec("text", " "),
             ControlSpec("text", "Check box for visual inspection of results"),
             ControlSpec("checkbox", tag="eegplot", value=True, enabled=True),
         ),
@@ -121,9 +121,9 @@ def _apply_one(
 ) -> tuple[dict[str, Any], list[int]]:
     if int(EEG.get("trials", 1) or 1) <= 1:
         raise ValueError("pop_autorej requires epoched data")
-    threshold = float(parse_numeric_sequence(options.get("threshold", 1000), dtype=float)[0])
-    startprob = float(parse_numeric_sequence(options.get("startprob", 5), dtype=float)[0])
-    maxrej = float(parse_numeric_sequence(options.get("maxrej", 5), dtype=float)[0])
+    threshold = _dialog_number(options.get("threshold", 1000), "Threshold limit (microV)", "1000")
+    startprob = _dialog_number(options.get("startprob", 5), "Probability threshold (std. dev.)", "5")
+    maxrej = _dialog_number(options.get("maxrej", 5), "Maximum % of total trials to reject per iteration", "5")
     electrodes = one_based_indices(options.get("electrodes"), limit=int(EEG.get("nbchan", 0)), default_all=True)
     icacomps = one_based_indices(
         options.get("icacomps"),
@@ -219,6 +219,18 @@ def _autorej_marked_dataset(
         row_marks[np.ix_(selected, np.flatnonzero(marks))] = True
     update_reject_fields(out, icacomp=int(process_data), kind="rejauto", reject=marks, reject_e=row_marks)
     return out
+
+
+def _dialog_number(value: Any, field: str, example: str) -> float:
+    try:
+        values = parse_numeric_sequence(value, dtype=float)
+    except ValueError:
+        values = []
+    if len(values) != 1 or not np.isfinite(values[0]):
+        raise ValueError(
+            f"pop_autorej: {field} must be one finite number, for example {example}. The entered value was {value!r}."
+        )
+    return float(values[0])
 
 
 def _history_command(options: dict[str, Any]) -> str:

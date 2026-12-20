@@ -1,0 +1,93 @@
+{
+  "title": "Load an EEG dataset",
+  "geometry": [
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Data precision in bits (16 / 32 bit or Auto for NS v4.3):"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "Auto"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Trial range subset:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Type range subset:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Electrodes subset:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Response range subset:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ]
+  ],
+  "name": "pop_loadeeg",
+  "source": "plugins/neuroscanio/pop_loadeeg.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

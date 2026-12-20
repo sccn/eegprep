@@ -14,7 +14,7 @@ Primary references:
 - `src/eegprep/functions/sigprocfunc/`: EEGLAB-style low-level signal processing functions such as `runica.py`, `runamica.py`, `topoplot.py`, `epoch.py`, and `eegrej.py`.
 - `src/eegprep/plugins/clean_rawdata/`: Python ports of the EEGLAB clean_rawdata plugin, including `clean_*` and ASR modules.
 - `src/eegprep/plugins/clean_rawdata/private/`: ports of clean_rawdata private helpers such as `fit_eeg_distribution`, `geometric_median`, FIR helpers, covariance helpers, and spherical-spline interpolation.
-- `src/eegprep/plugins/ICLabel/`: Python ports of the EEGLAB ICLabel plugin and bundled `netICL.mat`.
+- `src/eegprep/plugins/ICLabel/`: Python ports of the EEGLAB ICLabel plugin and two bundled networks built from `netICL.mat`: `iclabel.onnx`, the full-precision network every native run loads (`tools/iclabel/export_iclabel_onnx.py`), and `iclabel_int8.onnx`, its 8-bit weight-only quantization that the browser loads (`tools/iclabel/quantize_iclabel_onnx.py`); `netICL.mat` stays in the source tree but is not packaged.
 - `src/eegprep/plugins/firfilt/`: Python ports of the EEGLAB firfilt plugin helpers.
 - `src/eegprep/functions/miscfunc/`: EEGLAB-style miscellaneous helpers, including format conversion and numerical utilities.
 - `src/eegprep/functions/eegobj/`: Python counterpart to EEGLAB's `functions/@eegobj/`.
@@ -118,6 +118,8 @@ Do not write comments that restate the code. Comments are only allowed to explai
 - Before merging a PR that changes core function implementations (EEGLAB-ported processing code), trigger `.github/workflows/eeglab-reference.yml` (EEGLAB reference, `workflow_dispatch`) on the PR branch, or run the suite locally once on the final branch. PRs that change only tests, docs, CI, or tooling do not need it. A local run uses the real MATLAB backend: `uv run --no-sync pytest tests --eeglab-backend=matlab --eeglab-root=<pinned EEGLAB checkout> --eeglab-suite-root=<pinned eeglab_tests checkout>`. `--eeglab-backend=python` does not count. Point the roots at the checkouts pinned by `EEGLAB_TESTS_EEGLAB_COMMIT` and `EEGLAB_TESTS_COMMIT` in `tests/eeglab_tests/__init__.py`. `--no-sync` keeps a separately installed MATLAB Engine on the path.
 - Put that run in the PR description: the exact command or workflow run, the EEGLAB and eeglab_tests commits, pass/fail/skip counts, runtime, and an explanation for any failures or skips.
 - Core-function PRs need human approval before merging. This single MATLAB reference run is required evidence for that approval.
+- Any change that can move numerical output relative to EEGLAB, by any amount, needs a parity run against real EEGLAB in MATLAB before merging. This includes precision or dtype changes, summation order, rounding, default options, and changes in shared helpers, not only files under the ported functions. CI and the automated review do not replace this run. When the change touches the preprocessing chain, also run `sccn/eegprep_parity_test` and report whether every subject still matches EEGLAB.
+- A numerical change compared with EEGLAB, even a tiny one, is never merged without Arno Delorme's explicit approval. If the automated review asks for a MATLAB reference run, do it before merging.
 - Some parity tests require MATLAB Engine or Octave via `src/eegprep/functions/adminfunc/eeglabcompat.py`; preserve skip behavior instead of weakening assertions.
 - Prefer integration-style tests that validate externally observable behavior on EEG dicts, BIDS outputs, files, or MATLAB parity results.
 - For features reachable from `eegprep-console`, add or update `tests/test_console_workspace.py` coverage when namespace sync, history, import aliases, or bare `pop_*` auto-store behavior can be affected.
@@ -144,7 +146,7 @@ Do not write comments that restate the code. Comments are only allowed to explai
 - Python support starts at 3.12 per `pyproject.toml`.
 - `uv` is the default package and environment manager for development, CI, and agent workflows.
 - `.python-version` sets the default development interpreter to Python 3.12.
-- Use `uv sync --group dev` after cloning or when dependencies change.
+- Use `uv sync --group dev` after cloning or when dependencies change; the `dev` group includes ONNX Runtime, which the ICLabel tests and gallery examples need.
 - Use `uv run python ...` for Python commands so tests run inside the project environment.
 - Do not add dependencies for tiny helpers. If a dependency is justified, update `pyproject.toml`, docs, and any CI/install notes.
 
@@ -160,7 +162,7 @@ Do not write comments that restate the code. Comments are only allowed to explai
 - When creating a PR that includes GUI changes, attach side-by-side GUI comparison images as GitHub user attachments using `gh attach --comment`; do not commit those images or visual parity artifacts to the repo.
 - When using `gh` to inspect issues or PRs, prefer `--json <fields>` or explicit narrow flags such as `--comments`; avoid plain `gh issue view` or `gh pr view`, which can fail on this repo because GitHub classic project fields are deprecated.
 - If you notice unrelated dead code or unrelated cleanup, mention it separately instead of changing it.
-- Do not merge a PR that changes core function implementations until a human approves it. That approval includes the one pre-merge MATLAB reference-suite result described under Testing. PRs that do not change core functions do not need that run.
+- Do not merge a PR that changes core function implementations, or any PR that can change numerical results compared with EEGLAB, until a human approves it. That approval includes the pre-merge EEGLAB parity results described under Testing. PRs that change only docs, tests, CI, or tooling and cannot affect numerical output do not need that run.
 
 ## Agent Failure Patterns to Avoid
 

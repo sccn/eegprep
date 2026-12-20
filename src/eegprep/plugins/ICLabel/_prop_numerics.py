@@ -19,7 +19,7 @@ from eegprep.functions.popfunc.plot_utils import (
 )
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._rejection import component_rejection_flags, one_based_indices
-from eegprep.functions.sigprocfunc.spectopo import compute_spectra
+from eegprep.functions.sigprocfunc.spectra import compute_spectra
 from eegprep.plugins.dipfit._utils import normalize_model_list
 
 
@@ -65,6 +65,7 @@ class ExtendedPropertyData:
     image_title: str
     spectrum_freqs: np.ndarray
     spectrum_power: np.ndarray
+    spectrum_xlim: tuple[float, float]
     spectrum_title: str
     classifier: ClassifierData | None
     class_probabilities: np.ndarray | None
@@ -133,7 +134,8 @@ def resolve_classifier_data(
         raise ValueError(f"Classifier {resolved_name!r} is missing a 2-D classifications matrix")
     if component_total is not None and probabilities.shape[0] != int(component_total):
         raise ValueError(
-            f"Classifier {resolved_name!r} has {probabilities.shape[0]} rows for {component_total} ICA components"
+            f"Classifier {resolved_name!r} has {probabilities.shape[0]} rows for {int(component_total)} ICA components. "
+            "These labels do not match the current decomposition. Run pop_iclabel again."
         )
     classes = _classifier_classes(record, resolved_name, probabilities.shape[1])
     return ClassifierData(resolved_name, classes, probabilities)
@@ -197,6 +199,17 @@ def component_count(EEG: dict[str, Any]) -> int:
     return 0
 
 
+def require_ica_weights(EEG: dict[str, Any], caller: str) -> np.ndarray:
+    """Return ``EEG.icaweights`` or raise when the current ICA decomposition is missing."""
+    weights = np.asarray(EEG.get("icaweights", [])) if isinstance(EEG, dict) else np.asarray([])
+    if weights.ndim != 2 or weights.size == 0:
+        raise ValueError(
+            f"{caller} needs an ICA decomposition in EEG.icaweights. "
+            "Run pop_runica first. ICLabel results stored after that decomposition was removed are not used."
+        )
+    return weights
+
+
 def has_component_classifier(EEG: dict[str, Any], classifier_name: str = "") -> bool:
     """Return whether usable classifier data are available for the current ICA."""
     try:
@@ -208,6 +221,11 @@ def has_component_classifier(EEG: dict[str, Any], classifier_name: str = "") -> 
         if "missing a 2-D classifications matrix" in str(exc):
             return False
         raise
+
+
+def validate_component_classifier(EEG: dict[str, Any], classifier_name: str = "") -> None:
+    """Raise when stored classifier rows do not match the current ICA decomposition."""
+    has_component_classifier(EEG, classifier_name)
 
 
 def component_rejection_status(
@@ -255,7 +273,7 @@ def _channel_dashboard_data(
         raise ValueError("channel index is outside available channels")
     label = labels[index - 1] if index - 1 < len(labels) else str(index)
     activity = np.array(data[index - 1 : index], dtype=float, copy=True)
-    spectrum_freqs, spectrum_power = _spectrum(activity, EEG, spec_opt)
+    spectrum_freqs, spectrum_power, spectrum_xlim = _spectrum(activity, EEG, spec_opt)
     image_data, image_extent, image_title = _activity_image(activity, times_ms, f"Epoched Channel {label} Activity")
     return ExtendedPropertyData(
         typecomp=1,
@@ -273,6 +291,7 @@ def _channel_dashboard_data(
         image_title=image_title,
         spectrum_freqs=spectrum_freqs,
         spectrum_power=spectrum_power,
+        spectrum_xlim=spectrum_xlim,
         spectrum_title="Channel Activity Power Spectrum",
         classifier=None,
         class_probabilities=None,
@@ -299,7 +318,7 @@ def _component_dashboard_data(
     probabilities = (
         None if classifier is None else np.array(classifier.probabilities[index - 1], dtype=float, copy=True)
     )
-    spectrum_freqs, spectrum_power = _spectrum(activity, EEG, spec_opt)
+    spectrum_freqs, spectrum_power, spectrum_xlim = _spectrum(activity, EEG, spec_opt, maps[:, index - 1])
     image_data, image_extent, image_title = _activity_image(activity, times_ms, f"Epoched IC{index} Activity")
     return ExtendedPropertyData(
         typecomp=0,
@@ -317,6 +336,7 @@ def _component_dashboard_data(
         image_title=image_title,
         spectrum_freqs=spectrum_freqs,
         spectrum_power=spectrum_power,
+        spectrum_xlim=spectrum_xlim,
         spectrum_title=f"IC{index} Activity Power Spectrum",
         classifier=classifier,
         class_probabilities=probabilities,
@@ -326,18 +346,23 @@ def _component_dashboard_data(
     )
 
 
-def _spectrum(activity: np.ndarray, EEG: dict[str, Any], spec_opt: Any) -> tuple[np.ndarray, np.ndarray]:
+def _spectrum(
+    activity: np.ndarray, EEG: dict[str, Any], spec_opt: Any, mapnorm: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray, tuple[float, float]]:
     options = parse_plot_options_text(spec_opt)
-    flat = np.asarray(activity, dtype=float).reshape(1, -1)
     spectra, freqs, _std = compute_spectra(
-        flat,
-        int(EEG.get("pnts", flat.shape[1]) or flat.shape[1]),
+        activity,
+        int(EEG.get("pnts", activity.shape[1]) or activity.shape[1]),
         float(EEG.get("srate", 1.0) or 1.0),
         winsize=_first_int(options.get("winsize")),
         overlap=_first_int(options.get("overlap")) or 0,
         nfft=_first_int(options.get("nfft")),
+        mapnorm=mapnorm,
     )
-    return freqs, spectra[0]
+    freqrange = numeric_vector(options.get("freqrange"))
+    bounds = freqrange if freqrange.size == 2 else (0, freqs[-1])
+    low, high = (int(np.argmin(np.abs(freqs - limit))) for limit in bounds)
+    return freqs[: high + 1], spectra[0, : high + 1], (float(freqs[low]), float(freqs[high]))
 
 
 def _activity_image(
@@ -468,7 +493,9 @@ __all__ = [
     "component_count",
     "component_rejection_status",
     "has_component_classifier",
+    "require_ica_weights",
     "resolve_classifier_data",
+    "validate_component_classifier",
     "resolve_dipfit_data",
     "selected_property_indices",
 ]

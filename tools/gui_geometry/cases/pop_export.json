@@ -1,0 +1,216 @@
+{
+  "title": "Export data - pop_export()",
+  "geometry": [
+    [
+      1,
+      2,
+      0.5
+    ],
+    [
+      1.7,
+      0.25,
+      0.7,
+      0.6
+    ],
+    [
+      1.7,
+      0.25,
+      0.7,
+      0.6
+    ],
+    [
+      1.7,
+      0.25,
+      0.7,
+      0.6
+    ],
+    [
+      1.7,
+      0.25,
+      0.7,
+      0.6
+    ],
+    [
+      1.7,
+      0.25,
+      0.7,
+      0.6
+    ],
+    [
+      1.7,
+      0.25,
+      0.7,
+      0.6
+    ],
+    [
+      3,
+      0.7,
+      0.8,
+      0.6
+    ],
+    [
+      3,
+      2,
+      0.05,
+      0.05
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Output file name"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "tagedit"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "Browse"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Export ICA activities instead of EEG data:"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      ""
+    ],
+    [],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Export ERP average instead of trials:"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      ""
+    ],
+    [],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Transpose matrix (elec -> cols):"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "value",
+      1
+    ],
+    [],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Export channel labels/component numbers:"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "value",
+      1
+    ],
+    [],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Use comma separator (csv) instead of tab:"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "value",
+      0
+    ],
+    [],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Export time values:"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "value",
+      1
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Unit (re. sec)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "1E-3"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Number of significant digits to output:"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "4"
+    ],
+    [],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Apply an expression to the output (see 'expr' help):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [],
+    []
+  ],
+  "name": "pop_export",
+  "source": "functions/popfunc/pop_export.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

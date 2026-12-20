@@ -1,6 +1,7 @@
 """EEG artifact cleaning functions."""
 
 import copy
+import functools
 import logging
 from typing import Any, Dict, Optional, Sequence, Tuple, Union
 
@@ -15,11 +16,30 @@ from .asr_calibrate import ASRCalibrationError
 from .clean_asr import clean_asr
 from .clean_windows import clean_windows
 from .private.masks import mask_to_intervals
+from ...functions.adminfunc.eeg_options import apply_option_single, double_precision_inside
 from ...functions.miscfunc.misc import round_mat
 from ...functions.popfunc.eeg_eegrej import eeg_eegrej
 
 
 logger = logging.getLogger(__name__)
+
+
+def _is_off(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return value.lower() == "off"
+    return isinstance(value, np.ndarray) and value.size == 0
+
+
+def _numeric_pair(value: Any, name: str) -> tuple[float, float]:
+    if isinstance(value, np.ndarray):
+        value = value.reshape(-1).tolist()
+    if not isinstance(value, (tuple, list)) or len(value) != 2:
+        raise ValueError(f"{name} must be a (low, high) pair or 'off'.")
+    return float(value[0]), float(value[1])
+
+
 _DISTANCE_MODES = {
     'euclidian': None,
     'euclidean': None,
@@ -29,6 +49,19 @@ _DISTANCE_MODES = {
 #                               Public API
 
 
+def _rounded_once_at_the_end(function):
+    """Run the cleaning stages in double precision and round the returned datasets."""
+
+    @functools.wraps(function)
+    def rounded(*args, **kwargs):
+        with double_precision_inside():
+            EEG, HP, BUR, removed_channels = function(*args, **kwargs)
+        return apply_option_single(EEG), apply_option_single(HP), apply_option_single(BUR), removed_channels
+
+    return rounded
+
+
+@_rounded_once_at_the_end
 def clean_artifacts(
     EEG: Dict[str, Any],
     # Core parameters
@@ -74,10 +107,18 @@ def clean_artifacts(
     BurstCriterion : float or 'off'
         ASR standard-deviation cutoff for high-amplitude bursts; values above this
         relative to calibration data are repaired (or removed if BurstRejection='on').
-        'off' skips ASR. Default 5.0. When the sampling rate makes the default
-        spectral shaping filter impossible to design, ASR is skipped, a warning
-        explains the rate and the breakpoint problem, and the recording at this
-        stage is left unchanged.
+        'off' skips ASR. Default 5.0. ASR is skipped, with a warning, when the
+        default spectral shaping filter cannot be designed, when the calibration
+        is shorter than one RMS window, when fewer than two of those windows
+        can be formed, or when a fit width rounds to a non-positive value.
+        That includes Riemannian calibration, whose default window is 0.1 s.
+        The recording at this stage is left unchanged and its sampling rate is
+        kept. A requested window-removal stage still runs. EEGLAB
+        catches only the Euclidean ``clean_asr`` call (``clean_artifacts.m``
+        lines 270-275) and returns before that stage and before the rounded
+        sampling rate is restored. The Riemannian call (lines 267-268) is
+        outside that ``try``/``catch``. Two or three Euclidean RMS windows
+        include a rounded width of 0 (``asr_calibrate.m`` lines 392-395).
     WindowCriterion : float or 'off'
         Fraction (0-1) or count of channels allowed to be bad per window; windows with
         more bad channels are removed. 'off' disables final window removal. Default 0.25.
@@ -95,7 +136,11 @@ def clean_artifacts(
         all data. Default (-inf, 5.5).
     BurstRejection : bool
         'on' to reject (drop) burst segments instead of reconstructing with ASR,
-        'off' to apply ASR repair. Default 'off'.
+        'off' to apply ASR repair. Default 'off'. When ASR leaves no
+        unchanged stretch longer than five samples, there is no clean data to
+        keep. As in EEGLAB, nothing is rejected then: the recording stays
+        unrepaired, a warning is logged, and ``etc['clean_sample_mask']`` is
+        all false.
     WindowCriterionTolerances : tuple(float, float) or 'off'
         Power Z-score bounds for final window removal. 'off' disables this stage.
         Default (-inf, 7).
@@ -152,6 +197,8 @@ def clean_artifacts(
         raise ValueError("Distance must be 'euclidian', 'euclidean', or 'riemannian'")
 
     EEG = copy.deepcopy(EEG)
+    # The stages return the precision of their input, so single precision input would be rounded between them.
+    EEG['data'] = np.asarray(EEG['data'], dtype=np.float64)
 
     # Ensure some obligatory fields exist in the structure (MATLAB code assumes)
     if 'etc' not in EEG:
@@ -186,16 +233,14 @@ def clean_artifacts(
             EEG['nbchan'] = len(keep_idx)
 
     #                     1) Flat‑line channel removal
-    if FlatlineCriterion not in (None, 'off'):
+    if not _is_off(FlatlineCriterion):
         logger.info('Detecting flat line channels...')
         EEG = clean_flatlines(EEG, max_flatline_duration=float(FlatlineCriterion))
 
     #                        2) High‑pass filtering
-    if Highpass not in (None, 'off'):
-        if not isinstance(Highpass, (tuple, list)) or len(Highpass) != 2:
-            raise ValueError('Highpass must be a (low, high) tuple or None/"off".')
+    if not _is_off(Highpass):
         logger.info('Applying high‑pass filter...')
-        EEG = clean_drifts(EEG, tuple(Highpass))
+        EEG = clean_drifts(EEG, _numeric_pair(Highpass, "Highpass"))
     # Keep a point-in-time snapshot after HP for optional return. Deep-copy so
     # later stages that mutate EEG['etc'] (channel/sample masks) do not bleed
     # into the returned high-pass dataset.
@@ -203,9 +248,9 @@ def clean_artifacts(
 
     #            3) Channel cleaning (noisy / disconnected)
     removed_channels = np.zeros(EEG['nbchan'], dtype=bool)
-    if ChannelCriterion not in (None, 'off') or LineNoiseCriterion not in (None, 'off'):
-        chancorr_crit = 0.0 if ChannelCriterion in (None, 'off') else float(ChannelCriterion)
-        line_crit = 100.0 if LineNoiseCriterion in (None, 'off') else float(LineNoiseCriterion)
+    if not _is_off(ChannelCriterion) or not _is_off(LineNoiseCriterion):
+        chancorr_crit = 0.0 if _is_off(ChannelCriterion) else float(ChannelCriterion)
+        line_crit = 100.0 if _is_off(LineNoiseCriterion) else float(LineNoiseCriterion)
         try:
             # Match MATLAB clean_artifacts.m line 254:
             # clean_channels(EEG,chancorr_crit,line_crit,[],channel_crit_maxbad_time, num_samples)
@@ -241,7 +286,7 @@ def clean_artifacts(
 
     #                     4) Burst repair via ASR
     BUR = EEG  # default in case ASR is skipped
-    if BurstCriterion not in (None, 'off'):
+    if not _is_off(BurstCriterion):
         logger.info('Applying ASR burst repair...')
         # Snapshot the pre-repair data to compare against the ASR-repaired
         # result; clean_asr returns a fresh dataset (BUR) and leaves EEG intact.
@@ -276,23 +321,35 @@ def clean_artifacts(
                     sample_mask[s : e + 1] = False
                 retain_intervals = retain_intervals[~small]
 
-            # Reject bad periods from the ASR-repaired dataset (BUR).
-            EEG = BUR
-            rejected_intervals = mask_to_intervals(sample_mask, value=False)
-            if rejected_intervals.size:
-                EEG = eeg_eegrej(EEG, rejected_intervals)
+            if retain_intervals.size:
+                # clean_artifacts.m line 296 runs pop_select on EEG, not on BUR:
+                # the kept samples are the ones from before ASR.
+                rejected_intervals = mask_to_intervals(sample_mask, value=False)
+                if rejected_intervals.size:
+                    EEG = eeg_eegrej(EEG, rejected_intervals)
+            else:
+                # clean_artifacts.m line 296: pop_select with an empty 'point'
+                # list applies no point restriction, so the unrepaired recording
+                # stays whole under an all-false mask.
+                logger.warning(
+                    'ASR left no unchanged stretch, so burst rejection has no clean data to keep. '
+                    'The recording is left unrepaired and no sample is rejected, as in EEGLAB.'
+                )
 
             EEG['etc']['clean_sample_mask'] = sample_mask
         else:
             EEG = BUR
 
     #                     5) Post‑clean windows stage
-    if WindowCriterion not in (None, 'off') and WindowCriterionTolerances not in (None, 'off'):
+    if not _is_off(WindowCriterion) and not _is_off(WindowCriterionTolerances):
         logger.info('Final post‑processing – removing irrecoverable windows...')
+        tolerances = WindowCriterionTolerances
+        if isinstance(tolerances, np.ndarray):
+            tolerances = tuple(float(value) for value in tolerances.reshape(-1))
         EEG, _ = clean_windows(
             EEG,
             max_bad_channels=float(WindowCriterion),
-            zthresholds=WindowCriterionTolerances,
+            zthresholds=tolerances,
         )
 
     logger.info('Use vis_artifacts to compare the cleaned data to the original.')

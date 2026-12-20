@@ -59,22 +59,26 @@ Install the default development environment:
 
 ``uv sync`` creates ``.venv/`` and installs EEGPrep in editable mode from the
 locked dependency set. The development environment includes the GUI and
-``eegprep-console`` runtime dependencies so ``uv run eegprep-console --full``
-works from a fresh checkout. Use ``uv run`` for commands so they execute inside
-this environment.
+``eegprep-console`` runtime dependencies so ``uv run eegprep-console``
+works from a fresh checkout, and Open Neural Network Exchange (ONNX) Runtime (the ``dev`` group
+includes it) because the gallery examples and tests run ICLabel. Use ``uv run`` for commands so they
+execute inside this environment. On an Intel Mac with Python 3.12 or 3.13 the lock
+installs ONNX Runtime 1.23.2, the last release with a macOS x86_64 wheel; that
+release has none for Python 3.14.
 
 Install Documentation Dependencies
 ----------------------------------
 
 .. code-block:: bash
 
-    uv sync --extra docs --group dev
+    uv sync --group dev --extra docs
 
 This installs:
 
 - The eegprep package in editable mode
 - Development dependencies used by repo tooling
 - Documentation dependencies
+- ONNX Runtime (the ``dev`` group includes it), because the gallery examples run ICLabel
 
 Running Tests
 =============
@@ -86,10 +90,15 @@ Ports of the upstream MATLAB tests use only the current
 `sccn/eeglab_tests <https://github.com/sccn/eeglab_tests>`_ repository. The
 older ``sccn/eeglab-testcases`` repository is stale and must not be used.
 EEGPrep currently pins ``eeglab_tests`` commit
-``fec88f9ffe7c225eb1de8924db8b6a3e0d53a4d9`` and the EEGLAB submodule commit
-``d0963be9d81acc5b66e84f8d3d7c89e3ce127cc4``.
-That suite commit is the squash merge of ``sccn/eeglab_tests`` pull request
-16 on ``master``.
+``0cd5ed4e615baac94aded2113eaf8fd0701b3e61`` and the EEGLAB submodule commit
+``7620314bc9d44ae56881d2ab2fcc0485b10bb24f``.
+That suite commit is the head of ``master`` on December 8, 2026, and holds the tests
+that are ported. The EEGLAB pin follows the latest EEGLAB ``develop``, here its head on
+December 17, 2026, and can be ahead of the commit the suite records for its own ``eeglab``
+submodule. The workflows check out the EEGLAB pin inside the suite checkout.
+The vendored ``src/eegprep/eeglab`` submodule is pinned to the same EEGLAB commit.
+The reference workflow runs MATLAB on that submodule, and ``tests/conftest.py`` refuses a MATLAB-backed run on any other commit.
+A repin therefore moves the submodule together with the pins in ``tests/eeglab_tests/__init__.py`` and ``tools/eeglab_test_port_audit.py``.
 
 The current deliverable is faithful ports of these existing tests, validated
 against MATLAB. It does not include newly authored MATLAB scientific cases,
@@ -130,13 +139,17 @@ commit and run the source-driven audit:
 .. code-block:: bash
 
     git clone https://github.com/sccn/eeglab_tests.git /tmp/eeglab_tests
-    git -C /tmp/eeglab_tests checkout fec88f9ffe7c225eb1de8924db8b6a3e0d53a4d9
+    git -C /tmp/eeglab_tests checkout 0cd5ed4e615baac94aded2113eaf8fd0701b3e61
     git -C /tmp/eeglab_tests submodule update --init eeglab
+    git -C /tmp/eeglab_tests/eeglab fetch origin 7620314bc9d44ae56881d2ab2fcc0485b10bb24f
+    git -C /tmp/eeglab_tests/eeglab checkout 7620314bc9d44ae56881d2ab2fcc0485b10bb24f
     uv run python -m tools.eeglab_test_port_audit /tmp/eeglab_tests
 
 The command discovers wrapper and regression methods directly from MATLAB,
 collects ``eeglab_test`` metadata through pytest, and prints every missing or
-stale reference. Pass ``--json`` for automation. It deliberately rejects the
+stale reference. It leaves out the three ``regression_tests`` files that test
+the suite's own MATLAB harness (``SUITE_HARNESS_TESTS``), because they call no
+EEGLAB function. Pass ``--json`` for automation. It deliberately rejects the
 old ``eeglab-testcases`` repository, a checkout at another commit, and
 provenance that does not exist in the pinned suite.
 
@@ -527,254 +540,82 @@ call. Otherwise R2026a can reactivate an older docked figure between calls,
 causing later plots to reuse its colorbar axes. This test-only boundary keeps
 the source's figure selection without changing docking or plotting options.
 
-LIMO preprocessing source correction
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+LIMO reference tests
+~~~~~~~~~~~~~~~~~~~~
 
-The separately approved ``limo_preproc_stats_hw.m`` correction captures
-``pop_limo``'s existing third output and resolves the adjacency and Beta/LIMO/
-contrast text-list paths from the generated model directory. The pinned
-reference writes these under ``derivatives2/derivatives`` with a study-prefixed
-GLM name; the original script expects the older paths. The correction preserves
-all 18 subjects, preprocessing options, text-list inputs, 1,000 second-level
-bootstraps, calculations and plots.
+``test_reference_limo_preprocessing_and_statistics`` and
+``test_reference_limo_integration`` in ``tests.test_limo_eeglab_tests`` replay
+``limo_preproc_stats_hw.m``, ``limo_test_integration.m`` and
+``limo_test_second_level.m`` call by call, with all 18 subjects of
+``ds002718`` and the original options and bootstrap counts. Completion of
+every call is the oracle, as in the MATLAB scripts. Like those scripts since
+suite pull request 13, the ports:
 
-``prepare_limo_preprocessing_source_overlay`` in
-``tests.test_limo_eeglab_tests`` verifies the original SHA-256 and applies
-``tests/matlab/limo_preproc_stats_hw.source-corrections.patch`` only to a scratch
-copy. Its integrity regression reverses the approved edits byte-for-byte and
-checks that the pinned source remains unchanged. The Python-owned workflow uses
-the same path expressions without evaluating the complete native script.
-Ordinary integrity checks do not establish full live validation.
+* write every product to a new folder next to the copied dataset, never into
+  it, and refuse a folder that exists;
+* seed MATLAB's generator with ``rng(0)`` and restore it afterwards;
+* pass ``'verbose','noGUI'`` to ``pop_limo``;
+* pass ``STUDY`` to ``limo_batch`` where the script does, and keep the one
+  three-argument call that tests LIMO's own lookup;
+* build every text list from the file references that ``pop_limo`` and
+  ``limo_batch`` return (``_limo_test_lists`` mirrors ``limo_test_lists.m``)
+  and read channel locations from ``STUDY.limo.chanloc``.
 
-The port also publishes the current ``STUDY`` before ``pop_limo`` and the
-original three-argument contrast call. Native ``limo_settings_script`` reads
-base ``STUDY`` even when its caller has a valid local value; the earlier redraw
-precedes the script's new design. These explicit assignments reproduce the
-script's current workspace instead of supplying its stale pre-design copy.
-The Python-owned workflow snapshots/restores base/global state, and the scratch
-overlay's inverse removes both assignments to recover the pinned source.
+The suite sources are used unchanged. The earlier path and workspace
+corrections for these two scripts were removed because the suite now resolves
+the same paths itself.
 
-The pinned preprocessing script is interactive even after all input paths are
-resolved: ``limo_add_plots`` plots its supplied files, then asks for another
-central-tendency file until Cancel is selected. The first such dialog follows
-the three unweighted ERP files. Its port and scratch source overlay now use
-``eegprep_test_limo_add_plots``: the original native plotting function executes
-with every supplied file and unchanged options, while a scoped file-input
-fixture declines exactly one optional next-file request. A different prompt,
-repeated request or missing expected request fails. The original path and file
-chooser are restored even on failure. Live checks assert the actual plotted
-values and confidence-interval patches, and reject a required metadata chooser.
-This is explicit scripted file-input cancellation, not validation of clicking
-the native chooser. No extra file, computed result or plotting implementation
-is fabricated. The overlay's inverse also removes these eight wrapper names
-and recovers the original source byte-for-byte.
+``test_limo_ported_sources_match_the_pinned_suite`` compares the five ported
+suite files with ``LIMO_SOURCE_SHA256``. It runs in the EEGLAB reference
+workflow, which skips the two heavy tests. When a new suite pin changes one of
+these files it fails: read the upstream change, update the ports, rerun the
+heavy tests, then update the hashes.
 
-The subsequent original per-subject plotting call exposes a separate pinned
-LIMO failure: its ``'variable'`` parser assigns the numeric subject index to
-``infile`` instead of retaining the supplied file list. ``load(file)`` then
-fails because the index is not a filename. Both the direct native call and
-the test wrapper reproduce this with the retained real six-file ERP inputs.
-The wrapper does not change this parser, suppress the error or omit the
-18-subject plotting loop. Successful optional-file cancellation therefore
-does not establish full preprocessing-workflow success.
+The heavy tests run by hand, on the MATLAB backend only. On the Python backend
+both are expected failures (``LIMO_PYTHON_WAITING``): EEGPrep has no ``limo_*``
+functions, and work on LIMO in Python is delayed by a decision of December 16,
+2026 (issue 1130). The tests are kept for the day that work resumes.
 
-LIMO integration source correction
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.. code-block:: bash
 
-The companion ``limo_test_integration.m`` overlay applies five separately
-approved path-only corrections: the generated derivative/list directory,
-study-prefixed GLM names, ``Gp-1`` group spelling, grouped contrast basenames
-from the first subject's returned contrast files, and the second-level
-``H0/Betas_desc-H0.mat`` filename. The Python workflow and native overlay use
-the same generated model paths. Original text-list, cell and ragged-array
-inputs, all 18 subjects, OLS/WLS models, nine status sections, 101 bootstraps,
-statistical options and assertions remain unchanged. Historical cleanup is not
-corrected by this overlay.
+    uv run --no-sync pytest \
+      tests/test_limo_eeglab_tests.py::test_reference_limo_preprocessing_and_statistics \
+      tests/test_limo_eeglab_tests.py::test_reference_limo_integration \
+      --run-heavy-reference --timeout=0 \
+      --eeglab-backend=matlab \
+      --eeglab-root=/absolute/path/to/reference/eeglab \
+      --eeglab-suite-root=/absolute/path/to/eeglab_tests
 
-A separately authorized workspace-setup correction publishes the current local
-``STUDY`` into MATLAB's base workspace immediately before the original
-two ``pop_limo`` model calls and the three-argument WLS
-``limo_batch('contrast only', [], contrast)`` call. Native
-function-scope reproduction with all 18 retained models confirmed that the
-earlier no-argument ``eeglab`` call clears base/global ``STUDY`` and that LIMO's
-implicit discovery reads base, not the caller's valid local variable. The
-``limo_settings_script`` called from ``limo_batch`` also overwrites an explicitly
-passed local ``STUDY`` from base before metadata export, requiring the same setup
-before both model calls. After the original post-load 6/7/5 group assignment,
-the overlay also refreshes only ``STUDY.group`` using the original
-``std_checkset`` expression ``unique_bc({STUDY.datasetinfo.group})``. The load
-checked this summary before the manual assignments, retaining an empty label; native
-LIMO requires it to emit grouped text lists. Dataset membership and order are
-unchanged. The three-argument discovery path remains exercised; no fourth
-argument or runtime repair is substituted. The native overlay uses the existing state-only
-``eegprep_test_base_workspace`` helper with ``onCleanup``; the Python-owned
-MATLAB workflow uses the same snapshot/restore helper and a pytest finalizer.
-Both preserve the prior base/global workspace even on failure. The native
-snapshot helper remains locked until restoration because EEGLAB initialization
-executes ``clear functions``, which otherwise discards its saved state. The native
-overlay requires ``tests/matlab`` on the path, as supplied by the hybrid harness.
+The reference EEGLAB needs the EEG-BIDS, ICLabel, clean_rawdata, dipfit and
+firfilt plugins, Fieldtrip-lite (without ``ft_prepare_neighbours``,
+``std_limo`` leaves ``STUDY.limo.chanloc`` empty and every second-level call
+fails), and LIMO at or after commit ``0b312a7c`` (limo_tools pull request 239)
+in ``plugins/limo_tools``. Older LIMO revisions overwrite a
+supplied ``STUDY`` from the base workspace, guess list file names and ask for
+an extra file in ``limo_add_plots``; the ports no longer work around that.
+The eight LIMO 4.1.2 corrections once recorded in
+``tests/matlab/limo_isolated_reference_fixes.patch`` are part of LIMO at this
+revision, each in LIMO's own form, so that record was removed.
 
-``prepare_limo_integration_source_overlay`` in ``tests.test_limo_eeglab_tests``
-checks the original SHA-256 before applying the exact substrings and occurrence
-counts in ``tests/matlab/limo_test_integration.source-corrections.json`` to a
-scratch copy. JSON preserves literal trailing spaces on affected source lines
-that the required whitespace checks would remove from a unified patch. An
-independent inverse regression recovers the pinned source byte-for-byte; no
-reference checkout is edited. Full live validation remains a separate check.
+LIMO's ``limo_tfce_handling`` reads the file type from the whole path, so an
+output path that contains ``con`` sends the regression and ANOVA files down the
+contrast branch and four second-level sections fail. Choose ``--basetemp``
+accordingly. ``--timeout=0`` lifts the 300 second limit of ``pyproject.toml``.
+Each test copies ``ds002718`` (3.9 GB) and writes 10 to 16 GB of products next
+to the copy, so give ``--basetemp`` a disk with room for them. The test
+transport cannot carry memory mapped data: run with EEGLAB's default options
+(``option_memmapdata = 0``), as the reference workflow does.
 
-The retained full integration run completed all 18 OLS and 18 WLS models,
-with 36 OLS and 18 WLS contrasts, then failed before the seven second-level
-sections. Pinned ``limo_glm_handling`` writes subject-prefixed
-``sub-NNN_desc-R2.mat`` files, but ``limo_best_electrodes`` loads ``R2.mat``
-when given the original LIMO-model list. The identical native list-input call
-reproduces the failure. Preserve that input and failure: replacing the list
-with R2-file paths would bypass the workflow being ported, not validate it.
-
-Isolated LIMO implementation corrections
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Implementation corrections were explicitly approved on September 29, 2026
-for an isolated reference copy only. They are separate from the test-source
-overlays above. ``tests/matlab/limo_isolated_reference_fixes.patch`` records
-eight corrections in four files:
-
-* The plotting parser assigns ``'variable'`` to its existing selector ``v``
-  instead of overwriting the filename list.
-* For explicit scalar subject selection in four-dimensional Time data with
-  one condition, the plotter selects the fourth (subject) axis, preserving
-  channel/frame dimensions. The writer saves arrays as channel, frame,
-  condition, subject; the original reader wrongly selected the condition axis.
-  Other layouts and unspecified-variable interaction are unchanged.
-* The R2 reader uses the mass-univariate writer's subject-prefixed filename,
-  retaining ``R2.mat`` for non-BIDS and multivariate models.
-* The reader checks whether optional ``chanlocs.urchan`` metadata exists before
-  reading it, matching its documented contract. The optional output retains
-  its existing NaN initialization when absent; no channel mapping is invented.
-* ``limo_random_select`` unwraps a singleton inner filename cell before
-  ``fileparts``. Native ``limo_batch`` returns these nested contrast lists;
-  concatenating the cell-valued basename and extension previously turned one
-  filename into two entries. The original list shapes remain unchanged.
-* The original group-orientation warning formats its numeric group count into
-  the message instead of passing that count as a graphical window title. The
-  warning and source input orientation are retained.
-* Channel selection parses the existing numeric text as a vector, preserving
-  the supplied optimized channel indices. The scalar-only conversion previously
-  returned NaN for the original multi-subject vector.
-* Single-channel Time-domain TFCE null data retain the channel, frame and
-  bootstrap axes when selecting the existing t-statistic. The original
-  ``squeeze`` removed the channel axis, so the unchanged bootstrap loop indexed
-  a nonexistent third dimension. ``reshape`` preserves the same values as
-  ``1 x frames x bootstraps``; multi-channel and Time-Frequency branches are
-  unchanged.
-
-Numerical operations, input lists, subjects, bootstrap counts and source-test
-assertions are unchanged. Pytest never applies this patch.
-
-The initial two-correction checks exposed the optional-field and subject-axis
-defects above. The subject plot completed subject 1 before failing on subject
-2, but even that first plot incorrectly retained all subjects. Completion alone
-was not evidence of correct subject selection. All input hashes stayed unchanged.
-
-After the optional-field correction, a bounded headless MATLAB check completed
-the unchanged 18-model-list, one-output R2 call in 13.68 seconds. All returned
-channels exactly matched the original maximum-F/first-column-major-index rule
-on the retained R2 arrays. Original reference and input hashes were unchanged,
-the desktop was disabled and the private engine quit. This validates the
-corrected reader only, not the full integration workflow. The subject-axis
-correction subsequently passed live validation for all 18 subjects in
-145.29 seconds. All six actual plotted traces per subject had exactly the
-original channel-50 samples and time coordinates; retained inputs and original
-sources were unchanged. This validates that plotting segment, not the later
-preprocessing contrasts, group analyses or final results display.
-
-The remaining preprocessing segment subsequently passed in 876.21 seconds,
-executing all 43 original calls through ``limo_eeg(5, ...)``. This included
-the mean and weighted-mean plots, all 18 subject plots, contrasts, three group
-analyses, paired differences and final results display. It used isolated
-copies of retained models with path-only metadata relocation; retained inputs,
-reused 1,000-bootstrap ANOVA outputs and original sources stayed unchanged.
-An earlier segmented attempt failed in 241.65 seconds because its scratch
-session lacked the PSOM support path. The successful attempt used native
-``limo_eeg(2)`` setup to restore paths normally initialized by the omitted
-``std_limo`` stage. This is a successful remaining-segment run, not a fresh
-full preprocessing workflow pass or a rerun of the retained bootstrap stage.
-
-With the first four corrections applied, the exact seven-section integration
-tail failed in 152.20 seconds. All seven section statuses were failures:
-the first four stopped at nested contrast-file parsing, ANOVA at the warning
-title, ANCOVA at a text-input check, and repeated-measures ANOVA at optimized
-channel indexing. Some repeated-measures analyses, 101-bootstrap calculations
-and contrasts completed before that final failure; those partial outputs do
-not make the section or the full integration test pass. Retained input hashes
-and file-tree metadata were unchanged.
-
-A bounded native input probe confirmed that singleton-cell ``fileparts``
-outputs produced separate basename and extension entries, and that scalar-only
-channel parsing returned NaN. The corrected parser exactly retained the
-original scalar and 18- and 36-entry column vectors. Together with the warning
-call's verified argument mismatch, this motivated the three additional
-``limo_random_select`` corrections above. The seven-correction rerun completed
-in 1,055.19 seconds: regressions, ANOVA, ANCOVA with contrast, and
-repeated-measures ANOVA with contrast passed their original section status
-checks. One-sample, paired and two-sample t-tests failed later in the native
-single-channel TFCE bootstrap loop. The overall seven-section test failed;
-original sources, retained input hashes and file-tree metadata were unchanged.
-The eighth correction addresses that axis loss in the isolated reference only.
-Its bounded live probe passed in 60.22 seconds: it reproduced the original
-failure for all three retained t-test outputs, then compared all 303 corrected
-bootstrap TFCE vectors, each containing 176 values, exactly against the
-unchanged native TFCE algorithm. Original sources and retained inputs stayed
-unchanged. The three complete t-test sections then passed in 90.12 seconds,
-executing all nine original calls with 101 bootstraps and TFCE enabled;
-original sources, retained inputs and file-tree metadata were unchanged.
-Together with the four successful sections from the preceding run, all seven
-remaining integration sections now have successful corrected-reference
-execution evidence. The single-channel t-test correction does not alter the
-other four sections' paths. This is segmented evidence across two recorded
-runs, not a single fresh full nine-section integration pass.
-
-Source smoke-test success is not proof of every intended output. A separate,
-unchanged native contrast filename mismatch remains: ``limo_contrast`` writes
-``H0/con_1H0.mat``, while Level-2 ``limo_tfce_handling`` looks for
-``H0/con_1_desc-H0.mat``. The retained ANCOVA50 run produced the former and
-observed-data TFCE, but no contrast-null TFCE output. Its source status check
-still passed. This native limitation is recorded, not patched or counted as
-null-contrast TFCE validation; the eight corrections above do not address it.
-
-Keep the pinned original intact. Create an independent local clone at its
-recorded revision and copy the installed plugins/support files, excluding
-``.git`` files: the original checkout's relative submodule pointer is not
-valid at another location. Before applying the patch, verify SHA-256 values:
-
-* ``limo_add_plots.m``:
-  ``ed715d6897c3cd8792fc9860ad34465f212d236f1deb733827ac4699bbf2bba7``.
-* ``limo_best_electrodes.m``:
-  ``ab910cd979623d07a45ec9fdb293b3aa6fa7d4b15c982778942cce7f47a9af42``.
-* ``limo_random_select.m``:
-  ``fa35655e25741fe56401b52cde2f9fa520c2491d03b152a8390c16dfdfa07541``.
-* ``limo_tfce_handling.m``:
-  ``f74beb9751e6a47f2665b7640f9edb2476bb4311d8818c36d0b7010f561be1ec``.
-
-Apply the patch only in that copy. Verify that these are its only source-file
-differences and that MATLAB's ``which`` resolves all four functions there. A
-matching Git HEAD alone does not establish an unchanged oracle. Pass the copy
-as ``--eeglab-root`` and the original suite as ``--eeglab-suite-root``; record
-the patch and file hashes with every result. Corrected-reference results must
-remain distinct from original-reference failures.
-
-Reusing retained first-level models to execute an unchanged remaining Python
-test section provides segmented evidence, not a fresh whole-test pass. Do not
-invent successful status entries for earlier sections. Use new output
-directories and verify retained inputs are unchanged; operations such as
-``limo_batch('contrast only', ...)`` modify model directories and therefore
-require isolated input copies too.
-
-The remaining integration sections are not non-graphical: TFCE creates
-waitbars, regression/ANCOVA create design figures, and the original ANOVA
-orientation can open a warning dialog. ``skip design check`` does not disable
-these operations. Defer these sections and preprocessing/IRLS graphical work
-when desktop use is disallowed; do not silently suppress their source steps
-or count an unexecuted section as passing.
+Recorded run of December 16, 2026, on macOS (Apple silicon, 18 cores) with
+MATLAB R2025b Update 2, EEGLAB ``f958b876``, eeglab_tests ``0cd5ed4e``, LIMO
+``82314d71`` unpatched (the head of its default branch ``v4.2.1``),
+Fieldtrip-lite 20250523 and default EEGLAB options, one test at a time:
+``test_reference_limo_preprocessing_and_statistics`` passed in 2494.68 seconds
+(41 min 34 s) and ``test_reference_limo_integration`` passed, all nine
+sections, in 1059.04 seconds (17 min 39 s). Completion is the only oracle, so
+this run shows that every call still works, not that the numbers are unchanged.
+``test_reference_limo_irls_validation`` was not rerun (see below for its last
+recorded run).
 
 Standalone IRLS source correction
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -876,23 +717,172 @@ Tests run automatically on:
 
 Check CI status on GitHub Actions.
 
+Fonts for the GUI geometry tests
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The GUI tests build each dialog with Qt's offscreen platform and assert its
+geometry in pixels: row heights, column edges, and dialog sizes. Those numbers
+depend on the font Qt measures the text with. On Windows the offscreen platform
+reads fonts only from the folder named by ``QT_QPA_FONTDIR`` (or Qt's own
+``lib/fonts``), never from ``C:\Windows\Fonts``. With no folder, Qt draws its
+fallback box glyphs and reports a font size of 0, so a geometry test measures a
+layout that no Windows user sees (issue 863).
+
+The Windows job of ``.github/workflows/test.yml`` therefore copies the four
+Segoe UI files to a temporary folder and sets ``QT_QPA_FONTDIR`` to it. The
+copy is needed because offscreen Qt asks for a family named "Sans Serif", which
+Windows does not have, and then takes the first family of the folder: Arial
+when the folder is the whole ``C:\Windows\Fonts``. With only Segoe UI in the
+folder, dialogs resolve to Segoe UI at 16 pixels, the size the dialog style
+sheet sets on every system.
+``test_windows_ci_measures_dialogs_with_segoe_ui`` in
+``tests/test_guifunc_primitives.py`` runs only on that job and fails if this
+stops being true. Width assertions that are guarded by
+``QFontInfo(font).pixelSize() > 0`` run on the job as well.
+
+Two limits remain. The offscreen platform offers only the Fusion style, so
+control sizes still differ from the native Windows 11 style. The tests of
+``tests/test_gui_geometry.py`` that compare with MATLAB positions stay skipped
+on Windows, because those references were measured on Linux.
+
+To measure dialogs the same way on a Windows machine, run this in PowerShell
+from the repository root. ``GITHUB_ACTIONS`` is set because the font test is
+skipped without it.
+
+.. code-block:: powershell
+
+    $fonts = Join-Path $env:TEMP "eegprep-fonts"
+    New-Item -ItemType Directory -Force $fonts | Out-Null
+    $names = "segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf"
+    $names | ForEach-Object { Copy-Item "C:\Windows\Fonts\$_" $fonts }
+    $env:QT_QPA_PLATFORM = "offscreen"
+    $env:QT_QPA_FONTDIR = $fonts
+    $env:GITHUB_ACTIONS = "true"
+    uv run pytest tests/test_guifunc_primitives.py tests/test_gui_geometry.py
+
+Set ``QT_QPA_FONTDIR`` to ``C:\Windows\Fonts`` instead to see the Arial
+fallback: the font test then fails with ``('Arial', 16)``.
+
 Nightly differential fuzzing
 ----------------------------
 
 ``.github/workflows/fuzz-nightly.yml`` compares EEGPrep with EEGLAB on
 generated EEG inputs. EEGLAB, reached through the matlab-batch shim, is the
-oracle. The job runs at 10:23 UTC and can be started manually with
-``workflow_dispatch``. A known-good sanity case runs first. If that case
-fails, the job fails and does not open an issue. Later mismatches are shrunk
-with Hypothesis, saved under the ``fuzz-repros`` artifact, and filed (at most
-three new issues a night) with the labels ``fuzz`` and ``fuzz-unconfirmed``.
+oracle. The job runs at 10:23 UTC on MATLAB R2024b and can be started
+manually with ``workflow_dispatch``. The bridge restores ``EEG.data`` from a
+float64 MAT variable after ``pop_loadset`` and checks that MATLAB saw the
+same shape, dtype, NaN, +Inf, -Inf, and values before any numeric comparison.
+An identity transfer of values float32 cannot represent runs before the
+other sanity cases. If that check fails, the job fails and does not open an
+issue. A MATLAB exception, and a cleaning wrapper that returns its input
+unchanged, are oracle failures. The known EEGLAB ASR defects (a zero
+fit width on the reference that was actually selected, and ``sort(wz)``
+across time on one channel) are not filed. Samples below the oracle RMS,
+including an all-zero channel, are not filed when the difference stays
+inside the tolerance below. Other mismatches are shrunk on
+the failure mechanism, saved under the ``fuzz-repros`` artifact with the
+oracle identifier and stack, and filed (at most three new issues a night)
+with the labels ``fuzz`` and ``fuzz-unconfirmed``. Repeated findings group
+by diagnosed cause. NaN, +Inf, and -Inf are compared as separate masks.
+
+The nightly targets are ``pop_eegfiltnew``, ``pop_reref``, ``pop_resample``,
+``clean_asr``, ``pop_clean_rawdata``, ``eeg_eegrej``, ``pop_select``,
+``pop_epoch``, ``pop_rmbase``, ``clean_windows``, ``clean_channels``,
+``clean_flatlines``, and a ``pipeline`` chain. The original five targets
+compare data only. The event-aware targets also compare events in returned
+order (type, latency, duration, epoch, urevent), channel labels, ``nbchan``,
+``pnts``, ``trials``, ``xmin``, ``xmax``, ``clean_channel_mask``,
+``clean_sample_mask``, and extra outputs such as ``pop_epoch`` indices. A
+missing event duration is not treated as zero. A NaN event field matches a
+NaN on the other side. The pipeline runs a realistic
+sequence (filter or ``clean_rawdata``, re-reference, epoch or select,
+baseline) and compares after every step. The first mismatch names that step.
+
+About 70% of the new draws use parameter values from EEGLAB defaults, the
+EEGPrep dialogs, ``bids_preproc``, and the tutorial / ds003061 stage
+settings. The rest walk edge cases. Crops come from the committed tutorial
+recordings and, when those trees are present, from the ds003061 and ds003194
+files the parity tests already load (``EEGPREP_EEGLAB_SUITE_ROOT`` and
+``EEGPREP_OPENNEURO_ROOT``). The event-aware strategies draw those external
+recordings along with the tutorial sets. A pipeline crop is 30 seconds, or
+the whole prefix when the recording is shorter, so ``clean_rawdata`` sees a
+real window. Each pipeline step is compared on the same input; the next step
+starts from the oracle EEG. A known-divergence predicate runs after that
+comparison and does not file the step: continuous ``pop_rmbase`` with a
+boundary and a baseline that starts after sample 1, and only when the two
+outputs actually differ. The chain then continues from the oracle EEG. That
+difference is listed under "Known Differences from EEGLAB". ``pop_rmbase``
+is also a match when EEGLAB took the ``mean()`` branch (epoched data, no
+events, or a non-text first event) and the oracle matches that mean of the
+baseline. One baseline NaN then fills the channel on the MATLAB side. The
+next step starts from the Python EEG. Explicit
+``pop_reref`` is the same kind of match, including inside the pipeline,
+when EEGLAB's reference matrix spreads a NaN through ``0*NaN`` and
+EEGPrep's subtraction keeps that NaN on its channel. A 12 by 36 crop at
+64 Hz that keeps both reference channels, with one channel flat and a
+4-sample NaN on a different non-reference channel, is that match: 4 NaNs
+against 48, a 44-sample mask gap. The flat channel does not create it.
+``test_keepref_on_two_reference_nan_spread_is_not_filed`` locks that draw.
+Finite samples still have to match the subtraction and the matrix product.
+The next pipeline step then starts from that subtraction, so later steps
+are not compared on the NaN-filled matrix product. ``eeg_eegrej`` with a
+stored ``trials`` of 0 is a match when the data agree and MATLAB's events
+are exactly the Python events whose latency is at most 1. It is also a
+match when the events agree and the only metadata gap is ``trials`` 1
+against that stored 0. Rejecting every sample leaves ``EEG.data`` empty,
+and ``eeg_checkset.m`` lines 792-827 skip the ``size(data,3)`` correction
+in that case, so the stored 0 remains. A missing
+``trials`` value does not count. The next pipeline step then starts from
+the Python EEG. An edge draw sets that stored 0 on about half of the
+non-user ``eeg_eegrej`` cases. ``pop_select`` with ``sorttrial='off'`` and a repeated trial is a
+match when EEGPrep kept the first copy and EEGLAB's ``unique_bc`` kept the
+last (``pop_select.m`` lines 282-286); the next step starts from the
+first-copy dataset. An epoched ``pop_select`` ``notime`` that misses both
+epoch edges, and a ``pop_epoch`` ``eventindices`` past the last event, are
+the same failure on both sides. ``pop_epoch`` checks ``eventindices``
+against ``1..len(EEG.event)`` before it filters by type. ``pop_epoch.m``
+first keeps the indices of matching events (lines 274-283). When there is a
+type filter and every index is past the end, EEGLAB reports an empty epoch
+range, and the harness counts that as the same failure. If any index is
+valid, EEGLAB may still return epochs, so the mismatch is reported. Numeric event types compare as numbers,
+so ``np.int64(65)`` matches the double ``65.0``. Text types stay exact.
+Both sides
+raising on a ``clean_windows`` input whose fit width rounds to 1 or less is
+a match. The MATLAB copy replaces ``None`` ``chaninfo`` fields, including
+``plotrad`` and ``shrink``, with ``[]`` before ``savemat``.
+
+Channel selections in fuzz cases use EEGLAB's one-based indices. The
+Python ``pop_select`` adapter subtracts 1 from numeric ``channel``,
+``nochannel``, and ``rmchannel`` values; labels and trial numbers are
+unchanged. Duplicate-channel draws use the cropped channel count.
+`Finding #543 <https://github.com/sccn/eegprep/issues/543>`_ used the
+original count of 32 on a 26-channel crop and omitted that conversion.
+Both implementations rejected the saved selection. The harness now matches
+their channel-index range errors by semantic markers while preserving
+EEGPrep's corrective error message.
 
 Per-function absolute and relative tolerances live in
 ``tests/fuzz/tolerances.toml``. They are changed only by reviewed human pull
-requests.
-
-Run it locally against a MATLAB session that is already serving
-``tests/matlab/eegprep_batch_engine_serve.m`` the same way the workflow does:
+requests. A finite sample matches when
+``abs(python - oracle) <= abs + rel * max(abs(oracle), scale)``.
+``scale`` is the RMS of the finite oracle array being compared, and ``rel``
+stays the configured value. Samples with ``abs(oracle)`` below that RMS are
+judged against ``rel * scale`` instead of ``rel * abs(oracle)``. Float64
+roundoff in channel-mixing operations scales with the recording, not with
+the individual sample, and a per-sample relative error is undefined near
+zero crossings and on flat channels. With ``rel`` of 1e-6 the allowance is
+still about 1e-6 of the signal scale, far below any real processing
+divergence. Whole-array RMS is used because a flat channel's own RMS is
+near zero and would reproduce
+`#652 <https://github.com/sccn/eegprep/issues/652>`_.
+Samples at or above the RMS stay limited by ``rel * abs(oracle)``. An
+all-zero oracle has scale 0 and is gated by ``abs`` alone. The reported
+maximum relative error uses the same denominator. ``tests/eeglab_tests``,
+``eeg_compare``, and the parity harness do not call this comparison.
+Sections for the event-aware
+targets are proposals until that review. CI stays on MATLAB R2024b. Replay
+against a MATLAB session that is
+already serving ``tests/matlab/eegprep_batch_engine_serve.m``:
 
 .. code-block:: bash
 
@@ -913,7 +903,12 @@ Replay a saved failure after downloading the artifact:
     uv run python -m tests.fuzz reproduce fuzz-out/repros/pop_reref-numeric-1e-3.json
 
 The JSON records the seed, the parameters, and a hash of the input crop from
-``sample_data/eeglab_data.set``. To turn that file into a regression test,
+``sample_data/eeglab_data.set``. The same directory stores that crop as
+``<stem>.npy``. When both sides returned arrays, it also stores the compared
+outputs as ``<stem>.python.npy`` and ``<stem>.oracle.npy``, and the JSON
+names those files. Replay reruns both sides from the spec. The saved arrays
+are the outputs from the run that wrote the repro, so a numeric gap can be
+inspected without another MATLAB session. To turn that file into a regression test,
 copy it into the tree and assert the two sides agree. Skip the test when
 MATLAB is not configured:
 
@@ -931,6 +926,63 @@ MATLAB is not configured:
             pytest.skip("MATLAB not available")
         outcome = run_repro("tests/fuzz/repros/pop_reref-numeric-1e-3.json")
         assert not outcome.diverged
+
+Baseline summation-order roundoff (#542)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+`Finding #542 <https://github.com/sccn/eegprep/issues/542>`_ was settled as
+platform-specific baseline-mean summation roundoff in the
+`MATLAB capture and acceptance decision
+<https://github.com/sccn/eegprep/issues/542#issuecomment-6700428397>`_.
+EEGPrep keeps its existing ``rmbase`` and ``pop_rmbase`` reductions;
+the fuzz harness accepts only tightly bounded numeric differences for this
+target. The stored ``pop_rmbase`` absolute and relative tolerances remain
+zero, and other targets retain their existing comparisons.
+
+On jamming's MATLAB R2025b Update 1 / MKL 2024.1 / AVX2 CNR build,
+EEGLAB ``d0963be9d81acc5b66e84f8d3d7c89e3ce127cc4``
+``pop_rmbase.m:201-203`` computes and subtracts per-channel means.
+The oracle-advanced input was bit-identical on both sides, with shape
+``(30, 192, 13)`` and baseline samples 1–65 (−500 through 0 ms).
+The first mean was ``-7.421567849802465`` in Python and
+``-7.421567849802467`` in MATLAB, a 2-ULP gap. Substituting MATLAB's
+means made all 74,880 corrected samples bit-identical.
+
+The observed MATLAB reduction was sequential below 44 samples and used four
+interleaved accumulators from 44 samples onward. That rule reproduced all
+390 captured means and 16,560 probe means across 276 lengths and 1/2/4/8
+threads. It is not a portable reduction contract, so EEGPrep does not copy
+this implementation detail. The capture reproduced maximum absolute error
+``7.105427357601002e-15`` at finite index 3821. Maximum relative error was
+``9.479199342225629e-12`` versus the nightly report's
+``4.739599671157742e-12``; the nightly intermediate input was not saved.
+
+After the ordinary comparison reports a numeric difference, the shared
+success comparator uses ``_rmbase_roundoff_is_known`` for ``pop_rmbase``
+only. Let ``M`` be the larger finite absolute output magnitude across both
+sides, with a floor of 1. The classifier accepts when
+``max_abs <= 4 * np.finfo(np.float64).eps * M``. The captured gap was
+less than ``eps * M``; a factor of four allows a few rounding steps without
+a fixed absolute allowance. On the capture, ``M = 65.51950259320964``
+and the bound is ``5.819300827277519e-14``.
+
+Both calls must succeed, shapes and finite masks must match, and non-finite
+values must agree (including NaN placement and infinity signs).
+Sampling rate, events, metadata, and any selected mask/extra comparisons
+still run. Accepted results retain their measured errors and identify
+platform-specific baseline-mean roundoff with ``#542`` in the detail.
+Standalone and pipeline comparisons share this rule; pipelines continue
+from the oracle EEG as usual.
+
+``test_rmbase_542_roundoff_acceptance`` accepts the captured-size gap and
+rejects ``1e-12`` on the same fixture in both paths. Bound tests cover
+below, exactly at, and above the threshold at multiple magnitudes, and
+verify that other targets still report the difference. Additional checks
+preserve structural, non-finite, metadata, event, sampling-rate, and
+exception findings. The existing
+``test_rmbase_542_double_mean_and_inclusive_baseline`` continues to check
+exact means, inclusive endpoints, float32/float64 output, and channel
+selection without changing the processing implementation.
 
 Full-Pipeline Parity Harness
 ----------------------------
@@ -1030,6 +1082,16 @@ Rows use these statuses:
 - ``external_dependency_skip``: the function depends on external MATLAB
   toolboxes/plugins or web/path integration outside this epic.
 
+``status`` records the implementation decision. ``test_notes`` name the tests
+and what each test asserts. A status of ``implemented`` or ``consolidated``
+records that an EEGPrep path exists. A ``test_notes`` string is not
+unconditional proof of MATLAB parity. Keep four kinds of evidence distinct: a
+provenance-linked smoke call, a Python behavioral test, a live MATLAB
+comparison, and a selected strict expected failure. An ``@eeglab_test`` source
+link, a pinned suite SHA, or a filename containing ``eeglab_tests`` does not
+by itself establish a live MATLAB comparison. A ``gui``-marked contract
+excluded by ``-m "not gui"`` stays outside the normal non-GUI CI lane.
+
 Use ``stale_skip`` only when every stale-policy field in the matrix is false:
 the function is not menu-reachable, not a documented user API, not called by an
 in-scope workflow, not required by parity tests, not needed as a helper for the
@@ -1075,7 +1137,8 @@ The final standalone parity epic uses a second machine-readable matrix at
 ``docs/parity/eeglab_final_parity_matrix.json``. It extends the core matrix into
 the remaining product surfaces that are not simple core-function parity rows:
 bundled plugin depth, MATLAB object/storage semantics, optional-toolbox
-workflows, and documentation/tutorial coverage.
+workflows, and documentation/tutorial coverage. Final-matrix ``test_notes``
+follow the core-matrix evidence rule above.
 
 Rows group source files into user workflows, but every discovered final-epic
 EEGLAB reference path must be covered exactly once. The validator discovers:
@@ -1319,7 +1382,7 @@ Documentation Build Errors
 
 .. code-block:: bash
 
-    uv sync --extra docs --group dev
+    uv sync --group dev --extra docs
 
 Git Conflicts
 -------------

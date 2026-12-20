@@ -6,14 +6,19 @@ methods including spherical spline interpolation.
 
 import numpy as np
 from scipy.linalg import pinv
-from scipy.interpolate import RBFInterpolator, griddata
+from scipy.interpolate import griddata
 from scipy.special import lpmv
 from copy import deepcopy
 
+from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.sigprocfunc.electrode_geometry import (
+    validate_electrode_positions,
+    validate_interpolation_sources,
+)
 
 
-def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dtype=None):
+def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dtype='float64'):
     """Interpolate missing or bad EEG channels using spherical spline.
 
     interpolation.
@@ -23,39 +28,59 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     EEG : dict
         EEG data structure with 'data', 'chanlocs', 'nbchan', etc.
     bad_chans : list, array-like, or list of dicts
-        Channel names, channel indices, or channel-location dictionaries.
+        Channel names, 1-based channel indices, or channel-location dictionaries.
+        Channel 1 is the first channel, as in ``pop_interp`` and EEGLAB.
         When channel-location dictionaries are provided, the function can
         return unchanged data for identical locations, append new channels when
         no existing locations overlap, or remap data when existing channels are
         a subset of the requested channel structure.
     method : str, optional
         Interpolation method ('spherical', 'sphericalKang', 'sphericalCRD',
-        'sphericalfast', 'invdist'/'v4', or 'spacetime').
+        'sphericalfast', 'invdist'/'v4', or 'spacetime'). 'invdist' (or 'v4',
+        named inverse distance in EEGLAB) computes the biharmonic spline of
+        MATLAB ``griddata`` ``'v4'`` on the 2-D scalp positions.
     t_range : tuple, optional
         Time range for interpolation
     params : tuple, optional
         Method-specific parameters
     dtype : str or dtype, optional
-        Precision for the spherical-spline computation. The default follows
-        the floating-point dtype of ``EEG['data']``, and uses ``float64`` when
-        the data are not floating point. Pass ``"float32"`` for the
-        lower-memory path.
+        Precision for the spherical-spline computation. The default is
+        ``float64`` whatever the dtype of ``EEG['data']``; the interpolated
+        channels are then stored in the dtype of the data. Pass ``"float32"``
+        for the lower-memory path. Identical or collinear electrode positions raise
+        ``ValueError``. Planar positions warn. With three or more channels
+        left to interpolate from, those source positions are checked on
+        their own, so a collinear strip raises even when the filled-in
+        channels sit off the strip. Two distinct source channels are not
+        rejected for collinearity alone; the whole located montage is
+        still classified and can raise or warn. Two identical source
+        channels raise. For ``'invdist'`` (``'v4'``), two source channels
+        at the same 2-D position also raise ``ValueError`` (EEGLAB averages
+        them). ``'invdist'`` and ``'spacetime'`` stay quiet on a planar
+        layout and raise when the flat coordinates are identical or
+        collinear.
 
     Returns
     -------
     EEG : dict
         Updated EEG structure with interpolated channels
     """
+    bad_chans = _zero_based_channels(bad_chans, int(EEG["nbchan"]))
     EEG = deepcopy(EEG)
-    if dtype is None:
-        data_dtype = np.asarray(EEG['data']).dtype
-        dtype = data_dtype if np.issubdtype(data_dtype, np.floating) else np.dtype('float64')
     # set defaults
     method = _normalise_method(method)
     if method not in ('spherical', 'sphericalKang', 'sphericalCRD', 'sphericalfast', 'invdist', 'v4', 'spacetime'):
         raise ValueError(f"Unknown method {method}")
-    if t_range is None:
-        t_range = (EEG['xmin'], EEG['xmax'])
+    if t_range is None or np.size(t_range) == 0:
+        t_range = (float(EEG['xmin']), float(EEG['xmax']))
+    else:
+        t_values = np.asarray(t_range, dtype=float).reshape(-1)
+        if t_values.size != 2:
+            raise ValueError(
+                "eeg_interp: t_range must be [start, end] in seconds. "
+                "Pass two numbers, or omit t_range to interpolate the whole recording."
+            )
+        t_range = (float(t_values[0]), float(t_values[1]))
     if params is None:
         if method == 'spherical':
             params = (0, 4, 7)
@@ -76,6 +101,9 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         raise RuntimeError("Channel locations required for interpolation")
     if 'X' not in locs[0] or 'Y' not in locs[0] or 'Z' not in locs[0]:
         raise RuntimeError("Channel locations required for interpolation")
+    # eeg_interp.m lines 106-108: isempty([tmplocs.X]) is an error before the request is read
+    if all(_is_empty_coordinate(loc['X']) for loc in locs):
+        raise RuntimeError("Channel locations required for interpolation")
 
     # MATLAB-loaded channel-location structures are commonly object arrays.
     # Normalize them before distinguishing structures from numeric indices.
@@ -83,6 +111,7 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     if candidate_chanlocs and isinstance(candidate_chanlocs[0], dict):
         bad_chans = candidate_chanlocs
 
+    location_channels = False
     if isinstance(bad_chans, list) and len(bad_chans) == 0:
         bad_idx = []
     elif (
@@ -94,22 +123,26 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         and 'Y' in bad_chans[0]
         and 'Z' in bad_chans[0]
     ):
+        location_channels = True
         EEG, bad_idx = _handle_chanloc_interpolation(EEG, bad_chans)
         locs = EEG['chanlocs']
     elif isinstance(bad_chans, list) and len(bad_chans) > 0 and isinstance(bad_chans[0], str):
         labels = [ch['labels'] for ch in locs]
         bad_idx = [labels.index(lbl) for lbl in bad_chans]
     else:
-        bad_idx = sorted(bad_chans)
+        bad_idx = sorted(set(bad_chans))
 
     # If no channels to interpolate, return as-is
     if len(bad_idx) == 0:
         return EEG
 
     good_idx = [i for i in range(EEG['nbchan']) if i not in bad_idx]
-    empty_idx = [i for i in range(EEG['nbchan']) if (np.array_equal(locs[i]['X'], []) or np.isnan(locs[i]['X']))]
+    empty_idx = [i for i in range(EEG['nbchan']) if _is_empty_coordinate(locs[i]['X'])]
     good_idx = [i for i in good_idx if i not in empty_idx]
     bad_idx = [i for i in bad_idx if i not in empty_idx]
+    if not bad_idx:
+        # eeg_interp.m also stops here (isempty(badchans)), but after it has removed the requested channels
+        return EEG
 
     # drop bad channels
     # data = EEG['data'].copy()
@@ -134,6 +167,14 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         rad = np.linalg.norm(xyz, axis=0)
         return xyz / rad
 
+    located = good_idx + bad_idx
+    if located and method in ('spherical', 'sphericalKang', 'sphericalCRD', 'sphericalfast'):
+        raw = np.vstack([[locs[i][c] for i in located] for c in ('X', 'Y', 'Z')]).astype(float).T
+        validate_interpolation_sources(raw, raw[: len(good_idx)], operation='eeg_interp')
+    elif located and method in ('invdist', 'v4', 'spacetime'):
+        flat = _planar_points(locs, located)
+        validate_interpolation_sources(flat, flat[: len(good_idx)], operation='eeg_interp')
+
     xyz_good = _norm(good_idx)
     xyz_bad = _norm(bad_idx)
 
@@ -143,7 +184,7 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     original_bad_data = d[bad_idx, :].copy()
 
     if method in ('spherical', 'sphericalKang', 'sphericalCRD', 'sphericalfast'):
-        bad_data = spheric_spline(
+        bad_data = _spheric_spline(
             xelec=xyz_good[0],
             yelec=xyz_good[1],
             zelec=xyz_good[2],
@@ -159,40 +200,7 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     else:
         bad_data = _spacetime_interpolate(locs, good_idx, bad_idx, d[good_idx, :])
 
-    # restore original time range if needed
-    if t_range != (EEG['xmin'], EEG['xmax']):
-        t_start, t_end = t_range
-        # Only apply for continuous data (trials=1), not epoched data (trials>1)
-        # MATLAB's length(size(tmpdata))==2 is true for continuous data because
-        # MATLAB drops trailing singleton dimensions
-        if EEG['trials'] == 1 and 'srate' in EEG:
-            # MATLAB convention: For continuous data, xmin is set to 0 by eeg_checkset,
-            # so time values are interpreted as absolute sample indices using time*srate
-            # times_2b_ignored = [1:floor(t_start*srate), floor(t_end*srate):floor(xmax*srate)]
-            # (MATLAB 1-based indexing)
-            # But empirically, MATLAB uses pnts-1 instead of floor(xmax*srate) for the upper bound
-
-            # Calculate sample indices using MATLAB convention (time*srate, not (time-xmin)*srate)
-            idx_start = int(np.floor(t_start * EEG['srate']))
-            idx_end = int(np.floor(t_end * EEG['srate']))
-            # Use pnts-1 as upper bound instead of floor(xmax*srate)
-            idx_upper = EEG['pnts'] - 1
-
-            # Build list of time indices to ignore (outside requested range)
-            # In MATLAB: [1:idx_start, idx_end:pnts] where pnts is the last index
-            # In Python (0-based): [0:max(0,idx_start), idx_end-1:pnts-2]
-            # MATLAB keeps indices [idx_end-1 : idx_upper-1] as original
-            times_to_ignore = []
-            if idx_start > 0:
-                times_to_ignore.extend(range(0, idx_start))
-            # MATLAB keeps indices [idx_end-1 : idx_upper-1] as original
-            # So we restore these indices
-            if idx_end - 1 < idx_upper:
-                times_to_ignore.extend(range(idx_end - 1, idx_upper))
-
-            # Restore original data for bad channels at these time points
-            if len(times_to_ignore) > 0:
-                bad_data[:, times_to_ignore] = original_bad_data[:, times_to_ignore]
+    bad_data = _restore_outside_time_range(bad_data, original_bad_data, EEG, t_range, location_channels)
 
     # assemble full data array
     full = np.zeros_like(d)
@@ -208,6 +216,39 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         # Original was 3D epoched data or needs to be 3D
         EEG['data'] = full.reshape(EEG['nbchan'], EEG['pnts'], EEG['trials'])
     return EEG
+
+
+def _sample_times_ms(EEG: dict, pnts: int) -> np.ndarray:
+    if "times" not in EEG or EEG["times"] is None:
+        raise ValueError(
+            "eeg_interp: EEG.times is missing, so the time range cannot be applied. "
+            "Run eeg_checkset so the dataset has one time value per sample."
+        )
+    values = np.asarray(EEG["times"], dtype=float).reshape(-1)
+    if values.size != pnts:
+        raise ValueError(
+            f"eeg_interp: EEG.times has {values.size} values but EEG.pnts is {pnts}. "
+            "Run eeg_checkset so times has one value per sample."
+        )
+    return values
+
+
+def _restore_outside_time_range(bad_data, original_bad_data, EEG, t_range, location_channels):
+    if location_channels:
+        return bad_data
+    start = float(t_range[0])
+    end = float(t_range[1])
+    if start == float(EEG["xmin"]) and end == float(EEG["xmax"]):
+        return bad_data
+    pnts = int(EEG["pnts"])
+    times_ms = _sample_times_ms(EEG, pnts)
+    outside = (times_ms < start * 1000.0) | (times_ms > end * 1000.0)
+    if not np.any(outside):
+        return bad_data
+    restored = np.array(bad_data, dtype=float, copy=True).reshape(len(bad_data), pnts, -1)
+    original = np.asarray(original_bad_data, dtype=float).reshape(len(bad_data), pnts, -1)
+    restored[:, outside, :] = original[:, outside, :]
+    return restored.reshape(len(bad_data), -1)
 
 
 def _normalise_method(method):
@@ -226,20 +267,41 @@ def _normalise_method(method):
 
 
 def _planar_v4_interpolate(locs, good_idx, bad_idx, values):
-    """Use a thin-plate spline analogue of MATLAB griddata(..., 'v4')."""
+    """Biharmonic spline of MATLAB ``griddata(..., 'v4')`` on the 2-D positions (eeg_interp.m lines 289-308)."""
     good_points = _planar_points(locs, good_idx)
     bad_points = _planar_points(locs, bad_idx)
-    try:
-        return RBFInterpolator(good_points, values, kernel='thin_plate_spline')(bad_points)
-    except Exception:
-        interpolated = griddata(good_points, values, bad_points, method='cubic')
-        if np.isnan(interpolated).any():
-            linear = griddata(good_points, values, bad_points, method='linear')
-            interpolated = np.where(np.isnan(interpolated), linear, interpolated)
-        if np.isnan(interpolated).any():
-            nearest = griddata(good_points, values, bad_points, method='nearest')
-            interpolated = np.where(np.isnan(interpolated), nearest, interpolated)
-        return interpolated
+    _reject_merged_sources(locs, good_idx, good_points)
+    # eeg_interp.m solves this system once per sample; the matrix is the same for all of them
+    weights = np.linalg.solve(_v4_green(good_points, good_points), np.asarray(values, dtype=float))
+    return finite_matmul(_v4_green(bad_points, good_points), weights)
+
+
+def _v4_green(first, second):
+    # MATLAB gdatav4: g = d.^2 .* (log(d) - 1), with g = 0 where d == 0
+    d = np.hypot(first[:, None, 0] - second[None, :, 0], first[:, None, 1] - second[None, :, 1])
+    with np.errstate(divide='ignore', invalid='ignore'):
+        g = d**2 * (np.log(d) - 1)
+    g[d == 0] = 0
+    return g
+
+
+def _reject_merged_sources(locs, good_idx, good_points):
+    if len(good_points) < 2:
+        return
+    # MATLAB griddata (mergepoints2D) averages source pairs strictly within this per-axis tolerance
+    tolerance = np.spacing(0.5 * np.ptp(good_points, axis=0)) ** (1.0 / 3.0)
+    close = np.all(np.abs(good_points[:, None, :] - good_points[None, :, :]) < tolerance, axis=2)
+    np.fill_diagonal(close, False)
+    if not np.any(close):
+        return
+    first, second = np.argwhere(close)[0]
+    first_label = locs[good_idx[first]].get('labels') or str(good_idx[first] + 1)
+    second_label = locs[good_idx[second]].get('labels') or str(good_idx[second] + 1)
+    raise ValueError(
+        f"eeg_interp: channels '{first_label}' and '{second_label}' have the same 2-D position, "
+        "so the method 'invdist' has no unique solution. "
+        "Remove one of them, correct its location, or use the method 'spherical'."
+    )
 
 
 def _spacetime_interpolate(locs, good_idx, bad_idx, values):
@@ -302,6 +364,12 @@ def _is_empty_coordinate(value):
         return False
 
 
+def _same_coordinate(first, second):
+    if _is_empty_coordinate(first) or _is_empty_coordinate(second):
+        return _is_empty_coordinate(first) and _is_empty_coordinate(second)
+    return np.array_equal(np.ravel(first), np.ravel(second))
+
+
 def _handle_chanloc_interpolation(EEG, new_chanlocs):
     """Handle interpolation when bad_chans is provided as a list of chanloc.
 
@@ -315,15 +383,19 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
     """
     current_locs = EEG['chanlocs']
     current_labels = [ch['labels'] for ch in current_locs]
+    # New channels keep the precision of the data: single precision samples stay single precision.
+    data_dtype = np.asarray(EEG['data']).dtype
+    if not np.issubdtype(data_dtype, np.floating):
+        data_dtype = np.dtype('float64')
     new_labels = [ch['labels'] for ch in new_chanlocs]
 
     # Case 1: Identical chanlocs - return as-is
     if len(current_labels) == len(new_labels) and current_labels == new_labels:
-        coords_match = True
-        for i, (curr_ch, new_ch) in enumerate(zip(current_locs, new_chanlocs)):
-            if curr_ch['X'] != new_ch['X'] or curr_ch['Y'] != new_ch['Y'] or curr_ch['Z'] != new_ch['Z']:
-                coords_match = False
-                break
+        coords_match = all(
+            _same_coordinate(curr_ch[axis], new_ch[axis])
+            for curr_ch, new_ch in zip(current_locs, new_chanlocs)
+            for axis in ('X', 'Y', 'Z')
+        )
 
         if coords_match:
             return EEG, []
@@ -343,10 +415,12 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
         # Add new channels to data array (initialize with zeros)
         original_shape = EEG['data'].shape
         if len(original_shape) == 3:  # epoched data
-            new_data = np.zeros((EEG['nbchan'] + len(new_chanlocs), original_shape[1], original_shape[2]))
+            new_data = np.zeros(
+                (EEG['nbchan'] + len(new_chanlocs), original_shape[1], original_shape[2]), dtype=data_dtype
+            )
             new_data[: EEG['nbchan'], :, :] = EEG['data']
         else:  # continuous data
-            new_data = np.zeros((EEG['nbchan'] + len(new_chanlocs), original_shape[1]))
+            new_data = np.zeros((EEG['nbchan'] + len(new_chanlocs), original_shape[1]), dtype=data_dtype)
             new_data[: EEG['nbchan'], :] = EEG['data']
 
         EEG['data'] = new_data
@@ -367,11 +441,11 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
 
         original_shape = EEG['data'].shape
         if len(original_shape) == 3:  # epoched data
-            new_data = np.zeros((len(new_chanlocs), original_shape[1], original_shape[2]))
+            new_data = np.zeros((len(new_chanlocs), original_shape[1], original_shape[2]), dtype=data_dtype)
             for old_idx, new_idx in old_to_new_idx.items():
                 new_data[new_idx, :, :] = EEG['data'][old_idx, :, :]
         else:  # continuous data
-            new_data = np.zeros((len(new_chanlocs), original_shape[1]))
+            new_data = np.zeros((len(new_chanlocs), original_shape[1]), dtype=data_dtype)
             for old_idx, new_idx in old_to_new_idx.items():
                 new_data[new_idx, :] = EEG['data'][old_idx, :]
 
@@ -428,7 +502,8 @@ def spheric_spline(xelec, yelec, zelec, xbad, ybad, zbad, values, params, dtype=
     Parameters
     ----------
     xelec, yelec, zelec : array-like
-        Coordinates of good electrodes.
+        Coordinates of good electrodes. Identical or collinear positions
+        raise ``ValueError``. Planar positions warn.
     xbad, ybad, zbad : array-like
         Coordinates of bad electrodes to interpolate.
     values : ndarray
@@ -443,8 +518,15 @@ def spheric_spline(xelec, yelec, zelec, xbad, ybad, zbad, values, params, dtype=
     ndarray
         Interpolated values at bad electrode positions.
     """
-    dtype = np.dtype(dtype)
+    validate_electrode_positions(
+        np.column_stack((np.ravel(xelec), np.ravel(yelec), np.ravel(zelec))),
+        operation='spheric_spline',
+    )
+    return _spheric_spline(xelec, yelec, zelec, xbad, ybad, zbad, values, params, dtype)
 
+
+def _spheric_spline(xelec, yelec, zelec, xbad, ybad, zbad, values, params, dtype='float32'):
+    dtype = np.dtype(dtype)
     # values: (n_good, n_points)
     Gelec = computeg(xelec, yelec, zelec, xelec, yelec, zelec, params)
     Gsph = computeg(xbad, ybad, zbad, xelec, yelec, zelec, params)
@@ -499,3 +581,29 @@ def computeg(x, y, z, xelec, yelec, zelec, params):
         g += ((2 * n + 1) / (n**m * (n + 1) ** m)) * Pn
 
     return g / (4 * np.pi)
+
+
+def _zero_based_channels(bad_elec, nbchan):
+    if isinstance(bad_elec, dict):
+        return bad_elec
+    if isinstance(bad_elec, np.ndarray) and bad_elec.dtype == object:
+        bad_elec = bad_elec.reshape(-1).tolist()
+    if isinstance(bad_elec, (list, tuple)) and bad_elec and isinstance(bad_elec[0], (dict, str)):
+        return list(bad_elec) if isinstance(bad_elec, tuple) else bad_elec
+    values = np.asarray([] if bad_elec is None else bad_elec)
+    if values.size == 0:
+        return []
+    if values.dtype.kind not in {"i", "u", "f"}:
+        return bad_elec
+    flat = values.astype(float, copy=False).reshape(-1)
+    if np.any(~np.isfinite(flat)) or np.any(flat != np.trunc(flat)):
+        raise ValueError(
+            f"eeg_interp: channel indices must be whole numbers from 1 to {nbchan}. Channel 1 is the first channel."
+        )
+    indices = flat.astype(int)
+    outside = indices[(indices < 1) | (indices > nbchan)]
+    if outside.size:
+        raise ValueError(
+            f"eeg_interp: channel index {int(outside[0])} is outside 1..{nbchan}. Channel 1 is the first channel."
+        )
+    return (indices - 1).tolist()

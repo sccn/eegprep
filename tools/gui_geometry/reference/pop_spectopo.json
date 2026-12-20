@@ -1,0 +1,326 @@
+{
+  "name": "pop_spectopo",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 663.9046357615896,
+    "height": 247.3429951690822
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Epoch time range to analyze [min_ms max_ms]:",
+      "tag": "",
+      "position": [
+        33.67655629139074,
+        205.25893719806768,
+        391.60000000000014,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        356,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "-1000 1992.1875",
+      "tag": "",
+      "position": [
+        448.61695364238415,
+        204.4589371980677,
+        184.12980132450332,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        132,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Percent data to sample (1 to 100):",
+      "tag": "",
+      "position": [
+        33.67655629139074,
+        178.592270531401,
+        391.60000000000014,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        252,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "100",
+      "tag": "",
+      "position": [
+        448.61695364238415,
+        177.79227053140102,
+        184.12980132450332,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        32,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Frequencies to plot as scalp maps (Hz):",
+      "tag": "",
+      "position": [
+        33.67655629139074,
+        151.92560386473434,
+        391.60000000000014,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        296,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "6 10 22",
+      "tag": "",
+      "position": [
+        448.61695364238415,
+        151.12560386473433,
+        184.12980132450332,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        61.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Apply to EEG|ERP|BOTH:",
+      "tag": "",
+      "position": [
+        33.67655629139074,
+        125.25893719806766,
+        391.60000000000014,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        200,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "EEG",
+      "tag": "",
+      "position": [
+        448.61695364238415,
+        124.45893719806767,
+        184.12980132450332,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Plotting frequency range [lo_Hz hi_Hz]:",
+      "tag": "",
+      "position": [
+        33.67655629139074,
+        98.592270531401,
+        391.60000000000014,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        292,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "2 25",
+      "tag": "",
+      "position": [
+        448.61695364238415,
+        97.79227053140099,
+        184.12980132450332,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        37.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Spectral and scalp map options (see topoplot):",
+      "tag": "",
+      "position": [
+        33.67655629139074,
+        71.92560386473433,
+        391.60000000000014,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        346.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "'electrodes','off'",
+      "tag": "",
+      "position": [
+        448.61695364238415,
+        71.12560386473432,
+        184.12980132450332,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        117.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        33.67655629139074,
+        17.79227053140097,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        464.7467549668876,
+        17.79227053140097,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        552.7467549668876,
+        17.79227053140097,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

@@ -1,16 +1,21 @@
 from __future__ import annotations
 
+import math
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.guifunc.qt import _firpm_order_shape
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt, pop_eegfilt_dialog_spec
+from eegprep.plugins.firfilt.kaiserbeta import kaiserbeta
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew, pop_eegfiltnew_dialog_spec
-from eegprep.plugins.firfilt.pop_firpm import pop_firpm
+from eegprep.plugins.firfilt.pop_firpm import pop_firpm, pop_firpm_dialog_spec
 from eegprep.plugins.firfilt.pop_firpmord import pop_firpmord
 from eegprep.plugins.firfilt.pop_firws import pop_firws
+from eegprep.plugins.firfilt.pop_firwsord import pop_firwsord
+from eegprep.plugins.firfilt.pop_xfirws import pop_xfirws_dialog_spec
 
 
 def _eeg():
@@ -32,6 +37,102 @@ def _eeg():
             {"labels": "EOG", "type": "EOG"},
         ],
     }
+
+
+@pytest.mark.gui
+def test_xfirws_keeps_deviation_private_and_resets_kaiser_beta(qt_dialogs, monkeypatch):
+    fields = qt_dialogs.build(pop_xfirws_dialog_spec())
+    assert fields["dev"].isHidden()
+    assert fields["wtype"].currentText() == "hamming"
+    fields["wtype"].setCurrentIndex(4)
+    assert fields["warg"].isEnabled()
+
+    prompt_defaults = []
+    responses = iter([(0.002, True), (0.0001, True)])
+
+    def get_double(_parent, _title, _label, value=0.0, *_args, **_kwargs):
+        prompt_defaults.append(value)
+        return next(responses)
+
+    monkeypatch.setattr(qt_dialogs.qt.QtWidgets.QInputDialog, "getDouble", get_double)
+
+    fields["wargpush"].click()
+    assert prompt_defaults == [pytest.approx(0.001)]
+    assert fields["warg"].text() == f"{kaiserbeta(0.002):g}"
+    assert fields["dev"].text() == "0.002"
+
+    fields["wargpush"].click()
+    assert prompt_defaults == [pytest.approx(0.001), pytest.approx(0.002)]
+    assert fields["warg"].text() == f"{kaiserbeta(0.0001):g}"
+    assert fields["dev"].text() == "0.0001"
+
+    fields["srate"].setText("200")
+    seen_order_dev = []
+    timer = qt_dialogs.qt.QtCore.QTimer()
+
+    def accept_order():
+        dialog = qt_dialogs.qt.QtWidgets.QApplication.activeModalWidget()
+        if dialog is None:
+            return
+        timer.stop()
+        seen_order_dev.append(dialog.findChild(qt_dialogs.qt.QtWidgets.QLineEdit, "dev").text())
+        dialog.findChild(qt_dialogs.qt.QtWidgets.QLineEdit, "df").setText("4")
+        dialog.accept()
+
+    timer.timeout.connect(accept_order)
+    timer.start(10)
+    fields["forderpush"].click()
+    timer.stop()
+
+    assert seen_order_dev == ["0.0001"]
+    assert len(prompt_defaults) == 2
+    assert fields["forder"].text() == str(pop_firwsord("kaiser", 200, 4, 0.0001))
+
+    fields["wtype"].setCurrentIndex(2)
+    assert not fields["warg"].isEnabled()
+    assert fields["warg"].text() == ""
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("accept", [True, False])
+def test_firpm_estimate_opens_ripple_attenuation_dialog(qt_dialogs, accept):
+    widgets = qt_dialogs.build(pop_firpm_dialog_spec(_eeg()))
+    widgets["fcutoff"].setText("8 30")
+    widgets["ftrans"].setText("4")
+    original = {tag: widgets[tag].text() for tag in ("forder", "wtpass", "wtstop")}
+    opened = []
+    timer = qt_dialogs.qt.QtCore.QTimer()
+
+    def answer():
+        dialog = qt_dialogs.qt.QtWidgets.QApplication.activeModalWidget()
+        if dialog is None:
+            return
+        timer.stop()
+        opened.append(dialog.objectName())
+        if accept:
+            dialog.findChild(qt_dialogs.qt.QtWidgets.QLineEdit, "rp").setText("0.2")
+            dialog.findChild(qt_dialogs.qt.QtWidgets.QLineEdit, "rs").setText("40")
+            dialog.accept()
+        else:
+            dialog.reject()
+
+    timer.timeout.connect(answer)
+    timer.start(10)
+    widgets["orderpush"].click()
+    timer.stop()
+
+    assert opened == ["pop_firpmord"]
+    assert not qt_dialogs.messages
+    if accept:
+        edges, amplitudes = _firpm_order_shape([8, 30], 4, "bandpass", 200)
+        passdev = (10 ** (0.2 / 20) - 1) / (10 ** (0.2 / 20) + 1)
+        expected = pop_firpmord(edges, amplitudes, [0.01, passdev, 0.01], 200)
+        shown_order = math.ceil(expected[0] / 2) * 2
+        assert [widgets[tag].text() for tag in original] == [
+            f"{value:g}" for value in (shown_order, expected[1], expected[2])
+        ]
+    else:
+        assert {tag: widgets[tag].text() for tag in original} == original
 
 
 class PopFirfiltGuiTests(unittest.TestCase):
@@ -143,8 +244,8 @@ class PopFirfiltGuiTests(unittest.TestCase):
         self.assertEqual(highpass_amplitudes, [0, 1])
         self.assertEqual(lowpass_edges, [0.0, 28.0, 32.0, 100.0])
         self.assertEqual(lowpass_amplitudes, [1, 0])
-        self.assertGreater(pop_firpmord(highpass_edges, highpass_amplitudes, [0.001, 0.01], 200)[0], 0)
-        self.assertGreater(pop_firpmord(lowpass_edges, lowpass_amplitudes, [0.01, 0.001], 200)[0], 0)
+        self.assertGreater(pop_firpmord(highpass_edges[1:-1], highpass_amplitudes, [0.001, 0.01], 200)[0], 0)
+        self.assertGreater(pop_firpmord(lowpass_edges[1:-1], lowpass_amplitudes, [0.01, 0.001], 200)[0], 0)
 
     def test_firws_gui_result_filters_and_returns_history(self):
         class Renderer:

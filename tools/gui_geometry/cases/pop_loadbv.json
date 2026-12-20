@@ -1,0 +1,45 @@
+{
+  "title": "Load a Brain Vision Data Exchange format dataset",
+  "geometry": [
+    [
+      1,
+      0.5
+    ],
+    [
+      1,
+      0.5
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Interval (samples; e.g., [7 42]; default: all):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Channels (e.g., [1:2 4]; default: all):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ]
+  ],
+  "name": "pop_loadbv",
+  "source": "plugins/bva-io/pop_loadbv.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

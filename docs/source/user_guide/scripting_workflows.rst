@@ -92,10 +92,15 @@ GUI:
 
 This mirrors what ``eegprep-console`` does for you automatically.
 
+When storing a processed recording, the dataset dialog offers to save the previous
+recording if it contains unsaved changes. Its separate filename field lets you
+keep a copy before replacing it in memory.
+
 Script Component Review
 =======================
 
-Use the ICA sample to script ICLabel review:
+Use the ICA sample to script ICLabel review. ICLabel runs on ONNX Runtime, which the
+``iclabel`` extra installs (``uv add "eegprep[iclabel]"``):
 
 .. code-block:: python
 

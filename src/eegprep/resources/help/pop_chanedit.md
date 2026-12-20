@@ -3,8 +3,8 @@
 Edit channel-location metadata for the current EEG dataset.
 
 Use `pop_chanedit(EEG, "changefield", [index, field, value])` to edit a
-single channel using EEGLAB-facing 1-based channel indices. The EEGPrep port
-also supports basic channel insertion, deletion, channel-location file
+single channel using EEGLAB-facing 1-based channel indices. The editor
+also supports channel insertion, deletion, channel-location file
 load/save, and coordinate conversion between Cartesian, spherical, and
 topographic fields. The `shrink` option records EEGLAB's display-only
 topographic shrink factor on the first channel-location record.
@@ -13,8 +13,42 @@ Use `pop_chanedit(EEG, "lookup", filename)` to preserve the dataset's channel
 order while filling coordinates from matching, case-insensitive labels in a
 channel-location template. EEGPrep records the template filename and nose
 direction in `EEG["chaninfo"]`; labels absent from the template remain in the
-dataset without invented coordinates.
+dataset without invented coordinates. The names `standard-10-5-cap385.elp`,
+`standard_1005.elc`, and `standard_1005.ced` select the bundled DIPFIT BESA
+and BEM templates without a path. Both BEM names read `standard_1005.elc` and
+give the same coordinates: the file's nose points to +Y, so its coordinates
+are turned to put the nose at +X, and `originalnosedir` records `+Y`.
 
-The GUI presents the first channel in an EEGLAB-style channel editor. Rich
-channel-table navigation is intentionally limited in this phase; command-line
-calls cover the implemented edit operations.
+The GUI presents the first channel in an EEGLAB-style channel editor. Type a
+channel number and press Enter, or use the arrows, to show another channel.
+The number stays inside 1 through the channel count. An edit is kept on the
+channel you leave, and Ok records every edit in order. Read locations imports a
+file in channel order; Look up locs matches the existing channel labels to a
+template. Labels without coordinates trigger a lookup prompt with a packaged
+montage, so no EEGLAB installation is needed.
+
+The action buttons also provide 2-D/3-D plots, head-center optimization,
+rotation, coordinate conversions, head-radius scaling, channel type/reference
+labels, and file export. Transform axes accepts numeric vector assignments,
+such as `TMP=X; X=-Y; Y=TMP`; arbitrary MATLAB/Python code and indexed assignments
+are not supported. A transform leaves a channel without location as it is, and
+a channel that stores no `sph_radius` uses the head radius 85, as in EEGLAB.
+Unlike EEGLAB, a channel that has only polar coordinates is transformed too,
+and a channel without location does not move the `theta` and `radius` of the
+channels after it to the wrong channel.
+Set reference changes metadata; use Re-reference to change
+the data.
+
+Insert/Append creates a non-data location, useful for a reference electrode.
+It is stored in `EEG["chaninfo"]["nodatchans"]`. Deleting a data channel requires
+`pop_select`. When the number of data-channel locations differs from the number
+of data channels, all the edits of the call are ignored: a warning is logged
+and the dataset is returned unchanged, as in EEGLAB. In the window, Ok asks for
+confirmation first: Cancel returns to the window with the edits kept, Yes closes
+it and ignores them. Cancel in the window itself discards metadata edits. A file
+explicitly saved from the editor remains on disk.
+
+Coordinates must be finite numbers or blank. In particular, `theta='abc'` is
+rejected with a field-specific error, unlike the audited EEGLAB behavior.
+Polar-only files use an 85 mm head radius when no physical radius is supplied.
+A template lookup with no matching labels preserves existing coordinates.

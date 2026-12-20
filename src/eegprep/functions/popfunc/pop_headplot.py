@@ -12,7 +12,10 @@ import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc._pop_utils import is_empty_value as _is_empty
+from eegprep.functions.popfunc._pop_utils import is_on as _is_on
 from eegprep.functions.popfunc.plot_utils import (
     component_maps,
     data_time_slice,
@@ -22,8 +25,8 @@ from eegprep.functions.popfunc.plot_utils import (
     parse_plot_options_text,
     show_figures,
 )
-from eegprep.functions.popfunc._pop_utils import is_empty_value as _is_empty
-from eegprep.functions.popfunc._pop_utils import is_on as _is_on
+from eegprep.functions.sigprocfunc.axcopy import axcopy
+from eegprep.functions.sigprocfunc.cbar import cbar
 from eegprep.functions.sigprocfunc.headplot import (
     DEFAULT_MESH,
     MAPLIMIT_PADDING,
@@ -90,14 +93,17 @@ def pop_headplot(
     rows, columns = _normalise_rowcols(rowcols, items_array.size)
     requested_maplimits = options.pop("maplimits", None)
     maplimits = requested_maplimits
-    if maplimits is None and typeplot:
+    if maplimits is None and int(typeplot):
         maplimits = _erp_maplimits(EEG, items_array)
     elif maplimits is None:
-        maplimits = [-1, 1]
+        maplimits = "absmax"
+    if not int(typeplot) and "colormap" not in options:
+        options["colormap"] = "jet"
     topotitle = _default_title(EEG, typeplot) if topotitle is None else str(topotitle)
 
     maps, labels = _headplot_maps(EEG, typeplot, items_array)
-    maplimits = _shared_maplimits(maps, maplimits)
+    if not isinstance(maplimits, str):
+        maplimits = _shared_maplimits(maps, maplimits)
     figures = _plot_pages(
         maps,
         labels,
@@ -114,6 +120,8 @@ def pop_headplot(
     command = _history_command(
         typeplot, items_array, topotitle, [rows, columns], colorbar, setup, load, command_options
     )
+    if items_array.size == 1:
+        command = f"figure; {command}"
     show_figures(figures, plot=plot)
     return (figures, command) if return_com else figures
 
@@ -128,8 +136,8 @@ def pop_headplot_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
     mesh_transforms = tuple(_default_transform_text(EEG, mesh) for mesh in _MESH_CHOICES)
     setup_file = _default_spline_path(EEG)
     plot_label = (
-        f"Making headplots for these latencies (from {round(float(EEG.get('xmin', 0)) * 1000)} "
-        f"to {round(float(EEG.get('xmax', 0)) * 1000)} ms):"
+        f"Making headplots for these latencies (from {int(round_mat(float(EEG.get('xmin', 0)) * 1000))} "
+        f"to {int(round_mat(float(EEG.get('xmax', 0)) * 1000))} ms):"
         if int(typeplot)
         else "Component numbers to plot (negative numbers invert comp. polarities):"
     )
@@ -347,14 +355,14 @@ def pop_headplot_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
         ControlSpec("spacer"),
     )
     geometry: tuple[Any, ...] = (
-        1,
+        (1,),
         (1.3, 1.6, 0.5, 0.5),
         (1.3, 1.6, 0.5, 0.5),
         (1.3, 1.6, 0.6, 0.4),
         (1.3, 1.6, 0.6, 0.4),
         (1.3, 1.6, 0.6, 0.4),
-        1,
-        1,
+        (1,),
+        (1,),
         (1.5, 1, 0.5),
         (1.5, 1, 0.5),
         (1.5, 1, 0.5),
@@ -366,15 +374,43 @@ def pop_headplot_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
         geometry=geometry,
         function_name="pop_headplot",
         eeglab_source="functions/popfunc/pop_headplot.m",
-        size=(1290, 547),
-        content_margins=(42, 35, 42, 13),
-        row_spacing=7,
-        help_text="pophelp('pop_headplot')",
+        layout="supergui",
         show_help_button=False,
     )
 
 
 def _run_gui(EEG: dict[str, Any], *, typeplot: int, renderer: Any | None = None) -> dict[str, Any] | None:
+    if not _spline_file_is_ready(EEG, typeplot):
+        lines = (
+            "headplot() must generate a spline file the first",
+            "time it is called or after changes in the channel location file.",
+            "You must also co-register your channel locations with the",
+            "head template. Using a standard 10-20 system montage, default",
+            "parameters should allow creating the correct spline file.",
+        )
+        notice = DialogSpec(
+            title="Headplot() warning",
+            function_name="headplot_spline_notice",
+            eeglab_source="functions/popfunc/pop_headplot.m",
+            controls=(
+                *(ControlSpec("text", line) for line in lines),
+                ControlSpec("spacer"),
+                ControlSpec(
+                    "pushbutton",
+                    "Ok",
+                    tag="ok",
+                    font_weight="bold",
+                    callback=CallbackSpec("accept_dialog", params={"button": "ok"}),
+                ),
+            ),
+            geometry=((1,),) * (len(lines) + 2),
+            borders=(0.023, 0.02, 0.08, 0.06),
+            spacing=(0, 0),
+            layout="supergui",
+            addbuttons=False,
+            skipline=False,
+        )
+        inputgui(notice, renderer=renderer)
     result = inputgui(pop_headplot_dialog_spec(EEG, typeplot=typeplot), renderer=renderer)
     if result is None:
         return None
@@ -526,31 +562,52 @@ def _plot_pages(
         single_map = len(page_maps) == 1
         fig = plt.figure(figsize=(8.6, 6.6) if single_map else (5.0 * columns, 4.6 * rows))
         fig.suptitle(topotitle, fontweight="bold")
+        redraws = {}
         for offset, values in enumerate(page_maps):
             ax = fig.add_subplot(rows, columns, offset + 1, projection="3d")
             if np.all(np.isnan(values)):
                 ax.set_axis_off()
                 continue
-            headplot(
-                values,
-                splinefile,
-                title=page_labels[offset] if len(page_maps) > 1 else "",
-                maplimits=maplimits,
-                cbar=0 if colorbar and len(page_maps) == 1 else None,
-                ax=ax,
-                tight_layout=False,
-                **options,
-            )
-        if colorbar and len(page_maps) > 1:
-            mappable = plt.cm.ScalarMappable(norm=plt.Normalize(*np.asarray(maplimits, dtype=float).ravel()[:2]))
-            fig.colorbar(mappable, ax=fig.axes, shrink=0.75)
-            fig.subplots_adjust(right=0.9)
-        elif single_map:
+
+            def draw_head(target, values=values, label=page_labels[offset], single_map=single_map):
+                headplot(
+                    values,
+                    splinefile,
+                    title="" if single_map else label,
+                    maplimits=maplimits,
+                    cbar=0 if colorbar and single_map else None,
+                    ax=target,
+                    tight_layout=False,
+                    **options,
+                )
+
+            draw_head(ax)
+            if not single_map:
+                # EEGLAB pop_headplot.m line 483 turns off grid rotation while the axcopy popup stays rotatable.
+                ax.disable_mouse_rotation()
+            redraws[ax] = draw_head
+        if single_map:
             fig.subplots_adjust(left=0.02, right=0.98, bottom=0.02, top=0.88)
         else:
-            fig.tight_layout()
+            if colorbar:
+                fig.subplots_adjust(right=0.9)
+                _draw_multi_head_colorbar(ax, maplimits, str(options.get("colormap") or "turbo"))
+            else:
+                fig.tight_layout()
+            # EEGLAB axcopy: the clicked head opens alone in a 560 x 420 pixel, rotatable figure.
+            axcopy(fig, redraws, figsize=(5.6, 4.2), projection="3d")
         figures.append(fig)
     return figures
+
+
+def _draw_multi_head_colorbar(last_ax: Any, maplimits: Any, cmap_name: str) -> None:
+    """Draw EEGLAB ``cbar('vert', 0, maplimits)`` beside the last plotted head."""
+    plt.sca(last_ax)
+    if isinstance(maplimits, str):
+        # Component maps are scaled per head, so EEGLAB labels the colorbar ends "-" and "+".
+        cbar("vert", 0, [-1, 1], cmap=cmap_name).set_yticks([0.0, 1.0], ["-", "+"])
+        return
+    cbar("vert", 0, np.asarray(maplimits, dtype=float).ravel()[:2], cmap=cmap_name)
 
 
 def _normalise_rowcols(rowcols: Any, count: int) -> tuple[int, int]:
@@ -649,14 +706,14 @@ def _default_spline_path(EEG: dict[str, Any]) -> str:
 
 
 def _default_title(EEG: dict[str, Any], typeplot: int) -> str:
-    prefix = "ERP scalp maps of dataset:" if int(typeplot) else "Components of dataset:"
+    prefix = "ERP scalp maps of dataset:" if int(typeplot) else "Components of dataset: "
     setname = str(EEG.get("setname") or "").strip()
-    return f"{prefix} {setname}".rstrip()
+    return f"{prefix}{setname}".rstrip()
 
 
 def _default_transform_text(EEG: dict[str, Any], meshfile: str | Path) -> str:
     transform = default_headplot_mesh_transform(meshfile, dict(EEG.get("chaninfo") or {}))
-    return " ".join(f"{value:g}" for value in transform)
+    return "".join(f"{value:13.6g}" for value in transform).strip()
 
 
 def _component_items_value(EEG: dict[str, Any]) -> str:

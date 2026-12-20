@@ -1,0 +1,88 @@
+{
+  "title": "View many chan or comp. properties -- pop_viewprops",
+  "geometry": [
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": false,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Channel indices to plot:"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "1:32",
+      "tag",
+      "",
+      "tooltip",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Spectral options (see spectopo() help):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "'freqrange', [2 64]",
+      "tag",
+      "",
+      "tooltip",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Erpimage options (see erpimage() help):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "",
+      "tooltip",
+      ""
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      " Draw events over scrolling channel activity",
+      "value",
+      1,
+      "tag",
+      "",
+      "tooltip",
+      ""
+    ]
+  ],
+  "name": "pop_viewprops.channel",
+  "source": "plugins/ICLabel/viewprops/pop_viewprops.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

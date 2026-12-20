@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 from eegprep.functions.adminfunc.storage import MemmapData
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording
 from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
 from eegprep.functions.sigprocfunc.loadcnt import loadcnt
 from tests.eeglab_tests import eeglab_test
@@ -84,9 +84,7 @@ def _write_cnt(
     for event in events:
         keypad_accept = (int(event.get("accept_ev1", 0)) << 4) | int(event.get("keypad", 0))
         event_offset = (
-            int(event["sample"])
-            if event_type == 3
-            else data_offset + (int(event["sample"]) + 1) * channels * dtype.itemsize
+            int(event["sample"]) if event_type == 3 else data_offset + int(event["sample"]) * channels * dtype.itemsize
         )
         if event_type == 1:
             event_records.extend(
@@ -180,8 +178,9 @@ def test_current_pop_loadcnt_wrapper_cases(
     assert case1["nbchan"] == case4["nbchan"] == 2
     assert case1["srate"] == case4["srate"] == 1
     assert [channel["labels"] for channel in case1["chanlocs"]] == ["E1", "E2"]
-    assert [event["type"] for event in case1["event"]] == [7, "boundary", 8]
-    assert [event["type"] for event in case8["event"]] == [7, "keyboard4", "keypad3", "boundary", 8]
+    # pop_loadcnt.m:222 -> eeg_checkset.m:395-400 num2str's a numeric type beside text.
+    assert [event["type"] for event in case1["event"]] == ["7", "boundary", "8"]
+    assert [event["type"] for event in case8["event"]] == ["7", "keyboard4", "keypad3", "boundary", "8"]
     assert [event["latency"] for event in case8["event"]] == [1, 11, 21, 31, 1101]
     assert [event["urevent"] for event in case8["event"]] == list(range(5))
     assert "'keystroke', 'on'" in command
@@ -263,28 +262,26 @@ def test_pop_loadcnt_normalizes_type3_global_sample_frames(tmp_path: Path) -> No
     low_level = loadcnt(path, dataformat="int32")
     eeg = pop_loadcnt(path, dataformat="int32")
 
-    assert [event["offset"] for event in low_level["event"]] == [1, 10]
+    assert [event["offset"] for event in low_level["event"]] == [0, 9]
     assert [event["latency"] for event in eeg["event"]] == [1, 10]
 
 
-def test_pop_fileio_routes_cnt_through_standalone_loader(
+def test_recording_import_routes_cnt_through_standalone_loader(
     cnt_files: tuple[Path, Path, np.ndarray, np.ndarray],
 ) -> None:
     int16_file, _int32_file, _counts16, _counts32 = cnt_files
 
-    eeg, command = pop_fileio(
+    eeg = _read_recording(
         int16_file,
         dataformat="int16",
         blockrange=[10, 31],
         keystroke="on",
-        return_com=True,
     )
 
     assert eeg["data"].shape == (2, 21)
     assert eeg["event"][0]["latency"] == 1
     assert eeg["event"][0]["type"] == "keyboard4"
-    assert "'blockrange', [10 31]" in command
-    assert eeg["history"] == command
+    assert "pop_loadcnt" in eeg["history"]
 
 
 def test_loadcnt_warns_and_truncates_a_request_at_end_of_recording(

@@ -105,8 +105,8 @@ def pop_rejkurt_dialog_spec(EEG: dict[str, Any], icacomp: int | bool = 1) -> Dia
         function_name="pop_rejkurt",
         eeglab_source="functions/popfunc/pop_rejkurt.m",
         help_text="pophelp('pop_rejkurt')",
-        size=(600, 320),
-        geometry=((1, 0.1, 0.75),) * 3 + ((1, 0.26, 0.9),) + (1,) + ((1, 0.22, 0.85),) * 2,
+        layout="supergui",
+        geometry=((1, 0.1, 0.75),) * 3 + ((1, 0.26, 0.9),) + ((1,),) + ((1, 0.22, 0.85),) * 2,
         controls=(
             ControlSpec("text", row_label),
             ControlSpec("spacer"),
@@ -123,10 +123,10 @@ def pop_rejkurt_dialog_spec(EEG: dict[str, Any], icacomp: int | bool = 1) -> Dia
             ControlSpec("spacer"),
             ControlSpec("text", "Display previous rejection marks"),
             ControlSpec("spacer"),
-            ControlSpec("checkbox", tag="superpose", value=True),
+            ControlSpec("checkbox", " ", tag="superpose", value=True),
             ControlSpec("text", "Reject marked trial(s)"),
             ControlSpec("spacer"),
-            ControlSpec("checkbox", tag="reject", value=False),
+            ControlSpec("checkbox", " ", tag="reject", value=False),
         ),
     )
 

@@ -24,4 +24,4 @@ variable-name prefix. EGI channel locations are selected from the packaged
 montages when the channel count is recognized. Pass `fileloc=""` to leave the
 default numbered channel labels in place.
 
-See also: POP_IMPORTDATA, POP_FILEIO, READEGILOCS
+See also: POP_IMPORTDATA, POP_READEGI, READEGILOCS

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from eegprep.functions.popfunc.plot_utils import history_command
 import numpy as np
 
+from eegprep.functions.adminfunc.vararg2str import matlab_array2str
+from eegprep.functions.guifunc.inputgui import inputgui
+from eegprep.functions.guifunc.questdlg2 import questdlg2
+from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.popfunc._eegplot_rejection import (
     DEFAULT_REJECTION_COLORS,
     MANUAL_REJECTION_COLOR,
@@ -15,9 +18,11 @@ from eegprep.functions.popfunc._eegplot_rejection import (
     pad_rejection_rows,
     rejection_family_color,
     rejection_row_count,
+    show_marked_epochs_notice,
 )
 from eegprep.functions.popfunc._rejection import copy_eeg
 from eegprep.functions.popfunc.eeg_eegrej import eeg_eegrej
+from eegprep.functions.popfunc.plot_utils import history_command
 from eegprep.functions.popfunc.pop_rejepoch import pop_rejepoch
 from eegprep.functions.sigprocfunc.eegplot import (
     eegplot,
@@ -28,16 +33,25 @@ from eegprep.functions.sigprocfunc.eegplot import (
     winrej_to_array,
 )
 
-
 CONTINUOUS_MANUAL_WINREJ = "rejmanualwinrej"
 CONTINUOUS_ICA_MANUAL_WINREJ = "icarejmanualwinrej"
+_REJECT_OMITTED = object()
+_CONTINUOUS_REJECT_INSTRUCTIONS = (
+    "Mark stretches of continuous data for rejection\n"
+    "by dragging the left mouse button. Click on marked\n"
+    'stretches to unmark. When done,press "REJECT" to\n'
+    "excise marked stretches (Note: Leaves rejection\n"
+    "boundary markers in the event table)."
+)
+_EPOCH_REJECT_QUESTION = "Are you sure, you want to reject the labeled trials ?"
+_EPOCH_REJECT_TITLE = "Reject pre-labelled epochs -- pop_rejepoch()"
 
 
 def pop_eegplot(
     EEG: dict[str, Any] | None = None,
     icacomp: int = 1,
-    superpose: int = 0,
-    reject: int = 1,
+    superpose: Any = _REJECT_OMITTED,
+    reject: Any = _REJECT_OMITTED,
     topcommand: Any = None,
     *args: Any,
     return_com: bool = False,
@@ -47,11 +61,22 @@ def pop_eegplot(
     """Inspect EEG channel or component activity in the scrolling browser.
 
     The browser edits marks in window-local state. Data or rejection fields are
-    changed only when the Accept/Reject callback runs.
+    changed only when the Accept/Reject callback runs. Omitting ``reject`` on
+    continuous data shows the rejection instruction dialog before the browser
+    opens. Pass ``reject`` explicitly, or ``show=False``, to skip that dialog.
+    Omitting ``superpose`` and ``reject`` on epoched data asks whether to add to
+    previously marked rejections and whether to reject marked trials.
     """
     del topcommand
     if EEG is None:
         raise ValueError("pop_eegplot requires a non-empty EEG dataset")
+    superpose_omitted = superpose is _REJECT_OMITTED
+    if superpose_omitted:
+        superpose = 0
+    reject_omitted = reject is _REJECT_OMITTED
+    if reject_omitted:
+        reject = 1
+    reject = int(reject)
     if icacomp not in {0, 1}:
         raise ValueError("icacomp must be 1 for data channels or 0 for components")
     if int(bool(icacomp)) == 0:
@@ -63,15 +88,26 @@ def pop_eegplot(
     )
     options.setdefault("events", EEG.get("event", []))
     accept_callback = options.pop("command_callback", None)
+    trials = int(EEG.get("trials", 1) or 1)
+    # pop_eegplot.m asks these two questions when called with fewer than 3 arguments on epoched data with events.
+    events = EEG.get("event")
+    has_events = events is not None and len(events) > 0
+    ask_epoch_options = show and superpose_omitted and reject_omitted and trials > 1 and has_events
+    if ask_epoch_options and not (return_com and accept_callback is None):
+        epoch_options = pop_eegplot_epoch_options(icacomp)
+        if epoch_options is None:
+            return (None, "") if return_com else None
+        superpose, reject = epoch_options
     options.setdefault("wincolor", manual_rejection_color(EEG))
     options.setdefault("butlabel", "Reject" if int(bool(reject)) else "Update Marks")
-    trials = int(EEG.get("trials", 1) or 1)
     if trials > 1:
         options.setdefault("winrej", _initial_epoch_winrej(EEG, icacomp, superpose))
     else:
         options.setdefault("winrej", _initial_continuous_winrej(EEG, icacomp))
 
     def _accept(winrej: np.ndarray) -> None:
+        if int(bool(reject)) and _epoch_reject_pending(EEG, winrej) and not _confirm_epoch_rejection():
+            return
         eeg_out, accept_command = apply_eegplot_rejections(
             EEG,
             winrej,
@@ -80,6 +116,8 @@ def pop_eegplot(
             reject=reject,
             return_com=True,
         )
+        if not int(bool(reject)):
+            show_marked_epochs_notice()
         if accept_callback is not None:
             accept_callback(eeg_out, accept_command)
 
@@ -88,6 +126,8 @@ def pop_eegplot(
             "pop_eegplot(return_com=True) opens a non-blocking browser; pass command_callback to receive "
             "accepted browser results, or use apply_eegplot_rejections for programmatic rejection."
         )
+    if show and reject_omitted and reject and trials <= 1 and not _confirm_continuous_reject_instructions():
+        return (None, "") if return_com else None
     if show:
         options["command_callback"] = _accept
     if icacomp == 1:
@@ -102,6 +142,36 @@ def pop_eegplot(
     if return_com and show:
         return (None, command)
     return (EEG, command) if return_com else window
+
+
+def pop_eegplot_epoch_dialog_spec(icacomp: int = 1) -> DialogSpec:
+    """Return the epoch-inspection options dialog shown before the browser opens."""
+    return DialogSpec(
+        title=(
+            "Manual component rejection -- pop_eegplot()"
+            if int(icacomp) == 0
+            else "Reject epochs by visual inspection -- pop_eegplot()"
+        ),
+        function_name="pop_eegplot",
+        eeglab_source="functions/popfunc/pop_eegplot.m",
+        help_text="pophelp('pop_eegplot')",
+        layout="supergui",
+        geometry=((2, 0.2), (2, 0.2)),
+        controls=(
+            ControlSpec("text", "Add to previously marked rejections? (checked=yes)"),
+            ControlSpec("checkbox", tag="superpose", value=True),
+            ControlSpec("text", "Reject marked trials? (checked=yes)"),
+            ControlSpec("checkbox", tag="reject", value=False),
+        ),
+    )
+
+
+def pop_eegplot_epoch_options(icacomp: int = 1, renderer: Any | None = None) -> tuple[int, int] | None:
+    """Ask how to apply epoch marks; return ``(superpose, reject)`` or ``None`` on cancel."""
+    result = inputgui(pop_eegplot_epoch_dialog_spec(icacomp), renderer=renderer)
+    if result is None:
+        return None
+    return int(bool(result.get("superpose"))), int(bool(result.get("reject")))
 
 
 def eegplot_accept_creates_dataset(input_eeg: dict[str, Any], output_eeg: dict[str, Any], reject: int = 1) -> bool:
@@ -138,9 +208,13 @@ def apply_eegplot_rejections(
     trials = int(out.get("trials", 1) or 1)
     if trials <= 1:
         if int(bool(reject)):
-            if rows.size:
-                out = eeg_eegrej(out, eegplot2event(rows, -1))
+            regions = eegplot2event(rows, -1) if rows.size else np.zeros((0, 0))
+            if regions.size:
+                out, reduced = eeg_eegrej(out, regions, return_regions=True)
                 _clear_continuous_marks(out, icacomp=icacomp)
+                command = f"EEG = eeg_eegrej( EEG, {matlab_array2str(reduced)});"
+            else:
+                command = ""
         else:
             _store_continuous_marks(out, rows, icacomp=icacomp)
         return (out, command) if return_com else out
@@ -154,9 +228,31 @@ def apply_eegplot_rejections(
         row_marks = np.zeros((rejection_row_count(out, icacomp), trials), dtype=bool)
         store_superpose = 0
     _store_epoch_marks(out, trial_marks, row_marks, icacomp=icacomp, superpose=store_superpose)
-    if int(bool(reject)) and trial_marks.any():
-        out, _reject_command = pop_rejepoch(out, trial_marks, 1, return_com=True)
+    if int(bool(reject)):
+        command = ""
+        if np.asarray(trial_marks).any():
+            out, command = pop_rejepoch(out, trial_marks, 0, return_com=True)
     return (out, command) if return_com else out
+
+
+def _epoch_reject_pending(EEG: dict[str, Any], winrej: Any) -> bool:
+    if int(EEG.get("trials", 1) or 1) <= 1:
+        return False
+    rows = _as_winrej_rows(winrej)
+    if rows.size == 0:
+        return False
+    trials = int(EEG.get("trials", 1) or 1)
+    pnts = int(EEG.get("pnts", np.asarray(EEG.get("data")).shape[1]))
+    trial_marks, _row_marks = eegplot2trial(rows, pnts, trials, manual_rejection_color(EEG), None)
+    return bool(np.asarray(trial_marks).any())
+
+
+def _confirm_continuous_reject_instructions() -> bool:
+    return questdlg2(_CONTINUOUS_REJECT_INSTRUCTIONS, "Warning", "Cancel", "Continue", "Continue") == "Continue"
+
+
+def _confirm_epoch_rejection() -> bool:
+    return questdlg2(_EPOCH_REJECT_QUESTION, _EPOCH_REJECT_TITLE, "NO", "YES", "YES") == "YES"
 
 
 def _initial_epoch_winrej(EEG: dict[str, Any], icacomp: int, superpose: int) -> np.ndarray:

@@ -1,0 +1,329 @@
+{
+  "name": "pop_jointprob.ica",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 882.6167151705097,
+    "height": 273
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Component (indices; Ex: 2 6:8 10):",
+      "visible": "on",
+      "position": [
+        44.44129144979852,
+        231.30414814814813,
+        416.24249014639634,
+        26.625925925925884
+      ],
+      "extent": [
+        0,
+        0,
+        258.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "cpnum",
+      "string": "1:32",
+      "visible": "on",
+      "position": [
+        536.4404738928191,
+        230.50537037037037,
+        304.42449413661905,
+        23.96333333333331
+      ],
+      "extent": [
+        0,
+        0,
+        36,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Single-component limit(s) (std. dev(s).: Ex: 2 2 2.5):",
+      "visible": "on",
+      "position": [
+        44.44129144979852,
+        204.6782222222222,
+        416.24249014639634,
+        26.625925925925856
+      ],
+      "extent": [
+        0,
+        0,
+        378.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "singlelimit",
+      "string": "5",
+      "visible": "on",
+      "position": [
+        536.4404738928191,
+        203.87944444444443,
+        304.42449413661905,
+        23.96333333333331
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "All-component limit(s) (std. dev(s).: Ex: 2 2.1 2):",
+      "visible": "on",
+      "position": [
+        44.44129144979852,
+        178.0522962962963,
+        416.24249014639634,
+        26.625925925925884
+      ],
+      "extent": [
+        0,
+        0,
+        350.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "alllimit",
+      "string": "5",
+      "visible": "on",
+      "position": [
+        536.4404738928191,
+        177.25351851851855,
+        304.42449413661905,
+        23.96333333333331
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Visualization type",
+      "visible": "on",
+      "position": [
+        44.44129144979852,
+        151.42637037037034,
+        352.0506776222649,
+        26.625925925925884
+      ],
+      "extent": [
+        0,
+        0,
+        137.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "tag": "specmethod",
+      "string": [
+        "REJECTTRIALS",
+        "EEGPLOT"
+      ],
+      "visible": "on",
+      "position": [
+        527.122307558671,
+        150.62759259259258,
+        313.7426604707672,
+        23.96333333333331
+      ],
+      "extent": [
+        0,
+        0,
+        129.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Display previous rejection marks",
+      "visible": "on",
+      "position": [
+        44.44129144979852,
+        98.17451851851852,
+        368.706337253351,
+        26.625925925925884
+      ],
+      "extent": [
+        0,
+        0,
+        245.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "tag": "rejmarks",
+      "string": " ",
+      "visible": "on",
+      "position": [
+        532.1190054479968,
+        97.37574074074075,
+        308.7459625814414,
+        23.963333333333324
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Reject marked trial(s)",
+      "visible": "on",
+      "position": [
+        44.44129144979852,
+        71.5485925925926,
+        368.706337253351,
+        26.625925925925884
+      ],
+      "extent": [
+        0,
+        0,
+        161.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "tag": "rejtrials",
+      "string": " ",
+      "visible": "on",
+      "position": [
+        532.1190054479968,
+        70.74981481481483,
+        308.7459625814414,
+        23.963333333333352
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "help",
+      "string": "Help",
+      "visible": "on",
+      "position": [
+        44.44129144979852,
+        17.497962962962962,
+        79.94414023298268,
+        23.963333333333335
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        672.9822735401746,
+        17.497962962962962,
+        79.9441402329827,
+        23.963333333333335
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        760.9208277964555,
+        17.497962962962962,
+        79.9441402329827,
+        23.963333333333335
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

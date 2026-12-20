@@ -8,12 +8,53 @@ import numpy as np
 from eegprep.plugins.firfilt.design import design_fir
 
 from ...functions.miscfunc.misc import finite_matmul, round_mat
-from .private.channel_removal import remove_channels_without_pop_select, update_clean_channel_mask
+from ...functions.sigprocfunc.electrode_geometry import validate_electrode_positions
+from .private.channel_removal import (
+    copy_clean_channel_mask,
+    remove_channels_without_pop_select,
+    update_clean_channel_mask,
+)
 from .private.ransac import calc_projector
 from .private.sigproc import filtfilt_fast
 from .private.stats import mad
 
 logger = logging.getLogger(__name__)
+
+# Historical RANSAC seed. The default keeps the previous fixed draw sequence.
+DEFAULT_RANSAC_SEED = 5489
+
+
+def _is_missing_coord(value: Any) -> bool:
+    """True when MATLAB ``isempty`` is true: ``[]``, ``''``, an empty array, or None."""
+    if value is None or (isinstance(value, str) and value == ''):
+        return True
+    if isinstance(value, np.ndarray):
+        return value.size == 0
+    return isinstance(value, (list, tuple)) and len(value) == 0
+
+
+def _coord_or_nan(value: Any) -> float:
+    if _is_missing_coord(value):
+        return np.nan
+    if isinstance(value, (list, tuple, np.ndarray)):
+        arr = np.asarray(value, dtype=float).reshape(-1)
+        if arr.size != 1:
+            raise ValueError('channel coordinate must be a scalar')
+        return float(arr[0])
+    return float(value)
+
+
+def _concat_length(values: list[Any]) -> int:
+    """Element count of ``[chanlocs.X]``: empty coordinates contribute nothing."""
+    total = 0
+    for value in values:
+        if _is_missing_coord(value):
+            continue
+        if isinstance(value, (list, tuple, np.ndarray)):
+            total += int(np.asarray(value).size)
+        else:
+            total += 1
+    return total
 
 
 def clean_channels(
@@ -24,7 +65,10 @@ def clean_channels(
     max_broken_time: float = 0.4,
     num_samples: int = 50,
     subset_size: float = 0.25,
-) -> Dict[str, Any]:
+    *,
+    seed: int = DEFAULT_RANSAC_SEED,
+    return_diagnostics: bool = False,
+) -> Dict[str, Any] | tuple[Dict[str, Any], Dict[str, Any]]:
     """Remove channels with problematic data from a continuous data set.
 
     This is an automated artifact rejection function which ensures that the data contains no channels
@@ -55,14 +99,47 @@ def clean_channels(
         ``round(subset_size * nbchan)`` channels are drawn, including when
         ``subset_size`` is greater than or equal to 1. A count larger than
         the number of channels raises ``ValueError``.
+      seed: Seed for the RANSAC subset draws. The default is 5489. Draws use
+        ``numpy.random.RandomState`` in the same order as the fixed seed did.
+      return_diagnostics: When true, return ``(EEG, diagnostics)`` instead of
+        ``EEG``. The dict holds the noise scores, noise z-scores, noise flags,
+        RANSAC correlations, correlation flags, window offsets, criteria,
+        ``seed``, and any prior ``clean_channel_mask``. Channel indices and
+        sample offsets are 0-based positions in the input. Correlations cover
+        ``usable_channels`` only. ``usable_locations`` and ``projector`` are
+        the arguments and result of ``calc_projector`` for
+        ``RandomState(seed)``. ``window_length`` is the sample count of each
+        window. ``detected_channels`` is the removal criterion and
+        ``removed_channels`` is what this call deleted. More than 75% flagged
+        raises ``ValueError``. ``clean_channel_mask`` on the dataset is true
+        for original channels that remain. It is left unchanged when nothing
+        is removed.
+
+    The input ``data`` array is replaced with float64 for the computation,
+    and the returned dataset stores float32 when the input was float32. When
+    nothing is removed, the same dataset object is returned and ``etc`` is
+    unchanged.
+    When channels are removed, the returned dataset is new. The caller's
+    channel count and ``etc`` stay as they were, while the caller's samples
+    are the float64 array written before that copy. Copy the dataset with
+    ``copy.deepcopy`` first when the original recording must be preserved.
+
+    Identical or collinear electrode positions raise ``ValueError``.
+    Planar or nearly planar positions, including a ring, warn and channel
+    removal still runs. EEGLAB does not reject those layouts.
 
     Returns
     -------
     EEG : data set with bad channels removed
+    diagnostics : dict, only when ``return_diagnostics`` is true
     """
+    single_input = np.asarray(EEG['data']).dtype == np.float32
     EEG['data'] = np.asarray(EEG['data'], dtype=np.float64)
     C, S = EEG['data'].shape
     Fs = EEG['srate']
+    window_len_seconds = float(window_len)
+    max_broken_time_argument = float(max_broken_time)
+    subset_size_argument = float(subset_size)
     chanlocs = EEG.get('chanlocs')
     if chanlocs is None or len(chanlocs) == 0:
         raise ValueError('To use this function most of your channels should have X,Y,Z location measurements.')
@@ -84,6 +161,8 @@ def clean_channels(
 
     logger.info('Scanning for bad channels...')
 
+    noisiness = None
+    znoise = None
     if Fs > 100:
         B = design_fir(100, 2 * np.array([0, 45, 50, Fs / 2]) / Fs, [1, 1, 0, 0])
         X = np.zeros((S, C))
@@ -99,18 +178,26 @@ def clean_channels(
         X = EEG['data'].T
         noise_mask = np.zeros(C, dtype=bool)  # transpose added in MATLAB comment
 
-    xyz = [[ch.get(coord, np.nan) for ch in EEG['chanlocs']] for coord in ['X', 'Y', 'Z']]
-    xyz = [[x if not (isinstance(x, np.ndarray) and x.size == 0) else np.nan for x in xyz_sub] for xyz_sub in xyz]
-    xyz = np.asarray([np.asarray([np.nan if x is None else x for x in row], dtype=float) for row in xyz])
-    if np.mean(np.any(np.isnan(xyz), axis=0)) > 0.5:
+    coordinate_values = [[channel.get(coord) for channel in chanlocs] for coord in ('X', 'Y', 'Z')]
+    # clean_channels.m: length([chanlocs.X/Y/Z]) > n*0.5, then RANSAC uses complete triples only.
+    if any(_concat_length(values) <= len(chanlocs) * 0.5 for values in coordinate_values):
         raise ValueError('To use this function most of your channels should have X,Y,Z location measurements.')
-    usable_channels = np.where(~np.any(np.isnan(xyz), axis=0))[0]
+    missing = np.asarray(
+        [[_is_missing_coord(value) for value in values] for values in coordinate_values],
+        dtype=bool,
+    )
+    usable_channels = np.flatnonzero(~np.any(missing, axis=0))
+    xyz = np.full((3, len(chanlocs)), np.nan)
+    for index in usable_channels:
+        for axis, values in enumerate(coordinate_values):
+            xyz[axis, index] = _coord_or_nan(values[index])
 
     locs = xyz[:, usable_channels].T
+    validate_electrode_positions(locs, operation="clean_channels")
     X = np.asarray(X[:, usable_channels])
 
-    # replicate MATLAB's default randseed, for exact compatibility
-    stream = np.random.RandomState(5489)
+    # Replicate MATLAB's default randseed, for exact compatibility.
+    stream = np.random.RandomState(seed)
     P = np.asarray(calc_projector(locs, num_samples, subset_size, stream=stream))
     corrs = np.zeros((len(usable_channels), W))
 
@@ -141,6 +228,7 @@ def clean_channels(
     removed_channels = np.zeros(C, dtype=bool)
     removed_channels[usable_channels] = np.sum(flagged, axis=1) * window_len > max_broken_time
     removed_channels = removed_channels | noise_mask
+    prior_clean_channel_mask = copy_clean_channel_mask(EEG) if return_diagnostics else None
 
     if np.mean(removed_channels) > 0.75:
         raise ValueError(
@@ -162,4 +250,37 @@ def clean_channels(
             EEG = remove_channels_without_pop_select(EEG, removed_channels)
         update_clean_channel_mask(EEG, removed_channels)
 
-    return EEG
+    if single_input:
+        EEG['data'] = np.asarray(EEG['data'], dtype=np.float32)
+    if not return_diagnostics:
+        return EEG
+    return EEG, {
+        'seed': seed,
+        'index_base': 0,
+        'criteria': {
+            'corr_threshold': float(corr_threshold),
+            'noise_threshold': float(noise_threshold),
+            'window_len': window_len_seconds,
+            'max_broken_time': max_broken_time_argument,
+            'max_broken_time_samples': float(max_broken_time),
+            'num_samples': int(num_samples),
+            'subset_size': subset_size_argument,
+            'subset_count': int(subset_size),
+            'noise_criterion_applied': noisiness is not None,
+        },
+        'usable_channels': usable_channels,
+        'usable_locations': locs,
+        'projector': P,
+        'window_offsets': offsets,
+        'window_length': int(window_len),
+        'noise_scores': noisiness,
+        'noise_zscores': znoise,
+        'noise_flags': noise_mask,
+        'correlations': corrs,
+        'correlation_flags': flagged,
+        'flagged_window_counts': np.sum(flagged, axis=1),
+        'detected_channels': np.array(removed_channels, dtype=bool, copy=True),
+        'removed_channels': np.array(removed_channels, dtype=bool, copy=True),
+        'prior_clean_channel_mask': prior_clean_channel_mask,
+        'clean_channel_mask': copy_clean_channel_mask(EEG),
+    }

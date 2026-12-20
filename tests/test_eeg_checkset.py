@@ -5,14 +5,24 @@ This module tests the eeg_checkset function that validates and normalizes
 EEG data structures, ensuring required fields exist and have correct types.
 """
 
+import logging
+import math
 import unittest
 import sys
 import numpy as np
+import pytest
+from scipy.io import whosmat
 
 # Add src to path for imports
 sys.path.insert(0, 'src')
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset, strict_mode
+from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.miscfunc.pinv import pinv
+from eegprep.functions.popfunc._matlab_fields import normalize_icachansind
+from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.utils.testing import DebuggableTestCase
 
 
@@ -39,6 +49,20 @@ class TestEegChecksetTypeConversion(DebuggableTestCase):
         self.assertEqual(result['xmax'], 3.996)
         self.assertIsInstance(result['xmax'], float)
 
+    def test_epoch_latency_half_ulp_rounds_away_from_zero(self):
+        eeg = {
+            'data': np.zeros((1, 2, 2)),
+            'nbchan': 1,
+            'pnts': 2,
+            'trials': 2,
+            'srate': 1000.0,
+            'xmin': 0.5e-11,
+            'xmax': 0.5e-11 + 0.001,
+            'event': [{'type': 'stim', 'latency': 1.0, 'epoch': 1}],
+        }
+        result = eeg_checkset(eeg)
+        self.assertEqual(result['epoch'][0]['eventlatency'], [1e-8])
+
     def test_xmax_half_frame_uses_matlab_rounding(self):
         """100.5 frames snaps. Python round(100.5) is 100 and would keep 0.995 s."""
         eeg = {
@@ -52,6 +76,67 @@ class TestEegChecksetTypeConversion(DebuggableTestCase):
         }
         result = eeg_checkset(eeg)
         self.assertAlmostEqual(result['xmax'], 0.99)
+
+    def test_mixed_event_types_use_num2str(self):
+        """65.0 next to a boundary becomes '65', the same text as num2str(65)."""
+        eeg = create_minimal_eeg()
+        eeg['event'] = [
+            {'type': 65.0, 'latency': 10.0},
+            {'type': 'boundary', 'latency': 40.0, 'duration': 1.0},
+        ]
+        result = eeg_checkset(eeg)
+        self.assertEqual([event['type'] for event in result['event']], ['65', 'boundary'])
+
+    def test_numeric_event_types_stay_numeric(self):
+        eeg = create_minimal_eeg()
+        eeg['event'] = [{'type': 65.0, 'latency': 10.0}, {'type': 2, 'latency': 20.0}]
+        result = eeg_checkset(eeg)
+        self.assertEqual([event['type'] for event in result['event']], [65.0, 2])
+
+    def test_num2str_precision(self):
+        cases = (
+            (math.pi, '3.1416'),
+            (1234.5678, '1234.5678'),
+            (0.5, '0.5'),
+            (1e20, '1e+20'),
+        )
+        for number, text in cases:
+            with self.subTest(number=number):
+                eeg = create_minimal_eeg()
+                eeg['event'] = [
+                    {'type': number, 'latency': 2.0},
+                    {'type': 'boundary', 'latency': 4.0, 'duration': 1.0},
+                ]
+                result = eeg_checkset(eeg)
+                self.assertEqual(result['event'][0]['type'], text)
+
+    def test_eventconsistency_checks_past_the_first_100_events(self):
+        eeg = create_minimal_eeg()
+        eeg['event'] = [{'type': index + 1, 'latency': float(index + 1)} for index in range(100)]
+        eeg['event'].append({'type': 'boundary', 'latency': 200.0, 'duration': 1.0})
+        full = eeg_checkset(
+            {
+                'data': eeg['data'],
+                'srate': eeg['srate'],
+                'xmin': 0.0,
+                'xmax': eeg['xmax'],
+                'event': [dict(event) for event in eeg['event']],
+            }
+        )
+        self.assertEqual(full['event'][0]['type'], 1)
+        self.assertEqual(full['event'][-1]['type'], 'boundary')
+        consistent = eeg_checkset(
+            {
+                'data': eeg['data'],
+                'srate': eeg['srate'],
+                'xmin': 0.0,
+                'xmax': eeg['xmax'],
+                'event': [dict(event) for event in eeg['event']],
+            },
+            'eventconsistency',
+        )
+        self.assertEqual(consistent['event'][0]['type'], '1')
+        self.assertEqual(consistent['event'][-1]['type'], 'boundary')
 
 
 class TestEegChecksetDataSqueezing(DebuggableTestCase):
@@ -89,6 +174,25 @@ class TestEegChecksetDataSqueezing(DebuggableTestCase):
 
         self.assertEqual(result['icaact'].shape, (1, 8))
 
+    def test_empty_icawinv_is_recomputed_from_weights_and_sphere(self):
+        weights = np.array([[0.25, -0.5], [0.5, 0.25]], dtype=np.float64)
+        sphere = np.array([[0.8, 0.1], [-0.2, 1.1]], dtype=np.float64)
+        expected = pinv(weights @ sphere)
+        for icawinv in (np.array([]), None):
+            eeg = create_minimal_eeg()
+            eeg.update(
+                {
+                    'icaweights': weights,
+                    'icasphere': sphere,
+                    'icawinv': icawinv,
+                    'icachansind': np.arange(eeg['data'].shape[0]),
+                    'icaact': np.array([]),
+                }
+            )
+            result = eeg_checkset(eeg)
+            np.testing.assert_allclose(result['icawinv'], expected)
+            np.testing.assert_allclose(result['icaweights'], weights)
+
     def test_icaact_product_uses_the_data_dtype(self):
         weights = np.array([[0.25, -0.5, 0.125, 0.125]], dtype=np.float64)
         sphere = np.eye(4, dtype=np.float64)
@@ -117,6 +221,33 @@ class TestEegChecksetDataSqueezing(DebuggableTestCase):
         expected = np.asfortranarray(unmixing, dtype=np.float32) @ flat
         self.assertEqual(result['icaact'].dtype, np.float32)
         np.testing.assert_array_equal(result['icaact'], expected)
+
+    def test_rank_reduced_decomposition_keeps_its_activations(self):
+        """eeg_checkset.m:997 compares icachansind with the sphere columns, so two components of four channels are valid."""
+        weights = np.array([[1.0, 0.5], [-0.5, 1.0]])
+        sphere = np.array([[0.5, 0.25, 0.0, -0.25], [0.0, 0.5, -0.5, 0.25]])
+        data = np.arange(1, 33, dtype=np.float32).reshape(4, 8)
+        eeg = {
+            'data': data,
+            'nbchan': 4,
+            'pnts': 8,
+            'trials': 1,
+            'srate': 128.0,
+            'xmin': 0.0,
+            'xmax': 7 / 128,
+            'icaweights': weights,
+            'icasphere': sphere,
+            'icawinv': np.linalg.pinv(weights @ sphere),
+            'icachansind': np.arange(4),
+            'icaact': np.array([]),
+        }
+
+        result = eeg_checkset(eeg)
+
+        self.assertEqual(result['icaact'].shape, (2, 8))
+        unmixing = np.asarray(result['icaweights']) @ np.asarray(result['icasphere'])
+        # A single precision product of samples up to 32: one float32 step of 32 is 3.8e-6.
+        np.testing.assert_allclose(result['icaact'], unmixing @ data, rtol=0, atol=1e-5)
 
     def test_single_trial_clears_epoch_and_event_epoch_field(self):
         """Like eeg_checkset.m, trials == 1 drops the epoch struct and event.epoch."""
@@ -157,6 +288,253 @@ class TestEegChecksetStrictMode(DebuggableTestCase):
 
         with self.assertRaises(Exception):
             eeg_checkset(eeg2)
+
+
+CHECKSET_LOGGER = 'eegprep.functions.adminfunc.eeg_checkset'
+
+
+def _field_warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("Field '")]
+
+
+def test_ascii_import_store_and_round_trip_emit_no_field_warnings(caplog, tmp_path):
+    samples = np.arange(10000.0).reshape(10, 1000)
+    path = tmp_path / 'samples.txt'
+    np.savetxt(path, samples)
+    with caplog.at_level(logging.WARNING, logger=CHECKSET_LOGGER):
+        eeg = pop_importdata(data=str(path), dataformat='ascii', srate=250)
+        session = EEGPrepSession()
+        session.store_current(eeg, new=True)
+        pop_saveset(session.EEG, str(tmp_path / 'samples.set'))
+        loaded = pop_loadset(str(tmp_path / 'samples.set'))
+    assert _field_warnings(caplog) == []
+    np.testing.assert_array_equal(loaded['data'], samples)
+    stored_types = {name: kind for name, _, kind in whosmat(tmp_path / 'samples.set')}
+    assert stored_types['session'] == stored_types['run'] == 'double'
+    subset = pop_loadset(str(tmp_path / 'samples.set'), loadmode=[1, 2])
+    assert subset['icachansind'].dtype.kind in 'iu'
+    for dataset in (eeg_emptyset(), eeg, session.EEG, loaded):
+        assert dataset['session'] == dataset['run'] == ''
+        assert dataset['icachansind'].dtype.kind == 'i'
+        for field in ('urchanlocs', 'urevent', 'eventdescription', 'epochdescription', 'specdata', 'specicaact'):
+            assert isinstance(dataset[field], np.ndarray) and dataset[field].size == 0
+
+
+def test_populated_sequences_and_spectra_are_checked_by_content(caplog):
+    eeg = create_minimal_eeg()
+    eeg['urevent'] = [{'type': 'a', 'latency': 1}]
+    eeg['eventdescription'] = ['type', 'latency']
+    eeg['specdata'] = np.zeros((32, 10))
+    with caplog.at_level(logging.WARNING, logger=CHECKSET_LOGGER):
+        eeg_checkset(eeg)
+        assert _field_warnings(caplog) == []
+        eeg['urevent'] = [1, 2]
+        eeg['specdata'] = 'spectra'
+        eeg_checkset(eeg)
+    warnings = _field_warnings(caplog)
+    assert any("'urevent'" in w and 'dictionaries' in w for w in warnings)
+    assert any("'specdata'" in w for w in warnings)
+
+
+def test_recheck_and_reload_populated_optional_fields(tmp_path):
+    eeg = create_minimal_eeg()
+    spectrum = np.arange(6, dtype=np.float32).reshape(1, 6)
+    eeg.update(
+        nbchan=1,
+        session="01",
+        run=np.int32(2),
+        icachansind=[0.0, 31.0],
+        urchanlocs=[{"labels": "Cz"}],
+        urevent=[{"type": "stim", "latency": 3.0}],
+        eventdescription=[["first", "next "], "latency"],
+        epochdescription=["trial"],
+        specdata=spectrum,
+        specicaact=[[1.0, 2.0]],
+    )
+    eeg_checkset(eeg)
+    assert eeg["specdata"] is spectrum
+    saved_fields = {
+        field: eeg[field]
+        for field in (
+            "icachansind",
+            "urchanlocs",
+            "urevent",
+            "eventdescription",
+            "epochdescription",
+            "specdata",
+            "specicaact",
+        )
+    }
+    eeg_checkset(eeg)
+    assert all(eeg[field] is original for field, original in saved_fields.items())
+    path = str(tmp_path / "populated.set")
+    pop_saveset(eeg, path)
+    for dataset in (eeg, pop_loadset(path)):
+        assert dataset["session"] == "01" and dataset["run"] == 2
+        assert dataset["icachansind"].dtype.kind in "iu"
+        np.testing.assert_array_equal(dataset["icachansind"], [0, 31])
+        assert dataset["urchanlocs"].tolist() == [{"labels": "Cz"}]
+        assert dataset["urevent"].tolist() == [{"type": "stim", "latency": 3.0}]
+        assert list(dataset["eventdescription"][0]) == ["first", "next "]
+        assert dataset["epochdescription"].tolist() == ["trial"]
+        np.testing.assert_array_equal(dataset["specdata"], spectrum)
+        assert dataset["specdata"].dtype == spectrum.dtype
+        np.testing.assert_array_equal(dataset["specicaact"], [[1.0, 2.0]])
+
+
+@pytest.mark.parametrize("value", [[2.5], [-1], [32], [np.inf]])
+def test_checkset_rejects_invalid_channel_indices(value):
+    eeg = create_minimal_eeg()
+    eeg["icaweights"] = eeg["icasphere"] = np.eye(32)
+    eeg["icachansind"] = value
+    with pytest.raises(ValueError, match="icachansind"):
+        eeg_checkset(eeg)
+
+
+def test_text_arrays_of_descriptions_reload_as_separate_entries(tmp_path):
+    eeg = create_minimal_eeg()
+    eeg["eventdescription"] = np.array(["type", "latency"])
+    eeg["epochdescription"] = np.array(["trial"])
+    eeg_checkset(eeg)
+    path = str(tmp_path / "described.set")
+    pop_saveset(eeg, path)
+    loaded = pop_loadset(path)
+    assert loaded["eventdescription"].tolist() == ["type", "latency"]
+    assert loaded["epochdescription"].tolist() == ["trial"]
+
+
+def test_normalize_icachansind_rejects_fractional_indices():
+    np.testing.assert_array_equal(normalize_icachansind([1.0, 3.0], matlab_one_based=True), [0, 2])
+    with pytest.raises(ValueError, match='icachansind'):
+        normalize_icachansind([1.0, 2.5], matlab_one_based=True)
+
+
+def test_checkset_preserves_matching_gcompreject_and_resizes_mismatched():
+    for flags in (
+        np.array([0, 0, 1, 0], dtype=int),
+        np.array([False, False, True, False], dtype=bool),
+        np.array([[0.0, 0.0, 1.0, 0.0]], dtype=float),
+        [0, 0, 1, 0],
+    ):
+        eeg = create_minimal_eeg()
+        eeg.update(
+            nbchan=4,
+            data=np.zeros((4, 1000)),
+            icaweights=np.eye(4),
+            icasphere=np.eye(4),
+            icawinv=np.eye(4),
+            icachansind=np.arange(4),
+            reject={'gcompreject': flags.copy() if isinstance(flags, np.ndarray) else list(flags)},
+        )
+        checked = eeg_checkset(eeg_checkset(eeg))
+        stored = checked['reject']['gcompreject']
+        if isinstance(flags, np.ndarray):
+            assert isinstance(stored, np.ndarray)
+            assert stored.shape == flags.shape
+            assert stored.dtype == flags.dtype
+            np.testing.assert_array_equal(stored, flags)
+        else:
+            assert stored == flags
+
+    wrong_len = create_minimal_eeg()
+    wrong_len.update(
+        nbchan=4,
+        data=np.zeros((4, 1000)),
+        icaweights=np.eye(4),
+        icasphere=np.eye(4),
+        icawinv=np.eye(4),
+        icachansind=np.arange(4),
+        reject={'gcompreject': np.array([1, 0])},
+    )
+    resized = eeg_checkset(wrong_len)
+    assert resized['reject']['gcompreject'].shape == (4,)
+    np.testing.assert_array_equal(resized['reject']['gcompreject'], np.zeros(4))
+
+    no_ica = create_minimal_eeg()
+    no_ica['reject'] = {'gcompreject': np.zeros((1, 0))}
+    checked_no_ica = eeg_checkset(no_ica)
+    assert checked_no_ica['reject']['gcompreject'].size == 0
+
+
+def test_checkset_fills_electrode_marks_preserves_custom_colors_and_copies_dicts():
+    eeg = create_minimal_eeg()
+    custom_col = np.array([0.1, 0.2, 0.3])
+    eeg['reject'] = {
+        'rejthresh': np.array([1, 0, 1, 0, 1]),
+        'rejthreshE': np.array([]),
+        'icarejthresh': np.array([1, 1, 0, 0, 1]),
+        'rejmanualcol': custom_col,
+        'rejmanualwinrej': np.ones((1, 5)),
+    }
+    eeg['stats'] = {'jp': np.array([1.5, 2.5])}
+
+    shallow_copy = dict(eeg)
+    checked = eeg_checkset(shallow_copy)
+
+    assert checked['reject']['rejthreshE'].shape == (32, 5)
+    np.testing.assert_array_equal(checked['reject']['rejthreshE'], np.zeros((32, 5)))
+    assert checked['reject']['icarejthreshE'].shape == (32, 5)
+    np.testing.assert_array_equal(checked['reject']['icarejthreshE'], np.zeros((32, 5)))
+    np.testing.assert_array_equal(checked['reject']['rejmanualcol'], custom_col)
+    assert 'rejmanualwinrej' in checked['reject']
+    np.testing.assert_array_equal(checked['stats']['jp'], np.array([1.5, 2.5]))
+
+    assert set(eeg['reject'].keys()) == {
+        'rejthresh',
+        'rejthreshE',
+        'icarejthresh',
+        'rejmanualcol',
+        'rejmanualwinrej',
+    }
+    assert set(eeg['stats'].keys()) == {'jp'}
+
+
+def test_second_checkset_call_keeps_ica_weights_and_rms_backup():
+    eeg = pop_loadset('sample_data/eeglab_data_epochs_ica.set')
+    icaweights = eeg['icaweights'].copy()
+    icawinv = eeg['icawinv'].copy()
+    icaweights_beforerms = eeg['etc']['icaweights_beforerms'].copy()
+    icasphere_beforerms = eeg['etc']['icasphere_beforerms'].copy()
+    icaact = eeg['icaact'].copy()
+
+    checked = eeg_checkset(eeg)
+
+    assert np.array_equal(checked['icaweights'], icaweights)
+    assert np.array_equal(checked['icawinv'], icawinv)
+    assert np.array_equal(checked['etc']['icaweights_beforerms'], icaweights_beforerms)
+    assert np.array_equal(checked['etc']['icasphere_beforerms'], icasphere_beforerms)
+    assert np.array_equal(checked['icaact'], icaact)
+
+
+@pytest.mark.parametrize('mode', ['empty', 'short'])
+def test_checkset_scales_again_when_activations_are_missing_or_missized(mode):
+    eeg = pop_loadset('sample_data/eeglab_data_epochs_ica.set')
+    n_components = eeg['icaweights'].shape[0]
+    pnts = eeg['pnts']
+    unscaled_weights = eeg['icaweights'] * np.linspace(0.5, 2.0, n_components)[:, np.newaxis]
+    eeg['icaweights'] = unscaled_weights.copy()
+    with np.errstate(divide='ignore', over='ignore', invalid='ignore'):
+        eeg['icawinv'] = pinv(eeg['icaweights'] @ eeg['icasphere'])
+    eeg['icaact'] = np.array([]) if mode == 'empty' else eeg['icaact'][:, :-1]
+
+    checked = eeg_checkset(eeg)
+
+    rms = np.sqrt(np.mean(checked['icawinv'] ** 2, axis=0))
+    np.testing.assert_allclose(rms, np.ones(n_components), rtol=1e-12, atol=0.0)
+    assert np.array_equal(checked['etc']['icaweights_beforerms'], unscaled_weights)
+    assert checked['icaact'].shape[:2] == (n_components, pnts)
+
+
+def test_checkset_accepts_nested_list_icaact():
+    eeg = pop_loadset('sample_data/eeglab_data_epochs_ica.set')
+    icaweights = eeg['icaweights'].copy()
+    expected_icaact = eeg['icaact'].copy()
+    eeg['icaact'] = eeg['icaact'].tolist()
+
+    checked = eeg_checkset(eeg)
+
+    assert np.array_equal(checked['icaweights'], icaweights)
+    assert np.array_equal(checked['icaact'], expected_icaact)
 
 
 if __name__ == '__main__':

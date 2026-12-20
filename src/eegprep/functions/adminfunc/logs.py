@@ -1,5 +1,6 @@
 """Logging utilities."""
 
+from collections.abc import Callable
 import logging
 import sys
 import warnings
@@ -113,3 +114,25 @@ def setup_logging(level=logging.INFO, only_if_unset=True):
     console_handler.setLevel(level)
 
     root_logger.addHandler(console_handler)
+
+
+def enable_eegprep_info_logging() -> Callable[[], None]:
+    """Show eegprep INFO messages (such as progress lines) on the root handlers, return a restore function.
+
+    Only the ``eegprep`` logger is lowered to INFO, so other libraries stay at their configured level.
+    """
+    eegprep_logger = logging.getLogger("eegprep")
+    original_level = eegprep_logger.level
+    handler_levels = [(handler, handler.level) for handler in logging.getLogger().handlers]
+    if original_level == logging.NOTSET or original_level > logging.INFO:
+        eegprep_logger.setLevel(logging.INFO)
+    for handler, _level in handler_levels:
+        if handler.level > logging.INFO:
+            handler.setLevel(logging.INFO)
+
+    def restore() -> None:
+        eegprep_logger.setLevel(original_level)
+        for handler, level in handler_levels:
+            handler.setLevel(level)
+
+    return restore

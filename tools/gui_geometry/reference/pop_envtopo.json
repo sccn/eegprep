@@ -1,0 +1,368 @@
+{
+  "name": "pop_envtopo",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 847.3985815602837,
+    "height": 273.4177215189877
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Enter time range (in ms) to plot:",
+      "tag": "",
+      "position": [
+        42.67829787234042,
+        231.6565400843885,
+        466.4,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        233.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "-1000 1992.1875",
+      "tag": "",
+      "position": [
+        538.8485106382979,
+        230.85654008438848,
+        267.9319148936171,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        132,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Enter time range (in ms) to rank component contributions:",
+      "tag": "",
+      "position": [
+        42.67829787234042,
+        204.98987341772178,
+        466.4,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        424,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "-1000 1992.1875",
+      "tag": "",
+      "position": [
+        538.8485106382979,
+        204.1898734177218,
+        267.9319148936171,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        132,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Number of largest contributing components to plot (7):",
+      "tag": "",
+      "position": [
+        42.67829787234042,
+        178.32320675105512,
+        466.4,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        398.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "7",
+      "tag": "",
+      "position": [
+        538.8485106382979,
+        177.5232067510551,
+        267.9319148936171,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Else plot these component numbers only (Ex: 2:4,7):",
+      "tag": "",
+      "position": [
+        42.67829787234042,
+        151.65654008438838,
+        466.4,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        388,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        538.8485106382979,
+        150.85654008438837,
+        267.9319148936171,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Component numbers to remove from data before plotting:",
+      "tag": "",
+      "position": [
+        42.67829787234042,
+        124.98987341772167,
+        466.4,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        424,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        538.8485106382979,
+        124.18987341772167,
+        267.9319148936171,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Plot title:",
+      "tag": "",
+      "position": [
+        42.67829787234042,
+        98.323206751055,
+        466.4,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        66.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "Largest ERP components of EEG Data epochs",
+      "tag": "",
+      "position": [
+        538.8485106382979,
+        97.523206751055,
+        267.9319148936171,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        349.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Optional topoplot() and envtopo() arguments:",
+      "tag": "",
+      "position": [
+        42.67829787234042,
+        71.6565400843883,
+        466.4,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        334.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "'electrodes','off'",
+      "tag": "",
+      "position": [
+        538.8485106382979,
+        70.85654008438829,
+        267.9319148936171,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        117.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        42.67829787234042,
+        17.523206751054875,
+        80,
+        24.00000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        638.780425531915,
+        17.523206751054875,
+        80,
+        24.00000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        726.780425531915,
+        17.523206751054875,
+        80,
+        24.00000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

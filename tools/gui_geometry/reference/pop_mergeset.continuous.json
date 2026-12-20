@@ -1,0 +1,158 @@
+{
+  "name": "pop_mergeset.continuous",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 513.7964912280703,
+    "height": 147.1264367816092
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Dataset indices to merge",
+      "tag": "",
+      "position": [
+        26.288421052631584,
+        101.52413793103447,
+        343.2000000000001,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        188,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "1",
+      "tag": "",
+      "position": [
+        387.5515789473685,
+        100.72413793103446,
+        102.35789473684218,
+        23.999999999999986
+      ],
+      "extent": [
+        0,
+        0,
+        13.333333333333332,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Preserve ICA weights of the first dataset ?",
+      "tag": "",
+      "position": [
+        26.288421052631584,
+        74.8574712643678,
+        343.2000000000001,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        312,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "",
+      "tag": "",
+      "position": [
+        387.5515789473685,
+        74.0574712643678,
+        102.35789473684218,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        26.288421052631584,
+        20.72413793103448,
+        80,
+        23.999999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        321.9094736842107,
+        20.72413793103448,
+        80,
+        23.999999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        409.9094736842107,
+        20.72413793103448,
+        80,
+        23.999999999999996
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

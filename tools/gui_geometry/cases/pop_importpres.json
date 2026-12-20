@@ -1,0 +1,126 @@
+{
+  "title": "Import presentation file - pop_importpres()",
+  "geometry": [
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [
+    2,
+    2,
+    2,
+    1,
+    1
+  ],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "File field containing event types\n"
+    ],
+    [
+      "style",
+      "list",
+      "string",
+      [
+        "Trial",
+        "Event Type",
+        "Code",
+        "Time",
+        "TTime",
+        "Uncertainty",
+        "Duration",
+        "Uncertainty",
+        "ReqTime",
+        "ReqDur"
+      ],
+      "value",
+      2,
+      "listboxtop",
+      2
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "File field containing event latencies\n"
+    ],
+    [
+      "style",
+      "list",
+      "string",
+      [
+        "Trial",
+        "Event Type",
+        "Code",
+        "Time",
+        "TTime",
+        "Uncertainty",
+        "Duration",
+        "Uncertainty",
+        "ReqTime",
+        "ReqDur"
+      ],
+      "value",
+      4,
+      "listboxtop",
+      4
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "File field containing event durations\n"
+    ],
+    [
+      "style",
+      "list",
+      "string",
+      [
+        "None",
+        "Trial",
+        "Event Type",
+        "Code",
+        "Time",
+        "TTime",
+        "Uncertainty",
+        "Duration",
+        "Uncertainty",
+        "ReqTime",
+        "ReqDur"
+      ],
+      "value",
+      1,
+      "listboxtop",
+      1
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Note: scroll lists then click to select field"
+    ]
+  ],
+  "name": "pop_importpres",
+  "source": "functions/popfunc/pop_importpres.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

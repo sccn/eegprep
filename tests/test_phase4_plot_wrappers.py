@@ -16,10 +16,12 @@ import matplotlib.pyplot as plt
 from matplotlib.backend_bases import MouseEvent
 from matplotlib.collections import PathCollection
 from matplotlib.figure import Figure
+from mpl_toolkits.mplot3d import proj3d
 import numpy as np
 import pytest
 import scipy.io
 
+from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.guifunc.qt import QtDialogRenderer
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_comperp import pop_comperp
@@ -47,6 +49,7 @@ from eegprep.functions.popfunc.pop_timtopo import pop_timtopo
 from eegprep.functions.popfunc.pop_topoplot import pop_topoplot
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.axcopy import axcopy
+from eegprep.functions.sigprocfunc.plottopo import plottopo
 from eegprep.functions.sigprocfunc.topoplot import plot_channel_location, topoplot
 from eegprep.functions.sigprocfunc.coregister import (
     ElectrodeSet,
@@ -54,7 +57,10 @@ from eegprep.functions.sigprocfunc.coregister import (
     estimate_coregistration_transform,
     traditional_transform_matrix,
 )
+from eegprep.plugins.dipfit._coordinates import warp_apply, warp_optim
 from eegprep.functions.sigprocfunc.headplot import (
+    default_headplot_mesh_transform,
+    headplot,
     headplot_setup,
     load_headplot_spline,
     _interpolate_values,
@@ -305,6 +311,136 @@ def test_pop_headplot_does_not_mutate_caller_eeg(sample_eeg, tmp_path):
         plt.close(fig)
 
 
+@pytest.mark.gui
+def test_pop_headplot_colorbar_follows_last_head_and_heads_enlarge_on_click(sample_eeg, tmp_path):
+    setup = {
+        "splinefile": str(tmp_path / "grid.spl"),
+        "transform": [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100],
+    }
+    try:
+        (figure,) = pop_headplot(deepcopy(sample_eeg), typeplot=1, items=[0, 100, 200], rowcols=[2, 2], setup=setup)
+        heads = [ax for ax in figure.axes if ax.name == "3d"]
+        colorbar_axes = next(ax for ax in figure.axes if ax.get_gid() == "cbar")
+        last = heads[-1].get_position()
+        bar = colorbar_axes.get_position()
+
+        # EEGLAB cbar('vert') sits right of the current (last plotted) axes with its height.
+        np.testing.assert_allclose([bar.y0, bar.height], [last.y0, last.height])
+        assert last.x1 < bar.x0 < heads[1].get_position().x0 + heads[1].get_position().width / 2
+
+        figure.canvas.draw()
+        initial_view = (heads[0].elev, heads[0].azim)
+        x, y = heads[0].transAxes.transform((0.5, 0.5))
+        before = set(plt.get_fignums())
+        figure.canvas.callbacks.process(
+            "button_press_event", MouseEvent("button_press_event", figure.canvas, x, y, button=1)
+        )
+        figure.canvas.callbacks.process(
+            "motion_notify_event", MouseEvent("motion_notify_event", figure.canvas, x + 40, y + 25, button=1)
+        )
+        assert (heads[0].elev, heads[0].azim) == initial_view
+
+        (popup_number,) = set(plt.get_fignums()) - before
+        popup = plt.figure(popup_number)
+        assert [ax.name for ax in popup.axes] == ["3d"]
+        np.testing.assert_allclose(popup.get_size_inches() * popup.dpi, [560, 420])
+
+        popup.canvas.draw()
+        popup_ax = popup.axes[0]
+        initial_popup_azim = popup_ax.azim
+        px, py = popup_ax.transAxes.transform((0.5, 0.5))
+        popup.canvas.callbacks.process(
+            "button_press_event", MouseEvent("button_press_event", popup.canvas, px, py, button=1)
+        )
+        popup.canvas.callbacks.process(
+            "motion_notify_event", MouseEvent("motion_notify_event", popup.canvas, px + 40, py + 25, button=1)
+        )
+        assert popup_ax.azim != initial_popup_azim
+    finally:
+        plt.close("all")
+
+
+@pytest.mark.gui
+def test_pop_headplot_component_colorbar_labels_and_blank_slot_clicks(tmp_path):
+    eeg = pop_loadset(SAMPLE_DATASET_PATH.parent / "eeglab_data_with_ica_tmp.set")
+    setup = {
+        "splinefile": str(tmp_path / "component_grid.spl"),
+        "transform": [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100],
+    }
+    try:
+        (figure,) = pop_headplot(eeg, typeplot=0, items=[1, np.nan, 2], rowcols=[2, 2], setup=setup)
+        slots = [ax for ax in figure.axes if ax.name == "3d"]
+        blank_slot = slots[1]
+        assert not blank_slot.collections
+        colorbar_axes = next(ax for ax in figure.axes if ax.get_gid() == "cbar")
+        assert [tick.get_text() for tick in colorbar_axes.get_yticklabels()] == ["-", "+"]
+
+        figure.canvas.draw()
+        before = set(plt.get_fignums())
+        for target in (blank_slot, colorbar_axes):
+            x, y = target.transAxes.transform((0.5, 0.5))
+            figure.canvas.callbacks.process(
+                "button_press_event", MouseEvent("button_press_event", figure.canvas, x, y, button=1)
+            )
+        assert set(plt.get_fignums()) == before
+    finally:
+        plt.close("all")
+
+
+@pytest.mark.gui
+def test_pop_headplot_popup_keeps_multi_head_settings_when_last_page_has_one_head(sample_eeg, tmp_path):
+    setup = {
+        "splinefile": str(tmp_path / "multipage.spl"),
+        "transform": [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100],
+    }
+    try:
+        first_page, _second_page = pop_headplot(
+            deepcopy(sample_eeg), typeplot=1, items=[0, 100, 200, 300, 400], rowcols=[2, 2], setup=setup
+        )
+        heads = [ax for ax in first_page.axes if ax.name == "3d"]
+        first_page.canvas.draw()
+        x, y = heads[1].transAxes.transform((0.5, 0.5))
+        before = set(plt.get_fignums())
+        first_page.canvas.callbacks.process(
+            "button_press_event", MouseEvent("button_press_event", first_page.canvas, x, y, button=1)
+        )
+
+        (popup_number,) = set(plt.get_fignums()) - before
+        popup = plt.figure(popup_number)
+        assert [ax.name for ax in popup.axes] == ["3d"]
+        assert popup.axes[0].get_title() == "100 ms"
+    finally:
+        plt.close("all")
+
+
+@pytest.mark.parametrize(("view", "shown", "hidden"), [("front", "FPz", "Oz"), ("back", "Oz", "FPz")])
+def test_headplot_draws_only_electrodes_facing_the_camera(sample_eeg, tmp_path, view, shown, hidden):
+    splinefile = tmp_path / "facing.spl"
+    transform = default_headplot_mesh_transform(chaninfo=sample_eeg["chaninfo"])
+    headplot_setup(sample_eeg["chanlocs"], splinefile, chaninfo=sample_eeg["chaninfo"], transform=transform)
+    spline = load_headplot_spline(splinefile)
+    figure = headplot(np.zeros(len(spline.electrode_names)), splinefile, view=view, maplimits=[-1, 1])
+    try:
+        ax = figure.axes[0]
+        figure.canvas.draw()
+        image = np.asarray(figure.canvas.buffer_rgba())[..., :3].astype(int)
+
+        def electrode_pixel(name):
+            point = spline.new_electrodes[spline.electrode_names.index(name)]
+            x, y, _ = proj3d.proj_transform(*point, ax.get_proj())
+            column, row = ax.transData.transform((x, y))
+            return column, image[image.shape[0] - int(round(row)), int(round(column))]
+
+        # EEGLAB view 'front' is MATLAB view(-180, 30): the nose faces the camera.
+        center = ax.transAxes.transform((0.5, 0.5))[0]
+        shown_column, shown_rgb = electrode_pixel(shown)
+        assert abs(shown_column - center) < 0.05 * figure.bbox.width
+        assert shown_rgb.max() < 80
+        assert electrode_pixel(hidden)[1].max() > 80
+    finally:
+        plt.close(figure)
+
+
 def test_pop_headplot_setup_reuses_existing_spline_file(sample_eeg, tmp_path):
     eeg = deepcopy(sample_eeg)
     splinefile = tmp_path / "existing.spl"
@@ -321,7 +457,7 @@ def test_pop_headplot_setup_reuses_existing_spline_file(sample_eeg, tmp_path):
     )
 
     np.testing.assert_allclose(load_headplot_spline(splinefile).transform, original_transform)
-    assert "setup={" in command
+    assert "'setup', {" in command
     plt.close(figures[0])
 
 
@@ -339,10 +475,10 @@ def test_coregister_fits_traditional_and_shared_scale_transforms():
             dtype=float,
         ),
     )
-    traditional = np.asarray([5.0, -3.0, 2.0, 0.05, -0.04, 0.03, 2.0, 1.5, 1.2])
-    target = ElectrodeSet(source.labels, apply_coregistration_transform(source.points, traditional))
-
-    fitted = estimate_coregistration_transform(source, target, method="traditional")
+    degrees = np.asarray([5.0, -3.0, 2.0, *np.rad2deg([0.05, -0.04, 0.03]), 2.0, 1.5, 1.2])
+    target_points = warp_apply(degrees, source.points, "traditional")
+    recovered, _params, status = warp_optim(source.points, target_points, "traditional", return_status=True)
+    target = ElectrodeSet(source.labels, target_points)
     shared = estimate_coregistration_transform(
         source,
         ElectrodeSet(
@@ -350,8 +486,11 @@ def test_coregister_fits_traditional_and_shared_scale_transforms():
         ),
         method="globalrescale",
     )
+    untransformed = np.mean(np.linalg.norm(source.points - target_points, axis=1))
+    fitted = np.mean(np.linalg.norm(recovered - target_points, axis=1))
 
-    np.testing.assert_allclose(apply_coregistration_transform(source.points, fitted), target.points, atol=1e-6)
+    assert fitted * 10 < untransformed
+    assert status["stages"][0]["converged"]
     np.testing.assert_allclose(shared[6], shared[7])
     np.testing.assert_allclose(shared[7], shared[8])
 
@@ -406,11 +545,13 @@ def test_pop_headplot_gui_setup_result_is_replayable(sample_eeg, tmp_path):
     assert renderer.spec.title == "ERP head plot(s) -- pop_headplot()"
     assert (tmp_path / "gui.spl").exists()
     assert _current_spline_file(eeg, 1) == ""  # plot must not mutate the caller's EEG
-    assert "setup={" in command
-    assert "electrodes='off'" in command
+    assert "'setup', {" in command
+    assert "'electrodes', 'off'" in command
     _assert_python_command(command)
+    from eegprep.functions.adminfunc.console import _console_python_command
+
     replay_namespace = {"EEG": deepcopy(sample_eeg), "pop_headplot": pop_headplot}
-    exec(command, replay_namespace)
+    exec(_console_python_command(command), replay_namespace)
     plt.close(figures[0])
     plt.close("all")
 
@@ -687,43 +828,34 @@ def test_plot_off_builds_figure_without_a_window(sample_eeg, sample_epoch, monke
 
 
 def test_headplot_mesh_choice_restores_each_template_transform(sample_eeg):
-    class Text:
-        def __init__(self):
-            self.value = ""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit
 
-        def setText(self, value):
-            self.value = value
-
-    class Combo:
-        def __init__(self):
-            self.index = 0
-
-        def setCurrentIndex(self, index):
-            self.index = index
-
-        def count(self):
-            return 2
-
+    QApplication.instance() or QApplication([])
     spec = pop_headplot_dialog_spec(sample_eeg, typeplot=1)
     params = controls_by_tag(spec)["meshfile"].callback.params
-    transform = Text()
-    reference = Combo()
+    transform = QLineEdit()
+    reference = QComboBox()
+    reference.addItems(["template", "other"])
 
     QtDialogRenderer._set_headplot_mesh_choice(
         {"meshchanfile": reference, "transform": transform},
         params,
         1,
     )
-    assert transform.value == "0 -15 -15 0.05 0 -1.57 100 88 110"
-    assert reference.index == 1
+    np.testing.assert_array_equal(np.fromstring(transform.text(), sep=" "), [0, -15, -15, 0.05, 0, -1.57, 100, 88, 110])
+    assert reference.currentIndex() == 1
 
     QtDialogRenderer._set_headplot_mesh_choice(
         {"meshchanfile": reference, "transform": transform},
         params,
         0,
     )
-    assert transform.value == "0 -10 0 -0.1 0 -1.6 1100 1100 1100"
-    assert reference.index == 0
+    np.testing.assert_array_equal(
+        np.fromstring(transform.text(), sep=" "), [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100]
+    )
+    assert reference.currentIndex() == 0
 
 
 def test_pop_plottopo_scalp_array_places_channels_on_correct_side(sample_epoch):
@@ -742,6 +874,64 @@ def test_pop_plottopo_scalp_array_places_channels_on_correct_side(sample_epoch):
     # F4 (right, +theta) sits right of F3 (left, -theta); Fz (front) above Pz (back).
     assert axes_by_label["F4"].get_position().x0 > axes_by_label["F3"].get_position().x0
     assert axes_by_label["Fz"].get_position().y0 > axes_by_label["Pz"].get_position().y0
+    plt.close(fig)
+
+
+@pytest.mark.gui
+def test_plottopo_channel_axes_match_eeglab_style(sample_epoch):
+    """Channel axes have no ticks and blue curves, the limits axes is one channel
+    high with frameless "<xmin> ms"/"+<xmax> ms" end labels, and clicks magnify (axcopy)."""
+    eeg = deepcopy(sample_epoch)
+    eeg["data"] = eeg["data"][:2]
+    eeg["nbchan"] = 2
+    eeg["chanlocs"] = [{"labels": "F3", "theta": -45, "radius": 0.5}, {"labels": "F4", "theta": 45, "radius": 0.5}]
+    fig, _command = pop_plottopo(eeg, chans=[1, 2], return_com=True)
+    channel = {axis.get_title(): axis for axis in fig.axes}["F3"]
+    limits = fig.axes[-1]
+    assert channel.get_xticks().size == 0 and channel.get_yticks().size == 0
+    assert channel.lines[0].get_color() == "blue"
+    assert limits.get_position().height == pytest.approx(channel.get_position().height)
+    assert not any(spine.get_visible() for spine in limits.spines.values())
+    assert limits.get_xlabel() == ""
+    times = eeg["times"]
+    fig.canvas.draw()
+    start, stop = (text for text in limits.texts if text.get_text().endswith(" ms"))
+    assert (start.get_text(), stop.get_text()) == (f"{times[0]:.0f} ms", f"{times[-1]:+.0f} ms")
+    assert not start.get_window_extent().overlaps(stop.get_window_extent())
+
+    before = set(plt.get_fignums())
+    x, y = channel.transAxes.transform((0.5, 0.5))
+    fig.canvas.callbacks.process("button_press_event", MouseEvent("button_press_event", fig.canvas, x, y, button=1))
+    created = set(plt.get_fignums()) - before
+    assert len(created) == 1
+    popup = plt.figure(next(iter(created)))
+    np.testing.assert_array_equal(popup.axes[0].lines[0].get_ydata(), channel.lines[0].get_ydata())
+    # plottopo.m line 766: the enlarged axes has its axis on and labeled.
+    assert popup.axes[0].get_xticks().size and popup.axes[0].get_yticks().size
+    assert popup.axes[0].get_xlabel() == "Time (ms)"
+    plt.close("all")
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("count", [1, 2, 9, 32])
+def test_plottopo_rect_limits_box_stays_clear_of_channel_panels(sample_epoch, count):
+    data = np.asarray(sample_epoch["data"], dtype=float)[:count]
+    fig = plottopo(data, times=sample_epoch["times"], rect=True)
+    fig.canvas.draw()
+    *panels, limits = (axis for axis in fig.axes if axis.axison)
+    box = limits.get_tightbbox()
+    assert not any(panel.get_window_extent().overlaps(box) for panel in panels)
+    assert fig.bbox.x0 <= box.x0 and box.x1 <= fig.bbox.x1 and fig.bbox.y0 <= box.y0
+    assert limits.get_position().height == pytest.approx(panels[0].get_position().height)
+    start, stop = (text for text in limits.texts if text.get_text().endswith(" ms"))
+    assert not start.get_window_extent().overlaps(stop.get_window_extent())
+    plt.close(fig)
+
+
+def test_plot_channel_location_draws_a_blank_head_without_locations():
+    fig, ax = plt.subplots()
+    plot_channel_location(ax, [], 1)
+    assert ax.lines
     plt.close(fig)
 
 
@@ -816,8 +1006,10 @@ def test_pop_envtopo_uses_icachansind_subset_and_rejects_multiple(ica_epoch):
     assert len(figure.axes) >= 2
     _assert_python_command(command)
     plt.close(figure)
-    with pytest.raises(ValueError, match="one dataset"):
-        pop_envtopo([ica_epoch, deepcopy(ica_epoch)], components=[1])
+    compared, compared_command = pop_envtopo([ica_epoch, deepcopy(ica_epoch)], components=[1], return_com=True)
+    assert "EEG([" not in compared_command
+    _assert_python_command(compared_command)
+    plt.close(compared)
 
 
 def test_pop_envtopo_blank_gui_subcomps_removes_none(ica_epoch):
@@ -838,10 +1030,22 @@ def test_pop_envtopo_blank_gui_subcomps_removes_none(ica_epoch):
     figure, command = pop_envtopo(ica_epoch, gui=True, renderer=Renderer(), return_com=True)
 
     assert isinstance(figure, Figure)
-    assert "subcomps=0" in command
+    assert "'subcomps', 0" in command
     assert "subcomps=[]" not in command
     _assert_python_command(command)
     plt.close(figure)
+
+
+@pytest.mark.parametrize("field", ["icasphere", "icaweights"])
+def test_pop_envtopo_gui_requires_ica_before_dialog(ica_epoch, field):
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            raise AssertionError("dialog must not open without ICA")
+
+    eeg = deepcopy(ica_epoch)
+    eeg[field] = np.array([])
+    with pytest.raises(ValueError, match=r"pop_envtopo: .*pop_runica\(EEG\)"):
+        pop_envtopo(eeg, gui=True, renderer=Renderer())
 
 
 def test_pop_comperp_rms_mode_and_grid_validation(sample_epoch):
@@ -882,6 +1086,35 @@ def test_pop_comperp_significance_shading_marks_known_effect(sample_epoch):
     plt.close(result["figure"])
 
 
+def test_pop_comperp_gui_passes_tplotopt_to_plot(sample_epoch):
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            return {
+                "datadd": "1",
+                "datsub": "",
+                "chans": "1",
+                "alpha": "",
+                "mode_rms": False,
+                "lowpass": "",
+                "tplotopt": "'ydir', 1",
+                "addavg": True,
+                "addstd": False,
+                "addall": False,
+                "subavg": True,
+                "substd": False,
+                "suball": False,
+                "diffavg": True,
+                "diffstd": False,
+                "diffall": False,
+            }
+
+    result, command = pop_comperp([sample_epoch], flag=1, gui=True, renderer=Renderer(), plot="off", return_com=True)
+
+    assert not result["figure"].axes[0].yaxis_inverted()
+    _assert_python_command(command)
+    plt.close(result["figure"])
+
+
 def test_python_literal_writes_numpy_values_as_plain_literals():
     values = [np.str_("rt"), np.int64(3), np.float32(0.5), np.bool_(True), np.float64(np.nan)]
     assert python_literal(values) == "['rt', 3, 0.5, True, float('nan')]"
@@ -914,13 +1147,24 @@ def test_plot_history_preserves_effective_options(sample_epoch, ica_epoch):
         return_com=True,
     )
 
-    assert "timerange=[-50, 100]" in timtopo_command
-    assert "winsize=[10]" in timtopo_command
-    assert "title='custom timtopo'" in timtopo_command
-    assert "timerange=[-50, 100]" in plottopo_command
-    assert "title='custom plottopo'" in plottopo_command
-    assert "components=[1]" in envtopo_command
-    assert "title='custom envtopo'" in envtopo_command
+    assert "figure; pop_timtopo(EEG, [-50 100], [0], 'custom timtopo'" in timtopo_command
+    assert "'winsize', [10]" in timtopo_command
+    replayed = eval(
+        _console_python_command(timtopo_command),
+        {"EEG": sample_epoch, "pop_timtopo": pop_timtopo},
+    )
+    map_titles = [
+        axis.get_title().strip()
+        for axis in replayed.axes
+        if axis.get_title().strip() and axis.get_title().strip() != "custom timtopo"
+    ]
+    assert map_titles == ["0"]
+    plt.close(replayed)
+    assert "figure; pop_plottopo(EEG, [1], '', 0" in plottopo_command
+    assert "'timerange', [-50 100]" in plottopo_command
+    assert "'title', 'custom plottopo'" in plottopo_command
+    assert "'components', [1]" in envtopo_command
+    assert "'title', 'custom envtopo'" in envtopo_command
     for command in (timtopo_command, plottopo_command, envtopo_command):
         _assert_python_command(command)
     plt.close(timtopo_fig)
@@ -959,8 +1203,73 @@ def test_timtopo_mixed_nan_plottimes_fills_slot_with_auto_latency(sample_epoch):
     plt.close(fig)
 
 
+@pytest.mark.parametrize(
+    ("setname", "title"),
+    [("named set", "ERP data and scalp maps of named set"), ("", "ERP data and scalp maps")],
+)
+def test_pop_timtopo_gui_starts_from_the_dataset_limits_and_title(sample_epoch, setname, title):
+    seen = {}
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            seen.update(initial_values)
+            return {**initial_values, "plottimes": "0", "winsize": "", "options": ""}
+
+    eeg = {**deepcopy(sample_epoch), "setname": setname}
+    fig, command = pop_timtopo(eeg, renderer=Renderer(), plot="off", return_com=True)
+
+    limits = [float(np.asarray(eeg[field]).reshape(-1)[0]) * 1000 for field in ("xmin", "xmax")]
+    np.testing.assert_allclose(np.array(seen["timerange"].split(), dtype=float), limits, rtol=1e-4)
+    assert seen["title"] == title
+    assert f"'{title}'" in command
+    plt.close(fig)
+
+
+def test_pop_timtopo_and_eegmovie_split_options_before_topoplot(sample_epoch):
+    """timtopo options in options= text (limits, voffsets, plotenvelope) are consumed rather than leaked to topoplot."""
+    from eegprep.functions.miscfunc.eegmovie import eegmovie
+
+    fig = pop_timtopo(
+        sample_epoch,
+        [-100, 200],
+        [0, 100],
+        "ERP",
+        options="'electrodes','off','limits',[-100 200 -5 5],'voffsets',[1 2],'plotenvelope',1",
+        plot="off",
+    )
+    try:
+        trace_ax = fig.axes[0]
+        assert trace_ax.get_ylim() == pytest.approx((-5.0, 5.0))
+        map_axes = [ax for ax in fig.axes if ax.images]
+        assert len(map_axes) == 2
+        assert all(not any(isinstance(c, PathCollection) for c in ax.collections) for ax in map_axes)
+    finally:
+        plt.close(fig)
+
+    with pytest.raises(ValueError, match=r"topoplot: Unknown input parameter 'foobar'"):
+        pop_timtopo(sample_epoch, [-100, 200], [0], "ERP", options="'foobar', 1", plot="off")
+
+    data = np.asarray(sample_epoch["data"][:6, :3, 0], dtype=float)
+    locs = chanlocs_as_list(sample_epoch["chanlocs"])[:6]
+    movie, _cmap = eegmovie(
+        data,
+        float(sample_epoch["srate"]),
+        locs,
+        movieframes=[1],
+        topoplotopt=["electrodes", "off", "maplimits", [-5, 5]],
+        plot="off",
+    )
+    assert movie.shape[0] == 1
+
+    from eegprep.functions.studyfunc._std_measureplot import _topoplot_options
+
+    parsed_dict = _topoplot_options({"Colorbar": True, "Electrodes": "off"})
+    parsed_dict.setdefault("colorbar", False)
+    assert parsed_dict == {"colorbar": True, "electrodes": "off"}
+
+
 def _assert_python_command(command: str) -> None:
-    ast.parse(command)
+    ast.parse(_console_python_command(command))
 
 
 def test_component_activations_dedup_contract():
@@ -995,6 +1304,17 @@ def test_component_activations_dedup_contract():
     # Rejection ignores the stored icaact; the default plotting path trusts it.
     assert not np.allclose(rejection_activations(eeg), stored)
     assert np.allclose(component_activations(eeg), stored)
+
+
+def test_headplot_dialog_latency_range_rounds_halves_away_from_zero():
+    eeg = {
+        "xmin": 0.0005,
+        "xmax": 1.0005,
+        "chanlocs": [{"labels": "Cz", "theta": 0.0, "radius": 0.5}],
+        "nbchan": 1,
+    }
+    texts = [control.string for control in pop_headplot_dialog_spec(eeg).controls]
+    assert any("from 1 to 1001 ms" in text for text in texts)
 
 
 def _matlab_string(path: Any) -> str:

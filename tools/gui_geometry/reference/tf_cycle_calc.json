@@ -1,0 +1,250 @@
+{
+  "name": "tf_cycle_calc",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 1054.682882882883,
+    "height": 196
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Specify unit:",
+      "visible": "on",
+      "position": [
+        52.943783783783786,
+        152.79319727891158,
+        457.6,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        94.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "tag": "widthpop",
+      "string": [
+        "Temporal width FWHM [s]",
+        "Spectral bandwidth FWHM [Hz]",
+        "Temporal width 2 * sigma_t [s]",
+        "Spectral bandwidth 2 * sigma_f [Hz]",
+        "Temporal width sigma_t [s]",
+        "Spectral bandwidth sigma_f [Hz]",
+        "Cycles"
+      ],
+      "visible": "on",
+      "position": [
+        547.6464864864865,
+        151.9931972789116,
+        292.69909909909927,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        197.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Frequency limits [min max] (Hz) or sequence:",
+      "visible": "on",
+      "position": [
+        52.943783783783786,
+        126.12653061224492,
+        457.6,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        336,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "freqedit",
+      "string": "",
+      "visible": "on",
+      "position": [
+        547.6464864864865,
+        125.32653061224492,
+        292.69909909909927,
+        23.999999999999986
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "(Band-)width limits [min max] (Hz/s/cycles) or sequence:",
+      "visible": "on",
+      "position": [
+        52.943783783783786,
+        99.45986394557823,
+        457.6,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        416,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "widthedit",
+      "string": "",
+      "visible": "on",
+      "position": [
+        547.6464864864865,
+        98.65986394557824,
+        292.69909909909927,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "tag": "spacingcheck",
+      "string": "Log spacing",
+      "visible": "on",
+      "position": [
+        877.4482882882884,
+        98.65986394557824,
+        127.79819819819818,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        94.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "",
+      "string": "Plot (band-)width",
+      "visible": "on",
+      "position": [
+        547.6464864864865,
+        71.99319727891158,
+        292.69909909909927,
+        23.999999999999986
+      ],
+      "extent": [
+        0,
+        0,
+        129.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "help",
+      "string": "Help",
+      "visible": "on",
+      "position": [
+        52.943783783783786,
+        18.659863945578234,
+        79.99999999999999,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        837.2464864864867,
+        18.659863945578234,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        925.2464864864867,
+        18.659863945578234,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

@@ -15,6 +15,22 @@ from eegprep.functions.popfunc._rejection import set_component_rejection_flag
 from tests.fixtures import create_test_eeg_with_ica
 
 
+@pytest.mark.parametrize(
+    ("mode", "number", "power_db"),
+    [
+        (1, 1, [26.91143871, 25.38500946, 20.10201646, -5.72861365]),
+        (0, 2, [14.58112765, 11.72642022, 2.51141569, -13.00505713]),
+        (0, 4, [10.88378885, 8.48273485, 0.03786521, -16.26996537]),
+    ],
+)
+def test_epoched_dashboard_spectrum_matches_matlab(epochs, mode, number, power_db):
+    # Values read from the plotted spectrum of pop_prop_extended on the identical ICA sample.
+    dashboard = build_extended_property_data(epochs, mode, number, spec_opt="'freqrange', [2 45]")
+    assert dashboard.spectrum_xlim == (2, 45)
+    np.testing.assert_array_equal(dashboard.spectrum_freqs, np.arange(46))
+    np.testing.assert_allclose(dashboard.spectrum_power[[0, 1, 2, 45]], power_db, atol=1e-5, rtol=0)
+
+
 def _iclabel_eeg(*, include_classifier: bool = True) -> dict:
     rng = np.random.default_rng(8)
     eeg = create_test_eeg_with_ica(n_channels=4, n_samples=120, srate=100.0, n_components=4, n_trials=2)

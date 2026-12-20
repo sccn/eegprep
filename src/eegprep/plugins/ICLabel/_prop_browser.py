@@ -284,6 +284,8 @@ def _plot_activity_image(axis: Any, dashboard: ExtendedPropertyData) -> None:
 
 def _plot_spectrum(axis: Any, dashboard: ExtendedPropertyData) -> None:
     axis.plot(dashboard.spectrum_freqs, dashboard.spectrum_power, color="black", linewidth=1.0)
+    if dashboard.spectrum_xlim[0] < dashboard.spectrum_xlim[1]:
+        axis.set_xlim(dashboard.spectrum_xlim)
     axis.set_title(dashboard.spectrum_title, fontsize=12, fontweight="normal")
     axis.set_xlabel("Frequency (Hz)")
     axis.set_ylabel("Power 10*log10(uV^2/Hz)")
@@ -305,13 +307,15 @@ def _plot_dipfit(axes: list[Any], dipfit: DipfitData | None) -> None:
     volume = load_standard_mri_volume()
     for axis, mri_slice in zip(axes, dipfit_mri_slices(volume, dipfit.positions)):
         axis.set_facecolor("black")
-        axis.imshow(mri_slice.image, cmap="gray", origin="lower", extent=mri_slice.extent, interpolation="nearest")
+        axis.imshow(
+            mri_slice["image"], cmap="gray", origin="lower", extent=mri_slice["extent"], interpolation="nearest"
+        )
         axis.set_aspect("equal", adjustable="box")
         axis.set_xticks([])
         axis.set_yticks([])
         for spine in axis.spines.values():
             spine.set_visible(False)
-        _plot_dipfit_points(axis, dipfit, mri_slice.x_axis, mri_slice.y_axis)
+        _plot_dipfit_points(axis, dipfit, mri_slice["x_axis"], mri_slice["y_axis"])
     axes[0].set_title("Dipole Position", fontsize=12, fontweight="normal", pad=7)
     _plot_dipfit_values(axes[-1], dipfit)
 

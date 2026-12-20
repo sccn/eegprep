@@ -2231,7 +2231,7 @@
     {
       "id": "pop_rejcont_dialog",
       "description": "Continuous spectral rejection dialog opened from pop_rejcont.",
-      "window_size": [560, 332],
+      "window_size": [560, 273],
       "timeout_seconds": 120,
       "targets": {
         "eeglab": {"type": "matlab_dialog", "action": "pop_rejcont"},

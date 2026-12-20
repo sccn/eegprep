@@ -59,7 +59,7 @@ def eeg_eeg2mne(EEG, *, feature="eeg_eeg2mne"):
 
     with tempfile.TemporaryDirectory(prefix="eegprep-eeg2mne-") as temp_dir:
         set_path = Path(temp_dir) / "bridge.set"
-        pop_saveset(_with_readable_chaninfo(EEG), str(set_path))
+        pop_saveset(_with_readable_chaninfo(EEG), str(set_path), version="6")
 
         if int(EEG.get('trials', 1) or 1) > 1:
             converted = mne.io.read_epochs_eeglab(str(set_path))

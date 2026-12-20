@@ -5,6 +5,11 @@ Core and Session
 
 Dataset containers, validation, and the shared session that the GUI and ``eegprep-console`` both use.
 
+While a console is attached, ``session.console_namespace`` refers to its live
+namespace. The data and event import dialogs use it to resolve array names when
+the user submits the form. A standalone GUI can import an array literal or
+constructor without a console namespace.
+
 .. autosummary::
    :toctree: generated/
 
@@ -33,6 +38,7 @@ Dataset containers, validation, and the shared session that the GUI and ``eegpre
    eegprep.eeg_eventtypes
    eegprep.eeg_getepochevent
    eegprep.eeg_getdatact
+   eegprep.eeg_getversion
    eegprep.eeg_insertbound
    eegprep.eeg_urlatency
    eegprep.eeg_retrieve

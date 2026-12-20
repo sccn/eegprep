@@ -1,26 +1,73 @@
 """EEG data saving and loading utilities."""
 
 import copy
+import json
 import os
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import scipy.io
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.storage import (
     MemmapData,
     OffloadedData,
     dataset_datfile_path,
     dataset_set_path,
-    memmap_enabled,
     memmap_fdt,
-    savetwofiles_enabled,
     write_fdt,
 )
+from eegprep.functions.popfunc._mat73 import write_mat73
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 
 
 default_empty = np.array([])
+
+
+def _same_path(left: Path, right: Path) -> bool:
+    try:
+        return left.resolve() == right.resolve()
+    except OSError:
+        return left.absolute() == right.absolute()
+
+
+class _MappedFileInUse(ValueError):
+    """The ``.fdt`` sidecar is still mapped by a live array view."""
+
+
+# MemmapData._array, the local name, and the temporary getrefcount argument.
+_MEMMAP_OWNER_REFS = 3
+
+
+@contextmanager
+def _unlocked_sidecar(data: Any, destination: Path) -> Iterator[None]:
+    """Release this process's mapping of ``destination`` before that file is replaced."""
+    if isinstance(data, MemmapData) and _same_path(data.path, destination):
+        _release_mapped_sidecar(data)
+    yield
+
+
+def _release_mapped_sidecar(data: MemmapData) -> None:
+    if os.name != "nt":
+        data.close()
+        return
+    if _memmap_has_live_view(data):
+        raise _MappedFileInUse(
+            f"pop_saveset: cannot replace {data.path} because a plot or the console still "
+            "holds a view of this file. Close those plots and console references, or Save as "
+            "a new file. The original file was left unchanged."
+        )
+    data.close_file()
+
+
+def _memmap_has_live_view(data: MemmapData) -> bool:
+    data._memmap()
+    array = data._array
+    return array is not None and sys.getrefcount(array) > _MEMMAP_OWNER_REFS
 
 
 def flatten_dict_sub(d, parent_key='', sep='_'):
@@ -63,6 +110,18 @@ def _is_numeric(val):
     return False
 
 
+def _comments_for_disk(value):
+    """Store multi-line comments as a right-padded char matrix, one row per line."""
+    text = _string_field(value).replace("\r\n", "\n").replace("\r", "\n")
+    if "\n" not in text:
+        return text
+    lines = text.split("\n")
+    width = max((len(line) for line in lines), default=0)
+    if width == 0:
+        return np.array(lines, dtype="U1")
+    return np.array([line.ljust(width) for line in lines], dtype=f"U{width}")
+
+
 def _string_field(value):
     """Return a scalar MATLAB string field value."""
     if value is None:
@@ -79,6 +138,11 @@ def _matlab_empty_if_missing(EEG, key):
     """Return an EEGLAB empty array for optional fields missing from EEG."""
     value = EEG.get(key, default_empty)
     return default_empty if value is None else value
+
+
+def _matlab_label(EEG, key):
+    value = _matlab_empty_if_missing(EEG, key)
+    return default_empty if isinstance(value, str) and value == '' else value
 
 
 def _matlab_empty_or_copy(EEG, key):
@@ -118,8 +182,10 @@ def _matlab_double(value):
     would silently misbehave in EEGLAB.  Booleans stay boolean so savemat writes
     MATLAB logical masks (``etc.clean_sample_mask``).  Recurses into dicts, lists,
     and object arrays (MATLAB cells); float, string, and structured arrays pass
-    through.
+    through. ``None`` becomes an empty array, MATLAB ``[]``.
     """
+    if value is None:
+        return default_empty
     if isinstance(value, (bool, np.bool_)):
         return value
     if isinstance(value, (int, np.integer)):
@@ -140,6 +206,20 @@ def _matlab_double(value):
     return value
 
 
+def _epoch_has(epoch_record, key: str) -> bool:
+    names = getattr(getattr(epoch_record, "dtype", None), "names", None)
+    if names is not None:
+        return key in names
+    return isinstance(epoch_record, dict) and key in epoch_record
+
+
+def _epoch_items(epoch_record):
+    names = getattr(getattr(epoch_record, "dtype", None), "names", None)
+    if names is not None:
+        return ((name, epoch_record[name]) for name in names)
+    return epoch_record.items()
+
+
 def _epoch_fields_to_matlab(epoch):
     """Type ``epoch`` fields in place the way ``eeg_checkset.m`` builds them.
 
@@ -147,9 +227,10 @@ def _epoch_fields_to_matlab(epoch):
     unless no epoch holds more than one event, in which case it is the bare
     value ([] for an epoch without events).
     """
-    maxlen = max((np.size(ep['event']) for ep in epoch if 'event' in ep), default=0)
-    for ep in epoch:
-        for key, value in ep.items():
+    records = epoch.ravel() if isinstance(epoch, np.ndarray) and epoch.dtype.names else epoch
+    maxlen = max((np.size(record["event"]) for record in records if _epoch_has(record, "event")), default=0)
+    for ep in records:
+        for key, value in list(_epoch_items(ep)):
             if not key.startswith('event'):
                 continue
             values = list(value) if isinstance(value, (list, np.ndarray)) else [value]
@@ -401,10 +482,15 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     EEG : dict
         EEG data.
     file_name : str, optional
-        File name. EEGLAB-style ``filename``/``filepath``/``savemode`` keyword
-        arguments are also accepted.
+        File name. EEGLAB-style ``filename``/``filepath``/``savemode``/``version``
+        keyword arguments are also accepted. Any extension is stored as ``.set``.
+        ``savemode="resave"`` requires an existing ``.set`` filename and will
+        not replace a raw source file. ``version`` may be ``"6"`` (uncompressed
+        MAT5), ``"7"`` (compressed MAT5), or ``"7.3"`` (HDF5); when omitted, it
+        follows ``EEG_OPTIONS["option_saveversion6"]`` (``"6"`` when set, ``"7.3"``
+        when ``0``).
     """
-    file_path, savemode = _save_target(EEG, file_name, args, kwargs)
+    file_path, savemode, version = _save_target(EEG, file_name, args, kwargs)
     file_name = os.fspath(file_path)
     save_dir = os.path.dirname(file_name) or '.'
     save_name = os.path.basename(file_name)
@@ -421,8 +507,8 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'subject': _string_field(EEG.get('subject', '')),
         'group': _string_field(EEG.get('group', '')),
         'condition': _string_field(EEG.get('condition', '')),
-        'session': EEG.get('session', np.array([])),
-        'comments': _string_field(EEG.get('comments', '')),
+        'session': _matlab_label(EEG, 'session'),
+        'comments': _comments_for_disk(EEG.get('comments', '')),
         'nbchan': float(EEG['nbchan']),
         'trials': float(EEG['trials']),
         'pnts': float(EEG['pnts']),
@@ -456,7 +542,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'history': EEG.get('history', ''),
         'saved': EEG.get('saved', 'yes'),
         'etc': _matlab_empty_struct_if_missing(EEG, 'etc'),
-        'run': _matlab_empty_if_missing(EEG, 'run'),
+        'run': _matlab_label(EEG, 'run'),
         'roi': _matlab_empty_struct_if_missing(EEG, 'roi'),
     }
 
@@ -466,10 +552,16 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     if 'icachansind' in eeglab_dict and eeglab_dict['icachansind'].size > 0:
         eeglab_dict['icachansind'] = eeglab_dict['icachansind'] + 1
 
-    # check if EEG['urchan'] is 0-based
-    if len(eeglab_dict['chanlocs']) > 0 and 'urchan' in eeglab_dict['chanlocs'][0]:
-        for i in range(len(eeglab_dict['chanlocs'])):
-            eeglab_dict['chanlocs'][i]['urchan'] = eeglab_dict['chanlocs'][i]['urchan'] + 1
+    # urchan is 0-based in memory. A structured chanlocs record compares
+    # ``'urchan' in record`` against field values, which raises when a field is itself a struct.
+    chanlocs = eeglab_dict['chanlocs']
+    if isinstance(chanlocs, np.ndarray) and chanlocs.dtype.names:
+        if chanlocs.size and 'urchan' in chanlocs.dtype.names:
+            for record in chanlocs.ravel():
+                record['urchan'] = record['urchan'] + 1
+    elif len(chanlocs) > 0 and isinstance(chanlocs[0], dict) and 'urchan' in chanlocs[0]:
+        for record in chanlocs:
+            record['urchan'] = record['urchan'] + 1
 
     # urevent is 0-based in memory. MATLAB event structs share one field set
     # (eeg_checkset.m assigns event(index).urevent). A Python event list does
@@ -487,11 +579,19 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
             if isinstance(event, dict) and 'urevent' in event:
                 event['urevent'] = _urevent_for_disk(event['urevent'])
 
-    # epoch.event / epoch.eventurevent index EEG.event / EEG.urevent: 0-based in memory
-    for ep in eeglab_dict['epoch']:
+    # epoch.event / epoch.eventurevent index EEG.event / EEG.urevent: 0-based in memory.
+    # Structured epoch records name their fields on the dtype, not with ``in``.
+    epochs = eeglab_dict['epoch']
+    if isinstance(epochs, np.ndarray) and epochs.dtype.names:
         for key in ('event', 'eventurevent'):
-            if key in ep:
-                ep[key] = _one_based(ep[key])
+            if epochs.size and key in epochs.dtype.names:
+                for record in epochs.ravel():
+                    record[key] = _one_based(record[key])
+    else:
+        for ep in epochs:
+            for key in ('event', 'eventurevent'):
+                if isinstance(ep, dict) and key in ep:
+                    ep[key] = _one_based(ep[key])
     _epoch_fields_to_matlab(eeglab_dict['epoch'])
 
     # Serialize chanlocs through the single canonical chanloc converter so the
@@ -522,27 +622,55 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     for key in eeglab_dict:
         eeglab_dict[key] = _matlab_double(eeglab_dict[key])
 
-    if not os.path.exists(save_dir):
-        os.makedirs(save_dir)
-
-    if save_two_files:
-        write_fdt(data_value, Path(save_dir) / datfile_name, EEG)
-
+    set_tmp = f"{file_name}.{os.getpid()}.tmp"
+    fdt_final = Path(save_dir) / datfile_name
+    fdt_tmp = Path(save_dir) / f"{datfile_name}.{os.getpid()}.tmp"
     try:
-        scipy.io.savemat(file_name, eeglab_dict, appendmat=False)
-    except ValueError as e:
-        if '31 characters' in str(e):
-            scipy.io.savemat(file_name, eeglab_dict, appendmat=False, long_field_names=True)
+        if not os.path.isdir(save_dir):
+            os.makedirs(save_dir)
+        if save_two_files:
+            write_fdt(data_value, fdt_tmp, EEG)
+        if version == '7.3':
+            header = dict(eeglab_dict)
+            sample_data = None if save_two_files else header.pop('data')
+            write_mat73(set_tmp, header, data=sample_data)
         else:
-            # the file is likely partial and thus invalid -- delete
-            if os.path.exists(file_name):
-                os.remove(file_name)
-            raise
+            savemat_kwargs = {'do_compression': True} if version == '7' else {}
+            try:
+                scipy.io.savemat(set_tmp, eeglab_dict, appendmat=False, **savemat_kwargs)
+            except ValueError as exc:
+                if '31 characters' not in str(exc):
+                    raise
+                scipy.io.savemat(set_tmp, eeglab_dict, appendmat=False, long_field_names=True, **savemat_kwargs)
+        if save_two_files:
+            with _unlocked_sidecar(data_value, fdt_final):
+                os.replace(fdt_tmp, fdt_final)
+        os.replace(set_tmp, file_name)
+    except _MappedFileInUse:
+        for temporary in (set_tmp, fdt_tmp):
+            if os.path.exists(temporary):
+                os.remove(temporary)
+        raise
+    except Exception as exc:
+        for temporary in (set_tmp, fdt_tmp):
+            if os.path.exists(temporary):
+                os.remove(temporary)
+        detail = _unsupported_field(eeglab_dict)
+        problem = f"{detail}: {exc}" if detail else str(exc)
+        raise ValueError(
+            f"pop_saveset: could not write {file_name}: {problem}. "
+            "The original file was left unchanged. Choose a writable .set path with "
+            "File > Save current dataset as."
+        ) from exc
+    if not os.path.isfile(file_name):
+        raise ValueError(
+            f"pop_saveset did not create {file_name}. Choose a writable .set path with File > Save current dataset as."
+        )
     EEG['filename'] = save_name
     EEG['filepath'] = save_dir
     EEG['datfile'] = datfile_name if save_two_files else ''
     EEG['saved'] = 'yes'
-    if save_two_files and (isinstance(data_value, MemmapData) or memmap_enabled()):
+    if save_two_files and isinstance(data_value, MemmapData):
         EEG['data'] = memmap_fdt(Path(save_dir) / datfile_name, EEG)
     elif not save_two_files and isinstance(data_value, MemmapData):
         EEG['data'] = np.asarray(data_value).copy()
@@ -563,19 +691,103 @@ def _save_target(EEG, file_name, args, kwargs):
     savemode = str(options.get('savemode') or '').lower()
     if savemode and savemode not in {'resave', 'onefile', 'twofiles'}:
         raise ValueError("savemode must be 'resave', 'onefile', or 'twofiles'")
+    raw_version = options.get('version')
+    if raw_version in {None, ''}:
+        version = '6' if EEG_OPTIONS['option_saveversion6'] else '7.3'
+    else:
+        version = str(raw_version)
+    if version not in {'6', '7', '7.3'}:
+        raise ValueError("version must be '6', '7', or '7.3'")
     filename = options.get('filename')
     filepath = options.get('filepath')
     if savemode == 'resave' and filename in {None, ''}:
         target = dataset_set_path(EEG)
-        if target is None:
-            raise ValueError("savemode='resave' requires EEG filename/filepath metadata")
-        return target, savemode
+        if target is None or target.suffix.lower() != '.set':
+            shown = os.fspath(target) if target is not None else '(none)'
+            raise ValueError(
+                "pop_saveset cannot resave this dataset because it has no .set filename "
+                f"(current filename is {shown}). Save it with File > Save current dataset as "
+                "and choose a .set file."
+            )
+        _refuse_raw_bids_resave(target)
+        return target, savemode, version
     if filename in {None, ''}:
         raise ValueError("file_name argument is required")
     path = Path(os.fspath(filename))
     if filepath not in {None, ''} and not path.is_absolute():
         path = Path(os.fspath(filepath)) / path.name
-    return path, savemode
+    target = _as_set_path(path)
+    if savemode == 'resave':
+        _refuse_raw_bids_resave(target)
+    return target, savemode, version
+
+
+def raw_bids_root(path: Path) -> Path | None:
+    """Return the BIDS root when ``path`` is a raw file outside ``derivatives/``."""
+    # Resolve the folder only: a DataLad/git-annex file is a symlink whose target may lie outside the dataset.
+    try:
+        resolved = path.parent.resolve() / path.name
+    except OSError:
+        resolved = path
+    for parent in (resolved.parent, *resolved.parent.parents):
+        if not (parent / "dataset_description.json").is_file():
+            continue
+        relative = resolved.relative_to(parent)
+        if "derivatives" in parent.parts or "derivatives" in relative.parts:
+            return None
+        if _dataset_type(parent) == "derivative":
+            return None
+        return parent
+    return None
+
+
+def _dataset_type(folder: Path) -> str:
+    try:
+        payload = json.loads((folder / "dataset_description.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    return str(payload.get("DatasetType") or "").strip().lower()
+
+
+def _refuse_raw_bids_resave(path: Path) -> None:
+    root = raw_bids_root(path)
+    if root is None:
+        return
+    raise ValueError(
+        f"pop_saveset: refusing to overwrite raw BIDS file {path}. "
+        f"{root} contains dataset_description.json and this path is outside derivatives/. "
+        "Use File > Save current dataset as and choose a folder under derivatives/ or another folder."
+    )
+
+
+def _unsupported_field(value, path: str = "EEG") -> str:
+    if value is None:
+        return f"field {path} holds an unsupported value (None)"
+    if isinstance(value, dict):
+        for key, item in value.items():
+            found = _unsupported_field(item, f"{path}.{key}")
+            if found:
+                return found
+        return ""
+    if isinstance(value, list):
+        for index, item in enumerate(value, start=1):
+            found = _unsupported_field(item, f"{path}({index})")
+            if found:
+                return found
+        return ""
+    if isinstance(value, np.ndarray) and value.dtype == object:
+        for index in np.ndindex(value.shape):
+            found = _unsupported_field(value[index], f"{path}({', '.join(str(item + 1) for item in index)})")
+            if found:
+                return found
+    return ""
+
+
+def _as_set_path(path: Path) -> Path:
+    # pop_saveset.m:126-127
+    return path.with_suffix('.set')
 
 
 def _save_two_files(EEG, savemode):
@@ -584,7 +796,7 @@ def _save_two_files(EEG, savemode):
     if savemode == 'twofiles':
         return True
     datfile = dataset_datfile_path(EEG)
-    return bool(datfile and savemode == 'resave') or savetwofiles_enabled()
+    return bool(datfile)
 
 
 # STILL OPEN QUESTION: Better to have empty MATLAB arrays as None for empty numpy arrays (current default).

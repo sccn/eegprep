@@ -1,0 +1,89 @@
+{
+  "title": "Estimate filter order -- pop_firwsord()",
+  "geometry": [
+    [
+      1,
+      1
+    ],
+    [
+      1,
+      1
+    ],
+    [
+      1,
+      1
+    ],
+    [
+      1,
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Sampling frequency:"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      2
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Window type:"
+    ],
+    [
+      "style",
+      "popupmenu",
+      "string",
+      [
+        "rectangular",
+        "hann",
+        "hamming",
+        "blackman",
+        "kaiser"
+      ],
+      "tag",
+      "wtypepop",
+      "value",
+      3
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Transition bandwidth (Hz):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      []
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Max passband deviation/ripple:",
+      "tag",
+      "devtext"
+    ],
+    [
+      "style",
+      "edit",
+      "tag",
+      "devedit"
+    ]
+  ],
+  "name": "pop_firwsord",
+  "source": "plugins/firfilt/pop_firwsord.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

@@ -5,11 +5,13 @@
 Usage:
 
 ```python
-com = pop_expica(EEG, "ica_weights.txt", "weights")
-com = pop_expica(EEG, "ica_inverse.txt", "inv")
+com = pop_expica(EEG, "weights", "ica_weights.txt")
+com = pop_expica(EEG, "inv", "ica_inverse.txt")
 ```
 
-The File > Export menu uses the `weights` variant for the ICA weight matrix and
-the `inv` variant for the inverse weight matrix.
+The file is ASCII text. Each number is written with the `save -ascii` width,
+and a row is those numbers with no tab characters. File > Export asks for the
+file name only. The menu uses the `weights` variant for the ICA weight matrix
+and the `inv` variant for the inverse weight matrix.
 
 See also: POP_RUNICA, POP_SUBCOMP

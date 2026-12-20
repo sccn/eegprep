@@ -28,3 +28,8 @@ Outputs:
 
 - `dataout`: input data converted to the new reference.
 - `chanlocs`: updated channel locations when location data is provided.
+
+Average reference on float32 data is computed in float64 and stored as float32,
+as in the EEGLAB develop branch since November 2026. Before, EEGLAB multiplied a single-precision
+matrix, and results could differ by up to 0.16 µV on large-amplitude recordings
+(see the EEGLAB migration guide).

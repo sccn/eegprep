@@ -1,0 +1,626 @@
+{
+  "name": "pop_headplot",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 1333.3211267605636,
+    "height": 405.16795865633117
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Co-register channel locations with head mesh and compute a mesh spline file (each scalp montage needs a headplot() spline file)",
+      "tag": "",
+      "position": [
+        66.59098591549298,
+        364.2702842377265,
+        1202.5014084507047,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        1022.6666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "Use the following spline file or structure",
+      "tag": "loadcb",
+      "position": [
+        66.59098591549298,
+        336.8036175710598,
+        369.6000000000001,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        294.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "load",
+      "position": [
+        483.0416901408452,
+        336.8036175710598,
+        465.70400866738925,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Browse",
+      "tag": "load",
+      "position": [
+        995.5964030335864,
+        336.8036175710598,
+        113.32264355362952,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        61.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "",
+      "position": [
+        1155.7697508125682,
+        336.8036175710598,
+        113.32264355362963,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Or (re)compute a new spline file named:",
+      "tag": "compcb",
+      "position": [
+        66.59098591549298,
+        310.1369509043931,
+        369.6000000000001,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        298.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "string": "eeglab_data_epochs_ica.spl",
+      "tag": "comp",
+      "position": [
+        483.0416901408452,
+        310.1369509043931,
+        465.70400866738925,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        706.6666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Browse",
+      "tag": "comp",
+      "position": [
+        995.5964030335864,
+        310.1369509043931,
+        113.32264355362952,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        61.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "",
+      "position": [
+        1155.7697508125682,
+        310.1369509043931,
+        113.32264355362963,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "            3-D head mesh file",
+      "tag": "comp",
+      "position": [
+        66.59098591549298,
+        284.2702842377264,
+        369.6000000000001,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        196,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "string": [
+        "mheadnew.mat",
+        "colin27headmesh.mat"
+      ],
+      "tag": "comp",
+      "position": [
+        483.0416901408452,
+        283.4702842377264,
+        465.70400866738925,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        118.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Browse other",
+      "tag": "comp",
+      "position": [
+        995.5964030335864,
+        283.4702842377264,
+        145.35731310942595,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        104,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "            Mesh associated channel file",
+      "tag": "comp",
+      "position": [
+        66.59098591549298,
+        257.60361757105966,
+        369.6000000000001,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        270.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "string": [
+        "mheadnew.xyz",
+        "colin27headmesh.xyz"
+      ],
+      "tag": "comp",
+      "position": [
+        483.0416901408452,
+        256.8036175710597,
+        465.70400866738925,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        116,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Browse other",
+      "tag": "comp",
+      "position": [
+        995.5964030335864,
+        256.8036175710597,
+        145.35731310942595,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        104,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "            Talairach-model transformation matrix",
+      "tag": "comp",
+      "position": [
+        66.59098591549298,
+        230.936950904393,
+        369.6000000000001,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        336,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "-0.355789     -6.33688      12.3705    0.0533239    0.0187461     -1.55264      1.06367     0.987721     0.932694",
+      "tag": "comp",
+      "position": [
+        483.0416901408452,
+        230.136950904393,
+        465.70400866738925,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        798.6666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Manual coreg.",
+      "tag": "comp",
+      "position": [
+        995.5964030335864,
+        230.136950904393,
+        145.35731310942595,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        109.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Plot interpolated activity onto 3-D head",
+      "tag": "",
+      "position": [
+        66.59098591549298,
+        177.60361757105963,
+        1202.5014084507047,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        310.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "string": "Making headplots for these latencies (from -1000 to 1992 ms):",
+      "tag": "",
+      "position": [
+        66.59098591549298,
+        150.93695090439292,
+        577.8253521126762,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        457.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "0",
+      "tag": "",
+      "position": [
+        691.2670422535214,
+        150.1369509043929,
+        369.60000000000036,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Plot title:",
+      "tag": "",
+      "position": [
+        66.59098591549298,
+        124.27028423772623,
+        577.8253521126762,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        66.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "ERP scalp maps of dataset:EEG Data epochs",
+      "tag": "",
+      "position": [
+        691.2670422535214,
+        123.47028423772622,
+        369.60000000000036,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        342.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Plot geometry (rows,columns): (Default [] = near square)",
+      "tag": "",
+      "position": [
+        66.59098591549298,
+        97.60361757105953,
+        577.8253521126762,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        414.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        691.2670422535214,
+        96.80361757105953,
+        369.60000000000036,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Other headplot options (See >> help headplot):",
+      "tag": "",
+      "position": [
+        66.59098591549298,
+        70.93695090439286,
+        577.8253521126762,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        349.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        691.2670422535214,
+        70.13695090439286,
+        369.60000000000036,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        1101.0923943661978,
+        16.803617571059448,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        1189.0923943661978,
+        16.803617571059448,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+{
+  "name": "pop_firma",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 877.85164319248827,
+    "height": 170.9401709401709
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Filter order (mandatory even):",
+      "tag": "",
+      "position": [
+        44.206760563380278,
+        126.89401709401707,
+        243.46666666666664,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        221.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "forderedit",
+      "position": [
+        318.53539906103282,
+        126.09401709401706,
+        243.46666666666653,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Plot filter responses",
+      "tag": "",
+      "position": [
+        592.86403755868537,
+        72.760683760683747,
+        243.4666666666667,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        150.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        44.206760563380278,
+        19.427350427350426,
+        80,
+        23.999999999999993
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        668.33070422535229,
+        19.427350427350426,
+        80,
+        23.999999999999993
+      ],
+      "extent": [
+        0,
+        0,
+        57.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        756.33070422535229,
+        19.427350427350426,
+        80,
+        23.999999999999993
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

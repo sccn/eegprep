@@ -61,7 +61,7 @@ from eegprep.functions.popfunc.pop_signalstat import pop_signalstat_dialog_spec
 from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps_dialog_spec
 from eegprep.functions.popfunc.pop_spectopo import pop_spectopo_dialog_spec
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp_dialog_spec
-from eegprep.functions.popfunc.pop_timtopo import pop_timtopo_dialog_spec
+from eegprep.functions.popfunc.pop_timtopo import pop_timtopo_dialog_spec, pop_timtopo_initial_values
 from eegprep.functions.popfunc.pop_topoplot import pop_topoplot_dialog_spec
 from eegprep.functions.sigprocfunc.eegplot import build_eegplot_model
 from eegprep.functions.studyfunc.pop_clust import pop_clust_dialog_spec
@@ -971,7 +971,7 @@ def capture_pop_timtopo_dialog(output: pathlib.Path) -> None:
     eeg = _demo_main_eeg(epoched=True, setname="pop demo")
     spec = pop_timtopo_dialog_spec(eeg)
     renderer = QtDialogRenderer()
-    app, dialog, _widgets = renderer.build_dialog(spec)
+    app, dialog, _widgets = renderer.build_dialog(spec, pop_timtopo_initial_values(eeg))
     _grab_dialog(dialog, output, app)
 
 

@@ -12,6 +12,7 @@
   --eegprep-plum: #6d4774;
   --eegprep-amber: #b86b26;
   --eegprep-red: #b94040;
+  --eegprep-green: #2f8f5b;
   --pst-color-primary: var(--eegprep-teal);
   --pst-color-secondary: var(--eegprep-blue);
   --pst-color-link: var(--eegprep-teal);
@@ -36,6 +37,7 @@ html[data-theme="dark"] {
   --eegprep-plum: #c5a5cf;
   --eegprep-amber: #e0a05e;
   --eegprep-red: #e38383;
+  --eegprep-green: #6fcf97;
 }
 
 body {
@@ -279,4 +281,43 @@ table.docutils tbody tr:nth-child(even) {
   .eegprep-path > div {
     padding-left: 2.75rem;
   }
+}
+
+/* Parity pages: the capture tables use the full width of the page, and both
+   programs get columns of the same width so that captures share one scale. */
+.bd-main .bd-content .bd-article-container:has(table.parity-figures) {
+  max-width: none;
+}
+
+table.parity-figures {
+  table-layout: fixed;
+  width: 100%;
+}
+
+table.parity-figures td {
+  vertical-align: top;
+}
+
+/* Parity summary tables: a row is green when every test case of the function is
+   within its bound and red when one fails. The tints are mixed with transparent
+   so that they stay light on the light and on the dark theme. nth-child(n)
+   raises the specificity above the zebra and hover rules of the theme. */
+table.parity-summary tbody tr:nth-child(n) {
+  background: color-mix(in srgb, var(--eegprep-green) 16%, transparent);
+}
+
+table.parity-summary tbody tr:nth-child(n):has(.parity-fail) {
+  background: color-mix(in srgb, var(--eegprep-red) 16%, transparent);
+}
+
+/* A line between two functions, so that two rows of the same colour stay apart.
+   It replaces the faint bottom border that the theme draws on each cell (with
+   collapsed borders a top border of the next row would lose to it). */
+table.parity-summary tbody tr:nth-child(n) > td {
+  border-bottom: 1px solid color-mix(in srgb, var(--pst-color-text-base) 50%, transparent);
+}
+
+.parity-pass,
+.parity-fail {
+  font-weight: 700;
 }

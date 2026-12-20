@@ -1,11 +1,14 @@
 """Command line for nightly differential fuzzing.
 
 ``run`` compares EEGPrep with an oracle. ``reproduce`` replays one saved case.
+A saved repro keeps the input crop and, when the run compared arrays, the
+Python and oracle outputs named in the JSON.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 from pathlib import Path
 
@@ -13,8 +16,6 @@ from tests.fuzz.harness import (
     FakeOracle,
     MatlabBackend,
     PythonBackend,
-    default_sanity,
-    default_strategies,
     nightly_seed,
     run_repro,
     run_session,
@@ -69,15 +70,19 @@ def _run(args, python, oracle) -> int:
             f"abs={outcome.max_abs} rel={outcome.max_rel}"
         )
         print(outcome.detail)
-        return 0 if outcome.both_ok and not outcome.diverged else 1
+        saved = json.loads(Path(args.path).read_text())
+        for label in ("python_output", "oracle_output"):
+            name = saved.get(label) or ""
+            if name:
+                print(f"{label} {Path(args.path).with_name(name)}")
+        if outcome.diverged or "oracle-infrastructure" in outcome.error_class:
+            return 1
+        return 0
 
     seed_value = nightly_seed() if args.seed is None else args.seed
-    strategies = default_strategies()
-    sanity = default_sanity()
+    functions = None
     if args.functions:
-        selected = tuple(part.strip() for part in args.functions.split(",") if part.strip())
-        strategies = {name: strategies[name] for name in selected}
-        sanity = [case for case in sanity if case.function in selected]
+        functions = tuple(part.strip() for part in args.functions.split(",") if part.strip())
     tracker = None
     if args.file_issues:
         tracker = tracker_from_env(default_run_url())
@@ -93,8 +98,7 @@ def _run(args, python, oracle) -> int:
         issue_cap=args.issue_cap,
         python_backend=python,
         oracle_backend=oracle,
-        strategies=strategies,
-        sanity=sanity,
+        functions=functions,
         tracker=tracker,
         run_url=default_run_url(),
     )

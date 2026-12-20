@@ -1,0 +1,248 @@
+{
+  "name": "pop_eventstat.continuous",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 425.85396825396833,
+    "height": 352.29357798165165
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Event field to process:",
+      "tag": "",
+      "position": [
+        21.960000000000004,
+        311.1455657492357,
+        384.26666666666677,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        166.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "latency",
+      "tag": "",
+      "position": [
+        21.960000000000004,
+        283.67889908256905,
+        384.26666666666677,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": [
+        "Event type(s) ([]=all):",
+        "Select \"Edit > Event values\" to see type values"
+      ],
+      "tag": "",
+      "position": [
+        21.960000000000004,
+        236.478899082569,
+        384.26666666666677,
+        45.333333333333314
+      ],
+      "extent": [
+        0,
+        0,
+        349.3333333333333,
+        45.33333333333333
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        21.960000000000004,
+        203.67889908256893,
+        384.26666666666677,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": [
+        "Event latency range (ms)",
+        "Default is whole epoch or data"
+      ],
+      "tag": "",
+      "position": [
+        21.960000000000004,
+        156.47889908256894,
+        384.26666666666677,
+        45.333333333333314
+      ],
+      "extent": [
+        0,
+        0,
+        229.33333333333331,
+        45.33333333333333
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        21.960000000000004,
+        123.67889908256892,
+        384.26666666666677,
+        23.999999999999986
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Percent for trimmed statistics:",
+      "tag": "",
+      "position": [
+        21.960000000000004,
+        97.8122324159022,
+        384.26666666666677,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        220,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "5",
+      "tag": "",
+      "position": [
+        21.960000000000004,
+        70.34556574923552,
+        384.26666666666677,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        14.666666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        21.960000000000004,
+        17.012232415902158,
+        80,
+        24.000000000000032
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        238.2266666666668,
+        17.012232415902158,
+        80,
+        24.000000000000032
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        326.2266666666668,
+        17.012232415902158,
+        80,
+        24.000000000000032
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

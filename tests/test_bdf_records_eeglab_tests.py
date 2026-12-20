@@ -7,8 +7,10 @@ import numpy as np
 import pytest
 
 from eegprep import openbdf, readbdf
+from tests.eeglab_tests.matlab_output_transport import present_compared_output
 from eegprep.functions.popfunc.pop_biosig import pop_biosig
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording
+from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
 from tests.eeglab_tests import eeglab_test
 
 
@@ -162,6 +164,30 @@ def _event_pairs(eeg: dict) -> list[tuple[object, object]]:
     return [(event["type"], event["latency"]) for event in eeg["event"]]
 
 
+def test_bids_reader_drops_bdf_status_and_reads_trigger_edges(tmp_path: Path) -> None:
+    path = tmp_path / "status.bdf"
+    status = np.array([0, 0, 5, 5, 0, 0, 7, 0], dtype=int)
+    _write_bdf(
+        path,
+        labels=["A1", "A2", "Status"],
+        samples_per_record=[8, 8, 8],
+        records=[[np.arange(8, dtype=int), np.arange(8, dtype=int) + 20, status]],
+        physical_minimum=[-262144, -262144, -8388608],
+        physical_maximum=[262144, 262144, 8388607],
+        digital_minimum=[-8388608, -8388608, -8388608],
+        digital_maximum=[8388607, 8388607, 8388607],
+    )
+
+    eeg, importer = read_edf_bdf(path)
+    calibrated, _raw = readbdf(openbdf(path), [1])
+
+    assert importer == "read_edf_bdf"
+    assert [loc["labels"] for loc in eeg["chanlocs"]] == ["A1", "A2"]
+    assert eeg["data"].shape == (2, 8)
+    np.testing.assert_allclose(eeg["data"], calibrated["Record"][:2])
+    assert [(event["type"], event["latency"]) for event in eeg["event"]] == [(5, 3), (7, 7)]
+
+
 def test_pop_biosig_honors_status_import_and_removal(tmp_path: Path) -> None:
     path = tmp_path / "options.bdf"
     _write_status_bdf(path, [np.array([0, 0, 5, 5, 0, 0, 7, 0])])
@@ -180,6 +206,16 @@ def test_pop_biosig_honors_status_import_and_removal(tmp_path: Path) -> None:
     kept_without_events = pop_biosig(path, importevent="off", rmeventchan="off")
     assert [loc["labels"] for loc in kept_without_events["chanlocs"]] == ["A1", "A2", "Status"]
     assert _event_pairs(kept_without_events) == []
+
+
+def test_pop_biosig_reads_status_events_when_channel_list_omits_status(tmp_path: Path) -> None:
+    path = tmp_path / "options.bdf"
+    _write_status_bdf(path, [np.array([0, 0, 5, 5, 0, 0, 7, 0])])
+
+    eeg = pop_biosig(path, channels=[1, 2])
+    assert [loc["labels"] for loc in eeg["chanlocs"]] == ["A1", "A2"]
+    assert _event_pairs(eeg) == [(5, 3), (7, 7)]
+    assert _event_pairs(pop_biosig(path, channels=[1, 2], importevent="off")) == []
 
 
 def test_pop_biosig_rejects_unsupported_bdf_event_options(tmp_path: Path) -> None:
@@ -278,7 +314,7 @@ def test_pop_biosig_short_status_window_stays_channel_major(tmp_path: Path) -> N
 
     window = pop_biosig(path, blockrange=[0, 1])
     entire = pop_biosig(path)
-    via_fileio = pop_fileio(path, blockrange=[0, 1])
+    via_dispatcher = _read_recording(path, blockrange=[0, 1])
 
     assert window["data"].shape == (5, 2)
     assert window["nbchan"] == 5
@@ -290,8 +326,8 @@ def test_pop_biosig_short_status_window_stays_channel_major(tmp_path: Path) -> N
     assert entire["data"].shape == (5, samples)
     assert entire["nbchan"] > entire["pnts"]
     np.testing.assert_allclose(entire["data"], calibrated["Record"][:5])
-    assert via_fileio["data"].shape == (len(labels), 2)
-    np.testing.assert_allclose(via_fileio["data"][:-1], window["data"])
+    assert via_dispatcher["data"].shape == (len(labels), 2)
+    np.testing.assert_allclose(via_dispatcher["data"][:-1], window["data"])
 
 
 def test_openbdf_general_header_matches_current_suite(tmp_path: Path) -> None:
@@ -426,8 +462,9 @@ def test_upstream_openbdf_original_reversed_digital_limits(eeglab_backend, reque
     _skip_without_openbdf(request)
     path = eeglab_suite_root / "unittesting_sigprocfunc/openbdf/test_dig_min_larger_max.bdf"
     data, _ = eeglab_backend("openbdf", str(path), nargout=2)
-    np.testing.assert_array_equal(data["Head"]["Cal"][:2], np.ones((2, 1)))
-    np.testing.assert_array_equal(data["Head"]["Off"][:2], np.zeros((2, 1)))
+    compared = present_compared_output("openbdf", data)
+    np.testing.assert_array_equal(compared["Head"]["Cal"][:2], np.ones((2, 1)))
+    np.testing.assert_array_equal(compared["Head"]["Off"][:2], np.zeros((2, 1)))
 
 
 @eeglab_test(OPENBDF_SUITE, "test_pass_invalid_dig_min_max")
@@ -435,8 +472,9 @@ def test_upstream_openbdf_original_invalid_digital_limits(eeglab_backend, reques
     _skip_without_openbdf(request)
     path = eeglab_suite_root / "unittesting_sigprocfunc/openbdf/test_invalid_dig_min_max.bdf"
     data, _ = eeglab_backend("openbdf", str(path), nargout=2)
-    np.testing.assert_array_equal(data["Head"]["DigMin"], np.full((7, 1), -32768.0))
-    np.testing.assert_array_equal(data["Head"]["DigMax"], np.full((7, 1), 32767.0))
+    compared = present_compared_output("openbdf", data)
+    np.testing.assert_array_equal(compared["Head"]["DigMin"], np.full((7, 1), -32768.0))
+    np.testing.assert_array_equal(compared["Head"]["DigMax"], np.full((7, 1), 32767.0))
 
 
 @eeglab_test(OPENBDF_SUITE, "test_pass_invalid_phys_min_max")

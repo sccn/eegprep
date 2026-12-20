@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.miscfunc.event_utils import is_boundary_event as _is_boundary
+from eegprep.functions.miscfunc.matlab_inputs import struct_records
 from eegprep.functions.miscfunc.value_parsing import (
     is_empty_value as _is_empty,
     parse_numeric_sequence,
@@ -16,8 +17,11 @@ from eegprep.functions.miscfunc.value_parsing import (
 
 def events_as_list(events: Any) -> list[dict[str, Any]]:
     """Return EEG events as a mutable list of dictionaries."""
-    if events is None:
+    if events is None or (isinstance(events, np.ndarray) and events.size == 0):
         return []
+    records = struct_records(events)
+    if records is not None:
+        return [dict(event) for event in records]
     if isinstance(events, np.ndarray):
         events = events.tolist()
     if isinstance(events, dict):
@@ -37,8 +41,40 @@ def event_field_names(events: Any, *, include_urevent: bool = False) -> list[str
     return fields
 
 
-def normalize_event_indices(indices: Any, length: int, *, allow_empty: bool = False) -> list[int]:
-    """Normalize EEGLAB-facing 1-based event indices to Python indices."""
+def event_description_rows(EEG: dict[str, Any], field: str) -> list[str]:
+    """Rows of the description of one event field as ``EEG.eventdescription`` stores them, padding kept.
+
+    ``EEG.eventdescription`` is aligned with the event field names, ``urevent`` included.
+    """
+    descriptions = EEG.get("eventdescription")
+    if isinstance(descriptions, dict):
+        value = descriptions.get(field)
+    else:
+        if isinstance(descriptions, np.ndarray):
+            descriptions = descriptions.tolist()
+        fields = event_field_names(EEG.get("event"), include_urevent=True)
+        if not isinstance(descriptions, list) or field not in fields or fields.index(field) >= len(descriptions):
+            return []
+        value = descriptions[fields.index(field)]
+    if isinstance(value, np.ndarray):
+        value = value.tolist()
+    if isinstance(value, list):
+        return [str(row) for row in value]
+    return [] if value is None or value == "" else str(value).split("\n")
+
+
+def normalize_event_indices(
+    indices: Any,
+    length: int,
+    *,
+    allow_empty: bool = False,
+    allow_extend: bool = False,
+) -> list[int]:
+    """Normalize EEGLAB-facing 1-based event indices to Python indices.
+
+    ``allow_extend`` keeps indices past ``length``. ``pop_editeventfield`` uses
+    that to append events, which is what ``setfield`` does for a short struct.
+    """
     if indices is None or _is_empty(indices):
         if allow_empty:
             return []
@@ -47,7 +83,7 @@ def normalize_event_indices(indices: Any, length: int, *, allow_empty: bool = Fa
     normalized: list[int] = []
     for value in values:
         index = int(value)
-        if index < 1 or index > length:
+        if index < 1 or (index > length and not allow_extend):
             raise ValueError("event indices must be 1-based and within EEG.event")
         normalized.append(index - 1)
     return normalized

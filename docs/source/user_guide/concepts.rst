@@ -12,7 +12,7 @@ people coming from EEGLAB.
 Workspace Names
 ===============
 
-``eegprep-console --full`` opens a Qt GUI and an IPython console against one
+``eegprep-console`` opens a Qt GUI and an IPython console against one
 shared ``EEGPrepSession``. The console starts with familiar workspace names:
 
 .. list-table::
@@ -76,6 +76,8 @@ Core fields include:
      - Dataset-level command history.
    * - ``etc``
      - Structured extension metadata, including ICLabel classifications.
+       A missing ``etc``, or an empty array loaded from a ``.set`` file, is
+       ``{}``. ``eeglabvers`` stays unset unless the file already stores it.
 
 Events, Epochs, and Indexing
 ============================
@@ -102,9 +104,11 @@ Practical rules:
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
   of shifting later datasets down, so the numbers in the Datasets menu,
   ``CURRENTSET``, and the history stay valid, as in EEGLAB. New datasets fill the
-  lowest empty slot and trailing empty slots are dropped. Selecting an empty slot
-  is not possible: the selection falls back to a remaining dataset, as EEGLAB's
-  redraw does.
+  lowest empty slot. ``pop_delset`` returns a list of the same length, even when
+  the last dataset is deleted; the main window and ``eegprep-console`` then drop
+  the empty slots at the end of ``ALLEEG``, as EEGLAB's redraw does. Selecting an
+  empty slot is not possible: the selection falls back to a remaining dataset, as
+  EEGLAB's redraw does.
 * Building a STUDY needs contiguous dataset numbers, so creating or editing one
   compacts the empty slots away and renumbers the remaining datasets. EEGLAB's
   ``std_editset`` does the same. Each dataset keeps its own STUDY metadata, and

@@ -18,6 +18,7 @@ _GROUPS: tuple[tuple[str, str], ...] = (
     ("eegprep.functions.sigprocfunc", "Signal processing"),
     ("eegprep.plugins.firfilt", "FIR filtering"),
     ("eegprep.plugins.clean_rawdata", "Artifact cleaning"),
+    ("eegprep.plugins.zapline_plus", "Artifact cleaning"),
     ("eegprep.functions.timefreqfunc", "Time-frequency"),
     ("eegprep.functions.statistics", "Statistics"),
     ("eegprep.functions.studyfunc", "Study"),
@@ -30,8 +31,6 @@ _GROUPS: tuple[tuple[str, str], ...] = (
     ("eegprep.functions.eegobj", "EEG object"),
     ("eegprep.functions.redefine_functions", "Short names"),
     ("eegprep.extensions", "Extensions"),
-    ("eegprep.extension_catalog", "Extensions"),
-    ("eegprep.extension_catalog_validation", "Extensions"),
     ("eegprep.extension_testing", "Extensions"),
 )
 

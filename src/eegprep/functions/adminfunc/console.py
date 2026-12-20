@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
-import contextvars
+import asyncio
 import importlib
 import inspect
 import logging
@@ -13,32 +13,60 @@ import sys
 import threading
 import warnings
 from collections.abc import Callable, Iterator, Mapping
+from functools import partial
+from types import CodeType
 from typing import Any
 
 import matplotlib.pyplot as plt
+import numpy as np
 
 import eegprep
 from eegprep.functions.adminfunc.eegh import eegh, eegh_find
+from eegprep.functions.miscfunc.linspace import linspace
+from eegprep.functions.miscfunc.matlab_inputs import scalar_index
 from eegprep.extension_runtime import ExtensionRuntime
-from eegprep.functions.adminfunc.eeglab import gui
-from eegprep.functions.guifunc.session import EEGPrepSession, follow_dataset_selection, normalize_dataset_indices
+from eegprep.extensions import ExtensionSourceType
+from eegprep.functions.adminfunc.eeglab import SAMPLE_RECORDINGS, gui, load_sample_dataset
+from eegprep.functions.adminfunc.logs import enable_eegprep_info_logging
+from eegprep.functions.adminfunc.pop_editoptions import load_eegprep_options
+from eegprep.functions.guifunc.session import (
+    DatasetStateToken,
+    EEGPrepSession,
+    follow_dataset_selection,
+    normalize_dataset_indices,
+)
 from eegprep.functions.popfunc.pop_eegplot import eegplot_accept_creates_dataset
 from eegprep.functions.popfunc.pop_newset import pop_newset
+from eegprep.functions.miscfunc.value_parsing import parse_numeric_sequence
+
+try:  # pragma: no cover - optional GUI dependency
+    from PySide6 import QtCore
+except ImportError:  # pragma: no cover - optional GUI dependency
+    QtCore = None
 
 
 WORKSPACE_NAMES = ("EEG", "ALLEEG", "CURRENTSET", "ALLCOM", "LASTCOM", "STUDY", "CURRENTSTUDY")
 POP_RESULT_PREVIEW_LIMIT = 96
 ANSI_CLEAR_LINE = "\r\x1b[2K"
+# Tab accepts the grey history suggestion; without one (or with the completion
+# menu open) Tab keeps IPython's default completion behavior.
+TAB_ACCEPTS_SUGGESTION_SHORTCUT = {
+    "new_keys": ["tab"],
+    "command": "IPython:auto_suggest.accept",
+    "create": True,
+    "new_filter": "has_suggestion & ~has_completions & focused_insert",
+}
 _EEG_CORE_FIELDS = ("nbchan", "srate", "pnts", "trials")
-_ACTIVE_TERMINAL_BUFFER = contextvars.ContextVar("_ACTIVE_TERMINAL_BUFFER", default=None)
 _MATLAB_MULTI_ASSIGN_PATTERN = re.compile(r"^\s*\[([A-Za-z_][A-Za-z0-9_]*(?:\s+[A-Za-z_][A-Za-z0-9_]*)+)\]\s*=")
 _TUPLE_ASSIGNMENT_TARGET_PATTERN = re.compile(
     r"(^|;\s*)\(([A-Za-z_][A-Za-z0-9_]*(?:,\s*[A-Za-z_][A-Za-z0-9_]*)+)\)\s*="
 )
 _POP_INTERP_CHANNELS_PATTERN = re.compile(r"(pop_interp\s*\(\s*EEG\s*,\s*)\[([0-9,\s]+)\]")
 _ALLEEG_ASSIGNMENT_PATTERN = re.compile(r"^\s*ALLEEG\s*=")
+_EEG_FIELD_PATTERN = re.compile(r"\bEEG((?:\.[A-Za-z_]\w*)+)(?![\w.]|\s*\()")
 _PYTHON_IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _CONSOLE_COMMAND_EXPORTS = {"pop_newset": pop_newset}
+_SESSION_LAUNCHERS = {"gui", "eeglab"}
 _BROWSER_ACCEPT_POP_FUNCTIONS = {
     "pop_autorej",
     "pop_eegthresh",
@@ -48,6 +76,8 @@ _BROWSER_ACCEPT_POP_FUNCTIONS = {
     "pop_rejspec",
     "pop_rejtrend",
 }
+_PENDING_PROMPT_REDRAW: asyncio.Future[Any] | None = None
+_QT_INPUTHOOK_LOOP: Any | None = None
 
 
 class ConsolePopResult:
@@ -209,7 +239,21 @@ class ConsolePopFunction(LazyWorkspaceExport):
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         function = self.resolve()
+        # The call refreshes the namespace from the session, which would discard a STUDY or
+        # CURRENTSTUDY assigned earlier in the same command, such as "CURRENTSTUDY = 0;" in a
+        # Datasets menu history command.
+        self.bridge._push_study_assignments()
+        # "STUDY = pop_x(...)" binds STUDY to the compact result until the command ends, so a later
+        # line of the same command, as in the pop_chanplot history of several plots, passes it back.
+        args = tuple(arg.study if isinstance(arg, ConsoleStudyResult) else arg for arg in args)
+        kwargs = {key: value.study if isinstance(value, ConsoleStudyResult) else value for key, value in kwargs.items()}
+        if inspect.iscoroutinefunction(function):
+            # Capture the selection now, not when the coroutine starts, so changes made
+            # between the call and its first await also invalidate the result.
+            return self._call_async(function, self.bridge.session.dataset_state_token(), args, kwargs)
         call_kwargs = dict(kwargs)
+        if self.name in {"pop_importdata", "pop_importevent"}:
+            call_kwargs.setdefault("workspace", self.bridge.namespace)
         recorded_commands: set[str] = set()
         if self.name == "pop_eegplot" and "command_callback" not in call_kwargs:
             source_eeg = _first_call_eeg_argument(args, call_kwargs)
@@ -258,6 +302,27 @@ class ConsolePopFunction(LazyWorkspaceExport):
                 return ConsolePopResult(self.bridge.session.EEG, command, updated=False)
         return self.bridge.accept_pop_result(result, args, kwargs)
 
+    async def _call_async(
+        self,
+        function: Callable[..., Any],
+        target_state: DatasetStateToken,
+        args: tuple[Any, ...],
+        kwargs: Mapping[str, Any],
+    ) -> Any:
+        call_kwargs = dict(kwargs)
+        if _accepts_return_com(function) and "return_com" not in call_kwargs:
+            call_kwargs["return_com"] = True
+        result = await function(*args, **call_kwargs)
+        session = self.bridge.session
+        session.require_dataset_state_unchanged(target_state, self.name)
+        eeg, _command = _extract_pop_eeg_and_command(result)
+        # accept_pop_result stores a result computed from the session's own EEG in its place, so a
+        # command recorded in the dataset history while the call ran must not be overwritten. A
+        # result computed from another dataset is stored as a new one and keeps its own history.
+        if eeg is not None and _first_call_eeg_argument(args, kwargs) is session.EEG:
+            session.carry_current_history(eeg)
+        return self.bridge.accept_pop_result(result, args, kwargs)
+
     def __repr__(self) -> str:
         return f"<EEGPrep console pop function {self.name}>"
 
@@ -273,6 +338,8 @@ class ConsoleEEGPrepModule:
             return self._bridge.pop_wrapper(name)
         if name == "eegh":
             return self._bridge.namespace["eegh"]
+        if name in _SESSION_LAUNCHERS:
+            return partial(getattr(eegprep, name), session=self._bridge.session)
         return getattr(eegprep, name)
 
     def __dir__(self) -> list[str]:
@@ -289,8 +356,26 @@ class ConsoleEegh:
         self.bridge = bridge
 
     def __call__(self, command: Any = None, *args: Any) -> Any:
+        """Show, search, edit, or replay session history like EEGLAB ``eegh``.
+
+        ``eegh()`` prints the history newest-first, one numbered entry per line.
+
+        ``eegh(n)`` with a positive ``n`` replays history entry ``n`` and returns its
+        text. An entry with a top-level ``await``, such as
+        ``EEG = await pop_iclabel_async(EEG, 'default');``, cannot run synchronously,
+        so ``eegh(n)`` returns an awaitable for it instead: use ``await eegh(n)``.
+        """
+        if isinstance(command, np.ndarray) and command.size == 0:
+            self.bridge.session.clear_last_command()
+            self.bridge.pull_from_session()
+            return ""
+        index = scalar_index(command)
+        if index is not None and isinstance(command, np.ndarray):
+            command = index
         if command is None:
-            return eegh(None, self.bridge.session.ALLCOM)
+            # Like eegh.m called without an output: print the history, one entry per line.
+            print(eegh(None, self.bridge.session.ALLCOM))
+            return None
         if isinstance(command, str) and command.strip().lower() == "find":
             text = "" if not args else str(args[0])
             return eegh_find(self.bridge.session.ALLCOM, text)
@@ -308,31 +393,50 @@ class ConsoleEegh:
                 self.bridge.pull_from_session()
                 return ""
             history_command = session.history_command_at(value)
-            if history_command:
-                # eegh.m:116-117 evals the stack entry, then records that same
-                # command once. The replay itself does not append it.
-                self.bridge.execute_history_command(history_command)
-                session.add_history(history_command)
+            if not history_command:
+                return history_command
+            try:
+                replay = self.bridge.execute_history_command(history_command)
+            except SyntaxError as exc:
+                raise SyntaxError(
+                    f"History entry {value} could not be replayed as Python: {history_command!r} ({exc.msg})"
+                ) from exc
+            if inspect.isawaitable(replay):
+                return self._record_after_replay(replay, history_command)
+            # eegh.m:116-117 evals the stack entry, then records that same
+            # command once. The replay itself does not append it.
+            session.add_history(history_command)
             return history_command
         session = self.bridge.session
         normalized = str(command).strip()
         target = args[0] if args else None
-        if isinstance(target, dict) and normalized and session.ALLCOM and session.ALLCOM[-1] == normalized:
+        if _is_eeg_target(target) and normalized and session.ALLCOM and session.ALLCOM[-1] == normalized:
             self.bridge.pull_from_session()
             return target
         if normalized:
             session.add_history(command)
         else:
             session.clear_last_command()
-        if isinstance(target, dict):
+        if _is_eeg_target(target):
             updated = eegh(normalized, target)
             self.bridge.pull_from_session()
             return updated
         self.bridge.pull_from_session()
         return normalized
 
+    async def _record_after_replay(self, replay: Any, history_command: str) -> str:
+        await replay
+        self.bridge.session.add_history(history_command)
+        return history_command
+
     def __repr__(self) -> str:
         return "<EEGPrep console eegh>"
+
+
+def _is_eeg_target(target: Any) -> bool:
+    if isinstance(target, dict):
+        return True
+    return isinstance(target, np.ndarray) and bool(target.dtype.names) and target.size > 0
 
 
 class EEGPrepConsoleWorkspace:
@@ -353,16 +457,16 @@ class EEGPrepConsoleWorkspace:
         self.refresh = refresh or getattr(window, "refresh", None)
         self.command_echo = command_echo
         self.extension_runtime = extension_runtime or ExtensionRuntime.empty()
-        self.namespace: dict[str, Any] = {}
+        self.namespace: dict[str, Any] = {"np": np}
+        self.session.console_namespace = self.namespace
         self._eegprep_proxy = ConsoleEEGPrepModule(self)
         self._wrapped_pop_exports: dict[str, ConsolePopFunction] = {}
+        self._extension_pop_names: set[str] = set()
         self._syncing = False
         self._pop_updated_session = False
         self._pop_needs_source_history = False
         self._replaying_history = False
         self._gui_action_depth = 0
-        self._terminal_buffer: _TerminalOutputBuffer | None = None
-        self._terminal_buffer_token: contextvars.Token | None = None
         self._bind_base_namespace()
         self._bind_exports(exports)
         self._bind_extension_exports()
@@ -373,10 +477,11 @@ class EEGPrepConsoleWorkspace:
 
     def close(self) -> None:
         """Detach this workspace from session notifications."""
+        if self.session.console_namespace is self.namespace:
+            self.session.console_namespace = None
         self.session.remove_change_listener(self._session_changed)
         self.session.remove_command_echo_listener(self._echo_session_command)
         self.session.remove_gui_action_listener(self._gui_action_event)
-        self._finish_gui_action_output()
 
     def pull_from_session(self) -> None:
         """Mirror session state into the console namespace."""
@@ -390,12 +495,34 @@ class EEGPrepConsoleWorkspace:
         self.namespace["STUDY"] = self.session.STUDY
         self.namespace["CURRENTSTUDY"] = self.session.CURRENTSTUDY
 
+    def _push_study_assignments(self) -> bool:
+        """Apply console-assigned ``STUDY`` and ``CURRENTSTUDY`` values to the session, return whether any changed."""
+        changes: dict[str, Any] = {}
+        study = self.namespace.get("STUDY", self.session.STUDY)
+        if study is not self.session.STUDY and not isinstance(study, ConsoleStudyResult):
+            changes["study"] = study
+        currentstudy = self.namespace.get("CURRENTSTUDY", self.session.CURRENTSTUDY)
+        if currentstudy != self.session.CURRENTSTUDY:
+            changes["currentstudy"] = currentstudy
+        if not changes:
+            return False
+        # Keep the namespace as it is: other names assigned in the same command are synced later.
+        self._syncing = True
+        try:
+            self.session.apply_workspace_state(**changes)
+        finally:
+            self._syncing = False
+        return True
+
     def after_execute(self, source: str, *, success: bool = True) -> None:
         """Push console-side workspace edits back into the session."""
         if not success:
             self.pull_from_session()
             return
         self._restore_imported_wrappers(source)
+        namespace_eeg = self.namespace.get("EEG")
+        if isinstance(namespace_eeg, ConsolePopResult):
+            self.namespace["EEG"] = namespace_eeg.eeg
         if self._pop_updated_session:
             self._pop_updated_session = False
             if self._pop_needs_source_history:
@@ -403,10 +530,17 @@ class EEGPrepConsoleWorkspace:
                 command = source.strip()
                 if command and not self._replaying_history:
                     self.session.add_history(command)
+            study_changed = self._push_study_assignments()
             self.pull_from_session()
+            if study_changed:
+                self._refresh()
             return
 
         targets = _workspace_assignment_targets(source)
+        if isinstance(namespace_eeg, ConsolePopResult) and not namespace_eeg.updated:
+            # The call left the current EEG as it was (pop_saveset, a cancelled dialog, a deferred
+            # browser): storing it would mark it unsaved and record a command that did nothing.
+            targets.discard("EEG")
         history_command = "" if self._replaying_history else self._history_command_for_source(source, targets)
         eeg_changed = self._namespace_eeg_changed(targets)
         eeg = self.namespace.get("EEG") if eeg_changed else None
@@ -505,7 +639,8 @@ class EEGPrepConsoleWorkspace:
         study_state = _extract_pop_study_state(result)
         if study_state is not None:
             study, alleeg, command, includes_alleeg = study_state
-            self.session.set_study(study, alleeg, command=command)
+            # eegh(n) records the replayed stack entry once itself (eegh.m:116-117).
+            self.session.set_study(study, alleeg, command="" if self._replaying_history else command)
             self._pop_updated_session = True
             self.pull_from_session()
             self._refresh()
@@ -532,6 +667,7 @@ class EEGPrepConsoleWorkspace:
     def _bind_base_namespace(self) -> None:
         self.namespace.update({"eegprep": self._eegprep_proxy, "session": self.session, "window": self.window})
         self.namespace.update(_CONSOLE_COMMAND_EXPORTS)
+        self.namespace["linspace"] = linspace
         self.namespace["eegh"] = ConsoleEegh(self)
 
     def _bind_exports(self, exports: Mapping[str, Any] | None) -> None:
@@ -541,6 +677,9 @@ class EEGPrepConsoleWorkspace:
                 self.namespace[name] = eegprep.__version__
             elif name == "eegh":
                 continue
+            elif name in _SESSION_LAUNCHERS:
+                function = getattr(eegprep, name) if exports is None else exports[name]
+                self.namespace[name] = partial(function, session=self.session)
             elif name.startswith("pop_"):
                 wrapped = ConsolePopFunction(name, self, None if exports is None else exports[name])
                 self._wrapped_pop_exports[name] = wrapped
@@ -554,7 +693,20 @@ class EEGPrepConsoleWorkspace:
                 continue
             wrapped = ConsolePopFunction(name, self, resolver=resolver)
             self._wrapped_pop_exports[name] = wrapped
+            self._extension_pop_names.add(name)
             self.namespace[name] = wrapped
+
+    def _follow_window_extensions(self) -> None:
+        """Take the plugins of the window once its manager has installed or removed one."""
+        runtime = getattr(self.window, "extension_runtime", None)
+        if runtime is None or runtime is self.extension_runtime:
+            return
+        for name in self._extension_pop_names:
+            if self.namespace.get(name) is self._wrapped_pop_exports.pop(name):
+                del self.namespace[name]
+        self._extension_pop_names.clear()
+        self.extension_runtime = runtime
+        self._bind_extension_exports()
 
     def pop_wrapper(self, name: str) -> ConsolePopFunction:
         """Return the console-aware wrapper for a public ``pop_*`` function."""
@@ -587,6 +739,8 @@ class EEGPrepConsoleWorkspace:
                 self.namespace[local_name] = self._eegprep_proxy
             elif export_name.startswith("pop_"):
                 self.namespace[local_name] = self.pop_wrapper(export_name)
+            elif export_name in _SESSION_LAUNCHERS:
+                self.namespace[local_name] = partial(getattr(eegprep, export_name), session=self.session)
 
     def _store_eeg(self, eeg: Any, command: str, *, new: bool = False, index: int | list[int] | None = None) -> None:
         self._syncing = True
@@ -595,7 +749,7 @@ class EEGPrepConsoleWorkspace:
         finally:
             self._syncing = False
 
-    def execute_history_command(self, command: str) -> None:
+    def execute_history_command(self, command: str) -> Any:
         """Execute one command from this session's own history.
 
         This is the console equivalent of ``evalin('base', ALLCOM{n})``.
@@ -603,16 +757,35 @@ class EEGPrepConsoleWorkspace:
         strings are refused. The call runs that entry and synchronizes
         workspace state without appending ``command``. ``eegh(n)`` records
         the stack entry once after this returns.
+
+        Returns ``command``. A command with a top-level ``await`` is compiled as a
+        coroutine, so an awaitable that runs it and resolves to ``command`` is
+        returned instead.
         """
         if command not in self.session.ALLCOM:
             raise ValueError("only a command from the session history can be executed")
         source = _console_python_command(command)
+        code = compile(source, "<eegprep-history>", "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+        if code.co_flags & inspect.CO_COROUTINE:
+            return self._execute_history_coroutine(code, source, command)
         self._replaying_history = True
         try:
-            exec(source, self.namespace)
+            exec(code, self.namespace)
             self.after_execute(source)
         finally:
             self._replaying_history = False
+        return command
+
+    async def _execute_history_coroutine(self, code: CodeType, source: str, command: str) -> str:
+        await eval(code, self.namespace)
+        # The flag covers only the synchronous bookkeeping: held across the await it would
+        # also silence history recording for commands that run while the coroutine waits.
+        self._replaying_history = True
+        try:
+            self.after_execute(source)
+        finally:
+            self._replaying_history = False
+        return command
 
     def _refresh(self) -> None:
         if self.refresh is not None:
@@ -621,33 +794,16 @@ class EEGPrepConsoleWorkspace:
     def _echo_session_command(self, command: str) -> None:
         if self.command_echo is not None:
             self.command_echo(command)
-        self._release_gui_action_output()
 
     def _gui_action_event(self, event: str, _action: str) -> None:
         if event == "begin":
             self._gui_action_depth += 1
-            if self._gui_action_depth == 1:
-                self._terminal_buffer = _TerminalOutputBuffer()
-                self._terminal_buffer_token = _ACTIVE_TERMINAL_BUFFER.set(self._terminal_buffer)
             return
         if event == "end":
             self._gui_action_depth = max(0, self._gui_action_depth - 1)
             if self._gui_action_depth == 0:
-                self._finish_gui_action_output()
-
-    def _release_gui_action_output(self) -> None:
-        if self._terminal_buffer is not None:
-            self._terminal_buffer.release(sync=True)
-
-    def _finish_gui_action_output(self) -> None:
-        buffer = self._terminal_buffer
-        token = self._terminal_buffer_token
-        self._terminal_buffer = None
-        self._terminal_buffer_token = None
-        if token is not None and _active_terminal_buffer() is buffer:
-            _ACTIVE_TERMINAL_BUFFER.reset(token)
-        if buffer is not None:
-            buffer.release(sync=False)
+                _redraw_prompt()
+                self._follow_window_extensions()
 
 
 def run_console(
@@ -658,7 +814,14 @@ def run_console(
 ) -> int:
     """Launch the EEGPrep GUI plus an IPython workspace console."""
     parser = argparse.ArgumentParser(description="Launch the EEGPrep GUI with a synchronized Python console.")
-    parser.add_argument("--full", action="store_true", help="Show legacy/advanced menu items")
+    parser.add_argument(
+        "dataset", nargs="?", choices=tuple(SAMPLE_RECORDINGS), help="Load a continuous or epoched sample dataset"
+    )
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Also show EEGLAB's legacy menu items (option_allmenus), not needed for normal use",
+    )
     parser.add_argument("--no-plugins", action="store_true", help="Hide plugin-contributed menu items")
     parser.add_argument(
         "--window-menu-bar",
@@ -672,7 +835,10 @@ def run_console(
     )
     args = parser.parse_args(argv)
 
+    load_eegprep_options()
     session = EEGPrepSession()
+    if args.dataset:
+        load_sample_dataset(session, args.dataset)
     try:
         window = gui_launcher(
             "full" if args.full else None,
@@ -680,8 +846,6 @@ def run_console(
             block=False,
             include_plugins=not args.no_plugins,
             native_menu_bar=False if args.window_menu_bar else None,
-            # Native macOS QFileDialog can close immediately under IPython's Qt
-            # input hook; keep the console default stable but allow opt-in.
             native_file_dialogs=args.native_file_dialogs,
         )
     except RuntimeError as exc:
@@ -696,7 +860,7 @@ def run_console(
     if extension_runtime is None:
         extension_runtime = ExtensionRuntime.discover(include_plugins=not args.no_plugins)
     workspace = EEGPrepConsoleWorkspace(session, window=window, extension_runtime=extension_runtime)
-    banner = _console_banner()
+    banner = _console_banner(extension_runtime)
     shell = (
         _IPythonShellAdapter(shell_factory(workspace.namespace, banner), workspace)
         if shell_factory is not None
@@ -715,15 +879,42 @@ def main(argv: list[str] | None = None) -> int:
     return run_console(argv)
 
 
+def _qt_inputhook(context: Any) -> None:
+    global _QT_INPUTHOOK_LOOP
+    if _QT_INPUTHOOK_LOOP is None:
+        _QT_INPUTHOOK_LOOP = QtCore.QEventLoop()
+    loop = _QT_INPUTHOOK_LOOP
+    notifier = QtCore.QSocketNotifier(context.fileno(), QtCore.QSocketNotifier.Type.Read)
+
+    def stop(*_args: Any) -> None:
+        # Switch off at once: IPython leaves the notifier on, which spins inside a nested modal dialog loop.
+        notifier.setEnabled(False)
+        loop.exit()
+
+    notifier.activated.connect(stop)
+    try:
+        if not context.input_is_ready():
+            loop.exec()
+    finally:
+        notifier.setEnabled(False)
+        notifier.activated.disconnect(stop)
+
+
 def _ipython_shell_factory(namespace: dict[str, Any], banner: str) -> Any:
     try:
         module = importlib.import_module("IPython.terminal.embed")
+        inputhooks = importlib.import_module("IPython.terminal.pt_inputhooks")
     except ImportError as exc:
         raise RuntimeError(
             "IPython is required for eegprep-console. Install it with "
             "`pip install eegprep[console]` or `uv sync --extra console`."
         ) from exc
-    return module.InteractiveShellEmbed(user_ns=namespace, banner1=banner, exit_msg="Leaving EEGPrep console.")
+    if sys.platform != "win32":
+        inputhooks.register("qt", _qt_inputhook)
+    shell = module.InteractiveShellEmbed(user_ns=namespace, banner1=banner, exit_msg="Leaving EEGPrep console.")
+    shell.shortcuts = [TAB_ACCEPTS_SUGGESTION_SHORTCUT]
+    shell.enable_tip = False
+    return shell
 
 
 class _IPythonShellAdapter:
@@ -734,7 +925,7 @@ class _IPythonShellAdapter:
     def __call__(self) -> None:
         _make_shell_prompt_dynamic(self.shell)
         restore_logging = _install_prompt_safe_logging()
-        restore_progress_logging = _install_console_progress_logging()
+        restore_progress_logging = enable_eegprep_info_logging()
         # qtagg so figures are driven by the Qt loop; a bare enable_gui("qt")
         # leaves the default backend, which the loop can't drive.
         self.shell.enable_matplotlib("qt")
@@ -762,15 +953,23 @@ class _IPythonShellAdapter:
         if history_manager is not None:
             history_manager.store_inputs(line_number, console_command, console_command)
         self.shell.execution_count = line_number + 1
-        _terminal_write(_format_ipython_input(console_command, line_number), stream=sys.stderr, sync=True)
+        _terminal_write(_format_ipython_input(console_command, line_number), stream=sys.stderr)
 
 
-def _console_banner() -> str:
-    return (
-        "EEGPrep interactive console\n"
-        "The GUI and these workspace names share one session: EEG, ALLEEG, CURRENTSET, ALLCOM, LASTCOM, STUDY, CURRENTSTUDY.\n"
-        "Call pop_* functions directly, for example: pop_reref(EEG, [])\n"
-    )
+def _console_banner(extension_runtime: ExtensionRuntime) -> str:
+    lines = [
+        "EEGPrep interactive console",
+        "The GUI and these workspace names share one session: EEG, ALLEEG, CURRENTSET, ALLCOM, LASTCOM, STUDY, CURRENTSTUDY.",
+    ]
+    for record in extension_runtime.records:
+        if not record.is_active or record.spec is None:
+            continue
+        # Mirrors EEGLAB's startup 'eeglab: adding "<plugin>" v<version>' lines.
+        if record.source_type == ExtensionSourceType.BUNDLED:
+            lines.append(f'eegprep: adding "{record.name}" v{eegprep.__version__} (bundled)')
+        else:
+            lines.append(f'eegprep: adding "{record.name}" v{record.spec.version}')
+    return "\n".join(lines) + "\n"
 
 
 def _format_ipython_input(command: str, line_number: int) -> str:
@@ -780,31 +979,179 @@ def _format_ipython_input(command: str, line_number: int) -> str:
 def _console_python_command(command: str) -> str:
     """Convert EEGLAB-style history text to pasteable Python console input."""
     text = command.strip()
-    if text.endswith(";"):
+    if text.startswith("%"):
+        return "#" + text[1:]
+    if text.startswith("#"):
+        return text
+    if text.endswith(";") and not _ends_with_python_comment(text):
         text = text[:-1].rstrip()
-    statements = _split_history_statements(text)
+    if _is_figure_statement(text):
+        return ""
+    matlab = _is_matlab_history(text)
+    statements = _split_history_statements(text, matlab)
     if len(statements) > 1:
-        return "; ".join(_console_python_command(statement) for statement in statements)
-    text = _matlab_strings_to_python(text)
+        comment = _console_python_command(statements.pop()) if statements[-1].startswith(("%", "#")) else ""
+        converted = [item for item in (_console_python_command(statement) for statement in statements) if item.strip()]
+        return "  ".join(item for item in ("; ".join(converted), comment) if item)
+    if matlab or not _is_python_input(text):
+        text = _matlab_strings_to_python(text, matlab)
     text = _matlab_multi_assign_to_python(text)
     text = _matlab_cells_to_python_lists(text)
     text = _matlab_vectors_to_python_lists(text)
+    text = _matlab_eeg_index_to_alleeg(text)
+    text = _matlab_alleeg_field_to_python(text)
+    text = _matlab_eeg_field_to_python(text)
     text = _pythonize_known_pop_arguments(text)
     text = _keywordize_console_pop_calls(text)
     return _normalise_python_command(text)
 
 
-def _split_history_statements(text: str) -> list[str]:
+def _is_matlab_history(text: str) -> bool:
+    """Tell MATLAB history from Python console input, which ``ALLCOM`` and ``EEG.history`` both hold.
+
+    Text that Python parses is Python: its ``%`` is the modulo operator and a quote after a name
+    opens a prefixed string. Anything else is MATLAB, where ``%`` starts a comment and that quote
+    is a transpose.
+    """
+    if "%" not in text and "'" not in text:
+        return False
+    try:
+        with warnings.catch_warnings():
+            # A Windows path such as 'C:\\data' is an invalid escape for Python, and only a warning.
+            warnings.simplefilter("ignore", SyntaxWarning)
+            ast.parse(text)
+    except SyntaxError:
+        return True
+    return False
+
+
+def _is_python_input(text: str) -> bool:
+    """Whether text that Python parses was typed as Python.
+
+    The signs are a keyword argument, a ``['name']`` index, a dictionary with a string key, or
+    strings that leave no valid Python once read as MATLAB (an escaped quote, a triple quote).
+    EEGLAB history has none, so its strings are read as MATLAB (a backslash is an ordinary
+    character, a doubled quote is one quote) and the strings of such a line are left as written.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            return False
+        if any(
+            (isinstance(node, ast.Call) and node.keywords)
+            or (
+                isinstance(node, ast.Subscript)
+                and isinstance(node.slice, ast.Constant)
+                and isinstance(node.slice.value, str)
+            )
+            or (
+                isinstance(node, ast.Dict)
+                and any(isinstance(key, ast.Constant) and isinstance(key.value, str) for key in node.keys)
+            )
+            for node in ast.walk(tree)
+        ):
+            return True
+        try:
+            ast.parse(_matlab_strings_to_python(text))
+        except SyntaxError:
+            return True
+    return False
+
+
+def _ends_with_python_comment(text: str) -> bool:
+    """Whether a line of Python ends in a ``#`` comment, which keeps its last semicolon."""
+    if "#" not in text or _is_matlab_history(text):
+        return False
+    return _split_history_statements(text)[-1].startswith("#")
+
+
+def _is_matlab_transpose(text: str, index: int, last_transpose: int) -> bool:
+    """Whether the quote at ``index`` follows a name, a closing bracket, a dot or another transpose."""
+    if index == 0:
+        return False
+    previous = text[index - 1]
+    return previous.isalnum() or previous in "_)]}." or last_transpose == index - 1
+
+
+def _is_figure_statement(statement: str) -> bool:
+    compact = statement.replace(" ", "")
+    return compact in {"figure", "figure()"}
+
+
+def _matlab_alleeg_field_to_python(text: str) -> str:
+    """Translate ``ALLEEG(2).icaweights`` into ``ALLEEG[1]['icaweights']``."""
+
+    def repl(match: re.Match[str]) -> str:
+        return f"ALLEEG[{int(match.group(1)) - 1}]['{match.group(2)}']"
+
+    return re.sub(r"\bALLEEG\((\d+)\)\.([A-Za-z_]\w*)", repl, text)
+
+
+def _matlab_eeg_field_to_python(text: str) -> str:
+    """Translate ``EEG.etc.eeglabvers`` into ``EEG['etc']['eeglabvers']``; method calls such as ``EEG.get(...)`` stay."""
+
+    def repl(match: re.Match[str]) -> str:
+        return "EEG" + "".join(f"['{name}']" for name in match.group(1).split(".")[1:])
+
+    return _replace_outside_strings(text, _EEG_FIELD_PATTERN, repl)
+
+
+def _matlab_eeg_index_to_alleeg(text: str) -> str:
+    """Translate ``EEG([2, 1])`` into the console's ``ALLEEG`` list.
+
+    ``pop_envtopo`` also receives those dataset numbers as ``subindices`` so
+    the returned history can name the same datasets.
+    """
+    text = _pop_envtopo_dataset_indices(text)
+
+    def repl(match: re.Match[str]) -> str:
+        numbers = [int(float(token)) for token in match.group(1).replace(",", " ").split() if token]
+        items = ", ".join(f"ALLEEG[{number - 1}]" for number in numbers)
+        return f"[{items}]"
+
+    return re.sub(r"\bEEG\(\[([0-9,\s]+)\]\)", repl, text)
+
+
+def _pop_envtopo_dataset_indices(text: str) -> str:
+    match = re.search(r"pop_envtopo\(\s*EEG\(\[([0-9,\s]+)\]\)", text)
+    if match is None:
+        return text
+    numbers = [int(float(token)) for token in match.group(1).replace(",", " ").split() if token]
+    items = ", ".join(f"ALLEEG[{number - 1}]" for number in numbers)
+    indices = ", ".join(str(number) for number in numbers)
+    replaced = f"{text[: match.start()]}pop_envtopo([{items}]{text[match.end() :]}"
+    open_paren = replaced.find("(", match.start())
+    close = _delimiter_end(replaced, open_paren, "(", ")")
+    if close is None:
+        return replaced
+    return f"{replaced[:close]}, subindices=[{indices}]{replaced[close:]}"
+
+
+def _split_history_statements(text: str, matlab: bool = False) -> list[str]:
     statements = []
     start = 0
     depth = 0
     index = 0
+    last_transpose = -1
     while index < len(text):
         char = text[index]
-        if char in {"'", '"'}:
-            index = _string_end(text, index)
+        if matlab and char == "'" and _is_matlab_transpose(text, index, last_transpose):
+            last_transpose = index
+        elif char in {"'", '"'}:
+            index = _string_end(text, index, matlab)
             continue
-        if char in "([{":
+        elif char == "#" and not matlab:
+            # Python comment: kept as written, after the statement it follows. A cell of several
+            # lines is one statement, since its header does not parse alone.
+            if "\n" not in text:
+                statement = text[start:index].strip()
+                if statement:
+                    statements.append(statement)
+                start = index
+            break
+        elif char in "([{":
             depth += 1
         elif char in ")]}":
             depth = max(0, depth - 1)
@@ -813,6 +1160,13 @@ def _split_history_statements(text: str) -> list[str]:
             if statement:
                 statements.append(statement)
             start = index + 1
+        elif char == "%" and matlab:
+            # MATLAB comment, after a ";" as in eeg_checkset.m:1299 or right after the statement.
+            statement = text[start:index].strip()
+            if statement:
+                statements.append(statement)
+            start = index
+            break
         index += 1
     statement = text[start:].strip()
     if statement:
@@ -820,12 +1174,26 @@ def _split_history_statements(text: str) -> list[str]:
     return statements or [text]
 
 
-def _matlab_strings_to_python(text: str) -> str:
+def _matlab_strings_to_python(text: str, matlab: bool = False) -> str:
     output = []
     index = 0
+    last_transpose = -1
     while index < len(text):
         char = text[index]
-        if char != "'":
+        if char == '"':
+            # A double-quoted string is no MATLAB character vector: Python text is kept as it
+            # is, a MATLAB string ('"' doubled, no backslash escape) is written as its value.
+            end = _string_end(text, index, matlab)
+            literal = text[index:end]
+            if matlab and len(literal) > 1 and literal.endswith('"'):
+                literal = repr(literal[1:-1].replace('""', '"'))
+            output.append(literal)
+            index = end
+            continue
+        transpose = matlab and char == "'" and _is_matlab_transpose(text, index, last_transpose)
+        if transpose:
+            last_transpose = index
+        if char != "'" or transpose:
             output.append(char)
             index += 1
             continue
@@ -852,6 +1220,10 @@ def _matlab_multi_assign_to_python(text: str) -> str:
     if not match:
         return text
     names = ", ".join(match.group(1).split())
+    if names == "ALLEEG, EEG, CURRENTSET" and re.match(
+        r"\s*(?:eegprep\.)?pop_(?:newset|copyset)\s*\(", text[match.end() :]
+    ):
+        names += ", LASTCOM"
     return f"{names} =" + text[match.end() :]
 
 
@@ -895,7 +1267,18 @@ def _format_matlab_list_content(content: str, original: str) -> str:
         return "[]"
     rows = [row.strip() for row in content.split(";")]
     if not all(_is_matlab_list_row(row) for row in rows):
-        return original
+        tokens = _matlab_value_tokens(content)
+        if tokens is None:
+            return original
+        formatted = []
+        for token in tokens:
+            if token.startswith("["):
+                formatted.append(_format_matlab_list_content(token[1:-1], token))
+            else:
+                formatted.append(_pythonize_matlab_number(token).removeprefix("*"))
+        return "[" + ", ".join(formatted) + "]"
+    if len(rows) == 1 and (expression := _matlab_colon_range(content)) is not None:
+        return expression
     formatted_rows = [_comma_join_matlab_row(row) for row in rows]
     if len(formatted_rows) == 1:
         return f"[{formatted_rows[0]}]"
@@ -920,30 +1303,105 @@ def _delimiter_end(text: str, start: int, open_char: str, close_char: str) -> in
     return None
 
 
-def _string_end(text: str, start: int) -> int:
+def _string_end(text: str, start: int, matlab: bool = False) -> int:
+    """Index after the string that opens at ``start``.
+
+    A MATLAB string has no backslash escape (``'C:\\data\\'`` ends at its second quote) and keeps
+    a doubled quote; in any other text a backslash escapes the next character and three quotes
+    open a string that ends at the next three.
+    """
     quote = text[start]
-    index = start + 1
-    escaped = False
+    if not matlab and text.startswith(quote * 3, start):
+        quote *= 3
+    index = start + len(quote)
     while index < len(text):
         char = text[index]
-        if escaped:
-            escaped = False
-        elif char == "\\":
-            escaped = True
-        elif char == quote:
-            return index + 1
-        index += 1
+        if matlab and char == quote and text[index + 1 : index + 2] == quote:
+            index += 2
+        elif not matlab and char == "\\":
+            index += 2
+        elif text.startswith(quote, index):
+            return index + len(quote)
+        else:
+            index += 1
     return len(text)
+
+
+def _matlab_value_tokens(content: str) -> list[str] | None:
+    tokens = []
+    index = 0
+    length = len(content)
+    while index < length:
+        while index < length and content[index] in " ,":
+            index += 1
+        if index >= length:
+            break
+        char = content[index]
+        if char in {"'", '"'}:
+            end = _string_end(content, index)
+            tokens.append(content[index:end])
+            index = end
+            continue
+        if char in "[({":
+            close = {"[": "]", "(": ")", "{": "}"}[char]
+            end = _delimiter_end(content, index, char, close)
+            if end is None:
+                return None
+            tokens.append(content[index : end + 1])
+            index = end + 1
+            continue
+        end = index
+        while end < length and content[end] not in " ,[{(":
+            end += 1
+        token = content[index:end]
+        if not (_is_python_literal_token(token) or _matlab_colon_range(token) is not None):
+            return None
+        tokens.append(token)
+        index = end
+    return tokens or None
 
 
 def _is_matlab_list_row(row: str) -> bool:
     if not row:
         return True
-    return all(_is_python_literal_token(token) for token in row.replace(",", " ").split())
+    return all(
+        _is_python_literal_token(token) or _matlab_colon_range(token) is not None
+        for token in row.replace(",", " ").split()
+    )
+
+
+def _pythonize_matlab_number(token: str) -> str:
+    lowered = token.lower()
+    if lowered == "nan":
+        return 'float("nan")'
+    if lowered in {"inf", "+inf"}:
+        return 'float("inf")'
+    if lowered == "-inf":
+        return 'float("-inf")'
+    expression = _matlab_colon_range(token)
+    if expression is not None:
+        return f"*{expression}"
+    return token
 
 
 def _comma_join_matlab_row(row: str) -> str:
-    return ", ".join(row.replace(",", " ").split())
+    return ", ".join(_pythonize_matlab_number(token) for token in row.replace(",", " ").split())
+
+
+def _matlab_colon_range(token: str) -> str | None:
+    parts = token.split(":")
+    if len(parts) not in (2, 3) or not all(
+        re.fullmatch(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?", part) for part in parts
+    ):
+        return None
+    if all(re.fullmatch(r"[+-]?\d+", part) for part in parts):
+        values = [int(part) for part in parts]
+        start, step, stop = (values[0], 1, values[1]) if len(values) == 2 else values
+        if step == 0:
+            raise ValueError("Console history: colon range step must be nonzero.")
+        end = stop + (1 if step > 0 else -1)
+        return f"list(range({start}, {end}, {step}))"
+    return repr(parse_numeric_sequence(token))
 
 
 def _is_python_literal_token(token: str) -> bool:
@@ -996,7 +1454,7 @@ def _pythonize_known_pop_arguments(text: str) -> str:
 
 def _pythonize_pop_interp_channels(text: str) -> str:
     def replacement(match: re.Match[str]) -> str:
-        channels = [int(token) - 1 for token in match.group(2).replace(",", " ").split()]
+        channels = [int(token) for token in match.group(2).replace(",", " ").split()]
         return f"{match.group(1)}{channels}"
 
     return _replace_outside_strings(text, _POP_INTERP_CHANNELS_PATTERN, replacement)
@@ -1032,32 +1490,44 @@ class _ConsoleCommandArgumentConverter(ast.NodeTransformer):
         self.generic_visit(node)
         if not isinstance(node.func, ast.Name):
             return node
-        if node.func.id == "pop_reref":
-            self._convert_pop_reref(node)
-        elif node.func.id == "pop_select":
+        if node.func.id == "pop_select":
             self._convert_pop_select(node)
         return node
-
-    def _convert_pop_reref(self, node: ast.Call) -> None:
-        if len(node.args) >= 2:
-            node.args[1] = self._zero_base_channel_arg(node.args[1])
-        for index in range(2, len(node.args) - 1, 2):
-            key = self._string_constant(node.args[index])
-            if key in {"exclude", "interpchan"}:
-                node.args[index + 1] = self._zero_base_channel_arg(node.args[index + 1])
 
     def _convert_pop_select(self, node: ast.Call) -> None:
         # pop_select history is name/value pairs after EEG (no positional
         # selection arg). Channel selections are 1-based in EEGLAB history but
         # the Python API is 0-based, so zero-base the numeric channel lists to
-        # match pop_reref; channel-by-name and chantype selections pass through.
+        # preserve the selected channels; named selections pass through.
         for index in range(1, len(node.args) - 1, 2):
             key = self._string_constant(node.args[index])
             if key in {"channel", "nochannel", "rmchannel"}:
                 node.args[index + 1] = self._zero_base_channel_arg(node.args[index + 1])
 
     def _zero_base_channel_arg(self, node: ast.AST) -> ast.AST:
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "list"
+            and len(node.args) == 1
+            and isinstance(node.args[0], ast.Call)
+            and isinstance(node.args[0].func, ast.Name)
+            and node.args[0].func.id == "range"
+            and len(node.args[0].args) == 3
+        ):
+            bounds = node.args[0].args
+            self.changed = True
+            bounds[:2] = [ast.BinOp(left=bound, op=ast.Sub(), right=ast.Constant(value=1)) for bound in bounds[:2]]
+            return node
         if isinstance(node, ast.List):
+            if any(isinstance(item, ast.Starred) for item in node.elts):
+                node.elts = [
+                    ast.Starred(value=self._zero_base_channel_arg(item.value), ctx=ast.Load())
+                    if isinstance(item, ast.Starred)
+                    else self._zero_base_channel_arg(item)
+                    for item in node.elts
+                ]
+                return node
             values = [_numeric_ast_constant_value(item) for item in node.elts]
             if not all(value is not None for value in values):
                 return node
@@ -1116,6 +1586,13 @@ class _ConsoleCommandKeywordizer(ast.NodeTransformer):
         while arg_index < len(node.args) and arg_index < len(positional_parameters):
             arg = node.args[arg_index]
             parameter = positional_parameters[arg_index]
+            option_key = _option_pair_key(arg)
+            if (
+                option_key is not None
+                and arg_index + 1 < len(node.args)
+                and _can_pass_keyword(option_key, keyword_parameters, accepts_var_keywords)
+            ):
+                break
             if (
                 parameter.kind == inspect.Parameter.POSITIONAL_ONLY
                 or parameter.name in existing_keywords
@@ -1241,7 +1718,8 @@ class _PromptSafeStream:
         return len(message)
 
     def flush(self) -> None:
-        self.stream.flush()
+        if self.stream is not None:
+            self.stream.flush()
 
     def isatty(self) -> bool:
         return bool(getattr(self.stream, "isatty", lambda: False)())
@@ -1262,10 +1740,17 @@ def _install_prompt_safe_logging() -> Callable[[], None]:
     patched: list[tuple[logging.StreamHandler[Any], Any]] = []
     for logger in _logging_tree():
         for handler in logger.handlers:
-            if isinstance(handler, logging.StreamHandler) and not isinstance(handler.stream, _PromptSafeStream):
-                original_stream = handler.stream
-                handler.setStream(_PromptSafeStream(original_stream))
-                patched.append((handler, original_stream))
+            if not isinstance(handler, logging.StreamHandler) or isinstance(handler, logging.FileHandler):
+                continue
+            original_stream = handler.stream
+            if (
+                original_stream is None
+                or getattr(original_stream, "closed", False)
+                or isinstance(original_stream, _PromptSafeStream)
+            ):
+                continue
+            handler.setStream(_PromptSafeStream(original_stream))
+            patched.append((handler, original_stream))
     original_emit = logging.StreamHandler.emit
 
     def emit(handler: logging.StreamHandler[Any], record: logging.LogRecord) -> None:
@@ -1307,24 +1792,6 @@ def _install_prompt_safe_logging() -> Callable[[], None]:
     return restore
 
 
-def _install_console_progress_logging() -> Callable[[], None]:
-    eegprep_logger = logging.getLogger("eegprep")
-    original_level = eegprep_logger.level
-    handler_levels = [(handler, handler.level) for handler in logging.getLogger().handlers]
-    if original_level == logging.NOTSET or original_level > logging.INFO:
-        eegprep_logger.setLevel(logging.INFO)
-    for handler, _level in handler_levels:
-        if handler.level > logging.INFO:
-            handler.setLevel(logging.INFO)
-
-    def restore() -> None:
-        eegprep_logger.setLevel(original_level)
-        for handler, level in handler_levels:
-            handler.setLevel(level)
-
-    return restore
-
-
 def _logging_tree() -> list[logging.Logger]:
     loggers = [logging.getLogger()]
     for logger in logging.root.manager.loggerDict.values():
@@ -1333,32 +1800,53 @@ def _logging_tree() -> list[logging.Logger]:
     return loggers
 
 
-def _terminal_write(message: str, *, stream: Any | None = None, sync: bool = False) -> None:
-    output = stream or sys.stdout
-    buffer = _active_terminal_buffer()
-    if not sync and buffer is not None:
-        if buffer.write(message, output):
-            return
-        _terminal_write(message, stream=output, sync=True)
-        return
-    if sync:
-        # GUI previews have to appear before warnings raised by the same Qt callback.
-        _write_terminal_direct(message, output)
-        return
-    if threading.current_thread() is not threading.main_thread():
-        _write_terminal_direct(message, output)
-        return
+def _terminal_write(message: str, *, stream: Any | None = None) -> None:
+    output = _terminal_stream(stream or sys.stdout)
+    on_main_thread = threading.current_thread() is threading.main_thread()
+    app = _running_prompt_app() if on_main_thread else None
+    if app is not None:
+        app.renderer.erase()
+    _write_terminal_direct(message, output)
+    if on_main_thread:
+        _redraw_prompt()
+
+
+def _terminal_stream(stream: Any) -> Any:
     try:
-        run_module = importlib.import_module("prompt_toolkit.application.run_in_terminal")
+        patch_stdout = importlib.import_module("prompt_toolkit.patch_stdout")
     except ImportError:
-        _write_terminal_direct(message, output)
+        return stream
+    if isinstance(stream, patch_stdout.StdoutProxy):
+        original = stream.original_stdout
+        return stream if original is None else original
+    return stream
+
+
+def _running_prompt_app() -> Any | None:
+    try:
+        app_module = importlib.import_module("prompt_toolkit.application")
+    except ImportError:
+        return None
+    app = app_module.get_app_or_none()
+    if app is not None and app.is_running:
+        return app
+    return None
+
+
+def _redraw_prompt() -> None:
+    global _PENDING_PROMPT_REDRAW
+    if (
+        _PENDING_PROMPT_REDRAW is not None
+        and not _PENDING_PROMPT_REDRAW.done()
+        and not _PENDING_PROMPT_REDRAW.get_loop().is_closed()
+    ):
         return
-
-    def write_message() -> None:
-        output.write(message)
-        output.flush()
-
-    run_module.run_in_terminal(write_message)
+    if _running_prompt_app() is None:
+        return
+    app_module = importlib.import_module("prompt_toolkit.application")
+    future = app_module.run_in_terminal(lambda: None)
+    if isinstance(future, asyncio.Future):
+        _PENDING_PROMPT_REDRAW = future
 
 
 def _write_terminal_direct(message: str, output: Any) -> None:
@@ -1369,30 +1857,6 @@ def _write_terminal_direct(message: str, output: Any) -> None:
 
 def _is_tty(stream: Any) -> bool:
     return bool(getattr(stream, "isatty", lambda: False)())
-
-
-class _TerminalOutputBuffer:
-    def __init__(self) -> None:
-        self.messages: list[tuple[str, Any]] = []
-        self.released = False
-
-    def write(self, message: str, stream: Any) -> bool:
-        if self.released:
-            return False
-        self.messages.append((message, stream))
-        return True
-
-    def release(self, *, sync: bool) -> None:
-        if self.released:
-            return
-        self.released = True
-        for message, stream in self.messages:
-            _terminal_write(message, stream=stream, sync=sync)
-        self.messages.clear()
-
-
-def _active_terminal_buffer() -> _TerminalOutputBuffer | None:
-    return _ACTIVE_TERMINAL_BUFFER.get()
 
 
 def _safe_after_execute(
@@ -1555,7 +2019,7 @@ def _eegprep_import_aliases(source: str) -> dict[str, str]:
                     aliases[alias.asname or "eegprep"] = "eegprep"
         elif isinstance(node, ast.ImportFrom) and node.module == "eegprep":
             for alias in node.names:
-                if alias.name.startswith("pop_"):
+                if alias.name.startswith("pop_") or alias.name in _SESSION_LAUNCHERS:
                     aliases[alias.asname or alias.name] = alias.name
     return aliases
 

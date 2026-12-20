@@ -3,6 +3,11 @@ from __future__ import annotations
 import ast
 from copy import deepcopy
 import logging
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
 
 import matplotlib
 
@@ -13,9 +18,13 @@ import numpy as np
 import pytest
 
 import eegprep
-from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot
+from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
-from eegprep.functions.studyfunc.pop_precomp import pop_precomp
+from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_interp import std_interp
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
@@ -24,7 +33,11 @@ from eegprep.functions.studyfunc.std_readdata import (
     std_readerp,
 )
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
+from tests.eeglab_tests.backend import call_matlab
 from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
+
+_SAMPLE_EPOCHS = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
+_SAMPLE_CONTINUOUS = _SAMPLE_EPOCHS.with_name("eeglab_data.set")
 
 
 class _Renderer:
@@ -35,6 +48,28 @@ class _Renderer:
     def run(self, spec, initial_values=None):
         self.spec = spec
         return self.result
+
+
+def _chanplot_button_renderer(*buttons: str, values: dict | None = None, cancel: bool = False):
+    class _ButtonRenderer:
+        def __init__(self):
+            self.spec = None
+
+        def run(self, spec, initial_values=None):
+            self.spec = spec
+            current = {control.tag: control.value for control in spec.controls if control.tag}
+            if initial_values:
+                current.update(initial_values)
+            if values:
+                current.update(values)
+            controls = controls_by_tag(spec)
+            for tag in buttons:
+                callback = controls[tag].callback
+                assert callback is not None
+                callback.params["action"](current, lambda _values: None)
+            return None if cancel else current
+
+    return _ButtonRenderer()
 
 
 def _study_pair():
@@ -92,6 +127,300 @@ def test_std_precomp_baseline_and_design_contract(caplog):
     assert study["etc"]["eegprep"]["study_measures"]["design"] == 2
     np.testing.assert_allclose(np.mean(erpdata[:, :2], axis=1), 0.0)
     assert "ignoring EEGLAB-only option(s): interp" in caplog.text
+
+
+def _sample_fft_groups(channels, **specparams):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, _alleeg = std_precomp(
+        study, alleeg, channels, spec="on", savetrials="on", specparams={"specmode": "fft", **specparams}
+    )
+    return study["changrp"]
+
+
+@pytest.mark.parametrize(
+    ("specparams", "expected"),
+    [
+        # EEGLAB 35712da9e, MATLAB R2025b, double precision: mean(X, 3) of
+        # std_spec(EEG, 'channels', {'FPz'}, 'specmode', 'fft'), X in dB for each trial.
+        ({}, [57.6369498642182, 48.4932757369375, 13.8734070334377]),
+        # 'notset' is the value std_spec.m gives logtrials when the caller gives none.
+        ({"logtrials": "notset"}, [57.6369498642182, 48.4932757369375, 13.8734070334377]),
+        # Same call with 'logtrials', 'off': 10*log10(mean(X, 3)), X in power.
+        ({"logtrials": "off"}, [63.8841920149276, 51.6340372048671, 16.9075380811266]),
+    ],
+)
+def test_std_precomp_fft_spectrum_matches_eeglab_std_spec(specparams, expected):
+    group = _sample_fft_groups([1], **specparams)[0]
+
+    assert group["name"] == "FPz"
+    # std_spec.m line 451: (1:floor(nfft/2)-1) * srate / nfft, 384 points at 128 Hz.
+    np.testing.assert_allclose(group["specfreqs"], np.arange(1, 192) * 128 / 384, rtol=1e-15, atol=0)
+    # 1/3 Hz, 10 Hz and the last frequency (63.67 Hz).
+    np.testing.assert_allclose(np.asarray(group["specdata"])[0, [0, 29, 190]], expected, rtol=1e-12, atol=0)
+
+
+@pytest.mark.parametrize("logtrials", ["on", "off"])
+def test_matlab_std_spec_fft_matches_std_precomp(eeglab_matlab_engine, logtrials):
+    spectra, freqs = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_spec_fft", str(_SAMPLE_EPOCHS), logtrials, nargout=2
+    )
+    spectra = np.asarray(spectra, dtype=float)
+    groups = _sample_fft_groups("channels", logtrials=logtrials)
+
+    np.testing.assert_allclose(groups[0]["specfreqs"], np.ravel(freqs), rtol=1e-15, atol=0)
+    power = np.stack([np.asarray(group["specdatatrials"][0]) for group in groups])
+    specdata = np.stack([np.asarray(group["specdata"][0]) for group in groups])
+    if logtrials == "on":
+        trials, decibels, average = 10 * np.log10(power), spectra, spectra.mean(axis=2)
+    else:
+        trials, decibels = power, 10 * np.log10(spectra)
+        average = 10 * np.log10(spectra.mean(axis=2))
+    # EEGLAB returns these spectra in single precision (option_single), so the
+    # bound is one step of that format at the size of each value.
+    assert np.all(np.abs(trials - spectra) <= np.spacing(np.abs(spectra).astype(np.float32)))
+    step = float(np.spacing(np.float32(np.abs(decibels).max())))
+    np.testing.assert_allclose(specdata, average, rtol=0, atol=step)
+
+
+@pytest.mark.parametrize(
+    ("specparams", "expected"),
+    [
+        # EEGLAB ec04ee6c1 (std_readdata fix of sccn/eeglab#1026, on top of develop 35712da9e), MATLAB R2025b:
+        # std_precomp(STUDY, ALLEEG, {}, 'spec', 'on', 'specparams', ...) then std_readdata,
+        # channel FPz in dB. Before that fix EEGLAB returned 491.07, 17.05 and 0.0025
+        # (linear power) for the first two cases.
+        (None, [26.91143798828125, 12.317651748657227, -26.011795043945312]),
+        ({"specmode": "psd", "logtrials": "notset"}, [26.91143798828125, 12.317651748657227, -26.011795043945312]),
+        ({"specmode": "psd", "logtrials": "off"}, [26.91143798828125, 12.317651748657227, -26.011795043945312]),
+        ({"specmode": "psd", "logtrials": "on"}, [19.38780975341797, 10.421789169311523, -27.682676315307617]),
+    ],
+)
+def test_std_precomp_psd_spectrum_matches_eeglab_std_readdata(specparams, expected):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, _alleeg = std_precomp(study, alleeg, [1], spec="on", savetrials="on", specparams=specparams)
+    group = study["changrp"][0]
+
+    assert group["name"] == "FPz"
+    np.testing.assert_array_equal(group["specfreqs"], np.arange(65))
+    # 0 Hz, 10 Hz and 64 Hz. EEGLAB reads the dataset in single precision, so the
+    # bound is one step of that format at the size of each value.
+    spectrum = np.asarray(group["specdata"])[0, [0, 10, 64]]
+    assert np.all(np.abs(spectrum - expected) <= np.spacing(np.abs(np.float32(expected))))
+
+
+def _assert_psd_spectrum_matches_matlab_std_readdata(engine, dataset, specparams):
+    pairs = [item for pair in specparams.items() for item in pair]
+    spectra, freqs = call_matlab(engine, "eegprep_test_std_readdata_spec", str(dataset), *pairs, nargout=2)
+    spectra = np.asarray(spectra, dtype=float)
+    eeg = pop_loadset(str(dataset))
+    study, alleeg = pop_study(None, [eeg], name="Sample study")
+    study, _alleeg = std_precomp(study, alleeg, "channels", spec="on", specparams=specparams or None)
+    groups = study["changrp"]
+
+    assert [group["name"] for group in groups] == [chan["labels"] for chan in eeg["chanlocs"]]
+    np.testing.assert_allclose(groups[0]["specfreqs"], np.ravel(freqs), rtol=1e-15, atol=0)
+    specdata = np.stack([np.asarray(group["specdata"][0]) for group in groups], axis=1)
+    # std_readdata returns decibels in single precision, so the bound is one step
+    # of that format at the largest value.
+    step = float(np.spacing(np.float32(np.abs(spectra).max())))
+    np.testing.assert_allclose(specdata, spectra, rtol=0, atol=step)
+
+
+_PSD_SPECPARAMS = [{}, {"specmode": "psd", "logtrials": "off"}, {"specmode": "psd", "logtrials": "on"}]
+
+
+@pytest.mark.parametrize("specparams", _PSD_SPECPARAMS)
+def test_matlab_std_readdata_psd_matches_std_precomp(eeglab_matlab_engine, specparams):
+    _assert_psd_spectrum_matches_matlab_std_readdata(eeglab_matlab_engine, _SAMPLE_EPOCHS, specparams)
+
+
+@pytest.mark.parametrize("specparams", _PSD_SPECPARAMS)
+def test_matlab_std_readdata_psd_matches_std_precomp_on_continuous_data(eeglab_matlab_engine, specparams):
+    _assert_psd_spectrum_matches_matlab_std_readdata(eeglab_matlab_engine, _SAMPLE_CONTINUOUS, specparams)
+
+
+@pytest.mark.parametrize(
+    ("specparams", "bins", "expected"),
+    [
+        # EEGLAB f958b876e, MATLAB R2025b: std_precomp(STUDY, ALLEEG, {}, 'spec', 'on', 'specparams', ...)
+        # then std_readdata on sample_data/eeglab_data.set (continuous, no boundary event), channel FPz
+        # in dB. std_spec.m lines 265 to 303 cut the recording into 475 epochs of 1 s, one every 0.5 s.
+        (None, [0, 10, 64], [28.21390724182129, 12.50087833404541, -16.10344123840332]),
+        ({"specmode": "psd", "logtrials": "on"}, [0, 10, 64], [17.43366241455078, 8.249608039855957, -27.709716796875]),
+        ({"specmode": "fft"}, [0, 9, 62], [48.30394744873047, 43.336727142333984, 12.731996536254883]),
+        (
+            {"specmode": "fft", "logtrials": "off"},
+            [0, 9, 62],
+            [56.43888473510742, 47.59348678588867, 22.445520401000977],
+        ),
+    ],
+)
+def test_std_precomp_cuts_continuous_data_into_one_second_epochs_as_eeglab_std_spec(specparams, bins, expected):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_CONTINUOUS))], name="Continuous")
+    study, _alleeg = std_precomp(study, alleeg, [1], spec="on", savetrials="on", specparams=specparams)
+    group = study["changrp"][0]
+
+    assert group["name"] == "FPz"
+    assert np.asarray(group["specdatatrials"][0]).shape[-1] == 475
+    # The lowest frequency, 10 Hz and the highest frequency, within one step of single precision.
+    spectrum = np.asarray(group["specdata"])[0, bins]
+    assert np.all(np.abs(spectrum - expected) <= np.spacing(np.abs(np.float32(expected))))
+
+
+@pytest.mark.parametrize(
+    ("specparams", "bins", "expected"),
+    [
+        # EEGLAB f958b876e, MATLAB R2025b, as above after pop_select(EEG, 'rmtime', [100 110.25]),
+        # which leaves one boundary event at point 12800.5: 453 epochs, channel FPz in dB.
+        ({"specmode": "fft"}, [0, 9, 62], [47.619106292724609, 43.340721130371094, 12.964850425720215]),
+        (
+            {"specmode": "fft", "logtrials": "off"},
+            [0, 9, 62],
+            [55.741584777832031, 47.595394134521484, 22.533012390136719],
+        ),
+        # EEGLAB stops in 'psd' mode on such a recording (spectcomp, spectopo.m line 960),
+        # so the 'psd' spectrum of these epochs has no EEGLAB value.
+        (None, [], []),
+    ],
+)
+def test_std_precomp_leaves_out_the_one_second_epochs_that_hold_a_boundary_event(specparams, bins, expected):
+    eeg = pop_select(pop_loadset(str(_SAMPLE_CONTINUOUS)), rmtime=[100, 110.25])
+    study, alleeg = pop_study(None, [eeg], name="Continuous")
+    study, _alleeg = std_precomp(study, alleeg, [1], spec="on", savetrials="on", specparams=specparams)
+    group = study["changrp"][0]
+
+    assert [event["latency"] for event in eeg["event"] if event["type"] == "boundary"] == [12800.5]
+    assert np.asarray(group["specdatatrials"][0]).shape[-1] == 453
+    spectrum = np.asarray(group["specdata"])[0, bins]
+    assert np.all(np.abs(spectrum - expected) <= np.spacing(np.abs(np.float32(expected))))
+
+
+def _continuous_study(points, boundaries=()):
+    """STUDY of the first points of eeglab_data.set, holding only the given boundary events."""
+    eeg = pop_select(pop_loadset(str(_SAMPLE_CONTINUOUS)), point=[1, points])
+    eeg["event"] = [{"type": "boundary", "latency": latency, "duration": 0} for latency in boundaries]
+    eeg["urevent"] = []
+    return pop_study(None, [eeg], name="Continuous")
+
+
+@pytest.mark.parametrize(
+    ("points", "boundaries", "specparams", "bins", "expected"),
+    [
+        # EEGLAB f958b876e, MATLAB R2025b, double precision: std_spec(EEG, ..., 'savetrials', 'on') on
+        # the first points of sample_data/eeglab_data.set (128 Hz), power of channel FPz in the only
+        # 1 s epoch that is left. With the boundary event EEGLAB stops in 'psd' mode, as above.
+        (160, [], None, [0, 10, 64], [964.3383694740481, 4.3158511143984235, 0.00214517476829597]),
+        (160, [], {"specmode": "fft"}, [0, 9, 62], [16535.273873611946, 13971.158095725219, 7.363456321694171]),
+        (256, [150.5], {"specmode": "fft"}, [0, 9, 62], [16535.273873611946, 13971.158095725219, 7.363456321694171]),
+    ],
+)
+def test_std_precomp_computes_the_spectrum_of_a_single_one_second_epoch(points, boundaries, specparams, bins, expected):
+    study, alleeg = _continuous_study(points, boundaries)
+    study, _alleeg = std_precomp(study, alleeg, [1], spec="on", savetrials="on", specparams=specparams)
+    group = study["changrp"][0]
+    trials = np.asarray(group["specdatatrials"][0])
+
+    assert group["name"] == "FPz"
+    assert trials.shape[-1] == 1
+    assert np.all(np.abs(trials[bins, 0] - expected) <= np.spacing(np.float32(expected)))
+
+
+@pytest.mark.parametrize("specparams", [None, {"specmode": "fft"}])
+@pytest.mark.parametrize(("points", "boundaries"), [(40, []), (64, []), (127, []), (128, [60.5])])
+def test_std_precomp_refuses_continuous_data_that_holds_no_one_second_epoch(points, boundaries, specparams):
+    study, alleeg = _continuous_study(points, boundaries)
+
+    with pytest.raises(ValueError, match="std_precomp: .* no 1 s epoch"):
+        std_precomp(study, alleeg, [1], spec="on", specparams=specparams)
+
+
+def test_std_precomp_names_the_refused_spectral_method_on_short_continuous_data():
+    study, alleeg = _continuous_study(40)
+
+    with pytest.raises(ValueError, match="pmtm"):
+        std_precomp(study, alleeg, [1], spec="on", specparams={"specmode": "pmtm"})
+
+
+@pytest.mark.parametrize("specmode", ["pmtm", "pburg", "ft_freqanalysis"])
+def test_std_precomp_refuses_spectral_methods_it_does_not_compute(specmode):
+    study, alleeg = _study_pair()
+
+    with pytest.raises(ValueError, match=specmode):
+        std_precomp(study, alleeg, [1], spec="on", specparams={"specmode": specmode})
+
+
+def test_std_precomp_logs_progress_and_completion(caplog):
+    study, alleeg = _study_pair()
+    labels = [chan["labels"] for chan in alleeg[0]["chanlocs"]]
+
+    with caplog.at_level(logging.INFO, logger="eegprep.functions.studyfunc.std_precomp"):
+        std_precomp(study, alleeg, "channels", erp="on")
+
+    for position, label in enumerate(labels, start=1):
+        assert f"channel {position}/{len(labels)} ({label})" in caplog.text
+    assert "std_precomp: done" in caplog.text
+
+
+def test_std_precomp_logs_component_progress_per_dataset(caplog):
+    first = create_test_eeg_with_ica(n_channels=5, n_samples=72, n_trials=3, n_components=4)
+    first.update({"setname": "ica1", "subject": "S01", "condition": "target"})
+    second = deepcopy(first)
+    second.update({"setname": "ica2", "subject": "S02", "condition": "standard"})
+    study, alleeg = pop_study(None, [first, second], name="Component progress study")
+
+    with caplog.at_level(logging.INFO, logger="eegprep.functions.studyfunc.std_precomp"):
+        std_precomp(study, alleeg, "components", erp="on", spec="on", scalp="on")
+
+    for measure in ("scalp", "erp", "spec"):
+        for position, setname in enumerate(("ica1", "ica2"), start=1):
+            assert f"std_precomp: component {measure} dataset {position}/2 ({setname})" in caplog.text
+    assert "std_precomp: done" in caplog.text
+
+
+_PRECOMP_SCRIPT = """
+import logging
+import eegprep
+from eegprep.functions.adminfunc import eeglab as eeglab_module
+from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_precomp import std_precomp
+from tests.fixtures import create_test_eeg
+
+def precompute(*args, **kwargs):
+    first = create_test_eeg(n_channels=2, n_samples=32, n_trials=2)
+    first.update({{"setname": "a", "subject": "S01", "condition": "x"}})
+    second = dict(first, setname="b", subject="S02")
+    study, alleeg = pop_study(None, [first, second], name="Progress")
+    std_precomp(study, alleeg, "channels", erp="on")
+
+{run}
+"""
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        # Script recipe from docs/source/user_guide/study_workflows.rst.
+        "logging.basicConfig(level=logging.INFO, force=True)\nprecompute()",
+        # eegprep-gui entry point, with the precompute run in place of the blocking GUI event loop.
+        "eeglab_module.eeglab = precompute\neeglab_module.main([])",
+    ],
+)
+def test_std_precomp_progress_reaches_stderr_after_import(run):
+    repo_root = Path(__file__).resolve().parents[1]
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(repo_root), str(repo_root / "src"), env.get("PYTHONPATH")]))
+    result = subprocess.run(
+        [sys.executable, "-c", _PRECOMP_SCRIPT.format(run=run)],
+        cwd=repo_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=True,
+    )
+
+    assert "std_precomp: channel 1/2" in result.stderr
+    assert "std_precomp: done" in result.stderr
 
 
 def test_component_measure_reads_map_requested_component_ids_to_cached_axis():
@@ -156,12 +485,12 @@ def test_pop_chanplot_gui_component_mode_uses_cached_measures():
     first.update({"subject": "S01", "condition": "target"})
     study, alleeg = pop_study(None, [first], name="Component study")
     study, alleeg = pop_precomp(study, alleeg, "components", erp="on")
-    renderer = _Renderer({"mode": 4, "channels": "", "components": "1", "measure": 1})
+    renderer = _chanplot_button_renderer("plot_chan_erp")
 
     study, command, figure = pop_chanplot(study, alleeg, gui=True, renderer=renderer, return_com=True)
 
     assert renderer.spec is not None
-    assert study["etc"]["last_chanplot"] == {"measure": "erp", "mode": "components", "components": [1]}
+    assert study["etc"]["last_chanplot"] == {"measure": "erp", "mode": "components", "components": [1, 2]}
     assert "mode='components'" in command
     plt.close(figure)
 
@@ -217,3 +546,571 @@ def test_std_interp_adds_requested_missing_channels_without_dropping_existing():
     assert study["etc"]["eegprep"]["std_interp"]["changed_datasets"] == [2]
     assert command.startswith("STUDY, ALLEEG = std_interp(")
     assert eegprep.std_interp is std_interp
+
+
+def test_precompute_component_menu_keeps_its_target_on_submission():
+    eeg = create_test_eeg_with_ica(n_channels=4, n_samples=64, n_trials=3, n_components=2)
+    eeg.update({"subject": "S01", "condition": "target"})
+    study, datasets = pop_study(None, [eeg], name="Component study")
+    renderer = _Renderer({"erp_on": True, "component_rv_on": False})
+    study, _, command = pop_precomp(study, datasets, "components", gui=True, renderer=renderer, return_com=True)
+    assert "erpdata" in study["cluster"][0]
+    assert "'components'" in command
+
+
+def _dialog_defaults_renderer(overrides: dict):
+    class _DefaultsRenderer:
+        def run(self, spec, initial_values=None):
+            values = {control.tag: control.value for control in spec.controls if control.tag}
+            if initial_values:
+                values.update(initial_values)
+            values.update(overrides)
+            return values
+
+    return _DefaultsRenderer()
+
+
+def test_pop_precomp_gui_ersp_respects_ntimesout():
+    first = create_test_eeg(n_channels=2, n_samples=256, n_trials=3, srate=128)
+    first["xmin"] = -1.0
+    first["xmax"] = 255.0 / 128.0 - 1.0
+    first["times"] = (np.arange(256, dtype=float) / 128.0 - 1.0) * 1000.0
+    first.update({"setname": "one", "subject": "S01", "condition": "target"})
+    second = deepcopy(first)
+    second.update({"setname": "two", "subject": "S02", "condition": "standard"})
+    study, datasets = pop_study(None, [first, second], name="ERSP study")
+    renderer = _dialog_defaults_renderer(
+        {
+            "ersp_on": True,
+            "ersp_params": "'cycles', [3 0.8], 'nfreqs', 10, 'ntimesout', 12",
+        }
+    )
+
+    study, _datasets = pop_precomp(study, datasets, "channels", gui=True, renderer=renderer)
+
+    assert len(study["changrp"][0]["ersptimes"]) == 12
+
+
+def test_pop_precomp_gui_components_scalp_only_populates_topo():
+    eeg = create_test_eeg_with_ica(n_channels=4, n_samples=64, n_trials=3, n_components=2)
+    eeg.update({"subject": "S01", "condition": "target"})
+    study, datasets = pop_study(None, [eeg], name="Scalp only study")
+    renderer = _dialog_defaults_renderer({"scalp_on": True})
+
+    study, _datasets, command = pop_precomp(study, datasets, "components", gui=True, renderer=renderer, return_com=True)
+
+    topo = np.asarray(study["cluster"][0]["topo"], dtype=float)
+    assert topo.shape == (1, 2, 4)
+    assert np.all(np.isfinite(topo))
+    assert "scalp='on'" in command
+
+
+def test_pop_precomp_gui_erp_only_ignores_unchecked_parameter_boxes():
+    study, datasets = _study_pair()
+    default_renderer = _dialog_defaults_renderer({"erp_on": True})
+    _study, _datasets, command = pop_precomp(
+        study, datasets, "channels", gui=True, renderer=default_renderer, return_com=True
+    )
+    assert "specparams" not in command
+    assert "erspparams" not in command
+
+    broken_renderer = _dialog_defaults_renderer(
+        {
+            "erp_on": True,
+            "spec_params": "'orphan_key'",
+            "ersp_params": "'unclosed",
+        }
+    )
+    study, _datasets, command = pop_precomp(
+        study, datasets, "channels", gui=True, renderer=broken_renderer, return_com=True
+    )
+    assert "erpdata" in study["changrp"][0]
+    assert "specparams" not in command
+    assert "erspparams" not in command
+
+
+@pytest.mark.gui
+def test_precomp_measure_boxes_enable_their_parameter_controls(qt_dialogs):
+    """pop_precomp.m seterp, setspec and setersp: a measure box enables its edit box and its buttons."""
+    study, datasets = _study_pair()
+    widgets = qt_dialogs.build(pop_precomp_dialog_spec(study, datasets, "channels"))
+
+    def enabled(*tags):
+        return [widgets[tag].isEnabled() for tag in tags]
+
+    for box, group in (
+        ("erp_on", ("erp_params", "erp_button")),
+        ("spectra_on", ("spec_params", "spec_button", "spec_test")),
+    ):
+        assert not any(enabled(*group))
+        widgets[box].setChecked(True)
+        assert all(enabled(*group))
+        widgets[box].setChecked(False)
+        assert not any(enabled(*group))
+    ersp_group = ("ersp_params", "ersp_button", "ersp_test")
+    assert not any(enabled(*ersp_group))
+    widgets["itc_on"].setChecked(True)
+    assert all(enabled(*ersp_group))
+    widgets["ersp_on"].setChecked(True)
+    widgets["ersp_on"].setChecked(False)
+    assert all(enabled(*ersp_group))
+    widgets["itc_on"].setChecked(False)
+    assert not any(enabled(*ersp_group))
+    assert not any(enabled("erpimage_on", "erpimage_params", "erpimage_button"))
+
+
+def _precomp_action(spec, button):
+    return controls_by_tag(spec)[button].callback.params["action"]
+
+
+def test_precomp_parameter_button_writes_the_child_dialog_values_back():
+    """pop_precomp.m cb_choices: "..." opens a parameter dialog and rewrites the edit box."""
+    study, datasets = _study_pair()
+    renderer = _Renderer({"nfreqs": "50"})
+    spec = pop_precomp_dialog_spec(study, datasets, "channels", renderer=renderer)
+    written = {}
+
+    _precomp_action(spec, "ersp_button")(
+        {"ersp_params": "'cycles', [3 0.8], 'nfreqs', 100, 'ntimesout', 200"}, written.update
+    )
+
+    child = renderer.spec
+    assert [control.string for control in child.controls if control.style == "text"] == [
+        "Select parameters for ERSP/ITC",
+        'Wavelet cycles & factor (0 is FFT) ("cycles")',
+        'Number of frequencies ("nfreqs")',
+        'Number of time points ("ntimesout")',
+    ]
+    assert {c.tag: c.value for c in child.controls if c.style == "edit"} == {
+        "cycles": "[3 0.8]",
+        "nfreqs": "100",
+        "ntimesout": "200",
+    }
+    assert child.geometry == ((1,), (1, 0.35), (1, 0.35), (1, 0.35))
+    assert parse_plot_options_text(written["ersp_params"]) == {"cycles": [3.0, 0.8], "nfreqs": 50, "ntimesout": 200}
+
+    erp_renderer = _Renderer({"rmbase": "-200 0"})
+    erp_spec = pop_precomp_dialog_spec(study, datasets, "channels", renderer=erp_renderer)
+    _precomp_action(erp_spec, "erp_button")({"erp_params": ""}, written.update)
+    assert controls_by_tag(erp_renderer.spec)["rmbase"].value == ""
+    assert written["erp_params"] == "'rmbase',[-200 0]"
+
+    cancelled = pop_precomp_dialog_spec(study, datasets, "channels", renderer=_Renderer(None))
+    untouched = {}
+    _precomp_action(cancelled, "ersp_button")({"ersp_params": "'nfreqs', 100"}, untouched.update)
+    assert untouched == {}
+
+
+def test_precomp_parameter_dialog_ignores_text_it_cannot_parse():
+    study, datasets = _study_pair()
+    renderer = _Renderer({"specmode": 1, "logtrials": 1, "ft_output": 1})
+    spec = pop_precomp_dialog_spec(study, datasets, "channels", renderer=renderer)
+    written = {}
+
+    _precomp_action(spec, "spec_button")({"spec_params": "'specmode', 'pburg"}, written.update)
+
+    assert renderer.spec.controls[0].string == "Textbox params ignored (can't parse)"
+    assert renderer.spec.geometry == ((1,), (1, 0.5), (1, 0.5), (1, 0.5))
+    assert written == {"spec_params": "'specmode','fft','logtrials','off','ft_output','pow'"}
+
+    not_a_number = _Renderer({})
+    spec = pop_precomp_dialog_spec(study, datasets, "channels", renderer=not_a_number)
+    _precomp_action(spec, "ersp_button")({"ersp_params": "'nfreqs', abc"}, written.update)
+    assert not_a_number.spec.controls[0].string == "Textbox params ignored (can't parse)"
+    assert written["ersp_params"] == "'cycles',[3 0.8],'nfreqs',100,'ntimesout',200"
+
+
+@pytest.mark.gui
+def test_precomp_spectrum_parameter_dialog_follows_the_method(qt_dialogs):
+    """pop_precomp.m 562 to 572: logtrials is for fft and psd, ft_output for ft_freqanalysis."""
+    study, datasets = _study_pair()
+    renderer = _Renderer(None)
+    spec = pop_precomp_dialog_spec(study, datasets, "channels", renderer=renderer)
+    _precomp_action(spec, "spec_button")({"spec_params": "'specmode', 'fft', 'logtrials', 'off'"}, {}.update)
+    widgets = qt_dialogs.build(renderer.spec)
+
+    states = {}
+    for index, method in enumerate(controls_by_tag(renderer.spec)["specmode"].string.split("|")):
+        widgets["specmode"].setCurrentIndex(index)
+        states[method] = (widgets["logtrials"].isEnabled(), widgets["ft_output"].isEnabled())
+
+    assert states == {
+        "fft": (True, False),
+        "psd": (True, False),
+        "pburg": (False, False),
+        "pmtm": (False, False),
+        "ft_freqanalysis": (False, True),
+    }
+
+
+def test_precomp_spectrum_parameter_dialog_writes_psd_that_ok_accepts():
+    study, datasets = _study_pair()
+    renderer = _Renderer({"specmode": 2})
+    spec = pop_precomp_dialog_spec(study, datasets, "channels", renderer=renderer)
+    written = {}
+
+    _precomp_action(spec, "spec_button")({"spec_params": "'specmode', 'fft', 'logtrials', 'off'"}, written.update)
+
+    assert written == {"spec_params": "'specmode','psd','logtrials','off','ft_output','pow'"}
+    spec.validate(_precomp_values(spec, spectra_on=True, **written))
+
+
+def _precomp_values(spec, **checked):
+    return {control.tag: control.value for control in spec.controls if control.tag} | checked
+
+
+@pytest.mark.parametrize(
+    ("checked", "change", "message"),
+    [
+        ({}, None, "No measure selected: aborting."),
+        ({"erp_on": True, "rmica1_on": True}, None, "Removing ICA components"),
+        ({"erp_on": True, "rmica2_on": True}, None, "Removing ICA components"),
+        (
+            {"erp_on": True},
+            "different_channels",
+            "The datasets do not all have the same channels. "
+            "EEGPrep cannot interpolate channels while precomputing yet.",
+        ),
+        ({"spectra_on": True, "spec_params": "'specmode', 'pburg'"}, None, "'pburg' is not available yet"),
+        ({"erp_on": True, "erp_params": "-200 0"}, None, "Plot options must be key/value pairs"),
+        ({"itc_on": True, "ersp_params": "'cycles', [3 0.8"}, None, "Unbalanced bracket"),
+        ({"erp_on": True}, "continuous", "Some datasets have only one trial, cannot compute ERPs"),
+        ({"itc_on": True}, "continuous", "Some datasets have only one trial, cannot compute ERSP/ITC"),
+    ],
+)
+def test_precomp_dialog_refuses_what_it_cannot_compute(checked, change, message):
+    study, datasets = _study_pair()
+    if change == "different_channels":
+        datasets[1]["chanlocs"][2]["labels"] = "Ch4"
+    if change == "continuous":
+        datasets[1]["data"] = datasets[1]["data"][:, :, 0]
+        datasets[1]["trials"] = 1
+    spec = pop_precomp_dialog_spec(study, datasets, "channels")
+
+    with pytest.raises(ValueError, match=re.escape(message)):
+        spec.validate(_precomp_values(spec, **checked))
+
+
+def test_precomp_dialog_accepts_a_measure_it_can_compute():
+    study, datasets = _study_pair()
+    spec = pop_precomp_dialog_spec(study, datasets, "channels")
+    spec.validate(_precomp_values(spec, erp_on=True))
+    spec.validate(_precomp_values(spec, spectra_on=True, ersp_on=True))
+
+    reordered = deepcopy(datasets)
+    reordered[1]["chanlocs"] = reordered[1]["chanlocs"][::-1]
+    reordered_spec = pop_precomp_dialog_spec(study, reordered, "channels")
+    reordered_spec.validate(_precomp_values(reordered_spec, erp_on=True))
+
+    components = pop_precomp_dialog_spec(study, datasets, "components")
+    components.validate(_precomp_values(components, scalp_on=True))
+
+    continuous = deepcopy(datasets)
+    continuous[1]["data"] = continuous[1]["data"][:, :, 0]
+    continuous[1]["trials"] = 1
+    continuous_spec = pop_precomp_dialog_spec(study, continuous, "channels")
+    continuous_spec.validate(_precomp_values(continuous_spec, spectra_on=True))
+
+
+def test_precomp_dialog_proposes_psd_spectrum_for_continuous_datasets():
+    study, datasets = _study_pair()
+    epoched = _precomp_values(pop_precomp_dialog_spec(study, datasets, "channels"))
+    assert epoched["spec_params"] == "'specmode', 'fft', 'logtrials', 'off'"
+
+    datasets[1]["data"] = datasets[1]["data"][:, :, 0]
+    datasets[1]["trials"] = 1
+    continuous = _precomp_values(pop_precomp_dialog_spec(study, datasets, "channels"))
+    assert continuous["spec_params"] == "'specmode', 'psd', 'logtrials', 'off'"
+
+
+def test_std_precomp_matches_channels_by_label_when_dataset_order_differs():
+    ref_study, ref_alleeg = _study_pair()
+    perm_study, perm_alleeg = deepcopy(ref_study), deepcopy(ref_alleeg)
+    perm = [2, 0, 1]
+    perm_alleeg[1]["data"] = perm_alleeg[1]["data"][perm, :, :]
+    perm_alleeg[1]["chanlocs"] = [perm_alleeg[1]["chanlocs"][index] for index in perm]
+
+    ref_study, _ = std_precomp(
+        ref_study,
+        ref_alleeg,
+        "channels",
+        erp="on",
+        spec="on",
+        ersp="on",
+        erspparams={"nfreqs": 4, "timesout": 10},
+    )
+    perm_study, _ = std_precomp(
+        perm_study,
+        perm_alleeg,
+        "channels",
+        erp="on",
+        spec="on",
+        ersp="on",
+        erspparams={"nfreqs": 4, "timesout": 10},
+    )
+
+    ref_groups = {group["name"]: group for group in ref_study["changrp"]}
+    perm_groups = {group["name"]: group for group in perm_study["changrp"]}
+    assert set(perm_groups) == set(ref_groups)
+    for label, ref_group in ref_groups.items():
+        perm_group = perm_groups[label]
+        for field in ("erpdata", "specdata", "erspdata"):
+            np.testing.assert_allclose(perm_group[field], ref_group[field], rtol=0, atol=0)
+
+
+def test_std_precomp_raises_when_channel_label_is_missing_from_a_dataset():
+    study, alleeg = _study_pair()
+    alleeg[1]["chanlocs"][2]["labels"] = "Ch4"
+
+    with pytest.raises(ValueError, match=r"(Ch3.*2|Ch4.*1)") as exc_info:
+        std_precomp(study, alleeg, "channels", erp="on")
+    assert "std_interp" in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    ("labels_by_set", "chanorcomp", "expected"),
+    [
+        ((("Ch1", "Ch2", "Ch2"), ("Ch1", "Ch2", "Ch2")), "channels", r"Duplicate channel.*Ch2 \(datasets 1, 2\)"),
+        ((("Ch1", "Ch2", "Ch3"), ("Ch1", "Ch2", "ch2")), ["Ch1", "Ch2"], r"Duplicate channel.*Ch2 \(dataset 2\)"),
+    ],
+)
+def test_std_precomp_raises_when_dataset_has_duplicate_channel_labels(labels_by_set, chanorcomp, expected):
+    study, alleeg = _study_pair()
+    for eeg, labels in zip(alleeg, labels_by_set):
+        for loc, label in zip(eeg["chanlocs"], labels):
+            loc["labels"] = label
+
+    with pytest.raises(ValueError, match=expected):
+        std_precomp(study, alleeg, chanorcomp, erp="on")
+
+
+@pytest.mark.parametrize(
+    ("text", "specparams"),
+    [
+        ("'specmode', 'fft', 'logtrials', 'off'", {"specmode": "fft", "logtrials": "off"}),
+        ("'specmode', 'fft', 'logtrials', 'on'", {"specmode": "fft", "logtrials": "on"}),
+        ("'specmode', 'fft', 'logtrials', 'notset'", {"specmode": "fft", "logtrials": "notset"}),
+        ("'specmode', 'fft'", {"specmode": "fft"}),
+    ],
+)
+def test_precomp_spectrum_test_button_plots_the_spectrum_of_the_real_run(text, specparams):
+    """pop_precomp.m testspec: one line per channel of the first dataset over its first 20 trials."""
+    first = create_test_eeg(n_channels=3, n_samples=64, n_trials=24, srate=128)
+    first.update({"setname": "one", "subject": "S01", "condition": "target"})
+    study, datasets = pop_study(None, [first], name="Spectrum test")
+    cut = deepcopy(first)
+    cut["data"] = cut["data"][:, :, :20]
+    cut["trials"] = 20
+    cut["epoch"] = cut["epoch"][:20]
+    cut["event"] = cut["event"][:20]
+    reference, cut_datasets = pop_study(None, [cut], name="First 20 trials")
+    reference, _ = std_precomp(reference, cut_datasets, "channels", spec="on", specparams=specparams)
+    spec = pop_precomp_dialog_spec(study, datasets, "channels")
+    spec.validate(_precomp_values(spec, spectra_on=True, spec_params=text))
+
+    figure = _precomp_action(spec, "spec_test")({"spec_params": text}, {}.update)
+
+    axis = figure.axes[0]
+    lines = axis.get_lines()
+    assert len(lines) == len(reference["changrp"]) == 3
+    for line, channel in zip(lines, reference["changrp"]):
+        np.testing.assert_allclose(line.get_xdata(), channel["specfreqs"])
+        np.testing.assert_allclose(line.get_ydata(), channel["specdata"][0])
+    line = lines[0]
+    assert (axis.get_xlabel(), axis.get_ylabel()) == ("Frequencies (Hz)", "Power")
+    assert axis.get_xlim() == (line.get_xdata()[0], line.get_xdata()[-1])
+    assert axis.texts[0].get_text().startswith("This is a test plot performed on\nthe first 20 trials of the first")
+    plt.close(figure)
+
+    with pytest.raises(ValueError, match="'pburg' is not available"):
+        _precomp_action(spec, "spec_test")({"spec_params": "'specmode', 'pburg'"}, {}.update)
+
+
+def test_precomp_ersp_test_button_plots_an_image_and_refuses_continuous_data():
+    """pop_precomp.m testersp."""
+    study, datasets = _study_pair()
+    spec = pop_precomp_dialog_spec(study, datasets, "channels")
+    action = _precomp_action(spec, "ersp_test")
+
+    figure = action({"ersp_params": "'cycles', [3 0.8], 'nfreqs', 10, 'ntimesout', 12"}, {}.update)
+    assert figure.axes[0].images[0].get_array().shape == (10, 12)
+    plt.close(figure)
+
+    with pytest.raises(ValueError, match="Error while calling function, check syntax"):
+        action({"ersp_params": "'cycles', [3 0.8"}, {}.update)
+
+    datasets[0]["data"] = datasets[0]["data"][:, :, 0]
+    datasets[0]["trials"] = 1
+    with pytest.raises(ValueError, match="Cannot calculate ERSP/ITC on continuous data"):
+        action({"ersp_params": ""}, {}.update)
+
+
+@pytest.mark.parametrize(("chanorcomp", "ending"), [("channels", "...'"), ("components", "...")])
+def test_precomp_heading_is_cut_after_80_characters(chanorcomp, ending):
+    """pop_precomp.m lines 89 and 99."""
+    study, datasets = _study_pair()
+    study["name"] = "N" * 80
+    heading = pop_precomp_dialog_spec(study, datasets, chanorcomp).controls[0].string
+
+    assert heading == f"Pre-compute {chanorcomp[:-1]} measures for STUDY '{'N' * 80}"[:80] + ending
+
+
+def test_channel_dialog_second_row_plots_second_channel():
+    study, datasets = _study_pair()
+    study, datasets = std_precomp(study, datasets, "channels", erp="on")
+    study["design"][0]["cases"]["value"] = ["S02"]
+    renderer = _chanplot_button_renderer("plot_chan_erp", values={"chan_list": [2]})
+    study, command, figure = pop_chanplot(study, datasets, gui=True, renderer=renderer, plot="off", return_com=True)
+    subject_list = next(control for control in renderer.spec.controls if control.tag == "chan_onechan")
+    assert subject_list.string == "All subjects|S02 Ch1"
+    assert study["etc"]["last_chanplot"]["channels"] == [2]
+    assert "channels=[2]" in command
+    plt.close(figure)
+
+
+@pytest.mark.parametrize(
+    ("cases", "listed"),
+    [
+        ({"label": "subject", "value": np.array(["S02", "S01"], dtype=object)}, "All subjects|S02 Ch1|S01 Ch1"),
+        ({"label": "subject", "value": np.empty((0, 0), dtype=object)}, "All subjects|S01 Ch1|S02 Ch1"),
+        (np.empty((0, 0)), "All subjects|S01 Ch1|S02 Ch1"),
+    ],
+)
+def test_channel_dialog_subjects_accept_design_cases_as_loaded_from_matlab(cases, listed):
+    study, datasets = _study_pair()
+    study["design"][0]["cases"] = cases
+    spec = pop_chanplot_dialog_spec(study, datasets)
+    assert next(control for control in spec.controls if control.tag == "chan_onechan").string == listed
+
+
+@pytest.mark.gui
+def test_channel_dialog_subset_changrp_spectra_uses_group_channel(qt_dialogs):
+    study, datasets = _study_pair()
+    study, datasets = std_precomp(study, datasets, ["Ch3"], spec="on")
+
+    class Inspect:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec)
+            assert [widgets["chan_list"].item(i).text() for i in range(widgets["chan_list"].count())] == ["All Ch3"]
+            widgets["plot_chan_spectra"].click()
+            return {"chan_list": [1]}
+
+    study, command, figure = pop_chanplot(study, datasets, gui=True, renderer=Inspect(), plot="off", return_com=True)
+    assert study["etc"]["last_chanplot"]["channels"] == [3]
+    assert "measure='spec'" in command
+    plt.close(figure)
+
+
+@pytest.mark.gui
+def test_channel_dialog_select_all_and_spectra_action(qt_dialogs):
+    study, datasets = _study_pair()
+    study, datasets = std_precomp(study, datasets, "channels", spec="on")
+
+    class DriveDialog:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec, initial_values=initial_values)
+            assert not widgets["plot_chan_erp"].isEnabled()
+            assert widgets["plot_chan_spectra"].isEnabled()
+            assert [widgets["chan_onechan"].item(i).text() for i in range(widgets["chan_onechan"].count())] == [
+                "All subjects",
+                "S01 Ch1",
+                "S02 Ch1",
+            ]
+            assert widgets["stats"].text() == "STATS\nparams"
+            ersp, itc, params = (widgets[tag].geometry() for tag in ("plot_chan_ersp", "plot_chan_itc", "ersp_params"))
+            # 'vertexpand' 2.15 of pop_chanplot.m line 228: 2.15 rows high, down to the ITC row
+            assert abs(params.top() - ersp.top()) <= 1
+            assert abs(params.height() - 2.15 * ersp.height()) <= 1
+            assert params.bottom() >= itc.bottom() - 1
+            assert widgets["design"].font().bold()
+            widgets["chan_list"].item(1).setSelected(True)
+            assert [widgets["chan_onechan"].item(i).text() for i in range(widgets["chan_onechan"].count())] == [
+                "All subjects",
+                "S01",
+                "S02",
+            ]
+            widgets["select_all_channels"].click()
+            assert qt_dialogs.qt._read_widget(widgets["chan_list"]) == [1, 2, 3]
+            assert [widgets["chan_onechan"].item(i).text() for i in range(widgets["chan_onechan"].count())] == [
+                "All subjects",
+                "S01 All",
+                "S02 All",
+            ]
+            assert qt_dialogs.qt._read_widget(widgets["chan_onechan"]) == [1]
+            widgets["plot_chan_spectra"].click()
+            return {tag: qt_dialogs.qt._read_widget(widget) for tag, widget in widgets.items()}
+
+    study, command, figure = pop_chanplot(
+        study, datasets, gui=True, renderer=DriveDialog(), plot="off", return_com=True
+    )
+
+    assert study["etc"]["last_chanplot"] == {"measure": "spec", "mode": "channels", "channels": [1, 2, 3]}
+    assert "measure='spec'" in command
+    assert "channels=[1, 2, 3]" in command
+    plt.close(figure)
+
+
+@pytest.mark.gui
+def test_channel_dialog_plots_while_open_and_records_each_command(qt_dialogs):
+    study, datasets = _study_pair()
+    study, datasets = std_precomp(study, datasets, "channels", spec="on")
+    before = list(plt.get_fignums())
+    created_fignums: list[int] = []
+
+    class PlotTwice:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec, initial_values=initial_values)
+            widgets["plot_chan_spectra"].click()
+            after_first = [num for num in plt.get_fignums() if num not in before]
+            assert len(after_first) == 1
+            widgets["chan_list"].clearSelection()
+            widgets["chan_list"].item(1).setSelected(True)
+            widgets["plot_chan_spectra"].click()
+            after_second = [num for num in plt.get_fignums() if num not in before]
+            assert len(after_second) == 2
+            created_fignums.extend(after_second)
+            return {tag: qt_dialogs.qt._read_widget(widget) for tag, widget in widgets.items()}
+
+    try:
+        study, command, figure = pop_chanplot(study, datasets, gui=True, renderer=PlotTwice(), return_com=True)
+        lines = command.splitlines()
+        assert len(lines) == 2
+        assert "channels=[1]" in lines[0]
+        assert "channels=[2]" in lines[1]
+        assert all("measure='spec'" in line for line in lines)
+        assert study["etc"]["last_chanplot"]["channels"] == [2]
+        assert figure.number == created_fignums[1]
+    finally:
+        for num in list(plt.get_fignums()):
+            if num not in before:
+                plt.close(num)
+
+
+def test_channel_dialog_ok_without_plot_and_cancel_after_plot():
+    study, datasets = _study_pair()
+    study, datasets = std_precomp(study, datasets, "channels", spec="on")
+    before = set(plt.get_fignums())
+
+    returned_study, command, figure = pop_chanplot(
+        study, datasets, gui=True, renderer=_chanplot_button_renderer(), return_com=True
+    )
+    assert returned_study is study
+    assert command == ""
+    assert figure is None
+    assert set(plt.get_fignums()) == before
+
+    try:
+        returned_study, command, figure = pop_chanplot(
+            study,
+            datasets,
+            gui=True,
+            renderer=_chanplot_button_renderer("plot_chan_spectra", cancel=True),
+            return_com=True,
+        )
+        assert returned_study is study
+        assert command == ""
+        assert figure is None
+        assert len(set(plt.get_fignums()) - before) == 1
+    finally:
+        for num in set(plt.get_fignums()) - before:
+            plt.close(num)

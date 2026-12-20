@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from functools import partial
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -15,11 +16,16 @@ from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
-from eegprep.functions.popfunc.plot_utils import component_map_data, component_maps as ica_component_maps, show_figures
-from eegprep.functions.popfunc.plot_utils import history_command as plot_history_command
 from eegprep.functions.popfunc._pop_utils import is_on as _is_on
-from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_numeric_sequence, parse_text_tokens
+from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_numeric_sequence
+from eegprep.functions.popfunc.plot_utils import component_map_data, show_figures
+from eegprep.functions.popfunc.plot_utils import component_maps as ica_component_maps
+from eegprep.functions.popfunc.plot_utils import history_command as plot_history_command
+from eegprep.functions.sigprocfunc.axcopy import axcopy
 from eegprep.functions.sigprocfunc.topoplot import topoplot
+
+# EEGLAB pop_topoplot.m line 465 resizes the axcopy window to [560 420] pixels (100 dpi).
+_ENLARGED_MAP_SIZE = (5.6, 4.2)
 
 
 def pop_topoplot(
@@ -131,7 +137,10 @@ def pop_topoplot_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
     )
     if int(typeplot):
         first_label = "Plotting ERP scalp maps at these latencies"
-        range_label = f"(range: {round(float(EEG.get('xmin', 0)) * 1000)} to {round(float(EEG.get('xmax', 0)) * 1000)} ms, NaN -> empty):"
+        range_label = (
+            f"(range: {int(round_mat(float(EEG.get('xmin', 0)) * 1000))} to "
+            f"{int(round_mat(float(EEG.get('xmax', 0)) * 1000))} ms, NaN -> empty):"
+        )
         item_value = ""
     else:
         first_label = "Component numbers"
@@ -171,22 +180,17 @@ def pop_topoplot_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
     )
     geometry: tuple[Any, ...] = (
         (1.5, 1),
-        1,
-        1,
+        (1,),
+        (1,),
         (1.5, 1),
         (1.5, 1),
         (1.55, 0.2, 0.8),
-        1,
-        1,
-        1,
+        (1,),
+        (1,),
+        (1,),
     )
     if int(typeplot):
         geometry = geometry[:5] + geometry[6:]
-        geomvert = (1, 1, 0.8, 1, 1, 0.5, 1, 1)
-        size = (645, 404)
-    else:
-        geomvert = (1, 1, 0.5, 1, 1, 1, 0.2, 1, 1)
-        size = (697, 440)
     return DialogSpec(
         title=title,
         controls=tuple(controls),
@@ -194,8 +198,7 @@ def pop_topoplot_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
         function_name="pop_topoplot",
         eeglab_source="functions/popfunc/pop_topoplot.m",
         help_text="pophelp('pop_topoplot')",
-        size=size,
-        geomvert=geomvert,
+        layout="supergui",
     )
 
 
@@ -255,19 +258,25 @@ def _plot_map_pages(
         fig, axes = plt.subplots(rows, cols, squeeze=False, figsize=(cols * 2.1, rows * 2.0))
         colorbar_image = None
         plotted_axes = []
+        redraws = {}
         for ax, values, label in zip(axes.ravel(), page_maps, page_labels):
             if values is None:
                 ax.axis("off")
                 continue
-            # pop_topoplot owns the colorbar so it can label component maps by polarity.
-            if channel_matrix is None:
-                topoplot(values, chanlocs, axes=ax, colorbar=False, maplimits=maplimits, **options)
-            else:
-                _plot_channel_grid(ax, values, channel_matrix, maplimits=maplimits, options=options)
+            draw = partial(
+                _draw_map,
+                values=values,
+                label=label,
+                chanlocs=chanlocs,
+                channel_matrix=channel_matrix,
+                maplimits=maplimits,
+                options=options,
+            )
+            draw(ax)
+            redraws[ax] = draw
             if ax.images:
                 colorbar_image = ax.images[-1]
                 plotted_axes.append(ax)
-            ax.set_title(label)
         for ax in axes.ravel()[len(page_maps) :]:
             ax.axis("off")
         # EEGLAB prints the figure title at the bottom (textsc at y=0.05), not the top.
@@ -282,8 +291,27 @@ def _plot_map_pages(
                 component=component,
                 maplimits=maplimits,
             )
+        axcopy(fig, redraws, figsize=_ENLARGED_MAP_SIZE)
         figures.append(fig)
     return figures
+
+
+def _draw_map(
+    ax: Any,
+    *,
+    values: np.ndarray,
+    label: str,
+    chanlocs: list[dict[str, Any]],
+    channel_matrix: np.ndarray | None,
+    maplimits: Any,
+    options: dict[str, Any],
+) -> None:
+    # pop_topoplot owns the colorbar so it can label component maps by polarity.
+    if channel_matrix is None:
+        topoplot(values, chanlocs, axes=ax, colorbar=False, maplimits=maplimits, **options)
+    else:
+        _plot_channel_grid(ax, values, channel_matrix, maplimits=maplimits, options=options)
+    ax.set_title(label)
 
 
 def _add_map_colorbar(
@@ -331,7 +359,7 @@ def _erp_maps(EEG: dict[str, Any], latencies_ms: np.ndarray) -> tuple[list[np.nd
             labels.append("")
             continue
         maps.append(np.nanmean(data[:, position, :], axis=1))
-        labels.append(f"{int(round(float(latency)))} ms")
+        labels.append(f"{int(round_mat(float(latency)))} ms")
     return maps, labels
 
 
@@ -497,25 +525,176 @@ def _parse_numeric_sequence(value: Any) -> np.ndarray:
     return np.asarray(parse_numeric_sequence(value, dtype=float), dtype=float)
 
 
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+class _MatlabCell(list):
+    """A ``{...}`` value. MATLAB cannot concatenate one into ``[]``."""
+
+
 def _parse_options_text(text: str) -> dict[str, Any]:
-    tokens = parse_text_tokens(text)
-    if not tokens:
+    source = str(text).strip()
+    if not source:
         return {}
-    if len(tokens) % 2:
-        raise ValueError("Additional topoplot options must be key/value pairs")
-    return {str(tokens[index]).lower(): _parse_option_value(tokens[index + 1]) for index in range(0, len(tokens), 2)}
+    values = _OptionCursor(source).read_top()
+    if len(values) % 2:
+        raise _options_error(source)
+    options = {}
+    for index in range(0, len(values), 2):
+        key = values[index]
+        if not isinstance(key, str) or key == "":
+            raise _options_error(source)
+        options[key.lower()] = values[index + 1]
+    return options
 
 
-def _parse_option_value(value: Any) -> Any:
-    if isinstance(value, str):
-        text = value.strip()
-        if text.startswith("[") and text.endswith("]"):
-            return _parse_numeric_sequence(text).tolist()
+def _options_error(text: str) -> ValueError:
+    return ValueError(
+        "pop_topoplot: additional topoplot() options could not be parsed. "
+        f"Got {text!r}. "
+        "Write comma-separated pairs such as 'electrodes', 'off', 'plotchans', [1 2 3]."
+    )
+
+
+class _OptionCursor:
+    def __init__(self, source: str) -> None:
+        self.source = source
+        self.text = source
+        self.n = len(source)
+        self.i = 0
+
+    def read_top(self) -> list[Any]:
+        values = self._read_sequence(None, concatenate=False)
+        if self.i < self.n:
+            raise _options_error(self.source)
+        return values
+
+    def _read_sequence(self, closing: str | None, *, concatenate: bool) -> list[Any]:
+        rows: list[list[Any]] = [[]]
+        need_value = True
+        seen = False
+        while True:
+            self._skip_ws()
+            if self.i >= self.n:
+                if closing is None and not (need_value and seen):
+                    return self._finish(rows)
+                raise _options_error(self.source)
+            char = self.text[self.i]
+            if char == "%":
+                raise _options_error(self.source)
+            if closing is not None and char == closing:
+                if need_value and seen:
+                    raise _options_error(self.source)
+                self.i += 1
+                return self._finish(rows)
+            if closing is None and char in "]}":
+                raise _options_error(self.source)
+            if char == ",":
+                if need_value:
+                    raise _options_error(self.source)
+                self.i += 1
+                self._skip_ws()
+                at_end = self.i >= self.n or (closing is not None and self.text[self.i] == closing)
+                if not at_end:
+                    need_value = True
+                continue
+            if char == ";":
+                if closing is None or need_value:
+                    raise _options_error(self.source)
+                rows.append([])
+                self.i += 1
+                need_value = True
+                continue
+            value = self._parse_value()
+            self._store(rows[-1], value, concatenate)
+            need_value = False
+            seen = True
+
+    def _parse_value(self) -> Any:
+        self._skip_ws()
+        if self.i >= self.n:
+            raise _options_error(self.source)
+        char = self.text[self.i]
+        if char in "'\"":
+            return self._parse_string(char)
+        if char == "[":
+            self.i += 1
+            return self._read_sequence("]", concatenate=True)
+        if char == "{":
+            self.i += 1
+            return _MatlabCell(self._read_sequence("}", concatenate=False))
+        if char == "%":
+            raise _options_error(self.source)
+        return self._parse_atom()
+
+    def _parse_string(self, quote: str) -> str:
+        self.i += 1
+        chars: list[str] = []
+        while self.i < self.n:
+            char = self.text[self.i]
+            if char == quote:
+                if self.i + 1 < self.n and self.text[self.i + 1] == quote:
+                    chars.append(quote)
+                    self.i += 2
+                    continue
+                self.i += 1
+                return "".join(chars)
+            chars.append(char)
+            self.i += 1
+        raise _options_error(self.source)
+
+    def _parse_atom(self) -> Any:
+        start = self.i
+        while self.i < self.n and self.text[self.i] not in ",;[]{}'\" \t\r\n":
+            self.i += 1
+        token = self.text[start : self.i]
+        if not token:
+            raise _options_error(self.source)
+        if ":" in token:
+            try:
+                return parse_numeric_sequence(token, dtype=float)
+            except (TypeError, ValueError):
+                raise _options_error(self.source) from None
         try:
-            return parse_numeric_sequence(text, dtype=float)[0]
-        except (IndexError, ValueError):
-            return text
-    return value
+            return float(token)
+        except ValueError:
+            pass
+        if _IDENTIFIER.fullmatch(token):
+            return token
+        raise _options_error(self.source)
+
+    def _store(self, row: list[Any], value: Any, concatenate: bool) -> None:
+        if isinstance(value, _MatlabCell):
+            if concatenate:
+                raise _options_error(self.source)
+            value = list(value)
+        if concatenate and isinstance(value, list):
+            if not value:
+                return
+            if any(isinstance(item, list) for item in value):
+                raise _options_error(self.source)
+            if all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in value):
+                row.extend(value)
+                return
+        row.append(value)
+
+    def _finish(self, rows: list[list[Any]]) -> list[Any]:
+        if len(rows) > 1 and not rows[-1]:
+            rows = rows[:-1]
+        if not any(rows):
+            return []
+        if len(rows) == 1:
+            return rows[0]
+        if all(len(row) == 1 for row in rows):
+            return [row[0] for row in rows]
+        width = len(rows[0])
+        if any(len(row) != width for row in rows):
+            raise _options_error(self.source)
+        return rows
+
+    def _skip_ws(self) -> None:
+        while self.i < self.n and self.text[self.i].isspace():
+            self.i += 1
 
 
 def _require_chanlocs(EEG: dict[str, Any]) -> None:

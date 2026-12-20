@@ -1,0 +1,267 @@
+{
+  "name": "pop_interp",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 470.68253968253975,
+    "height": 339
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "What channel(s) do you want to interpolate",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        297.87692307692316,
+        425.3333333333335,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        344,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "tag": "chanlist",
+      "string": "none selected",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        271.2102564102565,
+        425.3333333333335,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        108,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "",
+      "string": "Select from removed channels",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        243.74358974358978,
+        425.3333333333335,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        229.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "",
+      "string": "Select from data channels",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        217.07692307692312,
+        425.3333333333335,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        197.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "",
+      "string": "Use specific channels of other dataset",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        190.41025641025647,
+        425.3333333333335,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        286.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "",
+      "string": "Use all channels from other dataset",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        163.7435897435898,
+        425.3333333333335,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        266.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Interpolation method",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        111.21025641025643,
+        214.90249433106584,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        154.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "popupmenu",
+      "tag": "method",
+      "string": [
+        "Spherical             ",
+        "spherical(Kang et al.)",
+        "Planar (slow)         "
+      ],
+      "visible": "on",
+      "position": [
+        255.6739229024944,
+        110.41025641025644,
+        193.859410430839,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        74.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Note: for group level analysis, interpolate in STUDY",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        71.21025641025643,
+        425.3333333333335,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        386.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "help",
+      "string": "Help",
+      "visible": "on",
+      "position": [
+        24.200000000000006,
+        17.076923076923084,
+        80,
+        24.000000000000025
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        281.53333333333353,
+        17.076923076923084,
+        80,
+        24.000000000000025
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        369.53333333333353,
+        17.076923076923084,
+        80,
+        24.000000000000025
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

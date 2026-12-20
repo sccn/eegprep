@@ -45,7 +45,7 @@ def _source(name: str) -> str:
 @eeglab_test(_source("hungarian"), "test_pass_ideal")
 @eeglab_test(_source("hungarian"), "test_pass_negative")
 @eeglab_test(_source("hungarian"), "test_pass_zeros")
-def test_reference_hungarian(eeglab_backend):
+def test_reference_hungarian(eeglab_backend, request):
     cases = [
         ([[1, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3], [4, 4, 4, 4]], [1, 2, 3, 4], 10),
         ([[1, 1, 1, 2], [3, 2, 4, 1], [4, 4, 2, 4], [2, 3, 3, 3]], [4, 1, 3, 2], 6),
@@ -56,10 +56,30 @@ def test_reference_hungarian(eeglab_backend):
         ([[-1, 1, 1, 2], [3, 2, 4, -1], [4, 4, -2, 4], [-2, 3, 3, 3]], [4, 1, 3, 2], -4),
         (np.zeros((4, 4)), [1, 2, 3, 4], 0),
     ]
+    python_backend = request.config.getoption("--eeglab-backend") == "python"
     for data, assignment, cost in cases:
-        actual_assignment, actual_cost = eeglab_backend("hungarian", np.array(data, dtype=float), nargout=2)
-        _assert_near(actual_assignment, [assignment])
+        matrix = np.array(data, dtype=float)
+        actual_assignment, actual_cost = eeglab_backend("hungarian", matrix, nargout=2)
         _assert_near(actual_cost, [[float(cost)]])
+        if python_backend and _optimum_is_tied(matrix, cost):
+            assert _assignment_cost(matrix, actual_assignment) == cost
+        else:
+            _assert_near(actual_assignment, [assignment])
+
+
+def _optimum_is_tied(matrix: np.ndarray, cost: float) -> bool:
+    found = 0
+    for permutation in itertools.permutations(range(matrix.shape[0])):
+        if sum(matrix[row, column] for column, row in enumerate(permutation)) == cost:
+            found += 1
+            if found > 1:
+                return True
+    return False
+
+
+def _assignment_cost(matrix: np.ndarray, assignment: np.ndarray) -> float:
+    rows = np.asarray(assignment).reshape(-1).astype(int) - 1
+    return float(sum(matrix[row, column] for column, row in enumerate(rows)))
 
 
 @eeglab_test(_source("pcsquash"), "test_pass_column_vector")
@@ -266,6 +286,8 @@ def test_reference_gauss(eeglab_backend):
             status = 1
             rising += 1
     assert rising == falling == 1
+    one_frame = np.ravel(np.asarray(eeglab_backend("gauss", 1.0, 2.0), dtype=float))
+    _assert_near(one_frame, [np.exp(-4.0)])
 
 
 @eeglab_test(_source("gauss2d"), "test_pass_general")
@@ -486,11 +508,12 @@ def test_python_regression_eucl_supports_within_between_and_reference_distances(
 
 
 def test_python_regression_gauss_is_symmetric_positive_and_unit_peaked():
-    window = gauss(5, 1)
+    window = gauss(5, 1).reshape(-1)
     np.testing.assert_allclose(window, window[::-1])
     assert window[2] == pytest.approx(1)
     assert np.all((window > 0) & (window <= 1))
-    np.testing.assert_array_equal(gauss(1, 3), [1])
+    np.testing.assert_allclose(gauss(1, 2), [[np.exp(-4.0)]])
+    np.testing.assert_allclose(gauss(1, 3), [[np.exp(-9.0)]])
     with pytest.raises(ValueError, match="integer"):
         gauss(5.5, 1)
 
@@ -682,11 +705,11 @@ def test_python_regression_pcsquash_orders_components_and_roundtrips_through_pce
         pcsquash([[1, 2, 3], [3, 2, 1]], 1.9)
 
 
-def test_python_regression_perminv_returns_zero_based_inverse_permutation():
-    permutation = np.asarray([1, 3, 0, 4, 2])
+def test_python_regression_perminv_returns_one_based_inverse_permutation():
+    permutation = np.asarray([2, 4, 1, 5, 3])
     inverse = perminv(permutation)
-    np.testing.assert_array_equal(inverse, [2, 0, 4, 1, 3])
-    np.testing.assert_array_equal(permutation[inverse], np.arange(permutation.size))
+    np.testing.assert_array_equal(inverse, [3, 1, 5, 2, 4])
+    np.testing.assert_array_equal(permutation[inverse - 1], np.arange(1, permutation.size + 1))
     with pytest.raises(ValueError, match="integers"):
         perminv([0.9, 1.1])
 
@@ -711,16 +734,16 @@ def test_python_regression_scanfold_respects_ignored_directories_and_depth(tmp_p
         scanfold(tmp_path, max_depth=1.5)
 
 
-def test_python_regression_uniquef_returns_stable_counts_and_zero_based_first_indices():
+def test_python_regression_uniquef_returns_stable_counts_and_one_based_first_indices():
     groups = [3, 2, 1, 2, 1, 2, 2, 2, 1, np.nan, np.inf]
     values, counts, indices = uniquef(groups)
     np.testing.assert_array_equal(values, [3, 2, 1])
     np.testing.assert_array_equal(counts, [1, 5, 3])
-    np.testing.assert_array_equal(indices, [0, 1, 2])
+    np.testing.assert_array_equal(indices, [1, 2, 3])
     values, counts, indices = uniquef(groups, sort=True)
     np.testing.assert_array_equal(values, [1, 2, 3])
     np.testing.assert_array_equal(counts, [3, 5, 1])
-    np.testing.assert_array_equal(indices, [2, 1, 0])
+    np.testing.assert_array_equal(indices, [3, 2, 1])
 
 
 @eeglab_test(_source("vectdata"), "test_test_vectdata")

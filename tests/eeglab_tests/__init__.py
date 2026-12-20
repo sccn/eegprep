@@ -15,8 +15,8 @@ from scipy.io import loadmat
 
 
 EEGLAB_TESTS_REPOSITORY = "https://github.com/sccn/eeglab_tests.git"
-EEGLAB_TESTS_COMMIT = "fec88f9ffe7c225eb1de8924db8b6a3e0d53a4d9"
-EEGLAB_TESTS_EEGLAB_COMMIT = "d0963be9d81acc5b66e84f8d3d7c89e3ce127cc4"
+EEGLAB_TESTS_COMMIT = "0cd5ed4e615baac94aded2113eaf8fd0701b3e61"
+EEGLAB_TESTS_EEGLAB_COMMIT = "7620314bc9d44ae56881d2ab2fcc0485b10bb24f"
 STALE_EEGLAB_TESTS_REPOSITORY = "https://github.com/sccn/eeglab-testcases.git"
 MATLAB_TEST_EPSILON = 0.0001
 

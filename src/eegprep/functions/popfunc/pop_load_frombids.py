@@ -13,6 +13,7 @@ from eegprep.plugins.EEG_BIDS.bids import (
     root_for_fpath,
 )
 from eegprep.plugins.EEG_BIDS.coords import (
+    bids_coordsystem_orientation,
     chanloc_has_coords,
     chanlocs_to_coords,
     clear_chanloc,
@@ -31,11 +32,44 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 
-# list of candidate column names for event types in BIDS events files, in order of preference.
-event_type_columns = ['trial_type', 'type', 'event_type', 'HED', 'value', 'code']
+# bids_importeventfile.m:14 and pop_importbids.m:181 default the type column to value.
+event_type_columns = ['value', 'trial_type', 'type', 'event_type', 'HED', 'code']
+
+
+def _event_type_text(value: Any) -> Any:
+    if value is None:
+        return ""
+    if isinstance(value, (str, np.str_)):
+        return "" if str(value).strip().lower() == "nan" else value
+    try:
+        if np.isnan(value):
+            return ""
+    except TypeError:
+        return value
+    return value
+
 
 # a list of column names that we interpret to contain event timing information
 event_timing_columns = ['onset', 'duration', 'sample']
+
+_MISSING_COORD_FIELDS = ('theta', 'radius', 'X', 'Y', 'Z', 'sph_theta', 'sph_phi', 'sph_radius')
+
+
+def _blank_numeric(numeric_null: Any) -> Any:
+    if isinstance(numeric_null, np.ndarray):
+        return np.array(numeric_null, copy=True)
+    return numeric_null
+
+
+def _fill_missing_coordinates(chanlocs: Any, numeric_null: Any) -> None:
+    if chanlocs is None:
+        return
+    for record in chanlocs:
+        if not isinstance(record, dict):
+            continue
+        for field in _MISSING_COORD_FIELDS:
+            if record.get(field) is None:
+                record[field] = _blank_numeric(numeric_null)
 
 
 def pop_load_frombids(
@@ -54,7 +88,8 @@ def pop_load_frombids(
     """Load an EEG data file of a supported format from a BIDS dataset.
 
     Supported formats are EDF, BDF, BrainVision, and EEGLAB SET. EDF and BDF
-    are read with ``pop_biosig``. BrainVision headers, including vectorized
+    are decoded without an optional library, with the calibration and events
+    of ``pop_biosig``. BrainVision headers, including vectorized
     data, are read with ``pop_loadbv``. The dataset reference stays
     ``common``; a BIDS ``EEGReference`` value is stored with the rest of the
     sidecar in ``EEG["etc"]["BIDS"]``.
@@ -97,7 +132,10 @@ def pop_load_frombids(
           files in ``resources/montages``; this can disambiguate alternative
           montages that use the same naming system.
     dtype : np.dtype
-        The data type to use for the EEG data.
+        The data type to use for the EEG data. With ``option_single`` set (the
+        default), the returned data are single precision whatever this
+        argument is; call ``pop_editoptions(option_single=0)`` first to get
+        ``float64``.
     numeric_null : Any
         The value to use for empty numeric fields in the EEG data.
 
@@ -138,6 +176,8 @@ def pop_load_frombids(
         logger.info(f"Loading EEG data from {filename}...")
     basename = os.path.basename(filename)
     EEG, Fs, times_sec, raw_report = load_raw_eeg_file(filename, dtype=dtype)
+    if not isinstance(EEG.get("etc"), dict):
+        EEG["etc"] = {}
     report.update(raw_report)
 
     report['EEGFileHadLocations'] = sum(chanloc_has_coords(ch) for ch in EEG['chanlocs'])
@@ -274,16 +314,8 @@ def pop_load_frombids(
                     report['CoordsystemFrom'] = os.path.relpath(coordsystem_fo.path, root)
                     content = read_bids_json(coordsystem_fo.path)
                     EEG['etc']['BIDSCoordsystem'] = content
-                    coord_system = content.get('EEGCoordinateSystem', 'RAS')  # default to RAS if not specified
-                    if 'EEGLAB' in coord_system.upper():
-                        # as per BIDS docs, EEGLAB is the only one that's expressly not RAS
-                        coord_system = 'ALS'
-                    elif 'EEGLAB' == content.get('EEGCoordinateSystemDescription', ''):
-                        # some datasets with EEGLAB-style coordinates use this field instead
-                        # and have other systems in the EEGCoordinateSystem field (e.g., 'CTF')
-                        coord_system = 'ALS'
-                    else:
-                        coord_system = 'RAS'
+                    coord_system_name = content.get('EEGCoordinateSystem')
+                    coord_system = bids_coordsystem_orientation(content)  # None: no orientation to read
                     coord_units = content.get(
                         'EEGCoordinateUnits', 'guess'
                     ).lower()  # default to 'guess' if not specified
@@ -322,8 +354,19 @@ def pop_load_frombids(
                     f"Coordinate units for {fo.filename} could not be inferred "
                     f"or were invalid; not overriding channel locations."
                 )
+            elif coord_system is None:
+                warning(
+                    f"Coordinate system {coord_system_name!r} in {report['CoordsystemFrom']} has no "
+                    f"orientation in the BIDS coordinate-systems appendix; not "
+                    f"overriding channel locations."
+                )
             else:
-                if EEG['chaninfo']['nosedir'] != '+X':
+                chaninfo = EEG.get("chaninfo")
+                if not isinstance(chaninfo, dict):
+                    chaninfo = {}
+                    EEG["chaninfo"] = chaninfo
+                # eeg_checkchanlocs.m default nose direction is +X.
+                if chaninfo.get("nosedir", "+X") != "+X":
                     warning(
                         f"Converting to the coordinate system {coord_system} of "
                         f"the EEG data file is not supported by this importer. "
@@ -338,12 +381,6 @@ def pop_load_frombids(
                 coords = coords_to_mm(coords, coord_units)
                 if coord_system == 'RAS':
                     coords = coords_RAS_to_ALS(coords)
-                elif coord_system != 'ALS':
-                    raise ValueError(
-                        f"Unsupported coordinate system {coord_system!r} "
-                        f"in BIDS file {fo.filename}. Supported systems are "
-                        f"ALS and RAS."
-                    )
 
                 sph_theta, sph_phi, sph_radius, polar_theta, polar_radius = coords_ALS_to_angular(coords)
 
@@ -402,8 +439,8 @@ def pop_load_frombids(
                 try:
                     # opportunistically look for the 'sample' column, which may be present in some files
                     # seen in the wild
-                    ev_lats = events['sample'].to_numpy()
-                    if np.all(np.isnan(ev_lats)):
+                    ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
+                    if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
                     ev_lats = ev_lats.astype(int)
                     report['EventTimingSource'] = 'sample'
@@ -468,7 +505,7 @@ def pop_load_frombids(
                     )
                     ev_types = np.full_like(ev_lats, '', dtype=object)
 
-                ev_types = [typ or ('boundary' if typ == 'New Segment' else '') for typ in ev_types]
+                ev_types = [_event_type_text(typ) or ('boundary' if typ == 'New Segment' else '') for typ in ev_types]
 
                 # this does not in
                 extra_columns = sorted(set(events.columns) - set(used_columns))
@@ -577,6 +614,15 @@ def pop_load_frombids(
         from eegprep import eeg_checkchanlocs
 
         EEG = eeg_checkchanlocs(EEG)
+        chaninfo = EEG.get("chaninfo")
+        if isinstance(chaninfo, dict):
+            for key in ("plotrad", "shrink"):
+                if chaninfo.get(key) is None:
+                    chaninfo[key] = np.array([])
+            nodatchans = chaninfo.get("nodatchans")
+            if isinstance(nodatchans, list):
+                _fill_missing_coordinates(nodatchans, numeric_null)
+        _fill_missing_coordinates(EEG.get("chanlocs"), numeric_null)
     except ImportError:
         logger.info("eeg_checkchanlocs not available, skipping channel location check.")
 

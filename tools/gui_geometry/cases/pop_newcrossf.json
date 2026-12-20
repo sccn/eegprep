@@ -1,0 +1,216 @@
+{
+  "title": "Plot channel cross-coherence -- pop_newcrossf()",
+  "geometry": [
+    [
+      1,
+      0.5,
+      0.5
+    ],
+    [
+      1,
+      0.5,
+      0.5
+    ],
+    [
+      1,
+      0.5,
+      0.5
+    ],
+    [
+      1,
+      0.5,
+      0.5
+    ],
+    [
+      0.92,
+      0.15,
+      0.73
+    ],
+    [
+      0.92,
+      0.15,
+      0.73
+    ],
+    [
+      1,
+      0.5,
+      0.5
+    ],
+    [
+      1,
+      0.8,
+      0.2
+    ],
+    [
+      1
+    ],
+    [
+      1,
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "First channel number",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Second channel number",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "2"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Epoch time range [min max] (msec)",
+      "fontweight",
+      "bold",
+      "tooltipstring",
+      "Sub epoch time limits"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "-1000 1992"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Wavelet cycles (0->FFT, see >> help timef)",
+      "fontweight",
+      "bold",
+      "tooltipstring",
+      "If 0 -> Use FFTs (with constant window length) {0 = FFT}\nIf >0 -> Number of cycles in each analysis wavelet\nIf [wavecycles factor] -> wavelet cycles increase with\nfrequency  beginning at wavecyles (0<factor<1; factor=1\n-> no increase, standard wavelets; factor=0 -> fixed epoch\nlength, as in FFT.  Else, 'mtaper' -> multitaper decomp."
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "3 0.5"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "[set]->log. scale for frequencies (match STUDY)",
+      "fontweight",
+      "bold"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "value",
+      0
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "[set]->Linear coher / [unset]->Phase coher",
+      "fontweight",
+      "bold",
+      "tooltipstring",
+      "Compute linear inter-trial coherence (coher)\nOR Amplitude-normalized inter-trial phase coherence (phasecoher)"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "value",
+      false
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Bootstrap significance level (Ex: 0.01 -> 1%)",
+      "fontweight",
+      "bold",
+      "tooltipstring",
+      "If non-0, compute two-tailed bootstrap significance prob.\nlevel. Show non-signif. output values in green       {0}"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      ""
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "string",
+      "Optional timef() arguments (see Help)",
+      "fontweight",
+      "bold",
+      "tooltipstring",
+      "See newcrossf() help via the Help button on the right..."
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "'padratio', 1"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "string",
+      "Help"
+    ],
+    [],
+    [
+      "Style",
+      "checkbox",
+      "value",
+      true,
+      "string",
+      "Plot coherence amplitude",
+      "tooltipstring",
+      "Plot coherence ampltitude image in the upper panel"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "value",
+      true,
+      "string",
+      "Plot coherence phase",
+      "tooltipstring",
+      "Plot coherence phase image in the lower panel"
+    ]
+  ],
+  "name": "pop_newcrossf",
+  "source": "functions/popfunc/pop_newcrossf.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

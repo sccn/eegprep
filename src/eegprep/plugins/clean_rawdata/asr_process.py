@@ -3,14 +3,29 @@
 import logging
 
 import numpy as np
-import psutil
 import scipy.signal
 
-from ...functions.miscfunc.misc import finite_matmul, round_mat
+from ...functions.miscfunc.misc import finite_matmul, round_mat, virtual_memory
 from .private.riemann import asr_subspace_reconstruction
 from .private.sigproc import moving_average
+from .private.windows import asr_update_at
 
 logger = logging.getLogger(__name__)
+
+
+def fallback_max_mem_mb():
+    """Half of the free system RAM in MB, the ASR budget when ``max_mem`` is not given or is too small.
+
+    Raises:
+        ImportError: If psutil is not installed (Pyodide). The message says to pass a ``max_mem``
+            (``maxmem`` in ``clean_asr``, ``MaxMem`` in ``clean_artifacts``) large enough for the
+            lookahead buffers.
+    """
+    free_bytes = virtual_memory(
+        'size the ASR memory budget when max_mem is not given or is too small; '
+        'pass a max_mem (maxmem in clean_asr, MaxMem in clean_artifacts) large enough for the lookahead buffers'
+    ).free
+    return free_bytes / 1024**2 / 2
 
 
 def asr_process(
@@ -62,7 +77,7 @@ def asr_process(
         lookahead = window_len / 2
     if max_mem is None:
         # use at most half of available memory
-        max_mem = psutil.virtual_memory().free / 1024**2 / 2
+        max_mem = fallback_max_mem_mb()
 
     window_len = max(window_len, 1.5 * C / srate)
 
@@ -74,9 +89,6 @@ def asr_process(
     # Number of samples in sliding window and lookahead
     N = int(round_mat(window_len * srate))
     P = int(round_mat(lookahead * srate))
-
-    # Fix NaN and Inf values
-    data[~np.isfinite(data)] = 0
 
     M = state['M']  # Mixing matrix
     T = state['T']  # Threshold matrix
@@ -97,15 +109,16 @@ def asr_process(
         ind = np.mod(np.arange(P + 1, 1, -1) - 1, S)
         carry = 2 * data[:, [0]] - data[:, ind]
 
-    # Prepend the carry buffer to the data
+    # asr_process.m:127-128
     X = np.concatenate((carry, data), axis=1)
+    X[~np.isfinite(X)] = 0
 
     if max_mem * 1024 * 1024 - C * C * P * 8 * 3 < 0:
         logger.warning(
             "Memory too low, increasing it (rejection block size now "
             "depends on available memory so it might not be fully reproducible)..."
         )
-        max_mem = psutil.virtual_memory().free / 1024**2 / 2
+        max_mem = fallback_max_mem_mb()
         if max_mem * 1024 * 1024 - C * C * P * 8 * 3 < 0:
             raise RuntimeError('Not enough memory')
 
@@ -152,15 +165,13 @@ def asr_process(
         # Running mean over a window of N samples (along the last / time axis)
         Xcov_filtered, cov = moving_average(Xcov_sample, N=N, axis=1, Z=cov, init=0)
 
-        update_at = np.arange(step_size, Xfilt.shape[1] + step_size - 1, step_size, dtype=int)
-        update_at = np.minimum(update_at, Xfilt.shape[1])
-
+        update_at = asr_update_at(Xfilt.shape[1], step_size)
         # If there is no previous R, initialize at first sample
         if last_R is None:
             update_at = np.insert(update_at, 0, 1)
             last_R = np.eye(C)
 
-        update_at -= 1  # prepare for 0-based indexing
+        update_at = update_at - 1
 
         # averaged by the moving window) and reshape to C × C × #updates.
         Xcov_matrices = np.reshape(Xcov_filtered[:, update_at], (C, C, len(update_at)))

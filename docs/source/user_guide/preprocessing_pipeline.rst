@@ -39,7 +39,8 @@ Select Data and Channels
 ========================
 
 Use ``pop_select`` for user-facing channel, point, time, trial, and event
-selection:
+selection. The input dataset is deep-copied and is not modified, and the
+returned samples keep the input dtype:
 
 .. code-block:: python
 
@@ -60,10 +61,15 @@ stays separate when a different latency stands between the two entries.
 Boundary latencies 20, 20, 30, and 20 with durations 4, 1, 8, and 2 sort to
 latency 20 duration 5, latency 20 duration 2, and latency 30 duration 8.
 
+For continuous data, choose ``Edit > Select data using events``. Enter the event
+types, then set the time limits in seconds in the row directly below.
+
 Filter
 ======
 
-The usual FIR filtering entry point is ``pop_eegfiltnew``:
+The usual FIR filtering entry point is ``pop_eegfiltnew``. The input dataset
+is left unchanged. Samples are filtered in float64 and restored to float32
+when the input samples were float32:
 
 .. code-block:: python
 
@@ -82,7 +88,21 @@ Hamming-window defaults, respects continuous-data boundary events, clears stale
 ICA activations, and returns a replayable history command. ``minphase=True``
 converts the FIR to minimum phase with the real cepstrum before causal filtering.
 ``usefftfilt=True`` filters each segment by overlap-add, so a missing sample
-stays inside the FFT block that contains it.
+stays inside the FFT block that contains it. Each applied design is appended
+to ``EEG["etc"]["eegfiltnew"]``: sampling rate, 1-based channels, phase,
+passband edges, -6 dB cutoffs, order, transition width, ``revfilt``, and the
+coefficients. A missing passband edge is NaN. A highpass is stored as the
+reversed lowpass that was designed. Design the same FIR without
+filtering by calling ``design_eegfiltnew``. The history command still records
+the options you requested.
+
+In the legacy FIR dialog, the low cutoff, high cutoff and filter order
+share one column. Enter the cutoffs in Hz and leave the order blank for
+automatic selection.
+
+In the windowed-sinc filter, **Estimate** opens the order dialog with the
+current sampling rate and window. Choosing a fixed window displays its
+passband deviation. Choosing Kaiser makes that field editable.
 
 Use FIRFilt helpers for custom filter design:
 
@@ -142,6 +162,16 @@ Use ``clean_artifacts`` when you need lower-level state outputs:
 ``clean_artifacts`` returns four values. Scripts that only need the cleaned EEG
 should use the first value or call ``pop_clean_rawdata``.
 
+``clean_drifts`` and the channel cleaners can replace the samples of the
+dataset passed in. They compute in float64 and return float32 samples when the
+input was float32. ``clean_windows``
+leaves that dataset unchanged and returns a copy. Copy with ``copy.deepcopy``
+before a call when the original recording must be preserved. The per-function
+behavior is in :ref:`cleaning_inputs`. ``return_diagnostics=True`` on
+``clean_channels``, ``clean_channels_nolocs``, ``clean_flatlines``, and
+``clean_windows`` returns the criteria those calls already compute.
+``clean_channels(..., seed=5489)`` is the default RANSAC seed.
+
 Sampling Rates
 ==============
 
@@ -151,6 +181,25 @@ need no resampling first. A rate whose default frequency breakpoints are not
 monotonic, such as 32 Hz, cannot be calibrated. ``clean_asr`` raises an error
 that names the rate. ``clean_artifacts`` and ``pop_clean_rawdata`` warn and
 leave that recording unchanged.
+
+A calibration shorter than one 0.5 s RMS window, or one that yields fewer than
+two such windows, cannot set thresholds either. The calibration is the
+reference section, so a longer recording still raises when that section is
+shorter than one window. ``clean_asr`` raises
+``ASRCalibrationError`` and names the sample or window counts. ``clean_artifacts``
+and ``pop_clean_rawdata`` warn, leave the burst stage unchanged, and still run
+window removal when it was requested. On a 44-sample recording at 128 Hz the
+burst stage needs 64 samples, so with the other stages off the samples stay
+identical, including NaNs. EEGLAB prints the calibration error and returns
+before window removal.
+
+Two or three 0.5 s RMS windows make a fit width round to 0. ``clean_asr``
+raises ``ASRCalibrationError``. ``clean_artifacts`` and ``pop_clean_rawdata``
+warn, leave the recording unrepaired by ASR, keep the sampling rate, and still
+run window removal. EEGLAB indexes that width and ``clean_artifacts`` returns
+immediately (``clean_artifacts.m`` lines 270-275), so the rounded sampling rate
+stays in place and the window stage does not run. A 21-channel, 89-sample
+recording at 128 Hz has two such windows.
 
 Riemannian ASR Notes
 ====================
@@ -165,6 +214,75 @@ covariance with the previous chunk along the affine-invariant geodesic.
 ``clean_asr(EEG, useriemannian="calib")`` keeps the smaller variant: a
 Riemannian covariance during calibration, then the Euclidean ASR processor.
 Passing an unknown ``useriemannian`` value raises ``ValueError``.
+
+Calibration does not change non-finite samples in the recording it receives.
+``clean_asr`` reflects the end of that original recording to build lookahead.
+Processing prepends its carry, then replaces non-finite samples, including
+those reflected samples, with 0.
+
+A Riemannian calibration shorter than one 0.1 s RMS window, or one with
+fewer than two such windows, raises ``ASRCalibrationError``. The message
+names ``asr_calibrate_r``, the sample counts, and the choice to record more
+data or set ``BurstCriterion`` off. ``pop_clean_rawdata`` warns and leaves
+the burst stage unchanged. EEGLAB does not catch that call.
+
+Save and Reapply the ASR State
+==============================
+
+``clean_asr`` can hand back the calibration it used, so the same cleaning can
+be repeated later or recorded beside a result:
+
+.. code-block:: python
+
+   import json
+
+   from eegprep import clean_asr
+   from eegprep.plugins.clean_rawdata.asr_state import state_from_json, state_to_json
+
+   cleaned, state = clean_asr(EEG, return_state=True)
+   with open("asr_state.json", "w") as handle:
+       json.dump(state_to_json(state), handle)
+
+   with open("asr_state.json") as handle:
+       state = state_from_json(json.load(handle))
+   again = clean_asr(EEG, state=state)  # again["data"] equals cleaned["data"]
+
+The state is the calibration as ``asr_calibrate`` (or ``asr_calibrate_r`` for
+full Riemannian ASR) returned it, plus the sampling rate, the channel labels in
+data order, and the processing arguments (``cutoff``, ``window_len``,
+``step_size``, ``max_dims``, ``useriemannian``, ``maxmem``). The JSON text
+holds every array as float64 and every number in its shortest exact form, so
+reading it back loses nothing. A 32-channel state is about 48 kB.
+
+Reapplying skips reference selection and calibration and processes with the
+recorded arguments. A ``cutoff``, ``window_len``, ``step_size``, ``max_dims``,
+``ref_*``, ``useriemannian``, or ``maxmem`` passed beside ``state`` must be that
+argument's default or the value the state records (``useriemannian=False`` and
+``"off"`` both mean Euclidean); any other value raises ``ValueError``. A state
+is checked as a stored document is, whether it comes from ``return_state`` or
+from a dictionary you built, and a malformed one raises ``ValueError`` naming
+the key. A whole-number ``step_size`` such as ``32.0`` is recorded as an
+integer, and a fractional one raises when a state is requested.
+
+A state whose sampling rate or channel labels differ from the EEG's raises
+``ValueError``, because a state from another montage would mix the wrong
+channels. A state recorded from an EEG without ``chanlocs`` has no labels. It
+fits only an EEG without labels, and a labeled state is refused for an EEG
+without them.
+
+``maxmem`` fixes how many blocks processing uses, in every variant, and the
+block count changes the cleaned data. Processing reserves
+``channels * channels * lookahead_samples * 24`` bytes before it sizes its
+blocks. When ``maxmem`` is ``None`` or smaller than that, ``asr_process``
+replaces it with half of the free memory, and the output then differs between
+runs and machines. The default of 64 MB is too small for 128 channels at 1 kHz
+and for 256 channels at 512 Hz. ``clean_asr`` emits a ``UserWarning`` that names
+the overhead and the smallest sufficient ``maxmem`` when a state is requested or
+supplied with such a budget; it never raises.
+
+Identical output after reapplying holds on one platform and numerical library
+stack. Another BLAS or LAPACK build can differ in the last bits of the float
+arithmetic.
 
 Review Rejected Segments
 ========================
@@ -209,20 +327,26 @@ Average reference:
 
    EEG, com = pop_reref(EEG, [], return_com=True)
 
+Float32 average reference is summed in float64 and stored as float32. On the
+64-channel ds003061 sub-001 recording (194048 samples, peak 259369.28125 µV),
+EEGLAB's single-precision product differs from that correctly rounded float32
+result by at most 0.15625 µV. See :ref:`eeglab_migration`.
+
 Interpolate known bad channels after channel removal or rejection:
 
 .. code-block:: python
 
    from eegprep import pop_interp
 
-   EEG, com = pop_interp(EEG, [0, 4, 9], return_com=True)
+   EEG, com = pop_interp(EEG, [1, 5, 10], return_com=True)
 
 Use ``Tools > Re-reference the data`` and ``Tools > Interpolate electrodes``
 from the GUI.
 
-The programmatic ``bad_elec`` list for ``pop_interp`` uses Python zero-based
-indices when integers are supplied. GUI channel selection remains one-based and
-label-driven.
+``bad_elec`` integers are 1-based: channel 1 is the first channel. A ``t_range``
+of ``[start, end]`` seconds is inclusive on ``EEG.times``. An empty dialog time
+field interpolates the whole recording. A scripted range is honoured.
+Pinned EEGLAB ``pop_interp.m`` line 61 discards that fourth argument.
 
 Run ICA and ICLabel
 ===================
@@ -235,7 +359,8 @@ Run ICA:
 
    EEG, com = pop_runica(EEG, icatype="picard", gui=False, return_com=True)
 
-Label and review components:
+Label and review components. ICLabel runs on ONNX Runtime, which the ``iclabel``
+extra installs (``uv add "eegprep[iclabel]"``):
 
 .. code-block:: python
 
@@ -263,8 +388,12 @@ wrappers for the common EEGLAB plotting workflows:
 
 ``pop_newtimef`` plots one channel or component at a time. Set ``typeproc=1`` for
 a channel and ``typeproc=0`` for an ICA component; ``num`` is the 1-based channel
-or component index. ``tlimits`` is the epoch window in milliseconds and ``cycles``
-selects the decomposition: ``[0]`` uses a short-time FFT, while ``[n]`` (optionally
+or component index. ``tlimits`` is the epoch window in milliseconds. The sample
+window uses EEGLAB rounding and the decomposition uses those requested limits.
+``pop_newtimef`` includes the end sample. ``pop_newcrossf`` includes it too;
+pinned ``pop_newcrossf.m`` line 189 drops that sample.
+``pop_newcrossf`` without a frequency range stops at 50 Hz.
+``cycles`` selects the decomposition: ``[0]`` uses a short-time FFT, while ``[n]`` (optionally
 ``[n factor]``) uses an ``n``-cycle Morlet wavelet that narrows toward higher
 frequencies. Called with no index, ``pop_newtimef`` opens a dialog to collect
 these values; the ``Plot`` menu exposes the same dialog under *Channel

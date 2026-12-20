@@ -13,8 +13,10 @@ from types import ModuleType
 
 #: Import name to the extra that installs it.
 OPTIONAL_LIBRARIES: dict[str, str] = {
+    "biosig": "biosig",
     "bids": "pybids",
     "mne": "mne",
+    "defusedxml": "mne",
     "oct2py": "eeglab",
     "picard": "picard",
 }
@@ -30,13 +32,16 @@ PUBLIC_EXTRAS: dict[str, tuple[str, str]] = {
     "eeg_picard": ("picard", "Picard ICA"),
     "eeglab_clean_artifacts": ("eeglab", "the Octave runtime"),
     "iclabel": ("eeglab", "the Octave runtime"),
+    "iclabel_async": ("eeglab", "the Octave runtime"),
     "mne2eeg": ("mne", "converting from an MNE object"),
     "picard": ("picard", "Picard ICA"),
-    "pop_biosig": ("mne", "EDF, BDF, and GDF import"),
-    "pop_fileio": ("mne", "EDF, BDF, GDF, EGI .mff, BrainVision .eeg, and .vhdr with a block range"),
+    "pop_biosig": ("biosig", "EDF, BDF, and GDF import"),
     "pop_iclabel": ("eeglab", "engine='octave'"),
+    "pop_iclabel_async": ("eeglab", "engine='octave'"),
     "pop_importbids": ("pybids", "reading a BIDS dataset"),
     "pop_load_frombids": ("pybids", "reading a BIDS dataset"),
+    "pop_mffimport": ("mne", "EGI .mff import"),
+    "pop_mneio": ("mne-io", "MNE recording import"),
     "pop_resample": ("eeglab", "engine='octave'"),
     "pop_runica": ("picard", "icatype='picard'"),
     "resample": ("eeglab", "engine='octave'"),
@@ -44,21 +49,26 @@ PUBLIC_EXTRAS: dict[str, tuple[str, str]] = {
 
 #: What each extra is for. ``full`` restores the packages this release moved out of the base.
 EXTRA_SUMMARY: dict[str, str] = {
+    "biosig": "EDF, BDF, and GDF import with pop_biosig. BIDS EDF and BDF recordings do not need it.",
     "eeglab": (
         "Octave runtime for pop_resample(engine='octave'), iclabel(engine='octave'), "
         "the clean_channels RANSAC octave subroutine, and eeglab_clean_artifacts. Installs oct2py."
     ),
-    "mne": (
-        "MNE conversion and the EDF, BDF, GDF, and EGI .mff readers in pop_biosig and pop_fileio. "
-        "BrainVision .eeg files, and .vhdr files when a block range is set, also use it. "
-        "EEGLAB .set, CNT, and BrainVision .vhdr without a block range do not. Installs mne."
-    ),
+    "mne": ("MNE conversion and EGI .mff import with pop_mffimport. Installs mne and defusedxml for MFF XML parsing."),
+    "mne-io": "MNE recording import, including the optional libraries used by its file readers.",
     "pybids": "BIDS import and bids_preproc. Installs pybids.",
     "picard": (
         "Picard ICA (eeg_picard, and pop_runica with icatype='picard'). "
         "The default runica path does not need it. Installs python-picard."
     ),
-    "full": "The eeglab, mne, pybids, and picard extras together. This restores the previous complete install.",
+    "iclabel": (
+        "ICLabel classification with the packaged network in iclabel, pop_iclabel, and their async versions. "
+        "Not part of full. Installs onnxruntime."
+    ),
+    "full": (
+        "The eeglab, mne, mne-io, pybids, and picard extras together, and the two sample recordings that "
+        "eegprep-console cont and epoch open. This restores the previous complete install."
+    ),
 }
 
 
@@ -68,8 +78,10 @@ def install_command(extra: str) -> str:
 
 
 _LIBRARY_LABEL = {
+    "biosig": "BioSig",
     "bids": "PyBIDS",
     "mne": "MNE",
+    "defusedxml": "defusedxml",
     "oct2py": "Octave (oct2py)",
     "picard": "Picard",
 }
@@ -79,10 +91,15 @@ _INSTEAD = {
     "eeg_picard": "pop_runica() uses runica unless icatype is 'picard'.",
     "eeglab_clean_artifacts": "clean_artifacts is the Python cleaner and does not need Octave or MATLAB.",
     "get_eeglab": "Pass runtime='MAT' to use the MATLAB engine instead.",
-    "iclabel": 'Leave engine unset for the Python network, which needs pip install "eegprep[torch]".',
+    "iclabel": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
+    "iclabel_async": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "picard": "pop_runica() uses runica unless icatype is 'picard'.",
-    "pop_fileio": "EEGLAB .set, CNT, and BrainVision .vhdr without a block range do not need MNE.",
-    "pop_iclabel": 'Leave engine unset for the Python network, which needs pip install "eegprep[torch]".',
+    "pop_biosig": (
+        "You can also install BioSig from File > Manage EEGPrep extensions. "
+        "On Ubuntu or Debian, install libbiosig-dev first. On macOS, run brew install biosig first."
+    ),
+    "pop_iclabel": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
+    "pop_iclabel_async": 'Leave engine unset for the Python network, which needs pip install "eegprep[iclabel]".',
     "pop_resample": "Leave engine unset to resample in Python.",
     "pop_runica": "Leave icatype unset to use runica, which does not need Picard.",
     "resample": "Leave engine unset to resample in Python.",
@@ -94,23 +111,28 @@ def _instead(feature: str) -> str:
     return f" {note}" if note else ""
 
 
+def extra_for_library(feature: str, library: str) -> str:
+    """Return the install extra that provides a library for this feature."""
+    return "mne-io" if (feature, library) == ("pop_mneio", "mne") else OPTIONAL_LIBRARIES[library]
+
+
 def missing_extra_message(feature: str, library: str) -> str:
     """Plain-language ``ImportError`` text for a library that lives behind an extra."""
-    extra = OPTIONAL_LIBRARIES[library]
+    extra = extra_for_library(feature, library)
     return (
         f"{feature} needs {_LIBRARY_LABEL[library]}, and it is not installed. "
         f"Install it with {install_command(extra)}. "
-        f"{install_command('full')} installs MNE, PyBIDS, Octave, and Picard."
+        f"{install_command('full')} installs MNE with its readers, PyBIDS, Octave, and Picard."
         f"{_instead(feature)}"
     )
 
 
-def missing_torch_message(feature: str) -> str:
+def missing_onnxruntime_message(feature: str) -> str:
     """Plain-language ``ImportError`` text for the Python ICLabel network."""
     return (
-        f"{feature} needs PyTorch for the Python ICLabel network, and it is not installed. "
-        f"Install it with {install_command('torch')}. "
-        f"{install_command('all')} includes PyTorch with the other extras. "
+        f"{feature} needs ONNX Runtime for the Python ICLabel network, and it is not installed. "
+        f"Install it with {install_command('iclabel')}. "
+        f"{install_command('all')} includes it with the other extras. "
         "engine='matlab' or engine='octave' runs ICLabel through EEGLAB instead. "
         f"Octave needs {install_command('eeglab')}."
     )
@@ -132,7 +154,7 @@ def import_optional_dependency(name: str, *, feature: str) -> ModuleType:
 
     Args:
         name: Import name, such as ``mne`` or ``mne.export``.
-        feature: Function that needs the library, such as ``pop_fileio``.
+        feature: Function that needs the library, such as ``pop_mffimport``.
 
     Returns:
         The imported module.

@@ -100,20 +100,30 @@ def _append_trial_factors(
 
 
 def _append_design_values(study: dict[str, Any], factors: list[str], factorvals: list[list[Any]]) -> None:
-    for design in study.get("design") or []:
+    designs = study.get("design")
+    if _empty_value(designs):
+        return
+    for design in designs:
         if not isinstance(design, dict):
             continue
-        for variable in design.get("variable") or []:
-            if not isinstance(variable, dict) or str(variable.get("vartype") or "categorical") != "categorical":
+        variables = design.get("variable")
+        if _empty_value(variables):
+            continue
+        for variable in variables:
+            if not isinstance(variable, dict) or _empty_value(variable.get("label")):
                 continue
-            label = str(variable.get("label") or "")
-            if not label:
+            vartype = "categorical" if _empty_value(variable.get("vartype")) else str(variable["vartype"])
+            if vartype != "categorical":
                 continue
+            label = str(variable["label"])
             if label not in factors:
                 factors.append(label)
                 factorvals.append([])
             index = factors.index(label)
-            for value in variable.get("value") or []:
+            values = variable.get("value")
+            if _empty_value(values):
+                continue
+            for value in values:
                 if not any(_equal_value(value, existing) for existing in factorvals[index]):
                     factorvals[index].append(value)
 

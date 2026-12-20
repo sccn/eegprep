@@ -1,0 +1,200 @@
+{
+  "name": "pop_prop_extended.epoched",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 561.9567328918322,
+    "height": 196
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Channel index(ices) to plot:",
+      "visible": "on",
+      "position": [
+        28.65880794701987,
+        152.85644444444443,
+        331.46666666666664,
+        26.677777777777777
+      ],
+      "extent": [
+        0,
+        0,
+        206.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "1",
+      "visible": "on",
+      "position": [
+        379.8817660044149,
+        152.0561111111111,
+        155.85518763796904,
+        24.00999999999999
+      ],
+      "extent": [
+        0,
+        0,
+        13.333333333333332,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Spectral options (see spectopo() help):",
+      "visible": "on",
+      "position": [
+        28.65880794701987,
+        126.17866666666667,
+        331.46666666666664,
+        26.677777777777763
+      ],
+      "extent": [
+        0,
+        0,
+        289.3333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "'freqrange', [2 80]",
+      "visible": "on",
+      "position": [
+        379.8817660044149,
+        125.37833333333334,
+        155.85518763796904,
+        24.009999999999977
+      ],
+      "extent": [
+        0,
+        0,
+        132,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Erpimage options (see erpimage() help):",
+      "visible": "on",
+      "position": [
+        28.65880794701987,
+        99.50088888888888,
+        331.46666666666664,
+        26.677777777777777
+      ],
+      "extent": [
+        0,
+        0,
+        301.3333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        379.8817660044149,
+        98.70055555555555,
+        155.85518763796904,
+        24.01000000000002
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "tag": "",
+      "string": " Draw events over scrolling channel activity",
+      "visible": "on",
+      "position": [
+        28.658807947019866,
+        72.02277777777778,
+        507.0781456953642,
+        24.00999999999999
+      ],
+      "extent": [
+        0,
+        0,
+        325.3333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        367.7369536423842,
+        18.667222222222225,
+        80.00000000000006,
+        24.01
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        455.73695364238415,
+        18.667222222222225,
+        80,
+        24.01
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

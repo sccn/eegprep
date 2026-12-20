@@ -1,14 +1,48 @@
+import copy
+
 import h5py
 import numpy as np
 import pytest
 import scipy.io
 
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc._matlab_fields import apply_field_rules
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_loadset_h5 import pop_loadset_h5
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.plugins.clean_rawdata.clean_drifts import clean_drifts
+from eegprep.plugins.clean_rawdata.clean_flatlines import clean_flatlines
+from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
+
+
+@pytest.mark.parametrize(
+    'invalid_shape,error,match',
+    [('negative', ValueError, 'negative dimensions'), ('reference', TypeError, 'int.*argument')],
+)
+def test_pop_loadset_preserves_hdf5_field_decode_errors(tmp_path, invalid_shape, error, match):
+    path = tmp_path / 'invalid_empty_shape.set'
+    with h5py.File(path, 'w') as file:
+        eeg = file.create_group('EEG')
+        if invalid_shape == 'negative':
+            event = eeg.create_dataset('event', data=[-1, 0])
+        else:
+            event = eeg.create_dataset('event', shape=(1,), dtype=h5py.ref_dtype)
+        event.attrs['MATLAB_empty'] = 1
+
+    with pytest.raises(error, match=match):
+        pop_loadset(path)
+
+
+@pytest.mark.parametrize('payload', [b'', b'truncated MAT', b'\x89HDF\r\n\x1a\n' + b'\x00' * 64])
+def test_pop_loadset_reports_open_and_parse_errors_with_recovery(tmp_path, payload):
+    path = tmp_path / 'broken.set'
+    path.write_bytes(payload)
+    with pytest.raises(ValueError, match=r'pop_loadset.*valid.*\.set.*Re-export'):
+        pop_loadset(path)
 
 
 def test_pop_loadset_marks_loaded_dataset_justloaded():
@@ -49,6 +83,30 @@ def test_pop_loadset_keeps_embedded_data_when_datfile_sidecar_is_missing(tmp_pat
     np.zeros(data.size, dtype=np.float32).tofile(tmp_path / "stale.fdt")
     reloaded = pop_loadset(set_file)
     np.testing.assert_array_equal(reloaded["data"], data)
+
+
+def test_pop_loadset_empty_text_fields_load_as_empty_strings(tmp_path):
+    set_file = tmp_path / "nameless.set"
+    eeg = pop_loadset("sample_data/eeglab_data.set")
+    eeg["setname"] = ""
+    eeg["comments"] = np.zeros((0, 0))
+    pop_saveset(eeg, str(set_file))
+
+    loaded = pop_loadset(set_file)
+    session = EEGPrepSession()
+    session.store_current(loaded, new=True, command="EEG = pop_loadset('nameless.set');")
+
+    for field in ("setname", "subject", "group", "condition", "comments"):
+        assert loaded[field] == ""
+    assert session.dataset_summaries() == [(1, "Dataset 1:(no dataset name)", True)]
+
+
+def test_pop_loadset_empty_history_appends_next_command():
+    eeg = pop_loadset("sample_data/eeglab_data_with_ica_tmp.set")
+
+    out, command = pop_chanevent(eeg, 32, "edge", "leading", return_com=True)
+
+    assert out["history"] == command
 
 
 def test_pop_loadset_normalizes_nonempty_icachansind_to_zero_based_integers():
@@ -577,21 +635,79 @@ def test_pop_loadset_corrupt_v7_set_surfaces_real_error_not_h5py(tmp_path):
 
 
 def test_pop_loadset_h5_unicode_decodes_via_general_path(tmp_path):
-    # The general uint16 -> UTF-8 decode (no hard-coded emoji branch) returns the
-    # correct character. The bytes below are UTF-8 for U+1F496 (sparkling heart).
+    # MATLAB stores char arrays as UTF-16 code units, including surrogate pairs.
     filepath = tmp_path / "unicode.set"
     with h5py.File(filepath, "w") as f:
         eeg_group = f.create_group("EEG")
-        unicode_bytes = np.array([104, 101, 108, 108, 111, 32, 240, 159, 146, 150], dtype=np.uint16)
-        eeg_group.create_dataset("unicode_string", data=unicode_bytes)
+        unicode_bytes = np.frombuffer("hello \U0001f496".encode("utf-16-le"), dtype="<u2").reshape(-1, 1)
+        text = eeg_group.create_dataset("unicode_string", data=unicode_bytes)
+        text.attrs["MATLAB_class"] = np.bytes_("char")
         eeg_group.create_dataset("srate", data=np.array([[500.0]]))
         eeg_group.create_dataset("nbchan", data=np.array([[4]]))
         eeg_group.create_dataset("pnts", data=np.array([[100]]))
         eeg_group.create_dataset("trials", data=np.array([[1]]))
         eeg_group.create_dataset("xmin", data=np.array([[-1.0]]))
         eeg_group.create_dataset("xmax", data=np.array([[1.0]]))
-        eeg_group.create_dataset("data", data=np.zeros((4, 100), dtype=np.float32))
+        eeg_group.create_dataset("data", data=np.zeros((100, 4), dtype=np.float32))
 
     eeg = pop_loadset_h5(str(filepath))
 
     assert eeg["unicode_string"] == "hello \U0001f496"
+
+
+def test_empty_etc_round_trip_is_a_dict(tmp_path):
+    checked = eeg_checkset(
+        {
+            "data": np.zeros((1, 8), dtype=float),
+            "srate": 250.0,
+            "xmin": 0.0,
+            "xmax": 7 / 250.0,
+            "etc": np.empty((0, 0)),
+        }
+    )
+    # EEGLAB eeg_checkset(eeg_emptyset) returns a struct with eeglabvers
+    # (d0963be9, eeg_checkset.m:1298). EEGPrep leaves that field unset.
+    assert isinstance(checked["etc"], dict)
+    assert checked["etc"] == {}
+    assert "eeglabvers" not in checked["etc"]
+    preserved = eeg_checkset({**checked, "etc": {"eeglabvers": "dev"}})
+    assert preserved["etc"]["eeglabvers"] == "dev"
+
+    eeg = eeg_emptyset()
+    data = np.random.default_rng(0).standard_normal((4, 5000)).astype(np.float32)
+    data[3, 100:] = 0
+    eeg.update(
+        data=data,
+        nbchan=4,
+        pnts=5000,
+        trials=1,
+        srate=250.0,
+        xmin=0.0,
+        xmax=4999 / 250.0,
+        chanlocs=[{"labels": f"Ch{index + 1}"} for index in range(4)],
+    )
+    eeg = eeg_checkset(eeg)
+    path = tmp_path / "empty_etc.set"
+    pop_saveset(eeg, path)
+    loaded = pop_loadset(path)
+    assert isinstance(loaded["etc"], dict)
+    assert loaded["etc"] == {}
+    assert "eeglabvers" not in loaded["etc"]
+
+    flat = clean_flatlines(copy.deepcopy(loaded))
+    assert flat["nbchan"] == 3
+    np.testing.assert_array_equal(flat["etc"]["clean_channel_mask"], [True, True, True, False])
+
+    drifted = clean_drifts(copy.deepcopy(loaded))
+    assert drifted["etc"]["clean_drifts_kernel"].ndim == 1
+    assert drifted["etc"]["clean_drifts_kernel"].size > 1
+
+    windowed, sample_mask = clean_windows(copy.deepcopy(loaded))
+    assert sample_mask.shape == (loaded["pnts"],)
+    np.testing.assert_array_equal(windowed["etc"]["clean_sample_mask"], sample_mask)
+
+    saved = tmp_path / "with_kernel.set"
+    pop_saveset(drifted, saved)
+    again = pop_loadset(saved)
+    assert isinstance(again["etc"], dict)
+    np.testing.assert_allclose(again["etc"]["clean_drifts_kernel"], drifted["etc"]["clean_drifts_kernel"])

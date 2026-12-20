@@ -1,0 +1,284 @@
+{
+  "name": "pop_spectopo.continuous",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 663.9046357615896,
+    "height": 221.46892655367242
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Epoch time range to analyze [min_ms max_ms]:",
+      "tag": "",
+      "position": [
+        33.67655629139074,
+        178.95254237288142,
+        391.60000000000014,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        356,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "0 238304.6875",
+      "tag": "",
+      "position": [
+        448.61695364238415,
+        178.15254237288144,
+        184.12980132450332,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        117.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Percent data to sample (1 to 100):",
+      "tag": "",
+      "position": [
+        33.67655629139074,
+        152.28587570621474,
+        391.60000000000014,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        252,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "100",
+      "tag": "",
+      "position": [
+        448.61695364238415,
+        151.48587570621476,
+        184.12980132450332,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        32,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Frequencies to plot as scalp maps (Hz):",
+      "tag": "",
+      "position": [
+        33.67655629139074,
+        125.61920903954805,
+        391.60000000000014,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        296,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "6 10 22",
+      "tag": "",
+      "position": [
+        448.61695364238415,
+        124.81920903954807,
+        184.12980132450332,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        61.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Plotting frequency range [lo_Hz hi_Hz]:",
+      "tag": "",
+      "position": [
+        33.67655629139074,
+        98.9525423728814,
+        391.60000000000014,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        292,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "2 25",
+      "tag": "",
+      "position": [
+        448.61695364238415,
+        98.1525423728814,
+        184.12980132450332,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        37.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Spectral and scalp map options (see topoplot):",
+      "tag": "",
+      "position": [
+        33.67655629139074,
+        72.28587570621472,
+        391.60000000000014,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        346.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "'electrodes','off'",
+      "tag": "",
+      "position": [
+        448.61695364238415,
+        71.48587570621471,
+        184.12980132450332,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        117.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        33.67655629139074,
+        18.152542372881364,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        464.7467549668876,
+        18.152542372881364,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        552.7467549668876,
+        18.152542372881364,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

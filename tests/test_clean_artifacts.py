@@ -5,19 +5,27 @@ This module tests the clean_artifacts function that provides comprehensive
 artifact removal including flatline channels, drifts, noisy channels, bursts, and windows.
 """
 
+import hashlib
 import logging
 import unittest
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 # Add src to path for imports
 sys.path.insert(0, 'src')
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.plugins.clean_rawdata.asr_calibrate import ASRCalibrationError
 from eegprep.plugins.clean_rawdata.clean_artifacts import clean_artifacts
+from eegprep.plugins.clean_rawdata.clean_asr import clean_asr
+from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
 from eegprep.utils.testing import DebuggableTestCase
 
 from tests.fixtures import create_test_eeg as _create_test_eeg
+from tests.fuzz.catalog import freeze_params
+from tests.fuzz.harness import EEGSpec, FuzzCase, data_sha256, materialize_eeg
 
 
 def create_test_eeg():
@@ -107,13 +115,13 @@ def test_low_rate_burst_calibration_leaves_the_recording_unchanged(caplog):
     assert any("32" in record.message and "spectral" in record.message.lower() for record in caplog.records)
 
 
-def test_short_recording_without_a_spectral_filter_failure_still_raises():
+def test_short_recording_without_a_spectral_filter_failure_leaves_the_burst_unchanged(caplog):
     eeg = _low_rate_eeg()
     eeg["data"] = np.ones((1, 10), dtype=np.float64)
     eeg["pnts"] = 10
     eeg["srate"] = 128.0
-    with pytest.raises(ValueError, match="Not enough calibration data"):
-        clean_artifacts(
+    with caplog.at_level(logging.WARNING):
+        cleaned, _hp, burst, _removed = clean_artifacts(
             eeg,
             FlatlineCriterion="off",
             Highpass="off",
@@ -123,6 +131,362 @@ def test_short_recording_without_a_spectral_filter_failure_still_raises():
             BurstCriterionRefMaxBadChns="off",
             WindowCriterion="off",
         )
+    np.testing.assert_array_equal(cleaned["data"], eeg["data"])
+    np.testing.assert_array_equal(burst["data"], eeg["data"])
+    assert any(
+        "asr_calibrate:" in record.message
+        and "Not enough calibration data" in record.message
+        and "has 10 samples" in record.message
+        and "needs 64" in record.message
+        for record in caplog.records
+    )
+
+
+# Input hash from the issue 524 fuzzer repro, seed 20261027.
+_ISSUE_524_SHA256 = "f07c280e79686ad9ca9d0e778957731cd6e953eb142f0964f4022c41029bd20e"
+
+
+def _issue_524_eeg():
+    source = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    sample_index = np.arange(4474, 4474 + 44)
+    data = np.array(np.asarray(source["data"])[np.ix_(range(11, 27), sample_index)], dtype=np.float64)
+    data[12, 13:15] = np.nan
+    digest = hashlib.sha256(np.ascontiguousarray(data, dtype=np.float64).tobytes()).hexdigest()
+    assert digest == _ISSUE_524_SHA256
+    srate = float(source["srate"])
+    pnts = int(data.shape[1])
+    return {
+        "data": data,
+        "srate": srate,
+        "nbchan": int(data.shape[0]),
+        "pnts": pnts,
+        "trials": 1,
+        "xmin": 0.0,
+        "xmax": (pnts - 1) / srate,
+        "event": [],
+    }
+
+
+def _issue_524_options():
+    return {
+        "FlatlineCriterion": "off",
+        "Highpass": "off",
+        "ChannelCriterion": "off",
+        "LineNoiseCriterion": "off",
+        "WindowCriterion": "off",
+        "BurstCriterion": 20.0,
+        "BurstCriterionRefMaxBadChns": 0.2,
+        "BurstRejection": "off",
+    }
+
+
+def test_issue_524_short_calibration_keeps_every_sample(caplog):
+    eeg = _issue_524_eeg()
+    original = np.array(eeg["data"], copy=True)
+    with caplog.at_level(logging.WARNING):
+        cleaned = pop_clean_rawdata(eeg, gui=False, **_issue_524_options())
+    np.testing.assert_allclose(cleaned["data"], original, rtol=0.0, atol=0.0, equal_nan=True)
+    np.testing.assert_allclose(eeg["data"], original, rtol=0.0, atol=0.0, equal_nan=True)
+    assert cleaned["data"].shape == (16, 44)
+    assert cleaned["srate"] == 128.0
+    assert any(
+        "asr_calibrate:" in record.message and "has 44 samples" in record.message and "needs 64" in record.message
+        for record in caplog.records
+    )
+
+
+def test_issue_524_clean_asr_still_names_the_short_calibration():
+    eeg = _issue_524_eeg()
+    with pytest.raises(ASRCalibrationError, match=r"asr_calibrate:.*has 44 samples.*needs 64"):
+        clean_asr(
+            eeg,
+            cutoff=20.0,
+            ref_maxbadchannels=0.2,
+            ref_tolerances=(-np.inf, 5.5),
+            ref_wndlen=1.0,
+        )
+
+
+@pytest.mark.usefixtures("double_precision")
+def test_one_calibration_window_skips_the_burst_and_keeps_samples(caplog):
+    rng = np.random.default_rng(524)
+    data = rng.standard_normal((4, 71))
+    eeg = {
+        "data": data,
+        "srate": 128.0,
+        "nbchan": 4,
+        "pnts": 71,
+        "trials": 1,
+        "xmin": 0.0,
+        "event": [],
+    }
+    with caplog.at_level(logging.WARNING):
+        cleaned, _hp, burst, _removed = clean_artifacts(
+            eeg,
+            FlatlineCriterion="off",
+            Highpass="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion=20.0,
+            BurstCriterionRefMaxBadChns=0.2,
+            WindowCriterion="off",
+        )
+    np.testing.assert_array_equal(cleaned["data"], data)
+    np.testing.assert_array_equal(burst["data"], data)
+    assert any(
+        "asr_calibrate:" in record.message
+        and "Fewer than 2 calibration windows" in record.message
+        and "got 1" in record.message
+        and "at least 87 samples" in record.message
+        for record in caplog.records
+    )
+
+
+def _short_riemannian_eeg(samples: int):
+    data = np.ones((4, samples), dtype=np.float64)
+    return {
+        "data": data,
+        "srate": 128.0,
+        "nbchan": 4,
+        "pnts": samples,
+        "trials": 1,
+        "xmin": 0.0,
+        "event": [],
+    }
+
+
+def test_riemannian_short_calibration_warns_and_keeps_samples(caplog):
+    eeg = _short_riemannian_eeg(12)
+    original = np.array(eeg["data"], copy=True)
+    with caplog.at_level(logging.WARNING):
+        cleaned = pop_clean_rawdata(
+            eeg,
+            gui=False,
+            FlatlineCriterion="off",
+            Highpass="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            WindowCriterion="off",
+            BurstCriterion=5.0,
+            BurstCriterionRefMaxBadChns="off",
+            Distance="riemannian",
+        )
+    np.testing.assert_array_equal(cleaned["data"], original)
+    assert any(
+        "asr_calibrate_r:" in record.message
+        and "Not enough calibration data" in record.message
+        and "has 12 samples" in record.message
+        and "one 0.1 s RMS window needs 13" in record.message
+        and "BurstCriterion='off'" in record.message
+        for record in caplog.records
+    )
+
+
+def _assert_one_riemannian_window(eeg):
+    with pytest.raises(ASRCalibrationError, match="asr_calibrate_r:") as raised:
+        clean_asr(eeg, cutoff=5.0, ref_maxbadchannels="off", useriemannian=True)
+    message = str(raised.value)
+    assert "Fewer than 2 calibration windows" in message
+    assert "got 1" in message
+    assert "at least 21 samples" in message
+    assert "BurstCriterion='off'" in message
+
+
+def test_riemannian_constant_recording_raises_before_decomposition():
+    _assert_one_riemannian_window(_short_riemannian_eeg(14))
+
+
+def test_riemannian_one_window_still_raises_from_clean_asr():
+    rng = np.random.default_rng(526)
+    data = rng.standard_normal((4, 20))
+    eeg = {
+        "data": data,
+        "srate": 128.0,
+        "nbchan": 4,
+        "pnts": 20,
+        "trials": 1,
+        "xmin": 0.0,
+        "event": [],
+    }
+    _assert_one_riemannian_window(eeg)
+
+
+def _three_window_reference_recording():
+    """32 channels, samples 2000:3024 of eeglab_data.set.
+
+    ``clean_windows(..., 0.075, [-inf, 5.5], 1)`` keeps 117 samples, which is
+    three 0.5 s RMS windows at 128 Hz.
+    """
+    source = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    data = np.array(np.asarray(source["data"])[:, 2000 : 2000 + 1024], dtype=np.float64)
+    srate = float(source["srate"])
+    return {
+        "data": data,
+        "srate": srate,
+        "nbchan": int(data.shape[0]),
+        "pnts": int(data.shape[1]),
+        "trials": 1,
+        "xmin": 0.0,
+        "xmax": (data.shape[1] - 1) / srate,
+        "event": [],
+        "chanlocs": source["chanlocs"],
+    }
+
+
+def _artifact_options(**extra):
+    options = {
+        "FlatlineCriterion": "off",
+        "Highpass": "off",
+        "ChannelCriterion": "off",
+        "LineNoiseCriterion": "off",
+        "BurstCriterion": 5.0,
+        "BurstCriterionRefMaxBadChns": 0.075,
+        "BurstCriterionRefTolerances": (-np.inf, 5.5),
+        "WindowCriterion": 0.25,
+        "WindowCriterionTolerances": (-np.inf, 7),
+    }
+    options.update(extra)
+    return options
+
+
+def test_three_window_reference_skips_asr_and_still_removes_windows():
+    eeg = _three_window_reference_recording()
+    original = np.array(eeg["data"], copy=True)
+    cleaned, _hp, burst, _removed = clean_artifacts(eeg, **_artifact_options())
+    skipped, _hp_off, _burst_off, _removed_off = clean_artifacts(eeg, **_artifact_options(BurstCriterion="off"))
+    np.testing.assert_array_equal(eeg["data"], original)
+    np.testing.assert_array_equal(burst["data"], original)
+    np.testing.assert_array_equal(cleaned["data"], skipped["data"])
+    assert cleaned["pnts"] < original.shape[1]
+    assert cleaned["srate"] == eeg["srate"]
+    assert "clean_sample_mask" in cleaned["etc"]
+    popped = pop_clean_rawdata(eeg, gui=False, **_artifact_options())
+    np.testing.assert_array_equal(popped["data"], cleaned["data"])
+    assert popped["srate"] == eeg["srate"]
+
+
+@pytest.mark.usefixtures("double_precision")
+def test_skipped_asr_keeps_the_sampling_rate_and_removes_windows():
+    """A non-integer rate stays put when the fit width grid cannot be indexed.
+
+    ``clean_artifacts.m`` rounds the sampling rate before ASR and restores it
+    only after that call returns. The ``return`` on lines 270-275 leaves the
+    rounded rate and does not reach ``clean_windows``.
+    """
+    rng = np.random.default_rng(651)
+    srate = 100.5
+    samples = 800
+    data = rng.standard_normal((8, samples)) * 0.5
+    data[:, 300:420] += 40.0
+    reference = rng.standard_normal((8, 100)) * 0.5
+    eeg = {
+        "data": data,
+        "srate": srate,
+        "nbchan": 8,
+        "pnts": samples,
+        "trials": 1,
+        "xmin": 0.0,
+        "xmax": (samples - 1) / srate,
+        "event": [],
+    }
+    options = _artifact_options(BurstCriterionRefMaxBadChns=reference)
+    cleaned, _hp, burst, _removed = clean_artifacts(eeg, **options)
+    skipped, *_rest = clean_artifacts(eeg, **_artifact_options(BurstCriterion="off"))
+    np.testing.assert_array_equal(burst["data"], data)
+    np.testing.assert_array_equal(cleaned["data"], skipped["data"])
+    assert cleaned["pnts"] < samples
+    assert cleaned["srate"] == srate
+    assert int(round(srate)) != srate
+    popped = pop_clean_rawdata(eeg, gui=False, **options)
+    np.testing.assert_array_equal(popped["data"], cleaned["data"])
+    assert popped["srate"] == srate
+
+
+def test_short_calibration_still_runs_window_removal():
+    eeg = _issue_524_eeg()
+    with pytest.raises(ValueError, match="Not enough data for even a single window"):
+        clean_artifacts(
+            eeg,
+            FlatlineCriterion="off",
+            Highpass="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion=20.0,
+            BurstCriterionRefMaxBadChns=0.2,
+            WindowCriterion=0.25,
+        )
+
+
+# Input hash from the issue 890 fuzzer repro, seed 20261130.
+_ISSUE_890_SHA256 = "a274f58cd36c5938ff6b3180de937187c46cf27c6991b65e4b66716d3ebb3470"
+
+
+def test_burst_rejection_that_flags_every_sample_rejects_nothing():
+    """ASR changes every sample of this crop, so no stretch is left to keep.
+
+    ``clean_artifacts.m`` line 296 then gives ``pop_select`` an empty
+    ``'point'`` list, which applies no restriction. The channel-cleaned recording
+    stays whole and unrepaired under an all-false ``clean_sample_mask``, and
+    the window stage runs on it. EEGLAB 3dd650cc with clean_rawdata 2.12
+    returns 28 channels and 420 samples (#890).
+    """
+    spec = EEGSpec(tuple(range(32)), 1994, 1024, 1, -1, 0, 0)
+    eeg = materialize_eeg(FuzzCase("clean_asr", spec, freeze_params({})))
+    assert data_sha256(np.asarray(eeg["data"])) == _ISSUE_890_SHA256
+    options = {
+        "FlatlineCriterion": 5.0,
+        "Highpass": "off",
+        "ChannelCriterion": 0.8,
+        "ChannelCriterionMaxBadTime": 0.5,
+        "LineNoiseCriterion": 4.0,
+        "BurstCriterion": 20.0,
+        "BurstRejection": "on",
+        "Distance": "euclidian",
+        "WindowCriterion": 0.25,
+        "WindowCriterionTolerances": (-np.inf, 7.0),
+    }
+    cleaned = pop_clean_rawdata(eeg, gui=False, **options)
+    skipped = pop_clean_rawdata(eeg, gui=False, **{**options, "BurstCriterion": "off"})
+    assert cleaned["data"].shape == (28, 420)
+    np.testing.assert_array_equal(cleaned["data"], skipped["data"])
+    mask = np.asarray(cleaned["etc"]["clean_sample_mask"])
+    assert mask.shape == (1024,)
+    assert not mask.any()
+
+
+@pytest.mark.usefixtures("double_precision")
+def test_burst_rejection_keeps_the_samples_from_before_asr():
+    """Burst rejection returns the samples from before ASR, not the ASR output.
+
+    ``clean_artifacts.m`` line 296 runs ``pop_select`` on ``EEG``, and ``BUR``
+    only decides which samples stay: those where the sum over channels of
+    ``|EEG - BUR|`` is under 1e-8. At an amplitude near 1e-11 ASR repairs the
+    burst by less than that, so every sample is kept, and the two datasets
+    differ on the kept samples (#1206).
+    """
+    rng = np.random.default_rng(1206)
+    srate, samples, scale = 100.0, 3000, 1e-11
+    data = (rng.standard_normal((8, 8)) @ rng.standard_normal((8, samples))) * scale
+    data[:, 1000:1100] += 40.0 * scale * rng.standard_normal((8, 100))
+    eeg = {
+        "data": data.copy(),
+        "srate": srate,
+        "nbchan": 8,
+        "pnts": samples,
+        "trials": 1,
+        "xmin": 0.0,
+        "xmax": (samples - 1) / srate,
+        "event": [],
+    }
+    options = _artifact_options(BurstRejection="on", WindowCriterion="off")
+    cleaned, _hp, burst, _removed = clean_artifacts(eeg, **options)
+    change = np.sum(np.abs(data - np.asarray(burst["data"])), axis=0)
+    assert 0 < change.max() < 1e-8
+    mask = np.asarray(cleaned["etc"]["clean_sample_mask"])
+    assert mask.shape == (samples,)
+    assert mask.all()
+    np.testing.assert_array_equal(cleaned["data"], data)
+    np.testing.assert_array_equal(eeg["data"], data)
 
 
 class TestCleanArtifactsErrorSurfacing(DebuggableTestCase):

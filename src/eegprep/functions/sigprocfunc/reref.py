@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty, matlab_ints, struct_records
 from eegprep.functions.popfunc._chanutils import normalise_reflocs as _normalise_reflocs
 
 
@@ -26,6 +27,8 @@ def reref(
     selection helpers. String channel labels are resolved by ``pop_reref``
     before calling this low-level helper. A NaN stays on a channel only when
     that channel's sample or the reference subtracted from it is NaN.
+    Average reference sums in float64 and casts once back to a floating
+    input dtype.
 
     Args:
         data: EEG data with shape ``(channels, points)`` or
@@ -61,42 +64,28 @@ def reref(
     if ref_indices and set(ref_indices).intersection(exclude_indices):
         raise ValueError("Reference channels cannot also be excluded")
 
-    if refloc not in (None, [], ()):
+    if not is_matlab_empty(refloc):
         new_locs = _normalise_reflocs(refloc)
         work = np.vstack([work, np.zeros((len(new_locs), work.shape[1]), dtype=work.dtype)])
         if locs is not None:
             locs.extend(new_locs)
 
     chansin = [idx for idx in range(work.shape[0]) if idx not in set(exclude_indices)]
-    if not chansin:
-        raise ValueError("No channels available for re-referencing")
 
     mean_data = None
-    chansin_array = np.asarray(chansin)
-    if huber is not None and not np.isnan(float(huber)) and not ref_indices:
+    chansin_array = np.asarray(chansin, dtype=int)
+    # reref.m applies a 0x0 refmatrix when every channel is excluded, so the
+    # samples come back unchanged.
+    if not chansin:
+        pass
+    elif huber is not None and not np.isnan(float(huber)) and not ref_indices:
         work[chansin_array, :] = _huber_average_reference(work[chansin_array, :], float(huber))
     elif ref_indices:
         mean_data = work[np.asarray(ref_indices), :].mean(axis=0)
         work[chansin_array, :] = work[chansin_array, :] - mean_data
     else:
-        # Average reference via matrix multiplication, matching MATLAB's
-        # reref.m: refmatrix = eye(n) - ones(n)/n; data = refmatrix * data.
-        # MATLAB accumulates this product column-major; replicate that float32
-        # accumulation order in NumPy (row-major) by transposing the operands
-        # (refmatrix is symmetric, so (data.T @ refmatrix).T == refmatrix @ data
-        # algebraically). The plain np.dot(refmatrix, data) form is ~0.06 uV off
-        # MATLAB in float32, which cascades through nonlinear downstream steps
-        # (ICA convergence) for borderline subjects; the transposed form is
-        # bit-exact to MATLAB on x86 BLAS.
-        n = len(chansin)
-        dt = original_dtype
-        refmatrix = np.eye(n, dtype=dt) - np.ones((n, n), dtype=dt) / dt.type(n)
-        block = np.ascontiguousarray(work[chansin_array, :].astype(dt).T)
-        # NumPy 2 can report spurious floating-point warnings for this finite
-        # float32 BLAS product. The result remains finite and is the deliberate
-        # MATLAB-order accumulation above, so contain only those matmul flags.
-        with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
-            work[chansin_array, :] = (block @ refmatrix).T
+        block = work[chansin_array, :]
+        work[chansin_array, :] = block - block.mean(axis=0)
         mean_data = None
 
     if locs is not None:
@@ -111,7 +100,10 @@ def reref(
         keep_mask[ref_indices] = False
         work = work[keep_mask, :]
 
-    out = work.reshape((work.shape[0], *original_tail_shape))
+    # reref.m rereads size() after appending refloc channels to the flattened
+    # matrix, so that result stays two-dimensional.
+    tail = (work.shape[1],) if not is_matlab_empty(refloc) else original_tail_shape
+    out = work.reshape((work.shape[0], *tail))
     if np.issubdtype(original_dtype, np.floating):
         out = out.astype(original_dtype, copy=False)
     return out, locs, removed, mean_data
@@ -120,17 +112,23 @@ def reref(
 def _copy_locs(elocs: Any) -> list[dict[str, Any]] | None:
     if elocs is None:
         return None
-    if isinstance(elocs, np.ndarray):
+    records = struct_records(elocs)
+    if records is None and isinstance(elocs, np.ndarray):
         elocs = elocs.tolist()
-    copied = [copy.deepcopy(dict(loc)) for loc in list(elocs)]
-    return copied or None
+        records = struct_records(elocs)
+    if records is None:
+        return None
+    return [copy.deepcopy(dict(loc)) for loc in records] or None
 
 
 def _normalise_indices(values: Any, nchan: int, name: str) -> list[int]:
     if values is None:
         return []
-    if isinstance(values, np.ndarray):
-        values = values.tolist()
+    ints = matlab_ints(values)
+    if ints is not None:
+        values = ints
+    elif isinstance(values, np.ndarray):
+        values = values.reshape(-1).tolist()
     if isinstance(values, (int, np.integer)):
         values = [int(values)]
     elif isinstance(values, float) and values.is_integer():

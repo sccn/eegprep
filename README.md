@@ -55,22 +55,26 @@ zero-dependency reader. NumPy, SciPy, Matplotlib, psutil, pyedflib, and h5py
 are part of this base install, so loading, cleaning, plotting, and EDF, BDF,
 and GDF export need no brackets.
 
-Four heavier libraries are extras. `pip install "eegprep[full]"` puts them
+Heavier libraries are extras. `pip install "eegprep[full]"` puts them
 back and restores the previous complete install:
 
 ```bash
-uv add "eegprep[full]"   # oct2py, mne, pybids, and python-picard
+uv add "eegprep[full]"   # oct2py, mne and its readers, pybids, python-picard, and eegprep-sample-data
 ```
 
 | Extra | Installs | Used for |
 | --- | --- | --- |
 | `eeglab` | oct2py | Octave runtime |
-| `mne` | mne | MNE conversion and EDF, BDF, and GDF import |
+| `mne` | mne | MNE conversion and EGI .mff import |
+| `mne-io` | mne and its file readers | the MNE-IO import menu with every MNE reader |
 | `pybids` | pybids | BIDS import and `bids_preproc` |
 | `picard` | python-picard | Picard ICA; the default `runica` path does not need it |
-| `full` | the four above | the previous complete install |
-| `gui`, `console`, `torch`, `docs` | Qt, IPython, PyTorch, Sphinx | unchanged |
-| `all` | every extra above | GUI, docs, classifiers, and `full` |
+| `full` | the five above, and eegprep-sample-data | the previous complete install, and the two sample recordings that `eegprep-console cont` and `eegprep-console epoch` open |
+| `biosig` | biosig | EDF, BDF, and GDF import with `pop_biosig`; Linux and macOS need the system library libbiosig; not part of `full` |
+| `iclabel` | onnxruntime | ICLabel classification (`iclabel`, `pop_iclabel`); not part of `full` |
+| `gui`, `console`, `docs` | Qt, IPython, Sphinx | unchanged |
+| `torch` | PyTorch, onnx | regenerating the packaged ICLabel network from `netICL.mat`; ICLabel does not need it |
+| `all` | every extra above | GUI, docs, ICLabel, PyTorch, and `full` |
 
 A function whose extra is missing raises `ImportError` naming that function,
 `pip install "eegprep[<extra>]"`, and `eegprep[full]`. When another path does
@@ -78,7 +82,7 @@ not need the library, the message says what to do instead.
 `dir(eegprep)` lists every public name, and `eegprep.help()` prints a one-line
 summary of each, including which extra it needs.
 
-To install the GUI, console, docs, and classifier extras as well:
+To install the GUI, console, docs, ICLabel, and PyTorch extras as well:
 
 ```bash
 uv add "eegprep[all]"
@@ -99,13 +103,18 @@ cd eegprep
 uv sync --group dev
 ```
 
-The development group installs the `eeglab`, `mne`, `pybids`, and `picard`
-packages so the test suite can exercise those paths. It does not install
-`eegprep-lean`.
+The development group installs the `eeglab`, `mne`, `pybids`, `picard`, and
+`iclabel` packages so the test suite can exercise those paths. It does not
+install `eegprep-lean`.
+
+`pop_iclabel` and the gallery examples need the `iclabel` extra, which installs
+ONNX Runtime. PyTorch is not required for ICLabel; the `torch` extra is only for
+regenerating the packaged ICLabel network from `netICL.mat` (see
+`docs/source/releasing.rst`).
 
 The complete install can pull in large optional binaries on some platforms,
-especially for ICLabel/PyTorch support. You can install a lightweight CPU-only
-PyTorch build manually if that better matches your system.
+especially the PyTorch extras (`torch` and `pamica`). You can install a
+lightweight CPU-only PyTorch build manually if that better matches your system.
 
 ## Quick Start
 
@@ -117,7 +126,7 @@ sample-data convention.
 Launch EEGPrep with the main GUI and a synchronized IPython workspace:
 
 ```bash
-uv run eegprep-console --full
+uv run eegprep-console
 ```
 
 Then use the GUI to load `sample_data/eeglab_data.set`, run preprocessing
@@ -143,7 +152,7 @@ replayed or moved into scripts.
 ### GUI Only
 
 ```bash
-uv run eegprep-gui --full
+uv run eegprep-gui
 ```
 
 Use this when you want the EEGLAB-style menu workflow without an attached
@@ -204,7 +213,7 @@ that EEGPrep records in GUI and console history.
 
 | EEGLAB concept | EEGPrep equivalent |
 | --- | --- |
-| `eeglab` GUI | `uv run eegprep-gui --full` or `uv run eegprep-console --full` |
+| `eeglab` GUI | `uv run eegprep-gui` or `uv run eegprep-console` |
 | `EEG`, `ALLEEG`, `CURRENTSET` | Shared `EEGPrepSession` state in the GUI and console |
 | MATLAB command history | `LASTCOM`, `ALLCOM`, and `eegh()` in `eegprep-console` |
 | `pop_*` wrappers | Python `eegprep.pop_*` functions with `return_com=True` |
@@ -315,14 +324,50 @@ engine.eval("disp('hello world');", nargout=0)
 
 The MATLAB comparison entry point is `tests/matlab/main_compare.m`.
 
-## Cite
+## Citing EEGPrep
 
-If EEGPrep contributes to your research, please cite EEGPrep and the EEGLAB
-methods it ports. For EEGLAB, cite:
+If EEGPrep contributes to your research, please cite the preprint:
+
+Delorme, A., Ranganath, S., Kothe, C., Jaiswal, A., Makeig, S., &
+Aristimunha, B. (2026). EEGPrep: a validated Python implementation of the
+EEGLAB preprocessing pipeline. arXiv:2607.16647.
+<https://doi.org/10.48550/arXiv.2607.16647>
+
+```bibtex
+@misc{delorme2026eegprep,
+  author = {Delorme, Arnaud and Ranganath, Suraj and Kothe, Christian and Jaiswal, Aman and Makeig, Scott and Aristimunha, Bruno},
+  title = {EEGPrep: a validated Python implementation of the EEGLAB preprocessing pipeline},
+  year = {2026},
+  eprint = {2607.16647},
+  archivePrefix = {arXiv},
+  primaryClass = {eess.SP},
+  doi = {10.48550/arXiv.2607.16647},
+  url = {https://arxiv.org/abs/2607.16647}
+}
+```
+
+EEGPrep builds on EEGLAB. Please also cite:
 
 Delorme, A., & Makeig, S. (2004). EEGLAB: an open source toolbox for analysis
 of single-trial EEG dynamics including independent component analysis. *Journal
 of Neuroscience Methods*, 134(1), 9-21.
+<https://doi.org/10.1016/j.jneumeth.2003.10.009>
+
+```bibtex
+@article{delorme2004eeglab,
+  author = {Delorme, Arnaud and Makeig, Scott},
+  title = {EEGLAB: an open source toolbox for analysis of single-trial EEG dynamics including independent component analysis},
+  journal = {Journal of Neuroscience Methods},
+  volume = {134},
+  number = {1},
+  pages = {9--21},
+  year = {2004},
+  doi = {10.1016/j.jneumeth.2003.10.009}
+}
+```
+
+Citations for the other methods EEGPrep implements are on the
+[References](https://sccn.github.io/eegprep/references.html) page.
 
 ## Core Maintainers
 
@@ -392,3 +437,7 @@ Check the project on Docker Hub: <https://hub.docker.com/>.
 Mounted folders are available in `/usr/src/project`.
 
 </details>
+
+## Running EEGPrep on brainlife.io
+
+EEGPrep is also available as an App on brainlife.io: <https://doi.org/10.25663/brainlife.app.845>.

@@ -6,7 +6,7 @@ from typing import Any
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
-from eegprep.functions.popfunc.plot_utils import history_command
+from eegprep.functions.popfunc.plot_utils import history_command, show_figures
 from eegprep.plugins.ICLabel._prop_browser import build_navigable_dashboard
 from eegprep.plugins.ICLabel._prop_numerics import (
     DEFAULT_ICLABEL_CLASSES,
@@ -101,6 +101,7 @@ def pop_prop_extended(
             show_activity=show_activity,
             reject_callback=reject_callback,
         )
+        show_figures(figure, plot=True)
     return (figure, command) if return_com else figure
 
 
@@ -113,12 +114,12 @@ def pop_prop_extended_dialog_spec(EEG: dict[str, Any], typecomp: int | bool = 1)
         ControlSpec("text", label),
         ControlSpec("edit", tag="chanorcomp", value="1" if limit else ""),
         ControlSpec("text", "Spectral options (see spectopo() help):"),
-        ControlSpec("edit", tag="spec_opt", value=f"'freqrange', [2 {min(80, float(EEG.get('srate', 1)) / 2):g}]"),
+        ControlSpec("edit", tag="spec_opt", value="'freqrange', [2 80]"),
         ControlSpec("text", "Erpimage options (see erpimage() help):"),
         ControlSpec("edit", tag="erp_opt", value=""),
         ControlSpec(
             "checkbox",
-            f"Draw events over scrolling {'channel' if is_channel else 'component'} activity",
+            f" Draw events over scrolling {'channel' if is_channel else 'component'} activity",
             tag="scroll_event",
             value=True,
         ),
@@ -137,9 +138,8 @@ def pop_prop_extended_dialog_spec(EEG: dict[str, Any], typecomp: int | bool = 1)
         title=f"{'Channel' if is_channel else 'Component'} properties - pop_prop_extended()",
         function_name="pop_prop_extended",
         eeglab_source="plugins/ICLabel/viewprops/pop_prop_extended.m",
-        help_text="pophelp('pop_prop_extended')",
-        size=(600, 318 if classifiers else 288),
-        geometry=((1.3, 1), (1.3, 1), (1.3, 1), (1,), *((1,) if classifiers else ())),
+        layout="supergui",
+        geometry=((2, 1), (2, 1), (2, 1), (1,), *(((1,),) if classifiers else ())),
         controls=tuple(controls),
         known_differences=(
             "EEGPrep uses one navigable dashboard for multiple selected components instead of opening one "

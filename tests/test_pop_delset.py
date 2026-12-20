@@ -23,11 +23,10 @@ def test_reference_delset_original_datasets(eeglab_backend, eeglab_suite_root):
         assert np.asarray(value).size == 0 or (isinstance(value, str) and value == "")
 
 
-def test_pop_delset_empties_slots_in_place_and_drops_trailing_empties():
-    # EEGLAB pop_delset blanks the slot, so dataset 2 keeps its number; the emptied
-    # last slot is dropped like `eeglab redraw` does.
+def test_pop_delset_empties_slots_in_place_and_keeps_the_last_slot():
+    # pop_delset.m:80-88 blanks each slot and never shortens ALLEEG; only
+    # `eeglab redraw` (eeglab.m:382-385) drops the emptied last slots.
     alleeg, command = pop_delset([_eeg(name="first"), _eeg(name="second"), _eeg(name="third")], [1, 3, 3])
 
-    assert [eeg.get("setname") for eeg in alleeg] == [None, "second"]
-    assert alleeg[0] == {}
+    assert alleeg == [{}, _eeg(name="second"), {}]
     assert command == "ALLEEG = pop_delset( ALLEEG, [1, 3, 3] );"

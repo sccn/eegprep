@@ -12,18 +12,16 @@ classes.
 Two-File ``.set`` / ``.fdt`` Datasets
 =====================================
 
-``pop_saveset`` saves one-file ``.set`` files by default. To write a two-file
-``.set`` header plus float32 data sidecar, pass ``savemode="twofiles"`` or set
-``EEG_OPTIONS["option_savetwofiles"] = 1``:
+``pop_saveset`` saves new datasets as one-file ``.set`` files by default. To write a two-file
+``.set`` header plus float32 data sidecar, pass ``savemode="twofiles"``.
+``EEG_OPTIONS["option_savetwofiles"]`` is not read: a plain save of a new
+dataset always writes one file.
 
 .. code-block:: python
 
-   from eegprep import EEG_OPTIONS, pop_loadset, pop_saveset
+   from eegprep import pop_loadset, pop_saveset
 
    pop_saveset(EEG, "subject01.set", savemode="twofiles")
-
-   EEG_OPTIONS["option_savetwofiles"] = 1
-   pop_saveset(EEG, "subject02.set")
 
 The ``.fdt`` sidecar uses EEGLAB's channel-fast float32 layout. Continuous data
 round-trips as ``(nbchan, pnts)`` and epoched data round-trips as
@@ -39,21 +37,45 @@ activations. Event and channel indices load as integers, and integral
 ``run`` and ``session`` labels stay integers.
 
 When an existing two-file dataset is saved with ``savemode="resave"``,
-EEGPrep keeps writing the same ``.fdt`` sidecar. A plain save without
-``savemode`` follows the current ``option_savetwofiles`` setting; if that
-option is disabled, the data is saved inline in the ``.set`` file.
+EEGPrep keeps writing the same ``.fdt`` sidecar. Resave requires a ``.set``
+filename. A dataset imported from a raw file (``.vhdr``, ``.edf``, and the
+other readers) keeps that source name for display, but resave will not write
+the dataset over it. Pass a ``.set`` path, or use File > Save current dataset
+as. Any filename extension is replaced with ``.set`` before writing, so
+``my.data`` and ``x.edf`` are stored as ``my.set`` and ``x.set``. The original
+file is left unchanged. File > Save current dataset as asks before replacing
+the ``.set`` file that will be written. If the parent folder cannot be created or the
+``.set`` file is not written, ``pop_saveset`` raises an error and does not
+mark the dataset saved. A missing parent folder is created when that is
+possible. Save as also preserves a loaded dataset's two-file layout, naming
+both files after the new target. Use ``savemode="onefile"`` to embed samples
+explicitly. New datasets are saved in one file.
+
+``pop_saveset`` writes MATLAB v6 ``.set`` files by default
+(``EEG_OPTIONS["option_saveversion6"] == 1``) and writes MATLAB v7.3 (HDF5)
+files when ``option_saveversion6`` is ``0`` or ``version="7.3"`` is passed
+(``version="7"`` writes compressed MAT5). MATLAB v7.3 datasets save and load
+through the same API, preserving complete Unicode
+labels and event types, logical masks, nested metadata, and empty events. Keep
+MATLAB v6 when Octave needs to read the saved file. MATLAB v7.3 files are
+larger and slower to write when a dataset has many events because HDF5 stores
+each event field as its own object. Companion references
+in the header must be bare filenames without directories, drives, or path
+separators. The named files must sit beside the header, but may be symlinks
+to data elsewhere, as in DataLad/git-annex OpenNeuro checkouts. Keep the
+``.set`` and ``.fdt`` names together when moving a dataset. BrainVision
+headers apply the same rule to their sample and marker files.
 
 Memory-Mapped Data
 ==================
 
-When ``EEG_OPTIONS["option_memmapdata"] = 1``, ``pop_loadset`` loads two-file
+With ``memmap=True``, ``pop_loadset`` loads two-file
 datasets through a NumPy-compatible ``MemmapData`` handle instead of copying
 the full sidecar into memory:
 
 .. code-block:: python
 
-   EEG_OPTIONS["option_memmapdata"] = 1
-   EEG = pop_loadset("subject01.set")
+   EEG = pop_loadset("subject01.set", memmap=True)
 
    first_channel = EEG["data"][0, :]
    EEG["data"][0, 0] = 0
@@ -141,3 +163,26 @@ and clears ICA fields that no longer describe the selected channel matrix.
 Derived caches such as ``icaact`` are not managed by a separate lazy-storage
 layer, and EEGPrep does not provide multi-process write coordination for shared
 ``.fdt`` files.
+
+Importing MFF and Neuroscan recordings
+======================================
+
+For EGI MFF, select the ``.mff`` folder itself. Install the reader and XML
+support with ``pip install "eegprep[mne]"``. Events that share a latency stay
+in file order. Each track event keeps ``begintime``, ``classid`` (``EVNT``
+when the file omits it), ``relativebegintime``, ``mffkeys`` as
+``[cel#: 1, ...]``, ``mffkeysbackup``, ``status``, and ``urevent``. A clock
+latency is the exact microsecond difference between the event ``beginTime``
+and ``info.xml`` ``recordTime``, times ``srate``. EEGLAB's ``mff_decodetime``
+path differs; see the migration notes. For BrainVision ``.eeg`` data, select the accompanying
+``.vhdr`` or ``.ahdr`` header with ``pop_loadbv``. For Neuroscan ``.eeg``
+files, use ``pop_loadeeg``. Its default includes accepted and rejected
+sweeps. The ``accept`` field identifies rejected (0) and accepted (1) sweeps.
+
+The F119 audit's File-IO comparison reports 1,193 trials and 5,960 events.
+The same recording contains 1,200 sweeps, including seven marked rejected.
+FieldTrip's ``read_ns_hdr`` uses the accepted-count field at byte 364 as
+``nsweeps``; its reader then reads that many leading sweeps. EEGPrep uses the
+total-sweep field at byte 362 and retains all complete sweeps and their
+acceptance metadata, matching EEGLAB rather than FieldTrip. This
+source-based difference from FieldTrip is regression-tested.

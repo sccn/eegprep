@@ -1,0 +1,105 @@
+{
+  "title": "Wavelet cycles calculator -- tf_cycle_calc()",
+  "geometry": [
+    [
+      3,
+      2,
+      1
+    ],
+    [
+      3,
+      2,
+      1
+    ],
+    [
+      3,
+      2,
+      1
+    ],
+    [
+      3,
+      2,
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "String",
+      "Specify unit:"
+    ],
+    [
+      "Style",
+      "popupmenu",
+      "String",
+      [
+        "Temporal width FWHM [s]",
+        "Spectral bandwidth FWHM [Hz]",
+        "Temporal width 2 * sigma_t [s]",
+        "Spectral bandwidth 2 * sigma_f [Hz]",
+        "Temporal width sigma_t [s]",
+        "Spectral bandwidth sigma_f [Hz]",
+        "Cycles"
+      ],
+      "Tag",
+      "widthpop",
+      "Value",
+      1
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "String",
+      "Frequency limits [min max] (Hz) or sequence:"
+    ],
+    [
+      "Style",
+      "edit",
+      "String",
+      "",
+      "Tag",
+      "freqedit"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "String",
+      "(Band-)width limits [min max] (Hz/s/cycles) or sequence:"
+    ],
+    [
+      "Style",
+      "edit",
+      "String",
+      "",
+      "Tag",
+      "widthedit"
+    ],
+    [
+      "Style",
+      "checkbox",
+      "String",
+      "Log spacing",
+      "Tag",
+      "spacingcheck",
+      "Value",
+      0
+    ],
+    [],
+    [
+      "Style",
+      "pushbutton",
+      "String",
+      "Plot (band-)width"
+    ],
+    []
+  ],
+  "name": "tf_cycle_calc",
+  "source": "functions/timefreqfunc/tf_cycle_calc.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

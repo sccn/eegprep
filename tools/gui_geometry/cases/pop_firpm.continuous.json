@@ -1,0 +1,168 @@
+{
+  "title": "Filter the data -- pop_firpm()",
+  "geometry": [
+    [
+      1,
+      0.75,
+      0.75
+    ],
+    [
+      1,
+      0.75,
+      0.75
+    ],
+    [
+      1,
+      0.75,
+      0.75
+    ],
+    [
+      1
+    ],
+    [
+      1,
+      0.75,
+      0.75
+    ],
+    [
+      1,
+      0.75,
+      0.75
+    ],
+    [
+      1,
+      0.75,
+      0.75
+    ],
+    [
+      1
+    ],
+    [
+      1,
+      0.75,
+      0.75
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "String",
+      "Cutoff frequency(ies) [hp lp] (~-6 dB; Hz):"
+    ],
+    [
+      "Style",
+      "edit",
+      "String",
+      "",
+      "Tag",
+      "fcutoffedit"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "String",
+      "Transition band width:"
+    ],
+    [
+      "Style",
+      "edit",
+      "String",
+      "",
+      "Tag",
+      "ftransedit"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "String",
+      "Filter type:"
+    ],
+    [
+      "Style",
+      "popupmenu",
+      "String",
+      [
+        "bandpass",
+        "highpass",
+        "lowpass",
+        "bandstop"
+      ],
+      "Tag",
+      "ftypepop"
+    ],
+    [],
+    [],
+    [
+      "Style",
+      "text",
+      "String",
+      "Passband weight:"
+    ],
+    [
+      "Style",
+      "edit",
+      "String",
+      "",
+      "Tag",
+      "wtpassedit"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "String",
+      "Stopband weight:"
+    ],
+    [
+      "Style",
+      "edit",
+      "String",
+      "",
+      "Tag",
+      "wtstopedit"
+    ],
+    [],
+    [
+      "Style",
+      "text",
+      "String",
+      "Filter order (mandatory even):"
+    ],
+    [
+      "Style",
+      "edit",
+      "String",
+      "",
+      "Tag",
+      "forderedit"
+    ],
+    [
+      "Style",
+      "pushbutton",
+      "String",
+      "Estimate",
+      "Tag",
+      "orderpush"
+    ],
+    [],
+    [],
+    [],
+    [
+      "Style",
+      "pushbutton",
+      "String",
+      "Plot filter responses",
+      "Tag",
+      "plotpush"
+    ]
+  ],
+  "name": "pop_firpm.continuous",
+  "source": "plugins/firfilt/pop_firpm.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

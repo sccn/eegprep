@@ -1,0 +1,121 @@
+{
+  "name": "pop_selectcomps",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 494.120634920635,
+    "height": 203.53846153846155
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Components to plot:",
+      "visible": "on",
+      "position": [
+        25.320000000000004,
+        160.62051282051283,
+        214.24761904761905,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        152,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "1:32",
+      "visible": "on",
+      "position": [
+        256.93904761904764,
+        159.82051282051285,
+        214.24761904761908,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        36,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": [
+        "Note: in the next interface, click on buttons to see",
+        "component properties and label them for rejection.  ",
+        "To actually reject labelled components use menu item",
+        "\"Tools > Remove components\" or use STUDY menus.     "
+      ],
+      "visible": "on",
+      "position": [
+        25.320000000000004,
+        83.28717948717947,
+        445.86666666666673,
+        83.99999999999999
+      ],
+      "extent": [
+        0,
+        0,
+        405.3333333333333,
+        84
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        303.1866666666667,
+        18.48717948717949,
+        80,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        391.1866666666667,
+        18.48717948717949,
+        80,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

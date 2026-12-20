@@ -1,0 +1,45 @@
+{
+  "title": "Plot signal statistics -- pop_signalstat()",
+  "geometry": [
+    [
+      1,
+      0.6
+    ],
+    [
+      1,
+      0.6
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "Style",
+      "text",
+      "string",
+      "Channel number:"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "1"
+    ],
+    [
+      "Style",
+      "text",
+      "string",
+      "Trim percentage (each end):"
+    ],
+    [
+      "Style",
+      "edit",
+      "string",
+      "5"
+    ]
+  ],
+  "name": "pop_signalstat.continuous",
+  "source": "functions/popfunc/pop_signalstat.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

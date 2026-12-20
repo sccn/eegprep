@@ -1,0 +1,305 @@
+{
+  "name": "pop_rmbase",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 735.56335282651071,
+    "height": 221
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Baseline latency range ([min max] in ms) ([ ] = whole epoch):",
+      "tag": "",
+      "position": [
+        37.203508771929826,
+        178.5757551020408,
+        491.33333333333348,
+        26.610204081632617
+      ],
+      "extent": [
+        0,
+        0,
+        446.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "-1000 0",
+      "tag": "",
+      "position": [
+        554.3964912280702,
+        177.77744897959184,
+        146.53801169590645,
+        23.949183673469378
+      ],
+      "extent": [
+        0,
+        0,
+        61.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Or remove baseline points vector (ex:1:56):",
+      "tag": "",
+      "position": [
+        37.203508771929826,
+        151.96555102040813,
+        491.33333333333348,
+        26.610204081632617
+      ],
+      "extent": [
+        0,
+        0,
+        321.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        554.3964912280702,
+        151.16724489795919,
+        146.53801169590645,
+        23.949183673469378
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Note: press Cancel if you do not want to remove the baseline",
+      "tag": "",
+      "position": [
+        37.203508771929826,
+        125.35534693877548,
+        663.73099415204672,
+        26.610204081632617
+      ],
+      "extent": [
+        0,
+        0,
+        452,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "string": "Channel type(s)",
+      "tag": "",
+      "position": [
+        37.203508771929826,
+        98.745142857142838,
+        318.93567251461985,
+        26.610204081632645
+      ],
+      "extent": [
+        0,
+        0,
+        124,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "chantypes",
+      "position": [
+        381.99883040935669,
+        97.946836734693875,
+        232.73684210526318,
+        23.949183673469378
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "...",
+      "tag": "",
+      "position": [
+        640.59532163742688,
+        97.946836734693875,
+        60.33918128654966,
+        23.949183673469378
+      ],
+      "extent": [
+        0,
+        0,
+        16,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "OR channel(s) (default all)",
+      "tag": "",
+      "position": [
+        37.203508771929826,
+        72.134938775510207,
+        318.93567251461985,
+        26.610204081632645
+      ],
+      "extent": [
+        0,
+        0,
+        200,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "channels",
+      "position": [
+        381.99883040935669,
+        71.336632653061216,
+        232.73684210526318,
+        23.949183673469392
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "...",
+      "tag": "",
+      "position": [
+        640.59532163742688,
+        71.336632653061216,
+        60.33918128654966,
+        23.949183673469392
+      ],
+      "extent": [
+        0,
+        0,
+        16,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        37.203508771929826,
+        18.116224489795918,
+        80.000000000000028,
+        23.949183673469385
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        532.93450292397677,
+        18.116224489795918,
+        80,
+        23.949183673469385
+      ],
+      "extent": [
+        0,
+        0,
+        57.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        620.93450292397688,
+        18.116224489795918,
+        80,
+        23.949183673469385
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

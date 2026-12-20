@@ -1,0 +1,557 @@
+{
+  "name": "pop_icflag",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 487.7434183523892,
+    "height": 326
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Select range for flagging component for rejection",
+      "visible": "on",
+      "position": [
+        25.006121372031654,
+        284.61481481481525,
+        440.1122251539137,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        393.3333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Min",
+      "visible": "on",
+      "position": [
+        351.6200175901494,
+        257.9481481481485,
+        48.17554969217235,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        30.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Max",
+      "visible": "on",
+      "position": [
+        416.94279683377295,
+        257.9481481481485,
+        48.17554969217241,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        36,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Probability range for \"Brain\"",
+      "visible": "on",
+      "position": [
+        25.006121372031654,
+        231.28148148148185,
+        309.46666666666664,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        209.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        351.6200175901494,
+        230.48148148148184,
+        48.17554969217235,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        416.94279683377295,
+        230.48148148148184,
+        48.17554969217241,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Probability range for \"Muscle\"",
+      "visible": "on",
+      "position": [
+        25.006121372031654,
+        204.6148148148151,
+        309.46666666666664,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        222.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "0.9",
+      "visible": "on",
+      "position": [
+        351.6200175901494,
+        203.81481481481512,
+        48.17554969217235,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        28,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "1",
+      "visible": "on",
+      "position": [
+        416.94279683377295,
+        203.81481481481512,
+        48.17554969217241,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        13.333333333333332,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Probability range for \"Eye\"",
+      "visible": "on",
+      "position": [
+        25.006121372031654,
+        177.94814814814842,
+        309.46666666666664,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        198.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "0.9",
+      "visible": "on",
+      "position": [
+        351.6200175901494,
+        177.1481481481484,
+        48.17554969217235,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        28,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "1",
+      "visible": "on",
+      "position": [
+        416.94279683377295,
+        177.1481481481484,
+        48.17554969217241,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        13.333333333333332,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Probability range for \"Heart\"",
+      "visible": "on",
+      "position": [
+        25.006121372031654,
+        151.28148148148173,
+        309.46666666666664,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        210.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        351.6200175901494,
+        150.48148148148172,
+        48.17554969217235,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        416.94279683377295,
+        150.48148148148172,
+        48.17554969217241,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Probability range for \"Line Noise\"",
+      "visible": "on",
+      "position": [
+        25.006121372031654,
+        124.61481481481502,
+        309.46666666666664,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        249.33333333333331,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        351.6200175901494,
+        123.81481481481501,
+        48.17554969217235,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        416.94279683377295,
+        123.81481481481501,
+        48.17554969217241,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Probability range for \"Channel Noise\"",
+      "visible": "on",
+      "position": [
+        25.006121372031654,
+        97.9481481481483,
+        309.46666666666664,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        281.3333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        351.6200175901494,
+        97.1481481481483,
+        48.17554969217235,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        416.94279683377295,
+        97.1481481481483,
+        48.17554969217241,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Probability range for \"Other\"",
+      "visible": "on",
+      "position": [
+        25.006121372031654,
+        71.28148148148158,
+        309.46666666666664,
+        26.66666666666667
+      ],
+      "extent": [
+        0,
+        0,
+        210.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        351.6200175901494,
+        70.48148148148158,
+        48.17554969217235,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        416.94279683377295,
+        70.48148148148158,
+        48.17554969217241,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        297.11834652594536,
+        17.148148148148177,
+        80,
+        24.000000000000046
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        385.11834652594536,
+        17.148148148148177,
+        80,
+        24.000000000000046
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

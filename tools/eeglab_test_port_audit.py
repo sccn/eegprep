@@ -15,15 +15,22 @@ from typing import Any, Sequence
 
 
 EEGLAB_TESTS_REPOSITORY = "https://github.com/sccn/eeglab_tests.git"
-EEGLAB_TESTS_COMMIT = "fec88f9ffe7c225eb1de8924db8b6a3e0d53a4d9"
-EEGLAB_TESTS_EEGLAB_COMMIT = "d0963be9d81acc5b66e84f8d3d7c89e3ce127cc4"
+EEGLAB_TESTS_COMMIT = "0cd5ed4e615baac94aded2113eaf8fd0701b3e61"
+EEGLAB_TESTS_EEGLAB_COMMIT = "7620314bc9d44ae56881d2ab2fcc0485b10bb24f"
 STALE_EEGLAB_TESTS_REPOSITORY = "https://github.com/sccn/eeglab-testcases.git"
 REFERENCE_ATTRIBUTE = "__eeglab_test_references__"
 PROVENANCE_OPTION = "--eeglab-provenance-output"
-LIMO_TEST_NAMES = frozenset({"limo_test1", "limo_test2"})
 # This scientific validation workflow is not called by a wrapper. Its helper
 # limo_test_glmboot is part of the workflow, not a separate executable test.
 STANDALONE_WORKFLOWS = ("unittesting_limo/limo_zIRLS_validation_4_Arno.m",)
+# These files test the suite's own MATLAB harness (test discovery, the workspace
+# fixture, the LIMO output and list helpers). They call no EEGLAB function, so
+# they are not part of the inventory to port.
+SUITE_HARNESS_TESTS = (
+    "regression_tests/test_limo_test_helpers.m",
+    "regression_tests/test_local_discovery.m",
+    "regression_tests/test_workspace_fixture.m",
+)
 # User-approved exception, not a skipped test or evidence of successful execution.
 # Keep each source definition in expected/covered/missing accounting as usual.
 MMO_SCOPE_EXCEPTIONS = {
@@ -127,6 +134,8 @@ def discover_matlab_test_scenarios(suite_root: Path) -> set[MatlabTestScenario]:
         source = path.relative_to(suite_root).as_posix()
         if source.startswith("eeglab/") or any(part.startswith(".") for part in path.relative_to(suite_root).parts):
             continue
+        if source in SUITE_HARNESS_TESTS:
+            continue
         text = _matlab_source(path)
         if re.search(r"^\s*classdef\b", text, re.MULTILINE):
             blocks = list(_CLASS_BLOCK_RE.finditer(text))
@@ -139,7 +148,7 @@ def discover_matlab_test_scenarios(suite_root: Path) -> set[MatlabTestScenario]:
         elif re.search(r"\bfunctiontests\s*\(\s*localfunctions\s*\)", text):
             names = [match["name"] for match in _FUNCTION_RE.finditer(text)]
             for name in names[1:]:
-                if name.lower().startswith("test") or name.lower().endswith("test") or name in LIMO_TEST_NAMES:
+                if name.lower().startswith("test") or name.lower().endswith("test"):
                     scenarios.add(MatlabTestScenario(source, name))
         elif source in STANDALONE_WORKFLOWS:
             scenarios.add(MatlabTestScenario(source, path.stem))
@@ -213,6 +222,8 @@ def collect_pytest_references(repo_root: Path) -> tuple[CollectedReference, ...]
             "--eeglab-backend=python",
             "--quiet",
             "--disable-warnings",
+            "-o",
+            "addopts=",
             "-p",
             "tools.eeglab_test_port_audit",
             f"{PROVENANCE_OPTION}={output_path}",

@@ -1,7 +1,9 @@
 # pop_multifit
 
-Automatically fit DIPFIT models for multiple ICA components.
+Fit one dipole or a symmetric dipole pair for each selected ICA component.
 
-EEGPrep combines native spherical grid search, nonlinear refinement, residual-variance rejection, optional outside-head removal for spherical coordinates, and optional `pop_dipplot` plotting. The output is stored in `EEG["dipfit"]["model"]` using EEGLAB-compatible fields.
+EEGPrep combines an inside-brain grid search, nonlinear refinement, residual variance rejection, and optional dipole plotting. Results are stored in `EEG["dipfit"]["model"]`. `standardBEM` uses the packaged MNI dipoli model. `standardBESA` uses the four-shell BESA model. Both refine positions with FieldTrip's scaled BFGS procedure and solve moments by least squares.
 
-Bilateral fits use the same x-axis symmetry convention for MNI coordinates and y-axis symmetry for spherical coordinates that EEGLAB uses before calling FieldTrip.
+`threshold` is a percentage, so `threshold=1` means 1% residual variance. With spherical coordinates, `rmout="on"` also removes fits beyond the 85 mm head radius. MNI fits retain DIPFIT's unconstrained position behavior.
+
+Bilateral fits mirror the x coordinate for MNI or the y coordinate for BESA. The plot options accept MATLAB pairs such as `'normlen' 'on'`. When plotting is checked, the dipole figure is shown.

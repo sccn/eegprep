@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import cm, colors
 from matplotlib.figure import Figure
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+from mpl_toolkits.mplot3d.art3d import Line3D, Poly3DCollection
 from scipy.io import loadmat, savemat
 from scipy.special import eval_legendre
 
@@ -25,6 +25,7 @@ from eegprep.functions.sigprocfunc.coregister import (
     normalise_coregistration_transform,
     traditional_transform_matrix,
 )
+from eegprep.functions.sigprocfunc.electrode_geometry import validate_electrode_positions
 
 DEFAULT_MESH = "mheadnew.mat"
 DEFAULT_TRANSFORM = DEFAULT_COREGISTER_TRANSFORM
@@ -146,6 +147,7 @@ def headplot(values: Any, arg1: Any = None, **kwargs: Any):
     mesh = load_headplot_mesh(kwargs.get("meshfile") or spline.meshfile or DEFAULT_MESH)
     interpolated = _interpolate_values(data, spline)
     maplimits = _map_limits(interpolated, kwargs.get("maplimits", "absmax"))
+    cmap_name = str(kwargs.pop("colormap", "") or "turbo")
 
     ax = kwargs.get("ax")
     if ax is None:
@@ -153,7 +155,7 @@ def headplot(values: Any, arg1: Any = None, **kwargs: Any):
         ax = fig.add_subplot(111, projection="3d")
     else:
         fig = ax.figure
-    _plot_head_mesh(ax, mesh, spline, interpolated, maplimits, kwargs)
+    _plot_head_mesh(ax, mesh, spline, interpolated, maplimits, kwargs, cmap_name)
     _set_view(ax, kwargs.get("view", [143, 18]))
     if str(kwargs.get("electrodes", "on")).lower() == "on":
         _plot_electrodes(ax, spline, labels=int(kwargs.get("labels", 0) or 0))
@@ -163,7 +165,7 @@ def headplot(values: Any, arg1: Any = None, **kwargs: Any):
     ax.set_axis_off()
     ax.set_box_aspect((1, 1, 1))
     if kwargs.get("cbar", None) is not None:
-        mappable = cm.ScalarMappable(norm=colors.Normalize(*maplimits), cmap=plt.get_cmap("turbo"))
+        mappable = cm.ScalarMappable(norm=colors.Normalize(*maplimits), cmap=plt.get_cmap(cmap_name))
         fig.colorbar(mappable, ax=ax, shrink=0.7)
     if kwargs.get("tight_layout", True):
         fig.tight_layout()
@@ -188,6 +190,8 @@ def headplot_setup(
     The generated file is a MATLAB ``.mat`` file with the conventional
     ``.spl`` extension. It contains the spline matrices and transformed
     electrode positions needed for later :func:`headplot` calls.
+    Identical or collinear channel positions raise ``ValueError``. Planar
+    positions warn and the spline file is still written.
     """
     preview_mode = _normalise_plotmeshonly(plotmeshonly)
     locs = chanlocs_as_list(chanlocs)
@@ -198,6 +202,7 @@ def headplot_setup(
     labels = _channel_labels(locs, selected)
     coordinates = _channel_xyz(locs, selected)
     coordinates = _rotate_for_nosedir(coordinates, str(chaninfo.get("nosedir", "+x")))
+    validate_electrode_positions(coordinates, operation="headplot")
     transform_array = _normalise_transform(transform)
     transformed = _apply_transform(coordinates, transform_array)
     unit_electrodes = _normalise_to_head_sphere(transformed)
@@ -624,6 +629,7 @@ def _plot_head_mesh(
     interpolated: np.ndarray,
     maplimits: tuple[float, float],
     kwargs: dict[str, Any],
+    cmap_name: str = "turbo",
 ) -> None:
     vertex_values = np.full(mesh.vertices.shape[0], np.nan)
     indices = spline.vertex_indices if spline.vertex_indices.size else mesh.scalp_indices
@@ -632,7 +638,7 @@ def _plot_head_mesh(
     vertex_values[indices] = interpolated
     with np.errstate(invalid="ignore"):
         face_values = np.nanmean(vertex_values[mesh.faces], axis=1)
-    cmap = plt.get_cmap("turbo")
+    cmap = plt.get_cmap(cmap_name)
     norm = colors.Normalize(*maplimits)
     facecolors = cmap(norm(face_values))
     facecolors[~np.isfinite(face_values)] = HEADPLOT_FACE_COLOR
@@ -697,17 +703,43 @@ def _normalise_lights(value: Any) -> np.ndarray:
     return lights
 
 
-def _plot_electrodes(ax: Any, spline: HeadplotSpline, *, labels: int = 0) -> None:
-    electrodes = np.asarray(spline.new_electrodes, dtype=float)
-    ax.scatter(electrodes[:, 0], electrodes[:, 1], electrodes[:, 2], color="black", s=14, depthshade=False)
-    for index, point in enumerate(electrodes, start=1):
-        ax.plot(
-            [point[0], HEAD_CENTER[0]],
-            [point[1], HEAD_CENTER[1]],
-            [point[2], HEAD_CENTER[2]],
+class _CameraFacingElectrode(Line3D):
+    """Electrode stub and dot, drawn only while it faces the camera.
+
+    EEGLAB draws a line from each electrode to the head center and MATLAB's
+    z-buffer hides the electrodes behind the head. Matplotlib depth-sorts whole
+    artists, so the mesh would hide every electrode or none of them.
+    """
+
+    def __init__(self, ax: Any, scalp_point: np.ndarray, electrode: np.ndarray) -> None:
+        super().__init__(
+            *np.column_stack([scalp_point, electrode]),
             color="black",
             linewidth=0.4,
+            marker="o",
+            markersize=3.7,
+            markevery=[1],
         )
+        self._view_axes = ax
+        self._outward = electrode - HEAD_CENTER
+
+    def draw(self, renderer: Any) -> None:
+        elevation, azimuth = np.radians([self._view_axes.elev, self._view_axes.azim])
+        camera = np.asarray(
+            [np.cos(elevation) * np.cos(azimuth), np.cos(elevation) * np.sin(azimuth), np.sin(elevation)]
+        )
+        if camera @ self._outward > 0:
+            super().draw(renderer)
+
+
+def _plot_electrodes(ax: Any, spline: HeadplotSpline, *, labels: int = 0) -> None:
+    electrodes = np.asarray(spline.new_electrodes, dtype=float)
+    unit_electrodes = np.column_stack([spline.xe, spline.ye, spline.ze])
+    # newElect = unit + ELECTRODE_DISPLAY_FACTOR * (scalp - unit), as in EEGLAB headplot.m setup.
+    scalp_points = unit_electrodes + (electrodes - unit_electrodes) / ELECTRODE_DISPLAY_FACTOR
+    ax.computed_zorder = False
+    for index, (point, scalp_point) in enumerate(zip(electrodes, scalp_points), start=1):
+        ax.add_line(_CameraFacingElectrode(ax, scalp_point, point))
         if labels == 1:
             ax.text(point[0] * 1.04, point[1] * 1.04, point[2] * 1.04, str(index), fontsize=8)
         elif labels == 2 and index - 1 < len(spline.electrode_names):
@@ -745,9 +777,9 @@ def _set_view(ax: Any, value: Any) -> None:
         if numeric.size != 2:
             raise ValueError("headplot view must be a string or [azimuth elevation]")
         azimuth, elevation = float(numeric[0]), float(numeric[1])
-    # MATLAB and Matplotlib use opposite azimuth conventions for the same
-    # camera direction; keep the public option in EEGLAB/MATLAB coordinates.
-    ax.view_init(elev=elevation, azim=180 - azimuth)
+    # MATLAB view(az, el) puts the camera at (sin az, -cos az) in x-y; Matplotlib
+    # puts it at (cos azim, sin azim), so azim = az - 90.
+    ax.view_init(elev=elevation, azim=azimuth - 90)
 
 
 def _autoscale_3d(ax: Any, vertices: np.ndarray) -> None:

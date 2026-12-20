@@ -22,6 +22,7 @@ class MenuItemSpec:
     checked: bool = False
     visibility: Visibility = "always"
     origin: str = "core"
+    tooltip: str = ""
     children: tuple["MenuItemSpec", ...] = field(default_factory=tuple)
 
     def with_children(self, children: tuple["MenuItemSpec", ...]) -> "MenuItemSpec":
@@ -40,6 +41,7 @@ def menu_item(
     checked: bool = False,
     visibility: Visibility = "always",
     origin: str = "core",
+    tooltip: str = "",
     children: tuple[MenuItemSpec, ...] | list[MenuItemSpec] = (),
 ) -> MenuItemSpec:
     """Create a menu item using compact call sites."""
@@ -53,6 +55,7 @@ def menu_item(
         checked=checked,
         visibility=visibility,
         origin=origin,
+        tooltip=tooltip,
         children=tuple(children),
     )
 
@@ -90,7 +93,7 @@ def menu_enabled(item: MenuItemSpec, statuses: set[str]) -> bool:
         return False
     if "chanloc_absent" in statuses and "chanloc:on" in userdata:
         return False
-    if "ica_absent" in statuses and "ica:on" in userdata:
+    if "ica_absent" in statuses and "ica:on" in userdata and item.origin not in {"ICLabel", "extension:ICLabel"}:
         return False
     if "roi_connect" in statuses and "roi:off" in userdata:
         return False

@@ -1,0 +1,88 @@
+{
+  "title": "Component properties - pop_prop_extended()",
+  "geometry": [
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": false,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Component index(ices) to plot:"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "1",
+      "tag",
+      "",
+      "tooltip",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Spectral options (see spectopo() help):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "'freqrange', [2 80]",
+      "tag",
+      "",
+      "tooltip",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Erpimage options (see erpimage() help):"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "",
+      "tooltip",
+      ""
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      " Draw events over scrolling component activity",
+      "value",
+      1,
+      "tag",
+      "",
+      "tooltip",
+      ""
+    ]
+  ],
+  "name": "pop_prop_extended.component",
+  "source": "plugins/ICLabel/viewprops/pop_prop_extended.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

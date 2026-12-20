@@ -1,0 +1,326 @@
+{
+  "name": "pop_eegfilt.continuous",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 657.3301587301587,
+    "height": 325.92592592592644
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Lower edge of the frequency pass band (Hz)",
+      "tag": "",
+      "position": [
+        33.320000000000007,
+        284.61481481481525,
+        438.62857142857155,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        330.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        495.03428571428583,
+        283.81481481481524,
+        130.81904761904775,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Higher edge of the frequency pass band (Hz)",
+      "tag": "",
+      "position": [
+        33.320000000000007,
+        257.9481481481485,
+        438.62857142857155,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        336,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        495.03428571428583,
+        257.14814814814849,
+        130.81904761904775,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "FIR Filter order (default is automatic)",
+      "tag": "",
+      "position": [
+        33.320000000000007,
+        231.28148148148185,
+        438.62857142857155,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        273.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        495.03428571428583,
+        230.48148148148184,
+        130.81904761904775,
+        24.000000000000028
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Notch filter the data instead of pass band",
+      "tag": "",
+      "position": [
+        33.320000000000007,
+        203.81481481481512,
+        592.53333333333353,
+        24.000000000000028
+      ],
+      "extent": [
+        0,
+        0,
+        304,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Use (sharper) FFT linear filter instead of FIR filtering",
+      "tag": "",
+      "position": [
+        33.320000000000007,
+        177.14814814814841,
+        592.53333333333353,
+        24.000000000000028
+      ],
+      "extent": [
+        0,
+        0,
+        388,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "(Use the option above if you do not have the Signal Processing Toolbox)",
+      "tag": "",
+      "position": [
+        33.320000000000007,
+        151.28148148148173,
+        592.53333333333353,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        538.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "Use causal filter (useful when performing causal analysis)",
+      "tag": "",
+      "position": [
+        33.320000000000007,
+        123.81481481481501,
+        592.53333333333353,
+        24.000000000000057
+      ],
+      "extent": [
+        0,
+        0,
+        430.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Plot the filter frequency response",
+      "tag": "",
+      "position": [
+        33.320000000000007,
+        97.1481481481483,
+        592.53333333333353,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        246.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Use fir1 (check, recommended) or firls (uncheck, legacy)",
+      "tag": "",
+      "position": [
+        33.320000000000007,
+        70.48148148148158,
+        592.53333333333353,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        418.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        33.320000000000007,
+        17.148148148148177,
+        80,
+        24.000000000000046
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        457.85333333333358,
+        17.148148148148177,
+        80,
+        24.000000000000046
+      ],
+      "extent": [
+        0,
+        0,
+        57.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        545.85333333333358,
+        17.148148148148177,
+        80,
+        24.000000000000046
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

@@ -2,6 +2,7 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_newset import pop_newset
@@ -35,13 +36,13 @@ def test_pop_newset_stores_setname_and_retrieves_dataset():
     assert current_set == 1
     assert current["setname"] == "renamed"
     assert alleeg[0]["setname"] == "renamed"
-    assert command == "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, 'setname', 'renamed');"
+    assert command == "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 0, 'setname', 'renamed', 'gui', 'off');"
 
     _alleeg, retrieved, retrieved_set, retrieve_command = pop_newset(alleeg, current, current_set, "retrieve", 1)
 
     assert retrieved_set == 1
     assert retrieved["setname"] == "renamed"
-    assert retrieve_command == "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, 'retrieve', 1);"
+    assert retrieve_command == "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'retrieve', 1);"
 
 
 def test_pop_newset_overwrites_current_dataset_when_requested():
@@ -54,7 +55,64 @@ def test_pop_newset_overwrites_current_dataset_when_requested():
     assert current_set == 1
     assert current["setname"] == "updated"
     assert alleeg[0]["setname"] == "updated"
-    assert command == "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, 'overwrite', 'on');"
+    assert command == "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'overwrite', 'on', 'gui', 'off');"
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("old_saved, has_previous_file_row", [("no", True), ("yes", False)])
+def test_newset_prompts_to_save_only_a_modified_previous_dataset(
+    qt_dialogs, tmp_path, old_saved, has_previous_file_row
+):
+    old = _eeg(name="original")
+    old.update(saved=old_saved, filename="original.set", filepath=str(tmp_path))
+
+    class Inspect:
+        def run(self, spec, initial_values=None):
+            fields = qt_dialogs.build(spec)
+            assert ("saveold" in fields) == has_previous_file_row
+            if has_previous_file_row:
+                assert fields["oldfile"].text() == str(tmp_path / "original.set")
+                fields["saveold"].setChecked(True)
+                assert fields["oldfile"].isEnabled()
+                return {"overwrite": True, "saveold": True, "oldfile": str(tmp_path / "copy.set")}
+            return None
+
+    _, _, _, command = pop_newset([old], _eeg(name="processed"), 1, gui=True, renderer=Inspect())
+    if has_previous_file_row:
+        assert (tmp_path / "copy.set").is_file()
+        assert "saveold" in command
+
+
+@pytest.mark.gui
+def test_newset_hides_saveold_row_when_currentset_selects_multiple_datasets(qt_dialogs, tmp_path):
+    first = _eeg(name="first")
+    first.update(saved="no", filename="first.set", filepath=str(tmp_path))
+    alleeg = [first, _eeg(name="second")]
+    assert alleeg[0]["saved"] == "no"
+
+    class Inspect:
+        def run(self, spec, initial_values=None):
+            fields = qt_dialogs.build(spec)
+            assert "overwrite" in fields
+            assert "saveold" not in fields
+            assert "oldfile" not in fields
+            return {"overwrite": False}
+
+    alleeg, _current, current_set, command = pop_newset(
+        alleeg, _eeg(name="merged"), [1, 2], gui=True, renderer=Inspect()
+    )
+    assert len(alleeg) == 3
+    assert current_set == 3
+    assert command == "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, [1 2], 'gui', 'off');"
+
+
+def test_newset_gui_saveold_with_empty_filename_raises():
+    class EmptyOldFile:
+        def run(self, _spec, initial_values=None):
+            return {"overwrite": True, "saveold": True, "oldfile": ""}
+
+    with pytest.raises(ValueError, match="saveold requires the existing dataset to have filename and filepath"):
+        pop_newset([_eeg(name="original")], _eeg(name="processed"), 1, gui=True, renderer=EmptyOldFile())
 
 
 def test_pop_newset_gui_choice_can_create_new_dataset():
@@ -71,10 +129,7 @@ def test_pop_newset_gui_choice_can_create_new_dataset():
     assert current_set == 2
     assert current["setname"] == "processed"
     assert current["comments"] == "new notes"
-    assert command == (
-        "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, "
-        "'setname', 'processed', 'comments', 'new notes', 'overwrite', 'off');"
-    )
+    assert command == ("[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'comments', 'new notes', 'gui', 'off');")
 
 
 def test_pop_newset_gui_description_button_value_updates_comments():
@@ -92,8 +147,7 @@ def test_pop_newset_gui_description_button_value_updates_comments():
     assert current_set == 2
     assert current["comments"] == "edited notes"
     assert command == (
-        "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, "
-        "'setname', 'processed', 'comments', 'edited notes', 'overwrite', 'off');"
+        "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'comments', 'edited notes', 'gui', 'off');"
     )
 
 
@@ -112,9 +166,7 @@ def test_pop_newset_gui_untouched_description_button_preserves_comments():
     assert len(alleeg) == 2
     assert current_set == 2
     assert current["comments"] == "old notes"
-    assert command == (
-        "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, 'setname', 'processed', 'overwrite', 'off');"
-    )
+    assert command == ("[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'gui', 'off');")
 
 
 def test_pop_newset_gui_choice_can_overwrite_current_dataset():
@@ -131,9 +183,7 @@ def test_pop_newset_gui_choice_can_overwrite_current_dataset():
     assert len(alleeg) == 1
     assert current_set == 1
     assert current["setname"] == "processed"
-    assert command == (
-        "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, 'setname', 'processed', 'overwrite', 'on');"
-    )
+    assert command == ("[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 1, 'overwrite', 'on', 'gui', 'off');")
 
 
 def test_pop_newset_gui_cancel_retrieves_original_without_history_command():

@@ -19,15 +19,15 @@ from tools.eeglab_test_port_audit import (
 )
 
 
-def test_discovers_wrapper_regression_and_nonstandard_limo_methods(tmp_path: Path) -> None:
+def test_discovers_wrapper_regression_and_limo_methods(tmp_path: Path) -> None:
     suite_root = _source_fixture(tmp_path)
 
     scenarios = discover_matlab_test_scenarios(suite_root)
 
     assert scenarios == {
         MatlabTestScenario("regression_tests/t_regression.m", "testRegression"),
-        MatlabTestScenario("unittesting_limo/limo_wrapperTest.m", "limo_test1"),
-        MatlabTestScenario("unittesting_limo/limo_wrapperTest.m", "limo_test2"),
+        MatlabTestScenario("unittesting_limo/limo_wrapperTest.m", "test_integration"),
+        MatlabTestScenario("unittesting_limo/limo_wrapperTest.m", "test_preprocessing"),
         MatlabTestScenario("unittesting_miscfunc/example/example_wrapperTest.m", "test_alpha"),
         MatlabTestScenario("unittesting_miscfunc/example/example_wrapperTest.m", "test_beta"),
     }
@@ -147,6 +147,17 @@ def test_discovery_ignores_commented_definitions_and_reference_checkout(tmp_path
     assert len(discover_matlab_test_scenarios(suite)) == 5
 
 
+def test_discovery_excludes_the_tests_of_the_suite_harness(tmp_path: Path) -> None:
+    suite = _source_fixture(tmp_path)
+    for name in ("test_limo_test_helpers", "test_local_discovery", "test_workspace_fixture"):
+        (suite / "regression_tests" / f"{name}.m").write_text(
+            f"function tests = {name}\ntests = functiontests(localfunctions);\nfunction testHarness(~)\n",
+            encoding="utf-8",
+        )
+
+    assert len(discover_matlab_test_scenarios(suite)) == 5
+
+
 def test_audit_collects_pytest_provenance_normalizes_leaf_and_reports_exact_gaps(tmp_path: Path) -> None:
     suite_root = _source_fixture(tmp_path / "suite")
     suite_commit = _initialize_git_checkout(suite_root)
@@ -167,12 +178,12 @@ def test_audit_collects_pytest_provenance_normalizes_leaf_and_reports_exact_gaps
         MatlabTestScenario("unittesting_miscfunc/example/example_wrapperTest.m", "test_beta"),
     }
     assert set(report.missing) == {
-        MatlabTestScenario("unittesting_limo/limo_wrapperTest.m", "limo_test1"),
-        MatlabTestScenario("unittesting_limo/limo_wrapperTest.m", "limo_test2"),
+        MatlabTestScenario("unittesting_limo/limo_wrapperTest.m", "test_integration"),
+        MatlabTestScenario("unittesting_limo/limo_wrapperTest.m", "test_preprocessing"),
     }
     assert report.invalid_references == ()
     assert "Expected: 5; covered: 3; missing: 2" in format_report(report)
-    assert "unittesting_limo/limo_wrapperTest.m::limo_test1" in format_report(report)
+    assert "unittesting_limo/limo_wrapperTest.m::test_preprocessing" in format_report(report)
 
 
 def test_suite_validation_rejects_wrong_commit(tmp_path: Path) -> None:
@@ -309,9 +320,9 @@ def _source_fixture(root: Path) -> Path:
             function tests = limo_wrapperTest
             tests = functiontests(localfunctions);
 
-            function limo_test1(~)
+            function test_preprocessing(~)
 
-            function limo_test2(~)
+            function test_integration(~)
             """
         ),
         encoding="utf-8",

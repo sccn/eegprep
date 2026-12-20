@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from copy import deepcopy
+from importlib.resources import files
+from pathlib import Path
 import shutil
 
 import matplotlib
@@ -12,12 +15,12 @@ import pytest
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt
 
-from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
-from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.popfunc.pop_eegfilt import pop_eegfilt
 from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_runica import pop_runica
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent
+from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.eeglab_tests.assertions import matlab_field_concat
 
@@ -144,6 +147,58 @@ def test_reference_chanedit_original_locations(eeglab_backend, eeglab_suite_root
     )
 
 
+@contextmanager
+def _matlab_path_without_dipfit(engine):
+    # t_pop_chanedit_dipfit.m removeDipfit: drop every folder providing dipfitdefs.
+    original_path = engine.path()
+    try:
+        while found := engine.which("dipfitdefs"):
+            engine.rmpath(str(Path(found).parent), nargout=0)
+        yield
+    finally:
+        engine.path(original_path, nargout=0)
+
+
+def _first_channel_x(eeg):
+    # EEG.chanlocs(1).X: the MATLAB backend returns a 1-by-n struct array, the Python backend a list.
+    return np.ravel(eeg["chanlocs"], order="F")[0]["X"]
+
+
+@eeglab_test("regression_tests/t_pop_chanedit_dipfit.m", "testAliasWithDipfit")
+def test_reference_chanedit_dipfit_alias(eeglab_backend, eeglab_suite_root, request):
+    if request.config.getoption("--eeglab-backend") == "matlab":
+        if not request.getfixturevalue("eeglab_matlab_engine").which("dipfitdefs"):
+            pytest.skip("DIPFIT plugin not installed")
+    eeg = eeglab_backend("pop_loadset", str(eeglab_suite_root / "eeglab/sample_data/eeglab_data.set"))
+    eeg = eeglab_backend("pop_chanedit", eeg, "lookup", "standard-10-5-cap385.elp")
+    assert np.size(_first_channel_x(eeg)) == 1
+
+
+@eeglab_test("regression_tests/t_pop_chanedit_dipfit.m", "testShippedTemplateWithoutDipfit")
+def test_reference_chanedit_shipped_template_without_dipfit(eeglab_backend, eeglab_suite_root, request):
+    eeg = eeglab_backend("pop_loadset", str(eeglab_suite_root / "eeglab/sample_data/eeglab_data.set"))
+    if request.config.getoption("--eeglab-backend") != "matlab":
+        template = files("eegprep").joinpath("resources/montages/Standard-10-5-Cap385_witheog.elp")
+        eeg = eeglab_backend("pop_chanedit", eeg, "lookup", str(template))
+        assert np.size(_first_channel_x(eeg)) == 1
+        return
+    template = eeglab_suite_root / "eeglab/functions/supportfiles/Standard-10-5-Cap385_witheog.elp"
+    with _matlab_path_without_dipfit(request.getfixturevalue("eeglab_matlab_engine")):
+        eeg = eeglab_backend("pop_chanedit", eeg, "lookup", str(template))
+    assert np.size(_first_channel_x(eeg)) == 1
+
+
+@eeglab_test("regression_tests/t_pop_chanedit_dipfit.m", "testAliasWithoutDipfitGivesClearError")
+def test_reference_chanedit_alias_without_dipfit_error(eeglab_backend, eeglab_suite_root, request):
+    if request.config.getoption("--eeglab-backend") != "matlab":
+        pytest.skip("DIPFIT templates are always bundled with EEGPrep")
+    engine = request.getfixturevalue("eeglab_matlab_engine")
+    eeg = eeglab_backend("pop_loadset", str(eeglab_suite_root / "eeglab/sample_data/eeglab_data.set"))
+    with _matlab_path_without_dipfit(engine), pytest.raises(Exception, match="requires the DIPFIT plugin"):
+        assert engine.exist("dipfitdefs", "file") == 0
+        eeglab_backend("pop_chanedit", eeg, "lookup", "standard-10-5-cap385.elp")
+
+
 @eeglab_test("unittesting_popfunc/pop_eegfilt/popfunc_pop_eegfilt_wrapperTest.m", "test_test_pop_eegfilt")
 def test_reference_eegfilt_original_recording_and_defaults(eeglab_backend, eeglab_suite_root):
     eeg = eeglab_backend("pop_loadset", str(eeglab_suite_root / "eeglab/sample_data/eeglab_data.set"))
@@ -265,6 +320,35 @@ def test_reference_subcomp_original_recording(eeglab_backend, eeglab_suite_root)
     eeglab_backend("pop_subcomp", eeg, np.array([[3.0]]), 0.0)
 
 
+def _replay_history(eeglab_backend, request, com, eeg):
+    if request.config.getoption("--eeglab-backend") == "matlab":
+        return eeglab_backend("eegprep_test_replay_history", com, eeg)
+    namespace = {"EEG": eeg, "pop_subcomp": pop_subcomp}
+    exec(_console_python_command(com), namespace)
+    return namespace["EEG"]
+
+
+@eeglab_test("regression_tests/t_pop_subcomp_history.m", "testRetainHistoryReplays")
+def test_reference_subcomp_retain_history_replays(eeglab_backend, eeglab_suite_root, request):
+    eeg = eeglab_backend("pop_loadset", str(eeglab_suite_root / "eeglab/sample_data/eeglab_data_epochs_ica.set"))
+    kept, com = eeglab_backend("pop_subcomp", eeg, np.array([[2.0]]), 0.0, 1.0, nargout=2)
+    assert kept["icaweights"].shape[0] == 1
+    assert "[2], 0, 1);" in com
+    replayed = _replay_history(eeglab_backend, request, com, eeg)
+    np.testing.assert_array_equal(replayed["data"], kept["data"], strict=True)
+    np.testing.assert_array_equal(replayed["icaweights"], kept["icaweights"], strict=True)
+
+
+@eeglab_test("regression_tests/t_pop_subcomp_history.m", "testRemoveHistoryReplays")
+def test_reference_subcomp_remove_history_replays(eeglab_backend, eeglab_suite_root, request):
+    eeg = eeglab_backend("pop_loadset", str(eeglab_suite_root / "eeglab/sample_data/eeglab_data_epochs_ica.set"))
+    removed, com = eeglab_backend("pop_subcomp", eeg, np.array([[2.0]]), 0.0, nargout=2)
+    assert removed["icaweights"].shape[0] == eeg["icaweights"].shape[0] - 1
+    assert "[2], 0, 0);" in com
+    replayed = _replay_history(eeglab_backend, request, com, eeg)
+    np.testing.assert_array_equal(replayed["data"], removed["data"], strict=True)
+
+
 def _continuous_eeg(name: str = "continuous", *, nbchan: int = 4, pnts: int = 240) -> dict:
     srate = 100.0
     samples = np.arange(pnts, dtype=float)
@@ -359,35 +443,33 @@ def _epoched_eeg(name: str = "epoched") -> dict:
 
 @eeglab_test("unittesting_popfunc/importevent/popfunc_importevent_wrapperTest.m", "test_test_latency")
 def test_reference_importevent_original_named_workspace_variables(eeglab_backend, request):
-    options = (
-        "dataformat",
-        "array",
-        "nbchan",
-        0.0,
-        "data",
-        "eegdata",
-        "setname",
-        "importevent_bug",
-        "srate",
-        1.0,
-        "pnts",
-        0.0,
-        "xmin",
-        0.0,
-    )
+    # importevent.m resolves a char name with evalin('caller'). EEGPrep has no
+    # caller workspace, so this lane passes the same event array directly.
     matlab = request.config.getoption("--eeglab-backend") == "matlab"
+    data = np.zeros((2, 50))
     if matlab:
         engine = request.getfixturevalue("eeglab_matlab_engine")
-        engine.eval("global eegdata; eegdata = rand(2,50);", nargout=0)
-        workspace = None
+        engine.eval("global eegdata; eegdata = zeros(2,50);", nargout=0)
+        data_argument = "eegdata"
     else:
-        workspace = EEGPrepConsoleWorkspace(EEGPrepSession())
-        workspace.namespace["eegdata"] = np.random.default_rng().random((2, 50))
+        data_argument = data
     try:
-        eeg = (
-            eeglab_backend("pop_importdata", *options)
-            if workspace is None
-            else workspace.namespace["pop_importdata"](*options)
+        eeg = eeglab_backend(
+            "pop_importdata",
+            "dataformat",
+            "array",
+            "nbchan",
+            0.0,
+            "data",
+            data_argument,
+            "setname",
+            "importevent_bug",
+            "srate",
+            1.0,
+            "pnts",
+            0.0,
+            "xmin",
+            0.0,
         )
         events = []
         for values, timeunit in (
@@ -403,23 +485,18 @@ def test_reference_importevent_original_named_workspace_variables(eeglab_backend
                 "timeunit",
                 timeunit,
             )
-            if workspace is None:
-                # A tiny transport helper binds the literal caller variable;
-                # passing the cell contents directly would drop that workflow.
+            if matlab:
                 result = eeglab_backend("eegprep_test_importevent_caller", values, *arguments)
             else:
-                workspace.namespace["myEventValues"] = values
-                result = workspace.namespace["importevent"]("myEventValues", *arguments)
+                result = eeglab_backend("importevent", values, *arguments)
             events.append(result)
         first, second = (matlab_field_concat(result, "latency").T for result in events)
         assert_matlab_equal(first, second)
         assert first[0, 0] == 1.0
         assert first[1, 0] == 50.0
     finally:
-        if workspace is None:
+        if matlab:
             engine.eval("clear global eegdata; clear eegdata;", nargout=0)
-        else:
-            workspace.close()
 
 
 def test_current_pop_eegfilt_default_highpass_attenuates_sub_cutoff_signal():
@@ -485,6 +562,7 @@ def test_current_pop_mergeset_handles_continuous_epoched_list_and_pair_forms():
     )
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_current_pop_runica_extended_pca_produces_a_valid_reduced_decomposition():
     rng = np.random.default_rng(17)
     sources = np.vstack(
@@ -517,6 +595,7 @@ def test_current_pop_runica_extended_pca_produces_a_valid_reduced_decomposition(
     assert output["icachansind"].tolist() == list(range(6))
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_current_pop_selectevent_selects_epochs_using_a_custom_event_field():
     selected, event_indices = pop_selectevent(
         _epoched_eeg(), "position", 1, "deleteevents", "off", "deleteepochs", "on"

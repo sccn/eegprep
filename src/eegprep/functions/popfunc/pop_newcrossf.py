@@ -7,16 +7,19 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
-from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import (
     component_activations,
-    data_time_slice,
+    dialog_msec,
+    eeg_epoch_data,
     history_command,
     numeric_vector,
     parse_plot_options_text,
+    pointrange,
+    requested_tlimits,
     show_figures,
 )
-from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.timefreqfunc.newcrossf import newcrossf
 
 
@@ -61,9 +64,9 @@ def pop_newcrossf(
         tlimits = [float(EEG.get("xmin", 0)) * 1000.0, float(EEG.get("xmax", 0)) * 1000.0]
     if cycles is None:
         cycles = [3, 0.5]
-    signal1, signal2, times = _selected_signals(EEG, typeproc, num1, num2, tlimits)
+    signal1, signal2, tlimits_ms = _selected_signals(EEG, typeproc, num1, num2, tlimits)
     result = newcrossf(
-        signal1, signal2, signal1.shape[0], [times[0], times[-1]], float(EEG.get("srate", 1) or 1), cycles, **options
+        signal1, signal2, signal1.shape[0], tlimits_ms, float(EEG.get("srate", 1) or 1), cycles, **options
     )
     command = history_command(
         "pop_newcrossf", typeproc, _first_index(num1), _first_index(num2), tlimits, cycles, **options
@@ -83,30 +86,70 @@ def pop_newcrossf_dialog_spec(EEG: dict[str, Any], *, typeproc: int = 1) -> Dial
         ControlSpec("text", f"Second {unit} number", font_weight="bold"),
         ControlSpec("edit", tag="num2", value="2"),
         ControlSpec("spacer"),
-        ControlSpec("text", "Epoch time range [min max] (msec)", font_weight="bold"),
+        ControlSpec("text", "Epoch time range [min max] (msec)", font_weight="bold", tooltip="Sub epoch time limits"),
         ControlSpec(
             "edit",
             tag="tlimits",
-            value=f"{float(EEG.get('xmin', 0)) * 1000:g} {float(EEG.get('xmax', 0)) * 1000:g}",
+            value=f"{dialog_msec(EEG.get('xmin', 0))} {dialog_msec(EEG.get('xmax', 0))}",
         ),
         ControlSpec("spacer"),
-        ControlSpec("text", "Wavelet cycles (0->FFT, see Help)", font_weight="bold"),
+        ControlSpec(
+            "text",
+            "Wavelet cycles (0->FFT, see >> help timef)",
+            font_weight="bold",
+            tooltip="If 0 -> Use FFTs (with constant window length) {0 = FFT}\nIf >0 -> Number of cycles in each analysis wavelet\nIf [wavecycles factor] -> wavelet cycles increase with\nfrequency  beginning at wavecyles (0<factor<1; factor=1\n-> no increase, standard wavelets; factor=0 -> fixed epoch\nlength, as in FFT.  Else, 'mtaper' -> multitaper decomp.",
+        ),
         ControlSpec("edit", tag="cycles", value="3 0.5"),
         ControlSpec("spacer"),
         ControlSpec("text", "[set]->log. scale for frequencies (match STUDY)", font_weight="bold"),
-        ControlSpec("checkbox", tag="logscale", value=False),
+        ControlSpec("checkbox", tag="logscale", value=False, fit_width=False),
         ControlSpec("spacer"),
-        ControlSpec("text", "[set]->Linear coher / [unset]->Phase coher", font_weight="bold"),
-        ControlSpec("checkbox", tag="coher", value=False),
+        ControlSpec(
+            "text",
+            "[set]->Linear coher / [unset]->Phase coher",
+            font_weight="bold",
+            tooltip="Compute linear inter-trial coherence (coher)\nOR Amplitude-normalized inter-trial phase coherence (phasecoher)",
+        ),
+        ControlSpec("checkbox", tag="coher", value=False, fit_width=False),
         ControlSpec("spacer"),
-        ControlSpec("text", "Bootstrap significance level (Ex: 0.01 -> 1%)", font_weight="bold"),
+        ControlSpec(
+            "text",
+            "Bootstrap significance level (Ex: 0.01 -> 1%)",
+            font_weight="bold",
+            tooltip="If non-0, compute two-tailed bootstrap significance prob.\nlevel. Show non-signif. output values in green       {0}",
+        ),
         ControlSpec("edit", tag="alpha", value=""),
         ControlSpec("spacer"),
-        ControlSpec("text", "Optional newcrossf() arguments (see Help)", font_weight="bold"),
+        ControlSpec(
+            "text",
+            "Optional timef() arguments (see Help)",
+            font_weight="bold",
+            tooltip="See newcrossf() help via the Help button on the right...",
+        ),
         ControlSpec("edit", tag="options", value="'padratio', 1"),
+        ControlSpec(
+            "pushbutton",
+            "Help",
+            tag="options_help",
+            callback=CallbackSpec("show_help", params={"button": "options_help", "function": "newcrossf"}),
+        ),
         ControlSpec("spacer"),
-        ControlSpec("checkbox", "Plot coherence amplitude", tag="plotamp", value=True),
-        ControlSpec("checkbox", "Plot coherence phase", tag="plotphase", value=True),
+        ControlSpec(
+            "checkbox",
+            "Plot coherence amplitude",
+            tag="plotamp",
+            value=True,
+            fit_width=False,
+            tooltip="Plot coherence ampltitude image in the upper panel",
+        ),
+        ControlSpec(
+            "checkbox",
+            "Plot coherence phase",
+            tag="plotphase",
+            value=True,
+            fit_width=False,
+            tooltip="Plot coherence phase image in the lower panel",
+        ),
     ]
     return DialogSpec(
         title=(
@@ -119,25 +162,7 @@ def pop_newcrossf_dialog_spec(EEG: dict[str, Any], *, typeproc: int = 1) -> Dial
         function_name="pop_newcrossf",
         eeglab_source="functions/popfunc/pop_newcrossf.m",
         help_text="pophelp('pop_newcrossf')",
-        size=(908, 476),
-        row_spacing=4,
-        extra_stylesheet="""
-            QDialog#pop_newcrossf QLabel,
-            QDialog#pop_newcrossf QCheckBox,
-            QDialog#pop_newcrossf QLineEdit,
-            QDialog#pop_newcrossf QPushButton {
-                font-size: 11px;
-            }
-            QDialog#pop_newcrossf QLineEdit,
-            QDialog#pop_newcrossf QPushButton {
-                min-height: 15px;
-                max-height: 15px;
-            }
-            QDialog#pop_newcrossf QCheckBox::indicator {
-                width: 11px;
-                height: 11px;
-            }
-        """,
+        layout="supergui",
     )
 
 
@@ -168,23 +193,25 @@ def _run_gui(EEG: dict[str, Any], *, typeproc: int, renderer: Any | None = None)
 def _selected_signals(
     EEG: dict[str, Any], typeproc: int, num1: Any, num2: Any, tlimits: Any
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    data, times = data_time_slice(EEG, tlimits)
+    window = pointrange(EEG, tlimits, "pop_newcrossf")
+    requested = requested_tlimits(EEG, tlimits)
     first = int(_first_index(num1)) - 1
     second = int(_first_index(num2)) - 1
     if typeproc == 1:
-        if first < 0 or second < 0 or first >= data.shape[0] or second >= data.shape[0]:
-            raise ValueError(f"channel numbers must be 1-based and within 1..{data.shape[0]}")
-        return data[first, :, :], data[second, :, :], times
+        data = eeg_epoch_data(EEG)
+        nchan = data.shape[0]
+        if first < 0 or second < 0 or first >= nchan or second >= nchan:
+            raise ValueError(
+                f"pop_newcrossf: channel numbers must be from 1 to {nchan}. Channel 1 is the first channel."
+            )
+        return data[first, window, :], data[second, window, :], requested
     acts = component_activations(EEG)
-    full_times = np.linspace(float(EEG.get("xmin", 0)) * 1000.0, float(EEG.get("xmax", 0)) * 1000.0, acts.shape[1])
-    bounds = numeric_vector(tlimits)
-    if bounds.size == 2:
-        mask = (full_times >= bounds[0]) & (full_times <= bounds[1])
-        acts = acts[:, mask, :]
-        full_times = full_times[mask]
-    if first < 0 or second < 0 or first >= acts.shape[0] or second >= acts.shape[0]:
-        raise ValueError(f"component numbers must be 1-based and within 1..{acts.shape[0]}")
-    return acts[first, :, :], acts[second, :, :], full_times
+    ncomp = acts.shape[0]
+    if first < 0 or second < 0 or first >= ncomp or second >= ncomp:
+        raise ValueError(
+            f"pop_newcrossf: component numbers must be from 1 to {ncomp}. Component 1 is the first component."
+        )
+    return acts[first, window, :], acts[second, window, :], requested
 
 
 def _first_index(value: Any) -> int:

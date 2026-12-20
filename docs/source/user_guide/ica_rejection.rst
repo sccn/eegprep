@@ -44,12 +44,77 @@ matching MATLAB's ``runamica15``. Versions affected by `issue #435
 scrambling the samples read by AMICA. Recompute affected AMICA decompositions
 and downstream component labels and rejection decisions from the original data.
 
+pAMICA runs AMICA in Python with PyTorch, so it needs no executable.
+Install it with ``pip install "eegprep[pamica]"``, then call:
+
+.. code-block:: python
+
+   EEG = pop_runica(EEG, icatype="pamica", gui=False, max_iter=2000)
+
+The decomposition is computed by the ``pamica`` package, through its ``pamica.AMICA(backend='torch').fit`` pipeline, and not by EEGLAB's AMICA binary.
+It runs in float64 on the CPU with one thread and ``seed=5489``.
+That thread count is torch intra-op parallelism and the NumPy and SciPy BLAS and OpenMP pools, and ``EEG["etc"]["pamica"]["threads"]`` records the count those pools actually used.
+Reproducibility is pamica's promise: the same seed, data, settings, and pamica and torch versions give bit-identical weights in float64 on the CPU with one thread, on one machine.
+EEGPrep's tests check this on one host, by repeating a run and by replaying a run from its record.
+Another platform, another torch version, a GPU, or more threads is not covered by that check.
+The settings that reproduce a run are the ones recorded in ``EEG["etc"]["pamica"]``.
+A setting you do not pass takes eegprep's ``runamica15`` default, such as ``lrate=0.05``, ``do_newton=True``, and ``maxrej=3`` (EEGLAB's ``numrej``).
+These defaults follow eegprep's own table (``_AMICA_DEFAULTS``), which differs from EEGLAB's ``runamica15.m`` in places.
+The exception is ``block_size``, which is pAMICA's own 131072, because the 128 of ``runamica15`` is the block each thread of the Fortran program processes.
+Pass ``pcakeep`` to keep fewer components than channels.
+On the returned dataset, ``EEG['etc']['icaweights_beforerms'] @ EEG['icasphere']`` gives pAMICA's unmixing in the selected component order and sign convention.
+After ``pop_saveset`` and ``pop_loadset``, ``eeg_checkset`` can replace the backup with the already scaled weights. To recover the original fit, replay it using the input data and the settings in ``EEG['etc']['pamica']``.
+When reading settings from a saved file, convert integer settings such as ``newt_start`` to ``int``, flags to ``bool``, and an empty ``pcakeep`` to ``None`` before passing them to pAMICA.
+``pop_runica`` sorts components by variance by default, as it does for the other engines; ``reorder="off"`` keeps pAMICA's order, which ``eeg_pamica`` called directly keeps by default.
+``EEG["etc"]["pamica"]`` records the pamica and torch versions, the pamica ``backend`` class and ``pipeline`` that produced the decomposition, the device, the seed, the settings used, the rank that ran, the iteration count, the stop reason, and ``did_converge``.
+``did_converge`` is false when pAMICA used all ``max_iter`` iterations without meeting a convergence check.
+``ll_history`` is the log-likelihood of every iteration, indexed from 0, so you can check whether a fit that ended on ``max_iter`` was still improving, for example with ``np.diff(ll_history[-100:]).mean()``, without refitting.
+``do_reject`` stays off unless you turn it on. Turning it on uses ``maxrej=3``, ``rejsig=3.0``, ``rejstart=2`` and ``rejint=3``.
+EEGLAB calls the pass limit ``numrej``; pass that name or ``maxrej``. If both are passed and the values differ, ``eeg_pamica`` raises and tells you to pass only one.
+``rejstart`` and ``rejint`` count iterations from 1, as Fortran AMICA does: the first pass follows iteration ``rejstart``, then every ``rejint`` iterations, and ``maxrej`` is the most passes allowed.
+pAMICA uses that same test. Its loop index starts at 0, and it adds one before comparing with ``rejstart`` and ``rejint``.
+With rejection on, pAMICA drops low-likelihood samples during the fit.
+The record keeps the settings that ran (``do_reject``, ``rejsig``, ``rejstart``, ``rejint``, ``maxrej``) and three counts, ``rejection_passes``, ``n_good_samples`` and ``n_rejected_samples``.
+It does not keep a per-sample mask, so these values stay scalars, including after ``pop_saveset`` and ``pop_loadset``.
+``n_good_samples + n_rejected_samples`` is every sample of every trial.
+Under rejection the weights are the last iterate: each pass changes which samples the likelihood is averaged over, and pAMICA does not restore an earlier one.
+``returned_iter`` is that iterate's index into the likelihood history, starting at 0.
+``best_iter`` and ``best_ll`` are omitted. They would name the maximum of likelihoods that are not comparable, which is not the iterate the weights come from.
+If pAMICA ends on a non-finite value, ``pop_runica`` raises ``PamicaFitError`` (from ``eegprep.functions.popfunc.eeg_pamica``) and leaves the ICA fields unset.
+The ICA dialog does not list pAMICA yet, so choose it from the command line or the console.
+
+EEGPrep's test suite also compares a pAMICA decomposition of ``sample_data/eeglab_data.set`` with one from EEGLAB's ``runamica15`` binary, and prints the Hungarian-matched correlations of the unmixing rows and their Amari distance.
+That comparison is informational.
+The binary seeds its random start from the clock, so the numbers depend on that start: two runs of the same code gave a minimum matched correlation of 0.9966 and of 0.5339.
+
 Picard accepts EEGLAB's PCA option through ``options``. A positive value is the
 requested component count; a negative value subtracts dimensions from the
 selected channel count. For example, ``options={"pca": -1}`` computes one
 fewer component than channels, which is useful after average referencing. The
 initial unmixing matrix is sized to the reduced decomposition while remaining
 deterministic.
+
+``runica`` estimates that rank when ``pca`` is omitted. Average referencing
+leaves one near-null direction, so a 32-channel recording is decomposed into
+31 components. The estimate uses the first 3000 frames and keeps the smaller
+of the matrix rank and the number of covariance eigenvalues above ``1e-7``.
+The history command records the ``pca`` value. Pass ``pca`` to choose a
+different count; a negative value subtracts from the channel count and is not
+replaced by the estimate. The decomposition dialog applies the estimate on
+the same path as the console. ``eeg_runica`` applies the same estimate when
+``pca`` is omitted. ``bids_preproc`` calls ``eeg_runica`` for its runica
+stage, so that stage reduces rank the same way. A direct ``runica(data)``
+call does not reduce rank. Its sphering matrix is
+``2 * inv(sqrtm(cov(data)))``, which is not meaningful along the
+average-reference direction.
+
+The rank-31 reconstruction is the PCA projection of the recording. On the
+average-referenced tutorial data, EEGPrep stays on that projection to
+5.4e-13. EEGLAB's projectors agree with EEGPrep's to 2.3e-13 before scaling.
+After EEGLAB scales components to RMS microvolt and recomputes the
+activations, ``icawinv * icaweights * icasphere * data`` leaves EEGLAB's own
+projection by 5.7e-8, which is 7.1e-10 of the data root-mean-square. The
+mixing maps still agree after accounting for sign and order.
 
 Picard starts from an identity matrix by default. To choose a reproducible
 random starting point, call ``eeg_picard(EEG, random_state=42)`` or pass
@@ -58,9 +123,9 @@ An explicit ``w_init`` matrix takes precedence over the seed. Passing
 ``random_state=None`` explicitly uses NumPy's global random state, as in
 Python Picard. Different starts can converge to equivalent ICA solutions.
 
-``eeg_picard`` and ``eeg_runica`` then scale each component so the RMS of its
+``eeg_picard``, ``eeg_runica``, ``eeg_amica``, and ``eeg_pamica`` then scale each component so the RMS of its
 mixing column is 1, matching EEGLAB ``eeg_checkset`` with
-``option_scaleicarms`` on. The unscaled weights and sphere are stored in
+``option_scaleicarms`` on. On the returned dataset, the unscaled weights and sphere are stored in
 ``EEG["etc"]["icaweights_beforerms"]`` and
 ``EEG["etc"]["icasphere_beforerms"]``. ICLabel uses those scaled activations
 and topographies, so label probabilities change if the scale is skipped.
@@ -68,7 +133,8 @@ and topographies, so label probabilities change if the scale is skipped.
 ICLabel Workflow
 ================
 
-Run ICLabel after ICA:
+Run ICLabel after ICA. ICLabel runs on Open Neural Network Exchange (ONNX) Runtime, which the ``iclabel`` extra
+installs (``uv add "eegprep[iclabel]"``):
 
 .. code-block:: python
 
@@ -155,11 +221,15 @@ not a replacement for expert inspection.
 Visual Diagnostics
 ==================
 
-``pop_viewprops(EEG, typecomp=0)`` opens EEGPrep's native component-property
-browser. With ICLabel classifications present, component mode opens the
-``pop_prop_extended`` dashboard with scalp map, activity browser, ERP/image
-summary, spectrum, class probabilities, component accept/reject controls, and
+``pop_viewprops(EEG, typecomp=0)`` shows the component topography grid and the
+``pop_prop_extended`` dashboard. The dashboard contains the scalp map,
+activity browser, ERP/image summary, spectrum, class probabilities when a
+classifier matches the current ICA, component accept/reject controls, and
 DIPFIT projections when localized dipoles are already stored in ``EEG.dipfit``.
+Clicking a map opens that component's dashboard. Channel mode,
+``pop_viewprops(EEG, typecomp=1)``, shows the same dashboard for channels.
+A component request with no ICA asks for ``pop_runica``. Labels left behind
+after the decomposition was removed are not used.
 
 The activity browser uses EEGLAB-facing one-based component indices and
 preserves event display state through the ``scroll_event`` option.
@@ -167,9 +237,105 @@ preserves event display state through the ``scroll_event`` option.
 Network Availability
 ====================
 
-The standalone Python engine ships the default ICLabel network
-(``netICL.mat``). EEGLAB ``lite`` and ``beta`` network artifacts are not
-bundled in the Python package; requesting them with ``engine=None`` raises a
-clear limitation. They can still be requested through ``engine="matlab"`` or
-``engine="octave"`` when that runtime has an EEGLAB ICLabel checkout with those
-artifacts.
+The standalone Python engine ships one ICLabel network, the EEGLAB ``default``
+network, in two files, and classifies components with ``onnxruntime``. Install
+the ``iclabel`` extra (``eegprep[iclabel]``) to run it. Feature extraction, the
+cast to float32, four-way augmentation, and the output softmax are the same for
+both files.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 16 60
+
+   * - File
+     - Size
+     - What loads it
+   * - ``iclabel.onnx``
+     - 11.6 MB
+     - ``iclabel``, ``pop_iclabel``, and ``pop_iclabel_async`` on every native
+       platform. The weights are full-precision float32, so probabilities match
+       the PyTorch network of earlier releases to about 1e-6.
+   * - ``iclabel_int8.onnx``
+     - 2.9 MB
+     - The browser. The host page gives these bytes to ONNX Runtime Web, which
+       ``iclabel_async`` awaits under Pyodide. Only the convolution weights are
+       stored as 8-bit integers (weight-only quantization) to keep the download
+       small.
+
+EEGLAB ``lite`` and ``beta`` network artifacts are not bundled in the Python
+package; requesting them with ``engine=None`` raises a clear limitation. They
+can still be requested through ``engine="matlab"`` or ``engine="octave"``
+when that runtime has an EEGLAB ICLabel checkout with those artifacts.
+
+.. _iclabel_measured_agreement:
+
+Measured Agreement of the Two Files
+-----------------------------------
+
+The full-precision file matches the PyTorch network built from the same EEGLAB
+weights to float32 kernel noise. On the 217 evaluation components described
+below, the raw network outputs differ from PyTorch by at most 2.1e-06 and the
+averaged class probabilities by at most 1.2e-06, with the same top-1 class and
+keep-or-reject decision for every component
+(``tests/test_iclabel_quantization.py`` checks this against PyTorch whenever
+PyTorch is installed).
+
+Quantization changes the class probabilities of the 8-bit file slightly. To
+measure how much, the full-precision (float32) network classified a frozen set
+of 217 independent components, one recording from each of seven subjects of the
+public OpenNeuro dataset ds002680, and its probabilities were stored once as
+reference values (``tools/iclabel/evaluation_teacher_probabilities.npy``). The
+committed manifest ``tools/iclabel/evaluation_manifest.json`` records the
+recordings and the ICA settings. The 8-bit file passed all three acceptance
+criteria:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 46 18 18 18
+
+   * - Criterion
+     - Required
+     - Measured
+     - Passed
+   * - Components whose top-1 class matches
+     - at least 0.95
+     - 1.0 (217 of 217)
+     - yes
+   * - Components with the same keep-or-reject decision under the default
+       ``pop_icflag`` thresholds
+     - at least 0.99
+     - 1.0 (217 of 217)
+     - yes
+   * - Largest absolute difference in any class probability
+     - at most 0.015
+     - 0.01346
+     - yes
+
+The mean absolute probability difference was 0.00080. "Keep-or-reject" asks
+whether ``pop_icflag`` would flag the component for removal. A variant that
+also quantized the activations (calibrated int8) was evaluated during development
+and exceeded the 0.015 probability criterion, so it was not shipped.
+
+The complete report is ``tools/iclabel/parity_report.json``. It records the
+SHA-256 of ``iclabel_int8.onnx``, which the release workflow checks against the
+packaged file. Continuous integration also rebuilds both networks from
+``netICL.mat``, requires the full-precision export to match the shipped
+``iclabel.onnx`` to 1e-5 and the 8-bit file to produce network outputs
+identical to the shipped ``iclabel_int8.onnx`` on the evaluation components.
+
+These are measured agreement results on one frozen set, not an accuracy claim.
+A class is verified for the browser int8 network only when that set has at least
+20 of its components and int8 top-1 and default keep-or-reject agreement with
+the full-precision network are both at least 0.95. Only Other (193) is verified.
+On those Other components the largest absolute probability difference is 0.01123.
+Brain (18), Eye (5), Muscle (1), Heart (0), Line Noise (0), and Channel Noise (0)
+are unverified because each has fewer than 20 examples in the evaluation set.
+
+The browser keeps the int8 network. Native runs keep the
+full-precision network. Native results follow releases up to 0.5.0, which
+classified with PyTorch, to about 1e-6; results from the browser's 8-bit file
+can differ from them by up to 0.01346, the set-wide maximum on this set. That
+maximum is on a Brain component, not on Other.
+
+Developers who change ``netICL.mat`` or the quantization rebuild the packaged
+networks with the ``torch`` extra; the procedure is in :ref:`releasing`.

@@ -9,9 +9,9 @@ import numpy as np
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
 from matplotlib.patches import ConnectionPatch
-from scipy.signal import get_window, welch
 
-from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list, channel_has_coordinates
+from eegprep.functions.sigprocfunc.spectra import compute_spectra
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 
 # Lowest frequency plotted on the spectra axis, matching EEGLAB ``spectopo`` LOPLOTHZ.
@@ -37,6 +37,8 @@ def spectopo(
     percent: float = 100,
     freqs: Any = None,
     freqrange: Any = None,
+    limits: Any = None,
+    plotchans: Any = None,
     chanlocs: Any = None,
     topoplot_options: dict[str, Any] | None = None,
     title: str = "",
@@ -44,6 +46,11 @@ def spectopo(
     winsize: int | None = None,
     overlap: int = 0,
     nfft: int | None = None,
+    freqfac: int = 1,
+    mapnorm: Any = None,
+    reref: str = "off",
+    rmdc: str | bool = "off",
+    plotmean: str | bool = "off",
     wintype: str = "hamming",
     blckhn: int = 2,
 ):
@@ -54,14 +61,38 @@ def spectopo(
     and optional scalp maps are drawn at requested frequencies when channel
     locations are available.
     """
+    _validate_freqrange(freqrange, float(srate) / 2.0)
+    values = np.asarray(data, dtype=float)
+    orig_nchans = values.shape[0] if values.ndim >= 2 else 0
+    channel_subset = _resolve_plotchans(plotchans, orig_nchans)
+    effective_chanlocs = chanlocs
+    effective_mapnorm = mapnorm
+    if channel_subset is not None:
+        values = values[channel_subset]
+        locs_list = chanlocs_as_list(chanlocs)
+        if locs_list:
+            effective_chanlocs = [locs_list[int(idx)] for idx in channel_subset]
+        if effective_mapnorm is not None:
+            norm_arr = np.asarray(effective_mapnorm, dtype=float).ravel()
+            if norm_arr.size == orig_nchans:
+                effective_mapnorm = norm_arr[channel_subset]
+    reref_mode = str(reref).strip().lower()
+    if reref_mode not in {"off", "no", "averef"}:
+        raise ValueError(f"spectopo: 'reref' must be 'off', 'no', or 'averef', got {reref!r}")
+    if reref_mode == "averef" and values.ndim >= 2 and values.shape[0] > 1:
+        values = values - np.nanmean(values, axis=0, keepdims=True)
+    if _flag_is_on(rmdc, "rmdc"):
+        values = values - np.nanmean(values, axis=1, keepdims=True)
     spectra, frequency_values, specstd = compute_spectra(
-        data,
+        values,
         frames,
         srate,
         percent=percent,
         winsize=winsize,
         overlap=overlap,
         nfft=nfft,
+        freqfac=freqfac,
+        mapnorm=effective_mapnorm,
         wintype=wintype,
         blckhn=blckhn,
     )
@@ -72,103 +103,14 @@ def spectopo(
             frequency_values,
             freqs=freqs,
             freqrange=freqrange,
-            chanlocs=chanlocs,
+            limits=limits,
+            chanlocs=effective_chanlocs,
             topoplot_options=topoplot_options,
             title=title,
+            plotmean=plotmean,
+            nyquist=float(srate) / 2.0,
         )
     return spectra, frequency_values, None, None, specstd, figure
-
-
-def compute_spectra(
-    data: np.ndarray,
-    frames: int,
-    srate: float,
-    *,
-    percent: float = 100,
-    winsize: int | None = None,
-    overlap: int = 0,
-    nfft: int | None = None,
-    mapnorm: Any = None,
-    wintype: str = "hamming",
-    blckhn: int = 2,
-) -> tuple[np.ndarray, np.ndarray, None]:
-    """Return Welch spectra in dB as ``channels x frequencies``.
-
-    Epoched input (3-D ``(nchan, pnts, trials)`` or 2-D ``(nchan, pnts*trials)`` with
-    ``frames < sample_count``) is handled per epoch and averaged in linear power
-    before the dB conversion, matching EEGLAB ``spectopo``'s ``spectcomp``. 2-D
-    concatenated data is unstacked column-major to match MATLAB's ``reshape``.
-
-    ``mapnorm`` (a component scalp-map column) scales the linear power by
-    ``sqrt(mean(mapnorm**4))`` before the dB conversion, so a single component's
-    activation spectrum reflects its projected scalp power (EEGLAB ``spectopo.m``).
-    """
-    values = np.asarray(data, dtype=float)
-    if values.ndim == 3:
-        _, pnts, trials = values.shape
-        epochs = values
-    elif values.ndim == 2:
-        nchan, sample_count = values.shape
-        frames = int(frames) if frames > 0 else sample_count
-        if sample_count % frames:
-            raise ValueError("compute_spectra: sample count is not an integer multiple of frames")
-        trials = sample_count // frames
-        # column-major so trial ``k`` occupies samples ``[k*frames:(k+1)*frames]``,
-        # matching MATLAB's ``reshape(data, nchan, pnts, trials)``
-        epochs = values.reshape(nchan, frames, trials, order="F") if trials > 1 else values[:, :, np.newaxis]
-        pnts = frames
-    else:
-        raise ValueError("data must be a 2-D or 3-D channel-major array")
-
-    if percent <= 0 or percent > 100:
-        raise ValueError("percent must be in the range (0, 100]")
-    if percent < 100:
-        if trials > 1:
-            keep_trials = max(1, int(round(trials * percent / 100.0)))
-            epochs = epochs[:, :, :keep_trials]
-            trials = keep_trials
-        else:
-            keep = max(1, int(round(pnts * percent / 100.0)))
-            epochs = epochs[:, :keep, :]
-            pnts = keep
-
-    window_type = str(wintype).strip().lower()
-    if window_type not in {"hamming", "blackmanharris"}:
-        raise ValueError("wintype must be 'hamming' or 'blackmanharris'")
-    nperseg = int(winsize or min(round(srate), pnts))
-    if window_type == "blackmanharris":
-        divisor = int(blckhn)
-        if divisor <= 0:
-            raise ValueError("blckhn must be a positive integer")
-        nperseg = int(np.floor(nperseg / divisor + 0.5))
-    nperseg = max(1, min(nperseg, pnts))
-    noverlap = max(0, min(int(overlap), nperseg - 1))
-    # EEGLAB uses symmetric windows and disables detrending in pwelch.
-    window = get_window(window_type, nperseg, fftbins=False)
-    if window_type == "blackmanharris":
-        nfft = 1 << int(np.ceil(np.log2(nperseg)))
-    freqs = None
-    psd_sum: np.ndarray | None = None
-    for index in range(trials):
-        freqs, power = welch(
-            epochs[:, :, index],
-            fs=float(srate),
-            window=window,
-            nperseg=nperseg,
-            noverlap=noverlap,
-            nfft=nfft,
-            axis=1,
-            detrend=False,
-            scaling="density",
-        )
-        if psd_sum is None:
-            psd_sum = np.zeros_like(power)
-        psd_sum += power
-    psd_mean = psd_sum / trials
-    if mapnorm is not None:
-        psd_mean = psd_mean * np.sqrt(np.mean(np.asarray(mapnorm, dtype=float) ** 4))
-    spectra = 10.0 * np.log10(np.maximum(psd_mean, np.finfo(float).tiny))
-    return spectra, freqs, None
 
 
 def plot_spectra(
@@ -177,9 +119,12 @@ def plot_spectra(
     *,
     freqs: Any = None,
     freqrange: Any = None,
+    limits: Any = None,
     chanlocs: Any = None,
     topoplot_options: dict[str, Any] | None = None,
     title: str = "",
+    plotmean: str | bool = "off",
+    nyquist: float | None = None,
 ):
     """Plot spectra and optional scalp maps, mirroring EEGLAB ``spectopo``.
 
@@ -187,10 +132,11 @@ def plot_spectra(
     frequency markers by leader lines, with a ``+``/``-`` polarity colorbar on the
     right, as in EEGLAB.
     """
+    x_lim, y_lim, c_lim = _parse_limits(limits)
     requested_freqs = np.sort(_numeric_values(freqs))
     scalp_values, scalp_labels = _scalp_maps(spectra, frequency_values, requested_freqs)
     locs = chanlocs_as_list(chanlocs)
-    draw_maps = bool(scalp_values) and bool(locs)
+    draw_maps = bool(scalp_values) and _locations_usable(locs)
 
     if draw_maps:
         fig = plt.figure(figsize=(7.6, 6.2))
@@ -199,22 +145,35 @@ def plot_spectra(
         fig, spec_ax = plt.subplots(figsize=(7, 4))
 
     trace_labels = {}
-    for index, channel_spectrum in enumerate(spectra):
+    plot_mean = _flag_is_on(plotmean, "plotmean")
+    traces = np.nanmean(spectra, axis=0, keepdims=True) if plot_mean else spectra
+    for index, channel_spectrum in enumerate(traces):
         (line,) = spec_ax.plot(
             frequency_values, channel_spectrum, color=_TRACE_COLORS[(index + 1) % len(_TRACE_COLORS)], linewidth=2.0
         )
-        trace_labels[line] = f"Channel {index + 1}"
+        trace_labels[line] = "Mean" if plot_mean else f"Channel {index + 1}"
     _enable_trace_identification(fig, trace_labels)
     spec_ax.set_xlabel("Frequency (Hz)")
     spec_ax.set_ylabel(r"Log Power Spectral Density 10*log$_{10}$($\mu$V$^2$/Hz)")
     spec_ax.spines[["top", "right"]].set_visible(False)
 
-    low, high, min_idx, max_idx = frequency_window(frequency_values, requested_freqs, freqrange)
+    effective_freqrange = _effective_freqrange(freqrange, x_lim)
+    low, high, min_idx, max_idx = frequency_window(
+        frequency_values, requested_freqs, effective_freqrange, nyquist=nyquist
+    )
+    if _numeric_values(effective_freqrange).size < 2:
+        if x_lim[0] is not None:
+            low = x_lim[0]
+            min_idx = int(np.argmin(np.abs(frequency_values - low)))
+        if x_lim[1] is not None:
+            high = x_lim[1]
+            max_idx = int(np.argmin(np.abs(frequency_values - high)))
     spec_ax.set_xlim(low, high)
-    y_low, y_high = spectra_ylim(spectra, min_idx, max_idx)
+    y_low, y_high = _resolved_ylim(spectra, min_idx, max_idx, y_lim)
     if np.isfinite(y_low) and np.isfinite(y_high) and y_high > y_low:
         spec_ax.set_ylim(y_low, y_high)
 
+    map_options = _merge_clim_options(topoplot_options, c_lim)
     if draw_maps:
         _draw_maps_row(
             fig,
@@ -225,7 +184,7 @@ def plot_spectra(
             requested_freqs,
             frequency_values,
             spectra,
-            topoplot_options,
+            map_options,
         )
 
     if title:
@@ -235,13 +194,120 @@ def plot_spectra(
     return fig
 
 
+def _flag_is_on(value: Any, name: str) -> bool:
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text == "on":
+            return True
+        if text == "off":
+            return False
+    raise ValueError(f"spectopo: '{name}' must be 'on', 'off', True, or False, got {value!r}")
+
+
+def _resolve_plotchans(plotchans: Any, n_chans: int) -> np.ndarray | None:
+    vals = _numeric_values(plotchans)
+    if vals.size == 0:
+        return None
+    if not np.all(np.isfinite(vals)) or np.any(vals != np.trunc(vals)):
+        raise ValueError(f"spectopo: plotchans must be 1-based integers in 1..{n_chans}, got {plotchans!r}")
+    indices = vals.astype(int) - 1
+    if np.any(indices < 0) or np.any(indices >= n_chans):
+        raise ValueError(
+            f"spectopo: plotchans must be 1-based indices in 1..{n_chans}, got {vals.astype(int).tolist()}"
+        )
+    return indices
+
+
+def _parse_limits(
+    limits: Any,
+) -> tuple[tuple[float | None, float | None], tuple[float | None, float | None], tuple[float, float] | None]:
+    vals = _numeric_values(limits)
+    if vals.size == 0:
+        return (None, None), (None, None), None
+    if vals.size > 6:
+        raise ValueError("spectopo: limits must have at most 6 values [xmin xmax ymin ymax cmin cmax]")
+
+    def _opt(index: int) -> float | None:
+        if index >= vals.size or not np.isfinite(vals[index]):
+            return None
+        return float(vals[index])
+
+    x_lim = (_opt(0), _opt(1))
+    y_lim = (_opt(2), _opt(3))
+    c_min, c_max = _opt(4), _opt(5)
+    if (c_min is None) != (c_max is None):
+        raise ValueError("spectopo: limits 5 and 6 must both be finite or both be NaN")
+    c_lim = (c_min, c_max) if (c_min is not None and c_max is not None) else None
+    return x_lim, y_lim, c_lim
+
+
+def _effective_freqrange(freqrange: Any, x_lim: tuple[float | None, float | None]) -> Any:
+    if _numeric_values(freqrange).size >= 2:
+        return freqrange
+    if x_lim[0] is not None and x_lim[1] is not None:
+        return [x_lim[0], x_lim[1]]
+    return freqrange
+
+
+def _resolved_ylim(
+    spectra: np.ndarray, min_idx: int, max_idx: int, y_lim: tuple[float | None, float | None]
+) -> tuple[float, float]:
+    if y_lim[0] is None and y_lim[1] is None:
+        return spectra_ylim(spectra, min_idx, max_idx)
+    low_i, high_i = sorted((min_idx, max_idx))
+    window = spectra[:, low_i : high_i + 1]
+    if window.size == 0:
+        return (y_lim[0] if y_lim[0] is not None else np.nan, y_lim[1] if y_lim[1] is not None else np.nan)
+    y_low = y_lim[0] if y_lim[0] is not None else float(np.nanmin(window))
+    if y_lim[1] is not None:
+        return y_low, y_lim[1]
+    y_high = float(np.nanmax(window))
+    span = y_high - y_low
+    return (y_low if y_lim[0] is not None else y_low - span / 7.0), y_high + span / 7.0
+
+
+def _merge_clim_options(
+    topoplot_options: dict[str, Any] | None, c_lim: tuple[float, float] | None
+) -> dict[str, Any] | None:
+    if c_lim is None:
+        return topoplot_options
+    merged = dict(topoplot_options or {})
+    if not any(str(k).lower() == "maplimits" for k in merged):
+        merged["maplimits"] = [c_lim[0], c_lim[1]]
+    return merged
+
+
+def _validate_freqrange(freqrange: Any, nyquist: float) -> None:
+    bounds = _numeric_values(freqrange)
+    if bounds.size < 2:
+        return
+    low, high = float(bounds[0]), float(bounds[1])
+    if not (np.isfinite(low) and np.isfinite(high) and 0 <= low < high <= float(nyquist) + 1e-6):
+        raise ValueError(
+            "spectopo: freqrange must be [lo hi] with 0 <= lo < hi <= Nyquist "
+            f"({float(nyquist):g} Hz). Put the lower frequency first."
+        )
+
+
+def _locations_usable(chanlocs: Any) -> bool:
+    return any(channel_has_coordinates(loc) for loc in chanlocs_as_list(chanlocs))
+
+
 def frequency_window(
-    frequency_values: np.ndarray, requested_freqs: np.ndarray, freqrange: Any
+    frequency_values: np.ndarray,
+    requested_freqs: np.ndarray,
+    freqrange: Any,
+    nyquist: float | None = None,
 ) -> tuple[float, float, int, int]:
     """Return the (low, high) x-limits and their frequency indices, as EEGLAB does."""
     bounds = _numeric_values(freqrange)
     if bounds.size >= 2:
         low, high = float(bounds[0]), float(bounds[1])
+        step = float(np.nanmedian(np.diff(frequency_values))) if frequency_values.size > 1 else 0.0
+        ceiling = float(nyquist) if nyquist is not None else float(np.nanmax(frequency_values)) + max(step, 0.0)
+        _validate_freqrange([low, high], ceiling)
     else:
         low = LOPLOTHZ
         maxfreq = float(np.nanmax(requested_freqs)) if requested_freqs.size else float(np.nanmax(frequency_values))
@@ -408,6 +474,7 @@ def plot_component_spectra(
     channel_chanlocs: Any = None,
     freq: Any,
     freqrange: Any = None,
+    limits: Any = None,
     nicamaps: int = 5,
     icamaps: Any = None,
     topoplot_options: dict[str, Any] | None = None,
@@ -421,6 +488,7 @@ def plot_component_spectra(
     map plus each mapped component's scalp projection), joined to the marker by
     colored leader lines.
     """
+    x_lim, y_lim, c_lim = _parse_limits(limits)
     freqs_req = np.sort(_numeric_values(freq))  # EEGLAB sorts g.freq before taking the first
     f0 = float(freqs_req[0]) if freqs_req.size else float(frequency_values[len(frequency_values) // 2])
     fidx = int(np.argmin(np.abs(frequency_values - f0)))
@@ -458,10 +526,18 @@ def plot_component_spectra(
     spec_ax.set_xlabel("Frequency (Hz)")
     spec_ax.set_ylabel(r"Log Power Spectral Density 10*log$_{10}$($\mu$V$^2$/Hz)")
     spec_ax.spines[["top", "right"]].set_visible(False)
-    low, high, min_idx, max_idx = frequency_window(frequency_values, freqs_req, freqrange)
+    effective_freqrange = _effective_freqrange(freqrange, x_lim)
+    low, high, min_idx, max_idx = frequency_window(frequency_values, freqs_req, effective_freqrange)
+    if _numeric_values(effective_freqrange).size < 2:
+        if x_lim[0] is not None:
+            low = x_lim[0]
+            min_idx = int(np.argmin(np.abs(frequency_values - low)))
+        if x_lim[1] is not None:
+            high = x_lim[1]
+            max_idx = int(np.argmin(np.abs(frequency_values - high)))
     spec_ax.set_xlim(low, high)
     stacked = np.vstack([comp_spectra, data_rms[None, :]])
-    y_low, y_high = spectra_ylim(stacked, min_idx, max_idx)
+    y_low, y_high = _resolved_ylim(stacked, min_idx, max_idx, y_lim)
     if np.isfinite(y_low) and np.isfinite(y_high) and y_high > y_low:
         spec_ax.set_ylim(y_low, y_high)
 
@@ -488,7 +564,7 @@ def plot_component_spectra(
             )
         )
 
-    draw_maps = bool(comp_locs)
+    draw_maps = _locations_usable(comp_locs)
     if draw_maps:
         count = len(map_specs)
         top_y, top_h = 0.68, 0.24
@@ -499,7 +575,8 @@ def plot_component_spectra(
         spec_pos = spec_ax.get_position()
         marker_x = spec_pos.x0 + spec_pos.width * (f0 - low) / (high - low)
         realpos = _closestplot_slots(marker_x, slot_lefts)
-        plot_options = {"electrodes": "off", "maplimits": "absmax", **(topoplot_options or {})}
+        map_options = _merge_clim_options(topoplot_options, c_lim)
+        plot_options = {"electrodes": "off", "maplimits": "absmax", **(map_options or {})}
         for index, (values, label, colr, yval, lw, map_locs) in enumerate(map_specs):
             center = slot_lefts[realpos[index]] + slot / 2
             # Raise the composite map (index 0) so it stands out above the component row (EEGLAB spectopo).

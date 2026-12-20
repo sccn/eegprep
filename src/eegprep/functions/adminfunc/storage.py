@@ -218,6 +218,23 @@ class MemmapData:
         # Releasing our reference lets NumPy close the OS map once every view
         # is gone and avoids invalidating those still-live arrays.
 
+    def close_file(self) -> None:
+        """Close the OS mapping so the sidecar can be replaced.
+
+        The ndarray owns the buffer. Closing the mmap while that export is
+        still alive leaves the Windows file lock until a later collection.
+        Drop the array first, then close the handle.
+        """
+        array = self._array
+        self._array = None
+        if array is None:
+            return
+        array.flush()
+        handle = getattr(array, "_mmap", None)
+        del array
+        if handle is not None and not getattr(handle, "closed", True):
+            handle.close()
+
     def copy(self, order: str = "C") -> np.ndarray:
         """Return an in-memory copy of the mapped data."""
         return np.array(self._memmap(), copy=True, order=order)
@@ -804,22 +821,22 @@ def storedisk_enabled() -> bool:
     return bool(int(EEG_OPTIONS.get("option_storedisk", 0) or 0))
 
 
-def memmap_enabled() -> bool:
-    """Return whether sidecar data should load through ``numpy.memmap``."""
-    return bool(int(EEG_OPTIONS.get("option_memmapdata", 0) or 0))
-
-
-def savetwofiles_enabled() -> bool:
-    """Return whether ``pop_saveset`` should default to ``.set`` plus ``.fdt``."""
-    return bool(int(EEG_OPTIONS.get("option_savetwofiles", 0) or 0))
+def _metadata_int(eeg: dict[str, Any], key: str, default: int) -> int:
+    """Return one EEG count, keeping an explicit 0."""
+    value = eeg.get(key, default)
+    if value is None or value == "":
+        return default
+    return int(value)
 
 
 def eeg_data_shape(eeg: dict[str, Any]) -> tuple[int, ...]:
     """Return the channel-major EEG data shape from metadata."""
-    nbchan = int(eeg.get("nbchan", 0) or 0)
-    pnts = int(eeg.get("pnts", 0) or 0)
-    trials = int(eeg.get("trials", 1) or 1)
-    return (nbchan, pnts, trials) if trials > 1 else (nbchan, pnts)
+    nbchan = _metadata_int(eeg, "nbchan", 0)
+    pnts = _metadata_int(eeg, "pnts", 0)
+    trials = _metadata_int(eeg, "trials", 1)
+    if trials == 1:
+        return (nbchan, pnts)
+    return (nbchan, pnts, trials)
 
 
 def write_fdt(data: Any, filename: str | Path, eeg: dict[str, Any]) -> None:
@@ -836,8 +853,8 @@ def write_fdt(data: Any, filename: str | Path, eeg: dict[str, Any]) -> None:
         if array.size != int(np.prod(shape)):
             raise ValueError(f"EEG data shape {array.shape} does not match metadata shape {shape}")
         array = array.reshape(shape, order="F")
-    nbchan = int(eeg.get("nbchan", 0) or 0)
-    frames = int(eeg.get("pnts", 0) or 0) * int(eeg.get("trials", 1) or 1)
+    nbchan = _metadata_int(eeg, "nbchan", 0)
+    frames = _metadata_int(eeg, "pnts", 0) * _metadata_int(eeg, "trials", 1)
     matrix = array.reshape((nbchan, frames), order="F")
     np.asfortranarray(matrix).ravel(order="F").tofile(path)
 
@@ -882,6 +899,9 @@ def read_fdt(filename: str | Path, eeg: dict[str, Any]) -> np.ndarray:
     expected = int(np.prod(shape))
     if values.size != expected:
         raise ValueError(f"EEG data sidecar has {values.size} samples, expected {expected}")
+    if not EEG_OPTIONS["option_single"]:
+        # eeg_getdatact.m:243 reads 'float32' into double without option_single.
+        values = values.astype(np.float64)
     return values.reshape(shape, order="F")
 
 
@@ -974,12 +994,13 @@ def offload_storedisk_datasets(alleeg: list[dict[str, Any]], current_indices: se
 
 
 def dataset_with_loaded_data(eeg: dict[str, Any]) -> dict[str, Any]:
-    """Return a loaded copy of an offloaded dataset, or a deep copy otherwise."""
+    """Return a deep copy of a dataset with offloaded sample data loaded from its ``.set`` file."""
     data = eeg.get("data")
+    loaded = deepcopy(eeg)
     if not isinstance(data, OffloadedData):
-        return deepcopy(eeg)
+        return loaded
     from eegprep.functions.popfunc.pop_loadset import pop_loadset
 
-    loaded = pop_loadset(str(data.set_path))
-    loaded["saved"] = str(eeg.get("saved") or "yes")
+    # EEGLAB eeg_retrieve.m: eeg_checkset(EEG, 'loaddata') loads only EEG.data, keeping in-memory fields.
+    loaded["data"] = pop_loadset(str(data.set_path))["data"]
     return loaded

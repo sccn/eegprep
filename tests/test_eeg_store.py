@@ -124,6 +124,17 @@ def test_eeg_store_fills_lowest_empty_slot():
     assert [eeg["setname"] for eeg in alleeg] == ["first", "second", "third", "fourth"]
 
 
+def test_eeg_store_fills_slot_whose_fields_are_empty_arrays():
+    first = _eeg(name="first")
+    occupied = _eeg(name="third")
+    empty = {field: np.empty((0, 0)) for field in first}
+
+    alleeg, _checked, index = eeg_store([first, empty, occupied], [_eeg(name="second"), _eeg(name="fourth")])
+
+    assert index == [2, 4]
+    assert [eeg["setname"] for eeg in alleeg] == ["first", "second", "third", "fourth"]
+
+
 def test_eeg_store_preserves_justloaded_dataset_as_saved():
     alleeg, checked, index = eeg_store([], _eeg(saved="justloaded"), 0)
 
@@ -146,6 +157,29 @@ def test_eeg_store_handles_multiple_eeg_inputs_with_one_based_indices():
     assert indices == [1, 2]
     assert [eeg["setname"] for eeg in current] == ["first", "second"]
     assert [eeg["setname"] for eeg in alleeg] == ["first", "second"]
+
+
+def test_eeg_store_accepts_whole_number_index():
+    alleeg, checked, index = eeg_store([], _eeg(name="third"), 3.0)
+
+    assert index == 3
+    assert len(alleeg) == 3
+    assert checked["setname"] == "third"
+    assert alleeg[2]["setname"] == "third"
+    assert alleeg[0] == {}
+    assert alleeg[1] == {}
+
+
+def test_eeg_store_uses_array_index_for_single_struct_dataset():
+    dataset = _eeg(name="third")
+    row = np.array([[tuple(dataset.values())]], dtype=[(field, object) for field in dataset])
+
+    alleeg, checked, index = eeg_store([], row, np.array([[3.0]]))
+
+    assert index == 3
+    assert len(alleeg) == 3
+    assert checked["setname"] == "third"
+    assert alleeg[2]["setname"] == "third"
 
 
 def test_eeg_store_replaces_existing_one_based_slot():

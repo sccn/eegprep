@@ -1,0 +1,205 @@
+{
+  "title": "Extract event from channel(s) - pop_chanevent()",
+  "geometry": [
+    [
+      1.5,
+      1,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1.5,
+      1,
+      1
+    ],
+    [
+      1.5,
+      1,
+      1
+    ],
+    [
+      1.5,
+      1,
+      1
+    ],
+    [
+      1.5,
+      1,
+      1
+    ],
+    [
+      1
+    ],
+    [
+      1.5,
+      1,
+      1
+    ],
+    [
+      1.5,
+      1,
+      1
+    ],
+    [
+      1.5,
+      1,
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Event channel(s)",
+      "tooltipstring",
+      "indexes of event channels"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Preprocessing transform (data='X')",
+      "tooltipstring",
+      "For example, 'X>3' will test the value of X\nat each time point (returning 1 if the data channel value\nis larger than 3, and 0 otherwise)."
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      ""
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Optional. Ex: X>3"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Transitions to extract? (up|down)",
+      "tooltipstring",
+      "Extract events whenever values in the (transformed) event channel(s) shift up\n('leading'), down ('trailing') or either ('both').\nAFTER SCROLLING CLICK TO SELECT"
+    ],
+    [
+      "style",
+      "listbox",
+      "string",
+      "up (leading)|both|down (trailing)",
+      "value",
+      1
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "(click to select)"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Transition length (1=perfect edges)",
+      "tooltipstring",
+      "Increase this number to avoid having events very close to each other due.\nto a not perfectly straight edge"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "0"
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Assign duration to each events?",
+      "tag",
+      "dur",
+      "tooltipstring",
+      "You may assign an event duration to each event if you select to detect\nevent on the leading edge above. Event will last as long as the signal is non-0."
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "value",
+      0,
+      "tag",
+      "dur"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "(set=yes)"
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "Delete event channel(s)? "
+    ],
+    [
+      "style",
+      "checkbox",
+      "value",
+      1
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "(set = yes)"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Delete old events if any? "
+    ],
+    [
+      "style",
+      "checkbox",
+      "value",
+      1
+    ],
+    [],
+    [
+      "style",
+      "text",
+      "string",
+      "All events of same type? ",
+      "tooltipstring",
+      "If set, all transitions are considered the same event type,\nIf unset, each (transformed) event channel value following a transition\ndetermines an event type (Ex: Detecting leading-edge transitions of\n0 0 1 0 2 0 ...  produces event types 1 and 2)."
+    ],
+    [
+      "style",
+      "checkbox",
+      "value",
+      0
+    ],
+    []
+  ],
+  "name": "pop_chanevent",
+  "source": "functions/popfunc/pop_chanevent.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

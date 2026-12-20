@@ -1,0 +1,221 @@
+{
+  "name": "pop_adjustevents.continuous",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 794.6331819557977,
+    "height": 195.9183673469388
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Event type(s) to adjust (all by default): ",
+      "tag": "",
+      "position": [
+        40.142016348773836,
+        152.79319727891158,
+        310.9333333333332,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        281.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "events",
+      "position": [
+        379.0339327883741,
+        151.9931972789116,
+        209.26575840145307,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "...",
+      "tag": "",
+      "position": [
+        616.2582742960942,
+        151.9931972789116,
+        141.48737511353318,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        16,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Add in milliseconds (can be negative)",
+      "tag": "",
+      "position": [
+        40.142016348773836,
+        126.12653061224492,
+        310.9333333333332,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        282.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "edit_time",
+      "position": [
+        379.0339327883741,
+        125.32653061224492,
+        209.26575840145307,
+        23.999999999999986
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Or add in samples",
+      "tag": "",
+      "position": [
+        40.142016348773836,
+        99.45986394557823,
+        310.9333333333332,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        140,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "edit_samples",
+      "position": [
+        379.0339327883741,
+        98.65986394557824,
+        209.26575840145307,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "checkbox",
+      "string": "Force adjustment even when boundaries are present",
+      "tag": "force",
+      "position": [
+        40.142016348773836,
+        71.99319727891158,
+        717.6036330608537,
+        23.999999999999986
+      ],
+      "extent": [
+        0,
+        0,
+        394.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        589.7456494096276,
+        18.659863945578234,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        677.7456494096276,
+        18.659863945578234,
+        80,
+        24.000000000000004
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

@@ -75,7 +75,7 @@ def pop_firpm_dialog_spec(_EEG: dict[str, Any]) -> DialogSpec:
             (1, 0.75, 0.75),
         ),
         geomvert=(1, 1, 1, 1, 1, 1, 1, 1, 1),
-        size=(962, 440),
+        layout="supergui",
         help_text="pophelp('pop_firpm')",
         controls=(
             ControlSpec("text", "Cutoff frequency(ies) [hp lp] (~-6 dB; Hz):"),

@@ -10,14 +10,11 @@ import sys
 from pathlib import Path
 
 import eegprep
-from eegprep.extras import OPTIONAL_LIBRARIES, PUBLIC_EXTRAS
+from eegprep.extras import PUBLIC_EXTRAS, extra_for_library
 from eegprep.package_help import render_help
 
 HEAVY_MODULES = ("numpy", "scipy", "mne", "matplotlib", "h5py", "oct2py")
 SRC_ROOT = Path(eegprep.__file__).resolve().parent
-# pop_fileio reads .mat without mne. This wrapper rejects every other suffix,
-# so the static call to pop_fileio is not an mne path.
-_FORMAT_BRANCH_FALSE_POSITIVES = frozenset({"pop_fileio_brainvision_mat"})
 _PRIVATE_DIR = {"logging", "Any", "setup_logging", "render_help", "importlib"}
 
 
@@ -227,10 +224,7 @@ def _public_optional_extras() -> dict[str, str]:
     for key, name in public.items():
         if key not in functions:
             continue
-        found = {OPTIONAL_LIBRARIES[library] for library in reached_libraries(key)}
-        if name in _FORMAT_BRANCH_FALSE_POSITIVES:
-            assert found == {"mne"}, (name, found)
-            continue
+        found = {extra_for_library(name, library) for library in reached_libraries(key)}
         if not found:
             continue
         if len(found) == 1:

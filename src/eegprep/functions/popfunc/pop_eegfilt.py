@@ -97,7 +97,7 @@ def pop_eegfilt_dialog_spec(_EEG: dict[str, Any]) -> DialogSpec:
         eeglab_source="functions/popfunc/pop_eegfilt.m",
         geometry=((3, 1), (3, 1), (3, 1), (1,), (1,), (1,), (1,), (1,), (1,)),
         geomvert=(1, 1, 1, 1, 1, 1, 1, 1, 1),
-        size=(629, 440),
+        layout="supergui",
         help_text="pophelp('pop_eegfilt')",
         controls=(
             ControlSpec("text", "Lower edge of the frequency pass band (Hz)"),

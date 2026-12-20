@@ -2,12 +2,42 @@
 
 `pop_editoptions` updates EEGPrep's EEGLAB-style option registry.
 
-The main GUI exposes two preferences. Enabling advanced menus shows legacy/full
-EEGLAB menu items represented in EEGPrep's menu inventory; disabling it returns
-to the default simplified menu. The native file dialog preference chooses
-between the operating system's file panels (default) and Qt file dialogs for
-this process; `eegprep-console` uses Qt dialogs unless launched with
-`--native-file-dialogs`.
+File > Preferences controls disk storage of inactive datasets, the default
+MATLAB `.set` file format (`option_saveversion6`: MATLAB v6 when checked,
+MATLAB v7.3 HDF5 when unchecked; keep MATLAB v6 checked for portable files
+that Octave can read), numerical boundary events, and native file dialogs.
+
+These EEGLAB options have no meaning in Python and are not in the window:
+
+- Two-file saving: EEGPrep saves a new dataset in one file. Use
+  `pop_saveset(..., savemode="twofiles")` for a `.fdt` sidecar.
+- Saving fields as individual variables (the 2021 format): always on.
+- EEG object, HTML in graphics, additional MATLAB toolboxes: MATLAB features.
+- Show all menu items from previous EEGLAB versions: set `option_allmenus`
+  from a script instead.
+- Memory-mapped arrays: not a preference in Python. Use
+  `pop_loadset(..., memmap=True)` to map a `.fdt` sidecar.
+- Single precision: set `option_single` from a script. With `1` (the default)
+  functions return `EEG["data"]` and `EEG["icaact"]` in single precision, so a
+  dataset saved and loaded again equals the one in memory. With `0` they stay
+  in double precision.
+- RMS scaling of ICA activities: always on.
+- Show advanced options and plugins pending approval: nothing to show.
+
+Their keys stay in `EEG_OPTIONS` with their defaults, so EEGLAB scripts and
+saved option files still load. `pop_saveset` and `pop_loadset` do not read
+the two-file or memory-map keys.
+
+The greyed preferences have no effect in EEGPrep: STUDY parallel processing
+(off, since EEGPrep would use Python multithreading rather than MATLAB's
+parallel toolbox), ICA caching, remembered folders, startup update checks,
+and STUDY cache size. Their registry values remain available to scripts but
+do not change these workflows. Use explicit function arguments where
+available. Use Help > Check for EEGPrep updates to check manually.
+
+GUI changes are saved to `~/.eegprep/options.json` and restored on the next
+launch. Cancel leaves current and saved preferences unchanged. MATLAB's
+`eeg_options.m` is not modified.
 
 Programmatic calls accept named options:
 
@@ -15,9 +45,10 @@ Programmatic calls accept named options:
 com = pop_editoptions(option_allmenus=1)
 com = pop_editoptions("option_storedisk", 1)
 com = pop_editoptions(option_native_dialogs=0)
+com = pop_editoptions(option_allmenus=1, persist=True)
 ```
 
-Reopen the main window after changing menu-mode options so the menu tree is
-rebuilt.
+Scripted changes are process-local unless `persist=True`. Native file-dialog
+overrides passed to the launcher still take precedence over the global setting.
 
 See also: EEG_OPTIONS

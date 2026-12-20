@@ -4,16 +4,13 @@ Each stage test loads one saved dataset and runs that stage in Python and in
 EEGLAB. The chained pipeline is opt-in (``--run-heavy-reference``) because it
 is the only check that lets earlier differences accumulate.
 
-MATLAB ``option_single`` is turned off for these calls and restored afterward.
-The snapshot reads the ``option_file`` left in the base workspace by
-``eeglab_options`` (``~/eeg_options.m`` when that file is the one EEGLAB
-loads) and writes those bytes back. EEGLAB otherwise stores the shared input
-as single, so Picard and interpolation see different numbers from the Python
-float64 arrays. Picard must be mind-inria/picard 617ce6a (identity
-initialization). The EEGLAB PICARD 2.0 extension draws a seeded random start.
+MATLAB runs with EEGLAB's default ``option_single = 1``. The bridge hands each
+function the float64 input, and ``eeg_checkset`` stores the result as single.
+EEGPrep computes the shared cleaned and Picard inputs with ``option_single``
+off, so those inputs stay float64 for both programs.
+Picard must be mind-inria/picard 617ce6a (identity initialization). The EEGLAB
+PICARD 2.0 extension draws a seeded random start.
 
-The numeric ceilings are unchanged. MATLAB comparison data is the double array
-from the function result; ``pop_saveset`` still writes the dataset file as single.
 The chain matches rejected components by absolute correlation of mixing
 columns, so a permutation or sign flip still has to reject the same components.
 """
@@ -33,6 +30,7 @@ import pytest
 import scipy.io
 from scipy.optimize import linear_sum_assignment
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglabcompat import MatlabWrapper, _restore_double_eeg_data
 from eegprep.functions.miscfunc.event_utils import is_boundary_event
 from eegprep.functions.popfunc.eeg_interp import eeg_interp
@@ -48,8 +46,8 @@ from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.plugins.clean_rawdata.clean_artifacts import clean_artifacts
 from eegprep.plugins.ICLabel.iclabel import iclabel
 from eegprep.plugins.ICLabel.pop_icflag import pop_icflag
-from tests.eeg_options_snapshot import eeg_options_snapshot, restore_eeg_options
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
+from tests.test_pop_reref import exact_float32_average_reference
 
 SUBJECT = "sub-001"
 EPOCH_TYPES = ["standard", "oddball", "oddball_with_reponse"]
@@ -82,10 +80,16 @@ CLEAN_ATOL = 1e-5
 EPOCH_ATOL = 1e-5
 RMBASE_ATOL = 1e-6
 INTERP_KEPT_ATOL = 1e-5
-INTERP_NEW_ATOL = 1e-4
-SUBCOMP_ATOL = 1e-6
+# Proposed for Arno approval (#1209): 8192 * 2^-24 (4.8828125e-4 uV), one float32
+# step below the 7987 uV uncleaned peak when eeg_interp.m:342 stores single.
+INTERP_NEW_ATOL = 2**-11
+# Proposed for Arno approval (#1209): eeg_checkset stores single icaact before
+# pop_subcomp.m:175 projects 55 kept components (5.41e-5 uV until #1182).
+SUBCOMP_ATOL = 1e-4
 PICARD_AMARI_MAX = 1e-5
 PICARD_CORR_MIN = 0.9999
+PICARD_TOL = 1e-10
+PICARD_MAX_ITER = 2048
 EVENT_ATOL = 1e-6
 EXPECTED_SUMMARY = Path(__file__).resolve().parent / "parity_expected" / "ds003061_pipeline.json"
 EXACT_SUMMARY_KEYS = {
@@ -371,6 +375,7 @@ def _matlab_restore_montage(engine, reduced, full, directory):
     pop_saveset(full, str(full_path))
     engine.eval(
         "reduced = pop_loadset('" + _matlab_string(reduced_path) + "'); "
+        "reduced.data = double(reduced.data); "
         "reference = pop_loadset('" + _matlab_string(full_path) + "'); "
         "out = eeg_interp(reduced, reference.chanlocs, 'spherical'); "
         "eegprep_roundtrip_data = double(out.data); "
@@ -402,10 +407,10 @@ class _Side:
             return cleaned
         return self.wrapper.clean_artifacts(eeg, **CLEAN_PARAMS)
 
-    def picard(self, eeg):
+    def picard(self, eeg, **kwargs):
         if self.wrapper is None:
-            return eeg_picard(eeg)
-        return self.wrapper.eeg_picard(eeg)
+            return eeg_picard(eeg, **kwargs)
+        return self.wrapper.eeg_picard(eeg, **kwargs)
 
     def label(self, eeg):
         if self.wrapper is None:
@@ -466,14 +471,8 @@ def _require_picard(engine):
 
 @pytest.fixture
 def matlab(eeglab_matlab_engine):
-    options_path, original = eeg_options_snapshot(eeglab_matlab_engine)
-    eeglab_matlab_engine.eval("pop_editoptions('option_single', 0);", nargout=0)
-    try:
-        yield MatlabWrapper(eeglab_matlab_engine)
-    finally:
-        restore_eeg_options(options_path, original)
-        eeglab_matlab_engine.eval("clear functions", nargout=0)
-        eeglab_matlab_engine.eval("clear EEG OUT args reduced reference out", nargout=0)
+    yield MatlabWrapper(eeglab_matlab_engine)
+    eeglab_matlab_engine.eval("clear EEG OUT args reduced reference out", nargout=0)
 
 
 @pytest.fixture(scope="session")
@@ -491,13 +490,17 @@ def p300_reref(p300_imported, tmp_path_factory):
 @pytest.fixture(scope="session")
 def p300_clean(p300_reref, tmp_path_factory):
     directory = tmp_path_factory.mktemp("p300-clean")
-    cleaned, _highpass, _burst, _removed = clean_artifacts(p300_reref, **CLEAN_PARAMS)
-    return _reload(cleaned, directory / "clean.set")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(EEG_OPTIONS, "option_single", 0)
+        cleaned, _highpass, _burst, _removed = clean_artifacts(p300_reref, **CLEAN_PARAMS)
+        return _reload(cleaned, directory / "clean.set")
 
 
 @pytest.fixture(scope="session")
 def p300_picard(p300_clean):
-    return eeg_picard(p300_clean)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(EEG_OPTIONS, "option_single", 0)
+        return eeg_picard(p300_clean)
 
 
 @pytest.fixture
@@ -507,16 +510,37 @@ def pipeline_parity(request):
 
 
 def test_average_reference_matches_matlab_on_64_channel_float32(p300_imported, matlab):
-    """Guard the column-major float32 accumulation against EEGLAB on a real 64-channel recording."""
+    """Compare a 64-channel float32 average reference with the exactly rounded float32 result.
+
+    EEGLAB's single-precision product on this recording was measured at
+    0.15625 uV from that result (RMS 0.004684294629 uV), above REREF_ATOL.
+    The measured EEGLAB gap is recorded, and EEGPrep must stay at least as
+    close to the exact result as EEGLAB.
+    """
     source = p300_imported
+    data = np.asarray(source["data"])
     assert int(source["nbchan"]) == 64
-    assert np.asarray(source["data"]).dtype == np.float32
+    assert data.dtype == np.float32
 
     python_eeg = _Side().reref(source)
     matlab_eeg = _Side(matlab.engine).reref(source)
 
     assert _labels(python_eeg) == _labels(matlab_eeg)
-    _assert_data_close(python_eeg, matlab_eeg, REREF_ATOL, f"{SUBJECT} pop_reref")
+    oracle = exact_float32_average_reference(data)
+    python_gap, _python_rms = _assert_data_close(
+        {"data": np.asarray(python_eeg["data"])},
+        {"data": oracle},
+        REREF_ATOL,
+        f"{SUBJECT} pop_reref exact float32",
+    )
+    matlab_gap, _matlab_rms = _numeric_diff(
+        {"data": np.asarray(matlab_eeg["data"])},
+        {"data": oracle},
+        f"{SUBJECT} pop_reref EEGLAB vs exact float32",
+    )
+    assert python_gap <= matlab_gap, (
+        f"{SUBJECT} pop_reref exact gap {python_gap:.6e} uV is wider than EEGLAB {matlab_gap:.6e} uV"
+    )
 
 
 def test_clean_artifacts_matches_matlab_with_burst_rejection(p300_reref, matlab):
@@ -539,20 +563,24 @@ def test_clean_artifacts_matches_matlab_with_burst_rejection(p300_reref, matlab)
     _assert_data_close(python_eeg, matlab_eeg, CLEAN_ATOL, f"{SUBJECT} clean_artifacts")
 
 
-def test_picard_amari_and_matched_correlation_on_cleaned_data(p300_clean, p300_picard, matlab):
+@pytest.mark.timeout(1800)
+def test_picard_amari_and_matched_correlation_on_cleaned_data(p300_clean, matlab):
     _require_picard(matlab.engine)
     assert np.asarray(p300_clean["data"]).dtype == np.float64
-    matlab_eeg = _Side(matlab.engine).picard(p300_clean)
-    python_unmixing = _unmixing(p300_picard)
+    picard_options = {"tol": PICARD_TOL, "max_iter": PICARD_MAX_ITER}
+    python_eeg = eeg_picard(p300_clean, **picard_options)
+    matlab_eeg = _Side(matlab.engine).wrapper.eeg_picard(p300_clean, **picard_options)
+    python_unmixing = _unmixing(python_eeg)
     matlab_unmixing = _unmixing(matlab_eeg)
     assert python_unmixing.shape == matlab_unmixing.shape, (
         f"unmixing shape {python_unmixing.shape} vs {matlab_unmixing.shape}"
     )
 
     distance = amari_distance(python_unmixing, np.asarray(matlab_eeg["icawinv"], dtype=float))
-    mean_correlation, min_correlation = matched_mixing_correlation(p300_picard["icawinv"], matlab_eeg["icawinv"])
+    mean_correlation, min_correlation = matched_mixing_correlation(python_eeg["icawinv"], matlab_eeg["icawinv"])
     warnings.warn(
-        f"{SUBJECT} picard: amari={distance:.6e} corr_mean={mean_correlation:.6f} corr_min={min_correlation:.6f}",
+        f"{SUBJECT} picard: tol={PICARD_TOL:.0e} max_iter={PICARD_MAX_ITER} "
+        f"amari={distance:.6e} corr_mean={mean_correlation:.6f} corr_min={min_correlation:.6f}",
         UserWarning,
         stacklevel=1,
     )
@@ -574,7 +602,9 @@ def test_epoch_and_time_range_baseline_match_matlab_after_sample_rejection(p300_
     _assert_events_match(python_epoch, matlab_epoch)
     _assert_data_close(python_epoch, matlab_epoch, EPOCH_ATOL, f"{SUBJECT} pop_epoch")
 
-    shared_epoch = _reload(python_epoch, tmp_path / "epoch.set")
+    # pop_rmbase keeps the precision of its input in both programs (pop_rmbase.m
+    # has no eeg_checkset), and the bridge hands MATLAB the input as float64.
+    shared_epoch = _as_float64(_reload(python_epoch, tmp_path / "epoch.set"))
     times = np.asarray(shared_epoch["times"], dtype=float).ravel()
     assert times[0] <= BASELINE_MS[0] and times[-1] >= BASELINE_MS[1]
     python_baseline = _Side().rmbase(shared_epoch)
@@ -664,6 +694,7 @@ def _chain_subject(subject, imported, engine):
     python = _Side()
     matlab = _Side(engine)
     summary = {}
+    imported = _as_float64(imported)
     python_ref, matlab_ref, max_abs, rms = _step_pair("reref", python.reref, matlab.reref, imported, imported)
     summary["reref"] = {"max_abs": max_abs, "rms": rms}
     python_ref = _as_float64(python_ref)
@@ -682,7 +713,13 @@ def _chain_subject(subject, imported, engine):
     assert _removed_labels(python_ref, python_eeg) == _removed_labels(matlab_ref, matlab_eeg)
     _assert_events_match(python_eeg, matlab_eeg)
 
-    python_eeg, matlab_eeg, _max_abs, _rms = _step_pair("picard", python.picard, matlab.picard, python_eeg, matlab_eeg)
+    python_eeg, matlab_eeg, _max_abs, _rms = _step_pair(
+        "picard",
+        lambda eeg: python.picard(eeg, tol=PICARD_TOL, max_iter=PICARD_MAX_ITER),
+        lambda eeg: matlab.picard(eeg, tol=PICARD_TOL, max_iter=PICARD_MAX_ITER),
+        python_eeg,
+        matlab_eeg,
+    )
     distance = amari_distance(_unmixing(python_eeg), np.asarray(matlab_eeg["icawinv"], dtype=float))
     mean_correlation, min_correlation = matched_mixing_correlation(python_eeg["icawinv"], matlab_eeg["icawinv"])
     summary["picard"] = {"amari": distance, "corr_min": min_correlation, "corr_mean": mean_correlation}

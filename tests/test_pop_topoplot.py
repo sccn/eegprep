@@ -3,12 +3,16 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
+from matplotlib.backend_bases import MouseEvent, NavigationToolbar2
+from matplotlib.collections import PathCollection
 import numpy as np
 import pytest
 
 from eegprep.functions.popfunc.pop_topoplot import (
+    _erp_maps,
     _latency_positions,
     _parse_items_text,
+    _parse_options_text,
     plot_channel_locations,
     pop_topoplot,
     pop_topoplot_dialog_spec,
@@ -193,8 +197,9 @@ def test_topoplot_blank_channel_locations_by_label_and_number():
     label_fig, *_ = topoplot([], chanlocs, style="blank", electrodes="labelpoint")
     number_fig, *_ = topoplot([], chanlocs, style="blank", electrodes="numpoint")
 
-    assert [text.get_text() for text in label_fig.axes[0].texts] == ["Fz", "Cz", "Pz"]
-    assert [text.get_text() for text in number_fig.axes[0].texts] == ["1", "2", "3"]
+    footer = {"3 of 3 electrode locations shown", "Click on electrodes to toggle name/number"}
+    assert [text.get_text() for text in label_fig.axes[0].texts if text.get_text() not in footer] == ["Fz", "Cz", "Pz"]
+    assert [text.get_text() for text in number_fig.axes[0].texts if text.get_text() not in footer] == ["1", "2", "3"]
     plt.close(label_fig)
     plt.close(number_fig)
 
@@ -235,6 +240,45 @@ def test_pop_topoplot_component_pages_scale_each_map_to_own_absmax():
     plt.close(figures[0])
 
 
+def _left_click(figure, axes):
+    figure.canvas.draw()
+    x, y = axes.transAxes.transform((0.5, 0.5))
+    figure.canvas.callbacks.process(
+        "button_press_event", MouseEvent("button_press_event", figure.canvas, x, y, button=1)
+    )
+
+
+@pytest.mark.parametrize("chanmatrix", [None, np.asarray([[1, 2, 0], [-3, 4, 5]])])
+def test_pop_topoplot_click_enlarges_map_with_title(chanmatrix):
+    eeg = create_test_eeg_with_ica(n_channels=6, n_samples=30, n_components=2)
+    if chanmatrix is not None:
+        eeg["chanmatrix"] = chanmatrix
+    figures = pop_topoplot(eeg, typeplot=0, items=[1, 2], rowcols=[1, 3], electrodes="off")
+    page = figures[0]
+    map_axes, blank_axes, colorbar_axes = page.axes[1], page.axes[2], page.axes[3]
+    before = set(plt.get_fignums())
+
+    _left_click(page, blank_axes)
+    _left_click(page, colorbar_axes)
+    assert set(plt.get_fignums()) == before
+
+    # A press made while the toolbar's zoom tool is on belongs to that tool.
+    toolbar = NavigationToolbar2(page.canvas)
+    toolbar.zoom()
+    _left_click(page, map_axes)
+    assert set(plt.get_fignums()) == before
+    toolbar.zoom()
+
+    _left_click(page, map_axes)
+    created = set(plt.get_fignums()) - before
+    assert len(created) == 1
+    popup = plt.figure(next(iter(created)))
+    np.testing.assert_allclose(popup.get_size_inches() * popup.dpi, [560, 420])
+    assert popup.axes[0].get_title() == map_axes.get_title()
+    np.testing.assert_array_equal(popup.axes[0].images[0].get_array(), map_axes.images[0].get_array())
+    plt.close("all")
+
+
 def test_pop_topoplot_item_text_parses_eeglab_colon_ranges():
     assert _parse_items_text("-100:50:0") == [-100.0, -50.0, 0.0]
     assert _parse_items_text("0.5:0.25:1") == [0.5, 0.75, 1.0]
@@ -256,6 +300,97 @@ def test_pop_topoplot_latency_positions_use_matlab_rounding():
     assert _latency_positions(eeg, np.array([500.0, 2500.0])).tolist() == [1, 3]
 
 
+def test_parse_options_text_reads_matlab_literals():
+    assert _parse_options_text("'plotchans', [1, 2, 3]")["plotchans"] == [1.0, 2.0, 3.0]
+    assert _parse_options_text("'plotchans', [1; 2; 3]")["plotchans"] == [1.0, 2.0, 3.0]
+    assert _parse_options_text("'title', 'a b, [1]'")["title"] == "a b, [1]"
+    assert _parse_options_text("'emarker', {'.', 5, 'k'}")["emarker"] == [".", 5.0, "k"]
+    emarker2 = _parse_options_text("'emarker2', {[1 2 3], 'o', 'r', 10, 1}")
+    assert emarker2 == {"emarker2": [[1.0, 2.0, 3.0], "o", "r", 10.0, 1.0]}
+    assert _parse_options_text("'plotchans', [1 2 [3 4]]")["plotchans"] == [1.0, 2.0, 3.0, 4.0]
+    assert _parse_options_text("'title', 'it''s on'")["title"] == "it's on"
+    assert _parse_options_text("'plotchans', []")["plotchans"] == []
+    assert _parse_options_text("'electrodes', 'off', 'colorbar', 'off'") == {
+        "electrodes": "off",
+        "colorbar": "off",
+    }
+
+
+def test_parse_options_text_matches_matlab_eval_edges():
+    assert _parse_options_text("'electrodes', 'off',") == {"electrodes": "off"}
+    assert _parse_options_text("'plotchans', [1, 2, 3,]")["plotchans"] == [1.0, 2.0, 3.0]
+    assert _parse_options_text("'emarker', {'.', 5,},")["emarker"] == [".", 5.0]
+    assert _parse_options_text("'title', '100% done'")["title"] == "100% done"
+    for bad in ("'plotchans', [1 2 {3 4}]", "'electrodes', 'off' % hide"):
+        with pytest.raises(ValueError, match=r"pop_topoplot:.*'electrodes', 'off'") as caught:
+            _parse_options_text(bad)
+        assert bad in str(caught.value)
+
+
+def test_pop_topoplot_option_text_forwards_emarker_and_rejects_unknown_options():
+    eeg = create_test_eeg_with_ica(n_channels=4, n_samples=8, n_trials=1)
+
+    figs = pop_topoplot(eeg, typeplot=1, items=[0], plot="off", **_parse_options_text("'emarker', {'s', 'b', 8, 2}"))
+    try:
+        ax = figs[0].axes[0]
+        marker_col = next(c for c in ax.collections if isinstance(c, PathCollection))
+        assert len(marker_col.get_offsets()) == 4
+        assert np.asarray(marker_col.get_facecolor()).size == 0
+        np.testing.assert_allclose(marker_col.get_edgecolor()[0], [0.0, 0.0, 1.0, 1.0])
+        np.testing.assert_allclose(marker_col.get_sizes(), [64.0])
+        np.testing.assert_allclose(marker_col.get_linewidth(), [2.0])
+    finally:
+        for fig in figs:
+            plt.close(fig)
+
+    figs = pop_topoplot(
+        eeg,
+        typeplot=1,
+        items=[0],
+        plot="off",
+        **_parse_options_text("'emarker2', {[1 3], 'o', 'r', 12, 2}"),
+    )
+    try:
+        ax = figs[0].axes[0]
+        pcs = sorted((c for c in ax.collections if isinstance(c, PathCollection)), key=lambda c: c.get_zorder())
+        assert len(pcs) == 2
+        assert len(pcs[0].get_offsets()) == 2
+        assert len(pcs[1].get_offsets()) == 2
+        np.testing.assert_allclose(pcs[1].get_facecolor()[0], [1.0, 0.0, 0.0, 1.0])
+        np.testing.assert_allclose(pcs[1].get_sizes(), [144.0])
+        np.testing.assert_allclose(pcs[1].get_linewidth(), [2.0])
+    finally:
+        for fig in figs:
+            plt.close(fig)
+
+    with pytest.raises(ValueError, match=r"topoplot: Unknown input parameter 'foobar'"):
+        pop_topoplot(eeg, typeplot=1, items=[0], plot="off", **_parse_options_text("'foobar', 1"))
+
+
+def test_parse_options_text_names_unparsed_text():
+    for bad in ("'emarker', {'.'", "'emarker2', {[1 2 3], 'o', 'r', 10, 1", "'plotchans', ???"):
+        with pytest.raises(ValueError, match=r"pop_topoplot:.*'electrodes', 'off'") as caught:
+            _parse_options_text(bad)
+        assert bad in str(caught.value)
+
+
+def test_pop_topoplot_option_text_plotchans_selects_those_channels():
+    eeg = create_test_eeg_with_ica(n_channels=6, n_samples=8, n_trials=1)
+    options = _parse_options_text("'plotchans', [1 2 3]")
+    assert options["plotchans"] == [1.0, 2.0, 3.0]
+    figures = pop_topoplot(eeg, typeplot=1, items=[0], plot="off", colorbar="off", **options)
+    values = np.asarray(eeg["data"])[:, 0]
+    _handle, expected, _plotrad, _xi, _yi = topoplot(
+        values[:3],
+        eeg["chanlocs"][:3],
+        noplot="on",
+        electrodes="off",
+    )
+    actual = np.asarray(figures[0].axes[0].images[0].get_array())
+    np.testing.assert_allclose(actual, expected, equal_nan=True)
+    plt.close(figures[0])
+
+
 def test_pop_topoplot_gui_parses_eeglab_style_options():
     eeg = create_test_eeg_with_ica(n_channels=4, n_samples=20, n_components=4)
 
@@ -273,7 +408,15 @@ def test_pop_topoplot_gui_parses_eeglab_style_options():
     figures, command = pop_topoplot(eeg, typeplot=0, renderer=Renderer(), return_com=True)
 
     assert len(figures) == 1
-    assert "typeplot=0" in command
-    assert "items=[1, 2]" in command
-    assert "colorbar='off'" in command
+    assert "'typeplot', 0" in command
+    assert "'items', [1 2]" in command
+    assert "'colorbar', 'off'" in command
     plt.close(figures[0])
+
+
+def test_topoplot_dialog_and_latency_label_round_halves_away_from_zero():
+    eeg = {"xmin": 0.0005, "xmax": 1.0005, "nbchan": 1, "pnts": 4, "data": np.zeros((1, 4, 1))}
+    texts = [control.string for control in pop_topoplot_dialog_spec(eeg).controls]
+    assert any("1 to 1001 ms" in text for text in texts)
+    _maps, labels = _erp_maps(eeg, np.array([2.5]))
+    assert labels == ["3 ms"]

@@ -4,7 +4,11 @@ This Python version mirrors the MATLAB key names and default values so you can c
 options in Python pipelines or serialize them to JSON/YAML.
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, asdict
+
+import numpy as np
 
 
 @dataclass
@@ -53,3 +57,44 @@ class EEGOptions:
 # Default options instance mirroring the MATLAB file
 EEG_OPTIONS = EEGOptions()
 EEG_OPTIONS = EEG_OPTIONS.to_dict()
+
+
+_DOUBLE_PRECISION_INSIDE: ContextVar[bool] = ContextVar("double_precision_inside", default=False)
+
+
+@contextmanager
+def double_precision_inside():
+    """Keep double precision between the steps of one function, which rounds once at its end.
+
+    ``clean_artifacts`` needs it: ASR turns a single precision rounding of its
+    input into differences of 4e-5 microvolts. Only the calling thread is
+    affected and ``EEG_OPTIONS`` is not changed.
+    """
+    token = _DOUBLE_PRECISION_INSIDE.set(True)
+    try:
+        yield
+    finally:
+        _DOUBLE_PRECISION_INSIDE.reset(token)
+
+
+def rounds_to_single() -> bool:
+    """Whether a function rounds the dataset it returns to single precision."""
+    return bool(EEG_OPTIONS["option_single"]) and not _DOUBLE_PRECISION_INSIDE.get()
+
+
+def apply_option_single(EEG):
+    """Round ``data`` and ``icaact`` to single precision when ``option_single`` is set.
+
+    A dataset is saved in single precision. After this rounding the dataset in
+    memory equals the one a save and reload gives. EEGLAB rounds in
+    ``eeg_checkset.m`` lines 790 to 793, and only when ``data`` is double; here
+    each of the two fields is rounded on its own. The dataset is changed in
+    place and returned.
+    """
+    if not rounds_to_single():
+        return EEG
+    for field in ("data", "icaact"):
+        value = EEG.get(field)
+        if isinstance(value, np.ndarray) and value.dtype == np.float64:
+            EEG[field] = value.astype(np.float32)
+    return EEG

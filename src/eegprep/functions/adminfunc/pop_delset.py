@@ -4,25 +4,39 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+
+from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list, matlab_ints, restore_dataset_container
+
 
 def pop_delset(
-    ALLEEG: list[dict[str, Any]] | None,
-    indices: int | list[int] | tuple[int, ...],
-) -> tuple[list[dict[str, Any]], str]:
+    ALLEEG: list[dict[str, Any]] | np.ndarray | None,
+    indices: Any,
+) -> tuple[Any, str]:
     """Delete datasets from ``ALLEEG`` and return a history command.
 
     Like EEGLAB, each deleted slot is emptied in place (an empty slot is ``{}``) so
-    the remaining datasets keep their numbers; trailing empty slots are dropped.
+    the remaining datasets keep their numbers and ``ALLEEG`` keeps its length, even
+    when the last dataset is deleted. Indices may be whole-number doubles.
     """
-    alleeg = [] if ALLEEG is None else list(ALLEEG)
-    delete_indices = [int(indices)] if isinstance(indices, int) else [int(index) for index in indices]
+    delete_indices = matlab_ints(indices)
+    if delete_indices is None:
+        raise ValueError(
+            "pop_delset: dataset indices must be whole numbers starting at 1. "
+            "Pass a loaded dataset number or a list of them."
+        )
+    alleeg = as_dataset_list(ALLEEG)
     for index in set(delete_indices):
         if index < 1:
-            raise ValueError("EEGLAB dataset indices are 1-based")
+            raise ValueError(
+                f"pop_delset: dataset index {index} is not valid. "
+                "Dataset numbers start at 1. Pass a loaded dataset number."
+            )
         if index > len(alleeg):
-            raise IndexError(f"No dataset at EEGLAB index {index}")
+            raise ValueError(
+                f"pop_delset: dataset {index} is not loaded. "
+                f"There are {len(alleeg)} dataset slots. Pass a number from 1 to {len(alleeg)}."
+            )
         alleeg[index - 1] = {}
-    while alleeg and not alleeg[-1]:
-        alleeg.pop()
     command = f"ALLEEG = pop_delset( ALLEEG, {delete_indices} );"
-    return alleeg, command
+    return restore_dataset_container(ALLEEG, alleeg), command

@@ -34,18 +34,83 @@ def vis_artifacts(clean_eeg: dict[str, Any], original_eeg: dict[str, Any] | None
         return diagnostics
 
     source = diagnostics["original_eeg"]
+    overlay = _aligned_clean_overlay(diagnostics)
+    title = f"Rejected data highlighted -- eegplot() -- {source.get('setname', '')}".rstrip()
+    plot_kwargs: dict[str, Any] = {
+        "winrej": diagnostics["winrej"],
+        "wincolor": CLEAN_RAWDATA_REJECT_COLOR,
+        "events": source.get("event", []),
+        "xgrid": "off",
+        "title": title,
+    }
+    if overlay is not None:
+        plot_kwargs["data2"] = overlay
+        plot_kwargs["color"] = ((1.0, 0.0, 0.0),)
+        plot_kwargs["data2_color"] = (0.15, 0.35, 1.0)
+        plot_kwargs["title"] = f"Original (red) and cleaned (blue) -- {source.get('setname', '')}".rstrip(" -")
     try:
-        return eegplot(
-            source,
-            winrej=diagnostics["winrej"],
-            wincolor=CLEAN_RAWDATA_REJECT_COLOR,
-            events=source.get("event", []),
-            xgrid="off",
-            title=f"Rejected data highlighted -- eegplot() -- {source.get('setname', '')}".rstrip(),
-        )
+        return eegplot(source, **plot_kwargs)
     except RuntimeError as exc:
         logger.info("Could not open clean_rawdata rejected-data browser: %s", exc)
         return None
+
+
+def _aligned_clean_overlay(diagnostics: dict[str, Any]) -> np.ndarray | None:
+    """Place cleaned samples back on the original timeline.
+
+    ASR drops windows and channels. The overlay is NaN everywhere those samples
+    were removed, so the browser can draw the original in red and the cleaned
+    data in blue without stretching time.
+    """
+    source = diagnostics["original_eeg"]
+    cleaned = np.asarray(diagnostics["clean_eeg"].get("data"), dtype=float)
+    original = np.asarray(source.get("data"), dtype=float)
+    if original.ndim != 2 or cleaned.ndim != 2:
+        return None
+    sample_mask = np.asarray(diagnostics["sample_mask"], dtype=bool).ravel()
+    channel_mask = np.asarray(diagnostics["channel_mask"], dtype=bool).ravel()
+    if sample_mask.size != original.shape[1] or channel_mask.size != original.shape[0]:
+        return None
+    kept_samples = np.flatnonzero(sample_mask)
+    kept_channels = np.flatnonzero(channel_mask)
+    if cleaned.shape[0] != kept_channels.size:
+        return None
+    missing = kept_samples.size - cleaned.shape[1]
+    if missing:
+        trimmed = _trim_dropped_lone_edge_samples(kept_samples, sample_mask.size, missing)
+        if trimmed is None:
+            return None
+        kept_samples = trimmed
+    overlay = np.full(original.shape, np.nan, dtype=float)
+    overlay[np.ix_(kept_channels, kept_samples)] = cleaned
+    return overlay
+
+
+def _trim_dropped_lone_edge_samples(
+    kept_samples: np.ndarray,
+    total_samples: int,
+    missing: int,
+) -> np.ndarray | None:
+    # clean_windows drops a lone first or last kept sample via pop_select edge
+    # rules while leaving clean_sample_mask untouched, including composed masks.
+    if total_samples < 2 or missing not in (1, 2) or kept_samples.size < missing:
+        return None
+    if kept_samples.size == 1:
+        return kept_samples[:0]
+    lone_first = bool(kept_samples[1] > kept_samples[0] + 1)
+    lone_last = bool(kept_samples[-1] > kept_samples[-2] + 1)
+    if missing == 2:
+        return kept_samples[1:-1] if (lone_first and lone_last) else None
+    if lone_first and not lone_last:
+        return kept_samples[1:]
+    if lone_last and not lone_first:
+        return kept_samples[:-1]
+    if lone_first and lone_last:
+        pinned_first = bool(kept_samples[0] == 0)
+        pinned_last = bool(kept_samples[-1] == total_samples - 1)
+        if pinned_first != pinned_last:
+            return kept_samples[1:] if pinned_first else kept_samples[:-1]
+    return None
 
 
 def vis_artifacts_diagnostics(

@@ -8,9 +8,9 @@ MATLAB runica() function from EEGLAB, maintaining numerical parity.
 Derived from MATLAB:
     This code was translated from EEGLAB's runica.m function. The Python
     implementation produces scientifically equivalent results to MATLAB
-    with 99.97-99.99% component-wise correlation. Minor differences in
-    component ordering may occur due to variance computation differences.
-    Extended-ICA achieves exact step-count match with MATLAB.
+    with 99.97-99.99% component-wise correlation. Component order uses the
+    projected-variance key in runica.m line 1519. Extended-ICA kurtosis
+    draws the same fix(rand) subset as runica.m lines 890-896.
 
 Reference:
     Makeig, S., Bell, A.J., Jung, T-P and Sejnowski, T.J.,
@@ -25,10 +25,25 @@ import time
 import numpy as np
 from scipy.linalg import sqrtm, pinv, eig
 from ...plugins.clean_rawdata.private.ransac import rand_permutation
+from ..miscfunc.matlab_inputs import scalar_index
 from ..miscfunc.misc import finite_pinv
 from ..miscfunc.value_parsing import parse_key_value_args
+from . import runica_matmul as _runica_matmul
 
 logger = logging.getLogger(__name__)
+
+
+def _integral_count(value):
+    count = scalar_index(value)
+    return value if count is None else count
+
+
+def _kurtosis_columns(rng: np.random.RandomState, datalength: int, kurtsize: int) -> np.ndarray:
+    selected = np.fix(rng.rand(kurtsize) * datalength).astype(np.int64, copy=False)
+    while np.any(selected == 0):
+        missing = selected == 0
+        selected[missing] = np.fix(rng.rand(int(np.count_nonzero(missing))) * datalength).astype(np.int64, copy=False)
+    return selected - 1
 
 
 def _matmul(left, right):
@@ -173,22 +188,41 @@ def runica(data, *args, **kwargs):
         Vector of learning rates used at each training step.
 
     activations : ndarray, shape (ncomps, frames), optional
-        Activation time courses of the output components.
+        Activation time courses of the output components. Returned when
+        ``return_activations`` is true.
 
     Notes
     -----
     This is a direct translation of EEGLAB's MATLAB runica.m function.
     Uses float64 precision throughout for numerical consistency.
 
-    ``runica.m`` line 205 sets ``DEFAULT_RESETRANDOMSEED = true``, so an omitted
-    ``rndreset`` takes the clock reseed at lines 816-817
-    (``rand('state', sum(100*clock))``). The help at lines 48-50 says the
-    default has been ``'off'`` since 2015, so repeated calls return the same
-    decomposition, and the off branch at line 819 is ``rand('state', 0)``.
-    EEGPrep follows that help text. An omitted ``rndreset`` is off and uses
+    ``runica.m`` line 205 sets ``DEFAULT_RESETRANDOMSEED = false``, as its help
+    at lines 48-50 says, so an omitted ``rndreset`` takes the off branch at
+    line 820 (``rand('state', 0)``) and repeated calls return the same
+    decomposition. An omitted ``rndreset`` is off in EEGPrep too, and uses
     ``RandomState(5489)``, the MT19937 stream ``pythoncompat`` selects at line
-    814 (``rng(5489, 'twister')``), rather than the legacy ``rand('state', 0)``
+    815 (``rng(5489, 'twister')``), rather than the legacy ``rand('state', 0)``
     stream. ``rndreset='on'`` seeds from the clock.
+
+    A direct call does not reduce rank. On average-referenced data the
+    sphering matrix is ``2 * inv(sqrtm(cov(data)))``. That matrix is defined
+    on the signal subspace and is numerically undefined along the
+    average-reference direction, where the gain comes from rounding in
+    ``cov`` and ``sqrtm``. ``pop_runica`` passes ``pca`` when its rank
+    estimate is below the channel count. Compare spheres on the signal
+    subspace, or compare the ``pop_runica`` decomposition to the rank-reduced
+    PCA projection.
+
+    On the average-referenced tutorial recording, the rank-31 PCA projectors
+    from ``eig`` agree between EEGLAB d0963be9 (MATLAB R2025b) and EEGPrep to
+    2.3e-13, and the ``runica`` projectors agree to 1.7e-13. EEGPrep's
+    ``icawinv @ icaweights @ icasphere @ data`` stays on that projector to
+    5.4e-13. After EEGLAB scales components to RMS microvolt and recomputes
+    the activations, its ``icawinv * icaweights * icasphere * data`` leaves
+    its own projector by 5.7e-8 (root-mean-square relative to the data
+    7.1e-10). The mixing maps still match after sign and order alignment:
+    the minimum absolute correlation is ``1 - 3.7e-14`` and the maximum
+    absolute difference is 6.3e-7.
 
     MATLAB Parity Validation Report
     -------------------------------
@@ -215,8 +249,8 @@ def runica(data, *args, **kwargs):
 
     Known Acceptable Differences:
 
-    1. Component Ordering: May differ from MATLAB due to variance scaling.
-       Scientifically acceptable (ICA permutation ambiguity).
+    1. Component ordering follows runica.m line 1519: sphered-channel energy
+       when ``posact`` is off, activation energy when ``posact`` is on.
 
     2. Convergence Steps (Standard ICA only): May take ~10% more steps
        due to sqrtm precision differences. Extended-ICA: 0% difference.
@@ -243,6 +277,7 @@ def runica(data, *args, **kwargs):
         raise ValueError(f'runica(): data size ({chans},{frames}) too small.')
 
     kwargs_lower = parse_key_value_args(args, kwargs, lowercase_keys=True, lowercase_kwargs=True)
+    return_activations = bool(kwargs_lower.pop("return_activations", False))
 
     pcaflag = DEFAULT_PCAFLAG
     sphering = DEFAULT_SPHEREFLAG
@@ -276,7 +311,7 @@ def runica(data, *args, **kwargs):
     weights = kwargs_lower.get('weight', weights)  # also accept 'weight'
     wts_passed = 0 if isinstance(weights, int) and weights == 0 else 1
 
-    ncomps = kwargs_lower.get('ncomps', chans)
+    ncomps = _integral_count(kwargs_lower.get('ncomps', chans))
     if ncomps is None or np.asarray(ncomps).size == 0:
         ncomps = chans
     biasflag = DEFAULT_BIASFLAG
@@ -298,7 +333,7 @@ def runica(data, *args, **kwargs):
     user_seed = kwargs_lower.get('seed', None)
 
     if 'pca' in kwargs_lower:
-        pca_val = kwargs_lower['pca']
+        pca_val = _integral_count(kwargs_lower['pca'])
         if ncomps < urchans and ncomps != pca_val:
             raise ValueError('runica(): Use either PCA or ICA dimension reduction')
         pcaflag = 'on'
@@ -589,8 +624,7 @@ def runica(data, *args, **kwargs):
         seed = int(time.time() * 1000) % (2**32)
         rng = np.random.RandomState(seed)
     else:
-        # Fixed seed for reproducibility (MATLAB default)
-        # MATLAB uses rand('state', 0) which corresponds to seed 5489
+        # pythoncompat stream rng(5489,'twister'). rndreset off in EEGLAB is rand('state', 0).
         rng = np.random.RandomState(5489)
 
     # Store RNG for use in training loop
@@ -637,7 +671,7 @@ def runica(data, *args, **kwargs):
                 for t in range(0, lastt, block):
                     # Extract and process block (MATLAB line 846)
                     # MATLAB: u = weights*double(data(:,timeperm(t:t+block-1))) + bias*onesrow
-                    u = weights @ data[:, timeperm[t : t + block]] + bias
+                    u = _runica_matmul.runica_matmul(weights, data[:, timeperm[t : t + block]]) + bias
 
                     # Apply tanh nonlinearity (MATLAB line 848)
                     y = np.tanh(u)
@@ -645,7 +679,9 @@ def runica(data, *args, **kwargs):
                     # Extended-ICA natural gradient weight update (MATLAB line 849)
                     # weights = weights + lrate*(BI-signs*y*u'-u*u')*weights
                     signed_y = signs[:, np.newaxis] * y
-                    weights = weights + lrate * ((BI - (signed_y + u) @ u.T) @ weights)
+                    weights = weights + lrate * _runica_matmul.runica_matmul(
+                        BI - _runica_matmul.runica_matmul(signed_y + u, u.T), weights
+                    )
 
                     # Bias update for tanh (MATLAB line 850)
                     # bias = bias + lrate*sum((-2*y)')';
@@ -668,19 +704,15 @@ def runica(data, *args, **kwargs):
                         if extblocks > 0 and blockno % extblocks == 0:
                             # Random subset selection or whole data (MATLAB lines 868-879)
                             if kurtsize < frames:
-                                # Pick random subset (MATLAB lines 869-876)
-                                # Use randint to avoid index overflow (rand() * datalength could equal datalength)
-                                rp = rng.randint(1, datalength, size=kurtsize)
-                                partact = weights @ data[:, rp[:kurtsize]]
+                                rp = _kurtosis_columns(rng, datalength, kurtsize)
+                                partact = _runica_matmul.runica_matmul(weights, data[:, rp])
                             else:
-                                # For small data sets, use whole data (MATLAB lines 877-878)
-                                partact = weights @ data
+                                partact = _runica_matmul.runica_matmul(weights, data)
 
-                            # Compute kurtosis (MATLAB lines 880-882)
                             m2 = np.mean(partact**2, axis=1) ** 2
                             m4 = np.mean(partact**4, axis=1)
-                            # Add epsilon to prevent division by zero for near-zero variance components
-                            kk = (m4 / (m2 + 1e-10)) - 3.0  # kurtosis estimates
+                            with np.errstate(divide="ignore", invalid="ignore"):
+                                kk = (m4 / m2) - 3.0
 
                             # Apply momentum to kurtosis (MATLAB lines 883-886)
                             if extmomentum:
@@ -822,7 +854,7 @@ def runica(data, *args, **kwargs):
                     # Extract and process block (MATLAB line 1021)
                     # MATLAB: u = weights*double(data(:,timeperm(t:t+block-1))) + bias*onesrow
                     # Note: MATLAB uses 1-based indexing, so t:t+block-1 means t to t+block
-                    u = weights @ data[:, timeperm[t : t + block]] + bias
+                    u = _runica_matmul.runica_matmul(weights, data[:, timeperm[t : t + block]]) + bias
 
                     # Apply logistic nonlinearity (MATLAB line 1022)
                     # Clip u to prevent overflow in exp
@@ -833,7 +865,9 @@ def runica(data, *args, **kwargs):
                     # Natural gradient weight update (MATLAB line 1023)
                     # weights = weights + lrate*(BI+(1-2*y)*u')*weights
                     y_update = 1.0 - 2.0 * y
-                    weights = weights + lrate * ((BI + y_update @ u.T) @ weights)
+                    weights = weights + lrate * _runica_matmul.runica_matmul(
+                        BI + _runica_matmul.runica_matmul(y_update, u.T), weights
+                    )
 
                     # Bias update (MATLAB line 1024)
                     # bias = bias + lrate*sum((1-2*y)')';
@@ -961,14 +995,16 @@ def runica(data, *args, **kwargs):
             with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
                 for t in range(0, lastt, block):
                     # Extract and process block - NO BIAS (MATLAB line 1145)
-                    u = weights @ data[:, timeperm[t : t + block]]
+                    u = _runica_matmul.runica_matmul(weights, data[:, timeperm[t : t + block]])
 
                     # Apply tanh nonlinearity (MATLAB line 1146)
                     y = np.tanh(u)
 
                     # Extended-ICA natural gradient weight update (MATLAB line 1147)
                     signed_y = signs[:, np.newaxis] * y
-                    weights = weights + lrate * ((BI - (signed_y + u) @ u.T) @ weights)
+                    weights = weights + lrate * _runica_matmul.runica_matmul(
+                        BI - _runica_matmul.runica_matmul(signed_y + u, u.T), weights
+                    )
 
                     # NO BIAS UPDATE for no-bias variant
 
@@ -987,16 +1023,15 @@ def runica(data, *args, **kwargs):
                     if not wts_blowup:
                         if extblocks > 0 and blockno % extblocks == 0:
                             if kurtsize < frames:
-                                # Use randint to avoid index overflow (rand() * datalength could equal datalength)
-                                rp = rng.randint(1, datalength, size=kurtsize)
-                                partact = weights @ data[:, rp[:kurtsize]]
+                                rp = _kurtosis_columns(rng, datalength, kurtsize)
+                                partact = _runica_matmul.runica_matmul(weights, data[:, rp])
                             else:
-                                partact = weights @ data
+                                partact = _runica_matmul.runica_matmul(weights, data)
 
                             m2 = np.mean(partact**2, axis=1) ** 2
                             m4 = np.mean(partact**4, axis=1)
-                            # Add epsilon to prevent division by zero for near-zero variance components
-                            kk = (m4 / (m2 + 1e-10)) - 3.0
+                            with np.errstate(divide="ignore", invalid="ignore"):
+                                kk = (m4 / m2) - 3.0
 
                             if extmomentum:
                                 kk = extmomentum * old_kk + (1.0 - extmomentum) * kk
@@ -1120,7 +1155,7 @@ def runica(data, *args, **kwargs):
             with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
                 for t in range(0, lastt, block):
                     # Extract and process block - NO BIAS (MATLAB line 1315)
-                    u = weights @ data[:, timeperm[t : t + block]]
+                    u = _runica_matmul.runica_matmul(weights, data[:, timeperm[t : t + block]])
 
                     # Apply logistic nonlinearity (MATLAB line 1316)
                     u = np.maximum(u, -MAX_WEIGHT)
@@ -1129,7 +1164,9 @@ def runica(data, *args, **kwargs):
 
                     # Natural gradient weight update (MATLAB line 1317)
                     y_update = 1.0 - 2.0 * y
-                    weights = weights + lrate * ((BI + y_update @ u.T) @ weights)
+                    weights = weights + lrate * _runica_matmul.runica_matmul(
+                        BI + _runica_matmul.runica_matmul(y_update, u.T), weights
+                    )
 
                     # NO BIAS UPDATE for no-bias variant
 
@@ -1243,6 +1280,10 @@ def runica(data, *args, **kwargs):
     # Compute activations (MATLAB lines 1439-1455)
     # Note: data matrix was mean-centered at the start
     # Need to add back row means for activation computation
+    if posactflag == "on" or data.shape[0] != ncomps:
+        projected_energy = None
+    else:
+        projected_energy = np.sum(data**2, axis=1)
 
     # Make activations from sphered data (MATLAB line 1439)
     # Add back the row means removed from data before sphering (MATLAB lines 1442-1447)
@@ -1281,9 +1322,9 @@ def runica(data, *args, **kwargs):
             logger.info('Using pseudo-inverse of weight matrix to rank order component projections.')
         winv = finite_pinv(unmixing, solver=pinv)
 
-    # Compute variances without backprojecting (MATLAB line 1486)
-    # Formula from Rey Ramirez 8/07
-    meanvar = np.sum(winv**2, axis=0) * np.sum(activations_unsorted**2, axis=1) / ((chans * frames) - 1)
+    if projected_energy is None:
+        projected_energy = np.sum(activations_unsorted**2, axis=1)
+    meanvar = np.sum(winv**2, axis=0) * projected_energy / ((chans * frames) - 1)
 
     # Sort components by mean variance (MATLAB lines 1490-1492)
     sortvar = np.argsort(meanvar)
@@ -1316,4 +1357,9 @@ def runica(data, *args, **kwargs):
     signs_out = signs_vec
     lrates_out = lrates
 
+    if return_activations:
+        activations_out = activations_unsorted[windex].copy()
+        if posactflag == "on" and np.any(flip):
+            activations_out[flip[windex]] *= -1
+        return weights, sphere, meanvar, bias_out, signs_out, lrates_out, activations_out
     return weights, sphere, meanvar, bias_out, signs_out, lrates_out

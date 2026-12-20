@@ -6,13 +6,6 @@ on:
   pull_request:
     branches: [ master, develop ]
 
-env:
-  # MATLAB batch licensing token (MathWorks pilot, license 1144083, expires
-  # 2027-01-15). It licenses matlab-batch only, not the Engine API for Python,
-  # so the parity tests reach MATLAB through tests/matlab/eegprep_batch_engine_serve.m
-  # running inside matlab-batch (client: tests/matlab_batch_engine.py).
-  MLM_LICENSE_TOKEN: ${{ secrets.MATLAB_BATCH_TOKEN }}
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -62,6 +55,9 @@ jobs:
         run: |
           uv python install 3.12
 
+      - name: Install BioSig development files
+        run: sudo apt-get update && sudo apt-get install -y libbiosig-dev
+
       - name: Install dependencies
         run: |
           uv sync --python 3.12 --all-extras --group dev
@@ -82,6 +78,14 @@ jobs:
     name: Test Python ${{ matrix.python-version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     needs: lint
+    # Only this job reads the token. The pyodide job installs PyPI packages at run
+    # time without hash pins, so it and the other jobs must never see it.
+    env:
+      # MATLAB batch licensing token (MathWorks pilot, license 1144083, expires
+      # 2027-01-15). It licenses matlab-batch only, not the Engine API for Python,
+      # so the parity tests reach MATLAB through tests/matlab/eegprep_batch_engine_serve.m
+      # running inside matlab-batch (client: tests/matlab_batch_engine.py).
+      MLM_LICENSE_TOKEN: ${{ secrets.MATLAB_BATCH_TOKEN }}
     strategy:
       fail-fast: false
       matrix:
@@ -112,11 +116,12 @@ jobs:
         run: |
           uv python install ${{ matrix.python-version }}
 
-      - name: Install Linux GUI runtime libraries
+      - name: Install Linux GUI and BioSig libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
+            libbiosig-dev \
             libegl1 \
             libgl1 \
             libxkbcommon-x11-0 \
@@ -130,6 +135,22 @@ jobs:
             libxcb-xinerama0
           echo "QT_QPA_PLATFORM=offscreen" >> "$GITHUB_ENV"
 
+      # Why the fonts are copied: the GUI tests use Qt's offscreen platform, which on Windows
+      # reads fonts only from the folder named by QT_QPA_FONTDIR, never the system folder.
+      # Without it every dialog is measured with Qt's fallback box font (#863). Pointing
+      # QT_QPA_FONTDIR at C:\Windows\Fonts gives Arial instead: offscreen Qt asks for a
+      # family named "Sans Serif", does not find it and takes the first family of the
+      # folder. A copy that holds only the four Segoe UI files makes Segoe UI the dialog
+      # font, as on a Windows desktop. See "Fonts for the GUI geometry tests" in
+      # docs/source/development.rst.
+      - name: Give offscreen Qt the Segoe UI font
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/fonts"
+          cp /c/Windows/Fonts/segoeui{,b,i,z}.ttf "$RUNNER_TEMP/fonts"
+          echo "QT_QPA_FONTDIR=$(cygpath -w "$RUNNER_TEMP/fonts")" >> "$GITHUB_ENV"
+
       - name: Determine MATLAB availability
         id: matlab-availability
         shell: bash
@@ -142,6 +163,13 @@ jobs:
           fi
           echo "available=${available}" >> "$GITHUB_OUTPUT"
           echo "EEGPREP_SKIP_MATLAB=1" >> "$GITHUB_ENV"
+
+      - name: Install BioSig development files on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install biosig
+          echo "C_INCLUDE_PATH=$(brew --prefix biosig)/include" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=$(brew --prefix biosig)/lib" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: |
@@ -212,8 +240,12 @@ jobs:
           echo "EEGPREP_SKIP_MATLAB=0" >> "$GITHUB_ENV"
 
       - name: Run Python tests
+        # The E1 report runs in its own job below, so this job keeps its length. One line: Windows runs this in PowerShell.
+        # The suite takes about 15 minutes; a hang, such as a dialog nothing answers, would
+        # otherwise run until GitHub's 6 hour job limit.
+        timeout-minutes: 45
         run: |
-          uv run --no-sync pytest tests
+          uv run --no-sync pytest tests --deselect tests/test_pop_runica_pamica.py::test_e1_reports_pamica_against_amica_on_the_sample_recording
 
       - name: Stop MATLAB
         if: always() && steps.matlab-batch.outcome == 'success'
@@ -287,8 +319,50 @@ jobs:
         run: |
           uv pip list
 
+  # E1 compares pamica with the shipped AMICA binary on the sample recording and prints one line. It asserts
+  # nothing about the numbers: the binary seeds its random start from the clock, so they vary between runs.
+  # The binary launches on the macOS runner (x86_64 under Rosetta) and not on the ubuntu-22.04 or Windows
+  # runners, so this job runs on macOS and fails only if the binary cannot launch.
+  e1-report:
+    name: E1 report (macOS)
+    runs-on: macos-latest
+    needs: lint
+    timeout-minutes: 90
+    env:
+      EEGPREP_REQUIRE_AMICA: "1"
+      EEGPREP_SKIP_MATLAB: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Same checkout as the test job: the vendored EEGLAB reference, without its nested plugin submodules.
+          submodules: true
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install Python 3.12
+        run: |
+          uv python install 3.12
+
+      - name: Install BioSig development files on macOS
+        run: |
+          brew install biosig
+          echo "C_INCLUDE_PATH=$(brew --prefix biosig)/include" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=$(brew --prefix biosig)/lib" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: |
+          uv sync --python 3.12 --all-extras --group dev
+
+      - name: Print the E1 line
+        run: |
+          uv run --no-sync pytest tests/test_pop_runica_pamica.py::test_e1_reports_pamica_against_amica_on_the_sample_recording -v
+
   # A plain `pip install eegprep` has no brackets. It must load, clean, and plot
-  # the sample recording. Octave, MNE, PyBIDS, and Picard stay out of this job.
+  # the sample recording. Octave, MNE, PyBIDS, Picard, ONNX Runtime, and PyTorch stay out of this job.
   base-install:
     name: Base install without optional extras
     runs-on: ubuntu-22.04
@@ -322,7 +396,11 @@ jobs:
           import eegprep
           from eegprep import clean_artifacts, pop_loadset, topoplot
 
-          absent = [name for name in ("oct2py", "mne", "bids", "picard") if importlib.util.find_spec(name) is not None]
+          absent = [
+              name
+              for name in ("oct2py", "mne", "bids", "picard", "onnxruntime", "torch")
+              if importlib.util.find_spec(name) is not None
+          ]
           if absent:
               raise SystemExit(f"base install includes {absent}")
           missing = [
@@ -361,6 +439,170 @@ jobs:
             tests/test_package_help.py tests/test_optional_extras.py tests/test_browser_dependency_floors.py \
             -q -p no:cacheprovider
 
+  pyodide:
+    name: Pyodide harness, ICA benchmark, ICLabel browser parity, and ICLabel regeneration
+    runs-on: ubuntu-22.04
+    needs: lint
+    # The job took 46 to 77 minutes in recorded runs; the bound is 1.5 times the longest.
+    timeout-minutes: 120
+    # No secret, a read-only token and no stored Git credential: the harness
+    # installs PyPI packages at run time without hash pins.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # tools/pyodide/run_pyodide.sh installs the pinned Pyodide and ONNX Runtime
+      # Web packages with `bun install --frozen-lockfile` from tools/pyodide/bun.lock;
+      # Node.js above still runs the harness.
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install Python 3.12
+        run: |
+          uv python install 3.12
+
+      - name: Install benchmark and ICLabel regeneration dependencies
+        run: |
+          uv sync --python 3.12 --group dev --extra torch
+
+      - name: Build EEGPrep wheel from the working tree
+        run: |
+          mkdir -p pyodide-artifacts
+          uv build --wheel --out-dir pyodide-artifacts
+
+      # The documented regeneration sequence from tools/iclabel/quantize_iclabel_onnx.py:
+      # export the float32 network from netICL.mat, require its outputs to match the
+      # shipped iclabel.onnx on the evaluation features, quantize it, and require the
+      # gate to pass against the frozen teacher probabilities and the result to be
+      # numerically identical to the shipped iclabel_int8.onnx on the evaluation
+      # features. A fresh PyTorch export is not guaranteed to be byte-identical across
+      # PyTorch versions, so bytes are not compared. The regenerated report's gate and
+      # metrics must match the committed report (drift metrics within 1e-5 for
+      # CPU differences), and the committed report must record the shipped int8
+      # model's SHA-256, which release.yml checks again.
+      - name: Regenerate the ICLabel models from netICL.mat
+        run: |
+          set -euo pipefail
+          regenerated="$RUNNER_TEMP/iclabel-regenerated"
+          uv run --no-sync python tools/iclabel/export_iclabel_onnx.py \
+            --onnx-path "$regenerated/iclabel_float32.onnx"
+          uv run --no-sync python tools/iclabel/quantize_iclabel_onnx.py \
+            --float32-artifact "$regenerated/iclabel_float32.onnx" \
+            --output "$regenerated/iclabel_int8.onnx" \
+            --report "$regenerated/parity_report.json" \
+            --require-float32-close-to src/eegprep/plugins/ICLabel/iclabel.onnx \
+            --require-identical-to src/eegprep/plugins/ICLabel/iclabel_int8.onnx \
+            --require-matching-report tools/iclabel/parity_report.json \
+            > pyodide-artifacts/iclabel-quantization.log
+          shipped_sha256=$(sha256sum src/eegprep/plugins/ICLabel/iclabel_int8.onnx | cut -d' ' -f1)
+          recorded_sha256=$(python3 -c 'import json; print(json.load(open("tools/iclabel/parity_report.json"))["packaged_model"]["sha256"])')
+          if [ "$shipped_sha256" != "$recorded_sha256" ]; then
+            echo "::error::tools/iclabel/parity_report.json does not describe the shipped iclabel_int8.onnx; regenerate them together"
+            exit 1
+          fi
+
+      - name: Validate Node runner argument handling
+        run: |
+          if output=$(node tools/pyodide/run_pyodide.mjs --not-a-real-option 2>&1); then
+            echo "The runner accepted an invalid option" >&2
+            exit 1
+          fi
+          grep -q "Usage:" <<< "$output"
+
+      - name: Run Pyodide sample-data smoke test
+        run: |
+          set -o pipefail
+          tools/pyodide/run_pyodide.sh \
+            --wheel "$(find pyodide-artifacts -maxdepth 1 -type f -name '*.whl' -print -quit)" \
+            --script tools/pyodide/smoke.py \
+            --sample-data-dir sample_data \
+            2>&1 | tee pyodide-artifacts/pyodide-smoke.log
+
+      - name: Run native ICLabel parity reference
+        env:
+          MNE_CONFIGDIR: ${{ runner.temp }}/mne
+        run: |
+          uv run --no-sync python tools/pyodide/iclabel_parity.py \
+            --platform native \
+            --sample-data-dir sample_data \
+            > pyodide-artifacts/iclabel-native.json
+
+      - name: Run browser ICLabel parity through Pyodide
+        run: |
+          set -o pipefail
+          tools/pyodide/run_pyodide.sh \
+            --iclabel-web \
+            --wheel "$(find pyodide-artifacts -maxdepth 1 -type f -name '*.whl' -print -quit)" \
+            --script tools/pyodide/iclabel_parity.py \
+            --sample-data-dir sample_data \
+            --output pyodide-artifacts/iclabel-pyodide.json \
+            -- --platform pyodide \
+            2>&1 | tee pyodide-artifacts/iclabel-pyodide.log
+
+      - name: Compare ICLabel browser parity
+        run: |
+          set -o pipefail
+          uv run --no-sync python tools/pyodide/compare_iclabel.py \
+            --native pyodide-artifacts/iclabel-native.json \
+            --pyodide pyodide-artifacts/iclabel-pyodide.json \
+            --report pyodide-artifacts/iclabel-parity.md \
+            | tee pyodide-artifacts/iclabel-parity.json
+
+      - name: Run native ICA and matmul benchmark
+        env:
+          MNE_CONFIGDIR: ${{ runner.temp }}/mne
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          VECLIB_MAXIMUM_THREADS: "1"
+          NUMEXPR_NUM_THREADS: "1"
+        run: |
+          uv run --no-sync python tools/pyodide/benchmark.py \
+            --platform native \
+            > pyodide-artifacts/benchmark-native.json
+
+      - name: Run Pyodide ICA and matmul benchmark
+        run: |
+          set -o pipefail
+          tools/pyodide/run_pyodide.sh \
+            --wheel "$(find pyodide-artifacts -maxdepth 1 -type f -name '*.whl' -print -quit)" \
+            --script tools/pyodide/benchmark.py \
+            --output pyodide-artifacts/benchmark-pyodide.json \
+            -- --platform pyodide \
+            2>&1 | tee pyodide-artifacts/benchmark-pyodide.log
+
+      - name: Compare benchmark gates
+        run: |
+          set -o pipefail
+          uv run --no-sync python tools/pyodide/compare_benchmarks.py \
+            --native pyodide-artifacts/benchmark-native.json \
+            --pyodide pyodide-artifacts/benchmark-pyodide.json \
+            --report pyodide-artifacts/benchmark-comparison.md \
+            | tee pyodide-artifacts/benchmark-comparison.json
+
+      - name: Upload Pyodide raw output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyodide-harness-output
+          path: pyodide-artifacts
+
   # No continue-on-error, so the job fails on any new failure or strict XPASS.
   # Maintainers should mark it required in branch protection. Known Python gaps
   # are individual strict xfails. GUI and slow contracts stay out because modal
@@ -385,11 +627,12 @@ jobs:
         run: |
           uv python install 3.12
 
-      - name: Install Linux GUI runtime libraries
+      - name: Install Linux GUI and BioSig libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             git-lfs \
+            libbiosig-dev \
             libegl1 \
             libgl1 \
             libxkbcommon-x11-0 \
@@ -441,8 +684,12 @@ jobs:
           git -C eeglab_tests submodule set-url eeglab https://github.com/sccn/eeglab.git
           git -C eeglab_tests submodule sync -- eeglab
           git -C eeglab_tests submodule update --init --depth 1 -- eeglab
+          # The EEGLAB pin follows EEGLAB develop and can be ahead of the commit
+          # the suite records for its submodule.
+          git -C eeglab_tests/eeglab fetch --depth 1 origin "$EEGLAB_COMMIT"
+          git -C eeglab_tests/eeglab checkout --detach FETCH_HEAD
           if [[ "$(git -C eeglab_tests/eeglab rev-parse HEAD)" != "$EEGLAB_COMMIT" ]]; then
-            echo "::error title=EEGLAB pin mismatch::suite submodule is not $EEGLAB_COMMIT"
+            echo "::error title=EEGLAB pin mismatch::suite EEGLAB checkout is not $EEGLAB_COMMIT"
             exit 1
           fi
           git -C eeglab_tests lfs install --local
@@ -458,3 +705,12 @@ jobs:
             -m "parity and not slow and not gui" \
             --timeout=600 \
             --timeout-method=signal
+
+      # The step above leaves out GUI contracts. This one opens no modal dialog, so it
+      # runs here by node id, with the repository's thread timeout.
+      - name: Run eegplot event duration contract on the Python backend
+        run: |
+          uv run --no-sync pytest \
+            "tests/test_eegplot.py::test_reference_eegplot_shades_event_duration_in_every_overlapping_window" \
+            --eeglab-backend python \
+            --eeglab-suite-root "$GITHUB_WORKSPACE/eeglab_tests"

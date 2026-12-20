@@ -1,7 +1,6 @@
 import os
 import unittest
 import warnings
-from contextlib import contextmanager
 
 import numpy as np
 import pytest
@@ -10,7 +9,6 @@ from picard import picard
 from eegprep import eeg_picard, pop_loadset
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.utils.testing import DebuggableTestCase, matlab_function_exists
-from tests.eeg_options_snapshot import eeg_options_snapshot, restore_eeg_options
 from tests.fixtures import create_test_eeg as _create_test_eeg
 from tests.test_ds003061_stage_parity import (
     PICARD_AMARI_MAX,
@@ -18,20 +16,6 @@ from tests.test_ds003061_stage_parity import (
     amari_distance,
     matched_mixing_correlation,
 )
-
-
-@contextmanager
-def _matlab_double_precision(engine):
-    """Turn ``option_single`` off and write the snapshotted options file back."""
-    options_path, original = eeg_options_snapshot(engine)
-    try:
-        engine.eval("pop_editoptions('option_single', 0);", nargout=0)
-        engine.eval("eeglab_options;", nargout=0)
-        yield
-    finally:
-        restore_eeg_options(options_path, original)
-        engine.eval("clear functions", nargout=0)
-        engine.eval("eeglab_options;", nargout=0)
 
 
 # where the test resources
@@ -78,6 +62,7 @@ def test_eeg_picard_rms_scaling_follows_option_scaleicarms(monkeypatch):
     assert np.max(np.abs(column_rms - 1.0)) > 1e-3
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_eeg_picard_activations_are_unmixing_times_data():
     generator = np.random.default_rng(0)
     data = generator.standard_normal((4, 300)) + 25.0
@@ -120,11 +105,10 @@ class TestEegPicard(unittest.TestCase):
         self.EEG = pop_loadset(os.path.join(local_url, 'eeglab_data_with_ica_tmp.set'))
 
     def test_picard_engines(self):
-        """Compare Python and MATLAB Picard on the sample set in double precision.
+        """Compare Python and MATLAB Picard on the sample set.
 
         MATLAB ``eeg_picard`` must call ``picard_python_port`` (identity
-        initialization). ``option_single`` is turned off for the call and the
-        options file is restored afterward.
+        initialization).
         """
 
         eeglab_mat = get_eeglab('MAT')
@@ -142,12 +126,9 @@ class TestEegPicard(unittest.TestCase):
         EEG_python = eeg_picard(self.EEG.copy())
         print("Python engine test completed.")
 
-        with _matlab_double_precision(engine):
-            option_single = int(engine.eval("option_single", nargout=1))
-            self.assertEqual(option_single, 0)
-            print("Running Picard with MATLAB engine...")
-            EEG_matlab = eeg_picard(self.EEG.copy(), engine=eeglab_mat)
-            print("MATLAB engine test completed.")
+        print("Running Picard with MATLAB engine...")
+        EEG_matlab = eeg_picard(self.EEG.copy(), engine=eeglab_mat)
+        print("MATLAB engine test completed.")
 
         # --- Assertions ---
 

@@ -36,14 +36,15 @@ distribution (import name ``eegprep_lean``). NumPy, SciPy, Matplotlib,
 psutil, pyedflib, and h5py are part of this base install. Loading, cleaning,
 plotting, and EDF, BDF, and GDF export work with no brackets.
 
-Octave, MNE, PyBIDS, and Picard are extras. Install them together with:
+Octave, MNE with its recording readers, PyBIDS, and Picard are extras.
+Install them together with:
 
 .. code-block:: bash
 
     uv add "eegprep[full]"
 
-To include every optional extra, including the GUI, console, docs, and
-classifier dependencies:
+To include every optional extra, including the GUI, console, docs, ICLabel,
+and PyTorch dependencies:
 
 .. code-block:: bash
 
@@ -73,9 +74,10 @@ To install eegprep from source for development:
 ``uv sync`` creates the project environment, installs EEGPrep in editable mode,
 and uses ``uv.lock`` for reproducible dependency resolution. The development
 environment includes the GUI and console runtime dependencies, so a fresh
-checkout can immediately launch ``uv run eegprep-console --full``. It also
-installs the ``eeglab``, ``mne``, ``pybids``, and ``picard`` packages so the
-test suite can exercise Octave, MNE conversion, BIDS import, and Picard ICA.
+checkout can immediately launch ``uv run eegprep-console``. It also
+installs the ``eeglab``, ``mne``, ``pybids``, ``picard``, and ``iclabel``
+packages so the test suite can exercise Octave, MNE conversion, BIDS import,
+Picard ICA, and ICLabel.
 
 To develop or build documentation from source, include the docs extra:
 
@@ -105,43 +107,117 @@ it. ``help`` is not exported by ``from eegprep import *``.
 
     uv add "eegprep[full]"
 
-This installs four extras:
+This installs five extras and the sample recordings:
 
+- ``eegprep-sample-data``, the continuous and the epoched sample recordings
+  (7.3 MB) that ``eegprep-console cont`` and ``eegprep-console epoch`` open.
+  ``pip install eegprep-sample-data`` installs them alone, and
+  ``eegprep_sample_data.path()`` returns their folder.
 - ``eeglab`` (``oct2py``), the Octave runtime for
   ``pop_resample(..., engine="octave")``, ``iclabel(..., engine="octave")``,
   the RANSAC octave subroutine used by ``clean_channels``, and
   ``eeglab_clean_artifacts``.
-- ``mne``, conversion to and from MNE objects, and the EDF, BDF, GDF, and
-  EGI ``.mff`` readers in ``pop_biosig`` and ``pop_fileio``. BrainVision
-  ``.eeg`` files, and ``.vhdr`` files when a block range is set, also use it.
-  EEGLAB ``.set``, CNT, and BrainVision ``.vhdr`` without a block range do not.
+- ``mne``, conversion to and from MNE objects and import of EGI ``.mff``
+  folders with ``pop_mffimport``. BrainVision
+  recordings use EEGPrep's own reader, including for time-range imports.
+  EEGLAB ``.set``, CNT, and BrainVision Analyzer ``.mat`` imports also work
+  without this extra.
+- ``mne-io``, MNE's additional recording readers (``antio``,
+  ``curryreader``, ``mffpy``, ``neo``, ``pandas``, ``pymef`` and
+  ``pymatreader``) for File > Import data > Using the MNE-IO interface.
 - ``pybids``, BIDS import and ``bids_preproc``.
 - ``picard`` (``python-picard``), Picard ICA. The default ``runica`` path
   does not need it. This extra also installs scikit-learn.
 
-``eegprep[all]`` includes these four extras plus the GUI, console, docs, and
-PyTorch extras.
+Without ``full``, the MNE-IO menu needs only MNE, and offers to install MNE
+alone when it is missing. To add MNE's additional recording readers, choose
+MNE-IO in File > Manage EEGPrep extensions and click **Install reader**, or run
+``pip install "eegprep[mne-io]"``.
+
+``eegprep[all]`` includes these five extras and the sample recordings, plus
+the GUI, console, docs, ICLabel, PyTorch, and BioSig extras.
 
 Riemannian ASR (``clean_asr(..., useriemannian=True)`` and
 ``Distance="Riemannian"``) is included. It uses NumPy and SciPy; there is no
 separate manifold package to install.
 
-PyTorch (for GPU acceleration)
-------------------------------
+BioSig file import
+------------------
 
-To use GPU-accelerated processing with PyTorch:
+Choose **File > Manage EEGPrep extensions**, select **BioSig**, and click
+**Install reader**. Opening the BioSig import menu also offers installation.
+Scripts can install the same reader with ``pip install "eegprep[biosig]"``.
+BioSig reads EDF, BDF, and GDF from the BioSig import menu and ``pop_biosig``.
+EDF and BDF recordings in BIDS datasets do not need it.
+
+The Python package is compiled during installation on Linux and macOS and
+needs the BioSig system library, ``libbiosig``, with its header files:
+
+- Ubuntu or Debian: ``sudo apt install libbiosig-dev``
+- macOS with Homebrew: ``brew install biosig``
+
+Install the system library first, then the reader. When it is missing, the
+installation stops and EEGPrep shows the command for your system.
+
+On Windows no system library is needed: BioSig installs from a wheel that holds it.
+EEGPrep asks for BioSig 4.0.3.post2 or newer, the first release whose Windows wheels
+are built for NumPy 2.
+
+ICLabel (component classification)
+----------------------------------
+
+``pop_iclabel`` and ``iclabel`` classify independent components with a packaged
+Open Neural Network Exchange (ONNX) network run by ``onnxruntime``. Install the
+``iclabel`` extra to enable them. It is not part of ``full``:
 
 .. code-block:: bash
 
-    uv add torch
+    uv add "eegprep[iclabel]"
 
-For CUDA support (NVIDIA GPUs):
+PyTorch is not required to run ICLabel classification. Two network files ship
+in the package. ``iclabel.onnx`` holds the full-precision weights (about 11.6 MB)
+and is what ``iclabel`` and ``pop_iclabel`` load on every native platform; it
+matches the previous PyTorch network to about 1e-6.
+``iclabel_int8.onnx`` stores the weights as 8-bit integers (about 2.9 MB) for the
+browser, where the host page supplies the model bytes to ONNX Runtime Web and
+``iclabel_async`` awaits the result. :ref:`iclabel_measured_agreement` reports how
+closely each file matches the others. Developers who change the network rebuild
+both files with the ``torch`` extra, following :ref:`releasing`; ICLabel itself
+does not need that extra.
+
+In a browser (Pyodide), ``psutil`` and ``pyedflib`` are not installed because
+they have no WebAssembly build, although every other install includes them. EDF
+and BDF export, memory-based ``ReservePerJob`` reservations such as ``"4GB"``,
+and the free-memory fallback of ASR then raise an ``ImportError`` that says so;
+give ASR an explicit ``maxmem`` that fits its lookahead buffers instead.
+
+pAMICA
+------
+
+pAMICA is a Python implementation of AMICA built on PyTorch.
+It needs no executable.
+Install it with the ``pamica`` extra, which also installs PyTorch:
+
+.. code-block:: bash
+
+    uv add "eegprep[pamica]"
+
+``pop_runica(EEG, icatype="pamica")`` and ``eeg_pamica`` use it.
+The extra is part of ``eegprep[all]`` and not of ``eegprep[full]``.
+
+PyTorch is used only by pAMICA and by the developer export of the ICLabel networks
+(see :ref:`releasing`); no other function needs it, and EEGPrep computes on the CPU
+unless pAMICA's ``device`` argument selects a GPU.
+For a GPU, install the PyTorch build that matches your CUDA version first, then the
+``pamica`` extra; the troubleshooting section below shows how to find your CUDA version
+and links PyTorch's install page.
+For example, for NVIDIA GPUs with CUDA 11.8:
 
 .. code-block:: bash
 
     uv add torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
 
-For CPU-only PyTorch:
+and for CPU-only PyTorch:
 
 .. code-block:: bash
 
@@ -199,7 +275,18 @@ Or with specific extras:
 
 .. code-block:: bash
 
-    uv add "eegprep[torch,gui,docs]"
+    uv add "eegprep[iclabel,gui,docs]"
+
+eegprep-lean
+============
+
+The commands on this page install EEGPrep. They do not install the separate
+``eegprep-lean`` distribution (import name ``eegprep_lean``). In Pyodide that
+package reads with ``PyfetchTransport(timeout_s=60)``. The browser request is
+aborted if the response headers and the body have not both arrived within
+``timeout_s`` seconds. A host that registers its own client with
+``FetchTransport`` keeps that client's deadline. ``eegprep-lean`` does not
+add a second one.
 
 Verification
 ============
@@ -263,10 +350,10 @@ Version Conflicts
     source eegprep_env/bin/activate  # On Windows: eegprep_env\Scripts\activate
     uv pip install eegprep
 
-PyTorch Installation Issues
-----------------------------
+pAMICA and PyTorch Installation Issues
+---------------------------------------
 
-**Problem**: PyTorch installation fails or GPU not detected
+**Problem**: PyTorch installation fails or pAMICA does not detect the GPU
 
 **Solution**:
 
@@ -291,10 +378,10 @@ EEGLAB File Format Issues
 **Problem**: Cannot read .set files
 
 EEGPrep reads ``.set`` files directly with SciPy (``scipy.io.loadmat``) and
-``h5py`` for newer MATLAB v7.3 files, and writes them with
-``scipy.io.savemat``. These libraries are installed automatically, so a load
-failure is almost always a path or format problem rather than a missing
-dependency.
+``h5py`` for MATLAB v7.3 files, and writes them with ``scipy.io.savemat``
+(MATLAB v6 and v7) or ``h5py`` (MATLAB v7.3). These libraries are installed
+automatically, so a load failure is almost always a path or format problem
+rather than a missing dependency.
 
 **Solution**: Check that the path points at an existing ``.set`` file and that
 any companion ``.fdt`` data file sits next to it:
@@ -318,7 +405,6 @@ Memory Issues
 1. Process data in chunks or epochs
 2. Reduce the number of channels if possible
 3. Increase available RAM or use a machine with more memory
-4. Use GPU acceleration if available
 
 Getting Help
 ============

@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
+from tests.fuzz.harness import EEGSpec, FuzzCase, data_sha256, freeze_params, materialize_eeg
 
 
 class TestCleanWindows(unittest.TestCase):
@@ -140,15 +141,20 @@ def test_too_few_windows_raises():
     """The width loop errors when its smallest rounded width is 1 or less.
 
     Ten windows at these defaults round to 1. Eleven windows round to 2, and
-    MATLAB fits them.
+    MATLAB fits them. Width 1 is not an index error: ``X(1:m,:)`` is a row,
+    ``histc`` returns a row, and ``fit_eeg_distribution.m`` line 126 fails in
+    ``bsxfun``. The message names ``clean_windows`` and the way out.
     """
     from pathlib import Path
 
     from eegprep.functions.popfunc.pop_loadset import pop_loadset
 
     data = np.ones((4, 180), dtype=np.float64)
-    with pytest.raises(ValueError, match="Too few windows"):
+    with pytest.raises(ValueError, match="clean_windows: Too few windows") as raised:
         clean_windows(_eeg(data), 0.075, (-3.5, 2.0), 1.0)
+    message = str(raised.value)
+    assert "must be greater than 1" in message
+    assert "WindowCriterion" in message
 
     with pytest.raises(ValueError, match="Too few windows"):
         clean_windows(_eeg(np.ones((4, 521), dtype=np.float64)), 0.075, (-3.5, 2.0), 1.0)
@@ -235,6 +241,29 @@ def test_prior_mask_of_a_different_length_is_not_replaced(caplog):
     assert "clean_sample is present" in caplog.text
 
 
+def test_one_channel_sorts_across_channels():
+    """A loud window stays at its time index when the score matrix has one row.
+
+    ``clean_windows.m`` line 115 calls ``sort(wz)`` with no dimension, which
+    sorts that row across time. Sorting across channels leaves the row in place.
+    """
+    samples = 1200
+    data = np.zeros((1, samples), dtype=np.float64)
+    data[0, 200:300] = 50.0
+    eeg = _eeg(data, 100.0)
+    cleaned, sample_mask = clean_windows(
+        eeg,
+        max_bad_channels=0,
+        zthresholds=(-3.5, 2.0),
+        window_len=1.0,
+        window_overlap=0.0,
+    )
+    expected = np.ones(samples, dtype=bool)
+    expected[200:300] = False
+    np.testing.assert_array_equal(sample_mask, expected)
+    assert int(cleaned["pnts"]) == samples - 100
+
+
 def test_prior_mask_is_written_into_the_kept_indices(caplog):
     samples = 2945
     eeg = _eeg(np.ones((4, samples), dtype=np.float64), 128.0)
@@ -248,6 +277,72 @@ def test_prior_mask_is_written_into_the_kept_indices(caplog):
     assert not updated[0]
     np.testing.assert_array_equal(updated[1:], sample_mask)
     assert "overwritten" not in caplog.text
+
+
+def test_zero_variance_channel_is_the_highest_score():
+    """A channel whose window RMS values are all equal is +inf in every window.
+
+    Constant channels share that rank. The threshold applies to a finite score,
+    so the windows stay.
+    """
+    data = np.ones((3, 1536), dtype=np.float64)
+    data[2] = 0.0
+    _cleaned, mask, diag = clean_windows(
+        _eeg(data),
+        max_bad_channels=0,
+        zthresholds=(-3.5, 5.5),
+        return_diagnostics=True,
+    )
+    assert np.all(np.isposinf(diag["zscores"]))
+    assert not np.any(np.isnan(diag["zscores"]))
+    assert not diag["window_flags"].any()
+    assert mask.all()
+
+
+def test_lone_trailing_kept_sample_is_dropped_while_mask_keeps_it():
+    """A kept run of only the last sample is excised as EEGLAB's pop_select does.
+
+    Reproduces fuzz seed 20261208 (issue #1145): clean_windows keeps 111 samples
+    in sample_mask and etc['clean_sample_mask'], while the excised dataset drops
+    lone trailing sample 630 and returns 110 samples.
+    """
+    case = FuzzCase(
+        "clean_asr",
+        EEGSpec(
+            channels=tuple(range(4, 17)),
+            start=14934,
+            length=631,
+            decimate=2,
+            nan_channel=-1,
+            nan_start=0,
+            nan_length=0,
+            flat_channel=1,
+        ),
+        freeze_params(
+            {
+                "cutoff": 3.0,
+                "entry": "clean_asr",
+                "ref_maxbadchannels": 0.05,
+                "window_len": None,
+            }
+        ),
+    )
+    eeg = materialize_eeg(case)
+    assert data_sha256(np.asarray(eeg["data"])) == "00403b4c3879f0fa69df2ab2a65a4a9c7242c9503557370e7905aab4cb3e6e2e"
+
+    cleaned, sample_mask = clean_windows(eeg, 0.05, (-3.5, 5.5), 1.0)
+
+    expected_mask = np.zeros(631, dtype=bool)
+    expected_mask[0:44] = True
+    expected_mask[456:522] = True
+    expected_mask[630:631] = True
+    assert int(sample_mask.sum()) == 111
+    np.testing.assert_array_equal(sample_mask, expected_mask)
+    np.testing.assert_array_equal(cleaned["etc"]["clean_sample_mask"], sample_mask)
+
+    assert int(cleaned["pnts"]) == 110
+    expected_data = np.concatenate([eeg["data"][:, 0:44], eeg["data"][:, 456:522]], axis=1)
+    np.testing.assert_array_equal(cleaned["data"], expected_data)
 
 
 if __name__ == '__main__':

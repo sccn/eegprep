@@ -67,7 +67,7 @@ def pop_preclust_dialog_spec(STUDY: dict[str, Any]) -> DialogSpec:
     geomline = (0.5, 2, 1, 0.5, 1, 2, 1, 2, 1)
     controls = [
         ControlSpec(
-            "text", f"Build pre-clustering matrix for STUDY set: {STUDY.get('name') or ''}", font_weight="bold"
+            "text", f"Build pre-clustering matrix for STUDY set:  {STUDY.get('name') or ''}", font_weight="bold"
         ),
         ControlSpec("text", "Only measures that have been precomputed may be used for clustering"),
         ControlSpec("text", "Mixing time-based and location-based measures might result in statistical double-dipping"),
@@ -95,7 +95,7 @@ def pop_preclust_dialog_spec(STUDY: dict[str, Any]) -> DialogSpec:
             "spectra_weight",
             "Freq.range [Hz]",
             "spectra_freq_edit",
-            "3 25",
+            "3  25",
             "",
             "",
         ),
@@ -178,17 +178,8 @@ def pop_preclust_dialog_spec(STUDY: dict[str, Any]) -> DialogSpec:
         function_name="pop_preclust",
         eeglab_source="functions/studyfunc/pop_preclust.m",
         help_text="pop_preclust",
-        size=(880, 565),
-        content_margins=(24, 20, 24, 14),
-        row_spacing=5,
+        layout="supergui",
         geomvert=(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5),
-        button_size=(58, 20),
-        extra_stylesheet="""
-            QDialog#pop_preclust QPushButton#double_dip_help {
-                min-width: 96px;
-                max-width: 96px;
-            }
-        """,
     )
 
 

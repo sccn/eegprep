@@ -1,0 +1,179 @@
+{
+  "name": "pop_subcomp",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 558.5682539682539,
+    "height": 171
+  },
+  "controls": [
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Note: for group level analysis, remove components in STUDY",
+      "visible": "on",
+      "position": [
+        28.49203125,
+        126.93808,
+        504.0205729166666,
+        26.675999999999974
+      ],
+      "extent": [
+        0,
+        0,
+        458.66666666666663,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "List of component(s) to remove from data",
+      "visible": "on",
+      "position": [
+        28.49203125,
+        100.26208,
+        368.25745563271596,
+        26.675999999999988
+      ],
+      "extent": [
+        0,
+        0,
+        304,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        416.3866520612874,
+        99.4618,
+        116.12595210537921,
+        24.008399999999995
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "tag": "",
+      "string": "Or list of component(s) to retain",
+      "visible": "on",
+      "position": [
+        28.49203125,
+        73.58608000000001,
+        368.25745563271596,
+        26.676000000000002
+      ],
+      "extent": [
+        0,
+        0,
+        234.66666666666666,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "tag": "",
+      "string": "",
+      "visible": "on",
+      "position": [
+        416.3866520612874,
+        72.7858,
+        116.12595210537921,
+        24.00840000000001
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "help",
+      "string": "Help",
+      "visible": "on",
+      "position": [
+        28.49203125,
+        19.4338,
+        79.91869549418607,
+        24.008399999999998
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "cancel",
+      "string": "Cancel",
+      "visible": "on",
+      "position": [
+        364.683343628876,
+        19.4338,
+        79.91869549418601,
+        24.008399999999998
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "tag": "ok",
+      "string": "Ok",
+      "visible": "on",
+      "position": [
+        452.59390867248067,
+        19.4338,
+        79.91869549418607,
+        24.008399999999998
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

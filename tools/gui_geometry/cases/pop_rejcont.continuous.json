@@ -1,0 +1,127 @@
+{
+  "title": "Reject continuous portions of data - pop_rejcont()",
+  "geometry": [
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      2,
+      1
+    ]
+  ],
+  "geomvert": [],
+  "helpcom": false,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "Channel range"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "[1:32]"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Frequency range (Hz)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "20 40"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Frequency threshold in dB"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "10"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Epoch segment length (s)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "0.5"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Minimum number of contiguous epochs"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "4"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Add trails before and after regions (s)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "0.25"
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Use hanning window before computing FFT"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "",
+      "value",
+      1
+    ]
+  ],
+  "name": "pop_rejcont.continuous",
+  "source": "functions/popfunc/pop_rejcont.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}

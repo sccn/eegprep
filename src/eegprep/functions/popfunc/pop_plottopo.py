@@ -65,7 +65,14 @@ def pop_plottopo(
         rect=rect,
         singletrials=bool(singletrials),
     )
-    command = history_command("pop_plottopo", chans, plottitle, int(bool(singletrials)), **command_options)
+    command = history_command(
+        "pop_plottopo",
+        chans,
+        plottitle,
+        int(bool(singletrials)),
+        leading_figure=True,
+        **command_options,
+    )
     show_figures(figure, plot=plot)
     return (figure, command) if return_com else figure
 
@@ -78,7 +85,7 @@ def pop_plottopo_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec("text", "Channels to plot"),
             ControlSpec("edit", tag="chans", value=f"1:{int(EEG.get('nbchan', 0) or 0)}"),
             ControlSpec("text", "Plot title"),
-            ControlSpec("edit", tag="title", value=str(EEG.get("setname") or "Channel ERPs")),
+            ControlSpec("edit", tag="title", value=str(EEG.get("setname") or "")),
             ControlSpec("text", "Plot single trials"),
             ControlSpec("checkbox", "(set=yes)", tag="singletrials", value=False),
             ControlSpec("text", "Plot in rect. array"),
@@ -90,7 +97,7 @@ def pop_plottopo_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
         function_name="pop_plottopo",
         eeglab_source="functions/popfunc/pop_plottopo.m",
         help_text="pophelp('pop_plottopo')",
-        size=(524, 299),
+        layout="supergui",
     )
 
 

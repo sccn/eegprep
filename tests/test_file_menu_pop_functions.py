@@ -7,7 +7,8 @@ import pytest
 
 from eegprep.functions.popfunc._file_io import eeg_from_data
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording
+from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_importevent import pop_importevent
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
@@ -51,30 +52,30 @@ def test_eeg_from_data_loads_tall_channel_major_with_nbchan():
     assert eeg["data"].shape == (256, 100)
 
 
-def test_pop_fileio_uses_importdata_for_text_arrays(tmp_path):
+def test_pop_importdata_reads_text_arrays(tmp_path):
     data_file = tmp_path / "data's.csv"
     np.savetxt(data_file, np.array([[1, 2, 3], [4, 5, 6]]), delimiter=",")
 
-    eeg, command = pop_fileio(data_file, return_com=True)
+    eeg, command = pop_importdata(data=data_file, return_com=True)
 
     assert eeg["nbchan"] == 2
     assert eeg["pnts"] == 3
-    assert command == f"EEG = pop_fileio({_matlab_string(data_file)});"
+    assert command == f"EEG = pop_importdata('data', {_matlab_string(data_file)}, 'dataformat', 'ascii', 'srate', 1);"
 
 
-def test_pop_fileio_imports_plain_mat_data_array(tmp_path):
+def test_recording_import_recognizes_a_plain_mat_data_array(tmp_path):
     import scipy.io
 
     data_file = tmp_path / "raw.mat"
     scipy.io.savemat(data_file, {"data": np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])})
 
-    eeg = pop_fileio(data_file)
+    eeg = _read_recording(data_file)
 
     assert eeg["nbchan"] == 2
     assert eeg["pnts"] == 3
 
 
-def test_pop_fileio_does_not_silently_fall_back_for_eeglab_mat(tmp_path):
+def test_recording_import_reports_a_missing_eeglab_mat_sidecar(tmp_path):
     import scipy.io
 
     # An EEGLAB dataset .mat whose data sidecar is missing must surface the load
@@ -99,7 +100,7 @@ def test_pop_fileio_does_not_silently_fall_back_for_eeglab_mat(tmp_path):
     )
 
     with pytest.raises(FileNotFoundError):
-        pop_fileio(dataset)
+        _read_recording(dataset)
 
 
 def test_pop_importevent_append_rebuilds_sorted_urevent_pointers(tmp_path):
@@ -161,22 +162,23 @@ def test_study_save_load_and_bids_metadata(tmp_path):
     study, participant_command = pop_participantinfo(study, participant_id="sub-01")
     study, event_command = pop_eventinfo(study, trial_type="stimulus")
     study_file = tmp_path / "demo's.study"
-    saved, save_command = pop_savestudy(study, filename=study_file, return_com=True)
+    saved, _datasets, save_command = pop_savestudy(study, filename=study_file)
     loaded, loaded_alleeg, load_command = pop_loadstudy(study_file, load_datasets=False, return_com=True)
 
     assert alleeg[0]["setname"] == "demo"
     assert saved["filename"] == "demo's.study"
     assert loaded["etc"]["bids"]["task"]["TaskName"] == "odd'ball"
     assert loaded_alleeg == []
-    assert "pop_study" in command
+    assert "std_editset" in command
     assert "'odd''ball'" in task_command
     assert "pop_participantinfo" in participant_command
     assert "pop_eventinfo" in event_command
     assert "pop_savestudy" in save_command
-    assert "demo's.study" in save_command
-    ast.parse(save_command)
-    assert study_file.name in load_command
-    assert "load_datasets=False" in load_command
-    ast.parse(load_command)
-    assert f"filepath={str(study_file.parent)!r}" in load_command
-    ast.parse(load_command)
+    assert "demo''s.study" in save_command
+    from eegprep.functions.adminfunc.console import _console_python_command
+
+    ast.parse(_console_python_command(save_command))
+    assert "demo''s.study" in load_command
+    assert "load_datasets" not in load_command
+    assert "'filepath'" in load_command
+    ast.parse(_console_python_command(load_command))

@@ -7,8 +7,8 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from eegprep.functions.popfunc.pop_loadbv import pop_loadbv
+from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
 
 
 def load_raw_eeg_file(
@@ -35,7 +35,7 @@ def load_raw_eeg_file(
         return eeg, srate, times_sec, raw_report
 
     if ext in {".edf", ".bdf"}:
-        eeg, srate, times_sec, raw_report = _load_biosig_file(filename, dtype=dtype)
+        eeg, srate, times_sec, raw_report = _load_edf_bdf_file(filename, dtype=dtype)
         return eeg, srate, times_sec, raw_report
 
     if ext in [".fdt", ".vmrk", ".eeg"]:
@@ -58,15 +58,15 @@ def _load_brainvision_file(
     return eeg, srate, times_sec, {"ImporterUsed": "pop_loadbv"}
 
 
-def _load_biosig_file(
+def _load_edf_bdf_file(
     filename: str,
     *,
     dtype: np.dtype,
 ) -> tuple[dict[str, Any], float, np.ndarray, dict[str, Any]]:
-    """Read EDF or BDF with ``pop_biosig``, matching EEGLAB ``pop_importbids``."""
-    eeg = pop_biosig(filename)
+    """Read EDF or BDF without BioSig, with the calibration and events of ``pop_biosig``."""
+    eeg, importer = read_edf_bdf(filename)
     eeg["data"] = np.asarray(eeg["data"], dtype=dtype)
     srate = float(np.asarray(eeg["srate"]).reshape(-1)[0])
     times_sec = np.asarray(eeg["times"], dtype=float) / 1000.0
     eeg["chaninfo"].setdefault("nosedir", "+X")
-    return eeg, srate, times_sec, {"ImporterUsed": "pop_biosig"}
+    return eeg, srate, times_sec, {"ImporterUsed": importer}

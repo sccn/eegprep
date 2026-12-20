@@ -1,0 +1,326 @@
+{
+  "name": "pop_rejtrend",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 646.012305190405,
+    "height": 273
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Electrode (indices; Ex: 2 6:8 10):",
+      "tag": "",
+      "position": [
+        32.795918146090244,
+        231.30414814814813,
+        304.65973049889556,
+        26.625925925925884
+      ],
+      "extent": [
+        0,
+        0,
+        242.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "1:32",
+      "tag": "cpnum",
+      "position": [
+        392.90412880966056,
+        230.50537037037037,
+        222.81695534808415,
+        23.96333333333331
+      ],
+      "extent": [
+        0,
+        0,
+        36,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Slope window width (in points)",
+      "tag": "",
+      "position": [
+        32.795918146090244,
+        204.67822222222219,
+        304.65973049889556,
+        26.625925925925856
+      ],
+      "extent": [
+        0,
+        0,
+        232,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "384",
+      "tag": "win",
+      "position": [
+        392.90412880966056,
+        203.87944444444443,
+        222.81695534808415,
+        23.96333333333331
+      ],
+      "extent": [
+        0,
+        0,
+        33.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Maximum slope to allow (uV/epoch)",
+      "tag": "",
+      "position": [
+        32.795918146090244,
+        178.0522962962963,
+        304.65973049889556,
+        26.625925925925884
+      ],
+      "extent": [
+        0,
+        0,
+        268,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "0.5",
+      "tag": "maxslope",
+      "position": [
+        392.90412880966056,
+        177.25351851851855,
+        222.81695534808415,
+        23.96333333333331
+      ],
+      "extent": [
+        0,
+        0,
+        28,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "R-square limit to allow ([0:1], Ex: 0.8)",
+      "tag": "",
+      "position": [
+        32.795918146090244,
+        151.42637037037034,
+        304.65973049889556,
+        26.625925925925884
+      ],
+      "extent": [
+        0,
+        0,
+        274.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "0.3",
+      "tag": "rlim",
+      "position": [
+        392.90412880966056,
+        150.62759259259258,
+        222.81695534808415,
+        23.96333333333331
+      ],
+      "extent": [
+        0,
+        0,
+        28,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Display previous rejection marks",
+      "tag": "",
+      "position": [
+        32.795918146090244,
+        98.174518518518525,
+        269.86666666666662,
+        26.625925925925884
+      ],
+      "extent": [
+        0,
+        0,
+        245.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": " ",
+      "tag": "rejmarks",
+      "position": [
+        389.74112300673067,
+        97.375740740740753,
+        225.97996115101415,
+        23.963333333333324
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Reject marked trial(s)",
+      "tag": "",
+      "position": [
+        32.795918146090244,
+        71.5485925925926,
+        269.86666666666662,
+        26.625925925925884
+      ],
+      "extent": [
+        0,
+        0,
+        161.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": " ",
+      "tag": "rejtrials",
+      "position": [
+        389.74112300673067,
+        70.749814814814826,
+        225.97996115101415,
+        23.963333333333352
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        32.795918146090244,
+        17.497962962962962,
+        80,
+        23.963333333333335
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        447.72108415774483,
+        17.497962962962962,
+        80,
+        23.963333333333335
+      ],
+      "extent": [
+        0,
+        0,
+        57.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        535.72108415774483,
+        17.497962962962962,
+        80,
+        23.963333333333335
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

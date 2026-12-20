@@ -9,11 +9,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import MaxNLocator
 
+from eegprep.functions.miscfunc.matlab_colon import matlab_colon
+from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.miscfunc.value_parsing import is_empty_value as _is_empty_value
 from eegprep.functions.miscfunc.value_parsing import is_on as _is_on
 from eegprep.functions.miscfunc.value_parsing import parse_key_value_args
 from eegprep.functions.miscfunc.value_parsing import parse_numeric_sequence
-from eegprep.functions.sigprocfunc.topoplot import topo_screen_coords, topoplot
+from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.statistics.fdr import fdr
 from eegprep.functions.timefreqfunc._bootstrap import (
     bootstrap_indices as shared_bootstrap_indices,
@@ -383,7 +385,14 @@ def newtimef(
         limits = _numeric_vector(tlimits)
         epoch_data = as_channel_epoch_data(data, frames=int(frames))[0]
         erp_full = np.nanmean(epoch_data, axis=1)
-        full_times = np.linspace(float(limits[0]), float(limits[-1]), int(frames))
+        frame_count = int(frames)
+        start = float(limits[0])
+        stop = float(limits[-1])
+        if frame_count <= 1:
+            full_times = np.asarray([start] if frame_count == 1 else [], dtype=np.float64)
+        else:
+            step = (stop - start) / (frame_count - 1)
+            full_times = matlab_colon(start, step, stop + 0.000001)
         erp = erp_full[[int(np.argmin(np.abs(full_times - center))) for center in decomp.times]]
         spectrum = np.asarray(powbase_array, dtype=float).reshape(-1)
         baseline_spectrum = (
@@ -560,7 +569,7 @@ def _timewarp_options(
         return None, None
     limits = _tlimits_vector(tlimits)
     frame_count = int(frames)
-    marker_frames = np.rint((markers_ms - limits[0]) / 1000.0 * float(srate)).astype(int) + 1
+    marker_frames = np.asarray(round_mat((markers_ms - limits[0]) / 1000.0 * float(srate)), dtype=int) + 1
     _validate_timewarp_frames(marker_frames, frame_count, "Time warping events")
 
     reference_ms = _numeric_vector(timewarpms)
@@ -568,7 +577,7 @@ def _timewarp_options(
     if reference_ms.size:
         if reference_ms.size != markers_ms.shape[1]:
             raise ValueError("timewarpms must have one latency per timewarp event column")
-        reference_frames = np.rint((reference_ms - limits[0]) / 1000.0 * float(srate)).astype(int) + 1
+        reference_frames = np.asarray(round_mat((reference_ms - limits[0]) / 1000.0 * float(srate)), dtype=int) + 1
         _validate_timewarp_frames(reference_frames, frame_count, "Time warping reference latencies")
     reference_for_markers = reference_frames if reference_frames.size else np.median(marker_frames, axis=0)
     plot_indices = _timewarp_plot_indices(timewarpidx, markers_ms.shape[1])
@@ -1130,28 +1139,12 @@ def _draw_scalp_inset(fig, topovec: Any, elocs: Any):
     """Draw the channel/component scalp-map inset at EEGLAB's mid-left position."""
     inset = fig.add_axes(_axes_rect(-0.1, 0.43, 0.2, 0.14))
     values = np.asarray(topovec)
-    if values.size == 1:  # a single channel: blank head with its electrode marked
+    if values.size == 1:  # a single channel: blank head with its electrode marked (newtimef.m:1908)
         channel = int(values.flat[0])
-        topoplot(channel, elocs, axes=inset, style="blank", electrodes="off", title="")
-        _mark_electrode(inset, elocs, channel - 1)
+        topoplot(channel, elocs, axes=inset, style="blank", electrodes="off", emarkersize1chan=10, title="")
     else:  # an ICA component column: interpolated scalp map
         topoplot(values, elocs, axes=inset, electrodes="off")
     inset.set_aspect("equal")
-
-
-def _mark_electrode(axis, elocs: Any, index: int) -> None:
-    """Mark one electrode (EEGLAB's ``emarkersize1chan``) on a blank channel inset."""
-    if not (isinstance(elocs, (list, tuple)) and 0 <= index < len(elocs)):
-        return
-    loc = elocs[index]
-    theta, radius = loc.get("theta"), loc.get("radius")
-    if theta is None or radius is None:
-        return
-    try:
-        screen_x, screen_y = topo_screen_coords(float(theta), float(radius))
-    except (TypeError, ValueError):
-        return
-    axis.plot(screen_x, screen_y, marker="o", color="r", markersize=6, markeredgecolor="k", zorder=6)
 
 
 def _plot_curve_figure(

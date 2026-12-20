@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import matplotlib
@@ -10,7 +11,13 @@ from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 from eegprep.functions.guifunc.pophelp import pophelp
-from eegprep.functions.guifunc.theme import EEGLAB_BACKGROUND, EEGLAB_TEXT
+from eegprep.functions.guifunc.theme import (
+    EEGLAB_BACKGROUND,
+    EEGLAB_TEXT,
+    eeglab_button_state_style,
+    set_window_stylesheet,
+)
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
 from eegprep.functions.sigprocfunc.coregister import (
     ElectrodeSet,
@@ -33,6 +40,60 @@ except ImportError:  # pragma: no cover - optional GUI dependency
     QDialog = None
     FigureCanvas = None
 
+
+def load_coregister_mesh(meshfile: str | None) -> HeadplotMesh | None:
+    """Return the scalp mesh for a DIPFIT template or a headplot support file."""
+    if not meshfile:
+        return None
+    name = Path(str(meshfile)).name.lower()
+    text = str(meshfile).replace("\\", "/").lower()
+    if "standard_vol" in name:
+        from eegprep.plugins.dipfit.ft_dipolefitting import load_bem_headmodel
+
+        boundary = load_bem_headmodel(meshfile)["bnd"][0]
+        vertices = np.asarray(boundary["pos"], dtype=float)
+        faces = np.asarray(boundary["tri"], dtype=int)
+        return HeadplotMesh(vertices, faces, None, np.unique(faces), vertices.mean(axis=0), str(meshfile))
+    if "standard_besa" in text:
+        return _sphere_head_mesh(85.0, str(meshfile))
+    return load_headplot_mesh(meshfile)
+
+
+def _sphere_head_mesh(radius: float, source: str) -> HeadplotMesh:
+    rings = 16
+    segments = 24
+    theta = np.linspace(0.0, np.pi, rings)
+    phi = np.linspace(0.0, 2.0 * np.pi, segments, endpoint=False)
+    vertices = [
+        [
+            radius * np.sin(polar) * np.cos(azimuth),
+            radius * np.sin(polar) * np.sin(azimuth),
+            radius * np.cos(polar),
+        ]
+        for polar in theta
+        for azimuth in phi
+    ]
+    vertices_array = np.asarray(vertices, dtype=float)
+    faces = []
+    for ring in range(rings - 1):
+        for segment in range(segments):
+            first = ring * segments + segment
+            second = ring * segments + (segment + 1) % segments
+            third = (ring + 1) * segments + segment
+            fourth = (ring + 1) * segments + (segment + 1) % segments
+            faces.append([first, third, second])
+            faces.append([second, third, fourth])
+    face_array = np.asarray(faces, dtype=int)
+    return HeadplotMesh(
+        vertices_array,
+        face_array,
+        None,
+        np.unique(face_array),
+        vertices_array.mean(axis=0),
+        source,
+    )
+
+
 _BaseDialog = QDialog if QDialog is not None else object
 _EEGLAB_BLUE = EEGLAB_TEXT
 _EEGLAB_BG = EEGLAB_BACKGROUND
@@ -40,6 +101,11 @@ _PLOT_BG = "#edf5ff"
 _SOURCE_COLOR = "#00a000"
 _REFERENCE_COLOR = "#cc9985"
 _REFERENCE_SUBSETS = ("21 elec (10/20 system)", "86 elec (10/10 system)", "all elec (10/5 system)")
+
+
+def _coloured_button_style(background: str, color: str) -> str:
+    # A button's own style sheet wins over the dialog's, so it carries the pressed look itself.
+    return f"QPushButton {{ background: {background}; color: {color}; }}" + eeglab_button_state_style()
 
 
 def run_coregister_dialog(
@@ -123,7 +189,7 @@ class CoregisterDialog(_BaseDialog):
         self.setWindowTitle("coregister()")
         self.source = load_coregistration_electrodes(chanlocs, chaninfo=chaninfo)
         self.reference = load_coregistration_electrodes(reference) if reference else None
-        self.mesh = load_headplot_mesh(meshfile) if meshfile else None
+        self.mesh = load_coregister_mesh(meshfile)
         self.transform = normalise_coregistration_transform(transform, default=[0, 0, 0, 0, 0, 0, 1, 1, 1])
         self._title = title
         self._show_source_labels = False
@@ -148,7 +214,8 @@ class CoregisterDialog(_BaseDialog):
         if QtWidgets is None:
             return
         self.resize(980, 720)
-        self.setStyleSheet(
+        set_window_stylesheet(
+            self,
             f"""
             QDialog {{
                 background: {_EEGLAB_BG};
@@ -165,13 +232,14 @@ class CoregisterDialog(_BaseDialog):
                 min-height: 22px;
                 padding: 1px 8px;
             }}
+            {eeglab_button_state_style()}
             QLineEdit {{
                 background: white;
                 border: 1px solid #777777;
                 min-height: 21px;
                 padding: 0 3px;
             }}
-            """
+            """,
         )
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
@@ -195,24 +263,24 @@ class CoregisterDialog(_BaseDialog):
         column = QtWidgets.QVBoxLayout()
         column.setSpacing(2)
         source_labels = QtWidgets.QPushButton("Labels on")
-        source_labels.setStyleSheet(f"background: {_SOURCE_COLOR}; color: white;")
+        source_labels.setStyleSheet(_coloured_button_style(_SOURCE_COLOR, "white"))
         source_labels.clicked.connect(lambda: self._toggle_labels(source_labels, source=True))
         source_labels.setFixedWidth(130)
         column.addWidget(source_labels)
         source_electrodes = QtWidgets.QPushButton("Electrodes")
-        source_electrodes.setStyleSheet(f"background: {_SOURCE_COLOR}; color: white;")
+        source_electrodes.setStyleSheet(_coloured_button_style(_SOURCE_COLOR, "white"))
         source_electrodes.clicked.connect(self._select_source_electrodes)
         source_electrodes.setFixedWidth(130)
         column.addWidget(source_electrodes)
 
         reference_labels = QtWidgets.QPushButton("Labels on")
-        reference_labels.setStyleSheet(f"background: {_REFERENCE_COLOR}; color: black;")
+        reference_labels.setStyleSheet(_coloured_button_style(_REFERENCE_COLOR, "black"))
         reference_labels.setEnabled(self.reference is not None)
         reference_labels.clicked.connect(lambda: self._toggle_labels(reference_labels, source=False))
         reference_labels.setFixedWidth(130)
         column.addWidget(reference_labels)
         reference_electrodes = QtWidgets.QPushButton("Electrodes")
-        reference_electrodes.setStyleSheet(f"background: {_REFERENCE_COLOR}; color: black;")
+        reference_electrodes.setStyleSheet(_coloured_button_style(_REFERENCE_COLOR, "black"))
         reference_electrodes.setEnabled(self.reference is not None)
         reference_electrodes.clicked.connect(self._select_reference_electrodes)
         reference_electrodes.setFixedWidth(130)
@@ -282,7 +350,7 @@ class CoregisterDialog(_BaseDialog):
     def _sync_fields(self) -> None:
         for tag, value in zip(self._field_tags, self.transform, strict=False):
             self._fields[tag].blockSignals(True)
-            self._fields[tag].setText(f"{value:.6g}")
+            self._fields[tag].setText(format(float(value), ".4g"))
             self._fields[tag].blockSignals(False)
 
     def _fields_changed(self) -> None:
@@ -290,7 +358,7 @@ class CoregisterDialog(_BaseDialog):
             self.transform = normalise_coregistration_transform([self._fields[tag].text() for tag in self._field_tags])
         except ValueError as exc:
             if QtWidgets is not None:
-                QtWidgets.QMessageBox.warning(self, "Warning", str(exc))
+                warndlg2(str(exc), "Warning", parent=self)
             self._sync_fields()
             return
         self._redraw()
@@ -342,11 +410,10 @@ class CoregisterDialog(_BaseDialog):
             self.transform = estimate_coregistration_transform(
                 self.source,
                 self.reference,
-                initial=self.transform,
                 method=method,
             )
         except (NotImplementedError, ValueError) as exc:
-            QtWidgets.QMessageBox.warning(self, "Warning", str(exc))
+            warndlg2(str(exc), "Warning", parent=self)
             return
         self._sync_fields()
         self._redraw()
@@ -354,13 +421,13 @@ class CoregisterDialog(_BaseDialog):
     def _show_help_message(self) -> None:
         if QtWidgets is None:
             return
-        QtWidgets.QMessageBox.information(
-            self,
-            "Warning",
+        warndlg2(
             "User channels are shown in green and reference channels in brown.\n\n"
             "Use Align montages to fit a shared-scale transform to common labels, "
             "or Warp montage to fit the EEGLAB traditional 9-parameter transform. "
             "You can then fine-tune the values in the transform boxes and press Ok.",
+            "Warning",
+            parent=self,
         )
 
     def _redraw(self) -> None:

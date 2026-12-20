@@ -8,15 +8,40 @@ MATLAB EEGLAB's pop_epoch function across all tested scenarios.
 
 import os
 import numpy as np
+import pytest
 import unittest
 import tempfile
 
 import copy
 
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
-from eegprep.functions.popfunc.pop_epoch import pop_epoch
+from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.popfunc.pop_epoch import pop_epoch, pop_epoch_dialog_spec
 from eegprep.functions.sigprocfunc.floatwrite import floatwrite
 from tests.eeglab_tests import eeglab_test
+from tests.fixtures import create_test_eeg
+
+
+@pytest.mark.gui
+def test_epoch_type_picker_selects_multiple_event_types(qt_dialogs):
+    eeg = create_test_eeg(n_channels=2, n_samples=300, srate=100)
+    eeg["event"] = [{"type": "oddball", "latency": 100}, {"type": "standard", "latency": 200}]
+    qt_dialogs.answers["chansel"] = ([1, 2], 1, "")
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            widgets = qt_dialogs.build(spec)
+            widgets["eventtypes_button"].click()
+            assert "oddball" in widgets["events"].text()
+            assert "standard" in widgets["events"].text()
+            widgets["limits"].setText("-0.1 0.1")
+            return {tag: qt_dialogs.qt._read_widget(widget) for tag, widget in widgets.items()}
+
+    out, command = pop_epoch(eeg, renderer=Renderer(), return_com=True)
+    assert out["trials"] == 2
+    assert {event["type"] for event in out["event"]} == {"oddball", "standard"}
+    assert "'oddball' 'standard'" in command
+    assert qt_dialogs.calls[0][1]["selectionmode"] == "multiple"
 
 
 @eeglab_test("unittesting_popfunc/pop_epoch/popfunc_pop_epoch_wrapperTest.m", "test_test_pop_epoch")
@@ -421,6 +446,15 @@ class TestPopEpochGuiAndHistory(unittest.TestCase):
             'saved': 'no',
         }
 
+    def test_epoched_limit_text_rounds_halves_away_from_zero(self):
+        eeg = dict(self.EEG)
+        eeg["trials"] = 2
+        eeg["data"] = np.zeros((1, 2, 2))
+        eeg["pnts"] = 2
+        eeg["xmin"] = -0.5
+        eeg["xmax"] = 0.5
+        self.assertEqual(controls_by_tag(pop_epoch_dialog_spec(eeg))["limits"].value, "-1  1")
+
     def test_gui_result_epochs_and_returns_console_history(self):
         class Renderer:
             def run(self, spec, initial_values=None):
@@ -565,6 +599,44 @@ class TestPopEpochGuiAndHistory(unittest.TestCase):
 
         self.assertEqual(eeg_out["trials"], 2)
         self.assertEqual(indices, [0, 1])
+
+
+def test_single_valuelim_is_a_symmetric_bound():
+    """A one-element valuelim is ± that amplitude, and the bounds are outliers.
+
+    pop_epoch.m lines 37-39 and epoch.m lines 19-21 describe this. The
+    implementation at pop_epoch.m:224 and epoch.m:133-136 never expands a
+    scalar, so a value of 50 rejects every epoch whose minimum is not above 50.
+    """
+    srate = 64.0
+    points = 200
+    eeg = create_test_eeg(n_channels=29, n_samples=points, srate=srate)
+    eeg["data"] = np.full((29, points), 10.0)
+    eeg["event"] = [
+        {"type": "rt", "latency": 80.0},
+        {"type": "rt", "latency": 140.0},
+    ]
+
+    kept, indices = pop_epoch(eeg, ["rt"], [-0.5, -0.1], valuelim=[50.0])
+
+    assert kept["data"].shape == (29, 26, 2)
+    assert kept["trials"] == 2
+    assert indices == [0, 1]
+    assert np.max(np.abs(kept["data"])) == 10.0
+
+    on_bound = copy.deepcopy(eeg)
+    on_bound["data"][0, 50] = 50.0
+    bounded, bounded_indices = pop_epoch(on_bound, ["rt"], [-0.5, -0.1], valuelim=[50.0])
+    assert bounded["trials"] == 1
+    assert bounded_indices == [1]
+    assert np.max(np.abs(bounded["data"])) == 10.0
+
+    outside = copy.deepcopy(eeg)
+    outside["data"][:] = -60.0
+    rejected, rejected_indices = pop_epoch(outside, ["rt"], [-0.5, -0.1], valuelim=[50.0])
+    assert rejected["data"].shape == (29, 26, 0)
+    assert rejected["trials"] == 0
+    assert rejected_indices == []
 
 
 if __name__ == '__main__':

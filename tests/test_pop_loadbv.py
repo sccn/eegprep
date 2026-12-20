@@ -7,9 +7,10 @@ from typing import Any
 
 import numpy as np
 import pytest
+from scipy.io import loadmat
 
-from eegprep import pop_loadbv
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep import pop_loadbv, pop_saveset
+from eegprep.functions.popfunc.pop_fileio import _read_recording
 from tests.eeglab_tests import eeglab_test
 
 
@@ -277,7 +278,7 @@ def test_upstream_pop_loadbv_original_eight_files(eeglab_backend, eeglab_suite_r
         eeglab_backend("pop_loadbv", directory, filename)
 
 
-def test_pop_loadbv_normalizes_units_selects_samples_and_preserves_markers(tmp_path: Path) -> None:
+def test_pop_loadbv_normalizes_units_selects_samples_and_preserves_markers(tmp_path: Path, caplog) -> None:
     raw = np.array(
         [
             [1, 2, 3, 4, 5],
@@ -305,6 +306,8 @@ def test_pop_loadbv_normalizes_units_selects_samples_and_preserves_markers(tmp_p
 
     eeg, command = pop_loadbv(tmp_path, header.name, [2, 4], [4, 2], return_com=True)
 
+    assert eeg["specdata"].size == eeg["specicaact"].size == 0
+    assert not any(record.getMessage().startswith("Field ") for record in caplog.records)
     expected = np.vstack([raw[3, 1:4] * 0.001, raw[1, 1:4]])
     _assert_continuous_eeg(eeg, expected, 250.0)
     assert [loc["labels"] for loc in eeg["chanlocs"]] == ["D", "B"]
@@ -344,6 +347,25 @@ def test_pop_loadbv_normalizes_units_selects_samples_and_preserves_markers(tmp_p
         ("correct,fast", 2),
         ("outside", 3),
     ]
+
+
+def test_pop_loadbv_saves_omitted_marker_visibility_as_empty_like_parsebvmrk(tmp_path: Path) -> None:
+    header = _write_binary_brainvision(
+        tmp_path,
+        "visible",
+        np.arange(12, dtype=np.int16).reshape(3, 4),
+        markers=["Stimulus,A,1,1,0", "Stimulus,B,2,1,0,,1"],
+    )
+
+    eeg = pop_loadbv(header)
+    pop_saveset(eeg, str(tmp_path / "visible.set"))
+    saved = loadmat(tmp_path / "visible.set")
+
+    assert eeg["setname"] == "visible"
+    for field in ("event", "urevent"):
+        visible = [event["visible"] for event in saved[field].ravel()]
+        assert [value.dtype.kind for value in visible] == ["U", "U"]
+        assert [value.tolist() for value in visible] == [[], ["1"]]
 
 
 def test_pop_loadbv_metadata_only_keeps_dimensions_channels_and_events(tmp_path: Path) -> None:
@@ -416,7 +438,7 @@ def test_pop_loadbv_accepts_data_path_and_resolves_companions_case_insensitively
     _assert_continuous_eeg(eeg, np.array([[1, 2, 3]]), 250.0)
 
 
-def test_pop_fileio_routes_brainvision_headers_through_the_standalone_loader(tmp_path: Path) -> None:
+def test_pop_loadbv_records_the_native_brainvision_selection(tmp_path: Path) -> None:
     raw = np.array([[2, 4, 6], [1, 3, 5]], dtype=np.int16)
     header = _write_binary_brainvision(
         tmp_path,
@@ -426,8 +448,96 @@ def test_pop_fileio_routes_brainvision_headers_through_the_standalone_loader(tmp
         resolutions=[2, 0.5],
     )
 
-    eeg, command = pop_fileio(header, channels=[2], samples=[2, 3], return_com=True)
+    eeg, command = pop_loadbv(header, chans=[2], srange=[2, 3], return_com=True)
 
     _assert_continuous_eeg(eeg, np.array([[1.5, 2.5]]), 250.0)
-    assert command == f"EEG = pop_fileio('{header.as_posix()}', 'channels', [2], 'samples', [2 3]);"
+    assert command == f"EEG = pop_loadbv('{header.parent.as_posix()}', '{header.name}', [2 3], [2]);"
     assert eeg["history"] == command
+
+
+@pytest.mark.parametrize('data_suffix', ['.eeg', '.EEG'])
+@pytest.mark.parametrize('header_suffix', ['.vhdr', '.ahdr'])
+def test_recording_import_detects_brainvision_data_from_sibling_header(tmp_path, data_suffix, header_suffix):
+    raw = np.arange(12, dtype=np.int16).reshape(2, 6)
+    header = _write_binary_brainvision(
+        tmp_path,
+        'recording',
+        raw,
+        data_suffix=data_suffix,
+        resolutions=[2, 0.5],
+        markers=['Mk1=Stimulus,S 1,2,1,0'],
+    )
+    header.rename(header.with_suffix(header_suffix))
+    path = header.with_suffix(data_suffix)
+
+    loaded = _read_recording(path)
+    _assert_continuous_eeg(loaded, raw * np.array([[2], [0.5]]), 250)
+    assert loaded['data'].dtype == np.float32
+    assert [(event['type'], event['latency']) for event in loaded['event']] == [('S 1', 2)]
+
+    selected = _read_recording(path, channels=[2], samples=[2, 3])
+    np.testing.assert_array_equal(selected['data'], raw[[1], 1:3] * 0.5)
+    assert selected['chanlocs'][0]['labels'] == 'Ch2'
+    assert selected['event'][0]['latency'] == 1
+
+
+@pytest.mark.parametrize('header_suffix', ['.vhdr', '.ahdr'])
+@pytest.mark.parametrize('input_kind', ['header', 'data'])
+@pytest.mark.parametrize('sampling_interval', [4000, 2000])
+def test_recording_import_brainvision_blockrange_uses_same_layout(
+    tmp_path, header_suffix, input_kind, sampling_interval
+):
+    raw = np.arange(40, dtype=np.int16).reshape(2, 20)
+    srate = 1_000_000 / sampling_interval
+    first, stop = round(0.004 * srate), round(0.016 * srate)
+    header = _write_binary_brainvision(
+        tmp_path,
+        'recording',
+        raw,
+        data_suffix='.eeg',
+        sampling_interval=sampling_interval,
+        markers=[f'Mk1=Stimulus,start,{first + 1},1,0', f'Mk2=Stimulus,stop,{stop + 1},1,0'],
+    )
+    header = header.rename(header.with_suffix(header_suffix))
+    path = header if input_kind == 'header' else header.with_suffix('.eeg')
+
+    _assert_continuous_eeg(_read_recording(path), raw, srate)
+
+    loaded = _read_recording(path, blockrange=[0.004, 0.016], channels=[2])
+    _assert_continuous_eeg(loaded, raw[[1], first:stop], srate)
+    assert loaded['data'].dtype == np.float32
+    assert loaded['chanlocs'][0]['labels'] == 'Ch2'
+    assert [(event['type'], event['latency']) for event in loaded['event']] == [('start', 1)]
+
+    selected = _read_recording(path, blockrange=[0.004, 0.016], channels=[2], samples=[2, 3])
+    np.testing.assert_array_equal(selected['data'], raw[[1], first + 1 : first + 3])
+
+
+@pytest.mark.parametrize('header_suffix', ['.vhdr', '.ahdr'])
+@pytest.mark.parametrize(
+    'blockrange,first,stop',
+    [([0, 0.08], 0, 20), ([0.072, 1], 18, 20), ([0.076, 0.08], 19, 20), ([0.0048, 0.0152], 1, 4)],
+)
+def test_recording_import_brainvision_blockrange_sample_boundaries(tmp_path, header_suffix, blockrange, first, stop):
+    raw = np.arange(40, dtype=np.int16).reshape(2, 20)
+    header = _write_binary_brainvision(tmp_path, 'bounds', raw)
+    header = header.rename(header.with_suffix(header_suffix))
+
+    loaded = _read_recording(header, blockrange=blockrange)
+
+    _assert_continuous_eeg(loaded, raw[:, first:stop], 250)
+
+
+@pytest.mark.parametrize('blockrange', [[0.08, 0.09], [0, 0.001]])
+def test_recording_import_brainvision_rejects_blockrange_without_samples(tmp_path, blockrange):
+    header = _write_binary_brainvision(tmp_path, 'empty', np.zeros((2, 20), dtype=np.int16))
+
+    with pytest.raises(ValueError, match='blockrange'):
+        _read_recording(header, blockrange=blockrange)
+
+
+def test_recording_import_brainvision_rejects_samples_outside_blockrange(tmp_path):
+    header = _write_binary_brainvision(tmp_path, 'bounds', np.zeros((2, 20), dtype=np.int16))
+
+    with pytest.raises(ValueError, match='samples.*blockrange'):
+        _read_recording(header, blockrange=[0.004, 0.016], samples=[2, 5])

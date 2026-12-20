@@ -1,32 +1,18 @@
-# POP_BIOSIG - Import BIOSIG-style files
+# POP_BIOSIG
 
-`pop_biosig` imports EDF, BDF, and GDF files through EEGPrep's Python File-IO
-path.
-
-Usage:
+Choose **File > Import data > Using the BIOSIG interface**. If BioSig is missing, accept the installation prompt or select BioSig in the Extension Manager. Scripts use the same reader.
 
 ```python
 EEG = pop_biosig("recording.edf")
-EEG, com = pop_biosig("recording.bdf", return_com=True)
-EEG = pop_biosig("recording.edf", blockrange=[30, 60])
-EEG = pop_biosig("recording.edf", "blockrange", [30, 60])
+EEG, com = pop_biosig("recording.bdf", channels=[1, 2], blockrange=[30, 60], return_com=True)
 ```
 
-`blockrange=[start, stop]` loads a half-open time interval in seconds: the
-sample at `start` is included and the sample at `stop` is not. The stop time is
-clamped to the recording duration. Status decoding reads the BDF records that
-overlap that interval.
+The time range is in seconds and excludes its end. Channel indices start at 1. Reference indices refer to the loaded channels after removal of the marker channel. BioSig reads the recording into memory. The script option `memorymapped="on"` moves the resulting data into a temporary mapping.
 
-BioSemi BDF import decodes the `Status` channel with `bdfeventmode`. The
-default `4` stores a trigger at each rising edge of the lower 16 bits and
-ignores samples whose epoch bit is set. Modes 1, 2, 3, 4, 5, 6, 7, 8, and 99
-are accepted; any other value raises `ValueError`. Modes 3 and 5 keep each
-trigger code on the edge that produced it. `importevent` defaults to `on` and
-replaces file annotations with those triggers; `off` leaves the annotations in
-place. `rmeventchan` defaults to `on` and removes `Status`; `off` keeps it.
-Values other than `on` and `off` raise `ValueError`.
+EDF and BDF return values in the file's physical units. Choose **Import uncalibrated data** for the stored digital counts. Clearing **Force continuous data when data is stored in blocks** imports one epoch per complete file record. A time range used in this mode must start and end on record boundaries.
 
-Use `pop_fileio` for other formats such as BrainVision, EGI MFF, CNT, or
-EEGLAB `.set` files.
+For BioSemi files, `bdfeventmode` accepts 1 through 8 and 99. Its default, 4, uses rising edges of the lower 16 Status bits. Triggers remain available when the channel list excludes Status. Set `importevent="off"` to suppress marker events or `rmeventchan="off"` to keep the Status samples. EDF+ annotations have their own switch, `importannot`. Discontinuous EDF+D and BDF+D files join their data records and place a boundary event at each gap of at least one sample.
 
-See also: POP_FILEIO, POP_IMPORTDATA, POP_LOADSET
+BioSig disables overflow detection for EDF and BDF. Its Python binding always reads GDF in calibrated units with overflow detection enabled. It can return NaN at GDF digital limits. The window therefore has no overflow checkbox, and **Import uncalibrated data** is greyed for GDF files. Scripts may still pass `overflow`, as in EEGLAB.
+
+See also POP_IMPORTDATA and POP_LOADSET.

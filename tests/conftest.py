@@ -14,10 +14,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from tests.eeg_options_snapshot import require_single_precision
 from tests.eeglab_python_backend_xfails import PYTHON_BACKEND_SUBTEST_XFAILS, PYTHON_BACKEND_XFAILS
 from tests.eeglab_tests import EEGLAB_TESTS_EEGLAB_COMMIT, upstream_references
 from tests.eeglab_tests.backend import call_matlab, call_python
+from tests.fixtures import load_sample_ica_eeg
 from tools.eeglab_test_port_audit import validate_suite_checkout
 
 
@@ -41,6 +44,16 @@ def _preload_matlab_libstdcxx() -> None:
 
 
 _preload_matlab_libstdcxx()
+
+
+@pytest.fixture(scope="module")
+def sample_ica_eeg():
+    """Bundled 32-channel sample dataset with its ICA decomposition, loaded once per test module.
+
+    Tests share this dict: copy it, for example with ``EEGPrepSession.store_current``,
+    before changing it.
+    """
+    return load_sample_ica_eeg()
 
 
 def _eeglab_support_directory(value):
@@ -228,24 +241,30 @@ def close_figures():
 
 @pytest.fixture(autouse=True)
 def _no_unanswered_modal_dialogs(request, monkeypatch):
-    """Fail a test that opens a modal Qt dialog nobody answers, instead of hanging the whole run.
+    """Fail a test that opens a stock message box or an unanswered modal Qt dialog.
 
-    Tests answer dialogs through ``qt_dialogs``, or drive real ones and carry the
-    ``modal_dialogs`` marker.
+    Stock ``QMessageBox`` dialogs are refused in every test. Tests answer
+    ``questdlg2`` dialogs through ``qt_dialogs``, or drive real ones and carry
+    the ``modal_dialogs`` marker.
     """
-    if "qt_dialogs" in request.fixturenames or request.node.get_closest_marker("modal_dialogs"):
-        return
     try:
         from PySide6 import QtWidgets
     except ImportError:
+        return
+
+    def refuse_message_box(*_args, **_kwargs):
+        raise RuntimeError("stock QMessageBox is not allowed; use warndlg2, errordlg2, or questdlg2")
+
+    for name in ("warning", "critical", "information", "question", "exec", "open", "show"):
+        monkeypatch.setattr(QtWidgets.QMessageBox, name, refuse_message_box)
+
+    if "qt_dialogs" in request.fixturenames or request.node.get_closest_marker("modal_dialogs"):
         return
 
     def refuse(*_args, **_kwargs):
         raise RuntimeError("a modal Qt dialog opened during a test; answer it with the qt_dialogs fixture")
 
     monkeypatch.setattr(QtWidgets.QDialog, "exec", refuse)
-    for name in ("warning", "critical", "information", "question"):
-        monkeypatch.setattr(QtWidgets.QMessageBox, name, refuse)
 
 
 @pytest.fixture
@@ -260,8 +279,10 @@ def qt_dialogs(monkeypatch):
     """
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
-    from eegprep.functions.guifunc import qt as qt_module
-    from eegprep.functions.popfunc import pop_chansel as pop_chansel_module
+    errordlg2_module = importlib.import_module("eegprep.functions.guifunc.errordlg2")
+    qt_module = importlib.import_module("eegprep.functions.guifunc.qt")
+    warndlg2_module = importlib.import_module("eegprep.functions.guifunc.warndlg2")
+    pop_chansel_module = importlib.import_module("eegprep.functions.popfunc.pop_chansel")
 
     if qt_module.QtCore is None or qt_module.QtWidgets is None:
         pytest.skip("PySide6 Qt libraries unavailable in this environment")
@@ -281,17 +302,22 @@ def qt_dialogs(monkeypatch):
 
         return respond
 
-    box = qt_module.QtWidgets.QMessageBox
-    for name in ("warning", "critical", "information"):
-        monkeypatch.setattr(box, name, lambda _parent, title, text, *_args: state.messages.append((title, text)))
+    def record_message(prompt, title, *_buttons, **_kwargs):
+        state.messages.append((title, prompt))
+        return "OK"
+
+    monkeypatch.setattr(warndlg2_module, "questdlg2", record_message)
+    monkeypatch.setattr(errordlg2_module, "questdlg2", record_message)
     monkeypatch.setattr(qt_module.QtWidgets.QInputDialog, "getItem", answer("item"))
     monkeypatch.setattr(qt_module.QtWidgets.QInputDialog, "getText", answer("text"))
     monkeypatch.setattr(qt_module, "listdlg2", answer("listdlg2"))
     monkeypatch.setattr(pop_chansel_module, "listdlg2", answer("chansel"))
     monkeypatch.setattr(sys, "excepthook", lambda _type, error, _traceback: state.slot_errors.append(error))
 
-    def build(spec, initial_values=None):
-        _app, dialog, widgets = qt_module.QtDialogRenderer().build_dialog(spec, initial_values=initial_values)
+    def build(spec, initial_values=None, **options):
+        _app, dialog, widgets = qt_module.QtDialogRenderer().build_dialog(
+            spec, initial_values=initial_values, **options
+        )
         state.dialogs.append(dialog)
         return widgets
 
@@ -334,6 +360,12 @@ def eeglab_writable_study(request, eeglab_suite_root, tmp_path):
     """Copy the original STUDY tree before workflows write measure caches."""
     source = eeglab_suite_root / "unittesting_studyfunc" / request.param
     return Path(shutil.copytree(source, tmp_path / request.param))
+
+
+@pytest.fixture
+def double_precision(monkeypatch):
+    """Turn ``option_single`` off for a test whose expected values are double precision."""
+    monkeypatch.setitem(EEG_OPTIONS, "option_single", 0)
 
 
 @pytest.fixture
@@ -411,6 +443,10 @@ def eeglab_matlab_engine(request):
         engine.addpath(str(Path(__file__).parent / "matlab"), nargout=0)
         # nogui does not run eegplugin_* hooks, so nested plugin functions stay off the path.
         engine.eegprep_reference_plugins(str(Path(root).resolve()), nargout=0)
+        try:
+            require_single_precision(engine)
+        except RuntimeError as error:
+            pytest.fail(str(error), pytrace=False)
         yield engine
     finally:
         engine.quit()
@@ -485,12 +521,12 @@ MATLAB_FILE_SUFFIXES = (
     "tests/test_eeg_rpsd_parity.py",
     "tests/test_eegfindboundaries.py",
     "tests/test_envtopo_parity.py",
-    "tests/test_iclabel.py",
     "tests/test_parity_rng.py",
     "tests/test_pinv.py",
     "tests/test_pipeline.py",
     "tests/test_pop_epoch.py",
     "tests/test_pop_resample.py",
+    "tests/test_pop_study_matlab.py",
     "tests/test_pop_studydesign_matlab.py",
     "tests/test_spectopo_parity.py",
 )
@@ -503,7 +539,6 @@ HEAVY_REFERENCE_NODEIDS = (
     "tests/test_limo_eeglab_tests.py::test_reference_limo_integration",
     "tests/test_limo_eeglab_tests.py::test_reference_limo_irls_validation",
     "tests/test_limo_eeglab_tests.py::test_reference_limo_preprocessing_and_statistics",
-    "tests/test_eeglab_hybrid.py::test_matlab_limo_optional_file_choice_preserves_plots_and_restores_io",
     # STUDY grouped measure plots.
     "tests/test_study_grouped_measure_plots_eeglab_tests.py::test_reference_std_erpplot_channel_cache[teststudy]",
     "tests/test_study_grouped_measure_plots_eeglab_tests.py::test_reference_std_erpplot_component_cache[teststudy]",
@@ -537,6 +572,10 @@ HEAVY_REFERENCE_NODEIDS = (
     "tests/test_tutorial_eeglab_tests.py::test_reference_tutorial_source_reconstruction_eeg",
     "tests/test_tutorial_eeglab_tests.py::test_reference_tutorial_study_script[teststudy]",
     "tests/test_tutorial_eeglab_tests.py::test_reference_tutorial_time_freq_all_elec",
+    # Sample ICA dipoles on four-shell BESA and MNI BEM.
+    "tests/test_dipfit_component_parity.py::test_inside_brain_grid_counts_match_eeglab",
+    "tests/test_dipfit_component_parity.py::test_single_dipole_fits_match_eeglab",
+    "tests/test_dipfit_component_parity.py::test_symmetric_two_dipole_fits_match_eeglab",
 )
 
 MATLAB_NODEID_PARTS = (
@@ -548,7 +587,9 @@ MATLAB_NODEID_PARTS = (
     "tests/test_erpimage_engine.py::TestErpimageMatlabParity::",
     "tests/test_pop_erpimage.py::TestPopErpimageMatlabParity::",
     "tests/test_epoch.py::TestEpochParity::",
+    "tests/test_iclabel.py::TestICLabelEngines::",
     "tests/test_pop_loadset_h5.py::TestPopLoadsetH5Parity::",
+    "tests/test_pop_saveset.py::test_parity_saveset_v73_loads_in_eeglab",
     "tests/test_pop_reref.py::TestPopReref::test_parity_",
     "tests/test_pop_firfilt.py::TestPopFirfiltParity::",
     "tests/test_pop_rmbase.py::TestPopRmbaseParity::",

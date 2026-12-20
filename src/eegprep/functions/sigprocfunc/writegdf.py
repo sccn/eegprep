@@ -107,11 +107,9 @@ def _record_duration(samples: int, sampling_rate: float) -> Fraction:
 
 
 def _channel_limits(data: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    lower = np.floor(np.min(data, axis=1))
-    upper = np.ceil(np.max(data, axis=1))
-    constant = lower == upper
-    lower[constant] -= 1
-    upper[constant] += 1
+    # BioSig treats samples at DigMin/DigMax as overflow (NaN), so keep one count of headroom.
+    lower = np.floor(np.min(data, axis=1)) - 1
+    upper = np.ceil(np.max(data, axis=1)) + 1
     info = np.iinfo(np.int64)
     if np.any(lower < info.min) or np.any(upper > info.max):
         raise ValueError("GDF channel range exceeds the format's int64 calibration limits")

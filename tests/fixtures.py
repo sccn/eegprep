@@ -4,6 +4,7 @@ This module provides common test fixtures and utilities that can be reused
 across different test modules.
 """
 
+import asyncio
 import importlib.util
 import os
 from pathlib import Path
@@ -11,10 +12,19 @@ import unittest
 
 import numpy as np
 
+try:
+    from PySide6.QtWidgets import QLabel, QPushButton
+except ImportError:
+    QLabel = None
+    QPushButton = None
+
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.plugins.ICLabel import iclabel_net_onnx
 
 
 SAMPLE_DATASET_PATH = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set"
+SAMPLE_ICA_DATASET_PATH = SAMPLE_DATASET_PATH.parent / "eeglab_data_with_ica_tmp.set"
 
 DROPPED_NULL_RECONSTRUCTION_GAP = 0.5
 
@@ -195,6 +205,58 @@ def create_test_eeg_with_ica(n_channels=32, n_samples=1000, srate=250.0, n_compo
     return eeg
 
 
+def load_sample_ica_eeg():
+    """Load the bundled 32-channel sample dataset with its 32-component ICA decomposition."""
+    return pop_loadset(str(SAMPLE_ICA_DATASET_PATH))
+
+
+class GatedIclabelBackend:
+    """Real ICLabel ONNX backend that suspends until the test releases it.
+
+    Installed in place of ``iclabel_net_onnx._run_iclabel_net_async``, it keeps an
+    ICLabel call in flight so a test can change the session before the real network
+    output is returned.
+    """
+
+    def __init__(self):
+        self.calls = 0
+        self.release = asyncio.Event()
+
+    async def __call__(self, image, psdmed, autocorr):
+        self.calls += 1
+        await self.release.wait()
+        return iclabel_net_onnx.run_iclabel_net(image, psdmed, autocorr)
+
+    async def wait_started(self, *tasks, calls=1, timeout=30.0):
+        """Wait until ``calls`` ICLabel calls are suspended in this backend.
+
+        If one of ``tasks`` finishes first, re-raise its exception, so a
+        regression before the backend fails fast with the real error instead of
+        hanging the test.
+        """
+
+        async def reached():
+            while self.calls < calls:
+                await asyncio.sleep(0)
+
+        waiter = asyncio.ensure_future(reached())
+        done, _pending = await asyncio.wait({waiter, *tasks}, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+        waiter.cancel()
+        if waiter in done:
+            return
+        for task in done:
+            task.result()
+            raise AssertionError(f"{task!r} finished before {calls} ICLabel call(s) reached the backend")
+        raise AssertionError(f"{calls} ICLabel call(s) did not reach the backend within {timeout} s")
+
+
+def gate_iclabel_backend(monkeypatch):
+    """Install and return a :class:`GatedIclabelBackend` for the current test."""
+    backend = GatedIclabelBackend()
+    monkeypatch.setattr(iclabel_net_onnx, "_run_iclabel_net_async", backend)
+    return backend
+
+
 def create_erpimage_epochs(trials=6):
     """32-point trials (six by default) at 100 Hz with 'stim' and 'rt' events and per-event fields."""
     eeg = create_test_eeg(n_channels=3, n_samples=32, srate=100.0, n_trials=trials)
@@ -227,3 +289,17 @@ def opened_dialog_values(spec, initial_values=None):
     """Values of a dialog accepted as it opens: control defaults, then its initial values."""
     defaults = {tag: control.value for tag, control in controls_by_tag(spec).items() if control.style != "pushbutton"}
     return {**defaults, **(initial_values or {})}
+
+
+def questdlg2_text(dialog) -> str:
+    """Return the prompt text of a ``questdlg2`` dialog with whitespace collapsed."""
+    return " ".join(" ".join(label.text() for label in dialog.findChildren(QLabel)).split())
+
+
+def questdlg2_button(dialog, label: str):
+    """Return the button in a ``questdlg2`` dialog matching ``label`` (case-insensitive)."""
+    target = " ".join(label.split()).lower()
+    for button in dialog.findChildren(QPushButton):
+        if button.text().replace("&&", "&").lower() == target:
+            return button
+    raise AssertionError(f"questdlg2 button {label!r} not found")

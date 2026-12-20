@@ -11,17 +11,17 @@ repeatable commands, and save the resulting datasets when review is complete.
 Launch
 ======
 
-Use the full menu set while learning:
+Launch the GUI with the console:
 
 .. code-block:: bash
 
-   uv run eegprep-console --full
+   uv run eegprep-console
 
 Use the GUI-only launcher when you do not need a console:
 
 .. code-block:: bash
 
-   uv run eegprep-gui --full
+   uv run eegprep-gui
 
 The console workflow is recommended because it shows ``LASTCOM`` and ``ALLCOM``
 after each menu action. See :ref:`gui_console_session` for the shared-session
@@ -35,6 +35,10 @@ model and implementation details.
    matching ``pop_*`` function in ``eegprep-console``. On non-interactive
    backends (for example ``Agg`` in headless runs) the figure is built and
    returned without opening a window.
+
+   Plot menu commands are stored as MATLAB history, for example
+   ``figure; pop_spectopo(EEG, 1, ...);``. ``eegprep-console`` replays that
+   text, including a leading ``figure;``.
 
    When scripting, pass ``plot='off'`` to any plotting ``pop_*`` function to
    build and return the figure without popping a window, for example
@@ -55,7 +59,10 @@ Load, Inspect, and Save a Dataset
      <p>Choose <strong>Plot > Channel data (scroll)</strong> to inspect the
      current dataset in EEGBrowser.</p>
      <p>Choose <strong>File > Save current dataset as</strong> when you want a
-     new <code>.set</code> file.</p>
+     new <code>.set</code> file. <strong>File > Resave current dataset(s)</strong>
+     updates a dataset that already has a <code>.set</code> file. A dataset
+     imported from a raw recording opens Save as instead, so the original
+     file is not replaced.</p>
    </div>
 
 Equivalent console calls:
@@ -203,10 +210,12 @@ with an optional channel to project them onto.
 Use EEGBrowser for Rejection
 ============================
 
-``Plot > Channel data (scroll)`` opens EEGBrowser for inspection. Rejection
-workflows open the same browser in a marking mode. Continuous marks can become
-sample-removal intervals through ``eeg_eegrej``; epoch marks can update
-``EEG.reject.rejmanual`` and then be removed with ``pop_rejepoch``.
+``Plot > Channel data (scroll)`` opens EEGBrowser for inspection. ``Tools >
+Inspect/reject data by eye`` opens the same browser after an instruction
+dialog; Cancel leaves the data unchanged. Rejection workflows mark continuous
+stretches by dragging and whole epochs by clicking. Reject then removes the
+marks with ``eeg_eegrej`` or ``pop_rejepoch`` and asks whether to keep the
+result as a new dataset.
 
 See :ref:`eegbrowser` for browser modes, mark fields, and performance behavior.
 
@@ -260,6 +269,11 @@ Use them after ICA:
    EEG, com = pop_dipfit_nonlinear(EEG, component=1, return_com=True)
    figures, com = pop_dipplot(EEG, [1], summary="on", return_com=True)
 
+Changing the head-model menu fills the file fields for the selected template.
+The leadfield dialog's LORETA-KEY choice builds a 20 mm in-head grid. The
+leadfield uses the selected head model. ``pop_dipfit_loreta`` then reports that FieldTrip source
+analysis is not bundled.
+
 MRI-derived BEM creation, AFNI atlas clipping, LORETA analysis, and STUDY-level
 source statistics remain explicit backend boundaries. EEGPrep raises clear
 errors for unavailable external workflows instead of producing placeholder
@@ -277,5 +291,7 @@ If a menu item is disabled, check the current state:
    EEG.get("icaweights")
    EEG.get("trials")
 
-Use ``--full`` to show legacy and advanced menu entries. Use ``--no-plugins``
+Without options, the menus match EEGLAB's default menus. Use ``--full`` to
+also show the legacy and advanced menu entries, as EEGLAB's
+``option_allmenus`` does. Use ``--no-plugins``
 to diagnose extension startup problems with only core EEGPrep menus.

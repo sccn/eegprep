@@ -1,0 +1,263 @@
+{
+  "name": "pop_topoplot.continuous",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 672.5293827160493,
+    "height": 299.62546816479426
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Plotting ERP scalp maps at these latencies",
+      "tag": "",
+      "position": [
+        34.12711111111111,
+        258.11460674157325,
+        354.9333333333334,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        322.66666666666663,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "",
+      "tag": "",
+      "position": [
+        412.72266666666667,
+        257.31460674157324,
+        228.73481481481474,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        5.333333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "(range: 0 to 238305 ms, NaN -> empty):",
+      "tag": "",
+      "position": [
+        34.12711111111111,
+        231.44794007490657,
+        607.3303703703704,
+        26.666666666666686
+      ],
+      "extent": [
+        0,
+        0,
+        293.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "text",
+      "string": "Plot title",
+      "tag": "",
+      "position": [
+        34.12711111111111,
+        178.11460674157317,
+        354.9333333333334,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        64,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "Continuous EEG Data",
+      "tag": "",
+      "position": [
+        412.72266666666667,
+        177.31460674157316,
+        228.73481481481474,
+        24.00000000000003
+      ],
+      "extent": [
+        0,
+        0,
+        170.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Plot geometry (rows,col.); [] -> near square",
+      "tag": "",
+      "position": [
+        34.12711111111111,
+        151.44794007490648,
+        354.9333333333334,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        316,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "[]",
+      "tag": "",
+      "position": [
+        412.72266666666667,
+        150.64794007490647,
+        228.73481481481474,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        12,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "-> Additional topoplot() options (see Help)",
+      "tag": "",
+      "position": [
+        34.12711111111111,
+        98.11460674157311,
+        607.3303703703704,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        313.3333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "'electrodes', 'on'",
+      "tag": "",
+      "position": [
+        34.12711111111111,
+        70.6479400749064,
+        607.3303703703704,
+        24.000000000000043
+      ],
+      "extent": [
+        0,
+        0,
+        122.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        34.12711111111111,
+        17.314606741573048,
+        80,
+        24.00000000000001
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        473.45748148148164,
+        17.314606741573048,
+        80,
+        24.00000000000001
+      ],
+      "extent": [
+        0,
+        0,
+        57.33333333333333,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        561.4574814814816,
+        17.314606741573048,
+        80,
+        24.00000000000001
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

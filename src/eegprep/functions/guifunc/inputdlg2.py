@@ -45,28 +45,29 @@ def inputdlg2_dialog_spec(
         raise ValueError("inputdlg2 prompts and default answers must have the same length")
     _validate_numlines(numlines, len(prompts))
 
-    multiline = ["\n" in item for item in prompts]
-    controls: list[ControlSpec] = []
-    geometry: list[tuple[float, ...]] = []
-    geomvert: list[float] = []
-    for index, (label, default, is_multiline) in enumerate(zip(prompts, defaults, multiline)):
+    geometry, geomvert = inputdlg2_geometry(prompts)
+    controls = []
+    for index, (label, default) in enumerate(zip(prompts, defaults, strict=True)):
         controls.extend((ControlSpec("text", label), ControlSpec("edit", tag=f"answer{index}", value=default)))
-        if is_multiline:
-            geometry.extend(((1,), (1,)))
-            geomvert.extend((max(label.count("\n") + 1, 1), 1))
-        else:
-            geometry.append((1, 0.6))
 
     return DialogSpec(
         title=title,
         controls=tuple(controls),
-        geometry=tuple(geometry),
-        geomvert=tuple(geomvert) or None,
+        layout="supergui",
+        geometry=geometry,
+        geomvert=geomvert,
         function_name=funcname or "inputdlg2",
         eeglab_source="functions/guifunc/inputdlg2.m",
-        help_text=funcname or None,
-        show_help_button=bool(funcname),
+        help_text=funcname or "inputdlg2",
     )
+
+
+def inputdlg2_geometry(prompts: Sequence[str]) -> tuple[tuple[tuple[float, ...], ...], tuple[int, ...] | None]:
+    """Place every answer under its label for a single prompt or a multiline form."""
+    heights = tuple(label.count("\n") + 1 for label in prompts)
+    if len(prompts) == 1 or any(height > 1 for height in heights):
+        return ((1,),) * (2 * len(prompts)), tuple(value for height in heights for value in (height, 1))
+    return ((1, 0.6),) * len(prompts), None
 
 
 def _prompts(prompt: str | Sequence[Any]) -> list[str]:

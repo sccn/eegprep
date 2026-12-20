@@ -15,6 +15,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy import signal
 
+from eegprep.functions.miscfunc.linspace import linspace
+from eegprep.functions.miscfunc.matlab_colon import matlab_colon
 from eegprep.functions.sigprocfunc.erpimage_engine import (
     ErpimageComputation,
     ErpimageOptions,
@@ -473,15 +475,16 @@ def _draw_colorbar(figure: Any, image: Any, ax: Any, cbar_title: str | None) -> 
 
 def _colorbar_ticks(vmin: float, vmax: float) -> tuple[np.ndarray, np.ndarray]:
     """Five evenly spaced ticks with EEGLAB cbar's decade-based label rounding (cbar.m)."""
-    ticks = np.linspace(vmin, vmax, 5)
+    ticks = matlab_colon(vmin, (vmax - vmin) / 4.0, vmax)
+    labels = vmin * linspace(1.0, 0.0, 5) + vmax * linspace(0.0, 1.0, 5)
     scale = max(abs(vmin), abs(vmax))
     dec = int(np.floor(np.log10(scale)))
     if dec < 1:
-        labels = np.round(ticks * 10.0 ** (1 - dec)) * 10.0 ** (dec - 1)
+        labels = np.round(labels * 10.0 ** (1 - dec)) * 10.0 ** (dec - 1)
     elif dec == 1:
-        labels = np.round(ticks * 10.0 ** (2 - dec)) * 10.0 ** (dec - 2)
+        labels = np.round(labels * 10.0 ** (2 - dec)) * 10.0 ** (dec - 2)
     else:
-        labels = np.round(ticks)
+        labels = np.round(labels)
     return ticks, labels
 
 
@@ -528,12 +531,13 @@ def _plot_trace(
         ax.legend(handles, ERP_LEGENDS[traces.shape[0]], fontsize=TICKFONT - 2)
     if not valid:
         return
+    ax.plot(limits[:2], [0, 0], color="k", linewidth=ERPZEROWIDTH)
+    ax.plot([0, 0], [1.1 * limits[2], 1.1 * limits[3]], color="k", linewidth=ERPZEROWIDTH)
+    # set_yticks widens the view to every tick; MATLAB's 'ytick' does not, so the limits go last.
+    ax.set_yticks(ticks if ticks is not None else _trace_ticks(limits[2], limits[3]))
     if limits[1] > limits[0] and limits[3] > limits[2]:
         ax.set_xlim(limits[0], limits[1])
         ax.set_ylim(1.1 * limits[2], 1.1 * limits[3])
-    ax.plot(limits[:2], [0, 0], color="k", linewidth=ERPZEROWIDTH)
-    ax.plot([0, 0], [1.1 * limits[2], 1.1 * limits[3]], color="k", linewidth=ERPZEROWIDTH)
-    ax.set_yticks(ticks if ticks is not None else _trace_ticks(limits[2], limits[3]))
     if grid:
         ax.yaxis.grid(True, linestyle="--")
 

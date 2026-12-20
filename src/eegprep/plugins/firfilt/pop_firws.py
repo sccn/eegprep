@@ -92,8 +92,7 @@ def pop_firws_dialog_spec(_EEG: dict[str, Any]) -> DialogSpec:
             (1,),
             (1, 0.75, 0.75),
         ),
-        geomvert=(1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-        size=(1395, 476),
+        layout="supergui",
         help_text="pophelp('pop_firws')",
         controls=(
             ControlSpec("text", "Cutoff frequency(ies) [hp lp] (-6 dB; Hz):"),
@@ -106,7 +105,15 @@ def pop_firws_dialog_spec(_EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec("text", "Window type:"),
             ControlSpec(
                 "popupmenu",
-                "|".join(["Rectangular", "Hann", "Hamming", "Blackman", "Kaiser"]),
+                "|".join(
+                    [
+                        "Rectangular (PB dev=0.089, SB att=-21dB)",
+                        "Hann (PB dev=0.006, SB att=-44dB)",
+                        "Hamming (PB dev=0.002, SB att=-53dB)",
+                        "Blackman (PB dev=0.0002, SB att=-74dB)",
+                        "Kaiser",
+                    ]
+                ),
                 tag="wtype",
                 value=3,
                 callback=CallbackSpec(
@@ -152,7 +159,7 @@ def pop_firws_dialog_spec(_EEG: dict[str, Any]) -> DialogSpec:
                 tag="usefftfilt",
                 value=False,
             ),
-            ControlSpec("edit", tag="dev", value="", enabled=False),
+            ControlSpec("edit", tag="dev", value="", visible=False),
             ControlSpec("spacer"),
             ControlSpec("spacer"),
             ControlSpec(

@@ -14,7 +14,7 @@ makes:
 
 import numpy as np
 
-from eegprep.functions.miscfunc.misc import finite_matmul
+from eegprep.functions.miscfunc.misc import finite_matmul, finite_pinv
 from eegprep.functions.miscfunc.pinv import pinv
 
 from .covariance import cov_sqrtm, cov_rsqrtm
@@ -74,13 +74,22 @@ def rasr_nonlinear_eigenspace(operator, k, alpha=1.0):
 def asr_subspace_reconstruction(mixing, basis, keep):
     """Reconstruction matrix ``M * pinv(keep .* (V' * M)) * V'``.
 
+    The rejected rows of ``keep .* (V' * M)`` are zero, so its pseudo-inverse
+    is the pseudo-inverse of the kept rows in the kept columns and zero in the
+    rejected ones: in exact arithmetic, the matrix that ``asr_process.m`` and
+    ``asr_process_r.m`` compute. Inverting only the kept rows keeps the zero
+    rows out of the SVD, where some LAPACK builds return a zero row's singular
+    value just above pinv's cutoff; inverting that value scales the
+    reconstruction by about 1e13.
+
     Column sign flips of ``basis`` cancel, matching the eigenvector-sign
     freedom in ``eig`` / ``eigs``.
     """
-    keep_mask = np.asarray(keep, dtype=bool)[np.newaxis, :]
+    keep_mask = np.asarray(keep, dtype=bool)
     projected = finite_matmul(np.asarray(basis).T, mixing)
-    masked = keep_mask * projected.T
-    return np.real(finite_matmul(finite_matmul(mixing, pinv(masked.T)), np.asarray(basis).T))
+    inverse = np.zeros((projected.shape[1], projected.shape[0]))
+    inverse[:, keep_mask] = finite_pinv(projected[keep_mask], pinv)
+    return np.real(finite_matmul(finite_matmul(mixing, inverse), np.asarray(basis).T))
 
 
 def _solve_spd(matrix, rhs):

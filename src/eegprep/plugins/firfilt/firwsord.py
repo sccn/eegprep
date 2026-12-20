@@ -6,6 +6,8 @@ import numpy as np
 
 __all__ = ["firwsord"]
 
+WINDOW_DEVIATIONS = (0.089, 0.0063, 0.0022, 0.0002)
+
 
 def firwsord(wintype: str, fs: float, df: float, dev: Optional[float] = None) -> Tuple[int, float]:
     """Estimate windowed sinc FIR filter order depending on window type and requested transition band width.
@@ -34,7 +36,6 @@ def firwsord(wintype: str, fs: float, df: float, dev: Optional[float] = None) ->
     """
     win_type_array = ['rectangular', 'hann', 'hamming', 'blackman', 'kaiser']
     win_df_array = [0.9, 3.1, 3.3, 5.5]
-    win_dev_array = [0.089, 0.0063, 0.0022, 0.0002]
 
     if fs is None or df is None or wintype is None:
         raise ValueError('Not enough input arguments.')
@@ -54,7 +55,7 @@ def firwsord(wintype: str, fs: float, df: float, dev: Optional[float] = None) ->
         m = 1 + (devdb - 8) / (2.285 * 2 * np.pi * df_norm)
     else:
         m = win_df_array[wintype_idx] / df_norm
-        dev = win_dev_array[wintype_idx]
+        dev = WINDOW_DEVIATIONS[wintype_idx]
 
     m = int(np.ceil(m / 2) * 2)  # Make filter order even (FIR type I)
 

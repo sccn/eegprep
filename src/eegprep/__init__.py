@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import functools
 import importlib
 import logging
+import sys
 from typing import Any
 
 from .functions.adminfunc.logs import setup_logging
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 setup_logging(logging.WARNING)
 
@@ -30,25 +32,23 @@ _LAZY_EXPORTS = {
     ),
     "blockave": ("eegprep.functions.sigprocfunc.blockave", "blockave"),
     "bootstat": ("eegprep.functions.timefreqfunc.bootstat", "bootstat"),
-    "build_safe_install_commands": ("eegprep.extension_catalog", "build_safe_install_commands"),
-    "build_safe_update_commands": ("eegprep.extension_catalog", "build_safe_update_commands"),
     "bundled_plugins": ("eegprep.functions.adminfunc.plugin_menu", "bundled_plugins"),
     "CallbackSpec": ("eegprep.functions.guifunc.spec", "CallbackSpec"),
     "cart2topo": ("eegprep.functions.sigprocfunc.cart2topo", "cart2topo"),
-    "CATALOG_SCHEMA_VERSION": ("eegprep.extension_catalog", "CATALOG_SCHEMA_VERSION"),
-    "CatalogSourceType": ("eegprep.extension_catalog", "CatalogSourceType"),
-    "CatalogValidationIssue": ("eegprep.extension_catalog_validation", "CatalogValidationIssue"),
-    "CatalogValidationOptions": ("eegprep.extension_catalog_validation", "CatalogValidationOptions"),
-    "CatalogValidationReport": ("eegprep.extension_catalog_validation", "CatalogValidationReport"),
     "cbar": ("eegprep.functions.sigprocfunc.cbar", "cbar"),
     "celltomat": ("eegprep.functions.sigprocfunc.celltomat", "celltomat"),
     "chancenter": ("eegprep.functions.sigprocfunc.chancenter", "chancenter"),
+    "channel_robust_amplitude": ("eegprep.functions.sigprocfunc.spectra", "channel_robust_amplitude"),
     "check_extension_compatibility": ("eegprep.extensions", "check_extension_compatibility"),
     "checkset": ("eegprep.functions.redefine_functions", "checkset"),
     "clean_artifacts": ("eegprep.plugins.clean_rawdata.clean_artifacts", "clean_artifacts"),
     "clean_asr": ("eegprep.plugins.clean_rawdata.clean_asr", "clean_asr"),
     "clean_channels": ("eegprep.plugins.clean_rawdata.clean_channels", "clean_channels"),
     "clean_channels_nolocs": ("eegprep.plugins.clean_rawdata.clean_channels_nolocs", "clean_channels_nolocs"),
+    "clean_data_with_zapline_plus": (
+        "eegprep.plugins.zapline_plus.clean_data_with_zapline_plus",
+        "clean_data_with_zapline_plus",
+    ),
     "clean_drifts": ("eegprep.plugins.clean_rawdata.clean_drifts", "clean_drifts"),
     "clean_flatlines": ("eegprep.plugins.clean_rawdata.clean_flatlines", "clean_flatlines"),
     "clean_rawdata_vis_artifacts": ("eegprep.plugins.clean_rawdata.vis_artifacts", "vis_artifacts"),
@@ -58,6 +58,7 @@ _LAZY_EXPORTS = {
     ),
     "clean_windows": ("eegprep.plugins.clean_rawdata.clean_windows", "clean_windows"),
     "compare": ("eegprep.functions.redefine_functions", "compare"),
+    "compute_spectra": ("eegprep.functions.sigprocfunc.spectra", "compute_spectra"),
     "compvar": ("eegprep.functions.sigprocfunc.ica_helpers", "compvar"),
     "concatdata": ("eegprep.functions.statistics.concatdata", "concatdata"),
     "ConsoleDatasetResult": ("eegprep.functions.adminfunc.console", "ConsoleDatasetResult"),
@@ -74,6 +75,7 @@ _LAZY_EXPORTS = {
     "crossf": ("eegprep.functions.timefreqfunc.crossf", "crossf"),
     "datlim": ("eegprep.functions.miscfunc.datlim", "datlim"),
     "decodechan": ("eegprep.functions.redefine_functions", "decodechan"),
+    "design_eegfiltnew": ("eegprep.plugins.firfilt._filtering", "design_eegfiltnew"),
     "dftfilt": ("eegprep.functions.timefreqfunc.dftfilt", "dftfilt"),
     "dftfilt2": ("eegprep.functions.timefreqfunc.dftfilt2", "dftfilt2"),
     "dftfilt3": ("eegprep.functions.timefreqfunc.dftfilt3", "dftfilt3"),
@@ -87,6 +89,7 @@ _LAZY_EXPORTS = {
     "eeg_autocorr": ("eegprep.plugins.ICLabel.eeg_autocorr", "eeg_autocorr"),
     "eeg_autocorr_fftw": ("eegprep.plugins.ICLabel.eeg_autocorr_fftw", "eeg_autocorr_fftw"),
     "eeg_autocorr_welch": ("eegprep.plugins.ICLabel.eeg_autocorr_welch", "eeg_autocorr_welch"),
+    "eeg_boundarytype": ("eegprep.functions.popfunc.eeg_boundarytype", "eeg_boundarytype"),
     "eeg_chaninds": ("eegprep.functions.popfunc.eeg_chaninds", "eeg_chaninds"),
     "eeg_checkchanlocs": ("eegprep.functions.adminfunc.eeg_checkchanlocs", "eeg_checkchanlocs"),
     "eeg_checkset": ("eegprep.functions.adminfunc.eeg_checkset", "eeg_checkset"),
@@ -94,6 +97,7 @@ _LAZY_EXPORTS = {
     "eeg_compare": ("eegprep.functions.popfunc.eeg_compare", "eeg_compare"),
     "eeg_context": ("eegprep.functions.popfunc.eeg_context", "eeg_context"),
     "eeg_decodechan": ("eegprep.functions.popfunc.eeg_decodechan", "eeg_decodechan"),
+    "eeg_dipselect": ("eegprep.functions.popfunc.eeg_dipselect", "eeg_dipselect"),
     "eeg_eeg2mne": ("eegprep.functions.miscfunc.eeg_eeg2mne", "eeg_eeg2mne"),
     "eeg_eegrej": ("eegprep.functions.popfunc.eeg_eegrej", "eeg_eegrej"),
     "eeg_emptyset": ("eegprep.functions.popfunc.eeg_emptyset", "eeg_emptyset"),
@@ -103,6 +107,7 @@ _LAZY_EXPORTS = {
     "eeg_getdatact": ("eegprep.functions.adminfunc.eeg_getdatact", "eeg_getdatact"),
     "eeg_getepochevent": ("eegprep.functions.popfunc.eeg_getepochevent", "eeg_getepochevent"),
     "eeg_getica": ("eegprep.functions.sigprocfunc.ica_helpers", "eeg_getica"),
+    "eeg_getversion": ("eegprep.functions.adminfunc.eeg_getversion", "eeg_getversion"),
     "eeg_helphelp": ("eegprep.functions.adminfunc.eeg_helphelp", "eeg_helphelp"),
     "eeg_hist": ("eegprep.functions.adminfunc.eeg_hist", "eeg_hist"),
     "eeg_icalabelstat": ("eegprep.plugins.ICLabel.eeg_icalabelstat", "eeg_icalabelstat"),
@@ -113,6 +118,7 @@ _LAZY_EXPORTS = {
     "eeg_matchchans": ("eegprep.functions.popfunc.eeg_matchchans", "eeg_matchchans"),
     "eeg_mergechan": ("eegprep.functions.popfunc.eeg_mergechan", "eeg_mergechan"),
     "eeg_mergelocs": ("eegprep.functions.popfunc.eeg_mergelocs", "eeg_mergelocs"),
+    "eeg_mir": ("eegprep.functions.popfunc.eeg_mir", "eeg_mir"),
     "eeg_mne2eeg": ("eegprep.functions.miscfunc.eeg_mne2eeg", "eeg_mne2eeg"),
     "eeg_mne2eeg_epochs": ("eegprep.functions.miscfunc.eeg_mne2eeg_epochs", "eeg_mne2eeg_epochs"),
     "eeg_ms2f": ("eegprep.functions.miscfunc.eeg_ms2f", "eeg_ms2f"),
@@ -157,13 +163,10 @@ _LAZY_EXPORTS = {
     "eventlock": ("eegprep.functions.sigprocfunc.eventlock", "eventlock"),
     "EXTENSION_API_VERSION": ("eegprep.extensions", "EXTENSION_API_VERSION"),
     "EXTENSION_COMPATIBILITY_POLICY": ("eegprep.extensions", "EXTENSION_COMPATIBILITY_POLICY"),
-    "EXTENSION_CURATION_POLICY_URL": ("eegprep.extensions", "EXTENSION_CURATION_POLICY_URL"),
     "EXTENSION_NAMING_PREFIX": ("eegprep.extensions", "EXTENSION_NAMING_PREFIX"),
     "EXTENSION_TRUST_MESSAGE": ("eegprep.extensions", "EXTENSION_TRUST_MESSAGE"),
     "extension_version_satisfies": ("eegprep.extensions", "extension_version_satisfies"),
     "ExtensionAction": ("eegprep.extensions", "ExtensionAction"),
-    "ExtensionCatalog": ("eegprep.extension_catalog", "ExtensionCatalog"),
-    "ExtensionCatalogEntry": ("eegprep.extension_catalog", "ExtensionCatalogEntry"),
     "ExtensionDependency": ("eegprep.extensions", "ExtensionDependency"),
     "ExtensionLoadError": ("eegprep.extensions", "ExtensionLoadError"),
     "ExtensionMenu": ("eegprep.extensions", "ExtensionMenu"),
@@ -179,6 +182,7 @@ _LAZY_EXPORTS = {
     "eyelike": ("eegprep.functions.sigprocfunc.eyelike", "eyelike"),
     "fastif": ("eegprep.functions.sigprocfunc.fastif", "fastif"),
     "fdr": ("eegprep.functions.statistics.fdr", "fdr"),
+    "find_next_noisefreq": ("eegprep.plugins.zapline_plus.find_next_noisefreq", "find_next_noisefreq"),
     "findboundaries": ("eegprep.functions.redefine_functions", "findboundaries"),
     "finputcheck": ("eegprep.functions.guifunc.finputcheck", "finputcheck"),
     "fir_filterdcpadded": ("eegprep.plugins.firfilt.fir_filterdcpadded", "fir_filterdcpadded"),
@@ -214,6 +218,7 @@ _LAZY_EXPORTS = {
     "icavar": ("eegprep.functions.sigprocfunc.ica_helpers", "icavar"),
     "ICL_feature_extractor": ("eegprep.plugins.ICLabel.ICL_feature_extractor", "ICL_feature_extractor"),
     "iclabel": ("eegprep.plugins.ICLabel.iclabel", "iclabel"),
+    "iclabel_async": ("eegprep.plugins.ICLabel.iclabel", "iclabel_async"),
     "imagescloglog": ("eegprep.functions.miscfunc.imagescloglog", "imagescloglog"),
     "imagesclogy": ("eegprep.functions.miscfunc.imagesclogy", "imagesclogy"),
     "importevent": ("eegprep.functions.popfunc.importevent", "importevent"),
@@ -232,9 +237,8 @@ _LAZY_EXPORTS = {
     "laplac2d": ("eegprep.functions.miscfunc.laplac2d", "laplac2d"),
     "lat2point": ("eegprep.functions.redefine_functions", "lat2point"),
     "LazyImport": ("eegprep.extensions", "LazyImport"),
+    "line_noise_excess_db": ("eegprep.functions.sigprocfunc.spectra", "line_noise_excess_db"),
     "listdlg2": ("eegprep.functions.guifunc.listdlg2", "listdlg2"),
-    "load_catalog_entries": ("eegprep.extension_catalog_validation", "load_catalog_entries"),
-    "load_extension_catalog": ("eegprep.extension_catalog", "load_extension_catalog"),
     "loadcnt": ("eegprep.functions.sigprocfunc.loadcnt", "loadcnt"),
     "loadeeg": ("eegprep.functions.sigprocfunc.loadeeg", "loadeeg"),
     "loadset": ("eegprep.functions.popfunc.pop_loadset", "loadset"),
@@ -344,6 +348,7 @@ _LAZY_EXPORTS = {
     "pop_icathresh": ("eegprep.functions.popfunc.pop_icathresh", "pop_icathresh"),
     "pop_icflag": ("eegprep.plugins.ICLabel.pop_icflag", "pop_icflag"),
     "pop_iclabel": ("eegprep.plugins.ICLabel.pop_iclabel", "pop_iclabel"),
+    "pop_iclabel_async": ("eegprep.plugins.ICLabel.pop_iclabel", "pop_iclabel_async"),
     "pop_importbids": ("eegprep.plugins.EEG_BIDS.pop_importbids", "pop_importbids"),
     "pop_importdata": ("eegprep.functions.popfunc.pop_importdata", "pop_importdata"),
     "pop_importegimat": ("eegprep.functions.popfunc.pop_importegimat", "pop_importegimat"),
@@ -362,11 +367,15 @@ _LAZY_EXPORTS = {
     "pop_load_frombids": ("eegprep.functions.popfunc.pop_load_frombids", "pop_load_frombids"),
     "pop_loadbci": ("eegprep.functions.popfunc.pop_loadbci", "pop_loadbci"),
     "pop_loadbv": ("eegprep.functions.popfunc.pop_loadbv", "pop_loadbv"),
+    "pop_loadbva": ("eegprep.functions.popfunc.pop_fileio_brainvision_mat", "pop_loadbva"),
     "pop_loadcnt": ("eegprep.functions.popfunc.pop_loadcnt", "pop_loadcnt"),
+    "pop_loadeeg": ("eegprep.functions.popfunc.pop_loadeeg", "pop_loadeeg"),
     "pop_loadset": ("eegprep.functions.popfunc.pop_loadset", "pop_loadset"),
     "pop_loadset_h5": ("eegprep.functions.popfunc.pop_loadset_h5", "pop_loadset_h5"),
     "pop_loadstudy": ("eegprep.functions.studyfunc.pop_loadstudy", "pop_loadstudy"),
     "pop_mergeset": ("eegprep.functions.popfunc.pop_mergeset", "pop_mergeset"),
+    "pop_mffimport": ("eegprep.functions.popfunc.pop_mffimport", "pop_mffimport"),
+    "pop_mneio": ("eegprep.functions.popfunc.pop_mneio", "pop_mneio"),
     "pop_multifit": ("eegprep.plugins.dipfit.pop_multifit", "pop_multifit"),
     "pop_newcrossf": ("eegprep.functions.popfunc.pop_newcrossf", "pop_newcrossf"),
     "pop_newset": ("eegprep.functions.popfunc.pop_newset", "pop_newset"),
@@ -378,6 +387,7 @@ _LAZY_EXPORTS = {
     "pop_prop": ("eegprep.functions.popfunc.pop_prop", "pop_prop"),
     "pop_prop_extended": ("eegprep.plugins.ICLabel.pop_prop_extended", "pop_prop_extended"),
     "pop_read_erpss": ("eegprep.functions.popfunc.pop_read_erpss", "pop_read_erpss"),
+    "pop_readedf": ("eegprep.functions.popfunc.pop_readedf", "pop_readedf"),
     "pop_readegi": ("eegprep.functions.popfunc.pop_readegi", "pop_readegi"),
     "pop_readlocs": ("eegprep.functions.popfunc.pop_readlocs", "pop_readlocs"),
     "pop_readsegegi": ("eegprep.functions.popfunc.pop_readsegegi", "pop_readsegegi"),
@@ -419,10 +429,12 @@ _LAZY_EXPORTS = {
     "pop_writeeeg": ("eegprep.functions.popfunc.pop_writeeeg", "pop_writeeeg"),
     "pop_writelocs": ("eegprep.functions.popfunc.pop_writelocs", "pop_writelocs"),
     "pop_xfirws": ("eegprep.plugins.firfilt.pop_xfirws", "pop_xfirws"),
+    "pop_zapline_plus": ("eegprep.plugins.zapline_plus.pop_zapline_plus", "pop_zapline_plus"),
     "pophelp": ("eegprep.functions.guifunc.pophelp", "pophelp"),
     "posact": ("eegprep.functions.sigprocfunc.posact", "posact"),
     "promax": ("eegprep.functions.miscfunc.promax", "promax"),
     "quantile": ("eegprep.functions.sigprocfunc.quantile", "quantile"),
+    "questdlg2": ("eegprep.functions.guifunc.questdlg2", "questdlg2"),
     "read_erpss": ("eegprep.functions.sigprocfunc.read_erpss", "read_erpss"),
     "readbdf": ("eegprep.functions.sigprocfunc.readbdf", "readbdf"),
     "readeetraklocs": ("eegprep.functions.sigprocfunc.readlocs", "readeetraklocs"),
@@ -556,8 +568,6 @@ _LAZY_EXPORTS = {
         "unique_cell_string",
     ),
     "uniquef": ("eegprep.functions.miscfunc.uniquef", "uniquef"),
-    "validate_catalog_entries": ("eegprep.extension_catalog_validation", "validate_catalog_entries"),
-    "validate_catalog_file": ("eegprep.extension_catalog_validation", "validate_catalog_file"),
     "validate_extension_spec": ("eegprep.extensions", "validate_extension_spec"),
     "vararg2str": ("eegprep.functions.adminfunc.vararg2str", "vararg2str"),
     "varimax": ("eegprep.functions.miscfunc.varimax", "varimax"),
@@ -565,22 +575,64 @@ _LAZY_EXPORTS = {
     "vectdata": ("eegprep.functions.miscfunc.vectdata", "vectdata"),
     "vis_artifacts": ("eegprep.plugins.clean_rawdata.vis_artifacts", "vis_artifacts"),
     "vis_artifacts_diagnostics": ("eegprep.plugins.clean_rawdata.vis_artifacts", "vis_artifacts_diagnostics"),
+    "warndlg2": ("eegprep.functions.guifunc.warndlg2", "warndlg2"),
     "windows": ("eegprep.plugins.firfilt.windows", "windows"),
     "writegdf": ("eegprep.functions.sigprocfunc.writegdf", "writegdf"),
     "writelocs": ("eegprep.functions.sigprocfunc.writelocs", "writelocs"),
+    "zapline_plus": ("eegprep.plugins.zapline_plus.zapline_plus", "zapline_plus"),
+    "zapline_plus_apply": ("eegprep.plugins.zapline_plus.zapline_plus", "zapline_plus_apply"),
     "zica": ("eegprep.functions.miscfunc.zica", "zica"),
 }
 
 __all__ = ["__version__", *_LAZY_EXPORTS]
 
 
+@functools.cache
+def _plugin_functions() -> dict[str, tuple[str, str]]:
+    """Return ``{name: (module, attribute)}`` for the functions of the installed plugins.
+
+    They are read from the plugins' manifest files: no plugin code and none of the
+    numerical stack is imported.
+    """
+    return importlib.import_module("eegprep.extension_manifest").installed_plugin_functions(__version__)
+
+
+# Names in this module's globals that were resolved from plugins.
+_plugin_exports: set[str] = set()
+
+
+def _forget_plugin_code(packages: tuple[str, ...] | set[str] = ()) -> bool:
+    """Forget what this process loaded from plugins, after one was installed, updated or removed.
+
+    The plugin functions cached on ``eegprep`` and the modules of the top-level
+    ``packages`` are dropped, so the next use imports what is installed now.
+
+    Returns:
+        Whether a module of ``packages`` had been imported. Objects created from
+        it may still be in use: only a restart removes them for certain.
+    """
+    for name in _plugin_exports:
+        globals().pop(name, None)
+    _plugin_exports.clear()
+    _plugin_functions.cache_clear()
+    importlib.invalidate_caches()
+    loaded = [name for name in sys.modules if name.split(".")[0] in packages]
+    for name in loaded:
+        del sys.modules[name]
+    return bool(loaded)
+
+
 def __getattr__(name: str) -> Any:
-    """Load public EEGPrep exports on first access."""
-    try:
+    """Load public EEGPrep exports and the functions of installed plugins on first access."""
+    if name in _LAZY_EXPORTS:
         module_name, attr_name = _LAZY_EXPORTS[name]
-    except KeyError as exc:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
-    value = getattr(importlib.import_module(module_name), attr_name)
+        value = getattr(importlib.import_module(module_name), attr_name)
+    elif not name.startswith("_") and name in _plugin_functions():
+        module_name, attr_name = _plugin_functions()[name]
+        value = getattr(importlib.import_module(module_name), attr_name)
+        _plugin_exports.add(name)
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     # Cache the resolved export so normal attribute lookup skips __getattr__.
     globals()[name] = value
     return value

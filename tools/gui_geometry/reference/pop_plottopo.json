@@ -1,0 +1,284 @@
+{
+  "name": "pop_plottopo",
+  "matlab": "25.2.0.3360999 (R2025b) Update 7",
+  "computer": "GLNXA64",
+  "figure": {
+    "width": 545.29789789789788,
+    "height": 221
+  },
+  "controls": [
+    {
+      "style": "text",
+      "string": "Channels to plot",
+      "tag": "",
+      "position": [
+        27.804324324324334,
+        178.95254237288142,
+        236.13333333333338,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        128,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "1:32",
+      "tag": "chan",
+      "position": [
+        283.08360360360371,
+        178.15254237288144,
+        236.13333333333344,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        36,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Plot title",
+      "tag": "",
+      "position": [
+        27.804324324324334,
+        152.28587570621474,
+        236.13333333333338,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        64,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "EEG Data epochs",
+      "tag": "title",
+      "position": [
+        283.08360360360371,
+        151.48587570621476,
+        236.13333333333344,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        137.33333333333331,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Plot single trials",
+      "tag": "",
+      "position": [
+        27.804324324324334,
+        125.61920903954805,
+        236.13333333333338,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        122.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "(set=yes)",
+      "tag": "cbst",
+      "position": [
+        283.08360360360371,
+        124.81920903954807,
+        236.13333333333344,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        72,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Plot in rect. array",
+      "tag": "",
+      "position": [
+        27.804324324324334,
+        98.9525423728814,
+        236.13333333333338,
+        26.666666666666657
+      ],
+      "extent": [
+        0,
+        0,
+        128,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "checkbox",
+      "string": "(set=yes)",
+      "tag": "cbra",
+      "position": [
+        283.08360360360371,
+        98.1525423728814,
+        236.13333333333344,
+        24
+      ],
+      "extent": [
+        0,
+        0,
+        72,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "text",
+      "string": "Other plot options (see help)",
+      "tag": "",
+      "position": [
+        27.804324324324334,
+        72.285875706214725,
+        236.13333333333338,
+        26.666666666666671
+      ],
+      "extent": [
+        0,
+        0,
+        214.66666666666666,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "left"
+    },
+    {
+      "style": "edit",
+      "string": "'ydir', 1",
+      "tag": "opt",
+      "position": [
+        283.08360360360371,
+        71.485875706214713,
+        236.13333333333344,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        56,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Help",
+      "tag": "help",
+      "position": [
+        27.804324324324334,
+        18.152542372881364,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        40,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Cancel",
+      "tag": "cancel",
+      "position": [
+        351.21693693693715,
+        18.152542372881364,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        57.333333333333329,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    },
+    {
+      "style": "pushbutton",
+      "string": "Ok",
+      "tag": "ok",
+      "position": [
+        439.21693693693715,
+        18.152542372881364,
+        80,
+        24.000000000000014
+      ],
+      "extent": [
+        0,
+        0,
+        26.666666666666664,
+        26.666666666666664
+      ],
+      "visible": "on",
+      "fontname": "Helvetica",
+      "fontsize": 12,
+      "horizontalalignment": "center"
+    }
+  ]
+}

@@ -3,11 +3,12 @@
 import logging
 
 import numpy as np
-import psutil
 import scipy.signal
 
 from ...functions.miscfunc.misc import finite_matmul, round_mat
+from .asr_process import fallback_max_mem_mb
 from .private.riemann import asr_subspace_reconstruction, rasr_nonlinear_eigenspace, spd_geodesic_midpoint
+from .private.windows import asr_update_at
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +65,7 @@ def asr_process_r(
     if lookahead is None:
         lookahead = window_len / 2
     if max_mem is None:
-        max_mem = psutil.virtual_memory().free / 1024**2 / 2
+        max_mem = fallback_max_mem_mb()
     if max_dims < 1:
         max_dims_num = int(round_mat(channels * max_dims))
     else:
@@ -95,7 +96,7 @@ def asr_process_r(
             'Memory too low, increasing it (rejection block size now '
             'depends on available memory so it might not be fully reproducible)...'
         )
-        max_mem = psutil.virtual_memory().free / 1024**2 / 2
+        max_mem = fallback_max_mem_mb()
         if max_mem * 1024 * 1024 - channels * channels * lookahead_samples * 8 * 3 < 0:
             raise RuntimeError('Not enough memory')
 
@@ -123,17 +124,16 @@ def asr_process_r(
         )
         # asr_process_r.m divides by the full chunk length, including samples
         # that belong to other memory splits.
-        sample_covariance = (filtered @ filtered.T) / samples
+        sample_covariance = finite_matmul(filtered, filtered.T) / samples
         chunk_covariance = (
             sample_covariance if covariance is None else spd_geodesic_midpoint(sample_covariance, covariance)
         )
 
-        update_at = np.arange(step_size, filtered.shape[1] + step_size - 1, step_size, dtype=int)
-        update_at = np.minimum(update_at, filtered.shape[1])
+        update_at = asr_update_at(filtered.shape[1], step_size)
         if last_R is None:
             update_at = np.insert(update_at, 0, 1)
             last_R = np.eye(channels)
-        update_at -= 1
+        update_at = update_at - 1
 
         vectors, values = rasr_nonlinear_eigenspace(chunk_covariance, channels)
         eigenvalues = np.real(np.diag(values))

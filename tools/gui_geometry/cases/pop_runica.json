@@ -1,0 +1,102 @@
+{
+  "title": "Run ICA decomposition -- pop_runica()",
+  "geometry": [
+    [
+      2,
+      1.5
+    ],
+    [
+      2,
+      1.5
+    ],
+    [
+      1
+    ],
+    [
+      2,
+      1,
+      1,
+      1
+    ]
+  ],
+  "geomvert": [
+    3,
+    1,
+    1,
+    1
+  ],
+  "helpcom": true,
+  "options": {},
+  "uilist": [
+    [
+      "style",
+      "text",
+      "string",
+      "ICA algorithm to use (click to select)\n"
+    ],
+    [
+      "style",
+      "listbox",
+      "string",
+      [
+        "Extended Infomax (runica.m; default)",
+        "Robust Extended Infomax (runica.m; slow)",
+        "SOBI (sobi.m function)",
+        "SOBI (acsobiro.m function)",
+        "Jade (jader.m function)",
+        "Executable runica"
+      ]
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Commandline options (See help messages)"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "'extended', 1",
+      "tag",
+      "params"
+    ],
+    [
+      "style",
+      "checkbox",
+      "string",
+      "Reorder components by variance (if that's not already the case)",
+      "value",
+      1
+    ],
+    [
+      "style",
+      "text",
+      "string",
+      "Use only channel type(s) or indices"
+    ],
+    [
+      "style",
+      "edit",
+      "string",
+      "",
+      "tag",
+      "chantype"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "... types"
+    ],
+    [
+      "style",
+      "pushbutton",
+      "string",
+      "... channels"
+    ]
+  ],
+  "name": "pop_runica",
+  "source": "functions/popfunc/pop_runica.m",
+  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+}
