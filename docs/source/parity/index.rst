@@ -114,8 +114,17 @@ products, reaches a distance of a few :math:`10^{-6}`.
 Summary
 =======
 
+A row is green when every test case of the function is within its bound. It is
+red when at least one test case fails. The result is also written at the start of
+the third column, *Passes* or *Fails*, for readers who do not see the colours. A
+row that fails links the issue that follows it.
+
+.. role:: parity-pass
+.. role:: parity-fail
+
 .. list-table::
    :header-rows: 1
+   :class: parity-summary
 
    * - Function
      - Window

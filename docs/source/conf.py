@@ -260,22 +260,28 @@ html_search_options = {
 
 # -- Parity with EEGLAB --------------------------------------------------------
 PARITY_SUMMARY_MARKER = "   .. parity-summary-rows\n"
+PARITY_STATUS_ROLES = (":parity-pass:", ":parity-fail:")
 
 
 def _parity_summary_rows(app, docname, source):
     """Fill the summary table of parity/index.rst with one row file per function.
 
     Each page of the section brings its row as parity/summary/<function>.txt, so
-    that adding a page never edits a line shared with another page.
+    that adding a page never edits a line shared with another page. A row states
+    its result with one of PARITY_STATUS_ROLES, which gives the row its colour.
     """
     if docname != "parity/index":
         return
     if PARITY_SUMMARY_MARKER not in source[0]:
         raise RuntimeError("parity/index.rst has lost its summary rows marker")
-    rows = sorted((DOCS_SOURCE / "parity" / "summary").glob("*.txt"))
-    for row in rows:
+    rows = []
+    for row in sorted((DOCS_SOURCE / "parity" / "summary").glob("*.txt")):
         app.env.note_dependency(str(row))
-    source[0] = source[0].replace(PARITY_SUMMARY_MARKER, "".join(row.read_text(encoding="utf-8") for row in rows))
+        text = row.read_text(encoding="utf-8")
+        if not any(role in text for role in PARITY_STATUS_ROLES):
+            raise RuntimeError(f"parity/summary/{row.name} states neither :parity-pass: nor :parity-fail:")
+        rows.append(text)
+    source[0] = source[0].replace(PARITY_SUMMARY_MARKER, "".join(rows))
 
 
 def setup(app):
