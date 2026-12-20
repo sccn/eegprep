@@ -9,11 +9,18 @@ close the two programs are today. Each page puts the EEGLAB window next to the
 EEGPrep window, the EEGLAB figure next to the EEGPrep figure, and gives the
 numbers that both programs compute from the same file.
 
+The functions are grouped in six sections, one per folder of EEGLAB functions.
+Each section has its summary table and the list of its pages.
+
 .. toctree::
    :maxdepth: 1
-   :glob:
 
-   pop_*
+   popfunc
+   adminfunc
+   sigprocfunc
+   guifunc
+   miscfunc
+   statistics
 
 What parity means
 =================
@@ -114,22 +121,14 @@ products, reaches a distance of a few :math:`10^{-6}`.
 Summary
 =======
 
+Each section has a summary table with one row per function: :doc:`popfunc`,
+:doc:`adminfunc`, :doc:`sigprocfunc`, :doc:`guifunc`, :doc:`miscfunc` and
+:doc:`statistics`.
+
 A row is green when every test case of the function is within its bound. It is
 red when at least one test case fails. The result is also written at the start of
 the third column, *Passes* or *Fails*, for readers who do not see the colours. A
 row that fails links the issue that follows it.
 
-.. role:: parity-pass
-.. role:: parity-fail
-
-.. list-table::
-   :header-rows: 1
-   :class: parity-summary
-
-   * - Function
-     - Window
-     - Largest numerical difference
-     - Date
-     - EEGLAB commit
-     - EEGPrep commit
-   .. parity-summary-rows
+A function of EEGPrep that has no counterpart in EEGLAB has no page. Each section
+lists these functions at its end.
