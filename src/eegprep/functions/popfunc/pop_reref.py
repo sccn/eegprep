@@ -112,6 +112,8 @@ def pop_reref(
     _validate_eeg(EEG)
     source_data = EEG["data"]
     EEG_out: dict[str, Any] = copy.deepcopy(EEG)
+    if isinstance(EEG_out.get("data"), str):
+        EEG_out = eeg_checkset(EEG_out, "loaddata")
     resolved = _resolve_options(EEG_out, ref, options)
     com = _history_command(ref, resolved["history_options"])
     if _no_eligible_channels(EEG_out, resolved):
@@ -307,7 +309,7 @@ def _validate_eeg(EEG: dict) -> None:
     if not isinstance(EEG, dict):
         raise TypeError("EEG must be a dictionary")
     data = EEG.get("data")
-    if data is None or np.size(data) == 0:
+    if data is None or (isinstance(data, str) and not data) or np.size(data) == 0:
         raise ValueError("Pop_reref: cannot process empty data")
 
 

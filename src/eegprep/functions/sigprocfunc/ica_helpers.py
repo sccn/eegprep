@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.popfunc._rejection import component_activations, data_3d
 
@@ -113,6 +115,8 @@ def eeg_getica(EEG: dict[str, Any], comp: Any | None = None) -> np.ndarray:
         if comp is None or np.asarray(comp).size == 0
         else _one_based_indices(comp, weights.shape[0], "component") - 1
     )
+    if isinstance(EEG.get("data"), str):
+        EEG = eeg_checkset(deepcopy(EEG), "loaddata")
     stored = np.asarray(EEG.get("icaact", []), dtype=float)
     if stored.size:
         return np.asarray(stored)[comps, ...]

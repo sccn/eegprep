@@ -104,9 +104,10 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, **kwargs):
     if 'icachansind' in EEG:
         EEG['icachansind'] = normalize_icachansind(EEG['icachansind'], matlab_one_based=True)
 
-    info_data = None
     if info_only:
         info_data = _info_mode_data(EEG, Path(file_path))
+        if info_data is not None:
+            EEG["data"] = info_data
     else:
         _load_sidecar_data(EEG, Path(file_path), use_memmap=use_memmap)
 
@@ -119,8 +120,6 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, **kwargs):
     ur_indices_to_zero_based(EEG)
 
     EEG = eeg_checkset(EEG)
-    if info_data is not None:
-        EEG["data"] = info_data
     if channel_selection:
         _select_loaded_channels(EEG, channel_selection)
     EEG.pop("changes_not_saved", None)

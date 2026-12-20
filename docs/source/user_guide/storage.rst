@@ -155,10 +155,14 @@ Selective Loading
 
 ``pop_loadset(path, loadmode="info")`` loads metadata without loading sample
 data. ``EEG["data"]`` is the sidecar filename when that file exists, or
-``"in set file"`` when the samples live in the ``.set``. If the sidecar is
-missing and the ``.set`` already contains a numeric array, that array is kept.
-Passing an integer or sequence as ``loadmode`` loads those 1-based channels
-and clears ICA fields that no longer describe the selected channel matrix.
+``"in set file"`` when the samples live in the ``.set``. The data stays on disk
+through ``eeg_checkset(EEG)`` and ``eeg_store`` until
+``eeg_checkset(EEG, "loaddata")``, ``eeg_retrieve``, or a function that needs
+the samples loads it. While the data remains on disk, ``icaact`` and the ICA
+weights stay as stored. If the sidecar is missing and the ``.set`` already
+contains a numeric array, that array is kept. Passing an integer or sequence as
+``loadmode`` loads those 1-based channels and clears ICA fields that no longer
+describe the selected channel matrix.
 
 Derived caches such as ``icaact`` are not managed by a separate lazy-storage
 layer, and EEGPrep does not provide multi-process write coordination for shared
