@@ -310,6 +310,13 @@ table.parity-summary tbody tr:nth-child(n):has(.parity-fail) {
   background: color-mix(in srgb, var(--eegprep-red) 16%, transparent);
 }
 
+/* A line between two functions, so that two rows of the same colour stay apart.
+   It replaces the faint bottom border that the theme draws on each cell (with
+   collapsed borders a top border of the next row would lose to it). */
+table.parity-summary tbody tr:nth-child(n) > td {
+  border-bottom: 1px solid color-mix(in srgb, var(--pst-color-text-base) 50%, transparent);
+}
+
 .parity-pass,
 .parity-fail {
   font-weight: 700;
