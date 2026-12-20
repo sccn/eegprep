@@ -10,8 +10,8 @@ import numpy as np
 from scipy import signal, stats
 
 from eegprep.functions.miscfunc.linspace import linspace
-from eegprep.functions.miscfunc.misc import round_mat
-from eegprep.functions.popfunc.plot_utils import component_activations as plot_component_activations
+from eegprep.functions.miscfunc.misc import finite_matmul, matlab_mtimes, round_mat
+from eegprep.functions.popfunc.plot_utils import component_channel_indices
 from eegprep.functions.popfunc._pop_utils import parse_numeric_sequence
 
 
@@ -120,7 +120,15 @@ def component_activations(EEG: dict[str, Any]) -> np.ndarray:
     sphere = np.asarray(EEG.get("icasphere", []), dtype=float)
     if weights.size == 0 or sphere.size == 0:
         raise ValueError("ICA decomposition is required")
-    return plot_component_activations(EEG, use_stored=False)
+    data = data_3d(EEG)
+    channels = component_channel_indices(EEG, data.shape[0])
+    flat = data[channels].reshape(channels.size, -1, order="F")
+    unmixing = finite_matmul(weights, sphere)
+    if unmixing.shape[1] != flat.shape[0]:
+        raise ValueError("ICA weights do not match EEG.icachansind channel count")
+    # eeg_getica.m: (icaweights*icasphere)*data, single when EEG.data is single.
+    acts = matlab_mtimes(unmixing, flat)
+    return acts.reshape(weights.shape[0], data.shape[1], data.shape[2], order="F")
 
 
 def rejection_data(EEG: dict[str, Any], icacomp: int | bool) -> tuple[np.ndarray, int]:
@@ -168,12 +176,15 @@ def jointprob_marks(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Return local/global joint-probability marks."""
     selected = [item - 1 for item in elecrange]
-    local_scores, local_reject = jointprob(data[selected], locthresh, normalize=1)
+    # As pop_jointprob.m, the scores cover every row and elecrange only selects
+    # the rows that are thresholded (rows are normalized one by one).
+    local_scores, _ = jointprob(data, normalize=1)
+    _, local_reject = jointprob(data[selected], locthresh, local_scores[selected])
     row_marks = np.zeros((data.shape[0], data.shape[2]), dtype=bool)
     row_marks[selected, :] = local_reject
     # Match EEGLAB pop_jointprob.m: trials become rows, then jointprob()
     # normalizes that 2-D score vector across trial rows.
-    global_data = data[selected].transpose(2, 0, 1).reshape(data.shape[2], -1)
+    global_data = data.transpose(2, 0, 1).reshape(data.shape[2], -1)
     global_scores, global_reject = jointprob(global_data, globthresh, normalize=1)
     reject = local_reject.any(axis=0) | global_reject.ravel()
     return reject, row_marks, local_scores, global_scores.ravel()
@@ -352,7 +363,7 @@ def rejkurt(
         scores = np.asarray(oldkurtosis, dtype=float)
     else:
         signal_ndim = np.asarray(signal).ndim
-        arr = _as_rows_points_trials(signal)
+        arr = _as_rows_points_trials(np.asarray(signal, dtype=float))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
             scores = stats.kurtosis(arr, axis=1, fisher=False, bias=True)
@@ -409,7 +420,9 @@ def _time_window(pnts: int, timerange: tuple[float, float], start: float, end: f
 
 
 def _as_rows_points_trials(signal: np.ndarray) -> np.ndarray:
-    arr = np.asarray(signal, dtype=float)
+    arr = np.asarray(signal)
+    if arr.dtype.kind != "f":
+        arr = arr.astype(float)
     if arr.ndim == 1:
         arr = arr.reshape(1, arr.size, 1)
     elif arr.ndim == 2:
@@ -422,11 +435,12 @@ def _as_rows_points_trials(signal: np.ndarray) -> np.ndarray:
 
 
 def _realproba(data: np.ndarray, bins: int = 1000) -> np.ndarray:
-    data = np.asarray(data, dtype=float).ravel()
+    # realproba.m bins single data with single arithmetic: keep the data's precision.
+    data = np.asarray(data).ravel()
     if data.size == 0:
-        return data
-    minimum = float(np.nanmin(data))
-    maximum = float(np.nanmax(data))
+        return data.astype(float)
+    minimum = np.nanmin(data)
+    maximum = np.nanmax(data)
     if not np.isfinite(minimum) or not np.isfinite(maximum) or maximum == minimum:
         return np.ones(data.shape, dtype=float)
     indices = np.floor((data - minimum) / (maximum - minimum) * (bins - 1)).astype(int)

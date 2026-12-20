@@ -23,6 +23,17 @@ Unreleased
   opened from ``eegprep-console`` now activate the application so they appear in front
   of the terminal with keyboard focus. (#1212, #1211)
 
+- ``pop_jointprob`` now gives EEGLAB's joint probability to 5e-14 on
+  ``eeglab_data_epochs_ica.set``, where it differed in the fourth digit. The values
+  are sorted into their 1000 bins in the precision of the data (single precision
+  for a dataset loaded from EEGLAB), and the component activations used by the
+  rejection functions are computed as EEGLAB's ``eeg_getica`` does, in single
+  precision when the data are single. With a subset of channels or components,
+  ``EEG.stats.jp`` and ``icajp`` now come from every channel or component of the
+  dataset, and ``EEG.stats.jpE`` and ``icajpE`` keep one row per channel or
+  component, as in EEGLAB. The subset still selects the rows whose single-channel
+  measure can mark an epoch. (#1266)
+
 - EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
   #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's
   ``supergui.m`` applies on each system (1.5 times taller on macOS, 1.08 times on
