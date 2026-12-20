@@ -15,8 +15,12 @@ These EEGLAB options have no meaning in Python and are not in the window:
 - EEG object, HTML in graphics, additional MATLAB toolboxes: MATLAB features.
 - Show all menu items from previous EEGLAB versions: set `option_allmenus`
   from a script instead.
-- Memory-mapped arrays and single precision: not preferences in Python. Use
+- Memory-mapped arrays: not a preference in Python. Use
   `pop_loadset(..., memmap=True)` to map a `.fdt` sidecar.
+- Single precision: set `option_single` from a script. With `1` (the default)
+  functions return `EEG["data"]` and `EEG["icaact"]` in single precision, so a
+  dataset saved and loaded again equals the one in memory. With `0` they stay
+  in double precision.
 - RMS scaling of ICA activities: always on.
 - Show advanced options and plugins pending approval: nothing to show.
 

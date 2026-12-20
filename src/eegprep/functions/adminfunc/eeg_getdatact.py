@@ -10,6 +10,7 @@ import warnings
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.miscfunc.misc import matlab_mtimes
 from eegprep.functions.miscfunc.value_parsing import is_empty_value, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
@@ -104,6 +105,9 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
             old_all_channels = channels == list(range(1, data3d.shape[0] + 1))
             requested = [] if not channels or old_all_channels else channels
             selected = selected[_zero_based_selection(requested, selected.shape[0], "channel")]
+        if data3d.dtype == np.float32:
+            # eeg_getdatact.m returns the class of EEG.data. The selection above is computed in double.
+            selected = selected.astype(np.float32)
 
     if projection_channels:
         if not components:
@@ -152,6 +156,9 @@ def _dataset_data(EEG: dict[str, Any]) -> np.ndarray:
     expected = nbchan * pnts * trials
     if raw.size != expected:
         raise ValueError(f"EEG data file contains {raw.size} values; expected {expected}")
+    if not EEG_OPTIONS["option_single"]:
+        # eeg_getdatact.m:243 reads 'float32' into double without option_single.
+        raw = raw.astype(np.float64)
     if filename.suffix.lower() == ".dat":
         frames = raw.reshape(pnts * trials, nbchan, order="F").T
         return frames.reshape(nbchan, pnts, trials, order="F")

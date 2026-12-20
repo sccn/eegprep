@@ -72,7 +72,7 @@ def pop_mergeset_dialog_spec(
     """Return the EEGLAB-like ``pop_mergeset`` dialog spec."""
     default_indices_text = _default_indices_text(ALLEEG, default_indices)
     return DialogSpec(
-        title="",
+        title="Merge datasets -- pop_mergeset()",
         function_name="pop_mergeset",
         eeglab_source="functions/popfunc/pop_mergeset.m",
         layout="supergui",

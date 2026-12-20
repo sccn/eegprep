@@ -167,9 +167,11 @@ previous ``etc`` while holding those float64 samples.
 samples in the input floating-point dtype. Its
 ``etc['clean_sample_mask']`` marks retained samples. ``pop_eegfiltnew``
 filters in float64 and restores float32 when the input samples were float32.
-``pop_select`` keeps the input dtype. ``clean_drifts`` leaves the returned
-samples in float64. ``etc`` must already be a dict; ``eeg_checkset``
-provides one.
+``pop_select`` keeps the input dtype unless ``option_single`` rounds it (see
+:ref:`data_precision`). ``clean_drifts``, ``clean_channels``,
+``clean_channels_nolocs`` and ``clean_asr`` compute in float64 and return
+float32 samples when the input samples were float32. ``etc`` must already be a
+dict; ``eeg_checkset`` provides one.
 
 ``clean_channel_mask`` records original channels that remain in the dataset.
 Pass ``return_diagnostics=True`` to ``clean_channels``,

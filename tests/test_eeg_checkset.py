@@ -222,6 +222,33 @@ class TestEegChecksetDataSqueezing(DebuggableTestCase):
         self.assertEqual(result['icaact'].dtype, np.float32)
         np.testing.assert_array_equal(result['icaact'], expected)
 
+    def test_rank_reduced_decomposition_keeps_its_activations(self):
+        """eeg_checkset.m:997 compares icachansind with the sphere columns, so two components of four channels are valid."""
+        weights = np.array([[1.0, 0.5], [-0.5, 1.0]])
+        sphere = np.array([[0.5, 0.25, 0.0, -0.25], [0.0, 0.5, -0.5, 0.25]])
+        data = np.arange(1, 33, dtype=np.float32).reshape(4, 8)
+        eeg = {
+            'data': data,
+            'nbchan': 4,
+            'pnts': 8,
+            'trials': 1,
+            'srate': 128.0,
+            'xmin': 0.0,
+            'xmax': 7 / 128,
+            'icaweights': weights,
+            'icasphere': sphere,
+            'icawinv': np.linalg.pinv(weights @ sphere),
+            'icachansind': np.arange(4),
+            'icaact': np.array([]),
+        }
+
+        result = eeg_checkset(eeg)
+
+        self.assertEqual(result['icaact'].shape, (2, 8))
+        unmixing = np.asarray(result['icaweights']) @ np.asarray(result['icasphere'])
+        # A single precision product of samples up to 32: one float32 step of 32 is 3.8e-6.
+        np.testing.assert_allclose(result['icaact'], unmixing @ data, rtol=0, atol=1e-5)
+
     def test_single_trial_clears_epoch_and_event_epoch_field(self):
         """Like eeg_checkset.m, trials == 1 drops the epoch struct and event.epoch."""
         eeg = pop_loadset('sample_data/eeglab_data_epochs_ica.set')

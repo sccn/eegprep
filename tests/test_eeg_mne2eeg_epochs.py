@@ -12,6 +12,8 @@ import numpy as np
 import tempfile
 import shutil
 
+import pytest
+
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.miscfunc.eeg_mne2eeg_epochs import eeg_mne2eeg_epochs
 from eegprep.functions.miscfunc.misc import finite_matmul, finite_pinv
@@ -65,6 +67,7 @@ class TestEEGMNE2EEGEpochs(unittest.TestCase):
         self.assertEqual(result['data'].shape, (n_channels, n_times, n_epochs))
         np.testing.assert_allclose(result['data'], np.transpose(data, (1, 2, 0)))
 
+    @pytest.mark.usefixtures("double_precision")
     @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
     def test_eeg_mne2eeg_epochs_ica_fields(self):
         """Test ICA fields in the converted EEGLAB dataset."""

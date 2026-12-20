@@ -1090,6 +1090,7 @@ def test_average_reference_with_every_channel_excluded_returns_the_dataset_uncha
     assert removed == []
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_average_reference_with_one_eligible_channel_zeroes_it():
     eeg = TestPopReref().create_simple_eeg()
 

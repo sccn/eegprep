@@ -6,6 +6,8 @@ is the only check that lets earlier differences accumulate.
 
 MATLAB runs with EEGLAB's default ``option_single = 1``. The bridge hands each
 function the float64 input, and ``eeg_checkset`` stores the result as single.
+EEGPrep computes the shared cleaned and Picard inputs with ``option_single``
+off, so those inputs stay float64 for both programs.
 Picard must be mind-inria/picard 617ce6a (identity initialization). The EEGLAB
 PICARD 2.0 extension draws a seeded random start.
 
@@ -28,6 +30,7 @@ import pytest
 import scipy.io
 from scipy.optimize import linear_sum_assignment
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglabcompat import MatlabWrapper, _restore_double_eeg_data
 from eegprep.functions.miscfunc.event_utils import is_boundary_event
 from eegprep.functions.popfunc.eeg_interp import eeg_interp
@@ -487,13 +490,17 @@ def p300_reref(p300_imported, tmp_path_factory):
 @pytest.fixture(scope="session")
 def p300_clean(p300_reref, tmp_path_factory):
     directory = tmp_path_factory.mktemp("p300-clean")
-    cleaned, _highpass, _burst, _removed = clean_artifacts(p300_reref, **CLEAN_PARAMS)
-    return _reload(cleaned, directory / "clean.set")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(EEG_OPTIONS, "option_single", 0)
+        cleaned, _highpass, _burst, _removed = clean_artifacts(p300_reref, **CLEAN_PARAMS)
+        return _reload(cleaned, directory / "clean.set")
 
 
 @pytest.fixture(scope="session")
 def p300_picard(p300_clean):
-    return eeg_picard(p300_clean)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(EEG_OPTIONS, "option_single", 0)
+        return eeg_picard(p300_clean)
 
 
 @pytest.fixture
@@ -595,7 +602,9 @@ def test_epoch_and_time_range_baseline_match_matlab_after_sample_rejection(p300_
     _assert_events_match(python_epoch, matlab_epoch)
     _assert_data_close(python_epoch, matlab_epoch, EPOCH_ATOL, f"{SUBJECT} pop_epoch")
 
-    shared_epoch = _reload(python_epoch, tmp_path / "epoch.set")
+    # pop_rmbase keeps the precision of its input in both programs (pop_rmbase.m
+    # has no eeg_checkset), and the bridge hands MATLAB the input as float64.
+    shared_epoch = _as_float64(_reload(python_epoch, tmp_path / "epoch.set"))
     times = np.asarray(shared_epoch["times"], dtype=float).ravel()
     assert times[0] <= BASELINE_MS[0] and times[-1] >= BASELINE_MS[1]
     python_baseline = _Side().rmbase(shared_epoch)

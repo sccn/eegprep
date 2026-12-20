@@ -10,6 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The **Merge datasets** (``pop_mergeset``) and **ERP data and scalp maps**
+  (``pop_timtopo``) windows now have a title, as in EEGLAB. (#1265)
+
 - ``pop_loadset()`` called without a file name opens the file chooser, as in EEGLAB,
   instead of raising ``ValueError``. ``pop_loadset`` accepts ``return_com=True``, so
   ``EEG = pop_loadset()`` in ``eegprep-console`` stores the dataset and records the same
@@ -24,6 +27,16 @@ Unreleased
   loop, which spun the main thread and delayed redraws on macOS. ``eegprep-console``
   now registers a POSIX Qt input hook that disables the notifier on its first
   activation. (#1220)
+
+- ``pop_chanedit(EEG, "transform", ...)`` now works on channel locations that store no
+  ``sph_radius``, such as those of ``sample_data/eeglab_data.set``. It raised
+  ``ValueError: pop_chanedit: invalid coordinate transform`` for any transform, ``X=-X``
+  included. A channel without ``sph_radius`` now uses the head radius 85, a channel without
+  location is left as it is, and the conversions that follow a transform are chosen as
+  EEGLAB chooses them (Cartesian first when the transform names ``X``, ``Y`` or ``Z``).
+  This follows the corrected EEGLAB (sccn/eeglab#1048 and sccn/eeglab#1049), where the same
+  call and ``pop_chanedit(EEG, "convert", {"topo2all"})`` now complete: the results of the
+  two programs agree to 3.9e-16 at most on the sample dataset. (#1252)
 
 - Pop-up menus (``QComboBox``) in EEGPrep dialogs now leave a 4 px left gap before
   their text so the first character no longer touches the control border, matching
@@ -57,6 +70,37 @@ Unreleased
   less than 1e-8 summed over channels, so the output moves only where the signal is that
   small, such as a flat stretch after the high-pass filter. The 12 P300 recordings of
   the EEGLAB comparison are identical bit for bit. (#1206)
+
+- ``eeg_interp`` and ``pop_interp`` no longer stop with ``The truth value of an empty
+  array is ambiguous`` on a dataset where some channels have no location, such as
+  ``EOG1`` and ``EOG2`` of ``eeglab_data_epochs_ica.set``. As in EEGLAB, such a channel
+  is neither used as a source nor interpolated. The ``spherical`` and ``sphericalKang``
+  results on that file are identical to EEGLAB's. A dataset where no channel has a
+  location is refused with ``Channel locations required for interpolation``. (#1264)
+
+- ``option_single`` now has an effect, and it is on by default. A dataset kept in
+  memory equals the same dataset saved and loaded again. Before, a save and reload
+  between two steps moved the final data by up to 3.8e-4 microvolts. ``eeg_checkset``
+  rounds double precision ``EEG["data"]`` and ``EEG["icaact"]`` to single precision,
+  as in EEGLAB, so a dataset built in double becomes single at the first function
+  that checks it. ``clean_drifts``, ``clean_channels``, ``clean_channels_nolocs``,
+  ``clean_asr`` and ``eeg_interp`` return single precision samples for single
+  precision input (before, double), and the ICA functions store the activations
+  that loading the dataset computes. ``pop_runica`` on concatenated datasets
+  returns these activations in each dataset (before, none). ``clean_artifacts``
+  computes its stages in double precision and rounds once at its end.
+  ``eeg_interp`` computes the interpolation in double precision whatever the
+  precision of the data (before, in the precision of the data), which moved the
+  interpolated channels of 12 single precision recordings by up to 1.1e-5
+  microvolts. Set
+  ``pop_editoptions(option_single=0)`` to keep double precision; loading a two-file
+  dataset (``.fdt``) then returns ``float64``, and a one-file ``.set`` returns the
+  precision it was saved with. See :ref:`data_precision`. (#1182)
+
+- ``eeg_checkset`` keeps the ICA activations of a decomposition with fewer
+  components than channels (``pcakeep``, a rank reduction). Before, it compared the
+  channels with the columns of ``icaweights``, not of ``icasphere``, and emptied
+  ``EEG["icaact"]``. (#1182)
 
 - ``std_precomp`` computes the spectrum of a continuous dataset (one trial) on 1 s
   epochs, one every 0.5 s, as EEGLAB ``std_spec`` does. Before, ``'psd'`` was a Welch
@@ -92,7 +136,14 @@ Unreleased
   function in EEGLAB and in EEGPrep side by side: the window, the output figure,
   the numbers with their bound, how the comparison was made, and every known
   difference with its issue. The first page is :doc:`parity/pop_runica`, captured
-  on macOS and Linux. Its Windows captures are still to come. (#1210)
+  on macOS and Linux. Its Windows captures are still to come. In the summary
+  table a row is green when every test case of the function is within its bound
+  and red when at least one fails. The functions are grouped in six sections, one
+  per folder of EEGLAB functions, each with its summary table and the list of the
+  EEGPrep functions that have no counterpart in EEGLAB. Nine functions have a new
+  page: ``pop_eegthresh``, ``pop_interp``, ``pop_jointprob``, ``pop_rejchan``,
+  ``pop_rejkurt``, ``pop_rmdat``, ``pop_selectevent``, ``pop_spectopo`` and
+  ``pop_subcomp``. (#1210, #1258)
 
 - In ``eegprep-console``, ``eegh()`` prints the session history with one
   numbered command per line, newest first. Before, it returned one string that

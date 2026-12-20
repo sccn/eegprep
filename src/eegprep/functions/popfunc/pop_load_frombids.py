@@ -132,7 +132,10 @@ def pop_load_frombids(
           files in ``resources/montages``; this can disambiguate alternative
           montages that use the same naming system.
     dtype : np.dtype
-        The data type to use for the EEG data.
+        The data type to use for the EEG data. With ``option_single`` set (the
+        default), the returned data are single precision whatever this
+        argument is; call ``pop_editoptions(option_single=0)`` first to get
+        ``float64``.
     numeric_null : Any
         The value to use for empty numeric fields in the EEG data.
 

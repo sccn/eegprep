@@ -17,7 +17,7 @@ from eegprep.functions.sigprocfunc.electrode_geometry import (
 )
 
 
-def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dtype=None):
+def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dtype='float64'):
     """Interpolate missing or bad EEG channels using spherical spline.
 
     interpolation.
@@ -41,10 +41,10 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     params : tuple, optional
         Method-specific parameters
     dtype : str or dtype, optional
-        Precision for the spherical-spline computation. The default follows
-        the floating-point dtype of ``EEG['data']``, and uses ``float64`` when
-        the data are not floating point. Pass ``"float32"`` for the
-        lower-memory path. Identical or collinear electrode positions raise
+        Precision for the spherical-spline computation. The default is
+        ``float64`` whatever the dtype of ``EEG['data']``; the interpolated
+        channels are then stored in the dtype of the data. Pass ``"float32"``
+        for the lower-memory path. Identical or collinear electrode positions raise
         ``ValueError``. Planar positions warn. With three or more channels
         left to interpolate from, those source positions are checked on
         their own, so a collinear strip raises even when the filled-in
@@ -62,9 +62,6 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     """
     bad_chans = _zero_based_channels(bad_chans, int(EEG["nbchan"]))
     EEG = deepcopy(EEG)
-    if dtype is None:
-        data_dtype = np.asarray(EEG['data']).dtype
-        dtype = data_dtype if np.issubdtype(data_dtype, np.floating) else np.dtype('float64')
     # set defaults
     method = _normalise_method(method)
     if method not in ('spherical', 'sphericalKang', 'sphericalCRD', 'sphericalfast', 'invdist', 'v4', 'spacetime'):
@@ -99,6 +96,9 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         raise RuntimeError("Channel locations required for interpolation")
     if 'X' not in locs[0] or 'Y' not in locs[0] or 'Z' not in locs[0]:
         raise RuntimeError("Channel locations required for interpolation")
+    # eeg_interp.m lines 106-108: isempty([tmplocs.X]) is an error before the request is read
+    if all(_is_empty_coordinate(loc['X']) for loc in locs):
+        raise RuntimeError("Channel locations required for interpolation")
 
     # MATLAB-loaded channel-location structures are commonly object arrays.
     # Normalize them before distinguishing structures from numeric indices.
@@ -132,9 +132,12 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         return EEG
 
     good_idx = [i for i in range(EEG['nbchan']) if i not in bad_idx]
-    empty_idx = [i for i in range(EEG['nbchan']) if (np.array_equal(locs[i]['X'], []) or np.isnan(locs[i]['X']))]
+    empty_idx = [i for i in range(EEG['nbchan']) if _is_empty_coordinate(locs[i]['X'])]
     good_idx = [i for i in good_idx if i not in empty_idx]
     bad_idx = [i for i in bad_idx if i not in empty_idx]
+    if not bad_idx:
+        # eeg_interp.m also stops here (isempty(badchans)), but after it has removed the requested channels
+        return EEG
 
     # drop bad channels
     # data = EEG['data'].copy()
@@ -335,6 +338,12 @@ def _is_empty_coordinate(value):
         return False
 
 
+def _same_coordinate(first, second):
+    if _is_empty_coordinate(first) or _is_empty_coordinate(second):
+        return _is_empty_coordinate(first) and _is_empty_coordinate(second)
+    return np.array_equal(np.ravel(first), np.ravel(second))
+
+
 def _handle_chanloc_interpolation(EEG, new_chanlocs):
     """Handle interpolation when bad_chans is provided as a list of chanloc.
 
@@ -348,15 +357,19 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
     """
     current_locs = EEG['chanlocs']
     current_labels = [ch['labels'] for ch in current_locs]
+    # New channels keep the precision of the data: single precision samples stay single precision.
+    data_dtype = np.asarray(EEG['data']).dtype
+    if not np.issubdtype(data_dtype, np.floating):
+        data_dtype = np.dtype('float64')
     new_labels = [ch['labels'] for ch in new_chanlocs]
 
     # Case 1: Identical chanlocs - return as-is
     if len(current_labels) == len(new_labels) and current_labels == new_labels:
-        coords_match = True
-        for i, (curr_ch, new_ch) in enumerate(zip(current_locs, new_chanlocs)):
-            if curr_ch['X'] != new_ch['X'] or curr_ch['Y'] != new_ch['Y'] or curr_ch['Z'] != new_ch['Z']:
-                coords_match = False
-                break
+        coords_match = all(
+            _same_coordinate(curr_ch[axis], new_ch[axis])
+            for curr_ch, new_ch in zip(current_locs, new_chanlocs)
+            for axis in ('X', 'Y', 'Z')
+        )
 
         if coords_match:
             return EEG, []
@@ -376,10 +389,12 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
         # Add new channels to data array (initialize with zeros)
         original_shape = EEG['data'].shape
         if len(original_shape) == 3:  # epoched data
-            new_data = np.zeros((EEG['nbchan'] + len(new_chanlocs), original_shape[1], original_shape[2]))
+            new_data = np.zeros(
+                (EEG['nbchan'] + len(new_chanlocs), original_shape[1], original_shape[2]), dtype=data_dtype
+            )
             new_data[: EEG['nbchan'], :, :] = EEG['data']
         else:  # continuous data
-            new_data = np.zeros((EEG['nbchan'] + len(new_chanlocs), original_shape[1]))
+            new_data = np.zeros((EEG['nbchan'] + len(new_chanlocs), original_shape[1]), dtype=data_dtype)
             new_data[: EEG['nbchan'], :] = EEG['data']
 
         EEG['data'] = new_data
@@ -400,11 +415,11 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
 
         original_shape = EEG['data'].shape
         if len(original_shape) == 3:  # epoched data
-            new_data = np.zeros((len(new_chanlocs), original_shape[1], original_shape[2]))
+            new_data = np.zeros((len(new_chanlocs), original_shape[1], original_shape[2]), dtype=data_dtype)
             for old_idx, new_idx in old_to_new_idx.items():
                 new_data[new_idx, :, :] = EEG['data'][old_idx, :, :]
         else:  # continuous data
-            new_data = np.zeros((len(new_chanlocs), original_shape[1]))
+            new_data = np.zeros((len(new_chanlocs), original_shape[1]), dtype=data_dtype)
             for old_idx, new_idx in old_to_new_idx.items():
                 new_data[new_idx, :] = EEG['data'][old_idx, :]
 

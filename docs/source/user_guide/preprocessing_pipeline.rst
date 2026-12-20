@@ -163,7 +163,8 @@ Use ``clean_artifacts`` when you need lower-level state outputs:
 should use the first value or call ``pop_clean_rawdata``.
 
 ``clean_drifts`` and the channel cleaners can replace the samples of the
-dataset passed in, including a float32 array becoming float64. ``clean_windows``
+dataset passed in. They compute in float64 and return float32 samples when the
+input was float32. ``clean_windows``
 leaves that dataset unchanged and returns a copy. Copy with ``copy.deepcopy``
 before a call when the original recording must be preserved. The per-function
 behavior is in :ref:`cleaning_inputs`. ``return_diagnostics=True`` on

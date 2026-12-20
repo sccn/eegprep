@@ -259,24 +259,56 @@ html_search_options = {
 }
 
 # -- Parity with EEGLAB --------------------------------------------------------
-PARITY_SUMMARY_MARKER = "   .. parity-summary-rows\n"
+PARITY_SECTIONS = ("popfunc", "adminfunc", "sigprocfunc", "guifunc", "miscfunc", "statistics")
+PARITY_SUMMARY_MARKER = ".. parity-summary\n"
+PARITY_STATUS_ROLES = (":parity-pass:", ":parity-fail:")
+PARITY_NO_PAGE = "No function of this section has a page yet.\n"
+PARITY_SUMMARY = """\
+.. role:: parity-pass
+.. role:: parity-fail
+
+.. list-table::
+   :header-rows: 1
+   :class: parity-summary
+
+   * - Function
+     - Window
+     - Largest numerical difference
+     - Date
+     - EEGLAB commit
+     - EEGPrep commit
+{rows}
+.. toctree::
+   :hidden:
+
+{pages}"""
 
 
-def _parity_summary_rows(app, docname, source):
-    """Fill the summary table of parity/index.rst with one row file per function.
+def _parity_summary(app, docname, source):
+    """Write the summary table and the toctree of a section page of parity/.
 
-    Each page of the section brings its row as parity/summary/<function>.txt, so
-    that adding a page never edits a line shared with another page.
+    Each function page brings its row as parity/summary/<section>/<function>.txt,
+    so that adding a page never edits a line shared with another page. A row
+    states its result with one of PARITY_STATUS_ROLES, which gives the row its
+    colour.
     """
-    if docname != "parity/index":
+    folder, _, section = docname.rpartition("/")
+    if folder != "parity" or section not in PARITY_SECTIONS:
         return
     if PARITY_SUMMARY_MARKER not in source[0]:
-        raise RuntimeError("parity/index.rst has lost its summary rows marker")
-    rows = sorted((DOCS_SOURCE / "parity" / "summary").glob("*.txt"))
-    for row in rows:
+        raise RuntimeError(f"{docname}.rst has lost its summary marker")
+    rows = []
+    pages = []
+    for row in sorted((DOCS_SOURCE / "parity" / "summary" / section).glob("*.txt")):
         app.env.note_dependency(str(row))
-    source[0] = source[0].replace(PARITY_SUMMARY_MARKER, "".join(row.read_text(encoding="utf-8") for row in rows))
+        text = row.read_text(encoding="utf-8")
+        if not any(role in text for role in PARITY_STATUS_ROLES):
+            raise RuntimeError(f"parity/summary/{section}/{row.name} states neither :parity-pass: nor :parity-fail:")
+        rows.append(text)
+        pages.append(f"   {row.stem}\n")
+    summary = PARITY_SUMMARY.format(rows="".join(rows), pages="".join(pages)) if rows else PARITY_NO_PAGE
+    source[0] = source[0].replace(PARITY_SUMMARY_MARKER, summary)
 
 
 def setup(app):
-    app.connect("source-read", _parity_summary_rows)
+    app.connect("source-read", _parity_summary)

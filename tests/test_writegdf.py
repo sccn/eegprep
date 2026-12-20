@@ -48,6 +48,7 @@ def _write(eeg: dict, output: Path) -> dict[str, int]:
     )
 
 
+@pytest.mark.usefixtures("double_precision")
 def test_writegdf_roundtrips_samples_rate_labels_and_events_through_mne(tmp_path: Path) -> None:
     eeg = _eeg()
     output = tmp_path / "roundtrip.gdf"
