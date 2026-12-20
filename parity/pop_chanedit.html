@@ -1153,7 +1153,12 @@ transform and agree (test case <code class="docutils literal notranslate"><span 
 way.</strong> Neither program removes the location of a channel that has data. EEGLAB
 prints <code class="docutils literal notranslate"><span class="pre">Channel</span> <span class="pre">structure</span> <span class="pre">size</span> <span class="pre">not</span> <span class="pre">consistent</span> <span class="pre">with</span> <span class="pre">the</span> <span class="pre">data</span> <span class="pre">so</span> <span class="pre">changes</span> <span class="pre">will</span> <span class="pre">be</span>
 <span class="pre">ignored</span></code> and returns the dataset unchanged. EEGPrep raises an error, so there
-is no result to compare.</p></li>
+is no result to compare. Since pull request
+<a class="reference external" href="https://github.com/sccn/eegprep/pull/1260">#1260</a> EEGPrep prints the same
+lines and returns the dataset unchanged: measured on macOS on December 19,
+2026, the distance is 0. The tables of this page date from the commits named
+above and still count this test case as failing until the page is measured
+again on the three systems.</p></li>
 <li><p>The eight other test cases are at 3.9e-16 at most, the rounding of double
 precision numbers, with the same distances on the three systems.</p></li>
 </ul>

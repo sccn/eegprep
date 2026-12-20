@@ -10,6 +10,19 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_chanedit`` no longer raises ``ValueError`` when an edit leaves a number of
+  data-channel locations that differs from the number of data channels, for example
+  ``pop_chanedit(EEG, "delete", 3)``. As EEGLAB does, it logs ``Channel structure size
+  not consistent with the data so changes will be ignored``, ignores all the edits of
+  the call and returns the dataset unchanged, with the history command. In the
+  **Edit channel info** window, **Ok** now asks the question EEGLAB asks in that case:
+  **Cancel** returns to the window with the edits kept, **Yes** closes it and ignores
+  them. An entry that is not valid, such as a text in a coordinate box, is now reported
+  while the window is still open. Use ``pop_select`` to remove data channels.
+  ``pop_chanedit`` now also works on a dataset whose data are kept on disk (loaded with
+  ``loadmode="info"`` or set aside under ``option_storedisk``): it takes the number of
+  data channels from ``nbchan``, as EEGLAB does. (#1252)
+
 - Fixed a ``TypeError`` in ``signalstat``, ``pop_signalstat`` and ``pop_eventstat``
   on SciPy 1.18.1. The fix leaves results unchanged on SciPy 1.15.3 and
   1.16.3. (#1263)
