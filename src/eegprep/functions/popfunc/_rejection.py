@@ -257,6 +257,11 @@ def spectrum_marks(
     band_end = float(freqs[-1]) if freqs.size else 0.0
     for out_index, row_index in enumerate(selected):
         low, high = freqs_limits[out_index]
+        if min(float(high), band_end) < max(float(low), band_start):
+            raise ValueError(
+                f"pop_rejspec: frequency limits [{float(low):g} {float(high):g}] Hz "
+                f"select no spectrum position in [{band_start:g} {band_end:g}] Hz"
+            )
         first, last = _time_window(power.shape[1], (band_start, band_end), float(low), min(band_end, float(high)))
         segment = power[row_index, first:last, :]
         if segment.size == 0:

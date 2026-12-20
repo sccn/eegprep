@@ -652,6 +652,25 @@ def test_pop_rejspec_fft_spectra_match_matlab_double():
         assert value == pytest.approx(expected, abs=1e-6)
 
 
+@pytest.mark.parametrize("bad_limits", [[20, 10], [0, 0.1]])
+def test_pop_rejspec_fft_invalid_band_raises_value_error(bad_limits):
+    with pytest.raises(ValueError, match=r"pop_rejspec: frequency limits"):
+        pop_rejspec(
+            _epochs(),
+            1,
+            "elecrange",
+            [1],
+            "method",
+            "fft",
+            "threshold",
+            [-30, 30],
+            "freqlimits",
+            bad_limits,
+            "eegplotreject",
+            0,
+        )
+
+
 def test_pop_rejspec_multitaper_db_marks_no_tutorial_epochs():
     epoched = _epochs()
     _, data_35 = pop_rejspec(
