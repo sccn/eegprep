@@ -591,7 +591,7 @@ def _transform_locations(locs, expression):
             for loc, value, has_location in zip(locs, values, located):
                 if has_location and not (np.isnan(value) and _is_blank(loc.get(field))):
                     loc[field] = _validated_field_value(field, value)
-        # pop_chanedit.m lines 634-641: EEGLAB picks the conversions from the text of the transform, in this order.
+        # pop_chanedit.m lines 635-642 (sccn/eeglab 712d4a6f): the conversions follow the text of the transform.
         modes = ["cart2all"] if any(axis in expression for axis in "XYZ") else []
         if "sph_theta" in expression:
             modes.append("sph2all")
