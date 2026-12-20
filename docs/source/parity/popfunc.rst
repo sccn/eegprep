@@ -21,7 +21,7 @@ so they have no page.
 
 - ICA and file functions that exist only in EEGPrep: ``eeg_amica``, ``eeg_mir``,
   ``eeg_pamica``, ``eeg_picard``, ``eeg_runica``, ``pop_fileio_brainvision_mat``,
-  ``pop_load_frombids``, ``pop_loadset_h5``, ``pop_mneio``.
+  ``pop_load_frombids``, ``pop_loadset_h5``, ``pop_mneio``, ``pop_readedf``.
 
 - Helpers shared by the plotting functions: ``plot_utils``.
 
