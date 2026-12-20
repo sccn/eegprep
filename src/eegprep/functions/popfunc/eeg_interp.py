@@ -96,6 +96,9 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         raise RuntimeError("Channel locations required for interpolation")
     if 'X' not in locs[0] or 'Y' not in locs[0] or 'Z' not in locs[0]:
         raise RuntimeError("Channel locations required for interpolation")
+    # eeg_interp.m lines 106-108: isempty([tmplocs.X]) is an error before the request is read
+    if all(_is_empty_coordinate(loc['X']) for loc in locs):
+        raise RuntimeError("Channel locations required for interpolation")
 
     # MATLAB-loaded channel-location structures are commonly object arrays.
     # Normalize them before distinguishing structures from numeric indices.
@@ -129,9 +132,12 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         return EEG
 
     good_idx = [i for i in range(EEG['nbchan']) if i not in bad_idx]
-    empty_idx = [i for i in range(EEG['nbchan']) if (np.array_equal(locs[i]['X'], []) or np.isnan(locs[i]['X']))]
+    empty_idx = [i for i in range(EEG['nbchan']) if _is_empty_coordinate(locs[i]['X'])]
     good_idx = [i for i in good_idx if i not in empty_idx]
     bad_idx = [i for i in bad_idx if i not in empty_idx]
+    if not bad_idx:
+        # eeg_interp.m also stops here (isempty(badchans)), but after it has removed the requested channels
+        return EEG
 
     # drop bad channels
     # data = EEG['data'].copy()
@@ -332,6 +338,12 @@ def _is_empty_coordinate(value):
         return False
 
 
+def _same_coordinate(first, second):
+    if _is_empty_coordinate(first) or _is_empty_coordinate(second):
+        return _is_empty_coordinate(first) and _is_empty_coordinate(second)
+    return np.array_equal(np.ravel(first), np.ravel(second))
+
+
 def _handle_chanloc_interpolation(EEG, new_chanlocs):
     """Handle interpolation when bad_chans is provided as a list of chanloc.
 
@@ -353,11 +365,11 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
 
     # Case 1: Identical chanlocs - return as-is
     if len(current_labels) == len(new_labels) and current_labels == new_labels:
-        coords_match = True
-        for i, (curr_ch, new_ch) in enumerate(zip(current_locs, new_chanlocs)):
-            if curr_ch['X'] != new_ch['X'] or curr_ch['Y'] != new_ch['Y'] or curr_ch['Z'] != new_ch['Z']:
-                coords_match = False
-                break
+        coords_match = all(
+            _same_coordinate(curr_ch[axis], new_ch[axis])
+            for curr_ch, new_ch in zip(current_locs, new_chanlocs)
+            for axis in ('X', 'Y', 'Z')
+        )
 
         if coords_match:
             return EEG, []
