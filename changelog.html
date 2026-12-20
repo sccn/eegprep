@@ -505,6 +505,14 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_rejchan</span></code> with <code class="docutils literal notranslate"><span class="pre">'measure',</span> <span class="pre">'spec'</span></code> now computes a separate spectrum for
+each continuous portion between boundary events, as <code class="docutils literal notranslate"><span class="pre">pop_spectopo</span></code> does
+(#1271). It skips portions shorter than one window and raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
+if none hold a full window. With two cuts between window edges in
+<code class="docutils literal notranslate"><span class="pre">eeglab_data.set</span></code>, the largest differences from EEGLAB were 0.33 after
+normalization, 0.40 dB at 1 to 50 Hz and 0.49 dB at 2.4 to 40.6 Hz.
+The largest relative error is now 3.1e-7 against EEGLAB 7620314bc and
+about 1e-15 with double precision input (as in sccn/eeglab#1061). (#1296)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_rejspec</span></code> now uses symmetric Slepian tapers in the multitaper method,
 maps FFT frequency limits to spectrum positions with EEGLAB’s <code class="docutils literal notranslate"><span class="pre">eegthresh</span></code> rule,
 and computes both FFT and multitaper spectra in double precision, matching EEGLAB
@@ -595,12 +603,7 @@ the normalized measure of <code class="docutils literal notranslate"><span class
 gives -0.9 to 3.0, so other channels could pass a threshold. With two thresholds a
 channel is now rejected when its lowest value is below the first or its highest
 value above the second, as in EEGLAB. <code class="docutils literal notranslate"><span class="pre">'measure',</span> <span class="pre">'std'</span></code> uses N-1. Both measures
-now agree with EEGLAB to 1e-7 or better on the sample datasets. One difference
-remains for continuous data with boundary events: EEGLAB computes the spectrum of
-each continuous portion on its own, and EEGPrep still computes one spectrum across
-the boundaries. With two portions removed from <code class="docutils literal notranslate"><span class="pre">eeglab_data.set</span></code>, the normalized
-measure differs from EEGLAB’s by up to 0.33. This waits for the boundary support
-of <code class="docutils literal notranslate"><span class="pre">pop_spectopo</span></code> (#1271). (#1268)</p></li>
+now agree with EEGLAB to 1e-7 or better on the sample datasets. (#1268)</p></li>
 <li><p>EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
 #878, a dialog drawn with <code class="docutils literal notranslate"><span class="pre">layout=&quot;supergui&quot;</span></code> took the height factor that EEGLAB’s
 <code class="docutils literal notranslate"><span class="pre">supergui.m</span></code> applies on each system (1.5 times taller on macOS, 1.08 times on
