@@ -63,6 +63,13 @@ Unreleased
   small, such as a flat stretch after the high-pass filter. The 12 P300 recordings of
   the EEGLAB comparison are identical bit for bit. (#1206)
 
+- ``eeg_interp`` and ``pop_interp`` no longer stop with ``The truth value of an empty
+  array is ambiguous`` on a dataset where some channels have no location, such as
+  ``EOG1`` and ``EOG2`` of ``eeglab_data_epochs_ica.set``. As in EEGLAB, such a channel
+  is neither used as a source nor interpolated. The ``spherical`` and ``sphericalKang``
+  results on that file are identical to EEGLAB's. A dataset where no channel has a
+  location is refused with ``Channel locations required for interpolation``. (#1264)
+
 - ``option_single`` now has an effect, and it is on by default. A dataset kept in
   memory equals the same dataset saved and loaded again. Before, a save and reload
   between two steps moved the final data by up to 3.8e-4 microvolts. ``eeg_checkset``

@@ -551,6 +551,12 @@ kept samples were taken from the ASR output. A sample is kept when ASR changes i
 less than 1e-8 summed over channels, so the output moves only where the signal is that
 small, such as a flat stretch after the high-pass filter. The 12 P300 recordings of
 the EEGLAB comparison are identical bit for bit. (#1206)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_interp</span></code> no longer stop with <code class="docutils literal notranslate"><span class="pre">The</span> <span class="pre">truth</span> <span class="pre">value</span> <span class="pre">of</span> <span class="pre">an</span> <span class="pre">empty</span>
+<span class="pre">array</span> <span class="pre">is</span> <span class="pre">ambiguous</span></code> on a dataset where some channels have no location, such as
+<code class="docutils literal notranslate"><span class="pre">EOG1</span></code> and <code class="docutils literal notranslate"><span class="pre">EOG2</span></code> of <code class="docutils literal notranslate"><span class="pre">eeglab_data_epochs_ica.set</span></code>. As in EEGLAB, such a channel
+is neither used as a source nor interpolated. The <code class="docutils literal notranslate"><span class="pre">spherical</span></code> and <code class="docutils literal notranslate"><span class="pre">sphericalKang</span></code>
+results on that file are identical to EEGLAB’s. A dataset where no channel has a
+location is refused with <code class="docutils literal notranslate"><span class="pre">Channel</span> <span class="pre">locations</span> <span class="pre">required</span> <span class="pre">for</span> <span class="pre">interpolation</span></code>. (#1264)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">option_single</span></code> now has an effect, and it is on by default. A dataset kept in
 memory equals the same dataset saved and loaded again. Before, a save and reload
 between two steps moved the final data by up to 3.8e-4 microvolts. <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code>
