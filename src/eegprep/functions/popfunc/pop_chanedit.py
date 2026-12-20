@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import logging
 from collections.abc import Mapping
 from dataclasses import replace
 from functools import partial
@@ -30,6 +31,7 @@ from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.sigprocfunc.readlocs import readlocs
 from eegprep.functions.sigprocfunc.writelocs import writelocs
 
+logger = logging.getLogger(__name__)
 
 _CHANNEL_FIELDS = ("labels", "theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius", "type", "ref")
 _LOCATION_FIELDS = ("theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius")
@@ -661,9 +663,10 @@ def _apply_chanedit(
     data_locs = [loc for loc in chanlocs if _is_data_location(loc)]
     chaninfo["nodatchans"] = [loc for loc in chanlocs if not _is_data_location(loc)]
     if eeg is not None and "data" in eeg and len(data_locs) != np.asarray(eeg["data"]).shape[0]:
-        raise ValueError(
-            "pop_chanedit: location count does not match data channels. Use pop_select to remove data channels, or mark added reference locations as non-data channels."
-        )
+        # pop_chanedit.m lines 1110-1111: the edits are ignored and the dataset is returned as it came
+        logger.warning("Channel structure size not consistent with the data so changes will be ignored")
+        logger.warning("Use the function pop_select(EEG, 'nochannel', [x]); if you wish the remove data channels")
+        return chans, eeg.get("chaninfo", {}), chanlocs_as_list(eeg.get("urchanlocs"))
     if eeg is not None:
         chanlocs = data_locs
         eeg["chanlocs"] = chanlocs

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import logging
 import os
 from copy import deepcopy
 from pathlib import Path
@@ -1202,25 +1203,29 @@ def test_chanedit_insert_delete_and_save_actions_keep_edits_on_their_channel(tmp
     assert [ch["labels"] for ch in pop_readlocs(path)] == ["Cz", "Last", "M1"]
 
 
-def test_chanedit_cannot_delete_a_data_channel_or_overwrite_data():
-    eeg = _eeg()
-    with pytest.raises(ValueError, match="pop_chanedit:.*pop_select"):
-        pop_chanedit(eeg, delete=1)
-    np.testing.assert_array_equal(eeg["data"], _eeg()["data"])
-
-
-def test_chanedit_insert_data_channel_count_mismatch_raises():
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"delete": 1},
+        {"changefield": [1, "labels", "Changed"], "insert": [2, {"labels": "Extra", "datachan": True}]},
+    ],
+)
+def test_chanedit_ignores_edits_that_change_the_data_channel_count(options, caplog):
     eeg = _eeg()
     original = deepcopy(eeg)
-    with pytest.raises(
-        ValueError,
-        match="pop_chanedit: location count does not match data channels.*pop_select.*non-data channels",
-    ):
-        pop_chanedit(eeg, changefield=[1, "labels", "Changed"], insert=[2, {"labels": "Extra", "datachan": True}])
+    with caplog.at_level(logging.WARNING, logger="eegprep.functions.popfunc.pop_chanedit"):
+        out, com = pop_chanedit(eeg, return_com=True, **options)
 
-    assert eeg["nbchan"] == original["nbchan"]
-    assert eeg["chanlocs"] == original["chanlocs"]
-    np.testing.assert_array_equal(eeg["data"], original["data"])
+    # pop_chanedit.m lines 1110-1111
+    assert caplog.messages == [
+        "Channel structure size not consistent with the data so changes will be ignored",
+        "Use the function pop_select(EEG, 'nochannel', [x]); if you wish the remove data channels",
+    ]
+    assert out["nbchan"] == original["nbchan"]
+    assert out["chanlocs"] == original["chanlocs"]
+    assert out["saved"] == original["saved"]
+    np.testing.assert_array_equal(out["data"], original["data"])
+    assert com.startswith("EEG = pop_chanedit(EEG, ")
 
 
 @pytest.mark.parametrize(

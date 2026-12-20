@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_chanedit`` no longer raises ``ValueError`` when an edit leaves a number of
+  data-channel locations that differs from the number of data channels, for example
+  ``pop_chanedit(EEG, "delete", 3)``. As EEGLAB does, it logs ``Channel structure size
+  not consistent with the data so changes will be ignored``, ignores all the edits of
+  the call and returns the dataset unchanged, with the history command. Use
+  ``pop_select`` to remove data channels. (#1252)
+
 - Modal dialogs opened from a menu in ``eegprep-console`` now respond at normal
   speed when typing, selecting text, or pressing buttons. Before, IPython's Qt
   input hook left its pipe notifier active while the dialog ran its own event

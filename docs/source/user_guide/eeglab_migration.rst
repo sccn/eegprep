@@ -302,15 +302,6 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        evaluation. EEGLAB pins ``8ac485f6`` and ``d0963be9`` share unrestricted
        ``eval`` of the transform string, with the same logic and line ranges
        (``pop_chanedit.m`` lines 599-643).
-   * - Channel-location count mismatch
-     - ``pop_chanedit`` raises ``ValueError`` when the number of data-channel
-       locations differs from the data's channel count, leaving the input
-       unchanged. Use ``pop_select`` to remove data channels, or mark added
-       reference locations as non-data channels. EEGLAB pins ``8ac485f6`` and
-       ``d0963be9`` share the same logic and line ranges: a count differing
-       from the original ``nbchan`` causes edits to be ignored with a console
-       warning (``pop_chanedit.m`` lines 1095-1110); GUI **Ok** also warns about
-       the mismatch (lines 485-492).
    * - BIDS TSV bytes
      - TSV sidecars are decoded as UTF-8, and a leading UTF-8 BOM is removed.
        A file that is not valid UTF-8 is decoded as Latin-1, so ``0xB5`` stays
