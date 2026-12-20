@@ -671,6 +671,11 @@ control where EEGLAB places it. The text of an edit box is centered, as in EEGLA
 <p>User-facing <code class="docutils literal notranslate"><span class="pre">pop_*</span></code> wrappers. Each accepts <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code> and returns a replayable history command.</p>
 <section id="loading-and-saving">
 <h2>Loading and Saving<a class="headerlink" href="#loading-and-saving" title="Link to this heading">#</a></h2>
+<p>File &gt; Load existing dataset opens a file chooser for a <code class="docutils literal notranslate"><span class="pre">.set</span></code> dataset. In
+<code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>, <code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">=</span> <span class="pre">pop_loadset()</span></code> opens the same chooser, stores the
+dataset as a new one, and records the same history command as the menu.
+Cancel leaves <code class="docutils literal notranslate"><span class="pre">EEG</span></code> as it was. Without a display, for example over SSH,
+pass the file name instead: <code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">=</span> <span class="pre">pop_loadset(&quot;data.set&quot;)</span></code>.</p>
 <p>File &gt; Import data &gt; Using the MNE-IO interface opens <code class="docutils literal notranslate"><span class="pre">pop_mneio</span></code> for
 continuous recordings. Choose the file or recording folder. MNE detects its
 format. In scripts, pass options for the underlying MNE reader to

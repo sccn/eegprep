@@ -542,6 +542,13 @@ loaded. <code class="docutils literal notranslate"><span class="pre">pop_select<
 working copy when given a header only dataset. (#1285)</p></li>
 <li><p>The <strong>Merge datasets</strong> (<code class="docutils literal notranslate"><span class="pre">pop_mergeset</span></code>) and <strong>ERP data and scalp maps</strong>
 (<code class="docutils literal notranslate"><span class="pre">pop_timtopo</span></code>) windows now have a title, as in EEGLAB. (#1265)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset()</span></code> called without a file name opens the file chooser, as in EEGLAB,
+instead of raising <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> accepts <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code>, so
+<code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">=</span> <span class="pre">pop_loadset()</span></code> in <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> stores the dataset and records the same
+history command as File &gt; Load existing dataset; Cancel leaves <code class="docutils literal notranslate"><span class="pre">EEG</span></code> as it was. The
+menu now opens the same chooser, with EEGLAB’s title
+<code class="docutils literal notranslate"><span class="pre">Load</span> <span class="pre">dataset(s)</span> <span class="pre">--</span> <span class="pre">pop_loadset()</span></code>. Without a display, the call raises an error that
+asks for a file name instead of stopping Python. (#1234)</p></li>
 <li><p>Modal dialogs opened from a menu in <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> now respond at normal
 speed when typing, selecting text, or pressing buttons. Before, IPython’s Qt
 input hook left its pipe notifier active while the dialog ran its own event

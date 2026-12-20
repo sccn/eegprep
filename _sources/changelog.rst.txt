@@ -52,6 +52,14 @@ Unreleased
 - The **Merge datasets** (``pop_mergeset``) and **ERP data and scalp maps**
   (``pop_timtopo``) windows now have a title, as in EEGLAB. (#1265)
 
+- ``pop_loadset()`` called without a file name opens the file chooser, as in EEGLAB,
+  instead of raising ``ValueError``. ``pop_loadset`` accepts ``return_com=True``, so
+  ``EEG = pop_loadset()`` in ``eegprep-console`` stores the dataset and records the same
+  history command as File > Load existing dataset; Cancel leaves ``EEG`` as it was. The
+  menu now opens the same chooser, with EEGLAB's title
+  ``Load dataset(s) -- pop_loadset()``. Without a display, the call raises an error that
+  asks for a file name instead of stopping Python. (#1234)
+
 - Modal dialogs opened from a menu in ``eegprep-console`` now respond at normal
   speed when typing, selecting text, or pressing buttons. Before, IPython's Qt
   input hook left its pipe notifier active while the dialog ran its own event
