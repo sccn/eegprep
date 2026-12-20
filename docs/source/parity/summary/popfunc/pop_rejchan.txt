@@ -1,0 +1,11 @@
+   * - :doc:`pop_rejchan`
+     - Same title, labels, order, default values and disabled controls on macOS, Linux
+       and Windows. The colour of the text, the shape of the menu and the size of the
+       window differ.
+     - :parity-fail:`Fails` for 3 of 9 test cases (the spectrum measure, at 1.04 at
+       most, and the probability measure at 1.5e-05), issue `#1268
+       <https://github.com/sccn/eegprep/issues/1268>`__. The 6 others are at 6.6e-06 at
+       most, within the bound of 1e-05.
+     - 2026-12-20
+     - `522b54294 <https://github.com/sccn/eeglab/commit/522b542946229bf77a0907da3b1cfe1eb5eaea5d>`__ on macOS and Linux, `4ef2319ec <https://github.com/sccn/eeglab/commit/4ef2319ecebb95e3cba11da2c6062f8e1ba56fe3>`__ on Windows
+     - `125200891 <https://github.com/sccn/eegprep/commit/125200891ecb0fa1103426a2864ce4cb9a6b6093>`__ on macOS and Linux, `3b1b9bc16 <https://github.com/sccn/eegprep/commit/3b1b9bc16a3dc2aefadd84b509cef7535a6d05ae>`__ on Windows

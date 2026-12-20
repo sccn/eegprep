@@ -14,12 +14,25 @@ Unreleased
   on SciPy 1.18.1. The fix leaves results unchanged on SciPy 1.15.3 and
   1.16.3. (#1263)
 
+- The **Merge datasets** (``pop_mergeset``) and **ERP data and scalp maps**
+  (``pop_timtopo``) windows now have a title, as in EEGLAB. (#1265)
+
 - Modal dialogs opened from a menu in ``eegprep-console`` now respond at normal
   speed when typing, selecting text, or pressing buttons. Before, IPython's Qt
   input hook left its pipe notifier active while the dialog ran its own event
   loop, which spun the main thread and delayed redraws on macOS. ``eegprep-console``
   now registers a POSIX Qt input hook that disables the notifier on its first
   activation. (#1220)
+
+- ``pop_chanedit(EEG, "transform", ...)`` now works on channel locations that store no
+  ``sph_radius``, such as those of ``sample_data/eeglab_data.set``. It raised
+  ``ValueError: pop_chanedit: invalid coordinate transform`` for any transform, ``X=-X``
+  included. A channel without ``sph_radius`` now uses the head radius 85, a channel without
+  location is left as it is, and the conversions that follow a transform are chosen as
+  EEGLAB chooses them (Cartesian first when the transform names ``X``, ``Y`` or ``Z``).
+  This follows the corrected EEGLAB (sccn/eeglab#1048 and sccn/eeglab#1049), where the same
+  call and ``pop_chanedit(EEG, "convert", {"topo2all"})`` now complete: the results of the
+  two programs agree to 3.9e-16 at most on the sample dataset. (#1252)
 
 - Pop-up menus (``QComboBox``) in EEGPrep dialogs now leave a 4 px left gap before
   their text so the first character no longer touches the control border, matching
@@ -53,6 +66,13 @@ Unreleased
   less than 1e-8 summed over channels, so the output moves only where the signal is that
   small, such as a flat stretch after the high-pass filter. The 12 P300 recordings of
   the EEGLAB comparison are identical bit for bit. (#1206)
+
+- ``eeg_interp`` and ``pop_interp`` no longer stop with ``The truth value of an empty
+  array is ambiguous`` on a dataset where some channels have no location, such as
+  ``EOG1`` and ``EOG2`` of ``eeglab_data_epochs_ica.set``. As in EEGLAB, such a channel
+  is neither used as a source nor interpolated. The ``spherical`` and ``sphericalKang``
+  results on that file are identical to EEGLAB's. A dataset where no channel has a
+  location is refused with ``Channel locations required for interpolation``. (#1264)
 
 - ``option_single`` now has an effect, and it is on by default. A dataset kept in
   memory equals the same dataset saved and loaded again. Before, a save and reload
@@ -116,7 +136,10 @@ Unreleased
   table a row is green when every test case of the function is within its bound
   and red when at least one fails. The functions are grouped in six sections, one
   per folder of EEGLAB functions, each with its summary table and the list of the
-  EEGPrep functions that have no counterpart in EEGLAB. (#1210, #1258)
+  EEGPrep functions that have no counterpart in EEGLAB. Nine functions have a new
+  page: ``pop_eegthresh``, ``pop_interp``, ``pop_jointprob``, ``pop_rejchan``,
+  ``pop_rejkurt``, ``pop_rmdat``, ``pop_selectevent``, ``pop_spectopo`` and
+  ``pop_subcomp``. (#1210, #1258)
 
 - In ``eegprep-console``, ``eegh()`` prints the session history with one
   numbered command per line, newest first. Before, it returned one string that

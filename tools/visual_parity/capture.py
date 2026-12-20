@@ -738,7 +738,7 @@ def _write_matlab_simple_pop_dialog_script(
         "pop_topoplot": "Plot ERP scalp maps in 2-D -- pop_topoplot()",
         "pop_spectopo": "Channel spectra and maps -- pop_spectopo()",
         "pop_prop": "Channel properties - pop_prop()",
-        "pop_timtopo": "Channel ERPs with scalp maps -- pop_timtopo()",
+        "pop_timtopo": "ERP data and scalp maps -- pop_timtopo()",
         "pop_plottopo": "Topographic ERP plot - pop_plottopo()",
         "pop_headplot": "ERP head plot(s) -- pop_headplot()",
         "coregister": "coregister()",
