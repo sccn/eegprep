@@ -17,15 +17,15 @@ Unreleased
   now registers a POSIX Qt input hook that disables the notifier on its first
   activation. (#1220)
 
-- The window of **Edit > Append datasets** (``pop_mergeset``) now has the title
-  ``Merge datasets -- pop_mergeset()``. It had none, in EEGPrep as in EEGLAB, where
-  sccn/eeglab#1050 adds the same title. (#1258)
-
 - Pop-up menus (``QComboBox``) in EEGPrep dialogs now leave a 4 px left gap before
   their text so the first character no longer touches the control border, matching
   EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
   opened from ``eegprep-console`` now activate the application so they appear in front
   of the terminal with keyboard focus. (#1212, #1211)
+
+- The window of **Edit > Append datasets** (``pop_mergeset``) now has the title
+  ``Merge datasets -- pop_mergeset()``. It had none, in EEGPrep as in EEGLAB, where
+  sccn/eeglab#1050 adds the same title. (#1258)
 
 - EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
   #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's
