@@ -325,6 +325,13 @@ def test_invdist_accepts_a_planar_ring_and_rejects_a_line():
         eeg_interp(_plain_eeg(_line(12)), [1], method="invdist")
 
 
+def test_invdist_rejects_coincident_source_channels():
+    positions = _ring(12)
+    positions[4] = positions[3]
+    with pytest.raises(ValueError, match=r"E4.*E5"):
+        eeg_interp(_plain_eeg(positions), [1], method="invdist")
+
+
 def test_spline_helpers_reject_a_line_and_warn_on_a_ring():
     ring = _ring(10)
     values = np.ones((8, 3))
