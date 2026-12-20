@@ -127,6 +127,7 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
 
 
 def dataset_data(EEG: dict[str, Any]) -> np.ndarray:
+    """Return the samples of a dataset, read from disk when ``data`` is a file name or ``'in set file'``."""
     data = EEG.get("data")
     if not isinstance(data, str):
         array = np.asarray(data)
