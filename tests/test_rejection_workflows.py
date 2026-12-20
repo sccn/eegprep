@@ -30,6 +30,7 @@ from eegprep.functions.popfunc.pop_rejspec import pop_rejspec
 from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.functions.sigprocfunc.eegplot import eegplot
+from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 from eegprep.plugins.ICLabel.pop_viewprops import pop_viewprops
 from tests.eeglab_tests import assert_matlab_near, eeglab_test, load_matlab_test_fixture
 from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg, create_test_eeg_with_ica
@@ -780,6 +781,61 @@ def test_pop_rejchan_current_suite_probability_and_kurtosis_options():
     removed, rejected, _measure = pop_rejchan(removal_eeg, "measure", "std", "threshold", 5)
     assert rejected == [1]
     assert removed["nbchan"] == 1
+
+
+# reshape(mod((1:32*20)*7, 13), 32, 20) with column 5 set to 3, as in tests/matlab/pop_rejchan_reference.m
+_PRECOMP_WITH_CONSTANT_BIN = np.reshape((np.arange(1, 32 * 20 + 1) * 7) % 13, (32, 20), order="F").astype(float)
+_PRECOMP_WITH_CONSTANT_BIN[:, 4] = 3
+
+
+@pytest.mark.parametrize(
+    ("case", "dataset", "options"),
+    [
+        ("spec_norm", "eeglab_data.set", ("norm", "on", "threshold", 5, "freqrange", [1, 50])),
+        ("epochs_spec_norm", "eeglab_data_epochs_ica.set", ("norm", "on", "threshold", 5, "freqrange", [1, 50])),
+        ("spec_norm_two_thresholds", "eeglab_data.set", ("norm", "on", "threshold", [-2, 2], "freqrange", [1, 50])),
+        (
+            "spec_raw_two_thresholds",
+            "eeglab_data.set",
+            ("norm", "off", "threshold", [-7, 19.5], "freqrange", [2.4, 40.6]),
+        ),
+        ("spec_lowpass", "eeglab_data.set", ("norm", "on", "threshold", 2)),
+        ("std_two_thresholds", "eeglab_data.set", ("threshold", [25, 35])),
+        (
+            "spec_precomp_constant_bin",
+            "eeglab_data.set",
+            ("norm", "on", "threshold", [-1.65, 1.6], "precomp", _PRECOMP_WITH_CONSTANT_BIN),
+        ),
+    ],
+)
+def test_pop_rejchan_spectrum_and_std_match_eeglab(case, dataset, options):
+    # tests/matlab/pop_rejchan_reference.m computed the EEGLAB values.
+    reference = load_matlab_test_fixture(Path(__file__).parent / "matlab/pop_rejchan_reference.mat")
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.parent / dataset))
+    if case == "spec_lowpass":
+        eeg = pop_eegfiltnew(eeg, [], 20)
+    measure_name = "std" if case.startswith("std") else "spec"
+
+    _out, rejected, measure = pop_rejchan(eeg, "measure", measure_name, *options, "indexonly", "on")
+
+    expected = np.ravel(reference[case])
+    assert measure.shape == expected.shape
+    assert np.max(np.abs(measure - expected)) <= 1e-5 * np.max(np.abs(expected))
+    assert rejected == np.ravel(reference[case + "_rejected"]).astype(int).tolist()
+
+
+def test_pop_rejchan_std_scores_only_the_channels_of_elec():
+    # EEGLAB scores every channel whatever 'elec' says (pop_rejchan.m:155); EEGPrep keeps 'elec'.
+    reference = load_matlab_test_fixture(Path(__file__).parent / "matlab/pop_rejchan_reference.mat")
+    every_channel = np.ravel(reference["std_two_thresholds"])
+    elec = [1, 3, 9, 15, 22]
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+
+    _out, rejected, measure = pop_rejchan(eeg, "measure", "std", "elec", elec, "threshold", [25, 35], "indexonly", "on")
+
+    expected = every_channel[np.asarray(elec) - 1]
+    assert np.max(np.abs(measure - expected)) <= 1e-5 * np.max(np.abs(expected))
+    assert rejected == [1, 15]
 
 
 def test_rejection_component_threshold_recomputes_stale_stored_icaact():

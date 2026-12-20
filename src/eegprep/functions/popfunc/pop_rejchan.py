@@ -13,6 +13,7 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc._rejection import copy_eeg, jointprob, one_based_indices, parse_numeric_sequence, rejkurt
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.sigprocfunc.spectopo import spectopo
 
 
 def pop_rejchan(
@@ -145,7 +146,7 @@ def _apply_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[dict[str, 
     threshold = parse_numeric_sequence(options.get("threshold", 400), dtype=float)
     measure_name = str(options.get("measure", "kurt")).lower()
     norm = str(options.get("norm", "off")).lower() == "on"
-    measure, rejected_mask = _channel_measure(flat[selected], measure_name, threshold, norm, out, options)
+    measure, rejected_mask = _channel_measure(flat[selected], selected, measure_name, threshold, norm, out, options)
     rejected = [elec[index] for index, flag in enumerate(rejected_mask) if flag]
     if rejected and str(options.get("indexonly", "off")).lower() != "on":
         out = pop_select(out, "nochannel", [index - 1 for index in rejected], gui=False)
@@ -155,6 +156,7 @@ def _apply_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[dict[str, 
 
 def _channel_measure(
     flat: np.ndarray,
+    selected: list[int],
     measure_name: str,
     threshold: list[float],
     norm: bool,
@@ -168,27 +170,53 @@ def _channel_measure(
         scores, rejected = rejkurt(flat, threshold, options.get("precomp", []), 2 if norm else 0)
         return scores.ravel(), rejected.ravel()
     if measure_name == "std":
-        measure = flat.std(axis=1)
+        # EEGLAB takes the std of every channel whatever 'elec' says (pop_rejchan.m:155); EEGPrep keeps 'elec'.
+        measure = flat.std(axis=1, ddof=1)
         return measure, _threshold_measure(measure, threshold)
     if measure_name == "spec":
-        spectra = np.abs(np.fft.rfft(flat - flat.mean(axis=1, keepdims=True), axis=1)) ** 2
-        freqs = np.fft.rfftfreq(flat.shape[1], d=1 / float(EEG.get("srate", 1)))
-        freqrange = parse_numeric_sequence(options.get("freqrange", [1, float(EEG.get("srate", 1)) / 2]), dtype=float)
-        if len(freqrange) < 2:
-            freqrange = [1, float(EEG.get("srate", 1)) / 2]
-        mask = (freqs >= freqrange[0]) & (freqs <= freqrange[-1])
-        power = 10 * np.log10(np.maximum(spectra[:, mask], np.finfo(float).tiny))
-        if norm:
-            mean = power.mean(axis=0, keepdims=True)
-            std = power.std(axis=0, keepdims=True)
-            std[std == 0] = 1.0
-            power = (power - mean) / std
-        measure = power.max(axis=1)
-        return measure, _threshold_measure(measure, threshold)
+        return _spectrum_measure(EEG, selected, threshold, norm, options)
     raise ValueError(
         "pop_rejchan: measure must be 'prob', 'kurt', 'spec', or 'std'. "
         "The dialog offers Probability, Kurtosis, and Spectrum; pass measure='std' to reject by standard deviation."
     )
+
+
+def _spectrum_measure(
+    EEG: dict[str, Any],
+    selected: list[int],
+    threshold: list[float],
+    norm: bool,
+    options: dict[str, Any],
+) -> tuple[np.ndarray, np.ndarray]:
+    # pop_rejchan.m:162-209
+    precomp = options.get("precomp", [])
+    if np.size(precomp):
+        spectrum = np.asarray(precomp, dtype=float)
+    else:
+        # The spectrum of pop_spectopo(EEG, 1, [], 'EEG', 'plot', 'off'), on every channel and epoch.
+        data = np.asarray(EEG["data"], dtype=float)
+        srate = float(EEG["srate"])
+        spectra, freqs, *_ = spectopo(data, data.shape[1], srate, plot="off")
+        spectrum = spectra[selected]
+        freqrange = parse_numeric_sequence(options.get("freqrange", [1, srate / 2]), dtype=float)
+        if freqrange:
+            if len(freqrange) < 2:
+                raise ValueError("pop_rejchan: 'freqrange' must be [min max]")
+            first = int(np.argmin(np.abs(freqs - freqrange[0])))
+            last = int(np.argmin(np.abs(freqs - freqrange[1])))
+            spectrum = spectrum[:, first : last + 1]
+    # A mean below -20 dB is taken as filtered out, from its first frequency minus ten bins.
+    filtered = np.flatnonzero(spectrum.mean(axis=0) < -20)
+    if filtered.size and filtered[0] >= 11:
+        spectrum = spectrum[:, : filtered[0] - 9]
+    if norm:
+        # A frequency with the same value on every channel gives 0/0, which MATLAB max and min skip.
+        with np.errstate(invalid="ignore"):
+            spectrum = (spectrum - spectrum.mean(axis=0)) / spectrum.std(axis=0, ddof=1)
+    highest = np.nanmax(spectrum, axis=1)
+    if len(threshold) > 1:
+        return highest, (np.nanmin(spectrum, axis=1) < threshold[0]) | (highest > threshold[-1])
+    return highest, _threshold_measure(highest, threshold)
 
 
 def _threshold_measure(measure: np.ndarray, threshold: list[float]) -> np.ndarray:
