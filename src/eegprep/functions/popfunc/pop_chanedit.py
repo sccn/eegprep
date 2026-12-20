@@ -19,6 +19,7 @@ from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checks
 from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, eeg_checkchanlocs
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.pophelp import pophelp
+from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_numeric_sequence
@@ -223,7 +224,27 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
         help_text="pophelp('pop_chanedit')",
         geometry=tuple(geometry),
         controls=tuple(controls),
+        validate=partial(_confirm_location_count, state, np.asarray(EEG["data"]).shape[0] if "data" in EEG else 0),
     )
+
+
+def _confirm_location_count(state: dict, nchansori: int, values: Mapping[str, Any]) -> bool:
+    """Ask before Ok closes a window whose edits will be ignored; False keeps it open."""
+    if not nchansori:
+        return True
+    edited = {**state, "commands": []}
+    _store_form_edits(edited, values)
+    count = sum(_is_data_location(loc) for loc in edited["chanlocs"])
+    if count == nchansori:
+        return True
+    # pop_chanedit.m lines 485-497 ('return') and popask, lines 1140-1146
+    question = (
+        f"The number of data channels ({count}) not including fiducials does not\n"
+        f"correspond to the initial number of channels ({nchansori}), so for consistency purposes\n"
+        "new channel information will be ignored if this function was called from EEGLAB\n"
+        'If you have added a reference channel manually, check the "Data channel" checkbox is off'
+    )
+    return questdlg2(question, "Confirmation", "Cancel", "Yes", "Yes") == "Yes"
 
 
 def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> list[tuple[str, Any]] | None:

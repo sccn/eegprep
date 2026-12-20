@@ -14,8 +14,11 @@ Unreleased
   data-channel locations that differs from the number of data channels, for example
   ``pop_chanedit(EEG, "delete", 3)``. As EEGLAB does, it logs ``Channel structure size
   not consistent with the data so changes will be ignored``, ignores all the edits of
-  the call and returns the dataset unchanged, with the history command. Use
-  ``pop_select`` to remove data channels. (#1252)
+  the call and returns the dataset unchanged, with the history command. In the
+  **Edit channel info** window, **Ok** now asks the question EEGLAB asks in that case:
+  **Cancel** returns to the window with the edits kept, **Yes** closes it and ignores
+  them. An entry that is not valid, such as a text in a coordinate box, is now reported
+  while the window is still open. Use ``pop_select`` to remove data channels. (#1252)
 
 - Modal dialogs opened from a menu in ``eegprep-console`` now respond at normal
   speed when typing, selecting text, or pressing buttons. Before, IPython's Qt

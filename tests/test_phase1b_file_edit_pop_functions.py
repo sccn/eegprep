@@ -1228,6 +1228,52 @@ def test_chanedit_ignores_edits_that_change_the_data_channel_count(options, capl
     assert com.startswith("EEG = pop_chanedit(EEG, ")
 
 
+@pytest.mark.modal_dialogs
+@pytest.mark.parametrize("answer, closes", [("Yes", True), ("Cancel", False)])
+def test_chanedit_ok_asks_before_ignoring_a_changed_data_channel_count(answer, closes):
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton
+
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    _app, dialog, widgets = QtDialogRenderer().build_dialog(pop_chanedit_dialog_spec(_eeg()))
+    seen = {}
+
+    def drive() -> None:
+        question = QApplication.activeModalWidget()
+        if question is None:
+            QTimer.singleShot(20, drive)
+            return
+        buttons = question.findChildren(QPushButton)
+        seen["title"] = question.windowTitle()
+        seen["prompt"] = [label.text() for label in question.findChildren(QLabel)]
+        seen["labels"] = [button.text() for button in buttons]
+        seen["default"] = [button.text() for button in buttons if button.isDefault()]
+        next(button for button in buttons if button.text() == answer).click()
+
+    try:
+        widgets["delete_button"].click()
+        QTimer.singleShot(20, drive)
+        dialog.findChild(QPushButton, "ok").click()
+    finally:
+        dialog.close()
+
+    # pop_chanedit.m lines 485-497 ('return') and popask, lines 1140-1146
+    assert seen == {
+        "title": "Confirmation",
+        "prompt": [
+            "The number of data channels (1) not including fiducials does not",
+            "correspond to the initial number of channels (2), so for consistency purposes",
+            "new channel information will be ignored if this function was called from EEGLAB",
+            'If you have added a reference channel manually, check the "Data channel" checkbox is off',
+        ],
+        "labels": ["Cancel", "Yes"],
+        "default": ["Yes"],
+    }
+    assert (dialog.result() == QDialog.DialogCode.Accepted) == closes
+
+
 @pytest.mark.parametrize(
     "tag, result, field, expected",
     [
