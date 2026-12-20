@@ -23,6 +23,19 @@ Unreleased
   ``(pnts - 1) // 2`` positive frequency positions, whereas EEGLAB errors on a
   fractional index. (#1286)
 
+- ``pop_chanedit`` no longer raises ``ValueError`` when an edit leaves a number of
+  data-channel locations that differs from the number of data channels, for example
+  ``pop_chanedit(EEG, "delete", 3)``. As EEGLAB does, it logs ``Channel structure size
+  not consistent with the data so changes will be ignored``, ignores all the edits of
+  the call and returns the dataset unchanged, with the history command. In the
+  **Edit channel info** window, **Ok** now asks the question EEGLAB asks in that case:
+  **Cancel** returns to the window with the edits kept, **Yes** closes it and ignores
+  them. An entry that is not valid, such as a text in a coordinate box, is now reported
+  while the window is still open. Use ``pop_select`` to remove data channels.
+  ``pop_chanedit`` now also works on a dataset whose data are kept on disk (loaded with
+  ``loadmode="info"`` or set aside under ``option_storedisk``): it takes the number of
+  data channels from ``nbchan``, as EEGLAB does. (#1252)
+
 - Fixed a ``TypeError`` in ``signalstat``, ``pop_signalstat`` and ``pop_eventstat``
   on SciPy 1.18.1. The fix leaves results unchanged on SciPy 1.15.3 and
   1.16.3. (#1263)
@@ -52,6 +65,14 @@ Unreleased
   EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
   opened from ``eegprep-console`` now activate the application so they appear in front
   of the terminal with keyboard focus. (#1212, #1211)
+
+- ``pop_rejkurt`` with a subset of channels or components now computes the
+  all-channel kurtosis (``EEG.stats.kurt``, ``icakurt``) from every channel or
+  component of the dataset, and keeps one row per channel or component in
+  ``EEG.stats.kurtE`` and ``icakurtE``, as EEGLAB does. The subset still selects the
+  rows whose single-channel kurtosis can mark an epoch. Before, both came from the
+  subset only: with channels 1 to 10 of ``eeglab_data_epochs_ica.set`` the
+  all-channel kurtosis differed from EEGLAB's by 0.35, and now by 2e-6. (#1267)
 
 - EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
   #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's
