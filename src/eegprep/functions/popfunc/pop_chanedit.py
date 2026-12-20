@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import logging
 from collections.abc import Mapping
 from dataclasses import replace
 from functools import partial
@@ -18,6 +19,7 @@ from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checks
 from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, eeg_checkchanlocs
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.pophelp import pophelp
+from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_numeric_sequence
@@ -30,6 +32,7 @@ from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.sigprocfunc.readlocs import readlocs
 from eegprep.functions.sigprocfunc.writelocs import writelocs
 
+logger = logging.getLogger(__name__)
 
 _CHANNEL_FIELDS = ("labels", "theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius", "type", "ref")
 _LOCATION_FIELDS = ("theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius")
@@ -221,7 +224,33 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
         help_text="pophelp('pop_chanedit')",
         geometry=tuple(geometry),
         controls=tuple(controls),
+        validate=partial(_confirm_location_count, state, _data_channel_count(EEG) if "data" in EEG else 0),
     )
+
+
+def _data_channel_count(eeg: Mapping[str, Any]) -> int:
+    # data kept on disk are a file name (pop_loadset loadmode="info"): pop_chanedit.m line 236 reads EEG.nbchan
+    shape = getattr(eeg["data"], "shape", ())
+    return int(shape[0]) if shape else int(eeg.get("nbchan") or 0)
+
+
+def _confirm_location_count(state: dict, nchansori: int, values: Mapping[str, Any]) -> bool:
+    """Ask before Ok closes a window whose edits will be ignored; False keeps it open."""
+    edited = {**state, "commands": []}
+    _store_form_edits(edited, values)
+    if not nchansori:
+        return True
+    count = sum(_is_data_location(loc) for loc in edited["chanlocs"])
+    if count == nchansori:
+        return True
+    # pop_chanedit.m lines 485-497 ('return') and popask, lines 1140-1146
+    question = (
+        f"The number of data channels ({count}) not including fiducials does not\n"
+        f"correspond to the initial number of channels ({nchansori}), so for consistency purposes\n"
+        "new channel information will be ignored if this function was called from EEGLAB\n"
+        'If you have added a reference channel manually, check the "Data channel" checkbox is off'
+    )
+    return questdlg2(question, "Confirmation", "Cancel", "Yes", "Yes") == "Yes"
 
 
 def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> list[tuple[str, Any]] | None:
@@ -680,10 +709,11 @@ def _apply_chanedit(
     chanlocs, chaninfo, urchans = _edit_locations(chanlocs, chaninfo, urchans, options)
     data_locs = [loc for loc in chanlocs if _is_data_location(loc)]
     chaninfo["nodatchans"] = [loc for loc in chanlocs if not _is_data_location(loc)]
-    if eeg is not None and "data" in eeg and len(data_locs) != np.asarray(eeg["data"]).shape[0]:
-        raise ValueError(
-            "pop_chanedit: location count does not match data channels. Use pop_select to remove data channels, or mark added reference locations as non-data channels."
-        )
+    if eeg is not None and "data" in eeg and len(data_locs) != _data_channel_count(eeg):
+        # pop_chanedit.m lines 1110-1111: the edits are ignored and the dataset is returned as it came
+        logger.warning("Channel structure size not consistent with the data so changes will be ignored")
+        logger.warning("Use the function pop_select(EEG, 'nochannel', [x]); if you wish the remove data channels")
+        return chans, eeg.get("chaninfo", {}), chanlocs_as_list(eeg.get("urchanlocs"))
     if eeg is not None:
         chanlocs = data_locs
         eeg["chanlocs"] = chanlocs

@@ -1626,11 +1626,13 @@ def _accept_if_valid(dialog: Any, spec: DialogSpec, widgets: dict[str, Any]) -> 
         _qt_core, _qt_widgets = _require_qt()
         values = {tag: _read_widget(widget) for tag, widget in widgets.items()}
         try:
-            spec.validate(values)
+            accepted = spec.validate(values)
         except ValueError as exc:
             text = str(exc)
             title = f"{spec.function_name or 'dialog'} warning"
             _qt_core.QTimer.singleShot(0, lambda: warndlg2(text, title, parent=dialog))
+            return
+        if accepted is False:
             return
     dialog.accept()
 

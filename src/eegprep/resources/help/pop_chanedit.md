@@ -41,9 +41,12 @@ the data.
 
 Insert/Append creates a non-data location, useful for a reference electrode.
 It is stored in `EEG["chaninfo"]["nodatchans"]`. Deleting a data channel requires
-`pop_select`; accepting a location count that differs from the data raises an
-error. Cancel discards metadata edits. A file explicitly saved from the editor
-remains on disk.
+`pop_select`. When the number of data-channel locations differs from the number
+of data channels, all the edits of the call are ignored: a warning is logged
+and the dataset is returned unchanged, as in EEGLAB. In the window, Ok asks for
+confirmation first: Cancel returns to the window with the edits kept, Yes closes
+it and ignores them. Cancel in the window itself discards metadata edits. A file
+explicitly saved from the editor remains on disk.
 
 Coordinates must be finite numbers or blank. In particular, `theta='abc'` is
 rejected with a field-specific error, unlike the audited EEGLAB behavior.
