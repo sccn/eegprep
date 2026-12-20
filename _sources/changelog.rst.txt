@@ -20,6 +20,16 @@ Unreleased
   now registers a POSIX Qt input hook that disables the notifier on its first
   activation. (#1220)
 
+- ``pop_chanedit(EEG, "transform", ...)`` now works on channel locations that store no
+  ``sph_radius``, such as those of ``sample_data/eeglab_data.set``. It raised
+  ``ValueError: pop_chanedit: invalid coordinate transform`` for any transform, ``X=-X``
+  included. A channel without ``sph_radius`` now uses the head radius 85, a channel without
+  location is left as it is, and the conversions that follow a transform are chosen as
+  EEGLAB chooses them (Cartesian first when the transform names ``X``, ``Y`` or ``Z``).
+  This follows the corrected EEGLAB (sccn/eeglab#1048 and sccn/eeglab#1049), where the same
+  call and ``pop_chanedit(EEG, "convert", {"topo2all"})`` now complete: the results of the
+  two programs agree to 3.9e-16 at most on the sample dataset. (#1252)
+
 - Pop-up menus (``QComboBox``) in EEGPrep dialogs now leave a 4 px left gap before
   their text so the first character no longer touches the control border, matching
   EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs

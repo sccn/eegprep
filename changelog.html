@@ -513,6 +513,15 @@ input hook left its pipe notifier active while the dialog ran its own event
 loop, which spun the main thread and delayed redraws on macOS. <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>
 now registers a POSIX Qt input hook that disables the notifier on its first
 activation. (#1220)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_chanedit(EEG,</span> <span class="pre">&quot;transform&quot;,</span> <span class="pre">...)</span></code> now works on channel locations that store no
+<code class="docutils literal notranslate"><span class="pre">sph_radius</span></code>, such as those of <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data.set</span></code>. It raised
+<code class="docutils literal notranslate"><span class="pre">ValueError:</span> <span class="pre">pop_chanedit:</span> <span class="pre">invalid</span> <span class="pre">coordinate</span> <span class="pre">transform</span></code> for any transform, <code class="docutils literal notranslate"><span class="pre">X=-X</span></code>
+included. A channel without <code class="docutils literal notranslate"><span class="pre">sph_radius</span></code> now uses the head radius 85, a channel without
+location is left as it is, and the conversions that follow a transform are chosen as
+EEGLAB chooses them (Cartesian first when the transform names <code class="docutils literal notranslate"><span class="pre">X</span></code>, <code class="docutils literal notranslate"><span class="pre">Y</span></code> or <code class="docutils literal notranslate"><span class="pre">Z</span></code>).
+This follows the corrected EEGLAB (sccn/eeglab#1048 and sccn/eeglab#1049), where the same
+call and <code class="docutils literal notranslate"><span class="pre">pop_chanedit(EEG,</span> <span class="pre">&quot;convert&quot;,</span> <span class="pre">{&quot;topo2all&quot;})</span></code> now complete: the results of the
+two programs agree to 3.9e-16 at most on the sample dataset. (#1252)</p></li>
 <li><p>Pop-up menus (<code class="docutils literal notranslate"><span class="pre">QComboBox</span></code>) in EEGPrep dialogs now leave a 4 px left gap before
 their text so the first character no longer touches the control border, matching
 EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
