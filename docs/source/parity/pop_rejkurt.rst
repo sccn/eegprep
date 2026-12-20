@@ -105,7 +105,7 @@ All captures of this table are shown at one common scale. Click one to open the 
 Numbers
 -------
 
-One distance per test case, computed on the what the name of the test case says: the rejection flag of each of the 80 epochs (1 marked, 0 kept), the normalized kurtosis the flags come from (EEG.stats), or the data of the dataset once the marked epochs are removed (EEG.data). One bound for all of them: the flags, which are 0 or 1, pass only when identical: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
+One distance per test case, computed on the quantity that the name of the test case says: the rejection flag of each of the 80 epochs (1 marked, 0 kept), the normalized kurtosis the flags come from (EEG.stats), or the data of the dataset once the marked epochs are removed (EEG.data). One bound for all of them: the flags, which are 0 or 1, pass only when identical: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
 
 macOS
 ~~~~~

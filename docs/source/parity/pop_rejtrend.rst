@@ -106,7 +106,7 @@ All captures of this table are shown at one common scale. Click one to open the 
 Numbers
 -------
 
-One distance per test case, computed on the what the name of the test case says: the rejection flag of each of the 80 epochs (EEG.reject.rejconst for channel data, EEG.reject.icarejconst for components, 1 marked, 0 kept), the flags of each channel or component in each epoch (EEG.reject.rejconstE, EEG.reject.icarejconstE), or the data of the dataset once the marked epochs are removed (EEG.data): the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
+One distance per test case, computed on the quantity that the name of the test case says: the rejection flag of each of the 80 epochs (EEG.reject.rejconst for channel data, EEG.reject.icarejconst for components, 1 marked, 0 kept), the flags of each channel or component in each epoch (EEG.reject.rejconstE, EEG.reject.icarejconstE), or the data of the dataset once the marked epochs are removed (EEG.data): the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
 
 macOS
 ~~~~~

@@ -408,7 +408,7 @@ numbers. The largest distance is 0.26.
   (``eeg_interp.py``, line 132, ``np.array_equal(locs[i]['X'], []) or
   np.isnan(locs[i]['X'])``) stops on such an array with ``The truth value of an
   empty array is ambiguous``. EEGLAB leaves the two channels out
-  (``eeg_interp.m``, line 224) and interpolates the four calls. There is no
+  (``eeg_interp.m``, line 227) and interpolates the four calls. There is no
   result in EEGPrep, so no distance is computed. The five test cases on
   ``eeglab_data.set`` do not meet this error: all its channels have a location.
 - ``invdist_f4_p7`` **fails: the two programs do not place the channels the same
@@ -416,7 +416,7 @@ numbers. The largest distance is 0.26.
   differ by up to 138 µV for data that reach 535 µV, and the 30 other channels
   are identical. For the method ``'invdist'`` EEGLAB gives the angle of each
   channel in degrees to the MATLAB function ``pol2cart``, which expects radians
-  (``eeg_interp.m``, lines 288 and 289), then interpolates with ``griddata(...,
+  (``eeg_interp.m``, lines 291 and 292), then interpolates with ``griddata(...,
   'v4')``. EEGPrep converts the angles to radians (``_theta_radius`` in
   ``eeg_interp.py``) and interpolates with a thin-plate spline
   (``_planar_v4_interpolate``). The difference starts in EEGLAB, so EEGLAB is
