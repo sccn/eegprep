@@ -10,6 +10,19 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_rejspec`` now uses symmetric Slepian tapers in the multitaper method,
+  maps FFT frequency limits to spectrum positions with EEGLAB's ``eegthresh`` rule,
+  and computes both FFT and multitaper spectra in double precision, matching EEGLAB
+  after sccn/eeglab#1052 (sccn/eeglab#1062). On ``eeglab_data_epochs_ica.set``,
+  multitaper spectra move by up to 1.85 dB while rejection flags stay unchanged in
+  the tested calls, and a 0.5 to 4 Hz FFT band at ±30 dB now also tests the 0.333 Hz
+  position (17 epochs marked, 16 before), while the upper limit can likewise include
+  the position just above it (by up to ``srate / (2 * pnts)``). An FFT band below
+  ``srate / (2 * pnts)``, above ``srate / 2``, or with ``high < low`` now raises
+  ``ValueError`` instead of marking nothing. For odd ``pnts``, the FFT spectrum keeps
+  ``(pnts - 1) // 2`` positive frequency positions, whereas EEGLAB errors on a
+  fractional index. (#1286)
+
 - ``pop_chanedit`` no longer raises ``ValueError`` when an edit leaves a number of
   data-channel locations that differs from the number of data channels, for example
   ``pop_chanedit(EEG, "delete", 3)``. As EEGLAB does, it logs ``Channel structure size

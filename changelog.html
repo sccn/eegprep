@@ -505,6 +505,18 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_rejspec</span></code> now uses symmetric Slepian tapers in the multitaper method,
+maps FFT frequency limits to spectrum positions with EEGLAB’s <code class="docutils literal notranslate"><span class="pre">eegthresh</span></code> rule,
+and computes both FFT and multitaper spectra in double precision, matching EEGLAB
+after sccn/eeglab#1052 (sccn/eeglab#1062). On <code class="docutils literal notranslate"><span class="pre">eeglab_data_epochs_ica.set</span></code>,
+multitaper spectra move by up to 1.85 dB while rejection flags stay unchanged in
+the tested calls, and a 0.5 to 4 Hz FFT band at ±30 dB now also tests the 0.333 Hz
+position (17 epochs marked, 16 before), while the upper limit can likewise include
+the position just above it (by up to <code class="docutils literal notranslate"><span class="pre">srate</span> <span class="pre">/</span> <span class="pre">(2</span> <span class="pre">*</span> <span class="pre">pnts)</span></code>). An FFT band below
+<code class="docutils literal notranslate"><span class="pre">srate</span> <span class="pre">/</span> <span class="pre">(2</span> <span class="pre">*</span> <span class="pre">pnts)</span></code>, above <code class="docutils literal notranslate"><span class="pre">srate</span> <span class="pre">/</span> <span class="pre">2</span></code>, or with <code class="docutils literal notranslate"><span class="pre">high</span> <span class="pre">&lt;</span> <span class="pre">low</span></code> now raises
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> instead of marking nothing. For odd <code class="docutils literal notranslate"><span class="pre">pnts</span></code>, the FFT spectrum keeps
+<code class="docutils literal notranslate"><span class="pre">(pnts</span> <span class="pre">-</span> <span class="pre">1)</span> <span class="pre">//</span> <span class="pre">2</span></code> positive frequency positions, whereas EEGLAB errors on a
+fractional index. (#1286)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code> no longer raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when an edit leaves a number of
 data-channel locations that differs from the number of data channels, for example
 <code class="docutils literal notranslate"><span class="pre">pop_chanedit(EEG,</span> <span class="pre">&quot;delete&quot;,</span> <span class="pre">3)</span></code>. As EEGLAB does, it logs <code class="docutils literal notranslate"><span class="pre">Channel</span> <span class="pre">structure</span> <span class="pre">size</span>
