@@ -15,3 +15,10 @@ develop branch since November 2026. Before, EEGLAB used the natural log there, s
 numeric threshold marked more epochs. On `eeglab_data_epochs_ica.set`,
 15–30 Hz at ±35 dB or ±30 dB marks no data epoch and no component epoch in
 both programs. FFT spectra use `10*log10` in both.
+
+Frequency limits are converted into spectrum positions using the same linear
+`floor` rule as EEGLAB's `eegthresh`. With the FFT method, because the nominal
+axis starts at `srate / (2 * pnts)` rather than the first positive FFT bin
+`srate / pnts`, the lower limit can include the frequency position just below
+it. Both FFT and multitaper spectra are computed in double precision regardless
+of the precision of the input data.
