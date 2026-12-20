@@ -132,6 +132,9 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     empty_idx = [i for i in range(EEG['nbchan']) if _is_empty_coordinate(locs[i]['X'])]
     good_idx = [i for i in good_idx if i not in empty_idx]
     bad_idx = [i for i in bad_idx if i not in empty_idx]
+    if not bad_idx:
+        # eeg_interp.m also stops here (isempty(badchans)), but after it has removed the requested channels
+        return EEG
 
     # drop bad channels
     # data = EEG['data'].copy()

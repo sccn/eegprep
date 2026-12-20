@@ -98,6 +98,17 @@ def test_channels_without_location_are_left_out(method, first, last):
     np.testing.assert_allclose(out["data"][27, -3:, 79], last, rtol=1e-6)
 
 
+@pytest.mark.parametrize("method", ["spherical", "invdist", "spacetime"])
+def test_request_for_a_channel_without_location_returns_the_dataset_unchanged(method):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    original = eeg["data"].copy()
+
+    out = eeg_interp(eeg, ["EOG1"], method=method)
+
+    assert out["nbchan"] == 32
+    np.testing.assert_array_equal(out["data"], original)
+
+
 @eeglab_test("unittesting_popfunc/eeg_interp/popfunc_eeg_interp_wrapperTest.m", "test_test_eeg_interp")
 def test_reference_interp_original_methods_and_shuffled_montage(eeglab_backend, eeglab_suite_root):
     directory = eeglab_suite_root / "eeglab/sample_data"
