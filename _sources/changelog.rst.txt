@@ -10,6 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The **Merge datasets** (``pop_mergeset``) and **ERP data and scalp maps**
+  (``pop_timtopo``) windows now have a title, as in EEGLAB. (#1265)
+
 - Modal dialogs opened from a menu in ``eegprep-console`` now respond at normal
   speed when typing, selecting text, or pressing buttons. Before, IPython's Qt
   input hook left its pipe notifier active while the dialog ran its own event
