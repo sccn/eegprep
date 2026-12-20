@@ -244,10 +244,14 @@ def test_pop_spectopo_components_return_channel_spectra_first_and_component_spec
     np.testing.assert_array_equal(result["spectra"], channels["spectra"])
     assert result["speccomp"].shape == (32, 65)
     np.testing.assert_array_equal(np.flatnonzero(np.abs(result["speccomp"]).sum(axis=1)), [1, 4, 8])
+    # the activations are a single precision product, as in EEGLAB (eeg_checkset with option_single)
     np.testing.assert_allclose(
-        result["speccomp"][[1, 4, 8], 10], [3.794815559233803, 6.939192573892997, 3.174179364843692], rtol=1e-9
+        result["speccomp"][[1, 4, 8], 10],
+        [3.794815559233803, 6.939192573892997, 3.174179364843692],
+        rtol=0,
+        atol=5e-5,
     )
-    np.testing.assert_allclose(result["contrib"], [4.893306527468396, 10.093461324021384, 4.24168879872079], rtol=1e-9)
+    np.testing.assert_allclose(result["contrib"], [4.893306527468396, 10.093461324021384, 4.24168879872079], rtol=1e-5)
 
 
 def test_pop_spectopo_components_use_the_channels_of_the_decomposition():
