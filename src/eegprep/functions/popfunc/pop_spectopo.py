@@ -9,12 +9,13 @@ import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
-from eegprep.functions.miscfunc.misc import round_mat
+from eegprep.functions.miscfunc.misc import finite_matmul, round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list, channel_has_coordinates
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.eeg_findboundaries import eeg_findboundaries
 from eegprep.functions.popfunc.plot_utils import (
     component_activations,
+    component_channel_indices,
     component_map_data,
     dialog_time_range,
     eeg_epoch_data,
@@ -104,7 +105,13 @@ def pop_spectopo(
         )
     else:
         _raise_for_unsupported_component_options(options)
-        comp_data, component_numbers = _component_spectral_data(EEG, points, options.get("icacomps"))
+        # pop_spectopo.m: for components the data are those of the channels of the decomposition
+        channel_data = _channel_spectral_data(
+            data[component_channel_indices(EEG, data.shape[0])], process, getattr(EEG["data"], "dtype", data.dtype)
+        )
+        comp_data, component_numbers = _component_spectral_data(
+            EEG, points, options.get("icacomps"), channel_data if process.upper() == "ERP" else None
+        )
         icawinv, chanlocs = component_map_data(EEG)
         nicamaps = numeric_vector(options.pop("nicamaps", []), dtype=int)
         icamaps = numeric_vector(options.pop("icamaps", []), dtype=int)
@@ -127,7 +134,7 @@ def pop_spectopo(
         comp_spectra = comp_spectra + (10.0 * np.log10(np.sqrt(np.nanmean(projection**4, axis=0))))[:, None]
         # Channel-data spectra drive the bold black RMS curve and the composite freq map.
         channel_spectra, _, _, _, specstd, _ = spectopo(
-            _channel_spectral_data(data, process, getattr(EEG["data"], "dtype", data.dtype)),
+            channel_data,
             int(data.shape[1]),
             srate,
             percent=percent,
@@ -142,7 +149,7 @@ def pop_spectopo(
             icawinv=np.asarray(icawinv, dtype=float),
             chanlocs=chanlocs,
             channel_spectra=channel_spectra,
-            channel_chanlocs=EEG.get("chanlocs", []),
+            channel_chanlocs=chanlocs,
             freq=freqs,
             freqrange=freqrange,
             limits=plot_options.get("limits"),
@@ -341,11 +348,16 @@ def _channel_spectral_data(data: np.ndarray, process: str, dtype: Any) -> np.nda
 
 
 def _component_spectral_data(
-    EEG: dict[str, Any], points: slice | None, components: Any
+    EEG: dict[str, Any], points: slice | None, components: Any, erp: np.ndarray | None
 ) -> tuple[np.ndarray, np.ndarray]:
-    acts = component_activations(EEG)
-    if points is not None:
-        acts = acts[:, points, :]
+    if erp is None:
+        acts = component_activations(EEG)
+        if points is not None:
+            acts = acts[:, points, :]
+    else:
+        # spectopo.m line 424: the weights are applied to the average of the epochs, in its precision
+        unmixing = finite_matmul(np.asarray(EEG["icaweights"], dtype=float), np.asarray(EEG["icasphere"], dtype=float))
+        acts = finite_matmul(unmixing.astype(erp.dtype), erp)[:, :, np.newaxis]
     indices = selected_indices(components, acts.shape[0])
     return acts[indices, :, :], indices + 1
 

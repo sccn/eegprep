@@ -44,11 +44,13 @@ Unreleased
   option, and stop when the MATLAB session has it off. (#1209)
 
 - ``pop_spectopo`` follows EEGLAB in four more places. For components
-  (``dataflag=0``) the result now holds the channel spectra in ``spectra``, the
+  (``dataflag=0``) the result now holds the spectra of the channels of the
+  decomposition in ``spectra``, the
   component spectra in ``speccomp`` (one row per component, zeros for those left out)
   and their percent relative variance in ``contrib``. Before, ``spectra`` held the
   component spectra and ``speccomp`` was empty: read ``speccomp`` instead. With
-  ``'ERP'`` the epochs are averaged in the precision of the data in memory. On
+  ``'ERP'`` the epochs are averaged in the precision of the data in memory, and the
+  component spectra are those of the averaged epochs. On
   continuous data with boundary events the spectrum of each continuous portion is
   computed on its own, where it was computed across the boundaries. The samples of
   a time range are counted from ``xmin`` at the sampling rate, so a limit between two

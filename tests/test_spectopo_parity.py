@@ -250,6 +250,44 @@ def test_pop_spectopo_components_return_channel_spectra_first_and_component_spec
     np.testing.assert_allclose(result["contrib"], [4.893306527468396, 10.093461324021384, 4.24168879872079], rtol=1e-9)
 
 
+def test_pop_spectopo_components_use_the_channels_of_the_decomposition():
+    # pop_spectopo.m: chaninds = EEG.icachansind for components
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data_epochs_ica.set"))
+    channels = pop_spectopo(eeg, 1, [], "EEG", plot="off")["spectra"]
+    keep = np.r_[0, 2:5, 6:32]  # the 30 channels with a location
+    eeg["icaweights"] = (eeg["icaweights"] @ eeg["icasphere"])[:30][:, keep]
+    eeg["icasphere"] = np.eye(30)
+    eeg["icawinv"] = np.linalg.pinv(eeg["icaweights"])
+    eeg["icachansind"] = keep
+    eeg["icaact"] = np.array([])
+    limits = [eeg["xmin"] * 1000, eeg["xmax"] * 1000]
+
+    result = pop_spectopo(eeg, 0, limits, "EEG", freq=10, plotchan=0, icacomps=[2, 5, 9], nicamaps=2, plot="off")
+
+    np.testing.assert_array_equal(result["spectra"], channels[keep])
+    assert result["speccomp"].shape == (30, 65)
+    # EEGLAB computes the activations of this decomposition in single precision
+    np.testing.assert_allclose(result["contrib"], [19.3207470397035, 12.559832938335433, 9.785514616433314], rtol=1e-5)
+
+
+def test_pop_spectopo_components_of_the_erp():
+    # pop_spectopo.m line 337 and spectopo.m line 424: the weights are applied to the average of the epochs
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data_epochs_ica.set"))
+    limits = [eeg["xmin"] * 1000, eeg["xmax"] * 1000]
+
+    channels = pop_spectopo(eeg, 1, [], "ERP", plot="off")
+    result = pop_spectopo(eeg, 0, limits, "ERP", freq=10, plotchan=0, icacomps=[2, 5, 9], nicamaps=2, plot="off")
+
+    np.testing.assert_array_equal(result["spectra"], channels["spectra"])
+    np.testing.assert_allclose(
+        result["speccomp"][[1, 4, 8], 10],
+        [-19.13297073847964, -12.030298303128218, -15.447104776117575],
+        rtol=0,
+        atol=5e-5,
+    )
+    np.testing.assert_allclose(result["contrib"], [1.123288275017921, 5.764457867116748, 2.6246888235377632], rtol=1e-5)
+
+
 @pytest.mark.parametrize(
     "removed, timerange, percent, expected",
     [

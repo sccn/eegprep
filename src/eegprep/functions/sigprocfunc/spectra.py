@@ -135,7 +135,9 @@ def compute_spectra(
             if stop - start >= nperseg
         ]
         if not portions:
-            raise ValueError("compute_spectra: no continuous portion is as long as one window")
+            raise ValueError(
+                f"compute_spectra: no continuous portion holds one window of {nperseg} samples; pass a smaller winsize"
+            )
     else:
         portions = [(epochs[:, :, index], 1.0) for index in range(trials)]
     freqs = None
