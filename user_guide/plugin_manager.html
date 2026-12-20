@@ -590,12 +590,12 @@ install the plugin in each.</p>
 <h2>Without the window<a class="headerlink" href="#without-the-window" title="Link to this heading">#</a></h2>
 <p>A plugin is a normal package, so <code class="docutils literal notranslate"><span class="pre">pip</span></code> (or <code class="docutils literal notranslate"><span class="pre">uv</span></code>) installs it too. EEGPrep
 finds it at its next start:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>eeglab_plugin_biopac
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>eeglab_biopac
 </pre></div>
 </div>
 <p>When the manager offers <strong>Install</strong> or <strong>Update</strong> for a plugin, its details give
 this command with the version of the server, such as
-<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">eeglab_plugin_biopac==1.1</span></code>. A plugin that needs another EEGPrep
+<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">eeglab_biopac==1.1</span></code>. A plugin that needs another EEGPrep
 version has no command, as it has no button.</p>
 <p>The same operations are available as functions:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">eegprep.functions.adminfunc.plugin_getweb</span><span class="w"> </span><span class="kn">import</span> <span class="n">plugin_getweb</span>
@@ -604,9 +604,9 @@ version has no command, as it has no button.</p>
 
 <span class="k">for</span> <span class="n">plugin</span> <span class="ow">in</span> <span class="n">plugin_getweb</span><span class="p">():</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">plugin</span><span class="p">[</span><span class="s2">&quot;plugin&quot;</span><span class="p">],</span> <span class="n">plugin</span><span class="p">[</span><span class="s2">&quot;version&quot;</span><span class="p">],</span> <span class="n">plugin</span><span class="p">[</span><span class="s2">&quot;status&quot;</span><span class="p">])</span>
-<span class="n">result</span> <span class="o">=</span> <span class="n">plugin_install</span><span class="p">(</span><span class="s2">&quot;eeglab_plugin_biopac&quot;</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">plugin_install</span><span class="p">(</span><span class="s2">&quot;eeglab_biopac&quot;</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">message</span><span class="p">)</span>
-<span class="n">plugin_remove</span><span class="p">(</span><span class="s2">&quot;eeglab_plugin_biopac&quot;</span><span class="p">)</span>
+<span class="n">plugin_remove</span><span class="p">(</span><span class="s2">&quot;eeglab_biopac&quot;</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>Both functions take the package name alone. The version is the second argument
@@ -628,7 +628,7 @@ recorded in the history like those of EEGPrep’s own functions.</p>
 <section id="writing-a-plugin">
 <h2>Writing a plugin<a class="headerlink" href="#writing-a-plugin" title="Link to this heading">#</a></h2>
 <p>A plugin is a Python package with a manifest file. Copy
-<code class="docutils literal notranslate"><span class="pre">examples/extensions/eeglab_plugin_example</span></code> to start. It has three parts.</p>
+<code class="docutils literal notranslate"><span class="pre">examples/extensions/eeglab_example</span></code> to start. It has three parts.</p>
 <ol class="arabic">
 <li><p><code class="docutils literal notranslate"><span class="pre">eeglab_plugin.json</span></code>, the manifest, inside the package. It names the plugin
 and lists each function with the menu where it appears:</p>
@@ -640,7 +640,7 @@ and lists each function with the menu where it appears:</p>
 <span class="w">  </span><span class="nt">&quot;functions&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">    </span><span class="p">{</span>
 <span class="w">      </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;pop_biopac&quot;</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">&quot;target&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eeglab_plugin_biopac.pop_biopac:pop_biopac&quot;</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">&quot;target&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eeglab_biopac.pop_biopac:pop_biopac&quot;</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">&quot;menu&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;File&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Import data&quot;</span><span class="p">],</span>
 <span class="w">      </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;From BIOPAC MATLAB files&quot;</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">&quot;kind&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;import&quot;</span>
@@ -660,15 +660,15 @@ as a new dataset, so the datasets already loaded are kept) or <code class="docut
 <li><p>An entry point in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> that names the manifest, and a
 dependency on EEGPrep:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[project]</span>
-<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;eeglab_plugin_biopac&quot;</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;eeglab_biopac&quot;</span>
 <span class="n">version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;1.1&quot;</span>
 <span class="n">dependencies</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;eegprep&gt;=0.6.0&quot;</span><span class="p">]</span>
 
 <span class="k">[project.entry-points.</span><span class="s2">&quot;eeglab.plugins&quot;</span><span class="k">]</span>
-<span class="n">biopac</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;eeglab_plugin_biopac:eeglab_plugin.json&quot;</span>
+<span class="n">biopac</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;eeglab_biopac:eeglab_plugin.json&quot;</span>
 
 <span class="k">[tool.setuptools.package-data]</span>
-<span class="n">eeglab_plugin_biopac</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;eeglab_plugin.json&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;help/*.md&quot;</span><span class="p">]</span>
+<span class="n">eeglab_biopac</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;eeglab_plugin.json&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;help/*.md&quot;</span><span class="p">]</span>
 </pre></div>
 </div>
 </li>
@@ -679,14 +679,17 @@ the plugin’s code: a plugin cannot slow down or break the start of EEGPrep.</p
 <p>A function follows the rules of EEGPrep’s <code class="docutils literal notranslate"><span class="pre">pop_*</span></code> functions: it accepts
 <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code> and then returns <code class="docutils literal notranslate"><span class="pre">(EEG,</span> <span class="pre">command)</span></code>. An import function
 takes the file as its first argument, named <code class="docutils literal notranslate"><span class="pre">filename</span></code>.</p>
-<p>Name the package <code class="docutils literal notranslate"><span class="pre">eeglab_plugin_&lt;name&gt;</span></code>. A library that is also useful
-without EEGPrep can keep its own name and add the manifest and the entry point.</p>
+<p>By default, name the package and its folder <code class="docutils literal notranslate"><span class="pre">eeglab_&lt;name&gt;</span></code>, such as
+<code class="docutils literal notranslate"><span class="pre">eeglab_biopac</span></code>. This is a convention, not a requirement: EEGPrep finds a
+plugin by its manifest and entry point, not by its name, so a plugin may keep a
+custom name. A library that is also useful without EEGPrep can keep its own name
+and add the manifest and the entry point.</p>
 </section>
 <section id="checking-a-plugin">
 <h2>Checking a plugin<a class="headerlink" href="#checking-a-plugin" title="Link to this heading">#</a></h2>
 <p>Install the plugin and run the check EEGPrep itself runs after an install:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>.
-eegprep-check-plugin<span class="w"> </span>eeglab_plugin_biopac
+eegprep-check-plugin<span class="w"> </span>eeglab_biopac
 </pre></div>
 </div>
 <p>It verifies that the plugin is found, that its manifest is valid, and that every
