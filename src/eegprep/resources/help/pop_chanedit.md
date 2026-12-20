@@ -33,6 +33,9 @@ labels, and file export. Transform axes accepts numeric vector assignments,
 such as `TMP=X; X=-Y; Y=TMP`; arbitrary MATLAB/Python code and indexed assignments
 are not supported. A transform leaves a channel without location as it is, and
 a channel that stores no `sph_radius` uses the head radius 85, as in EEGLAB.
+Unlike EEGLAB, a channel that has only polar coordinates is transformed too,
+and a channel without location does not move the `theta` and `radius` of the
+channels after it to the wrong channel.
 Set reference changes metadata; use Re-reference to change
 the data.
 

@@ -1166,6 +1166,35 @@ def test_chanedit_transform_keeps_a_channel_without_location_empty():
     )
 
 
+@pytest.mark.parametrize(
+    ("blank_fields", "expected_channel_5"),
+    [
+        pytest.param(_LOCATION_FIELDS, [np.nan] * 8, id="no-location"),
+        pytest.param(
+            ("X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius"),
+            [48.34932121474327, -57.4105634484426, 39.8919834378528, 49.897, 0.3445, -49.897, 27.99, 85.0],
+            id="polar-only",
+        ),
+    ],
+)
+def test_chanedit_polar_transform_keeps_each_channel_in_its_row(blank_fields, expected_channel_5):
+    # EEGLAB c5dfac635 skips channel 5 in both cases and then writes theta and radius of the channels after
+    # it one row off (pop_chanedit.m lines 624-633). The expected rows are those EEGLAB gives for the same
+    # channels when no channel is skipped.
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    for field in blank_fields:
+        eeg["chanlocs"][4][field] = np.array([])
+
+    out = pop_chanedit(eeg, "transform", "theta = theta + 10")
+
+    np.testing.assert_allclose(_location_row(out["chanlocs"][4]), expected_channel_5, rtol=1e-12)
+    np.testing.assert_allclose(
+        _location_row(out["chanlocs"][5]),
+        [63.51718055315162, 41.24853934971391, -38.58919247786148, -33.0, 0.65, 33.0, -27.0, 85.0],
+        rtol=1e-12,
+    )
+
+
 def test_chanedit_transform_keeps_stored_radii_and_gives_85_to_the_others():
     eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
     for chan in eeg["chanlocs"][:3]:
