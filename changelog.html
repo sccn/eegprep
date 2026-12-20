@@ -530,6 +530,13 @@ their text so the first character no longer touches the control border, matching
 EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
 opened from <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> now activate the application so they appear in front
 of the terminal with keyboard focus. (#1212, #1211)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_rejkurt</span></code> with a subset of channels or components now computes the
+all-channel kurtosis (<code class="docutils literal notranslate"><span class="pre">EEG.stats.kurt</span></code>, <code class="docutils literal notranslate"><span class="pre">icakurt</span></code>) from every channel or
+component of the dataset, and keeps one row per channel or component in
+<code class="docutils literal notranslate"><span class="pre">EEG.stats.kurtE</span></code> and <code class="docutils literal notranslate"><span class="pre">icakurtE</span></code>, as EEGLAB does. The subset still selects the
+rows whose single-channel kurtosis can mark an epoch. Before, both came from the
+subset only: with channels 1 to 10 of <code class="docutils literal notranslate"><span class="pre">eeglab_data_epochs_ica.set</span></code> the
+all-channel kurtosis differed from EEGLAB’s by 0.35, and now by 2e-6. (#1267)</p></li>
 <li><p>EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
 #878, a dialog drawn with <code class="docutils literal notranslate"><span class="pre">layout=&quot;supergui&quot;</span></code> took the height factor that EEGLAB’s
 <code class="docutils literal notranslate"><span class="pre">supergui.m</span></code> applies on each system (1.5 times taller on macOS, 1.08 times on
