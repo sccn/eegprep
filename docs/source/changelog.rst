@@ -54,7 +54,8 @@ Unreleased
   array is ambiguous`` on a dataset where some channels have no location, such as
   ``EOG1`` and ``EOG2`` of ``eeglab_data_epochs_ica.set``. As in EEGLAB, such a channel
   is neither used as a source nor interpolated. The ``spherical`` and ``sphericalKang``
-  results on that file are identical to EEGLAB's. (#1264)
+  results on that file are identical to EEGLAB's. A dataset where no channel has a
+  location is refused with ``Channel locations required for interpolation``. (#1264)
 
 - ``option_single`` now has an effect, and it is on by default. A dataset kept in
   memory equals the same dataset saved and loaded again. Before, a save and reload

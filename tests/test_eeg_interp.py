@@ -109,6 +109,25 @@ def test_request_for_a_channel_without_location_returns_the_dataset_unchanged(me
     np.testing.assert_array_equal(out["data"], original)
 
 
+def test_own_channel_locations_with_unlocated_channels_return_the_dataset_unchanged():
+    # eeg_interp.m line 146: the same number of channels is a return before any interpolation
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    original = eeg["data"].copy()
+
+    out = eeg_interp(eeg, eeg["chanlocs"])
+
+    assert out["nbchan"] == 32
+    np.testing.assert_array_equal(out["data"], original)
+
+
+def test_dataset_without_any_channel_location_is_refused():
+    # eeg_interp.m lines 106-108: isempty([tmplocs.X]) is an error before the request is read
+    eeg = pop_select(pop_loadset("sample_data/eeglab_data_epochs_ica.set"), channel=["EOG1", "EOG2"])
+
+    with pytest.raises(RuntimeError, match="Channel locations required"):
+        eeg_interp(eeg, [1])
+
+
 @eeglab_test("unittesting_popfunc/eeg_interp/popfunc_eeg_interp_wrapperTest.m", "test_test_eeg_interp")
 def test_reference_interp_original_methods_and_shuffled_montage(eeglab_backend, eeglab_suite_root):
     directory = eeglab_suite_root / "eeglab/sample_data"

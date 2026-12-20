@@ -96,6 +96,9 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         raise RuntimeError("Channel locations required for interpolation")
     if 'X' not in locs[0] or 'Y' not in locs[0] or 'Z' not in locs[0]:
         raise RuntimeError("Channel locations required for interpolation")
+    # eeg_interp.m lines 106-108: isempty([tmplocs.X]) is an error before the request is read
+    if all(_is_empty_coordinate(loc['X']) for loc in locs):
+        raise RuntimeError("Channel locations required for interpolation")
 
     # MATLAB-loaded channel-location structures are commonly object arrays.
     # Normalize them before distinguishing structures from numeric indices.
@@ -335,6 +338,12 @@ def _is_empty_coordinate(value):
         return False
 
 
+def _same_coordinate(first, second):
+    if _is_empty_coordinate(first) or _is_empty_coordinate(second):
+        return _is_empty_coordinate(first) and _is_empty_coordinate(second)
+    return np.array_equal(np.ravel(first), np.ravel(second))
+
+
 def _handle_chanloc_interpolation(EEG, new_chanlocs):
     """Handle interpolation when bad_chans is provided as a list of chanloc.
 
@@ -356,11 +365,11 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
 
     # Case 1: Identical chanlocs - return as-is
     if len(current_labels) == len(new_labels) and current_labels == new_labels:
-        coords_match = True
-        for i, (curr_ch, new_ch) in enumerate(zip(current_locs, new_chanlocs)):
-            if curr_ch['X'] != new_ch['X'] or curr_ch['Y'] != new_ch['Y'] or curr_ch['Z'] != new_ch['Z']:
-                coords_match = False
-                break
+        coords_match = all(
+            _same_coordinate(curr_ch[axis], new_ch[axis])
+            for curr_ch, new_ch in zip(current_locs, new_chanlocs)
+            for axis in ('X', 'Y', 'Z')
+        )
 
         if coords_match:
             return EEG, []
