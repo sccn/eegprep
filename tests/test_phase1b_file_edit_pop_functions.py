@@ -1108,6 +1108,83 @@ def test_chanedit_transform_and_repeated_fields_replay_in_order():
         assert after["Y"] == before["X"]
 
 
+_LOCATION_FIELDS = ("X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi", "sph_radius")
+
+
+def _location_row(chan: dict) -> list[float]:
+    values = [chan[field] for field in _LOCATION_FIELDS]
+    return [np.nan if isinstance(value, str) or np.size(value) == 0 else float(value) for value in values]
+
+
+# Expected rows: sample_data/eeglab_data.set, which stores no sph_radius, after the same
+# pop_chanedit call in EEGLAB c5dfac635 (sccn/eeglab#1048 and #1049), MATLAB R2025b.
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        pytest.param(
+            "TMP = X; X = -Y; Y = TMP",
+            [0.30873815966700957, 0.7273415238715961, -0.6129070536529763, -67.0, 0.71, 67.0, -37.8, 1.0],
+            id="cartesian",
+        ),
+        pytest.param(
+            "theta = theta + 10",
+            [56.32777900449373, -36.579687393469534, -52.09709956050299, 33.0, 0.71, -33.0, -37.8, 85.0],
+            id="polar",
+        ),
+        pytest.param(
+            "sph_radius = sph_radius*2",
+            [123.64805905817134, -52.48548714339163, -104.19419912100598, 23.0, 0.71, -23.0, -37.8, 170.0],
+            id="default-radius-85",
+        ),
+        pytest.param(
+            "X = -X; theta = theta + 10",
+            [-0.7273415238715961, -0.30873815966700957, -0.6129070536529763, 157.0, 0.71, -157.0, -37.8, 1.0],
+            id="cartesian-conversion-first",
+        ),
+    ],
+)
+def test_chanedit_transform_without_sph_radius_matches_eeglab(expression, expected):
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+
+    out = pop_chanedit(eeg, "transform", expression)
+
+    np.testing.assert_allclose(_location_row(out["chanlocs"][1]), expected, rtol=1e-12)
+
+
+def test_chanedit_transform_keeps_a_channel_without_location_empty():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    for field in _LOCATION_FIELDS:
+        eeg["chanlocs"][4][field] = np.array([])
+
+    out = pop_chanedit(eeg, "transform", "X = -X")
+
+    assert np.isnan(_location_row(out["chanlocs"][4])).all()
+    np.testing.assert_allclose(
+        _location_row(out["chanlocs"][1]),
+        [-0.7273415238715961, -0.30873815966700957, -0.6129070536529763, 157.0, 0.71, -157.0, -37.8, 1.0],
+        rtol=1e-12,
+    )
+
+
+def test_chanedit_transform_keeps_stored_radii_and_gives_85_to_the_others():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    for chan in eeg["chanlocs"][:3]:
+        chan["sph_radius"] = 100.0
+
+    out = pop_chanedit(eeg, "transform", "sph_radius = sph_radius*2")
+
+    np.testing.assert_allclose(
+        _location_row(out["chanlocs"][1]),
+        [145.46830477431922, -61.74763193340191, -122.58141073059528, 23.0, 0.71, -23.0, -37.8, 200.0],
+        rtol=1e-12,
+    )
+    np.testing.assert_allclose(
+        _location_row(out["chanlocs"][4]),
+        [115.16805221362105, -96.28519293690469, 79.7839668757056, 39.897, 0.3445, -39.897, 27.99, 170.0],
+        rtol=1e-12,
+    )
+
+
 @pytest.mark.parametrize(
     "expression",
     ["__import__('os')", "X=Y.real", "X=abs(Y)", "X[0]=1", "chans(1)=1"],
