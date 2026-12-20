@@ -23,6 +23,10 @@ Unreleased
   ``(pnts - 1) // 2`` positive frequency positions, whereas EEGLAB errors on a
   fractional index. (#1286)
 
+- Fixed a ``TypeError`` in ``signalstat``, ``pop_signalstat`` and ``pop_eventstat``
+  on SciPy 1.18.1. The fix leaves results unchanged on SciPy 1.15.3 and
+  1.16.3. (#1263)
+
 - The **Merge datasets** (``pop_mergeset``) and **ERP data and scalp maps**
   (``pop_timtopo``) windows now have a title, as in EEGLAB. (#1265)
 
