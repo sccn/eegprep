@@ -59,11 +59,11 @@ finds it at its next start:
 
 .. code-block:: bash
 
-   pip install eeglab_plugin_biopac
+   pip install eeglab_biopac
 
 When the manager offers **Install** or **Update** for a plugin, its details give
 this command with the version of the server, such as
-``pip install eeglab_plugin_biopac==1.1``. A plugin that needs another EEGPrep
+``pip install eeglab_biopac==1.1``. A plugin that needs another EEGPrep
 version has no command, as it has no button.
 
 The same operations are available as functions:
@@ -76,9 +76,9 @@ The same operations are available as functions:
 
    for plugin in plugin_getweb():
        print(plugin["plugin"], plugin["version"], plugin["status"])
-   result = plugin_install("eeglab_plugin_biopac")
+   result = plugin_install("eeglab_biopac")
    print(result.message)
-   plugin_remove("eeglab_plugin_biopac")
+   plugin_remove("eeglab_biopac")
 
 Both functions take the package name alone. The version is the second argument
 of ``plugin_install``. A name that carries a version or an option, such as
@@ -118,7 +118,7 @@ A plugin is a Python package with a manifest file. Copy
         "functions": [
           {
             "name": "pop_biopac",
-            "target": "eeglab_plugin_biopac.pop_biopac:pop_biopac",
+            "target": "eeglab_biopac.pop_biopac:pop_biopac",
             "menu": ["File", "Import data"],
             "label": "From BIOPAC MATLAB files",
             "kind": "import"
@@ -141,15 +141,15 @@ A plugin is a Python package with a manifest file. Copy
    .. code-block:: toml
 
       [project]
-      name = "eeglab_plugin_biopac"
+      name = "eeglab_biopac"
       version = "1.1"
       dependencies = ["eegprep>=0.6.0"]
 
       [project.entry-points."eeglab.plugins"]
-      biopac = "eeglab_plugin_biopac:eeglab_plugin.json"
+      biopac = "eeglab_biopac:eeglab_plugin.json"
 
       [tool.setuptools.package-data]
-      eeglab_plugin_biopac = ["eeglab_plugin.json", "help/*.md"]
+      eeglab_biopac = ["eeglab_plugin.json", "help/*.md"]
 
 The version and the required EEGPrep version are read from the package's own
 metadata, so they are written once. EEGPrep reads the manifest without running
@@ -159,8 +159,9 @@ A function follows the rules of EEGPrep's ``pop_*`` functions: it accepts
 ``return_com=True`` and then returns ``(EEG, command)``. An import function
 takes the file as its first argument, named ``filename``.
 
-Name the package ``eeglab_plugin_<name>``. A library that is also useful
-without EEGPrep can keep its own name and add the manifest and the entry point.
+Name the package and its folder ``eeglab_<name>``, such as ``eeglab_biopac``. A
+library that is also useful without EEGPrep can keep its own name and add the
+manifest and the entry point.
 
 Checking a plugin
 -----------------
@@ -170,7 +171,7 @@ Install the plugin and run the check EEGPrep itself runs after an install:
 .. code-block:: bash
 
    pip install -e .
-   eegprep-check-plugin eeglab_plugin_biopac
+   eegprep-check-plugin eeglab_biopac
 
 It verifies that the plugin is found, that its manifest is valid, and that every
 function imports and has its help file. It also fails a plugin whose name, or

@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       pip_name:
-        description: PyPI package name, such as eeglab_plugin_biopac
+        description: PyPI package name, such as eeglab_biopac
         required: true
         type: string
       version:
