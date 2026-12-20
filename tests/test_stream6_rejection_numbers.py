@@ -156,6 +156,17 @@ FFT_ICA_EPOCHS = [
     79,
 ]
 
+# pmtm (MATLAB R2025b, EEGLAB 4ef2319ec) on the sample epochs in double precision, in dB with the mean
+# over the epochs removed, as pop_rejspec.m lines 305 to 312 compute EEG.specdata. Keys are the
+# 1-based channel, the frequency in Hz and the 1-based epoch.
+MULTITAPER_FREQUENCY_STEP = 0.25
+MULTITAPER_PMTM_DB = {
+    (1, 10.0, 1): -5.108340937044065,
+    (13, 30.0, 40): -1.5022912378372721,
+    (22, 61.25, 5): -7.014585497764747,
+    (32, 61.25, 80): 1.601978561233901,
+}
+
 
 def _continuous():
     return pop_loadset(str(SAMPLE_DATASET_PATH))
@@ -622,6 +633,27 @@ def test_pop_rejspec_multitaper_db_marks_no_tutorial_epochs():
     assert data_35 == []
     assert data_30 == []
     assert ica == []
+
+
+def test_pop_rejspec_multitaper_spectra_match_pmtm():
+    out, _ = pop_rejspec(
+        _epochs(),
+        1,
+        "elecrange",
+        list(range(1, 33)),
+        "method",
+        "multitaper",
+        "threshold",
+        [-35, 35],
+        "freqlimits",
+        [15, 30],
+        "eegplotreject",
+        0,
+    )
+
+    for (channel, frequency, epoch), expected in MULTITAPER_PMTM_DB.items():
+        value = out["specdata"][channel - 1, round(frequency / MULTITAPER_FREQUENCY_STEP), epoch - 1]
+        assert value == pytest.approx(expected, abs=1e-5)
 
 
 def test_pop_autorej_channel_mode_keeps_the_kurtosis_epoch_eeglab_drops():
