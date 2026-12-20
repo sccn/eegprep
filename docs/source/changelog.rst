@@ -10,6 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+Version 0.6.0
+=============
+
 - ``pop_chanedit`` no longer raises ``ValueError`` when an edit leaves a number of
   data-channel locations that differs from the number of data channels, for example
   ``pop_chanedit(EEG, "delete", 3)``. As EEGLAB does, it logs ``Channel structure size
