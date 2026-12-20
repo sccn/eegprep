@@ -774,8 +774,9 @@ def test_kurtosis_global_marks_match_eeglab_trial_rows_for_duplicate_channels():
     reject, row_marks, local_scores, global_scores = kurtosis_marks(data, elecrange, 0.6, 0.6)
 
     selected = [1, 0, 1]
-    expected_local_scores, expected_local = rejkurt(data[selected], 0.6, normalize=1)
-    global_data = data[selected].transpose(2, 0, 1).reshape(data.shape[2], -1)
+    expected_local_scores, _ = rejkurt(data, normalize=1)
+    _, expected_local = rejkurt(data[selected], 0.6, expected_local_scores[selected])
+    global_data = data.transpose(2, 0, 1).reshape(data.shape[2], -1)
     expected_global_scores, expected_global = rejkurt(global_data, 0.6, normalize=1)
     expected_reject = expected_local.any(axis=0) | expected_global.ravel()
 
@@ -784,6 +785,28 @@ def test_kurtosis_global_marks_match_eeglab_trial_rows_for_duplicate_channels():
     np.testing.assert_array_equal(reject, expected_reject)
     np.testing.assert_array_equal(row_marks[0], expected_local[1])
     np.testing.assert_array_equal(row_marks[1], expected_local[2])
+    assert not row_marks[2].any()
+
+
+@pytest.mark.parametrize(
+    ("icacomp", "elecrange", "threshold", "prefix"),
+    [(1, list(range(1, 11)), 3, "channels_"), (0, [3, 8, 12], 2, "components_")],
+)
+def test_pop_rejkurt_subset_stats_match_eeglab(icacomp, elecrange, threshold, prefix):
+    # tests/matlab/pop_rejkurt_reference.m computed the EEGLAB values.
+    reference = load_matlab_test_fixture(Path(__file__).parent / "matlab/pop_rejkurt_reference.mat")
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+
+    out, *_ = pop_rejkurt(eeg, icacomp, elecrange, threshold, threshold, 0, 0)
+
+    ica = "" if icacomp else "ica"
+    for field in (f"{ica}kurtE", f"{ica}kurt"):
+        expected = np.squeeze(reference[prefix + field])
+        actual = np.squeeze(out["stats"][field])
+        assert actual.shape == expected.shape
+        assert np.max(np.abs(actual - expected)) <= 1e-5 * np.max(np.abs(expected))
+    for field in (f"{ica}rejkurt", f"{ica}rejkurtE"):
+        np.testing.assert_array_equal(np.squeeze(out["reject"][field]), np.squeeze(reference[prefix + field]) != 0)
 
 
 def test_kurtosis_global_threshold_can_reject_when_local_threshold_does_not():

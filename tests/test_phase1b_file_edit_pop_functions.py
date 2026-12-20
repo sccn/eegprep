@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import logging
 import os
 from copy import deepcopy
 from pathlib import Path
@@ -12,6 +13,7 @@ import pytest
 
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
+from eegprep.functions.adminfunc.storage import OffloadedData, eeg_data_shape
 from eegprep.functions.guifunc.select_multiple_datasets import select_multiple_datasets
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
@@ -1108,6 +1110,112 @@ def test_chanedit_transform_and_repeated_fields_replay_in_order():
         assert after["Y"] == before["X"]
 
 
+_LOCATION_FIELDS = ("X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi", "sph_radius")
+
+
+def _location_row(chan: dict) -> list[float]:
+    values = [chan[field] for field in _LOCATION_FIELDS]
+    return [np.nan if isinstance(value, str) or np.size(value) == 0 else float(value) for value in values]
+
+
+# Expected rows: sample_data/eeglab_data.set, which stores no sph_radius, after the same
+# pop_chanedit call in EEGLAB c5dfac635 (sccn/eeglab#1048 and #1049), MATLAB R2025b.
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        pytest.param(
+            "TMP = X; X = -Y; Y = TMP",
+            [0.30873815966700957, 0.7273415238715961, -0.6129070536529763, -67.0, 0.71, 67.0, -37.8, 1.0],
+            id="cartesian",
+        ),
+        pytest.param(
+            "theta = theta + 10",
+            [56.32777900449373, -36.579687393469534, -52.09709956050299, 33.0, 0.71, -33.0, -37.8, 85.0],
+            id="polar",
+        ),
+        pytest.param(
+            "sph_radius = sph_radius*2",
+            [123.64805905817134, -52.48548714339163, -104.19419912100598, 23.0, 0.71, -23.0, -37.8, 170.0],
+            id="default-radius-85",
+        ),
+        pytest.param(
+            "X = -X; theta = theta + 10",
+            [-0.7273415238715961, -0.30873815966700957, -0.6129070536529763, 157.0, 0.71, -157.0, -37.8, 1.0],
+            id="cartesian-conversion-first",
+        ),
+    ],
+)
+def test_chanedit_transform_without_sph_radius_matches_eeglab(expression, expected):
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+
+    out = pop_chanedit(eeg, "transform", expression)
+
+    np.testing.assert_allclose(_location_row(out["chanlocs"][1]), expected, rtol=1e-12)
+
+
+def test_chanedit_transform_keeps_a_channel_without_location_empty():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    for field in _LOCATION_FIELDS:
+        eeg["chanlocs"][4][field] = np.array([])
+
+    out = pop_chanedit(eeg, "transform", "X = -X")
+
+    assert np.isnan(_location_row(out["chanlocs"][4])).all()
+    np.testing.assert_allclose(
+        _location_row(out["chanlocs"][1]),
+        [-0.7273415238715961, -0.30873815966700957, -0.6129070536529763, 157.0, 0.71, -157.0, -37.8, 1.0],
+        rtol=1e-12,
+    )
+
+
+@pytest.mark.parametrize(
+    ("blank_fields", "expected_channel_5"),
+    [
+        pytest.param(_LOCATION_FIELDS, [np.nan] * 8, id="no-location"),
+        pytest.param(
+            ("X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius"),
+            [48.34932121474327, -57.4105634484426, 39.8919834378528, 49.897, 0.3445, -49.897, 27.99, 85.0],
+            id="polar-only",
+        ),
+    ],
+)
+def test_chanedit_polar_transform_keeps_each_channel_in_its_row(blank_fields, expected_channel_5):
+    # EEGLAB c5dfac635 skips channel 5 in both cases and then writes theta and radius of the channels after
+    # it one row off (pop_chanedit.m lines 624-633). The expected rows are those EEGLAB gives for the same
+    # channels when no channel is skipped.
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    for field in blank_fields:
+        eeg["chanlocs"][4][field] = np.array([])
+
+    out = pop_chanedit(eeg, "transform", "theta = theta + 10")
+
+    np.testing.assert_allclose(_location_row(out["chanlocs"][4]), expected_channel_5, rtol=1e-12)
+    np.testing.assert_allclose(
+        _location_row(out["chanlocs"][5]),
+        [63.51718055315162, 41.24853934971391, -38.58919247786148, -33.0, 0.65, 33.0, -27.0, 85.0],
+        rtol=1e-12,
+    )
+
+
+def test_chanedit_transform_keeps_stored_radii_and_gives_85_to_the_others():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    for chan in eeg["chanlocs"][:3]:
+        chan["sph_radius"] = 100.0
+
+    out = pop_chanedit(eeg, "transform", "sph_radius = sph_radius*2")
+
+    np.testing.assert_allclose(
+        _location_row(out["chanlocs"][1]),
+        [145.46830477431922, -61.74763193340191, -122.58141073059528, 23.0, 0.71, -23.0, -37.8, 200.0],
+        rtol=1e-12,
+    )
+    np.testing.assert_allclose(
+        _location_row(out["chanlocs"][4]),
+        [115.16805221362105, -96.28519293690469, 79.7839668757056, 39.897, 0.3445, -39.897, 27.99, 170.0],
+        rtol=1e-12,
+    )
+
+
 @pytest.mark.parametrize(
     "expression",
     ["__import__('os')", "X=Y.real", "X=abs(Y)", "X[0]=1", "chans(1)=1"],
@@ -1202,25 +1310,131 @@ def test_chanedit_insert_delete_and_save_actions_keep_edits_on_their_channel(tmp
     assert [ch["labels"] for ch in pop_readlocs(path)] == ["Cz", "Last", "M1"]
 
 
-def test_chanedit_cannot_delete_a_data_channel_or_overwrite_data():
-    eeg = _eeg()
-    with pytest.raises(ValueError, match="pop_chanedit:.*pop_select"):
-        pop_chanedit(eeg, delete=1)
-    np.testing.assert_array_equal(eeg["data"], _eeg()["data"])
-
-
-def test_chanedit_insert_data_channel_count_mismatch_raises():
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"delete": 1},
+        {"changefield": [1, "labels", "Changed"], "insert": [2, {"labels": "Extra", "datachan": True}]},
+    ],
+)
+def test_chanedit_ignores_edits_that_change_the_data_channel_count(options, caplog):
     eeg = _eeg()
     original = deepcopy(eeg)
-    with pytest.raises(
-        ValueError,
-        match="pop_chanedit: location count does not match data channels.*pop_select.*non-data channels",
-    ):
-        pop_chanedit(eeg, changefield=[1, "labels", "Changed"], insert=[2, {"labels": "Extra", "datachan": True}])
+    with caplog.at_level(logging.WARNING, logger="eegprep.functions.popfunc.pop_chanedit"):
+        out, com = pop_chanedit(eeg, return_com=True, **options)
 
-    assert eeg["nbchan"] == original["nbchan"]
-    assert eeg["chanlocs"] == original["chanlocs"]
-    np.testing.assert_array_equal(eeg["data"], original["data"])
+    # pop_chanedit.m lines 1110-1111
+    assert caplog.messages == [
+        "Channel structure size not consistent with the data so changes will be ignored",
+        "Use the function pop_select(EEG, 'nochannel', [x]); if you wish the remove data channels",
+    ]
+    assert out["nbchan"] == original["nbchan"]
+    assert out["chanlocs"] == original["chanlocs"]
+    assert out["saved"] == original["saved"]
+    np.testing.assert_array_equal(out["data"], original["data"])
+    assert com.startswith("EEG = pop_chanedit(EEG, ")
+
+
+@pytest.mark.modal_dialogs
+@pytest.mark.parametrize("answer, closes", [("Yes", True), ("Cancel", False)])
+def test_chanedit_ok_asks_before_ignoring_a_changed_data_channel_count(answer, closes):
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton
+
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    _app, dialog, widgets = QtDialogRenderer().build_dialog(pop_chanedit_dialog_spec(_eeg()))
+    seen = {}
+
+    def drive() -> None:
+        question = QApplication.activeModalWidget()
+        if question is None:
+            QTimer.singleShot(20, drive)
+            return
+        buttons = question.findChildren(QPushButton)
+        seen["title"] = question.windowTitle()
+        seen["prompt"] = [label.text() for label in question.findChildren(QLabel)]
+        seen["labels"] = [button.text() for button in buttons]
+        seen["default"] = [button.text() for button in buttons if button.isDefault()]
+        next(button for button in buttons if button.text() == answer).click()
+
+    try:
+        widgets["delete_button"].click()
+        QTimer.singleShot(20, drive)
+        dialog.findChild(QPushButton, "ok").click()
+    finally:
+        dialog.close()
+
+    # pop_chanedit.m lines 485-497 ('return') and popask, lines 1140-1146
+    assert seen == {
+        "title": "Confirmation",
+        "prompt": [
+            "The number of data channels (1) not including fiducials does not",
+            "correspond to the initial number of channels (2), so for consistency purposes",
+            "new channel information will be ignored if this function was called from EEGLAB",
+            'If you have added a reference channel manually, check the "Data channel" checkbox is off',
+        ],
+        "labels": ["Cancel", "Yes"],
+        "default": ["Yes"],
+    }
+    assert (dialog.result() == QDialog.DialogCode.Accepted) == closes
+
+
+@pytest.mark.parametrize("storage", ["header only", "offloaded"])
+def test_chanedit_counts_the_channels_of_data_kept_on_disk(storage, caplog):
+    # pop_chanedit.m line 236: nchansori = EEG.nbchan
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH), loadmode="info")
+    if storage == "offloaded":
+        eeg["data"] = OffloadedData(SAMPLE_DATASET_PATH, eeg_data_shape(eeg))
+
+    pop_chanedit_dialog_spec(eeg)
+    edited = pop_chanedit(eeg, changefield=(1, "labels", "NEW"))
+    with caplog.at_level(logging.WARNING, logger="eegprep.functions.popfunc.pop_chanedit"):
+        ignored = pop_chanedit(eeg, delete=1)
+
+    assert edited["chanlocs"][0]["labels"] == "NEW"
+    assert "Channel structure size not consistent with the data" in caplog.text
+    assert [loc["labels"] for loc in ignored["chanlocs"]] == [loc["labels"] for loc in eeg["chanlocs"]]
+
+
+@pytest.mark.modal_dialogs
+@pytest.mark.parametrize("with_data", [True, False])
+def test_chanedit_ok_reports_an_invalid_entry_with_the_window_open(with_data):
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton
+
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    eeg = _eeg() if with_data else {"chanlocs": _eeg()["chanlocs"]}
+    _app, dialog, widgets = QtDialogRenderer().build_dialog(pop_chanedit_dialog_spec(eeg))
+    seen = {}
+
+    def drive() -> None:
+        warning = QApplication.activeModalWidget()
+        if warning is None:
+            if "closed" not in seen:
+                QTimer.singleShot(20, drive)
+            return
+        seen["title"] = warning.windowTitle()
+        seen["prompt"] = " ".join(label.text() for label in warning.findChildren(QLabel))
+        warning.findChild(QPushButton).click()
+
+    try:
+        widgets["field_theta"].setText("abc")
+        QTimer.singleShot(20, drive)
+        dialog.findChild(QPushButton, "ok").click()
+        deadline = perf_counter() + 2
+        while "title" not in seen and perf_counter() < deadline:
+            QApplication.processEvents()
+    finally:
+        seen["closed"] = True
+        dialog.close()
+
+    assert seen.get("title") == "pop_chanedit warning"
+    assert "theta must be numeric" in seen["prompt"]
+    assert dialog.result() != QDialog.DialogCode.Accepted
 
 
 @pytest.mark.parametrize(

@@ -10,6 +10,26 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_chanedit`` no longer raises ``ValueError`` when an edit leaves a number of
+  data-channel locations that differs from the number of data channels, for example
+  ``pop_chanedit(EEG, "delete", 3)``. As EEGLAB does, it logs ``Channel structure size
+  not consistent with the data so changes will be ignored``, ignores all the edits of
+  the call and returns the dataset unchanged, with the history command. In the
+  **Edit channel info** window, **Ok** now asks the question EEGLAB asks in that case:
+  **Cancel** returns to the window with the edits kept, **Yes** closes it and ignores
+  them. An entry that is not valid, such as a text in a coordinate box, is now reported
+  while the window is still open. Use ``pop_select`` to remove data channels.
+  ``pop_chanedit`` now also works on a dataset whose data are kept on disk (loaded with
+  ``loadmode="info"`` or set aside under ``option_storedisk``): it takes the number of
+  data channels from ``nbchan``, as EEGLAB does. (#1252)
+
+- Fixed a ``TypeError`` in ``signalstat``, ``pop_signalstat`` and ``pop_eventstat``
+  on SciPy 1.18.1. The fix leaves results unchanged on SciPy 1.15.3 and
+  1.16.3. (#1263)
+
+- The **Merge datasets** (``pop_mergeset``) and **ERP data and scalp maps**
+  (``pop_timtopo``) windows now have a title, as in EEGLAB. (#1265)
+
 - Modal dialogs opened from a menu in ``eegprep-console`` now respond at normal
   speed when typing, selecting text, or pressing buttons. Before, IPython's Qt
   input hook left its pipe notifier active while the dialog ran its own event
@@ -17,11 +37,42 @@ Unreleased
   now registers a POSIX Qt input hook that disables the notifier on its first
   activation. (#1220)
 
+- ``pop_chanedit(EEG, "transform", ...)`` now works on channel locations that store no
+  ``sph_radius``, such as those of ``sample_data/eeglab_data.set``. It raised
+  ``ValueError: pop_chanedit: invalid coordinate transform`` for any transform, ``X=-X``
+  included. A channel without ``sph_radius`` now uses the head radius 85, a channel without
+  location is left as it is, and the conversions that follow a transform are chosen as
+  EEGLAB chooses them (Cartesian first when the transform names ``X``, ``Y`` or ``Z``).
+  This follows the corrected EEGLAB (sccn/eeglab#1048 and sccn/eeglab#1049), where the same
+  call and ``pop_chanedit(EEG, "convert", {"topo2all"})`` now complete: the results of the
+  two programs agree to 3.9e-16 at most on the sample dataset. (#1252)
+
 - Pop-up menus (``QComboBox``) in EEGPrep dialogs now leave a 4 px left gap before
   their text so the first character no longer touches the control border, matching
   EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
   opened from ``eegprep-console`` now activate the application so they appear in front
   of the terminal with keyboard focus. (#1212, #1211)
+
+- ``pop_rejkurt`` with a subset of channels or components now computes the
+  all-channel kurtosis (``EEG.stats.kurt``, ``icakurt``) from every channel or
+  component of the dataset, and keeps one row per channel or component in
+  ``EEG.stats.kurtE`` and ``icakurtE``, as EEGLAB does. The subset still selects the
+  rows whose single-channel kurtosis can mark an epoch. Before, both came from the
+  subset only: with channels 1 to 10 of ``eeglab_data_epochs_ica.set`` the
+  all-channel kurtosis differed from EEGLAB's by 0.35, and now by 2e-6. (#1267)
+
+- EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
+  #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's
+  ``supergui.m`` applies on each system (1.5 times taller on macOS, 1.08 times on
+  Windows): **Run ICA decomposition** (``pop_runica``) was 371 pixels high on macOS
+  and 247 on Linux. Every system now uses the Linux factor, and a label of several
+  lines takes the same height everywhere: its lines are drawn 1.2 times the font size
+  apart, as MATLAB spaces them on Linux. Of 126 dialogs measured, 119 now have the
+  same height on macOS and Linux to the pixel (none before). Of the seven others,
+  four use the earlier row layout and three are taller than the screen of the Linux
+  test machine. Dialogs keep their size on Linux. On macOS they are 137 pixels shorter (median), and shorter than
+  EEGLAB's own windows there. Widths still follow the font of the system: 2 %
+  narrower on macOS (median). (#1221)
 
 - ``pop_jointprob`` now gives EEGLAB's joint probability of the channels to 1.1e-13
   on ``eeglab_data_epochs_ica.set``, where it differed in the fourth digit. The values
@@ -40,19 +91,6 @@ Unreleased
   component, as in EEGLAB. The subset still selects the rows whose single-channel
   measure can mark an epoch. (#1266)
 
-- EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
-  #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's
-  ``supergui.m`` applies on each system (1.5 times taller on macOS, 1.08 times on
-  Windows): **Run ICA decomposition** (``pop_runica``) was 371 pixels high on macOS
-  and 247 on Linux. Every system now uses the Linux factor, and a label of several
-  lines takes the same height everywhere: its lines are drawn 1.2 times the font size
-  apart, as MATLAB spaces them on Linux. Of 126 dialogs measured, 119 now have the
-  same height on macOS and Linux to the pixel (none before). Of the seven others,
-  four use the earlier row layout and three are taller than the screen of the Linux
-  test machine. Dialogs keep their size on Linux. On macOS they are 137 pixels shorter (median), and shorter than
-  EEGLAB's own windows there. Widths still follow the font of the system: 2 %
-  narrower on macOS (median). (#1221)
-
 - ``eegprep.utils.testing.use_64bit_eeg_options`` and the packaged template
   ``resources/eeg_options_64bit.m`` are removed. The helper wrote
   ``option_single = 0`` into ``~/eeg_options.m`` and left it there when the test
@@ -66,6 +104,13 @@ Unreleased
   less than 1e-8 summed over channels, so the output moves only where the signal is that
   small, such as a flat stretch after the high-pass filter. The 12 P300 recordings of
   the EEGLAB comparison are identical bit for bit. (#1206)
+
+- ``eeg_interp`` and ``pop_interp`` no longer stop with ``The truth value of an empty
+  array is ambiguous`` on a dataset where some channels have no location, such as
+  ``EOG1`` and ``EOG2`` of ``eeglab_data_epochs_ica.set``. As in EEGLAB, such a channel
+  is neither used as a source nor interpolated. The ``spherical`` and ``sphericalKang``
+  results on that file are identical to EEGLAB's. A dataset where no channel has a
+  location is refused with ``Channel locations required for interpolation``. (#1264)
 
 - ``option_single`` now has an effect, and it is on by default. A dataset kept in
   memory equals the same dataset saved and loaded again. Before, a save and reload
@@ -129,7 +174,10 @@ Unreleased
   table a row is green when every test case of the function is within its bound
   and red when at least one fails. The functions are grouped in six sections, one
   per folder of EEGLAB functions, each with its summary table and the list of the
-  EEGPrep functions that have no counterpart in EEGLAB. (#1210, #1258)
+  EEGPrep functions that have no counterpart in EEGLAB. Nine functions have a new
+  page: ``pop_eegthresh``, ``pop_interp``, ``pop_jointprob``, ``pop_rejchan``,
+  ``pop_rejkurt``, ``pop_rmdat``, ``pop_selectevent``, ``pop_spectopo`` and
+  ``pop_subcomp``. (#1210, #1258)
 
 - In ``eegprep-console``, ``eegh()`` prints the session history with one
   numbered command per line, newest first. Before, it returned one string that

@@ -198,12 +198,15 @@ def kurtosis_marks(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Return local/global kurtosis marks."""
     selected = [item - 1 for item in elecrange]
-    local_scores, local_reject = rejkurt(data[selected], locthresh, normalize=1)
+    # As pop_rejkurt.m, the scores cover every row and elecrange only selects
+    # the rows that are thresholded (rows are normalized one by one).
+    local_scores, _ = rejkurt(data, normalize=1)
+    _, local_reject = rejkurt(data[selected], locthresh, local_scores[selected])
     row_marks = np.zeros((data.shape[0], data.shape[2]), dtype=bool)
     row_marks[selected, :] = local_reject
     # Match EEGLAB pop_rejkurt.m global mode: trials become rows before
     # rejkurt() normalizes that 2-D score vector across trial rows.
-    global_data = data[selected].transpose(2, 0, 1).reshape(data.shape[2], -1)
+    global_data = data.transpose(2, 0, 1).reshape(data.shape[2], -1)
     global_scores, global_reject = rejkurt(global_data, globthresh, normalize=1)
     reject = local_reject.any(axis=0) | global_reject.ravel()
     return reject, row_marks, local_scores, global_scores.ravel()

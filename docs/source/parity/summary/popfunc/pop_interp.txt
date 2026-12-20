@@ -1,0 +1,11 @@
+   * - :doc:`pop_interp`
+     - Same title, labels, buttons, order and default values on macOS and Linux, and
+       the same button is disabled. The style of the buttons and of the menu and the
+       height of the window differ.
+     - :parity-fail:`Fails` for 5 of 9 test cases (EEGPrep raises an error on the
+       epoched file, and the method ``invdist`` differs by 0.26), issue `#1264
+       <https://github.com/sccn/eegprep/issues/1264>`__. The 4 others are identical to
+       EEGLAB, within the bound of 1e-05.
+     - 2026-12-20
+     - `522b54294 <https://github.com/sccn/eeglab/commit/522b542946229bf77a0907da3b1cfe1eb5eaea5d>`__
+     - `125200891 <https://github.com/sccn/eegprep/commit/125200891ecb0fa1103426a2864ce4cb9a6b6093>`__

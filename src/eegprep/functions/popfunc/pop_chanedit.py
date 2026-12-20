@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import logging
 from collections.abc import Mapping
 from dataclasses import replace
 from functools import partial
@@ -18,6 +19,7 @@ from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checks
 from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, eeg_checkchanlocs
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.pophelp import pophelp
+from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_numeric_sequence
@@ -25,11 +27,12 @@ from eegprep.functions.popfunc.pop_chancenter import pop_chancenter
 from eegprep.functions.popfunc.plot_utils import show_figures
 from eegprep.functions.sigprocfunc.forcelocs import forcelocs
 from eegprep.functions.sigprocfunc.topoplot import topoplot
-from eegprep.functions.sigprocfunc.convertlocs import convertlocs
+from eegprep.functions.sigprocfunc.convertlocs import _DEFAULT_HEAD_RADIUS, convertlocs
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.sigprocfunc.readlocs import readlocs
 from eegprep.functions.sigprocfunc.writelocs import writelocs
 
+logger = logging.getLogger(__name__)
 
 _CHANNEL_FIELDS = ("labels", "theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius", "type", "ref")
 _LOCATION_FIELDS = ("theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius")
@@ -221,7 +224,33 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
         help_text="pophelp('pop_chanedit')",
         geometry=tuple(geometry),
         controls=tuple(controls),
+        validate=partial(_confirm_location_count, state, _data_channel_count(EEG) if "data" in EEG else 0),
     )
+
+
+def _data_channel_count(eeg: Mapping[str, Any]) -> int:
+    # data kept on disk are a file name (pop_loadset loadmode="info"): pop_chanedit.m line 236 reads EEG.nbchan
+    shape = getattr(eeg["data"], "shape", ())
+    return int(shape[0]) if shape else int(eeg.get("nbchan") or 0)
+
+
+def _confirm_location_count(state: dict, nchansori: int, values: Mapping[str, Any]) -> bool:
+    """Ask before Ok closes a window whose edits will be ignored; False keeps it open."""
+    edited = {**state, "commands": []}
+    _store_form_edits(edited, values)
+    if not nchansori:
+        return True
+    count = sum(_is_data_location(loc) for loc in edited["chanlocs"])
+    if count == nchansori:
+        return True
+    # pop_chanedit.m lines 485-497 ('return') and popask, lines 1140-1146
+    question = (
+        f"The number of data channels ({count}) not including fiducials does not\n"
+        f"correspond to the initial number of channels ({nchansori}), so for consistency purposes\n"
+        "new channel information will be ignored if this function was called from EEGLAB\n"
+        'If you have added a reference channel manually, check the "Data channel" checkbox is off'
+    )
+    return questdlg2(question, "Confirmation", "Cancel", "Yes", "Yes") == "Yes"
 
 
 def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> list[tuple[str, Any]] | None:
@@ -574,8 +603,15 @@ def _transform_locations(locs, expression):
                 if type(exponent) not in (int, float) or abs(exponent) > _MAX_POWER_EXPONENT:
                     raise ValueError(f"power exponents must be numeric constants within +/-{_MAX_POWER_EXPONENT}")
         coordinates = {
-            field: np.array([loc.get(field, np.nan) for loc in locs], dtype=float) for field in _LOCATION_FIELDS
+            field: np.array([np.nan if _is_blank(loc.get(field)) else loc[field] for loc in locs], dtype=float)
+            for field in _LOCATION_FIELDS
         }
+        # pop_chanedit.m 'transform' (sccn/eeglab c5dfac635): a channel that stores no sph_radius uses the
+        # default head radius. EEGLAB skips a channel that has no X or no theta at this step (readlocs.m
+        # lines 700-702) and then writes theta and radius of the channels after it one row off (lines
+        # 624-633). Here every channel that has a coordinate is transformed, in its own row.
+        located = ~np.all([np.isnan(values) for values in coordinates.values()], axis=0)
+        coordinates["sph_radius"][located & np.isnan(coordinates["sph_radius"])] = _DEFAULT_HEAD_RADIUS
         exec(compile(tree, "<channel transform>", "exec"), {"__builtins__": {}}, coordinates)
         assigned = [target.id for statement in tree.body for target in statement.targets]
         changed = [field for field in assigned if field in _LOCATION_FIELDS]
@@ -583,11 +619,24 @@ def _transform_locations(locs, expression):
             raise ValueError("no coordinate field was assigned")
         for field in changed:
             values = np.broadcast_to(coordinates[field], (len(locs),))
-            for loc, value in zip(locs, values):
-                loc[field] = _validated_field_value(field, value)
-        field = changed[-1]
-        mode = "cart2all" if field in "XYZ" else "sph2all" if field.startswith("sph_") else "topo2all"
-        return convertlocs(locs, mode)
+            for loc, value, has_location in zip(locs, values, located):
+                if has_location and not (np.isnan(value) and _is_blank(loc.get(field))):
+                    loc[field] = _validated_field_value(field, value)
+        # pop_chanedit.m lines 635-642: the conversions follow the text of the transform.
+        modes = ["cart2all"] if any(axis in expression for axis in "XYZ") else []
+        if "sph_theta" in expression:
+            modes.append("sph2all")
+        elif "theta" in expression:
+            modes.append("topo2all")
+        if "sph_phi" in expression:
+            modes.append("sph2all")
+        if "sph_radius" in expression:
+            modes.append("sph2all")
+        elif "radius" in expression:
+            modes.append("topo2all")
+        for mode in modes:
+            locs = convertlocs(locs, mode)
+        return locs
     except (SyntaxError, ValueError, TypeError, NameError, ZeroDivisionError, OverflowError) as exc:
         raise ValueError(
             "pop_chanedit: invalid coordinate transform. Use numeric assignments such as X=-Y or TMP=X; X=-Y; Y=TMP."
@@ -660,10 +709,11 @@ def _apply_chanedit(
     chanlocs, chaninfo, urchans = _edit_locations(chanlocs, chaninfo, urchans, options)
     data_locs = [loc for loc in chanlocs if _is_data_location(loc)]
     chaninfo["nodatchans"] = [loc for loc in chanlocs if not _is_data_location(loc)]
-    if eeg is not None and "data" in eeg and len(data_locs) != np.asarray(eeg["data"]).shape[0]:
-        raise ValueError(
-            "pop_chanedit: location count does not match data channels. Use pop_select to remove data channels, or mark added reference locations as non-data channels."
-        )
+    if eeg is not None and "data" in eeg and len(data_locs) != _data_channel_count(eeg):
+        # pop_chanedit.m lines 1110-1111: the edits are ignored and the dataset is returned as it came
+        logger.warning("Channel structure size not consistent with the data so changes will be ignored")
+        logger.warning("Use the function pop_select(EEG, 'nochannel', [x]); if you wish the remove data channels")
+        return chans, eeg.get("chaninfo", {}), chanlocs_as_list(eeg.get("urchanlocs"))
     if eeg is not None:
         chanlocs = data_locs
         eeg["chanlocs"] = chanlocs
