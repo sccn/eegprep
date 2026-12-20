@@ -1,0 +1,10 @@
+   * - :doc:`pop_rejkurt`
+     - Same title, labels, order and default values on macOS, Linux and Windows. The
+       colour of the text, the shape of the menu and the size of the window differ.
+     - :parity-fail:`Fails` for 1 of 9 test cases, at a distance of 0.35 (all-channel
+       kurtosis with a subset of channels), issue `#1267
+       <https://github.com/sccn/eegprep/issues/1267>`__. The 8 others are at 2.0e-06 at
+       most, within the bound of 1e-05.
+     - 2026-12-20
+     - `522b54294 <https://github.com/sccn/eeglab/commit/522b542946229bf77a0907da3b1cfe1eb5eaea5d>`__ on macOS and Linux, `4ef2319ec <https://github.com/sccn/eeglab/commit/4ef2319ecebb95e3cba11da2c6062f8e1ba56fe3>`__ on Windows
+     - `125200891 <https://github.com/sccn/eegprep/commit/125200891ecb0fa1103426a2864ce4cb9a6b6093>`__ on macOS and Linux, `3b1b9bc16 <https://github.com/sccn/eegprep/commit/3b1b9bc16a3dc2aefadd84b509cef7535a6d05ae>`__ on Windows

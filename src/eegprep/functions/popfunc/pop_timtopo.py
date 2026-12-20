@@ -111,7 +111,7 @@ def pop_timtopo(
 def pop_timtopo_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
     """Return the EEGLAB-like dialog spec for ``pop_timtopo``."""
     return DialogSpec(
-        title="",
+        title="ERP data and scalp maps -- pop_timtopo()",
         controls=(
             ControlSpec("text", "Plotting time range (ms):"),
             ControlSpec(

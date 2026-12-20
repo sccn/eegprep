@@ -1,0 +1,9 @@
+   * - :doc:`pop_subcomp`
+     - Same title, labels, order and empty edit boxes on macOS, Linux and Windows. The
+       style of the buttons differs, and so does the size of the window on macOS and
+       Windows.
+     - :parity-pass:`Passes`. 5.9e-07 at most: the 9 test cases are within the bound of
+       1e-05.
+     - 2026-12-20
+     - `c5dfac635 <https://github.com/sccn/eeglab/commit/c5dfac635b4efc25789af53311f98fc58f686fb4>`__
+     - `3b1b9bc16 <https://github.com/sccn/eegprep/commit/3b1b9bc16a3dc2aefadd84b509cef7535a6d05ae>`__

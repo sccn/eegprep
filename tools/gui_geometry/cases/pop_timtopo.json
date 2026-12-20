@@ -1,5 +1,5 @@
 {
-  "title": "",
+  "title": "ERP data and scalp maps -- pop_timtopo()",
   "geometry": [
     [
       2,
@@ -99,5 +99,5 @@
   ],
   "name": "pop_timtopo",
   "source": "functions/popfunc/pop_timtopo.m",
-  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+  "eeglab_commit": "4ef2319ecebb95e3cba11da2c6062f8e1ba56fe3"
 }
