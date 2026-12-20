@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Fixed a ``TypeError`` in ``signalstat``, ``pop_signalstat`` and ``pop_eventstat``
+  on SciPy 1.18.1. The fix leaves results unchanged on SciPy 1.15.3 and
+  1.16.3. (#1263)
+
 - After ``pop_loadset(..., loadmode="info")``, sample data now stays on disk as
   a filename or ``"in set file"`` through ``eeg_checkset(EEG)`` and
   ``eeg_store``, matching EEGLAB, instead of being loaded on the first
