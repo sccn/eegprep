@@ -13,13 +13,15 @@ Unreleased
 - ``pop_rejspec`` now uses symmetric Slepian tapers in the multitaper method,
   maps FFT frequency limits to spectrum positions with EEGLAB's ``eegthresh`` rule,
   and computes both FFT and multitaper spectra in double precision, matching EEGLAB
-  after sccn/eeglab#1052. On ``eeglab_data_epochs_ica.set``, multitaper spectra move
-  by up to 1.85 dB while rejection flags stay unchanged in the tested calls, and a
-  0.5 to 4 Hz FFT band at ±30 dB now also tests the 0.333 Hz position (17 epochs
-  marked, 16 before). An FFT band below ``srate / (2 * pnts)``, above ``srate / 2``,
-  or with ``high < low`` now raises ``ValueError`` instead of marking nothing. For
-  odd ``pnts``, the FFT spectrum keeps ``(pnts - 1) // 2`` positive frequency
-  positions, whereas EEGLAB errors on a fractional index. (#1286)
+  after sccn/eeglab#1052 (sccn/eeglab#1062). On ``eeglab_data_epochs_ica.set``,
+  multitaper spectra move by up to 1.85 dB while rejection flags stay unchanged in
+  the tested calls, and a 0.5 to 4 Hz FFT band at ±30 dB now also tests the 0.333 Hz
+  position (17 epochs marked, 16 before), while the upper limit can likewise include
+  the position just above it (by up to ``srate / (2 * pnts)``). An FFT band below
+  ``srate / (2 * pnts)``, above ``srate / 2``, or with ``high < low`` now raises
+  ``ValueError`` instead of marking nothing. For odd ``pnts``, the FFT spectrum keeps
+  ``(pnts - 1) // 2`` positive frequency positions, whereas EEGLAB errors on a
+  fractional index. (#1286)
 
 - The **Merge datasets** (``pop_mergeset``) and **ERP data and scalp maps**
   (``pop_timtopo``) windows now have a title, as in EEGLAB. (#1265)
