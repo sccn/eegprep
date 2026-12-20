@@ -1,8 +1,0 @@
-   * - :doc:`pop_reref`
-     - Same controls, order and default values on macOS, Linux and Windows. The
-       colour of the text and the height of the window differ.
-     - 6.2e-08 at most: the 6 test cases are within the bound of 1e-05, and 5 are
-       identical to EEGLAB.
-     - 2026-12-19
-     - `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__
-     - `e7558a9a6 <https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7>`__ on macOS and Linux, `a5e57027f <https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2>`__ on Windows

@@ -27,7 +27,7 @@ from eegprep.functions.popfunc.pop_chancenter import pop_chancenter
 from eegprep.functions.popfunc.plot_utils import show_figures
 from eegprep.functions.sigprocfunc.forcelocs import forcelocs
 from eegprep.functions.sigprocfunc.topoplot import topoplot
-from eegprep.functions.sigprocfunc.convertlocs import convertlocs
+from eegprep.functions.sigprocfunc.convertlocs import _DEFAULT_HEAD_RADIUS, convertlocs
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.sigprocfunc.readlocs import readlocs
 from eegprep.functions.sigprocfunc.writelocs import writelocs
@@ -603,8 +603,15 @@ def _transform_locations(locs, expression):
                 if type(exponent) not in (int, float) or abs(exponent) > _MAX_POWER_EXPONENT:
                     raise ValueError(f"power exponents must be numeric constants within +/-{_MAX_POWER_EXPONENT}")
         coordinates = {
-            field: np.array([loc.get(field, np.nan) for loc in locs], dtype=float) for field in _LOCATION_FIELDS
+            field: np.array([np.nan if _is_blank(loc.get(field)) else loc[field] for loc in locs], dtype=float)
+            for field in _LOCATION_FIELDS
         }
+        # pop_chanedit.m 'transform' (sccn/eeglab c5dfac635): a channel that stores no sph_radius uses the
+        # default head radius. EEGLAB skips a channel that has no X or no theta at this step (readlocs.m
+        # lines 700-702) and then writes theta and radius of the channels after it one row off (lines
+        # 624-633). Here every channel that has a coordinate is transformed, in its own row.
+        located = ~np.all([np.isnan(values) for values in coordinates.values()], axis=0)
+        coordinates["sph_radius"][located & np.isnan(coordinates["sph_radius"])] = _DEFAULT_HEAD_RADIUS
         exec(compile(tree, "<channel transform>", "exec"), {"__builtins__": {}}, coordinates)
         assigned = [target.id for statement in tree.body for target in statement.targets]
         changed = [field for field in assigned if field in _LOCATION_FIELDS]
@@ -612,11 +619,24 @@ def _transform_locations(locs, expression):
             raise ValueError("no coordinate field was assigned")
         for field in changed:
             values = np.broadcast_to(coordinates[field], (len(locs),))
-            for loc, value in zip(locs, values):
-                loc[field] = _validated_field_value(field, value)
-        field = changed[-1]
-        mode = "cart2all" if field in "XYZ" else "sph2all" if field.startswith("sph_") else "topo2all"
-        return convertlocs(locs, mode)
+            for loc, value, has_location in zip(locs, values, located):
+                if has_location and not (np.isnan(value) and _is_blank(loc.get(field))):
+                    loc[field] = _validated_field_value(field, value)
+        # pop_chanedit.m lines 635-642: the conversions follow the text of the transform.
+        modes = ["cart2all"] if any(axis in expression for axis in "XYZ") else []
+        if "sph_theta" in expression:
+            modes.append("sph2all")
+        elif "theta" in expression:
+            modes.append("topo2all")
+        if "sph_phi" in expression:
+            modes.append("sph2all")
+        if "sph_radius" in expression:
+            modes.append("sph2all")
+        elif "radius" in expression:
+            modes.append("topo2all")
+        for mode in modes:
+            locs = convertlocs(locs, mode)
+        return locs
     except (SyntaxError, ValueError, TypeError, NameError, ZeroDivisionError, OverflowError) as exc:
         raise ValueError(
             "pop_chanedit: invalid coordinate transform. Use numeric assignments such as X=-Y or TMP=X; X=-Y; Y=TMP."

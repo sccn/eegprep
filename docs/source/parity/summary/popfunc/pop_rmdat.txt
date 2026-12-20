@@ -1,0 +1,9 @@
+   * - :doc:`pop_rmdat`
+     - Same title, labels, order and default values on macOS, Linux and Windows. The
+       colour of the text, the style of the buttons and of the menu, and the size of
+       the window differ. On macOS the text of the menu is cut in EEGLAB.
+     - :parity-pass:`Passes`. 0: the 9 test cases are identical to EEGLAB, within the
+       bound of 1e-05.
+     - 2026-12-20
+     - `522b54294 <https://github.com/sccn/eeglab/commit/522b542946229bf77a0907da3b1cfe1eb5eaea5d>`__
+     - `125200891 <https://github.com/sccn/eegprep/commit/125200891ecb0fa1103426a2864ce4cb9a6b6093>`__
