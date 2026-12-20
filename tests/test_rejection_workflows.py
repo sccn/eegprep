@@ -533,10 +533,11 @@ def _assert_flags_match_eeglab(reject, reference, prefix, fields):
         np.testing.assert_array_equal(np.squeeze(reject[field]), np.squeeze(reference[prefix + field]) != 0)
 
 
-# The component scores equal EEGLAB's to 1.5e-13 where NumPy's BLAS sums the single precision
-# product (icaweights*icasphere)*data in MATLAB's order (Accelerate on macOS). OpenBLAS on the
-# Linux and Windows runners rounds the last bit of most activations differently, realproba puts
-# some of those samples in the next bin, and the scores move by up to 0.0088.
+# The last bit of the single precision product (icaweights*icasphere)*data depends on the linear
+# algebra library: MATLAB R2025b on macOS and on Linux disagree for 128 or 512 channels, and so do
+# Accelerate and OpenBLAS under NumPy. realproba then puts some samples in the next bin. On this
+# 32 channel dataset the component scores equal EEGLAB's to 1.5e-13 with Accelerate (macOS) and
+# differ by up to 0.0088 with OpenBLAS (Linux and Windows runners).
 _JOINTPROB_COMPONENT_ATOL = 0.03
 
 
