@@ -23,6 +23,14 @@ Unreleased
   opened from ``eegprep-console`` now activate the application so they appear in front
   of the terminal with keyboard focus. (#1212, #1211)
 
+- ``pop_rejkurt`` with a subset of channels or components now computes the
+  all-channel kurtosis (``EEG.stats.kurt``, ``icakurt``) from every channel or
+  component of the dataset, and keeps one row per channel or component in
+  ``EEG.stats.kurtE`` and ``icakurtE``, as EEGLAB does. The subset still selects the
+  rows whose single-channel kurtosis can mark an epoch. Before, both came from the
+  subset only: with channels 1 to 10 of ``eeglab_data_epochs_ica.set`` the
+  all-channel kurtosis differed from EEGLAB's by 0.35, and now by 2e-6. (#1267)
+
 - EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
   #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's
   ``supergui.m`` applies on each system (1.5 times taller on macOS, 1.08 times on
