@@ -23,6 +23,12 @@ Unreleased
   opened from ``eegprep-console`` now activate the application so they appear in front
   of the terminal with keyboard focus. (#1212, #1211)
 
+- ``eeg_interp`` and ``pop_interp`` no longer stop with ``The truth value of an empty
+  array is ambiguous`` on a dataset where some channels have no location, such as
+  ``EOG1`` and ``EOG2`` of ``eeglab_data_epochs_ica.set``. As in EEGLAB, such a channel
+  is neither used as a source nor interpolated. The ``spherical`` and ``sphericalKang``
+  results on that file are identical to EEGLAB's. (#1264)
+
 - EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
   #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's
   ``supergui.m`` applies on each system (1.5 times taller on macOS, 1.08 times on
