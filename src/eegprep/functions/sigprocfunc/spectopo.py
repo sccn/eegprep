@@ -53,13 +53,15 @@ def spectopo(
     plotmean: str | bool = "off",
     wintype: str = "hamming",
     blckhn: int = 2,
+    boundaries: Any = None,
 ):
     """Compute and optionally plot channel/component log power spectra.
 
     This implements the noninteractive EEGLAB ``spectopo`` core used by
     ``pop_spectopo``: data are channel-major, Welch spectra are reported in dB,
     and optional scalp maps are drawn at requested frequencies when channel
-    locations are available.
+    locations are available. ``boundaries`` holds the limits of the continuous
+    portions of continuous data, in samples: each portion gets its own spectrum.
     """
     _validate_freqrange(freqrange, float(srate) / 2.0)
     values = np.asarray(data, dtype=float)
@@ -95,6 +97,7 @@ def spectopo(
         mapnorm=effective_mapnorm,
         wintype=wintype,
         blckhn=blckhn,
+        boundaries=boundaries,
     )
     figure = None
     if str(plot).lower() != "off":

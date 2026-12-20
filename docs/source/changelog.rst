@@ -23,6 +23,17 @@ Unreleased
   opened from ``eegprep-console`` now activate the application so they appear in front
   of the terminal with keyboard focus. (#1212, #1211)
 
+- ``pop_spectopo`` follows EEGLAB in four more places. For components
+  (``dataflag=0``) the result now holds the channel spectra in ``spectra``, the
+  component spectra in ``speccomp`` (one row per component, zeros for those left out)
+  and their percent relative variance in ``contrib``. Before, ``spectra`` held the
+  component spectra and ``speccomp`` was empty: read ``speccomp`` instead. With
+  ``'ERP'`` the epochs are averaged in the precision of the data in memory. On
+  continuous data with boundary events the spectrum of each continuous portion is
+  computed on its own, where it was computed across the boundaries. The samples of
+  a time range are counted from ``xmin`` at the sampling rate, so a limit between two
+  samples goes to the nearest one. (#1271)
+
 - EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
   #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's
   ``supergui.m`` applies on each system (1.5 times taller on macOS, 1.08 times on

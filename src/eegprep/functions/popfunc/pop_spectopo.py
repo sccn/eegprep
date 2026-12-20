@@ -9,14 +9,16 @@ import numpy as np
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
-from eegprep.functions.miscfunc.linspace import linspace
+from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list, channel_has_coordinates
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
+from eegprep.functions.popfunc.eeg_findboundaries import eeg_findboundaries
 from eegprep.functions.popfunc.plot_utils import (
     component_activations,
     component_map_data,
-    data_time_slice,
     dialog_time_range,
+    eeg_epoch_data,
+    eeg_times_ms,
     history_command,
     numeric_vector,
     parse_plot_options_text,
@@ -63,7 +65,11 @@ def pop_spectopo(
     # keyword-only "plot" parameter, consistent with the other wrappers.
     options.pop("plot", None)
 
-    data, times = data_time_slice(EEG, timerange)
+    points = _point_range(EEG, timerange)
+    data, times = eeg_epoch_data(EEG), eeg_times_ms(EEG)
+    if points is not None:
+        data, times = data[:, points, :], times[points]
+    boundaries = _continuous_portion_limits(EEG, points)
     history_options = {key: value for key, value in options.items() if key not in {"plotchan", "icamode"}}
     srate = float(EEG.get("srate", 1) or 1)
     freqs = numeric_vector(options.pop("freqs", options.pop("freq", []))).tolist()
@@ -75,7 +81,7 @@ def pop_spectopo(
         nicamaps = np.asarray([], dtype=int)
         icamaps = np.asarray([], dtype=int)
         spectral_options, plot_options, topoplot_options = _split_spectopo_options(options)
-        plot_data = _channel_spectral_data(data, process)
+        plot_data = _channel_spectral_data(data, process, getattr(EEG["data"], "dtype", data.dtype))
         channel_locations = chanlocs_as_list(EEG.get("chanlocs", []))
         if freqs and not any(channel_has_coordinates(loc) for loc in channel_locations):
             logger.info(
@@ -92,12 +98,13 @@ def pop_spectopo(
             chanlocs=channel_locations,
             topoplot_options=topoplot_options,
             title=title,  # EEGLAB spectopo adds no default suptitle unless requested
+            boundaries=boundaries,
             **spectral_options,
             **plot_options,
         )
     else:
         _raise_for_unsupported_component_options(options)
-        comp_data, component_numbers = _component_spectral_data(EEG, timerange, options.get("icacomps"))
+        comp_data, component_numbers = _component_spectral_data(EEG, points, options.get("icacomps"))
         icawinv, chanlocs = component_map_data(EEG)
         nicamaps = numeric_vector(options.pop("nicamaps", []), dtype=int)
         icamaps = numeric_vector(options.pop("icamaps", []), dtype=int)
@@ -107,18 +114,25 @@ def pop_spectopo(
         chan_spectral = {k: v for k, v in spectral_options.items() if k not in {"mapnorm", "plotchans"}}
         # EEGLAB rescales each component's whole-scalp spectrum by its projection
         # strength: add 10*log10(sqrt(mean(icawinv_col^4))) (spectopo 'normal' icamode).
-        comp_spectra, frequency_values, speccomp, contrib, specstd, _ = spectopo(
-            comp_data, int(comp_data.shape[1]), srate, percent=percent, plot="off", **comp_spectral
+        comp_spectra, frequency_values, *_ = spectopo(
+            comp_data,
+            int(comp_data.shape[1]),
+            srate,
+            percent=percent,
+            plot="off",
+            boundaries=boundaries,
+            **comp_spectral,
         )
         projection = np.asarray(icawinv, dtype=float)[:, component_numbers - 1]
         comp_spectra = comp_spectra + (10.0 * np.log10(np.sqrt(np.nanmean(projection**4, axis=0))))[:, None]
         # Channel-data spectra drive the bold black RMS curve and the composite freq map.
-        channel_spectra, *_ = spectopo(
-            _channel_spectral_data(data, process),
+        channel_spectra, _, _, _, specstd, _ = spectopo(
+            _channel_spectral_data(data, process, getattr(EEG["data"], "dtype", data.dtype)),
             int(data.shape[1]),
             srate,
             percent=percent,
             plot="off",
+            boundaries=boundaries,
             **chan_spectral,
         )
         figure = plot_component_spectra(
@@ -137,7 +151,12 @@ def pop_spectopo(
             topoplot_options=topoplot_options,
             title=title,
         )
-        spectra = comp_spectra
+        # spectopo.m returns the channel spectra first and the component spectra third, with one row
+        # per component of the decomposition and zeros for those left out (lines 833-839)
+        spectra = channel_spectra
+        speccomp = np.zeros((np.asarray(icawinv).shape[1], comp_spectra.shape[1]))
+        speccomp[component_numbers - 1] = comp_spectra
+        contrib = _component_contributions(channel_spectra, comp_spectra, frequency_values, freqs)
 
     result = {
         "spectra": spectra,
@@ -262,27 +281,71 @@ def _run_gui(EEG: dict[str, Any], *, dataflag: int, renderer: Any | None = None)
     }
 
 
-def _channel_spectral_data(data: np.ndarray, process: str) -> np.ndarray:
+def _point_range(EEG: dict[str, Any], timerange: Any) -> slice | None:
+    """Return the samples of a time range in ms, or None for the whole data (pop_spectopo.m lines 287-293)."""
+    bounds = numeric_vector([] if timerange is None else timerange)
+    xmin = float(EEG.get("xmin", 0) or 0)
+    if bounds.size == 0:
+        return None
+    if bounds.size != 2:
+        raise ValueError("timerange must contain [min max] in milliseconds")
+    if bounds[0] / 1000 == xmin and bounds[1] / 1000 == float(EEG.get("xmax", 0) or 0):
+        return None
+    # EEGLAB counts the samples from xmin at the sampling rate, whatever xmax and EEG.times say
+    srate = float(EEG.get("srate", 1) or 1)
+    first = int(round_mat((bounds[0] / 1000 - xmin) * srate))
+    stop = min(int(round_mat((bounds[1] / 1000 - xmin) * srate)) + 1, int(EEG["pnts"]))
+    if first < 0 or stop - first < 2:
+        raise ValueError("timerange does not contain any samples")
+    return slice(first, stop)
+
+
+def _continuous_portion_limits(EEG: dict[str, Any], points: slice | None) -> list[float] | None:
+    """Return the limits of the continuous portions in samples, as pop_spectopo.m lines 304-316."""
+    events = EEG.get("event")
+    if int(EEG.get("trials", 1) or 1) != 1 or events is None or len(events) == 0:
+        return None
+    latencies = np.asarray([float(events[index]["latency"]) for index in eeg_findboundaries(EEG=events)])
+    if latencies.size == 0:
+        return None
+    if points is None:
+        return [0, *(latencies - 0.5), int(EEG["pnts"])]
+    last = points.stop - points.start - 1
+    inside = latencies - 0.5 - points.start
+    return [0, *inside[(inside >= 1) & (inside < last)], last]
+
+
+def _component_contributions(
+    channel_spectra: np.ndarray, comp_spectra: np.ndarray, frequency_values: np.ndarray, freqs: list[float]
+) -> np.ndarray | None:
+    """Return the percent relative variance of each component at the analysed frequency."""
+    if not freqs:
+        return None
+    # spectopo.m lines 398 and 618-623: the components are compared with the RMS power of the channels
+    index = int(np.argmin(np.abs(frequency_values - min(freqs))))
+    rms_power = np.sqrt(np.mean(10.0 ** (channel_spectra[:, index] / 5.0)))
+    return 100.0 * 10.0 ** (comp_spectra[:, index] / 10.0) / rms_power
+
+
+def _channel_spectral_data(data: np.ndarray, process: str, dtype: Any) -> np.ndarray:
     if data.ndim == 2:
         return data
     mode = process.upper()
     if mode == "ERP":
-        return np.nanmean(data, axis=2)
+        # pop_spectopo.m line 337 averages the epochs in the precision of the data in memory
+        return np.nanmean(data.astype(dtype), axis=2)
     # Keep 3-D so ``spectopo`` runs per-epoch pwelch and averages linear power,
     # as EEGLAB does. Flattening here with numpy's C-order would interleave trials
     # of Fortran-contiguous EEG data.
     return data
 
 
-def _component_spectral_data(EEG: dict[str, Any], timerange: Any, components: Any) -> tuple[np.ndarray, np.ndarray]:
+def _component_spectral_data(
+    EEG: dict[str, Any], points: slice | None, components: Any
+) -> tuple[np.ndarray, np.ndarray]:
     acts = component_activations(EEG)
-    times = np.asarray([])
-    if timerange is not None:
-        _data, times = data_time_slice(EEG, timerange)
-    if times.size:
-        full_times = linspace(float(EEG.get("xmin", 0)) * 1000.0, float(EEG.get("xmax", 0)) * 1000.0, acts.shape[1])
-        mask = (full_times >= times[0]) & (full_times <= times[-1])
-        acts = acts[:, mask, :]
+    if points is not None:
+        acts = acts[:, points, :]
     indices = selected_indices(components, acts.shape[0])
     return acts[indices, :, :], indices + 1
 
