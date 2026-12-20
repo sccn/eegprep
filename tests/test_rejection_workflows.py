@@ -29,6 +29,7 @@ from eegprep.functions.popfunc.pop_rejkurt import pop_rejkurt
 from eegprep.functions.popfunc.pop_rejmenu import pop_rejmenu
 from eegprep.functions.popfunc.pop_rejspec import pop_rejspec
 from eegprep.functions.popfunc.pop_rejtrend import pop_rejtrend
+from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.popfunc.pop_selectcomps import pop_selectcomps
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.functions.sigprocfunc.eegplot import eegplot
@@ -926,6 +927,12 @@ _PRECOMP_WITH_CONSTANT_BIN[:, 4] = 3
             "eeglab_data.set",
             ("norm", "off", "threshold", [-7, 19.5], "freqrange", [2.4, 40.6]),
         ),
+        ("spec_norm_boundaries", "eeglab_data.set", ("norm", "on", "threshold", 5, "freqrange", [1, 50])),
+        (
+            "spec_raw_boundaries",
+            "eeglab_data.set",
+            ("norm", "off", "threshold", [-7, 19.5], "freqrange", [2.4, 40.6]),
+        ),
         ("spec_lowpass", "eeglab_data.set", ("norm", "on", "threshold", 2)),
         ("std_two_thresholds", "eeglab_data.set", ("threshold", [25, 35])),
         (
@@ -941,6 +948,8 @@ def test_pop_rejchan_spectrum_and_std_match_eeglab(case, dataset, options):
     eeg = pop_loadset(str(SAMPLE_DATASET_PATH.parent / dataset))
     if case == "spec_lowpass":
         eeg = pop_eegfiltnew(eeg, [], 20)
+    elif case.endswith("_boundaries"):
+        eeg = pop_select(eeg, "notime", [[10.3, 20.55], [100.1, 101.7]])
     measure_name = "std" if case.startswith("std") else "spec"
 
     _out, rejected, measure = pop_rejchan(eeg, "measure", measure_name, *options, "indexonly", "on")
