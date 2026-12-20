@@ -17,6 +17,10 @@ before the point where the mean spectrum falls below -20 dB are dropped as filte
 out. The measure of a channel is its highest value, normalized over the channels
 when `norm` is `"on"`. With two thresholds, `[min max]`, a channel is rejected when
 its lowest value is below `min` or its highest value is above `max`.
+On continuous data with boundary events, EEGLAB computes the spectrum of each
+continuous portion on its own. EEGPrep does not do this yet: it computes one
+spectrum across the boundaries, so the spectrum measure of such data differs
+from EEGLAB's.
 The standard deviation measure uses the channels of `elec` only, where EEGLAB uses
 every channel of the dataset.
 Use `indexonly="on"` to return candidate channel indices without removing them.

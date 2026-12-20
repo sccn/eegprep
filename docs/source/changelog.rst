@@ -32,7 +32,12 @@ Unreleased
   gives -0.9 to 3.0, so other channels could pass a threshold. With two thresholds a
   channel is now rejected when its lowest value is below the first or its highest
   value above the second, as in EEGLAB. ``'measure', 'std'`` uses N-1. Both measures
-  now agree with EEGLAB to 1e-7 or better on the sample datasets. (#1268)
+  now agree with EEGLAB to 1e-7 or better on the sample datasets. One difference
+  remains for continuous data with boundary events: EEGLAB computes the spectrum of
+  each continuous portion on its own, and EEGPrep still computes one spectrum across
+  the boundaries. With two portions removed from ``eeglab_data.set``, the normalized
+  measure differs from EEGLAB's by up to 0.33. This waits for the boundary support
+  of ``pop_spectopo`` (#1271). (#1268)
 
 - EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
   #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's
