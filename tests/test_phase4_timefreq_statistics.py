@@ -1313,6 +1313,11 @@ def test_signalstat_matches_numpy_for_known_vector():
     assert result.trimmed_indices.tolist() == [1, 2, 3]
 
 
+def test_signalstat_kolmogorov_smirnov_decision():
+    assert signalstat([1, 2, 3, 4, 100], plotlab=0).kstest_h == 0
+    assert signalstat(np.concatenate([np.zeros(20), [8.0, -8.0]]), plotlab=0).kstest_h == 1
+
+
 @pytest.mark.matlab
 def test_signalstat_statistics_match_eeglab(tmp_path):
     if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
@@ -1353,6 +1358,7 @@ def test_signalstat_statistics_match_eeglab(tmp_path):
     np.testing.assert_allclose(result.trimmed_mean, matlab["tM"], rtol=1e-12, atol=1e-12)
     np.testing.assert_allclose(result.trimmed_std, matlab["tSD"], rtol=1e-12, atol=1e-12)
     np.testing.assert_array_equal(result.trimmed_indices + 1, np.asarray(matlab["tndx"], dtype=int).ravel())
+    assert result.kstest_h == int(matlab["ksh"])
 
 
 @pytest.mark.matlab
