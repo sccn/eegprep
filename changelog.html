@@ -606,6 +606,22 @@ four use the earlier row layout and three are taller than the screen of the Linu
 test machine. Dialogs keep their size on Linux. On macOS they are 137 pixels shorter (median), and shorter than
 EEGLAB’s own windows there. Widths still follow the font of the system: 2 %
 narrower on macOS (median). (#1221)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_jointprob</span></code> now gives EEGLAB’s joint probability of the channels to 1.1e-13
+on <code class="docutils literal notranslate"><span class="pre">eeglab_data_epochs_ica.set</span></code>, where it differed in the fourth digit. The values
+are sorted into their 1000 bins in the precision of the data (single precision
+for a dataset loaded from EEGLAB), and the component activations used by the
+rejection functions are computed as EEGLAB’s <code class="docutils literal notranslate"><span class="pre">eeg_getica</span></code> does, in single
+precision when the data are single. The joint probability of the components then
+equals EEGLAB’s to 1.5e-13 on macOS. On Linux and Windows it differs by up to
+0.009, with the same marked epochs: the linear algebra library of NumPy there
+rounds the last bit of the single precision activations differently from MATLAB.
+In component mode <code class="docutils literal notranslate"><span class="pre">pop_eegthresh</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_rejtrend</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_rejspec</span></code> and
+<code class="docutils literal notranslate"><span class="pre">pop_rejkurt</span></code> mark the same epochs as EEGLAB on that dataset, before and after
+this change. With a subset of channels or components,
+<code class="docutils literal notranslate"><span class="pre">EEG.stats.jp</span></code> and <code class="docutils literal notranslate"><span class="pre">icajp</span></code> now come from every channel or component of the
+dataset, and <code class="docutils literal notranslate"><span class="pre">EEG.stats.jpE</span></code> and <code class="docutils literal notranslate"><span class="pre">icajpE</span></code> keep one row per channel or
+component, as in EEGLAB. The subset still selects the rows whose single-channel
+measure can mark an epoch. (#1266)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eegprep.utils.testing.use_64bit_eeg_options</span></code> and the packaged template
 <code class="docutils literal notranslate"><span class="pre">resources/eeg_options_64bit.m</span></code> are removed. The helper wrote
 <code class="docutils literal notranslate"><span class="pre">option_single</span> <span class="pre">=</span> <span class="pre">0</span></code> into <code class="docutils literal notranslate"><span class="pre">~/eeg_options.m</span></code> and left it there when the test
