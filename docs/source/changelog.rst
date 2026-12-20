@@ -10,10 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
-- ``signalstat``, ``pop_signalstat`` and ``pop_eventstat`` now run on SciPy 1.18.1
-  with unchanged results. Before, ``signalstat`` passed ``args=(mean, std)`` to
-  ``scipy.stats.kstest`` with ``"norm"``, which raised ``TypeError`` on SciPy
-  1.18.1. (#1263)
+- Fixed a ``TypeError`` in ``signalstat``, ``pop_signalstat`` and ``pop_eventstat``
+  on SciPy 1.18.1. The fix leaves results unchanged on SciPy 1.15.3 and
+  1.16.3. (#1263)
 
 - Modal dialogs opened from a menu in ``eegprep-console`` now respond at normal
   speed when typing, selecting text, or pressing buttons. Before, IPython's Qt
