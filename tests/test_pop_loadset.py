@@ -7,6 +7,7 @@ import pytest
 import scipy.io
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.guifunc.main_window import build_main_window
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc._matlab_fields import apply_field_rules
@@ -164,6 +165,26 @@ def test_load_existing_dataset_menu_opens_the_pop_loadset_chooser(qt_dialogs, mo
         f"EEG = pop_loadset('filename', {format_history_value(path.name)}, "
         f"'filepath', {format_history_value(str(path.parent))});"
     )
+
+
+def test_load_existing_dataset_chooser_belongs_to_the_main_window_while_a_menu_is_open(qt_dialogs, monkeypatch):
+    QtWidgets = qt_dialogs.qt.QtWidgets
+    parents = []
+
+    def cancel(parent, *_args, **_kwargs):
+        parents.append(parent)
+        return "", ""
+
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getOpenFileName", cancel)
+    main = build_main_window(include_plugins=False, native_menu_bar=False, native_file_dialogs=False)
+    main.show()
+    try:
+        # An open menu is Qt's active window, and it closes when the chooser opens.
+        main.open_menu("File")
+        main.dispatcher.dispatch("pop_loadset", main.window)
+        assert parents == [main.window]
+    finally:
+        main.window.close()
 
 
 def test_pop_loadset_empty_history_appends_next_command():

@@ -122,6 +122,10 @@ def questdlg2(prompt: str, title: str, *buttons: str, parent: Any | None = None)
 
 
 def dialog_parent(parent: Any | None) -> Any | None:
+    # Opening a dialog closes an open menu or other popup, and a dialog that belongs to it closes too.
+    while parent is not None and parent.windowType() == QtCore.Qt.WindowType.Popup:
+        owner = parent.parentWidget()
+        parent = None if owner is None else owner.window()
     if parent is not None or QtWidgets is None:
         return parent
     app = QtWidgets.QApplication.instance()
