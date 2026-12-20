@@ -212,6 +212,46 @@ class TestEegInterpPlanarGeometry(unittest.TestCase):
 
         np.testing.assert_allclose(by_theta["data"], by_xy["data"], rtol=1e-12, atol=1e-12)
 
+    def test_invdist_matches_matlab_griddata_v4_reference(self):
+        # Reference values from tests/matlab/eeg_interp_invdist_reference.m.
+        theta = [-140, -75, -20, 35, 90, 160, 10, -110]
+        radius = [0.42, 0.31, 0.48, 0.20, 0.37, 0.45, 0.12, 0.26]
+        t = np.arange(4.0)
+        ch = np.arange(1.0, 9.0)[:, None]
+        data = 30 * np.sin(0.7 * ch + 0.9 * t) + 5 * ch - 2 * t
+        chanlocs = [
+            {
+                "labels": f"Ch{index + 1}",
+                "theta": float(th),
+                "radius": float(rad),
+                "X": float(rad * np.sin(np.deg2rad(th))),
+                "Y": float(rad * np.cos(np.deg2rad(th))),
+                "Z": 0.5,
+            }
+            for index, (th, rad) in enumerate(zip(theta, radius, strict=True))
+        ]
+        eeg = {
+            "data": data.copy(),
+            "nbchan": 8,
+            "pnts": 4,
+            "trials": 1,
+            "srate": 100,
+            "xmin": 0.0,
+            "xmax": 0.03,
+            "chanlocs": chanlocs,
+        }
+        expected = np.array(
+            [
+                [19.293392274206361, 12.459539788326644, 18.446712421667883, 31.405583222582891],
+                [19.049689241564323, 19.391389774225093, 29.296517434036119, 39.989660193181265],
+            ]
+        )
+
+        result = eeg_interp(eeg, [4, 7], method="invdist")
+
+        np.testing.assert_allclose(result["data"][[3, 6]], expected, rtol=1e-10)
+        np.testing.assert_array_equal(result["data"][[0, 1, 2, 4, 5, 7]], data[[0, 1, 2, 4, 5, 7]])
+
 
 @pytest.mark.matlab_oracle
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")

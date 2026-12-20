@@ -6,10 +6,11 @@ methods including spherical spline interpolation.
 
 import numpy as np
 from scipy.linalg import pinv
-from scipy.interpolate import RBFInterpolator, griddata
+from scipy.interpolate import griddata
 from scipy.special import lpmv
 from copy import deepcopy
 
+from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.electrode_geometry import (
     validate_electrode_positions,
@@ -35,7 +36,9 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         a subset of the requested channel structure.
     method : str, optional
         Interpolation method ('spherical', 'sphericalKang', 'sphericalCRD',
-        'sphericalfast', 'invdist'/'v4', or 'spacetime').
+        'sphericalfast', 'invdist'/'v4', or 'spacetime'). 'invdist' (or 'v4',
+        named inverse distance in EEGLAB) computes the biharmonic spline of
+        MATLAB ``griddata`` ``'v4'`` on the 2-D scalp positions.
     t_range : tuple, optional
         Time range for interpolation
     params : tuple, optional
@@ -51,9 +54,11 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         channels sit off the strip. Two distinct source channels are not
         rejected for collinearity alone; the whole located montage is
         still classified and can raise or warn. Two identical source
-        channels raise. Inverse-distance and space-time
-        interpolation stay quiet on a planar layout and raise only when
-        the flat coordinates are identical or collinear.
+        channels raise. For ``'invdist'`` (``'v4'``), two source channels
+        at the same 2-D position also raise ``ValueError`` (EEGLAB averages
+        them). ``'invdist'`` and ``'spacetime'`` stay quiet on a planar
+        layout and raise when the flat coordinates are identical or
+        collinear.
 
     Returns
     -------
@@ -262,20 +267,41 @@ def _normalise_method(method):
 
 
 def _planar_v4_interpolate(locs, good_idx, bad_idx, values):
-    """Use a thin-plate spline analogue of MATLAB griddata(..., 'v4')."""
+    """Biharmonic spline of MATLAB ``griddata(..., 'v4')`` on the 2-D positions (eeg_interp.m lines 289-308)."""
     good_points = _planar_points(locs, good_idx)
     bad_points = _planar_points(locs, bad_idx)
-    try:
-        return RBFInterpolator(good_points, values, kernel='thin_plate_spline')(bad_points)
-    except Exception:
-        interpolated = griddata(good_points, values, bad_points, method='cubic')
-        if np.isnan(interpolated).any():
-            linear = griddata(good_points, values, bad_points, method='linear')
-            interpolated = np.where(np.isnan(interpolated), linear, interpolated)
-        if np.isnan(interpolated).any():
-            nearest = griddata(good_points, values, bad_points, method='nearest')
-            interpolated = np.where(np.isnan(interpolated), nearest, interpolated)
-        return interpolated
+    _reject_merged_sources(locs, good_idx, good_points)
+    # eeg_interp.m solves this system once per sample; the matrix is the same for all of them
+    weights = np.linalg.solve(_v4_green(good_points, good_points), np.asarray(values, dtype=float))
+    return finite_matmul(_v4_green(bad_points, good_points), weights)
+
+
+def _v4_green(first, second):
+    # MATLAB gdatav4: g = d.^2 .* (log(d) - 1), with g = 0 where d == 0
+    d = np.hypot(first[:, None, 0] - second[None, :, 0], first[:, None, 1] - second[None, :, 1])
+    with np.errstate(divide='ignore', invalid='ignore'):
+        g = d**2 * (np.log(d) - 1)
+    g[d == 0] = 0
+    return g
+
+
+def _reject_merged_sources(locs, good_idx, good_points):
+    if len(good_points) < 2:
+        return
+    # MATLAB griddata (mergepoints2D) averages source pairs strictly within this per-axis tolerance
+    tolerance = np.spacing(0.5 * np.ptp(good_points, axis=0)) ** (1.0 / 3.0)
+    close = np.all(np.abs(good_points[:, None, :] - good_points[None, :, :]) < tolerance, axis=2)
+    np.fill_diagonal(close, False)
+    if not np.any(close):
+        return
+    first, second = np.argwhere(close)[0]
+    first_label = locs[good_idx[first]].get('labels') or str(good_idx[first] + 1)
+    second_label = locs[good_idx[second]].get('labels') or str(good_idx[second] + 1)
+    raise ValueError(
+        f"eeg_interp: channels '{first_label}' and '{second_label}' have the same 2-D position, "
+        "so the method 'invdist' has no unique solution. "
+        "Remove one of them, correct its location, or use the method 'spherical'."
+    )
 
 
 def _spacetime_interpolate(locs, good_idx, bad_idx, values):
