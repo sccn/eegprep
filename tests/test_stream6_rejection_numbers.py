@@ -155,6 +155,44 @@ FFT_ICA_EPOCHS = [
     78,
     79,
 ]
+FFT_LOW_BAND_DATA_EPOCHS = [
+    5,
+    7,
+    9,
+    11,
+    14,
+    21,
+    23,
+    24,
+    26,
+    30,
+    32,
+    47,
+    50,
+    51,
+    67,
+    73,
+    75,
+]
+
+# fft (MATLAB R2025b) on the sample epochs cast to double, in dB with the mean over the epochs
+# removed, as pop_rejspec.m lines 292 to 295 compute EEG.specdata after sccn/eeglab#1052. Keys
+# are the 1-based channel, FFT position and epoch.
+FFT_DOUBLE_DB = {
+    (1, 45, 1): 3.29404794716052,
+    (12, 192, 59): -78.2886023941743,
+}
+
+# pmtm (MATLAB R2025b, EEGLAB 4ef2319ec) on the sample epochs in double precision, in dB with the mean
+# over the epochs removed, as pop_rejspec.m lines 305 to 312 compute EEG.specdata. Keys are the
+# 1-based channel, the frequency in Hz and the 1-based epoch.
+MULTITAPER_FREQUENCY_STEP = 0.25
+MULTITAPER_PMTM_DB = {
+    (1, 10.0, 1): -5.108340937044065,
+    (13, 30.0, 40): -1.5022912378372721,
+    (22, 61.25, 5): -7.014585497764747,
+    (32, 61.25, 80): 1.601978561233901,
+}
 
 
 def _continuous():
@@ -574,6 +612,65 @@ def test_pop_rejspec_fft_epoch_lists_stay_unchanged():
     assert ica_epochs == FFT_ICA_EPOCHS
 
 
+def test_pop_rejspec_fft_band_follows_eeglab_positions():
+    _, data_epochs = pop_rejspec(
+        _epochs(),
+        1,
+        "elecrange",
+        list(range(1, 33)),
+        "method",
+        "fft",
+        "threshold",
+        [-30, 30],
+        "freqlimits",
+        [0.5, 4],
+        "eegplotreject",
+        0,
+    )
+
+    assert data_epochs == FFT_LOW_BAND_DATA_EPOCHS
+
+
+def test_pop_rejspec_fft_spectra_match_matlab_double():
+    out, _ = pop_rejspec(
+        _epochs(),
+        1,
+        "elecrange",
+        list(range(1, 33)),
+        "method",
+        "fft",
+        "threshold",
+        [-30, 30],
+        "freqlimits",
+        [15, 30],
+        "eegplotreject",
+        0,
+    )
+
+    for (channel, position, epoch), expected in FFT_DOUBLE_DB.items():
+        value = out["specdata"][channel - 1, position - 1, epoch - 1]
+        assert value == pytest.approx(expected, abs=1e-6)
+
+
+@pytest.mark.parametrize("bad_limits", [[20, 10], [0, 0.1]])
+def test_pop_rejspec_fft_invalid_band_raises_value_error(bad_limits):
+    with pytest.raises(ValueError, match=r"pop_rejspec: frequency limits"):
+        pop_rejspec(
+            _epochs(),
+            1,
+            "elecrange",
+            [1],
+            "method",
+            "fft",
+            "threshold",
+            [-30, 30],
+            "freqlimits",
+            bad_limits,
+            "eegplotreject",
+            0,
+        )
+
+
 def test_pop_rejspec_multitaper_db_marks_no_tutorial_epochs():
     epoched = _epochs()
     _, data_35 = pop_rejspec(
@@ -622,6 +719,27 @@ def test_pop_rejspec_multitaper_db_marks_no_tutorial_epochs():
     assert data_35 == []
     assert data_30 == []
     assert ica == []
+
+
+def test_pop_rejspec_multitaper_spectra_match_pmtm():
+    out, _ = pop_rejspec(
+        _epochs(),
+        1,
+        "elecrange",
+        list(range(1, 33)),
+        "method",
+        "multitaper",
+        "threshold",
+        [-35, 35],
+        "freqlimits",
+        [15, 30],
+        "eegplotreject",
+        0,
+    )
+
+    for (channel, frequency, epoch), expected in MULTITAPER_PMTM_DB.items():
+        value = out["specdata"][channel - 1, round(frequency / MULTITAPER_FREQUENCY_STEP), epoch - 1]
+        assert value == pytest.approx(expected, abs=1e-5)
 
 
 def test_pop_autorej_channel_mode_keeps_the_kurtosis_epoch_eeglab_drops():

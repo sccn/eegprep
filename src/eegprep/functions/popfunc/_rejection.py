@@ -247,6 +247,7 @@ def spectrum_marks(
     if freqs_limits.shape[0] < len(selected):
         freqs_limits = np.vstack([freqs_limits, np.tile(freqs_limits[-1], (len(selected) - freqs_limits.shape[0], 1))])
     method = str(method).lower()
+    data = np.asarray(data, dtype=np.float64)
     if method == "fft":
         power, freqs = _fft_power(data, srate)
     elif method == "multitaper":
@@ -259,14 +260,13 @@ def spectrum_marks(
     band_end = float(freqs[-1]) if freqs.size else 0.0
     for out_index, row_index in enumerate(selected):
         low, high = freqs_limits[out_index]
-        if method == "multitaper":
-            first, last = _time_window(power.shape[1], (band_start, band_end), float(low), min(band_end, float(high)))
-            segment = power[row_index, first:last, :]
-        else:
-            freq_mask = (freqs >= low) & (freqs <= high)
-            if not freq_mask.any():
-                continue
-            segment = power[row_index, freq_mask, :]
+        if min(float(high), band_end) < max(float(low), band_start):
+            raise ValueError(
+                f"pop_rejspec: frequency limits [{float(low):g} {float(high):g}] Hz "
+                f"select no spectrum position in [{band_start:g} {band_end:g}] Hz"
+            )
+        first, last = _time_window(power.shape[1], (band_start, band_end), float(low), min(band_end, float(high)))
+        segment = power[row_index, first:last, :]
         if segment.size == 0:
             continue
         row_marks[row_index, :] = (segment.min(axis=0) < thresholds[out_index, 0]) | (
@@ -276,9 +276,11 @@ def spectrum_marks(
 
 
 def _fft_power(data: np.ndarray, srate: float) -> tuple[np.ndarray, np.ndarray]:
+    points = int(data.shape[1])
     demeaned = data - data.mean(axis=1, keepdims=True)
     spectra = np.fft.rfft(demeaned, axis=1)[:, 1:, :]
-    freqs = np.fft.rfftfreq(data.shape[1], d=1 / float(srate))[1:]
+    # pop_rejspec.m line 291: freqs = srate*[1, sizewin]/sizewin/2
+    freqs = float(srate) * np.array([1.0, points]) / points / 2
     power = 10 * np.log10(np.maximum(np.abs(spectra) ** 2, np.finfo(float).tiny))
     return power, freqs
 
@@ -288,9 +290,7 @@ def _multitaper_power(data: np.ndarray, srate: float) -> tuple[np.ndarray, np.nd
     time_bandwidth = 4.0
     taper_count = max(1, min(int(round(2 * time_bandwidth)) - 1, points))
     nfft = max(256, 1 << (points - 1).bit_length())
-    tapers, ratios = signal.windows.dpss(
-        points, time_bandwidth, Kmax=taper_count, sym=False, norm=2, return_ratios=True
-    )
+    tapers, ratios = signal.windows.dpss(points, time_bandwidth, Kmax=taper_count, sym=True, norm=2, return_ratios=True)
     series = np.moveaxis(data, 1, -1).reshape(-1, points)
     tapered = series[:, np.newaxis, :] * np.asarray(tapers, dtype=float)[np.newaxis, :, :]
     eigenspectra = np.abs(np.fft.fft(tapered, n=nfft, axis=-1)) ** 2
