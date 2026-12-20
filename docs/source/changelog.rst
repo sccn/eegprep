@@ -37,6 +37,17 @@ Unreleased
   now registers a POSIX Qt input hook that disables the notifier on its first
   activation. (#1220)
 
+- ``eeg_interp`` and ``pop_interp`` with ``'invdist'`` (or ``'v4'``) now compute
+  the biharmonic spline of MATLAB ``griddata(..., 'v4')`` on the 2-D scalp
+  positions in radians instead of a thin plate spline. On ``F4`` and ``P7`` of
+  ``sample_data/eeglab_data.set`` the interpolated channels move by up to
+  12.9 µV, and both ``invdist`` test cases on the sample continuous and epoched
+  datasets match EEGLAB with the radian correction of sccn/eeglab#1057 bit for
+  bit (distance 0, 0.0 µV difference). Two source channels at the same 2-D
+  position (within MATLAB ``griddata`` merge tolerance) now raise ``ValueError``
+  instead of falling back to another interpolator, whereas EEGLAB averages them.
+  (#1287)
+
 - ``pop_chanedit(EEG, "transform", ...)`` now works on channel locations that store no
   ``sph_radius``, such as those of ``sample_data/eeglab_data.set``. It raised
   ``ValueError: pop_chanedit: invalid coordinate transform`` for any transform, ``X=-X``
@@ -60,6 +71,22 @@ Unreleased
   rows whose single-channel kurtosis can mark an epoch. Before, both came from the
   subset only: with channels 1 to 10 of ``eeglab_data_epochs_ica.set`` the
   all-channel kurtosis differed from EEGLAB's by 0.35, and now by 2e-6. (#1267)
+
+- ``pop_rejchan`` with ``'measure', 'spec'`` now computes the measure as EEGLAB does:
+  the spectrum of ``pop_spectopo`` (one-second windows, in dB, one value per Hz), from
+  the frequency nearest to the lower limit of ``freqrange`` to the one nearest to the
+  upper limit, without the frequencies where the mean spectrum has fallen below
+  -20 dB, normalized with N-1. Before, it took one FFT of the whole recording, and
+  the normalized measure of ``eeglab_data.set`` went from 1.7 to 3.9 where EEGLAB
+  gives -0.9 to 3.0, so other channels could pass a threshold. With two thresholds a
+  channel is now rejected when its lowest value is below the first or its highest
+  value above the second, as in EEGLAB. ``'measure', 'std'`` uses N-1. Both measures
+  now agree with EEGLAB to 1e-7 or better on the sample datasets. One difference
+  remains for continuous data with boundary events: EEGLAB computes the spectrum of
+  each continuous portion on its own, and EEGPrep still computes one spectrum across
+  the boundaries. With two portions removed from ``eeglab_data.set``, the normalized
+  measure differs from EEGLAB's by up to 0.33. This waits for the boundary support
+  of ``pop_spectopo`` (#1271). (#1268)
 
 - EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
   #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's
