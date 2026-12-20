@@ -210,10 +210,12 @@ def _spectrum_measure(
     if filtered.size and filtered[0] >= 11:
         spectrum = spectrum[:, : filtered[0] - 9]
     if norm:
-        spectrum = (spectrum - spectrum.mean(axis=0)) / spectrum.std(axis=0, ddof=1)
-    highest = spectrum.max(axis=1)
+        # A frequency with the same value on every channel gives 0/0, which MATLAB max and min skip.
+        with np.errstate(invalid="ignore"):
+            spectrum = (spectrum - spectrum.mean(axis=0)) / spectrum.std(axis=0, ddof=1)
+    highest = np.nanmax(spectrum, axis=1)
     if len(threshold) > 1:
-        return highest, (spectrum.min(axis=1) < threshold[0]) | (highest > threshold[-1])
+        return highest, (np.nanmin(spectrum, axis=1) < threshold[0]) | (highest > threshold[-1])
     return highest, _threshold_measure(highest, threshold)
 
 

@@ -759,6 +759,11 @@ def test_pop_rejchan_current_suite_probability_and_kurtosis_options():
     assert removed["nbchan"] == 1
 
 
+# reshape(mod((1:32*20)*7, 13), 32, 20) with column 5 set to 3, as in tests/matlab/pop_rejchan_reference.m
+_PRECOMP_WITH_CONSTANT_BIN = np.reshape((np.arange(1, 32 * 20 + 1) * 7) % 13, (32, 20), order="F").astype(float)
+_PRECOMP_WITH_CONSTANT_BIN[:, 4] = 3
+
+
 @pytest.mark.parametrize(
     ("case", "dataset", "options"),
     [
@@ -772,6 +777,11 @@ def test_pop_rejchan_current_suite_probability_and_kurtosis_options():
         ),
         ("spec_lowpass", "eeglab_data.set", ("norm", "on", "threshold", 2)),
         ("std_two_thresholds", "eeglab_data.set", ("threshold", [25, 35])),
+        (
+            "spec_precomp_constant_bin",
+            "eeglab_data.set",
+            ("norm", "on", "threshold", [-1.65, 1.6], "precomp", _PRECOMP_WITH_CONSTANT_BIN),
+        ),
     ],
 )
 def test_pop_rejchan_spectrum_and_std_match_eeglab(case, dataset, options):
@@ -788,6 +798,20 @@ def test_pop_rejchan_spectrum_and_std_match_eeglab(case, dataset, options):
     assert measure.shape == expected.shape
     assert np.max(np.abs(measure - expected)) <= 1e-5 * np.max(np.abs(expected))
     assert rejected == np.ravel(reference[case + "_rejected"]).astype(int).tolist()
+
+
+def test_pop_rejchan_std_scores_only_the_channels_of_elec():
+    # EEGLAB scores every channel whatever 'elec' says (pop_rejchan.m:155); EEGPrep keeps 'elec'.
+    reference = load_matlab_test_fixture(Path(__file__).parent / "matlab/pop_rejchan_reference.mat")
+    every_channel = np.ravel(reference["std_two_thresholds"])
+    elec = [1, 3, 9, 15, 22]
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+
+    _out, rejected, measure = pop_rejchan(eeg, "measure", "std", "elec", elec, "threshold", [25, 35], "indexonly", "on")
+
+    expected = every_channel[np.asarray(elec) - 1]
+    assert np.max(np.abs(measure - expected)) <= 1e-5 * np.max(np.abs(expected))
+    assert rejected == [1, 15]
 
 
 def test_rejection_component_threshold_recomputes_stale_stored_icaact():
