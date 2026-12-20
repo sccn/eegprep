@@ -17,12 +17,6 @@ Unreleased
   now registers a POSIX Qt input hook that disables the notifier on its first
   activation. (#1220)
 
-- Pop-up menus (``QComboBox``) in EEGPrep dialogs now leave a 4 px left gap before
-  their text so the first character no longer touches the control border, matching
-  EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
-  opened from ``eegprep-console`` now activate the application so they appear in front
-  of the terminal with keyboard focus. (#1212, #1211)
-
 - ``pop_spectopo`` follows EEGLAB in four more places. For components
   (``dataflag=0``) the result now holds the channel spectra in ``spectra``, the
   component spectra in ``speccomp`` (one row per component, zeros for those left out)
@@ -33,6 +27,12 @@ Unreleased
   computed on its own, where it was computed across the boundaries. The samples of
   a time range are counted from ``xmin`` at the sampling rate, so a limit between two
   samples goes to the nearest one. (#1271)
+
+- Pop-up menus (``QComboBox``) in EEGPrep dialogs now leave a 4 px left gap before
+  their text so the first character no longer touches the control border, matching
+  EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
+  opened from ``eegprep-console`` now activate the application so they appear in front
+  of the terminal with keyboard focus. (#1212, #1211)
 
 - EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
   #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's
