@@ -17,17 +17,6 @@ Unreleased
   now registers a POSIX Qt input hook that disables the notifier on its first
   activation. (#1220)
 
-- ``pop_spectopo`` follows EEGLAB in four more places. For components
-  (``dataflag=0``) the result now holds the channel spectra in ``spectra``, the
-  component spectra in ``speccomp`` (one row per component, zeros for those left out)
-  and their percent relative variance in ``contrib``. Before, ``spectra`` held the
-  component spectra and ``speccomp`` was empty: read ``speccomp`` instead. With
-  ``'ERP'`` the epochs are averaged in the precision of the data in memory. On
-  continuous data with boundary events the spectrum of each continuous portion is
-  computed on its own, where it was computed across the boundaries. The samples of
-  a time range are counted from ``xmin`` at the sampling rate, so a limit between two
-  samples goes to the nearest one. (#1271)
-
 - Pop-up menus (``QComboBox``) in EEGPrep dialogs now leave a 4 px left gap before
   their text so the first character no longer touches the control border, matching
   EEGLAB without changing control rectangles or window sizes. On macOS, modal dialogs
@@ -53,6 +42,17 @@ Unreleased
   process was killed, so later EEGLAB sessions ran in double precision. The tests
   now compare with EEGLAB at its default ``option_single = 1``, never write that
   option, and stop when the MATLAB session has it off. (#1209)
+
+- ``pop_spectopo`` follows EEGLAB in four more places. For components
+  (``dataflag=0``) the result now holds the channel spectra in ``spectra``, the
+  component spectra in ``speccomp`` (one row per component, zeros for those left out)
+  and their percent relative variance in ``contrib``. Before, ``spectra`` held the
+  component spectra and ``speccomp`` was empty: read ``speccomp`` instead. With
+  ``'ERP'`` the epochs are averaged in the precision of the data in memory. On
+  continuous data with boundary events the spectrum of each continuous portion is
+  computed on its own, where it was computed across the boundaries. The samples of
+  a time range are counted from ``xmin`` at the sampling rate, so a limit between two
+  samples goes to the nearest one. (#1271)
 
 - With ``BurstRejection`` on, ``clean_artifacts`` and ``pop_clean_rawdata`` keep the
   samples from before ASR, as EEGLAB does (``clean_artifacts.m`` line 296). Before, the
