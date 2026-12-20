@@ -628,6 +628,18 @@ measure can mark an epoch. (#1266)</p></li>
 process was killed, so later EEGLAB sessions ran in double precision. The tests
 now compare with EEGLAB at its default <code class="docutils literal notranslate"><span class="pre">option_single</span> <span class="pre">=</span> <span class="pre">1</span></code>, never write that
 option, and stop when the MATLAB session has it off. (#1209)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_spectopo</span></code> follows EEGLAB in four more places. For components
+(<code class="docutils literal notranslate"><span class="pre">dataflag=0</span></code>) the result now holds the spectra of the channels of the
+decomposition in <code class="docutils literal notranslate"><span class="pre">spectra</span></code>, the
+component spectra in <code class="docutils literal notranslate"><span class="pre">speccomp</span></code> (one row per component, zeros for those left out)
+and their percent relative variance in <code class="docutils literal notranslate"><span class="pre">contrib</span></code>. Before, <code class="docutils literal notranslate"><span class="pre">spectra</span></code> held the
+component spectra and <code class="docutils literal notranslate"><span class="pre">speccomp</span></code> was empty: read <code class="docutils literal notranslate"><span class="pre">speccomp</span></code> instead. With
+<code class="docutils literal notranslate"><span class="pre">'ERP'</span></code> the epochs are averaged in the precision of the data in memory, and the
+component spectra are those of the averaged epochs. On
+continuous data with boundary events the spectrum of each continuous portion is
+computed on its own, where it was computed across the boundaries. The samples of
+a time range are counted from <code class="docutils literal notranslate"><span class="pre">xmin</span></code> at the sampling rate, so a limit between two
+samples goes to the nearest one. (#1271)</p></li>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">BurstRejection</span></code> on, <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> keep the
 samples from before ASR, as EEGLAB does (<code class="docutils literal notranslate"><span class="pre">clean_artifacts.m</span></code> line 296). Before, the
 kept samples were taken from the ASR output. A sample is kept when ASR changes it by
