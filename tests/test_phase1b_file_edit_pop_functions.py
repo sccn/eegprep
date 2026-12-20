@@ -13,6 +13,7 @@ import pytest
 
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
+from eegprep.functions.adminfunc.storage import OffloadedData, eeg_data_shape
 from eegprep.functions.guifunc.select_multiple_datasets import select_multiple_datasets
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
@@ -1272,6 +1273,62 @@ def test_chanedit_ok_asks_before_ignoring_a_changed_data_channel_count(answer, c
         "default": ["Yes"],
     }
     assert (dialog.result() == QDialog.DialogCode.Accepted) == closes
+
+
+@pytest.mark.parametrize("storage", ["header only", "offloaded"])
+def test_chanedit_counts_the_channels_of_data_kept_on_disk(storage, caplog):
+    # pop_chanedit.m line 236: nchansori = EEG.nbchan
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH), loadmode="info")
+    if storage == "offloaded":
+        eeg["data"] = OffloadedData(SAMPLE_DATASET_PATH, eeg_data_shape(eeg))
+
+    pop_chanedit_dialog_spec(eeg)
+    edited = pop_chanedit(eeg, changefield=(1, "labels", "NEW"))
+    with caplog.at_level(logging.WARNING, logger="eegprep.functions.popfunc.pop_chanedit"):
+        ignored = pop_chanedit(eeg, delete=1)
+
+    assert edited["chanlocs"][0]["labels"] == "NEW"
+    assert "Channel structure size not consistent with the data" in caplog.text
+    assert [loc["labels"] for loc in ignored["chanlocs"]] == [loc["labels"] for loc in eeg["chanlocs"]]
+
+
+@pytest.mark.modal_dialogs
+@pytest.mark.parametrize("with_data", [True, False])
+def test_chanedit_ok_reports_an_invalid_entry_with_the_window_open(with_data):
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton
+
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    eeg = _eeg() if with_data else {"chanlocs": _eeg()["chanlocs"]}
+    _app, dialog, widgets = QtDialogRenderer().build_dialog(pop_chanedit_dialog_spec(eeg))
+    seen = {}
+
+    def drive() -> None:
+        warning = QApplication.activeModalWidget()
+        if warning is None:
+            if "closed" not in seen:
+                QTimer.singleShot(20, drive)
+            return
+        seen["title"] = warning.windowTitle()
+        seen["prompt"] = " ".join(label.text() for label in warning.findChildren(QLabel))
+        warning.findChild(QPushButton).click()
+
+    try:
+        widgets["field_theta"].setText("abc")
+        QTimer.singleShot(20, drive)
+        dialog.findChild(QPushButton, "ok").click()
+        deadline = perf_counter() + 2
+        while "title" not in seen and perf_counter() < deadline:
+            QApplication.processEvents()
+    finally:
+        seen["closed"] = True
+        dialog.close()
+
+    assert seen.get("title") == "pop_chanedit warning"
+    assert "theta must be numeric" in seen["prompt"]
+    assert dialog.result() != QDialog.DialogCode.Accepted
 
 
 @pytest.mark.parametrize(

@@ -18,7 +18,10 @@ Unreleased
   **Edit channel info** window, **Ok** now asks the question EEGLAB asks in that case:
   **Cancel** returns to the window with the edits kept, **Yes** closes it and ignores
   them. An entry that is not valid, such as a text in a coordinate box, is now reported
-  while the window is still open. Use ``pop_select`` to remove data channels. (#1252)
+  while the window is still open. Use ``pop_select`` to remove data channels.
+  ``pop_chanedit`` now also works on a dataset whose data are kept on disk (loaded with
+  ``loadmode="info"`` or set aside under ``option_storedisk``): it takes the number of
+  data channels from ``nbchan``, as EEGLAB does. (#1252)
 
 - Modal dialogs opened from a menu in ``eegprep-console`` now respond at normal
   speed when typing, selecting text, or pressing buttons. Before, IPython's Qt

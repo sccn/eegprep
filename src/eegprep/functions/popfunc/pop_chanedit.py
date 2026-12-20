@@ -224,16 +224,22 @@ def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None
         help_text="pophelp('pop_chanedit')",
         geometry=tuple(geometry),
         controls=tuple(controls),
-        validate=partial(_confirm_location_count, state, np.asarray(EEG["data"]).shape[0] if "data" in EEG else 0),
+        validate=partial(_confirm_location_count, state, _data_channel_count(EEG) if "data" in EEG else 0),
     )
+
+
+def _data_channel_count(eeg: Mapping[str, Any]) -> int:
+    # data kept on disk are a file name (pop_loadset loadmode="info"): pop_chanedit.m line 236 reads EEG.nbchan
+    shape = getattr(eeg["data"], "shape", ())
+    return int(shape[0]) if shape else int(eeg.get("nbchan") or 0)
 
 
 def _confirm_location_count(state: dict, nchansori: int, values: Mapping[str, Any]) -> bool:
     """Ask before Ok closes a window whose edits will be ignored; False keeps it open."""
-    if not nchansori:
-        return True
     edited = {**state, "commands": []}
     _store_form_edits(edited, values)
+    if not nchansori:
+        return True
     count = sum(_is_data_location(loc) for loc in edited["chanlocs"])
     if count == nchansori:
         return True
@@ -683,7 +689,7 @@ def _apply_chanedit(
     chanlocs, chaninfo, urchans = _edit_locations(chanlocs, chaninfo, urchans, options)
     data_locs = [loc for loc in chanlocs if _is_data_location(loc)]
     chaninfo["nodatchans"] = [loc for loc in chanlocs if not _is_data_location(loc)]
-    if eeg is not None and "data" in eeg and len(data_locs) != np.asarray(eeg["data"]).shape[0]:
+    if eeg is not None and "data" in eeg and len(data_locs) != _data_channel_count(eeg):
         # pop_chanedit.m lines 1110-1111: the edits are ignored and the dataset is returned as it came
         logger.warning("Channel structure size not consistent with the data so changes will be ignored")
         logger.warning("Use the function pop_select(EEG, 'nochannel', [x]); if you wish the remove data channels")
