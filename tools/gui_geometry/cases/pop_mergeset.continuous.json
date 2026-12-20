@@ -1,5 +1,5 @@
 {
-  "title": "",
+  "title": "Merge datasets -- pop_mergeset()",
   "geometry": [
     [
       3,
@@ -41,5 +41,5 @@
   ],
   "name": "pop_mergeset.continuous",
   "source": "functions/popfunc/pop_mergeset.m",
-  "eeglab_commit": "5e0be87059098662dc9b50fb378f9002b0ef173a"
+  "eeglab_commit": "4ef2319ecebb95e3cba11da2c6062f8e1ba56fe3"
 }
