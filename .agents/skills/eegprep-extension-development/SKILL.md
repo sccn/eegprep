@@ -166,13 +166,13 @@ Before submitting to the plugin server (see
 `docs/source/user_guide/plugin_manager.rst`), verify:
 
 - The package installs from a standard path and declares its plugin with a
-  manifest entry point, as `examples/extensions/eeglab_plugin_example` does. The
+  manifest entry point, as `examples/extensions/eeglab_example` does. The
   entry point is in the group `eeglab.plugins` and names the manifest file,
   written `package:eeglab_plugin.json`:
 
   ```toml
   [project.entry-points."eeglab.plugins"]
-  foo = "eeglab_plugin_foo:eeglab_plugin.json"
+  foo = "eeglab_foo:eeglab_plugin.json"
   ```
 
   It names a data file, not a function: EEGPrep reads it without running the
