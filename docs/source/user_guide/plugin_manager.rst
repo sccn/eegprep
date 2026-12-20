@@ -159,9 +159,11 @@ A function follows the rules of EEGPrep's ``pop_*`` functions: it accepts
 ``return_com=True`` and then returns ``(EEG, command)``. An import function
 takes the file as its first argument, named ``filename``.
 
-Name the package and its folder ``eeglab_<name>``, such as ``eeglab_biopac``. A
-library that is also useful without EEGPrep can keep its own name and add the
-manifest and the entry point.
+By default, name the package and its folder ``eeglab_<name>``, such as
+``eeglab_biopac``. This is a convention, not a requirement: EEGPrep finds a
+plugin by its manifest and entry point, not by its name, so a plugin may keep a
+custom name. A library that is also useful without EEGPrep can keep its own name
+and add the manifest and the entry point.
 
 Checking a plugin
 -----------------
