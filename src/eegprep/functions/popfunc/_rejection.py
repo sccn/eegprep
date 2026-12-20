@@ -286,7 +286,7 @@ def _multitaper_power(data: np.ndarray, srate: float) -> tuple[np.ndarray, np.nd
     taper_count = max(1, min(int(round(2 * time_bandwidth)) - 1, points))
     nfft = max(256, 1 << (points - 1).bit_length())
     tapers, ratios = signal.windows.dpss(
-        points, time_bandwidth, Kmax=taper_count, sym=False, norm=2, return_ratios=True
+        points, time_bandwidth, Kmax=taper_count, sym=True, norm=2, return_ratios=True
     )
     series = np.moveaxis(data, 1, -1).reshape(-1, points)
     tapered = series[:, np.newaxis, :] * np.asarray(tapers, dtype=float)[np.newaxis, :, :]
