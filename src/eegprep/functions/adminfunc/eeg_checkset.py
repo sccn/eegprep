@@ -6,7 +6,6 @@ import math
 from contextlib import contextmanager
 
 import numpy as np
-import os
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, apply_option_single
 from eegprep.functions.adminfunc.storage import MemmapData, OffloadedData
@@ -578,11 +577,11 @@ def _match_counts_to_data(EEG):
         EEG['pnts'] = data.shape[1]
 
 
-def eeg_checkset(EEG, *checks, load_data=True):
+def eeg_checkset(EEG, *checks):
     """Validate and set up EEG dataset structure.
 
     Ensures EEG dict has required fields with correct types, computes ICA activations if
-    possible, and loads data from file if specified.
+    possible, and loads sample data from disk when ``'loaddata'`` is passed in ``checks``.
     """
     # In strict mode (True), we catch DummyException (never raised) so exceptions propagate
     # In non-strict mode (False), we catch Exception and handle gracefully
@@ -590,7 +589,7 @@ def eeg_checkset(EEG, *checks, load_data=True):
 
     if isinstance(EEG, np.ndarray) and getattr(EEG.dtype, "names", None):
         records = as_dataset_list(EEG)
-        checked = [eeg_checkset(record, *checks, load_data=load_data) for record in records]
+        checked = [eeg_checkset(record, *checks) for record in records]
         return restore_dataset_container(EEG, checked)
 
     if 'nbchan' in EEG:
@@ -604,7 +603,7 @@ def eeg_checkset(EEG, *checks, load_data=True):
     if 'trials' in EEG:
         EEG['trials'] = int(EEG['trials'])
     else:
-        if EEG['data'].ndim == 3:
+        if not isinstance(EEG.get('data'), str) and EEG['data'].ndim == 3:
             EEG['trials'] = EEG['data'].shape[2]
         else:
             EEG['trials'] = 1
@@ -630,21 +629,16 @@ def eeg_checkset(EEG, *checks, load_data=True):
 
     _normalise_empty_dipfit_transform(EEG)
 
-    if 'data' in EEG and isinstance(EEG['data'], str) and load_data:
-        file_name = EEG['filepath'] + os.sep + EEG['data']
-        if not os.path.exists(file_name):
-            # try to use the same name as the filename but with .fdt extension
-            file_name = EEG['filepath'] + os.sep + EEG['filename'].replace('.set', '.fdt')
-            if not os.path.exists(file_name):
-                raise FileNotFoundError(f"Data file {file_name} not found")
-        EEG['data'] = np.fromfile(file_name, dtype='float32').reshape(EEG['pnts'] * EEG['trials'], EEG['nbchan'])
-        EEG['data'] = EEG['data'].T.reshape(EEG['nbchan'], EEG['trials'], EEG['pnts']).transpose(0, 2, 1)
-        if not EEG_OPTIONS['option_single']:
-            # eeg_getdatact.m:243 reads 'float32' into double without option_single.
-            EEG['data'] = EEG['data'].astype(np.float64)
+    load_data = any(isinstance(check, str) and check.lower() == 'loaddata' for check in checks)
+    if isinstance(EEG.get('data'), str) and load_data:
+        from eegprep.functions.adminfunc.eeg_getdatact import dataset_data
 
-    # eeg_checkset.m:790-793
-    apply_option_single(EEG)
+        EEG['data'] = dataset_data(EEG)
+    data_on_disk = isinstance(EEG.get('data'), str)
+
+    # eeg_checkset.m:780, 790-793
+    if not data_on_disk:
+        apply_option_single(EEG)
 
     _match_counts_to_data(EEG)
     _normalize_optional_fields(EEG)
@@ -657,61 +651,62 @@ def eeg_checkset(EEG, *checks, load_data=True):
         logger.error("Error checking ICA channel indices: " + str(e))
         EEG['icachansind'] = np.array([], dtype=int)
 
-    # eeg_checkset.m:1013
-    icaact = EEG.get('icaact')
-    icaact_stale = (
-        _array_is_empty(icaact)
-        or _array_is_empty(EEG.get('icaweights'))
-        or not hasattr(EEG.get('data'), 'shape')
-        or np.shape(icaact)[:2] != (np.shape(EEG['icaweights'])[0], EEG['data'].shape[1])
-    )
+    # eeg_checkset.m:996, 1013
+    if not data_on_disk:
+        icaact = EEG.get('icaact')
+        icaact_stale = (
+            _array_is_empty(icaact)
+            or _array_is_empty(EEG.get('icaweights'))
+            or not hasattr(EEG.get('data'), 'shape')
+            or np.shape(icaact)[:2] != (np.shape(EEG['icaweights'])[0], EEG['data'].shape[1])
+        )
 
-    # Scale ICA components to RMS microvolt (matches MATLAB's option_scaleicarms)
-    if (
-        icaact_stale
-        and option_scaleicarms
-        and 'icaweights' in EEG
-        and 'icasphere' in EEG
-        and 'icawinv' in EEG
-        and hasattr(EEG['icaweights'], 'size')
-        and hasattr(EEG['icasphere'], 'size')
-        and hasattr(EEG['icawinv'], 'size')
-        and EEG['icaweights'].size > 0
-        and EEG['icasphere'].size > 0
-        and EEG['icawinv'].size > 0
-    ):
-        try:
-            # Check if pinv(icaweights @ icasphere) ≈ icawinv
-            with np.errstate(divide='ignore', over='ignore', invalid='ignore'):
-                computed_icawinv = np.linalg.pinv(EEG['icaweights'] @ EEG['icasphere'])
-            mean_diff = np.mean(np.abs(computed_icawinv - EEG['icawinv']))
-
-            if mean_diff < 0.0001:
-                logger.info('Scaling components to RMS microvolt')
-                # Compute RMS of each column of icawinv (each component's scalp projection)
-                # scaling shape: (n_components,)
-                scaling = np.sqrt(np.mean(EEG['icawinv'] ** 2, axis=0))
-
-                if not isinstance(EEG.get('etc'), dict):
-                    logger.debug("Replacing non-dict EEG['etc'] during ICA RMS scaling backup")
-                    EEG['etc'] = {}
-                EEG['etc']['icaweights_beforerms'] = EEG['icaweights'].copy()
-                EEG['etc']['icasphere_beforerms'] = EEG['icasphere'].copy()
-
-                # Apply scaling to icaweights (each row scaled by corresponding component's RMS)
-                # icaweights shape: (n_components, n_channels)
-                EEG['icaweights'] = EEG['icaweights'] * scaling[:, np.newaxis]
-
+        # Scale ICA components to RMS microvolt (matches MATLAB's option_scaleicarms)
+        if (
+            icaact_stale
+            and option_scaleicarms
+            and 'icaweights' in EEG
+            and 'icasphere' in EEG
+            and 'icawinv' in EEG
+            and hasattr(EEG['icaweights'], 'size')
+            and hasattr(EEG['icasphere'], 'size')
+            and hasattr(EEG['icawinv'], 'size')
+            and EEG['icaweights'].size > 0
+            and EEG['icasphere'].size > 0
+            and EEG['icawinv'].size > 0
+        ):
+            try:
+                # Check if pinv(icaweights @ icasphere) ≈ icawinv
                 with np.errstate(divide='ignore', over='ignore', invalid='ignore'):
-                    EEG['icawinv'] = np.linalg.pinv(EEG['icaweights'] @ EEG['icasphere'])
-        except exception_type as e:
-            logger.error("Error scaling ICA components: " + str(e))
+                    computed_icawinv = np.linalg.pinv(EEG['icaweights'] @ EEG['icasphere'])
+                mean_diff = np.mean(np.abs(computed_icawinv - EEG['icawinv']))
 
-    try:
-        _refresh_icaact(EEG)
-    except exception_type as e:
-        logger.error("Error computing ICA activations: " + str(e))
-        EEG['icaact'] = np.array([])
+                if mean_diff < 0.0001:
+                    logger.info('Scaling components to RMS microvolt')
+                    # Compute RMS of each column of icawinv (each component's scalp projection)
+                    # scaling shape: (n_components,)
+                    scaling = np.sqrt(np.mean(EEG['icawinv'] ** 2, axis=0))
+
+                    if not isinstance(EEG.get('etc'), dict):
+                        logger.debug("Replacing non-dict EEG['etc'] during ICA RMS scaling backup")
+                        EEG['etc'] = {}
+                    EEG['etc']['icaweights_beforerms'] = EEG['icaweights'].copy()
+                    EEG['etc']['icasphere_beforerms'] = EEG['icasphere'].copy()
+
+                    # Apply scaling to icaweights (each row scaled by corresponding component's RMS)
+                    # icaweights shape: (n_components, n_channels)
+                    EEG['icaweights'] = EEG['icaweights'] * scaling[:, np.newaxis]
+
+                    with np.errstate(divide='ignore', over='ignore', invalid='ignore'):
+                        EEG['icawinv'] = np.linalg.pinv(EEG['icaweights'] @ EEG['icasphere'])
+            except exception_type as e:
+                logger.error("Error scaling ICA components: " + str(e))
+
+        try:
+            _refresh_icaact(EEG)
+        except exception_type as e:
+            logger.error("Error computing ICA activations: " + str(e))
+            EEG['icaact'] = np.array([])
 
     try:
         weights = EEG.get('icaweights')
@@ -825,7 +820,7 @@ def eeg_checkset(EEG, *checks, load_data=True):
         EEG['epoch'] = np.array([], dtype=object)
 
     # check if EEG['data'] is 3D
-    if 'data' in EEG and EEG['data'].ndim == 3:
+    if not data_on_disk and 'data' in EEG and EEG['data'].ndim == 3:
         if EEG['data'].shape[2] == 1:
             EEG['data'] = np.squeeze(EEG['data'], axis=2)
 
@@ -930,7 +925,7 @@ def eeg_checkset(EEG, *checks, load_data=True):
 
         # Special cases for numpy arrays with specific content types
         if isinstance(expected_type, type) and expected_type == np.ndarray:
-            if field == 'data' and isinstance(value, (MemmapData, OffloadedData)):
+            if field == 'data' and (data_on_disk or isinstance(value, (MemmapData, OffloadedData))):
                 continue
             if not isinstance(value, np.ndarray):
                 logger.warning(

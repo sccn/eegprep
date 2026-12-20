@@ -131,6 +131,10 @@ def _merge_two(first: dict[str, Any], second: dict[str, Any], keepall: bool) -> 
 
     output = deepcopy(first)
     other = deepcopy(second)
+    if isinstance(output.get("data"), str):
+        output = eeg_checkset(output, "loaddata")
+    if isinstance(other.get("data"), str):
+        other = eeg_checkset(other, "loaddata")
     first_data = np.asarray(output["data"])
     second_data = np.asarray(other["data"])
     if first_trials > 1 or second_trials > 1:

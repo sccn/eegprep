@@ -27,6 +27,15 @@ Unreleased
   on SciPy 1.18.1. The fix leaves results unchanged on SciPy 1.15.3 and
   1.16.3. (#1263)
 
+- After ``pop_loadset(..., loadmode="info")``, sample data now stays on disk as
+  a filename or ``"in set file"`` through ``eeg_checkset(EEG)`` and
+  ``eeg_store``, matching EEGLAB, instead of being loaded on the first
+  ``eeg_checkset`` call. Pass ``eeg_checkset(EEG, "loaddata")`` to load the
+  samples, and ``icaact`` and ICA RMS weight scaling wait until the data is
+  loaded. ``pop_select``, ``pop_epoch``, ``pop_reref``, ``pop_mergeset``,
+  ``pop_chanevent``, ``eeg_getica``, and ``eeg_retrieve`` load the samples on a
+  working copy when given a header only dataset. (#1285)
+
 - The **Merge datasets** (``pop_mergeset``) and **ERP data and scalp maps**
   (``pop_timtopo``) windows now have a title, as in EEGLAB. (#1265)
 
