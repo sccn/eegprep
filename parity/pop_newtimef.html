@@ -63,7 +63,7 @@
     <link rel="icon" href="../_static/logo.jpg"/>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="pop_reref" href="pop_reref.html" />
+    <link rel="next" title="pop_rejchan" href="pop_rejchan.html" />
     <link rel="prev" title="pop_loadset" href="pop_loadset.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
@@ -449,15 +449,24 @@
 <li class="toctree-l1 current active has-children"><a class="reference internal" href="popfunc.html">Pop functions</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="pop_chanedit.html">pop_chanedit</a></li>
 <li class="toctree-l2"><a class="reference internal" href="pop_eegfiltnew.html">pop_eegfiltnew</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_eegthresh.html">pop_eegthresh</a></li>
 <li class="toctree-l2"><a class="reference internal" href="pop_epoch.html">pop_epoch</a></li>
 <li class="toctree-l2"><a class="reference internal" href="pop_erpimage.html">pop_erpimage</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_interp.html">pop_interp</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_jointprob.html">pop_jointprob</a></li>
 <li class="toctree-l2"><a class="reference internal" href="pop_loadset.html">pop_loadset</a></li>
 <li class="toctree-l2 current active"><a class="current reference internal" href="#">pop_newtimef</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_rejchan.html">pop_rejchan</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_rejkurt.html">pop_rejkurt</a></li>
 <li class="toctree-l2"><a class="reference internal" href="pop_reref.html">pop_reref</a></li>
 <li class="toctree-l2"><a class="reference internal" href="pop_resample.html">pop_resample</a></li>
 <li class="toctree-l2"><a class="reference internal" href="pop_rmbase.html">pop_rmbase</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_rmdat.html">pop_rmdat</a></li>
 <li class="toctree-l2"><a class="reference internal" href="pop_runica.html">pop_runica</a></li>
 <li class="toctree-l2"><a class="reference internal" href="pop_select.html">pop_select</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_selectevent.html">pop_selectevent</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_spectopo.html">pop_spectopo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_subcomp.html">pop_subcomp</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1"><a class="reference internal" href="adminfunc.html">Admin functions</a></li>
@@ -573,26 +582,26 @@ Python both run as Intel code under emulation.</p></td>
 </thead>
 <tbody>
 <tr class="row-even"><th class="stub"><p>macOS</p></th>
-<td><a class="reference internal image-reference" href="../_images/window_eeglab_mac4.png"><img alt="pop_newtimef window in EEGLAB (MATLAB) on macOS" src="../_images/window_eeglab_mac4.png" style="width: 95.1%;" />
+<td><a class="reference internal image-reference" href="../_images/window_eeglab_mac7.png"><img alt="pop_newtimef window in EEGLAB (MATLAB) on macOS" src="../_images/window_eeglab_mac7.png" style="width: 95.1%;" />
 </a>
 </td>
-<td><a class="reference internal image-reference" href="../_images/window_eegprep_mac4.png"><img alt="pop_newtimef window in EEGPrep (Python) on macOS" src="../_images/window_eegprep_mac4.png" style="width: 99.6%;" />
+<td><a class="reference internal image-reference" href="../_images/window_eegprep_mac7.png"><img alt="pop_newtimef window in EEGPrep (Python) on macOS" src="../_images/window_eegprep_mac7.png" style="width: 99.6%;" />
 </a>
 </td>
 </tr>
 <tr class="row-odd"><th class="stub"><p>Linux</p></th>
-<td><a class="reference internal image-reference" href="../_images/window_eeglab_linux4.png"><img alt="pop_newtimef window in EEGLAB (MATLAB) on Linux" src="../_images/window_eeglab_linux4.png" style="width: 97.8%;" />
+<td><a class="reference internal image-reference" href="../_images/window_eeglab_linux7.png"><img alt="pop_newtimef window in EEGLAB (MATLAB) on Linux" src="../_images/window_eeglab_linux7.png" style="width: 97.8%;" />
 </a>
 </td>
-<td><a class="reference internal image-reference" href="../_images/window_eegprep_linux4.png"><img alt="pop_newtimef window in EEGPrep (Python) on Linux" src="../_images/window_eegprep_linux4.png" style="width: 100.0%;" />
+<td><a class="reference internal image-reference" href="../_images/window_eegprep_linux7.png"><img alt="pop_newtimef window in EEGPrep (Python) on Linux" src="../_images/window_eegprep_linux7.png" style="width: 100.0%;" />
 </a>
 </td>
 </tr>
 <tr class="row-even"><th class="stub"><p>Windows</p></th>
-<td><a class="reference internal image-reference" href="../_images/window_eeglab_windows4.png"><img alt="pop_newtimef window in EEGLAB (MATLAB) on Windows" src="../_images/window_eeglab_windows4.png" style="width: 96.1%;" />
+<td><a class="reference internal image-reference" href="../_images/window_eeglab_windows6.png"><img alt="pop_newtimef window in EEGLAB (MATLAB) on Windows" src="../_images/window_eeglab_windows6.png" style="width: 96.1%;" />
 </a>
 </td>
-<td><a class="reference internal image-reference" href="../_images/window_eegprep_windows4.png"><img alt="pop_newtimef window in EEGPrep (Python) on Windows" src="../_images/window_eegprep_windows4.png" style="width: 99.6%;" />
+<td><a class="reference internal image-reference" href="../_images/window_eegprep_windows6.png"><img alt="pop_newtimef window in EEGPrep (Python) on Windows" src="../_images/window_eegprep_windows6.png" style="width: 99.6%;" />
 </a>
 </td>
 </tr>
@@ -617,26 +626,26 @@ Python both run as Intel code under emulation.</p></td>
 </thead>
 <tbody>
 <tr class="row-even"><th class="stub"><p>macOS</p></th>
-<td><a class="reference internal image-reference" href="../_images/output_eeglab_mac5.png"><img alt="pop_newtimef output in EEGLAB (MATLAB) on macOS" src="../_images/output_eeglab_mac5.png" style="width: 79.1%;" />
+<td><a class="reference internal image-reference" href="../_images/output_eeglab_mac8.png"><img alt="pop_newtimef output in EEGLAB (MATLAB) on macOS" src="../_images/output_eeglab_mac8.png" style="width: 79.1%;" />
 </a>
 </td>
-<td><a class="reference internal image-reference" href="../_images/output_eegprep_mac5.png"><img alt="pop_newtimef output in EEGPrep (Python) on macOS" src="../_images/output_eegprep_mac5.png" style="width: 51.3%;" />
+<td><a class="reference internal image-reference" href="../_images/output_eegprep_mac8.png"><img alt="pop_newtimef output in EEGPrep (Python) on macOS" src="../_images/output_eegprep_mac8.png" style="width: 51.3%;" />
 </a>
 </td>
 </tr>
 <tr class="row-odd"><th class="stub"><p>Linux</p></th>
-<td><a class="reference internal image-reference" href="../_images/output_eeglab_linux5.png"><img alt="pop_newtimef output in EEGLAB (MATLAB) on Linux" src="../_images/output_eeglab_linux5.png" style="width: 100.0%;" />
+<td><a class="reference internal image-reference" href="../_images/output_eeglab_linux8.png"><img alt="pop_newtimef output in EEGLAB (MATLAB) on Linux" src="../_images/output_eeglab_linux8.png" style="width: 100.0%;" />
 </a>
 </td>
-<td><a class="reference internal image-reference" href="../_images/output_eegprep_linux5.png"><img alt="pop_newtimef output in EEGPrep (Python) on Linux" src="../_images/output_eegprep_linux5.png" style="width: 52.0%;" />
+<td><a class="reference internal image-reference" href="../_images/output_eegprep_linux8.png"><img alt="pop_newtimef output in EEGPrep (Python) on Linux" src="../_images/output_eegprep_linux8.png" style="width: 52.0%;" />
 </a>
 </td>
 </tr>
 <tr class="row-even"><th class="stub"><p>Windows</p></th>
-<td><a class="reference internal image-reference" href="../_images/output_eeglab_windows5.png"><img alt="pop_newtimef output in EEGLAB (MATLAB) on Windows" src="../_images/output_eeglab_windows5.png" style="width: 40.0%;" />
+<td><a class="reference internal image-reference" href="../_images/output_eeglab_windows7.png"><img alt="pop_newtimef output in EEGLAB (MATLAB) on Windows" src="../_images/output_eeglab_windows7.png" style="width: 40.0%;" />
 </a>
 </td>
-<td><a class="reference internal image-reference" href="../_images/output_eegprep_windows5.png"><img alt="pop_newtimef output in EEGPrep (Python) on Windows" src="../_images/output_eegprep_windows5.png" style="width: 51.4%;" />
+<td><a class="reference internal image-reference" href="../_images/output_eegprep_windows7.png"><img alt="pop_newtimef output in EEGPrep (Python) on Windows" src="../_images/output_eegprep_windows7.png" style="width: 51.4%;" />
 </a>
 </td>
 </tr>
@@ -718,7 +727,7 @@ Python both run as Intel code under emulation.</p></td>
 </tbody>
 </table>
 </div>
-<a class="reference internal image-reference" href="../_images/numbers_mac5.png"><img alt="Distance between EEGLAB and EEGPrep for each pop_newtimef test case on macOS" src="../_images/numbers_mac5.png" style="width: 640px;" />
+<a class="reference internal image-reference" href="../_images/numbers_mac8.png"><img alt="Distance between EEGLAB and EEGPrep for each pop_newtimef test case on macOS" src="../_images/numbers_mac8.png" style="width: 640px;" />
 </a>
 </section>
 <section id="linux">
@@ -791,7 +800,7 @@ Python both run as Intel code under emulation.</p></td>
 </tbody>
 </table>
 </div>
-<a class="reference internal image-reference" href="../_images/numbers_linux5.png"><img alt="Distance between EEGLAB and EEGPrep for each pop_newtimef test case on Linux" src="../_images/numbers_linux5.png" style="width: 640px;" />
+<a class="reference internal image-reference" href="../_images/numbers_linux8.png"><img alt="Distance between EEGLAB and EEGPrep for each pop_newtimef test case on Linux" src="../_images/numbers_linux8.png" style="width: 640px;" />
 </a>
 </section>
 <section id="windows">
@@ -864,7 +873,7 @@ Python both run as Intel code under emulation.</p></td>
 </tbody>
 </table>
 </div>
-<a class="reference internal image-reference" href="../_images/numbers_windows5.png"><img alt="Distance between EEGLAB and EEGPrep for each pop_newtimef test case on Windows" src="../_images/numbers_windows5.png" style="width: 640px;" />
+<a class="reference internal image-reference" href="../_images/numbers_windows7.png"><img alt="Distance between EEGLAB and EEGPrep for each pop_newtimef test case on Windows" src="../_images/numbers_windows7.png" style="width: 640px;" />
 </a>
 </section>
 </section>
@@ -1187,11 +1196,11 @@ of the EEGLAB figure are light.</p></li>
       </div>
     </a>
     <a class="right-next"
-       href="pop_reref.html"
+       href="pop_rejchan.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">pop_reref</p>
+        <p class="prev-next-title">pop_rejchan</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

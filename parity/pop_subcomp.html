@@ -1,0 +1,1307 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>pop_subcomp &#8212; EEGPrep manual</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "light";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=55c26ed414f5f8a31ebb" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=55c26ed414f5f8a31ebb" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/togglebutton.css?v=9c3e77be" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=fd6457a4" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=06db72ef" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=55c26ed414f5f8a31ebb"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=55c26ed414f5f8a31ebb" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=55c26ed414f5f8a31ebb" />
+
+    <script src="../_static/documentation_options.js?v=8fa8b3e9"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=6dbb43f8"></script>
+    <script>let toggleHintShow = 'Click to show';</script>
+    <script>let toggleHintHide = 'Click to hide';</script>
+    <script>let toggleOpenOnPrint = 'true';</script>
+    <script src="../_static/togglebutton.js?v=b8b12719"></script>
+    <script src="../_static/design-tabs.js?v=f930bc37"></script>
+    <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'parity/pop_subcomp';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="icon" href="../_static/logo.jpg"/>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Admin functions" href="adminfunc.html" />
+    <link rel="prev" title="pop_spectopo" href="pop_spectopo.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.6.0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="light">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the EEGPrep manual..."
+         aria-label="Search the EEGPrep manual..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+    
+    
+    
+    <img src="../_static/logo.jpg" class="logo__image only-light" alt=""/>
+    <img src="../_static/logo.jpg" class="logo__image only-dark pst-js-only" alt=""/>
+  
+  
+    <p class="title logo__title">eegprep</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_guide/index.html">
+    User Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../auto_examples/index.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Parity with EEGLAB
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api/index.html">
+    Functions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../faq.html">
+    FAQ
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../references.html">
+    References
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../contributing.html">
+    Contributing to EEGPrep
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../development.html">
+    Development Setup
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../releasing.html">
+    Releasing
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../changelog.html">
+    Changelog
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../pyodide_benchmark.html">
+    Pyodide browser execution, benchmarks, and ICLabel parity
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+      
+        <div class="navbar-item">
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button></div>
+      
+        <div class="navbar-item">
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/sccn/eegprep" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fab fa-github-square fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../user_guide/index.html">
+    User Guide
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../auto_examples/index.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Parity with EEGLAB
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../api/index.html">
+    Functions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../faq.html">
+    FAQ
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../references.html">
+    References
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../contributing.html">
+    Contributing to EEGPrep
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../development.html">
+    Development Setup
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../releasing.html">
+    Releasing
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../changelog.html">
+    Changelog
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../pyodide_benchmark.html">
+    Pyodide browser execution, benchmarks, and ICLabel parity
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button></div>
+        
+          <div class="navbar-item">
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/sccn/eegprep" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fab fa-github-square fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar"><svg class="pst-icon svg-inline--fa" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1 current active has-children"><a class="reference internal" href="popfunc.html">Pop functions</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="pop_chanedit.html">pop_chanedit</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_eegfiltnew.html">pop_eegfiltnew</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_eegthresh.html">pop_eegthresh</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_epoch.html">pop_epoch</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_erpimage.html">pop_erpimage</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_interp.html">pop_interp</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_jointprob.html">pop_jointprob</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_loadset.html">pop_loadset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_newtimef.html">pop_newtimef</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_rejchan.html">pop_rejchan</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_rejkurt.html">pop_rejkurt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_reref.html">pop_reref</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_resample.html">pop_resample</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_rmbase.html">pop_rmbase</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_rmdat.html">pop_rmdat</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_runica.html">pop_runica</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_select.html">pop_select</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_selectevent.html">pop_selectevent</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pop_spectopo.html">pop_spectopo</a></li>
+<li class="toctree-l2 current active"><a class="current reference internal" href="#">pop_subcomp</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1"><a class="reference internal" href="adminfunc.html">Admin functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sigprocfunc.html">Signal processing functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guifunc.html">GUI functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="miscfunc.html">Miscellaneous functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="statistics.html">Statistics functions</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Parity with EEGLAB</a></li>
+    
+    
+    <li class="breadcrumb-item"><a href="popfunc.html" class="nav-link">Pop functions</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">pop_subcomp</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="pop-subcomp">
+<h1>pop_subcomp<a class="headerlink" href="#pop-subcomp" title="Link to this heading">#</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">pop_subcomp</span></code> removes independent components from the data of a dataset (menu
+<strong>Tools &gt; Remove components from data</strong>). This page compares its window, the ERP
+after three components are removed, and the data and the ICA matrices after the
+call, in EEGLAB and in EEGPrep. How a comparison is made and what its bound means
+is explained in <a class="reference internal" href="index.html"><span class="doc">Parity with EEGLAB</span></a>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 14.0%" />
+<col style="width: 86.0%" />
+</colgroup>
+<tbody>
+<tr class="row-odd"><th class="stub"><p>Window</p></th>
+<td><p>Same title, labels, order and empty edit boxes on macOS, Linux and Windows.
+The style of the buttons differs, and so does the size of the window on
+macOS and Windows.</p></td>
+</tr>
+<tr class="row-even"><th class="stub"><p>Output</p></th>
+<td><p>The ERP traces and the scalp map show the same data. The layout and the
+colours of the figure differ.</p></td>
+</tr>
+<tr class="row-odd"><th class="stub"><p>Numbers</p></th>
+<td><p>9 of 9 test cases are within the bound on macOS, on Linux and on Windows. 7
+are identical to EEGLAB, bit for bit, on macOS, 6 on Windows and none on
+Linux. The largest distance is 5.9e-07, on Linux.</p></td>
+</tr>
+<tr class="row-even"><th class="stub"><p>Windows</p></th>
+<td><p>Captured in a Windows 11 virtual machine on an ARM processor. MATLAB is
+release R2024b there, where macOS and Linux have R2025b, and MATLAB and
+Python both run as Intel code under emulation.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<section id="window">
+<h2>Window<a class="headerlink" href="#window" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="parity-figures table">
+<colgroup>
+<col style="width: 12.0%" />
+<col style="width: 44.0%" />
+<col style="width: 44.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head stub"></th>
+<th class="head"><p>EEGLAB (MATLAB)</p></th>
+<th class="head"><p>EEGPrep (Python)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><th class="stub"><p>macOS</p></th>
+<td><a class="reference internal image-reference" href="../_images/window_eeglab_mac18.png"><img alt="pop_subcomp window in EEGLAB (MATLAB) on macOS" src="../_images/window_eeglab_mac18.png" style="width: 94.6%;" />
+</a>
+</td>
+<td><a class="reference internal image-reference" href="../_images/window_eegprep_mac18.png"><img alt="pop_subcomp window in EEGPrep (Python) on macOS" src="../_images/window_eegprep_mac18.png" style="width: 94.7%;" />
+</a>
+</td>
+</tr>
+<tr class="row-odd"><th class="stub"><p>Linux</p></th>
+<td><a class="reference internal image-reference" href="../_images/window_eeglab_linux18.png"><img alt="pop_subcomp window in EEGLAB (MATLAB) on Linux" src="../_images/window_eeglab_linux18.png" style="width: 100.0%;" />
+</a>
+</td>
+<td><a class="reference internal image-reference" href="../_images/window_eegprep_linux18.png"><img alt="pop_subcomp window in EEGPrep (Python) on Linux" src="../_images/window_eegprep_linux18.png" style="width: 100.0%;" />
+</a>
+</td>
+</tr>
+<tr class="row-even"><th class="stub"><p>Windows</p></th>
+<td><a class="reference internal image-reference" href="../_images/window_eeglab_windows16.png"><img alt="pop_subcomp window in EEGLAB (MATLAB) on Windows" src="../_images/window_eeglab_windows16.png" style="width: 92.6%;" />
+</a>
+</td>
+<td><a class="reference internal image-reference" href="../_images/window_eegprep_windows16.png"><img alt="pop_subcomp window in EEGPrep (Python) on Windows" src="../_images/window_eegprep_windows16.png" style="width: 97.0%;" />
+</a>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>All captures of this table are shown at one common scale. Click one to open the original.</p>
+</section>
+<section id="output">
+<h2>Output<a class="headerlink" href="#output" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="parity-figures table">
+<colgroup>
+<col style="width: 12.0%" />
+<col style="width: 44.0%" />
+<col style="width: 44.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head stub"></th>
+<th class="head"><p>EEGLAB (MATLAB)</p></th>
+<th class="head"><p>EEGPrep (Python)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><th class="stub"><p>macOS</p></th>
+<td><a class="reference internal image-reference" href="../_images/output_eeglab_mac19.png"><img alt="pop_subcomp output in EEGLAB (MATLAB) on macOS" src="../_images/output_eeglab_mac19.png" style="width: 79.1%;" />
+</a>
+</td>
+<td><a class="reference internal image-reference" href="../_images/output_eegprep_mac19.png"><img alt="pop_subcomp output in EEGPrep (Python) on macOS" src="../_images/output_eegprep_mac19.png" style="width: 57.0%;" />
+</a>
+</td>
+</tr>
+<tr class="row-odd"><th class="stub"><p>Linux</p></th>
+<td><a class="reference internal image-reference" href="../_images/output_eeglab_linux19.png"><img alt="pop_subcomp output in EEGLAB (MATLAB) on Linux" src="../_images/output_eeglab_linux19.png" style="width: 100.0%;" />
+</a>
+</td>
+<td><a class="reference internal image-reference" href="../_images/output_eegprep_linux19.png"><img alt="pop_subcomp output in EEGPrep (Python) on Linux" src="../_images/output_eegprep_linux19.png" style="width: 57.7%;" />
+</a>
+</td>
+</tr>
+<tr class="row-even"><th class="stub"><p>Windows</p></th>
+<td><a class="reference internal image-reference" href="../_images/output_eeglab_windows17.png"><img alt="pop_subcomp output in EEGLAB (MATLAB) on Windows" src="../_images/output_eeglab_windows17.png" style="width: 40.0%;" />
+</a>
+</td>
+<td><a class="reference internal image-reference" href="../_images/output_eegprep_windows17.png"><img alt="pop_subcomp output in EEGPrep (Python) on Windows" src="../_images/output_eegprep_windows17.png" style="width: 57.1%;" />
+</a>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>All captures of this table are shown at one common scale. Click one to open the original.</p>
+</section>
+<section id="numbers">
+<h2>Numbers<a class="headerlink" href="#numbers" title="Link to this heading">#</a></h2>
+<p>One distance per test case, computed on the data of the dataset after the call (EEG.data), or its ICA weight matrix (EEG.icaweights) or inverse weight matrix (EEG.icawinv) where the name of the test case says so: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.</p>
+<section id="macos">
+<h3>macOS<a class="headerlink" href="#macos" title="Link to this heading">#</a></h3>
+<p>Largest distance 1.6e-15, bound 1.0e-05: <strong>passes</strong>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Test case</p></th>
+<th class="head"><p>Largest difference</p></th>
+<th class="head"><p>Largest EEGLAB value</p></th>
+<th class="head"><p>Distance</p></th>
+<th class="head"><p>Within the bound</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">remove_component_1</span></code></p></td>
+<td><p>0</p></td>
+<td><p>536.908</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6</span></code></p></td>
+<td><p>0</p></td>
+<td><p>145.280</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6_icaweights</span></code></p></td>
+<td><p>4.4e-16</p></td>
+<td><p>1.720</p></td>
+<td><p>2.6e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6_icawinv</span></code></p></td>
+<td><p>8.3e-15</p></td>
+<td><p>5.280</p></td>
+<td><p>1.6e-15</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">remove_components_2_5_no_plot_flag</span></code></p></td>
+<td><p>0</p></td>
+<td><p>525.565</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">keep_components_1_to_10</span></code></p></td>
+<td><p>0</p></td>
+<td><p>510.076</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">keep_component_4</span></code></p></td>
+<td><p>0</p></td>
+<td><p>52.958</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">remove_flagged_components</span></code></p></td>
+<td><p>0</p></td>
+<td><p>145.280</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">remove_twice</span></code></p></td>
+<td><p>0</p></td>
+<td><p>142.269</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="reference internal image-reference" href="../_images/numbers_mac19.png"><img alt="Distance between EEGLAB and EEGPrep for each pop_subcomp test case on macOS" src="../_images/numbers_mac19.png" style="width: 640px;" />
+</a>
+</section>
+<section id="linux">
+<h3>Linux<a class="headerlink" href="#linux" title="Link to this heading">#</a></h3>
+<p>Largest distance 5.9e-07, bound 1.0e-05: <strong>passes</strong>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Test case</p></th>
+<th class="head"><p>Largest difference</p></th>
+<th class="head"><p>Largest EEGLAB value</p></th>
+<th class="head"><p>Distance</p></th>
+<th class="head"><p>Within the bound</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">remove_component_1</span></code></p></td>
+<td><p>1.5e-04</p></td>
+<td><p>536.908</p></td>
+<td><p>2.8e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6</span></code></p></td>
+<td><p>6.1e-05</p></td>
+<td><p>145.280</p></td>
+<td><p>4.2e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6_icaweights</span></code></p></td>
+<td><p>4.4e-16</p></td>
+<td><p>1.720</p></td>
+<td><p>2.6e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6_icawinv</span></code></p></td>
+<td><p>1.2e-14</p></td>
+<td><p>5.280</p></td>
+<td><p>2.2e-15</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">remove_components_2_5_no_plot_flag</span></code></p></td>
+<td><p>1.2e-04</p></td>
+<td><p>525.565</p></td>
+<td><p>2.3e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">keep_components_1_to_10</span></code></p></td>
+<td><p>1.5e-04</p></td>
+<td><p>510.076</p></td>
+<td><p>3.0e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">keep_component_4</span></code></p></td>
+<td><p>1.7e-05</p></td>
+<td><p>52.958</p></td>
+<td><p>3.2e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">remove_flagged_components</span></code></p></td>
+<td><p>6.1e-05</p></td>
+<td><p>145.280</p></td>
+<td><p>4.2e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">remove_twice</span></code></p></td>
+<td><p>8.4e-05</p></td>
+<td><p>142.269</p></td>
+<td><p>5.9e-07</p></td>
+<td><p>yes</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="reference internal image-reference" href="../_images/numbers_linux19.png"><img alt="Distance between EEGLAB and EEGPrep for each pop_subcomp test case on Linux" src="../_images/numbers_linux19.png" style="width: 640px;" />
+</a>
+</section>
+<section id="windows">
+<h3>Windows<a class="headerlink" href="#windows" title="Link to this heading">#</a></h3>
+<p>Largest distance 5.4e-08, bound 1.0e-05: <strong>passes</strong>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Test case</p></th>
+<th class="head"><p>Largest difference</p></th>
+<th class="head"><p>Largest EEGLAB value</p></th>
+<th class="head"><p>Distance</p></th>
+<th class="head"><p>Within the bound</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">remove_component_1</span></code></p></td>
+<td><p>0</p></td>
+<td><p>536.908</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6</span></code></p></td>
+<td><p>0</p></td>
+<td><p>145.280</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6_icaweights</span></code></p></td>
+<td><p>4.4e-16</p></td>
+<td><p>1.720</p></td>
+<td><p>2.6e-16</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6_icawinv</span></code></p></td>
+<td><p>1.0e-14</p></td>
+<td><p>5.280</p></td>
+<td><p>1.9e-15</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">remove_components_2_5_no_plot_flag</span></code></p></td>
+<td><p>0</p></td>
+<td><p>525.565</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">keep_components_1_to_10</span></code></p></td>
+<td><p>0</p></td>
+<td><p>510.076</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">keep_component_4</span></code></p></td>
+<td><p>0</p></td>
+<td><p>52.958</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">remove_flagged_components</span></code></p></td>
+<td><p>0</p></td>
+<td><p>145.280</p></td>
+<td><p>identical</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">remove_twice</span></code></p></td>
+<td><p>7.6e-06</p></td>
+<td><p>142.269</p></td>
+<td><p>5.4e-08</p></td>
+<td><p>yes</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="reference internal image-reference" href="../_images/numbers_windows17.png"><img alt="Distance between EEGLAB and EEGPrep for each pop_subcomp test case on Windows" src="../_images/numbers_windows17.png" style="width: 640px;" />
+</a>
+</section>
+</section>
+<section id="how-it-was-made">
+<h2>How it was made<a class="headerlink" href="#how-it-was-made" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><strong>Date:</strong> 2026-12-20 (UTC).</p></li>
+<li><p><strong>EEGLAB:</strong> commit <a class="reference external" href="https://github.com/sccn/eeglab/commit/c5dfac635b4efc25789af53311f98fc58f686fb4">c5dfac635</a> of the default branch, a clean clone on each system.</p></li>
+<li><p><strong>EEGPrep:</strong> commit <a class="reference external" href="https://github.com/sccn/eegprep/commit/3b1b9bc16a3dc2aefadd84b509cef7535a6d05ae">3b1b9bc16</a> of the default branch, a clean clone on each system.</p></li>
+<li><p><strong>Input files:</strong> <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data_epochs_ica.set</span></code> of that EEGLAB commit, with the <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> data file of each dataset. Their SHA-256 digests are the same on every system.</p></li>
+<li><p><strong>Threads:</strong> one computing thread in both programs.</p></li>
+<li><p><strong>EEGLAB options:</strong> <code class="docutils literal notranslate"><span class="pre">option_single</span></code> is 1 (1 is the default of EEGLAB: data in single precision).</p></li>
+</ul>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>System</p></th>
+<th class="head"><p>Operating system</p></th>
+<th class="head"><p>MATLAB</p></th>
+<th class="head"><p>Python, NumPy, SciPy, Matplotlib, Qt</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>macOS</p></td>
+<td><p>macOS-14.6.1-arm64-arm-64bit (arm64)</p></td>
+<td><p>25.2.0.3055257 (R2025b) Update 2 (MACA64)</p></td>
+<td><p>3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.1</p></td>
+</tr>
+<tr class="row-odd"><td><p>Linux</p></td>
+<td><p>Linux-6.8.0-149-generic-x86_64-with-glibc2.35 (x86_64)</p></td>
+<td><p>25.2.0.3360999 (R2025b) Update 7 (GLNXA64)</p></td>
+<td><p>3.12.13, 2.5.5, 1.18.1, 3.11.2, 6.12.0</p></td>
+</tr>
+<tr class="row-even"><td><p>Windows</p></td>
+<td><p>Windows-11-10.0.26100-SP0 (ARM64)</p></td>
+<td><p>24.2.0.2923080 (R2024b) Update 6 (PCWIN64)</p></td>
+<td><p>3.12.16, 2.5.5, 1.18.1, 3.11.2, 6.12.0</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The calls in EEGLAB, where <code class="docutils literal notranslate"><span class="pre">fixtures</span></code> is the folder of the input files:</p>
+<div class="highlight-matlab notranslate"><div class="highlight"><pre><span></span><span class="c">% remove_component_1</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">EEG</span><span class="p">.</span><span class="n">data</span><span class="p">;</span>
+
+<span class="c">% remove_components_1_3_6</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="mi">6</span><span class="p">],</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">EEG</span><span class="p">.</span><span class="n">data</span><span class="p">;</span>
+
+<span class="c">% remove_components_1_3_6_icaweights</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="mi">6</span><span class="p">],</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">EEG</span><span class="p">.</span><span class="n">icaweights</span><span class="p">;</span>
+
+<span class="c">% remove_components_1_3_6_icawinv</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="mi">6</span><span class="p">],</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">EEG</span><span class="p">.</span><span class="n">icawinv</span><span class="p">;</span>
+
+<span class="c">% remove_components_2_5_no_plot_flag</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="p">[</span><span class="mi">2</span><span class="w"> </span><span class="mi">5</span><span class="p">]);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">EEG</span><span class="p">.</span><span class="n">data</span><span class="p">;</span>
+
+<span class="c">% keep_components_1_to_10</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">:</span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">EEG</span><span class="p">.</span><span class="n">data</span><span class="p">;</span>
+
+<span class="c">% keep_component_4</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">EEG</span><span class="p">.</span><span class="n">data</span><span class="p">;</span>
+
+<span class="c">% remove_flagged_components</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="p">.</span><span class="n">reject</span><span class="p">.</span><span class="n">gcompreject</span><span class="p">([</span><span class="mi">1</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="mi">6</span><span class="p">])</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="p">[],</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">EEG</span><span class="p">.</span><span class="n">data</span><span class="p">;</span>
+
+<span class="c">% remove_twice</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="w"> </span><span class="mi">3</span><span class="p">],</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="n">value</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">EEG</span><span class="p">.</span><span class="n">data</span><span class="p">;</span>
+
+<span class="c">% output figure</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_loadset</span><span class="p">(</span><span class="s">&#39;filename&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;filepath&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">fixtures</span><span class="p">);</span>
+<span class="n">EEG</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="mi">6</span><span class="p">],</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="nb">figure</span><span class="p">;</span><span class="w"> </span><span class="n">pop_timtopo</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span><span class="w"> </span><span class="p">[</span><span class="n">EEG</span><span class="p">.</span><span class="n">xmin</span><span class="w"> </span><span class="n">EEG</span><span class="p">.</span><span class="n">xmax</span><span class="p">]</span><span class="o">*</span><span class="mi">1000</span><span class="p">,</span><span class="w"> </span><span class="nb">NaN</span><span class="p">,</span><span class="w"> </span><span class="s">&#39;ERP data and scalp maps&#39;</span><span class="p">);</span>
+</pre></div>
+</div>
+<p>The same calls in EEGPrep:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># remove_component_1</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;data&#39;</span><span class="p">]</span>
+
+<span class="c1"># remove_components_1_3_6</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;data&#39;</span><span class="p">]</span>
+
+<span class="c1"># remove_components_1_3_6_icaweights</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;icaweights&#39;</span><span class="p">]</span>
+
+<span class="c1"># remove_components_1_3_6_icawinv</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;icawinv&#39;</span><span class="p">]</span>
+
+<span class="c1"># remove_components_2_5_no_plot_flag</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;data&#39;</span><span class="p">]</span>
+
+<span class="c1"># keep_components_1_to_10</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">11</span><span class="p">)),</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;data&#39;</span><span class="p">]</span>
+
+<span class="c1"># keep_component_4</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;data&#39;</span><span class="p">]</span>
+
+<span class="c1"># remove_flagged_components</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;reject&#39;</span><span class="p">][</span><span class="s1">&#39;gcompreject&#39;</span><span class="p">][[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">5</span><span class="p">]]</span> <span class="o">=</span> <span class="mi">1</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="p">[],</span> <span class="mi">0</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;data&#39;</span><span class="p">]</span>
+
+<span class="c1"># remove_twice</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<span class="n">value</span> <span class="o">=</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;data&#39;</span><span class="p">]</span>
+
+<span class="c1"># output figure</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="n">fixtures</span> <span class="o">/</span> <span class="s1">&#39;eeglab_data_epochs_ica.set&#39;</span><span class="p">)</span>
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+<span class="n">figure</span> <span class="o">=</span> <span class="n">pop_timtopo</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="p">[</span><span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;xmin&#39;</span><span class="p">]</span> <span class="o">*</span> <span class="mi">1000</span><span class="p">,</span> <span class="n">EEG</span><span class="p">[</span><span class="s1">&#39;xmax&#39;</span><span class="p">]</span> <span class="o">*</span> <span class="mi">1000</span><span class="p">],</span> <span class="nb">float</span><span class="p">(</span><span class="s1">&#39;nan&#39;</span><span class="p">),</span> <span class="s1">&#39;ERP data and scalp maps&#39;</span><span class="p">)</span>
+</pre></div>
+</div>
+<details class="sd-sphinx-override sd-dropdown sd-card sd-mb-3">
+<summary class="sd-summary-title sd-card-header">
+<span class="sd-summary-text">SHA-256 digest of each capture</span><span class="sd-summary-state-marker sd-summary-chevron-right"><svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.72 18.78a.75.75 0 0 1 0-1.06L14.44 12 8.72 6.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0Z"></path></svg></span></summary><div class="sd-summary-content sd-card-body docutils">
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p class="sd-card-text">File</p></th>
+<th class="head"><p class="sd-card-text">SHA-256</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eeglab_mac.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">cdaf475d2ce658791fb505ea55ff081ea8285ea1164311c79e27d771bcc870a7</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eeglab_mac.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">7318dcaf097e1df81ea3fdd91221a7690b028e9426fecd108283b3fc60ba35ec</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eegprep_mac.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">7a17af04e95e206d2eb3e3fb0f4214be96bb73b700a6a2426ce5098118646a86</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eegprep_mac.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">4674bf2e36b49d711df0e14aee5ef0d9592f354fe0b6b41c4abf801546dc1bc7</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eeglab_linux.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">6f21c826ab0d1dae01133cfd4f1a004004de4e944a413bb2ba686b17fed77072</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eeglab_linux.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">2a995e5d1df0cb4a32739928f87f20e20668f8d97c4b1ea82f2aa8da4cb8d3bb</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eegprep_linux.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">269d88a711eefc2d86613004f286b30486be8f5ab80c171b134390ac8f154b52</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eegprep_linux.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">f57be594de7d954068cf7052a52ff87d89cad1d324f50a4e947af0eb3c3022b8</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eeglab_windows.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">2d17ceed1e6f34ecaa0115c6193aa21172b4d079223774f5e5041c0912cd3fb4</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eeglab_windows.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">4ef6dd2c7c67111319a67001475dd2e14e0aed94803e71eaa22de7a9a481c3ac</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eegprep_windows.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">92b45d0378653f3d09077ac05a7996c15ee32ec25420c932c690c2a15a96de80</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eegprep_windows.png</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">a9f49e3e38d35edcc4c2fc27b2da9b9d6d7061276d93ed3334cc9790b879f9e6</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</details></section>
+<section id="known-differences">
+<h2>Known differences<a class="headerlink" href="#known-differences" title="Link to this heading">#</a></h2>
+<p>Every difference seen in the captures and in the numbers of this page is listed
+here.</p>
+<p><strong>Numbers</strong></p>
+<p>The nine test cases are within the bound of 1e-05 on macOS, on Linux and on
+Windows. The largest distance is 5.9e-07.</p>
+<ul class="simple">
+<li><p><strong>On Linux, the data differ by single precision rounding.</strong> The seven test
+cases that compare the data are identical in the two programs on macOS. On
+Linux they are at 2.3e-07 to 5.9e-07: <code class="docutils literal notranslate"><span class="pre">remove_components_2_5_no_plot_flag</span></code>
+(2.3e-07), <code class="docutils literal notranslate"><span class="pre">remove_component_1</span></code> (2.8e-07), <code class="docutils literal notranslate"><span class="pre">keep_components_1_to_10</span></code>
+(3.0e-07), <code class="docutils literal notranslate"><span class="pre">keep_component_4</span></code> (3.2e-07), <code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6</span></code> and
+<code class="docutils literal notranslate"><span class="pre">remove_flagged_components</span></code> (4.2e-07 both) and <code class="docutils literal notranslate"><span class="pre">remove_twice</span></code> (5.9e-07).
+The largest difference is 1.5e-04 µV, in data that reach 537 µV, where one
+rounding step of a single precision number is 6.1e-05 µV. Both programs
+compute the cleaned data as the inverse weight matrix of the kept components
+times their activations, in single precision (<code class="docutils literal notranslate"><span class="pre">pop_subcomp.m</span></code>, line 175).
+In the values saved for this page, EEGLAB gives the same data on macOS and on
+Linux, bit for bit. EEGPrep gives these data on macOS, and data that differ
+from them by the distances above on Linux. The likely cause is the linear
+algebra library that computes the product in NumPy: it is not the same on
+macOS and on Linux, and two libraries may add the terms in a different order.
+This was not tested by giving NumPy the same library on both systems. No
+issue: the test cases pass.</p></li>
+<li><p><strong>On Windows, one test case differs by one rounding step.</strong> <code class="docutils literal notranslate"><span class="pre">remove_twice</span></code>
+(components 1 and 3 removed, then component 2 of the result) is at 5.4e-08 on
+Windows. The largest difference is 7.6e-06 µV for values up to 142 µV, which
+is one rounding step of a single precision number between 64 and 128 µV. The
+six other test cases that compare the data are identical on Windows. No
+issue: the test case passes.</p></li>
+<li><p><strong>The data depend on the machine in both programs.</strong> On Windows the data of
+EEGLAB differ from its data on macOS by 1.8e-07 to 6.4e-07 in the seven test
+cases. The data of EEGPrep differ in the same way, so the two programs agree
+with each other there. For example the largest value of
+<code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6</span></code> is 145.280075 µV on macOS and 145.280060 µV on
+Windows, in both programs.</p></li>
+<li><p><strong>The two ICA matrices differ at the rounding of double precision numbers.</strong>
+<code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6_icaweights</span></code> is at 2.6e-16 on the three systems.
+<code class="docutils literal notranslate"><span class="pre">remove_components_1_3_6_icawinv</span></code> is at 1.6e-15 on macOS, 2.2e-15 on Linux
+and 1.9e-15 on Windows. <code class="docutils literal notranslate"><span class="pre">pop_subcomp</span></code> computes neither matrix: it keeps
+rows of the first and columns of the second (<code class="docutils literal notranslate"><span class="pre">pop_subcomp.m</span></code>, lines 212 and
+213). The difference is there before the call. When the file is loaded, both
+programs scale the components to RMS microvolt and compute the inverse weight
+matrix again as a pseudo-inverse (<code class="docutils literal notranslate"><span class="pre">eeg_checkset.m</span></code>, lines 1018 to 1028).
+This cause is read in the code of the two programs, not measured. No issue:
+the test cases pass.</p></li>
+</ul>
+<p><strong>Window</strong></p>
+<ul class="simple">
+<li><p><strong>macOS: the EEGPrep window is 60 points shorter</strong> and 1 point wider, 539 × 199
+points against 538 × 259. Its rows are closer together, 26 points apart against
+36, and its edit boxes are 22 points high against 30. A label sits 4 to 5 points
+above the middle of its edit box, against 2 points below in EEGLAB. EEGPrep
+gives a window the same height on every system, the one EEGLAB gives it on
+Linux, while EEGLAB makes its own windows 1.5 times taller on macOS. This
+difference is intended and was decided in issue
+<a class="reference external" href="https://github.com/sccn/eegprep/issues/1221">#1221</a>.</p></li>
+<li><p><strong>macOS: the text of the buttons is dark blue in EEGPrep</strong> and black in EEGLAB,
+and the buttons have square corners against rounded ones.</p></li>
+<li><p><strong>macOS: the letters of the labels are closer together in EEGPrep.</strong> The first
+label is 418 points wide against 436. The label
+<code class="docutils literal notranslate"><span class="pre">List</span> <span class="pre">of</span> <span class="pre">component(s)</span> <span class="pre">to</span> <span class="pre">remove</span> <span class="pre">from</span> <span class="pre">data</span></code> is 287 points wide against 294,
+and <code class="docutils literal notranslate"><span class="pre">Or</span> <span class="pre">list</span> <span class="pre">of</span> <span class="pre">component(s)</span> <span class="pre">to</span> <span class="pre">retain</span></code> is 220 points wide against 224.</p></li>
+<li><p>macOS: the title bars of the two windows are grey because neither window was
+the active one when it was captured. This is the state of the desktop, not a
+difference between the two programs (see <a class="reference internal" href="index.html"><span class="doc">Parity with EEGLAB</span></a>).</p></li>
+<li><p><strong>Linux: the buttons are grey with square corners in EEGPrep</strong>, light blue with
+rounded corners in EEGLAB.</p></li>
+<li><p><strong>Linux: the EEGPrep title bar has no minimize and no maximize button.</strong> The
+EEGLAB title bar has four buttons: an upward arrow, minimize, maximize and
+close. The EEGPrep title bar has two: the upward arrow and close.</p></li>
+<li><p><strong>Linux: a label is 2 pixels lower in EEGPrep.</strong> The edit boxes are at the same
+height in both programs, and both windows have the same size, 569 × 205
+pixels.</p></li>
+<li><p><strong>Windows: the EEGPrep window is 37 pixels taller</strong> and 50 pixels wider, 1104 ×
+402 pixels against 1054 × 365, at a display scale of 200 %. Its rows are further
+apart, 52 pixels against 48, and its edit boxes are 44 pixels high against 40.
+A label sits 3 to 5 pixels above the middle of its edit box, and at the middle
+in EEGLAB. This is the reverse of macOS: EEGPrep gives a window the same height
+on every system, and on Windows that height is larger than the one of EEGLAB.
+The height on Windows is followed in issue
+<a class="reference external" href="https://github.com/sccn/eegprep/issues/1221">#1221</a>.</p></li>
+<li><p><strong>Windows: the buttons are grey with a dark border in EEGPrep</strong>, nearly white
+with a thin border in EEGLAB. The edit boxes have a thicker and darker border
+in EEGPrep. The EEGPrep title bar has no minimize and no maximize button. The
+EEGLAB title bar has both. The two title bars have the same height, 58 pixels.</p></li>
+<li><p><strong>Windows: the text of the window is not in the same font</strong> in the two
+programs, and the letters are thinner in EEGPrep. The label
+<code class="docutils literal notranslate"><span class="pre">List</span> <span class="pre">of</span> <span class="pre">component(s)</span> <span class="pre">to</span> <span class="pre">remove</span> <span class="pre">from</span> <span class="pre">data</span></code> is 584 pixels wide in EEGPrep
+against 577. On macOS and Linux the letters have the same shape in both.</p></li>
+</ul>
+<p>The style of the controls is shared by all the windows of EEGPrep and is followed
+in issue <a class="reference external" href="https://github.com/sccn/eegprep/issues/745">#745</a>.</p>
+<p><strong>Output</strong></p>
+<p>The figure is the ERP of the 80 epochs of <code class="docutils literal notranslate"><span class="pre">eeglab_data_epochs_ica.set</span></code> after
+components 1, 3 and 6 are removed, drawn by <code class="docutils literal notranslate"><span class="pre">pop_timtopo</span></code>.</p>
+<ul class="simple">
+<li><p><strong>The figure does not have the same shape.</strong> EEGLAB uses the default figure
+size of MATLAB: 1111 × 725 points on macOS and 1404 × 902 pixels on Linux.
+EEGPrep opens a smaller figure: 800 × 672 points on macOS and 810 × 673
+pixels on Linux.</p></li>
+<li><p><strong>The title is not at the same place.</strong> EEGLAB centres it at the top of the
+figure. EEGPrep writes it at the left, above the traces. The title bar reads
+<code class="docutils literal notranslate"><span class="pre">Figure</span> <span class="pre">1:</span> <span class="pre">timtopo()</span></code> in EEGLAB and <code class="docutils literal notranslate"><span class="pre">Figure</span> <span class="pre">1</span></code> in EEGPrep.</p></li>
+<li><p><strong>The traces do not have the same colours</strong>, and EEGPrep adds dotted
+horizontal grid lines.</p></li>
+<li><p><strong>The colour bar is not at the same place</strong>: just above the right end of the
+traces in EEGLAB, higher and beside the map in EEGPrep, where it is also
+taller. Its <code class="docutils literal notranslate"><span class="pre">+</span></code> and <code class="docutils literal notranslate"><span class="pre">-</span></code> are on its left in EEGLAB and on its right in
+EEGPrep.</p></li>
+<li><p><strong>The line that joins the map to the traces does not end at the same place.</strong>
+It reaches into the head in EEGLAB. In EEGPrep it stops below the head and
+leaves a gap. This line is thicker in EEGLAB. The vertical blue line under it
+spans the same range of the data in both programs and is thicker in EEGPrep.</p></li>
+<li><p><strong>The tick marks are not the same.</strong> The two y axes have the same ticks, one
+every 5 µV. EEGLAB also draws tick marks on the top and right sides of the
+plot. The tick marks point into the plot in EEGLAB and out of it in EEGPrep.</p></li>
+<li><p><strong>The text is not the same</strong>: the font differs, the axis labels are larger in
+EEGLAB, and the latency above the map (<code class="docutils literal notranslate"><span class="pre">336</span></code>) is bold in EEGPrep and regular
+in EEGLAB. Negative tick labels have a hyphen in EEGLAB (<code class="docutils literal notranslate"><span class="pre">-1000</span></code>) and the
+longer minus sign in EEGPrep (<code class="docutils literal notranslate"><span class="pre">−1000</span></code>).</p></li>
+<li><p><strong>The scalp map does not have the same size.</strong> Its outline is 136 points across
+in EEGLAB against 118 in EEGPrep on macOS, and 170 pixels against 118 on
+Linux. The EEGLAB figure is larger too: the map takes 12 % of its width,
+against 15 % in EEGPrep.</p></li>
+<li><p><strong>The nose of the head is not drawn the same way</strong>: narrow with a round tip in
+EEGLAB, wider with a sharp tip in EEGPrep.</p></li>
+<li><p><strong>The background is white in EEGPrep</strong> and light blue in EEGLAB.</p></li>
+<li><p>MATLAB R2025b shows a new figure as a tab of its “Figures” window. For this
+page the figure is opened as a separate window, so that it can be captured.</p></li>
+<li><p>The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
+the Matplotlib toolbar. This difference is intended.</p></li>
+<li><p><strong>Windows: the EEGLAB figure is smaller.</strong> It is 1124 × 995 pixels against 1604
+× 1332 for EEGPrep, at a display scale of 200 %. MATLAB is release R2024b on
+that machine: its figure has the older default size, a menu bar and a toolbar
+where R2025b has a toolstrip, and it opens as a separate window by itself. In
+the EEGLAB capture the latency <code class="docutils literal notranslate"><span class="pre">336</span></code> is just under the title with no space
+between them, the <code class="docutils literal notranslate"><span class="pre">+</span></code> of the colour bar is drawn over the bar, and the label
+of the latency axis reaches the bottom edge of the window.</p></li>
+<li><p>Windows: the title bar and the toolbar of the EEGPrep figure are dark, and those
+of the EEGLAB figure are light.</p></li>
+</ul>
+<p>The figure differences are followed in issue
+<a class="reference external" href="https://github.com/sccn/eegprep/issues/1226">#1226</a>.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="pop_spectopo.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">pop_spectopo</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="adminfunc.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Admin functions</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=55c26ed414f5f8a31ebb"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=55c26ed414f5f8a31ebb"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2024-2026, EEGPrep contributors.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.1.0.
+    <br/>
+  </p>
+</div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>
