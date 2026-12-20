@@ -11,6 +11,7 @@ from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.misc import finite_matmul, round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list, channel_has_coordinates
+from eegprep.functions.popfunc._event_utils import events_as_list
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.eeg_findboundaries import eeg_findboundaries
 from eegprep.functions.popfunc.plot_utils import (
@@ -309,8 +310,8 @@ def _point_range(EEG: dict[str, Any], timerange: Any) -> slice | None:
 
 def _continuous_portion_limits(EEG: dict[str, Any], points: slice | None) -> list[float] | None:
     """Return the limits of the continuous portions in samples, as pop_spectopo.m lines 304-316."""
-    events = EEG.get("event")
-    if int(EEG.get("trials", 1) or 1) != 1 or events is None or len(events) == 0:
+    events = events_as_list(EEG.get("event"))
+    if int(EEG.get("trials", 1) or 1) != 1 or not events:
         return None
     latencies = np.asarray([float(events[index]["latency"]) for index in eeg_findboundaries(EEG=events)])
     if latencies.size == 0:
@@ -355,8 +356,14 @@ def _component_spectral_data(
         if points is not None:
             acts = acts[:, points, :]
     else:
+        weights, sphere = (
+            np.asarray([] if EEG.get(field) is None else EEG[field], dtype=float)
+            for field in ("icaweights", "icasphere")
+        )
+        if weights.size == 0 or sphere.size == 0:
+            raise ValueError("pop_spectopo: no ICA weights for this dataset")
         # spectopo.m line 424: the weights are applied to the average of the epochs, in its precision
-        unmixing = finite_matmul(np.asarray(EEG["icaweights"], dtype=float), np.asarray(EEG["icasphere"], dtype=float))
+        unmixing = finite_matmul(weights, sphere)
         acts = finite_matmul(unmixing.astype(erp.dtype), erp)[:, :, np.newaxis]
     indices = selected_indices(components, acts.shape[0])
     return acts[indices, :, :], indices + 1

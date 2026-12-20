@@ -333,6 +333,24 @@ def test_pop_spectopo_computes_the_spectrum_of_each_continuous_portion(removed, 
     np.testing.assert_allclose(spectra[[0, 31]][:, [0, 10, 64]].ravel(), expected, rtol=0, atol=5e-5)
 
 
+def test_pop_spectopo_finds_the_boundaries_of_an_event_structure(tmp_path):
+    eeg = pop_select(pop_loadset(os.path.join(local_url, "eeglab_data.set")), rmtime=[[10, 20], [100, 130]])
+    expected = pop_spectopo(eeg, 1, [], "EEG", plot="off")["spectra"]
+    events = [(event["type"], event["latency"]) for event in eeg["event"]]
+    scipy.io.savemat(tmp_path / "event.mat", {"event": np.array(events, dtype=[("type", "O"), ("latency", "O")])})
+
+    eeg["event"] = scipy.io.loadmat(tmp_path / "event.mat", squeeze_me=True)["event"].reshape(1, -1)
+    structure = pop_spectopo(eeg, 1, [], "EEG", plot="off")["spectra"]
+    boundaries = [{"type": kind, "latency": latency} for kind, latency in events if kind == "boundary"]
+    eeg["event"] = boundaries
+    two_events = pop_spectopo(eeg, 1, [15000, 150000], "EEG", plot="off")["spectra"]
+    eeg["event"] = boundaries[1]
+    one_event = pop_spectopo(eeg, 1, [15000, 150000], "EEG", plot="off")["spectra"]
+
+    np.testing.assert_array_equal(structure, expected)
+    np.testing.assert_array_equal(one_event, two_events)
+
+
 def test_pop_spectopo_takes_the_samples_of_a_time_range_as_eeglab():
     # pop_spectopo.m lines 288-289: round((ms/1000 - xmin)*srate) + 1, so 10003 ms is the sample of 10000 ms
     eeg = pop_loadset(os.path.join(local_url, "eeglab_data.set"))
