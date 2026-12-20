@@ -108,7 +108,11 @@ Unreleased
   function in EEGLAB and in EEGPrep side by side: the window, the output figure,
   the numbers with their bound, how the comparison was made, and every known
   difference with its issue. The first page is :doc:`parity/pop_runica`, captured
-  on macOS and Linux. Its Windows captures are still to come. (#1210)
+  on macOS and Linux. Its Windows captures are still to come. In the summary
+  table a row is green when every test case of the function is within its bound
+  and red when at least one fails. The functions are grouped in six sections, one
+  per folder of EEGLAB functions, each with its summary table and the list of the
+  EEGPrep functions that have no counterpart in EEGLAB. (#1210, #1258)
 
 - In ``eegprep-console``, ``eegh()`` prints the session history with one
   numbered command per line, newest first. Before, it returned one string that

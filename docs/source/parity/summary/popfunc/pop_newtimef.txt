@@ -1,7 +1,8 @@
-   * - :doc:`pop_reref`
+   * - :doc:`pop_newtimef`
      - Same controls, order and default values on macOS, Linux and Windows. The
-       colour of the text and the height of the window differ.
-     - 6.2e-08 at most: the 6 test cases are within the bound of 1e-05, and 5 are
+       shape of the menus and the size of the window differ.
+     - :parity-pass:`Passes`. 3.1e-06 at most, because EEGLAB computes in single
+       precision: the 9 test cases are within the bound of 1e-05, and none is
        identical to EEGLAB.
      - 2026-12-19
      - `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__

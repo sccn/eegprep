@@ -1,8 +1,10 @@
    * - :doc:`pop_runica`
      - Same controls, order and default values on macOS and Linux. The list of
        algorithms and the size on macOS differ. Windows not captured yet.
-     - 0.90: **fails** for 1 of 7 test cases (component signs with PCA). 2.0e-04 at
-       most for the 6 others, within the bound of 1e-03.
+     - :parity-fail:`Fails` for 1 of 7 test cases, at a distance of 0.90 (component
+       signs with PCA), issue
+       `#1213 <https://github.com/sccn/eegprep/issues/1213>`__. 2.0e-04 at most
+       for the 6 others, within the bound of 1e-03.
      - 2026-12-19
      - `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__
      - `e7558a9a6 <https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7>`__
