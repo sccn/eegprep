@@ -1,4 +1,5 @@
 import copy
+import sys
 
 import h5py
 import numpy as np
@@ -6,8 +7,11 @@ import pytest
 import scipy.io
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.guifunc.main_window import build_main_window
+from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc._matlab_fields import apply_field_rules
+from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -17,6 +21,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.plugins.clean_rawdata.clean_drifts import clean_drifts
 from eegprep.plugins.clean_rawdata.clean_flatlines import clean_flatlines
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
+from tests.fixtures import SAMPLE_DATASET_PATH
 
 
 @pytest.mark.parametrize(
@@ -99,6 +104,96 @@ def test_pop_loadset_empty_text_fields_load_as_empty_strings(tmp_path):
     for field in ("setname", "subject", "group", "condition", "comments"):
         assert loaded[field] == ""
     assert session.dataset_summaries() == [(1, "Dataset 1:(no dataset name)", True)]
+
+
+def _answer_file_chooser(qt_dialogs, monkeypatch, *answers):
+    """Answer each open-file dialog with the next path; ``""`` is Cancel. Returns the captions shown."""
+    QtWidgets = qt_dialogs.qt.QtWidgets
+    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    pending = list(answers)
+    captions = []
+
+    def get_open_file_name(_parent, caption, *_args, **_kwargs):
+        captions.append(caption)
+        return pending.pop(0), ""
+
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getOpenFileName", get_open_file_name)
+    return captions
+
+
+def test_pop_loadset_without_file_name_opens_the_file_chooser(qt_dialogs, monkeypatch):
+    path = SAMPLE_DATASET_PATH.resolve()
+    captions = _answer_file_chooser(qt_dialogs, monkeypatch, str(path), "", "")
+
+    eeg, command = pop_loadset(return_com=True)
+
+    # pop_loadset.m line 66: uigetfile2 with this title when nargin < 1.
+    assert captions == ["Load dataset(s) -- pop_loadset()"]
+    assert command == (
+        f"EEG = pop_loadset('filename', {format_history_value(path.name)}, "
+        f"'filepath', {format_history_value(str(path.parent))});"
+    )
+    replayed = pop_loadset("filename", path.name, "filepath", str(path.parent))
+    np.testing.assert_array_equal(eeg["data"], replayed["data"])
+    assert pop_loadset(return_com=True) == (None, "")
+    assert pop_loadset() is None
+
+
+def test_pop_loadset_without_file_name_or_display_raises_instead_of_aborting(monkeypatch):
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    # Qt aborts the process when QApplication cannot connect to an X11 or Wayland display.
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setattr(QtWidgets.QApplication, "instance", staticmethod(lambda: None))
+
+    with pytest.raises(RuntimeError, match=r"pop_loadset: no file name was given and no display"):
+        pop_loadset()
+
+
+def test_load_existing_dataset_menu_opens_the_pop_loadset_chooser(qt_dialogs, monkeypatch):
+    path = SAMPLE_DATASET_PATH.resolve()
+    captions = _answer_file_chooser(qt_dialogs, monkeypatch, str(path))
+    session = EEGPrepSession()
+
+    MenuActionDispatcher(session, native_file_dialogs=False).dispatch("pop_loadset")
+
+    assert captions == ["Load dataset(s) -- pop_loadset()"]
+    assert session.CURRENTSET == [1]
+    assert session.EEG["filename"] == path.name
+    assert session.ALLCOM[0] == (
+        f"EEG = pop_loadset('filename', {format_history_value(path.name)}, "
+        f"'filepath', {format_history_value(str(path.parent))});"
+    )
+
+
+def test_pop_loadset_chooser_belongs_to_the_main_window_whatever_window_is_active(qt_dialogs, monkeypatch):
+    QtWidgets = qt_dialogs.qt.QtWidgets
+    parents = []
+
+    def cancel(parent, *_args, **_kwargs):
+        parents.append(parent)
+        return "", ""
+
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getOpenFileName", cancel)
+    main = build_main_window(include_plugins=False, native_menu_bar=False, native_file_dialogs=False)
+    other = QtWidgets.QDialog()
+    main.show()
+    try:
+        menu = main.open_menu("File")
+        main.dispatcher.dispatch("pop_loadset", main.window)
+        menu.close()
+        other.show()
+        main.app.processEvents()
+        main.dispatcher.dispatch("pop_loadset", main.window)
+        assert parents == [main.window, main.window]
+
+        # Called from the console, the chooser finds an open main window itself.
+        pop_loadset()
+        assert parents[2].objectName() == main.window.objectName()
+    finally:
+        other.close()
+        main.window.close()
 
 
 def test_pop_loadset_empty_history_appends_next_command():

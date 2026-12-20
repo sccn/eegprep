@@ -17,6 +17,12 @@ User-facing ``pop_*`` wrappers. Each accepts ``return_com=True`` and returns a r
 Loading and Saving
 ------------------
 
+File > Load existing dataset opens a file chooser for a ``.set`` dataset. In
+``eegprep-console``, ``EEG = pop_loadset()`` opens the same chooser, stores the
+dataset as a new one, and records the same history command as the menu.
+Cancel leaves ``EEG`` as it was. Without a display, for example over SSH,
+pass the file name instead: ``EEG = pop_loadset("data.set")``.
+
 File > Import data > Using the MNE-IO interface opens ``pop_mneio`` for
 continuous recordings. Choose the file or recording folder. MNE detects its
 format. In scripts, pass options for the underlying MNE reader to
