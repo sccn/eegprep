@@ -1,7 +1,7 @@
 """Download the frozen ICLabel evaluation recordings and build their float32 feature archive.
 
 The manifest is the authority for recording selection and checksums. This tool
-only downloads the public NEMAR objects named by that manifest, runs the fixed
+only downloads the public objects named by that manifest, runs the fixed
 EEGPrep ICA and ICLabel feature path, and writes resumable derived archives.
 It does not run any ICLabel network.
 """
@@ -22,10 +22,9 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 
-from eegprep import ICL_feature_extractor, eeg_runica, pop_loadset
+from eegprep import ICL_feature_extractor, eeg_runica, pop_eegfiltnew, pop_loadset, pop_select
 
 from tools.iclabel.quantize_iclabel_onnx import (
-    COMPONENTS_PER_RECORDING,
     DEFAULT_EVALUATION_FEATURES,
     load_frozen_manifest,
 )
@@ -33,11 +32,14 @@ from tools.iclabel.quantize_iclabel_onnx import (
 
 DEFAULT_OUTPUT_DIR = Path(__file__).parent
 _CHUNK_SIZE = 1024 * 1024
-_FEATURE_SHAPES = (
-    (32, 32, 1, COMPONENTS_PER_RECORDING),
-    (1, 100, 1, COMPONENTS_PER_RECORDING),
-    (1, 100, 1, COMPONENTS_PER_RECORDING),
-)
+
+
+def _feature_shapes(count: int):
+    return (
+        (32, 32, 1, count),
+        (1, 100, 1, count),
+        (1, 100, 1, count),
+    )
 
 
 def _verify_recording(path: Path, recording: Mapping[str, object]) -> None:
@@ -58,11 +60,11 @@ def _download_recording(manifest: Mapping[str, object], recording: Mapping[str, 
         _verify_recording(path, recording)
         return
 
-    dataset = manifest["dataset"]
-    urls = [
-        str(dataset["s3_object_url_template"]).format(git_annex_key=quote(str(recording["git_annex_key"]), safe="")),
-        str(dataset["openneuro_s3_url_template"]).format(source_path=quote(str(recording["source_path"]), safe="/")),
-    ]
+    dataset = manifest["datasets"][recording["dataset"]]
+    urls = []
+    if "git_annex_key" in recording:
+        urls.append(dataset["s3_object_url_template"].format(git_annex_key=quote(recording["git_annex_key"], safe="")))
+    urls.append(dataset["openneuro_s3_url_template"].format(source_path=quote(recording["source_path"], safe="/")))
     path.parent.mkdir(parents=True, exist_ok=True)
     partial_path = path.with_name(path.name + ".part")
     for url_index, url in enumerate(urls):
@@ -75,7 +77,7 @@ def _download_recording(manifest: Mapping[str, object], recording: Mapping[str, 
                         handle.write(chunk)
             except HTTPError as error:
                 partial_path.unlink(missing_ok=True)
-                if url_index == 0 and error.code in (403, 404):
+                if url_index + 1 < len(urls) and error.code in (403, 404):
                     print(f"FALLBACK public OpenNeuro S3 after NEMAR HTTP {error.code}", flush=True)
                     break
                 raise
@@ -86,7 +88,7 @@ def _download_recording(manifest: Mapping[str, object], recording: Mapping[str, 
                 if attempt < 2:
                     print("RETRY after checksum mismatch", flush=True)
                     continue
-                if url_index == 0:
+                if url_index + 1 < len(urls):
                     print("FALLBACK public OpenNeuro S3 after NEMAR checksum mismatch", flush=True)
                     break
                 raise
@@ -95,16 +97,16 @@ def _download_recording(manifest: Mapping[str, object], recording: Mapping[str, 
     raise RuntimeError(f"Unable to download a checksum-valid object for {recording['source_path']}")
 
 
-def _feature_archive_is_valid(path: Path) -> bool:
+def _feature_archive_is_valid(path: Path, count: int) -> bool:
     if not path.exists():
         return False
-    problem = _checkpoint_problem(path)
+    problem = _checkpoint_problem(path, count)
     if problem is not None:
         print(f"RECOMPUTE feature checkpoint {path} {problem}", file=sys.stderr, flush=True)
     return problem is None
 
 
-def _checkpoint_problem(path: Path) -> str | None:
+def _checkpoint_problem(path: Path, count: int) -> str | None:
     """Return why a feature checkpoint cannot be reused, or None when it can."""
     try:
         with np.load(path, allow_pickle=False) as archive:
@@ -113,15 +115,26 @@ def _checkpoint_problem(path: Path) -> str | None:
     except (EOFError, KeyError, OSError, ValueError, zipfile.BadZipFile) as exc:
         return f"is unreadable ({exc!r})"
     shapes = tuple(array.shape for array in arrays)
-    if shapes != _FEATURE_SHAPES:
-        return f"has shapes {shapes}; expected {_FEATURE_SHAPES}"
+    if shapes != _feature_shapes(count):
+        return f"has shapes {shapes}; expected {_feature_shapes(count)}"
     if not all(np.isfinite(array).all() for array in arrays):
         return "contains non-finite values"
     return None
 
 
-def _extract_recording_features(raw_path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _extract_recording_features(
+    raw_path: Path, recipe: Mapping[str, object], count: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     eeg = pop_loadset(str(raw_path))
+    if recipe["channel_type"]:
+        channels = [
+            i
+            for i, loc in enumerate(eeg["chanlocs"])
+            if loc["type"] == recipe["channel_type"] and all(np.isfinite(loc.get(axis, np.nan)) for axis in "XYZ")
+        ]
+        eeg = pop_select(eeg, channel=channels)
+    if recipe["highpass_hz"]:
+        eeg = pop_eegfiltnew(eeg, locutoff=recipe["highpass_hz"])
     print(f"ICA {raw_path}", flush=True)
     eeg = eeg_runica(
         eeg,
@@ -137,7 +150,7 @@ def _extract_recording_features(raw_path: Path) -> tuple[np.ndarray, np.ndarray,
         raise ValueError(f"ICLabel feature extraction returned {len(features)} arrays for {raw_path}")
     if any(not np.isfinite(feature).all() for feature in features):
         raise ValueError(f"ICLabel feature extraction returned non-finite values for {raw_path}")
-    if tuple(feature.shape for feature in features) != _FEATURE_SHAPES:
+    if tuple(feature.shape for feature in features) != _feature_shapes(count):
         raise ValueError(
             f"Unexpected ICLabel feature shapes for {raw_path}: {tuple(feature.shape for feature in features)}"
         )
@@ -149,15 +162,17 @@ def _recording_features(
     recording: Mapping[str, object],
     data_dir: Path,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    raw_path = data_dir / str(recording["source_path"])
+    dataset = recording["dataset"]
+    count = recording["component_count"]
+    raw_path = data_dir / dataset / recording["source_path"]
     _download_recording(manifest, recording, raw_path)
-    checkpoint = data_dir / "features" / f"{recording['subject']}.npz"
-    if _feature_archive_is_valid(checkpoint):
+    checkpoint = data_dir / "features" / dataset / f"{recording['subject']}.npz"
+    if _feature_archive_is_valid(checkpoint, count):
         print(f"CHECKPOINT {recording['subject']}", flush=True)
         with np.load(checkpoint, allow_pickle=False) as archive:
             return tuple(np.asarray(archive[name], dtype=np.float32) for name in ("topo", "psd", "autocorr"))
 
-    features = _extract_recording_features(raw_path)
+    features = _extract_recording_features(raw_path, manifest["datasets"][dataset]["recipe"], count)
     checkpoint.parent.mkdir(parents=True, exist_ok=True)
     temporary = checkpoint.with_name(checkpoint.name + ".part")
     with temporary.open("wb") as handle:
@@ -188,10 +203,8 @@ def build_evaluation_archive(
     for index, recording in enumerate(recordings, start=1):
         print(f"RECORDING {index}/{len(recordings)} {recording['subject']}", flush=True)
         extracted.append(_recording_features(manifest, recording, data_dir))
-    if limit is None and len(extracted) != int(evaluation["component_count"]) // COMPONENTS_PER_RECORDING:
-        raise ValueError("Evaluation archive did not process all manifest recordings")
     features = tuple(np.concatenate([recording[index] for recording in extracted], axis=3) for index in range(3))
-    expected_count = len(extracted) * COMPONENTS_PER_RECORDING
+    expected_count = sum(recording["component_count"] for recording in recordings)
     if any(feature.shape[3] != expected_count for feature in features):
         raise ValueError("Evaluation archive has the wrong component count")
     _write_archive(output_path, features)

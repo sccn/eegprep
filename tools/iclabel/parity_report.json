@@ -33,8 +33,8 @@
       "Other"
     ],
     "keep_reject_agreement": 1.0,
-    "max_probability_abs_diff": 0.013459563255310059,
-    "mean_probability_abs_diff": 0.000802294907975456,
+    "max_probability_abs_diff": 0.013459265232086182,
+    "mean_probability_abs_diff": 0.0008022966030173169,
     "model_class_distribution": {
       "Brain": 18,
       "Channel Noise": 0,
@@ -51,13 +51,13 @@
           "ds002680"
         ],
         "keep_reject_agreement": 1.0,
-        "max_probability_abs_diff": 0.013459563255310059,
+        "max_probability_abs_diff": 0.013459265232086182,
         "subjects": [
-          "sub-002",
-          "sub-004",
-          "sub-005",
-          "sub-007",
-          "sub-008"
+          "ds002680/sub-002",
+          "ds002680/sub-004",
+          "ds002680/sub-005",
+          "ds002680/sub-007",
+          "ds002680/sub-008"
         ],
         "top1_agreement": 1.0
       },
@@ -75,13 +75,13 @@
           "ds002680"
         ],
         "keep_reject_agreement": 1.0,
-        "max_probability_abs_diff": 0.005437493324279785,
+        "max_probability_abs_diff": 0.005437970161437988,
         "subjects": [
-          "sub-002",
-          "sub-004",
-          "sub-005",
-          "sub-006",
-          "sub-007"
+          "ds002680/sub-002",
+          "ds002680/sub-004",
+          "ds002680/sub-005",
+          "ds002680/sub-006",
+          "ds002680/sub-007"
         ],
         "top1_agreement": 1.0
       },
@@ -107,9 +107,9 @@
           "ds002680"
         ],
         "keep_reject_agreement": 1.0,
-        "max_probability_abs_diff": 0.005007654428482056,
+        "max_probability_abs_diff": 0.005008101463317871,
         "subjects": [
-          "sub-007"
+          "ds002680/sub-007"
         ],
         "top1_agreement": 1.0
       },
@@ -119,15 +119,15 @@
           "ds002680"
         ],
         "keep_reject_agreement": 1.0,
-        "max_probability_abs_diff": 0.01122865080833435,
+        "max_probability_abs_diff": 0.011229157447814941,
         "subjects": [
-          "sub-002",
-          "sub-003",
-          "sub-004",
-          "sub-005",
-          "sub-006",
-          "sub-007",
-          "sub-008"
+          "ds002680/sub-002",
+          "ds002680/sub-003",
+          "ds002680/sub-004",
+          "ds002680/sub-005",
+          "ds002680/sub-006",
+          "ds002680/sub-007",
+          "ds002680/sub-008"
         ],
         "top1_agreement": 1.0
       }
@@ -158,7 +158,7 @@
     "size_bytes": 2932897
   },
   "quantization": "int8 Conv weights per output channel with a float DequantizeLinear before each Conv; float32 model inputs, outputs, and softmax; feature extraction, augmentation, and output averaging unchanged from iclabel.py",
-  "report_sha256": "b3a082a4029d3cce14d3c2b928cdbfe9f9d6d6509726b181b7f7dbcc814ed6f8",
+  "report_sha256": "5e94ac5fe9b484df4309e024de8c0a5b8e13553a121eb34e741030aa7dfe7c9a",
   "teacher_probabilities": {
     "path": "tools/iclabel/evaluation_teacher_probabilities.npy",
     "sha256": "4378b436bcbf7aaf3752881b53ee60c11f5f9cdfde8f32cc7e9dc4d9ab92be07"

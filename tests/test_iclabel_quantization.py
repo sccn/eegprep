@@ -27,6 +27,8 @@ from tools.iclabel.quantize_iclabel_onnx import (
     MIN_TOP1_AGREEMENT,
     PACKAGED_FLOAT32_MODEL,
     PACKAGED_MODEL,
+    _attach_class_sources,
+    _validate_frozen_manifest,
     compare_predictions,
     evaluate_model,
     gate_failures,
@@ -91,8 +93,11 @@ def _frozen_inputs():
         (lambda manifest: manifest["selection_policy"].update(confidence_based_filtering=True), "confidence"),
         (
             lambda manifest: manifest["evaluation"]["recordings"][0].update(component_indices=list(range(30))),
-            "retain all 31 components",
+            "retain all",
         ),
+        (lambda m: m["evaluation"].update(component_count=1), "component_count"),
+        (lambda m: m["evaluation"]["recordings"][0].update(dataset="unknown"), "unknown dataset"),
+        (lambda m: m["evaluation"]["recordings"][1].update(subject="sub-002"), "unique and sorted"),
         (lambda manifest: manifest["evaluation"]["recordings"].reverse(), "unique and sorted"),
         (lambda manifest: manifest["evaluation"]["teacher_probabilities"].pop("sha256"), "teacher_probabilities"),
     ),
@@ -105,6 +110,44 @@ def test_manifest_validation_rejects_biased_or_incomplete_selection(tmp_path, mu
 
     with pytest.raises(ValueError, match=message):
         load_frozen_manifest(path)
+
+
+def test_manifest_and_class_sources_distinguish_shared_subject_ids():
+    manifest = json.loads(DEFAULT_FROZEN_MANIFEST.read_text())
+    first, second = manifest["evaluation"]["recordings"][:2]
+    first.update(dataset="ds002680", component_count=18, component_indices=list(range(18)))
+    second.update(dataset="ds003061", subject="sub-002", component_count=13, component_indices=list(range(13)))
+    manifest["datasets"] = {"ds002680": {}, "ds003061": {}}
+    manifest["selection_policy"]["evaluation_subjects"] = {ds: ["sub-002"] for ds in manifest["datasets"]}
+    manifest["evaluation"].update(recordings=[first, second], component_count=31)
+    _validate_frozen_manifest(manifest)
+
+    teacher = np.load(DEFAULT_TEACHER_PROBABILITIES)[:31]
+    metrics = compare_predictions(teacher, teacher)
+    _attach_class_sources(metrics, teacher, manifest)
+    rows = metrics["per_class_agreement"]
+    assert rows["Other"]["subjects"] == ["ds002680/sub-002", "ds003061/sub-002"]
+    assert rows["Other"]["datasets"] == ["ds002680", "ds003061"]
+    assert rows["Eye"]["datasets"] == ["ds002680"]
+    assert rows["Brain"]["subjects"] == ["ds003061/sub-002"]
+    assert rows["Heart"]["datasets"] == []
+
+
+def test_original_evaluation_components_are_unchanged():
+    _, features, teacher = _frozen_inputs()
+    assert hashlib.sha256(teacher[:217].tobytes()).hexdigest() == (
+        "49a96d45694276d1681701af18a8252d943930a96d9400fd6fe8b727776aa4f7"
+    )
+    assert [hashlib.sha256(f[..., :217].tobytes()).hexdigest() for f in features] == [
+        "21894ae92ad2d4e796140b4cdfc61f460c89418bd854616a49f29f20cb7a0f8d",
+        "42682b720cec7df1e1f2b5b33241b8124afadaf97eb0a6edbd59da2a1ea59f7d",
+        "978ce7629c0e871f976f0995c6420f4bc9c4c45123456a25b2401cd3cab857c0",
+    ]
+
+
+def test_shipped_report_measures_every_class():
+    rows = json.loads(DEFAULT_REPORT.read_text())["metrics"]["per_class_agreement"]
+    assert [name for name in ICLABEL_CLASSES if rows[name]["count"] == 0] == []
 
 
 def test_compare_predictions_reports_overall_and_per_class_agreement():
@@ -260,24 +303,13 @@ def test_shipped_report_passes_the_per_class_gate():
     assert report["packaged_model"]["sha256"] == hashlib.sha256(model_bytes).hexdigest()
     assert report["packaged_model"]["size_bytes"] == len(model_bytes)
     assert gate_failures(report["metrics"]) == []
-    assert report["metrics"]["evaluated_classes"] == ["Other"]
-    assert report["metrics"]["unverified_classes"] == [
-        "Brain",
-        "Muscle",
-        "Eye",
-        "Heart",
-        "Line Noise",
-        "Channel Noise",
-    ]
-    brain = report["metrics"]["per_class_agreement"]["Brain"]
-    heart = report["metrics"]["per_class_agreement"]["Heart"]
-    assert brain["count"] == 18
-    assert brain["datasets"] == ["ds002680"]
-    assert brain["subjects"]
-    assert heart["count"] == 0
-    assert heart["subjects"] == []
-    assert heart["datasets"] == []
-    assert heart["top1_agreement"] is None
+    rows = report["metrics"]["per_class_agreement"]
+    evaluated = [name for name in ICLABEL_CLASSES if rows[name]["count"] >= MIN_CLASS_COUNT]
+    assert report["metrics"]["evaluated_classes"] == evaluated
+    assert report["metrics"]["unverified_classes"] == [name for name in ICLABEL_CLASSES if name not in evaluated]
+    for row in rows.values():
+        assert bool(row["subjects"]) == bool(row["count"])
+        assert row["datasets"] == sorted({subject.split("/")[0] for subject in row["subjects"]})
 
 
 _COVERAGE_DOCS = (
@@ -291,33 +323,14 @@ def test_documented_int8_figures_match_the_parity_report():
     report = json.loads(DEFAULT_REPORT.read_text(encoding="utf-8"))
     metrics = report["metrics"]
     per_class = metrics["per_class_agreement"]
-    evaluated = metrics["evaluated_classes"]
-    other_diff = f"{per_class['Other']['max_probability_abs_diff']:.5f}"
     set_diff = f"{metrics['max_probability_abs_diff']:.5f}"
-    widest = max(
-        (name for name, row in per_class.items() if row["max_probability_abs_diff"] is not None),
-        key=lambda name: float(per_class[name]["max_probability_abs_diff"]),
-    )
-    number = re.compile(rf"(?<![\d.]){re.escape(set_diff)}(?![\d])")
     repo = Path(__file__).parents[1]
-
-    assert len(evaluated) == 1
-    assert f"{per_class[widest]['max_probability_abs_diff']:.5f}" == set_diff
     for relative in _COVERAGE_DOCS:
         text = (repo / relative).read_text(encoding="utf-8")
-        name = evaluated[0]
-        assert re.search(rf"Only {re.escape(name)} \({per_class[name]['count']}(?: components)?\)", text)
-        assert f"the largest absolute probability difference is {other_diff}" in text
-        assert number.search(text)
-        for class_name in metrics["unverified_classes"]:
-            count = per_class[class_name]["count"]
-            if count > 0:
-                assert re.search(rf"{re.escape(class_name)} \({count}\)", text)
-    guide = (repo / _COVERAGE_DOCS[0]).read_text(encoding="utf-8")
-    for class_name in metrics["unverified_classes"]:
-        assert re.search(rf"{re.escape(class_name)} \({per_class[class_name]['count']}\)", guide)
-    assert f"up to {set_diff}, the set-wide maximum" in guide
-    assert f"maximum is on a {widest} component" in guide
+        assert re.search(rf"(?<![\d.]){re.escape(set_diff)}(?![\d])", text)
+        for name in ICLABEL_CLASSES:
+            status = "verified" if name in metrics["evaluated_classes"] else "unverified"
+            assert f"{name} ({per_class[name]['count']}, {status})" in text
 
 
 def test_frozen_feature_archive_hash_is_verified(tmp_path):
@@ -744,7 +757,7 @@ def test_freeze_logs_why_it_recomputes_a_feature_checkpoint(tmp_path, capsys, co
     checkpoint = tmp_path / "sub-002.npz"
     checkpoint.write_bytes(contents)
 
-    assert _feature_archive_is_valid(checkpoint) is False
+    assert _feature_archive_is_valid(checkpoint, 31) is False
     assert f"RECOMPUTE feature checkpoint {checkpoint} {reason}" in capsys.readouterr().err
 
 
@@ -752,12 +765,13 @@ def test_freeze_reuses_a_valid_feature_checkpoint_silently(tmp_path, capsys):
     checkpoint = tmp_path / "sub-002.npz"
     checkpoint.write_bytes(_checkpoint_bytes())
 
-    assert _feature_archive_is_valid(checkpoint) is True
+    assert _feature_archive_is_valid(checkpoint, 31) is True
     assert capsys.readouterr().err == ""
 
 
 _RECORDING_BYTES = b"EEGLAB set file stand-in" * 64
 _RECORDING = {
+    "dataset": "ds002680",
     "subject": "sub-002",
     "source_path": "sub-002/ses-01/eeg/sub-002_ses-01_task-gonogo_run-1_eeg.set",
     "git_annex_key": "MD5E-s1536--recording.set",
@@ -820,9 +834,11 @@ class _RecordingServer:
 
     def manifest(self):
         return {
-            "dataset": {
-                "s3_object_url_template": self.url + "/nemar/{git_annex_key}",
-                "openneuro_s3_url_template": self.url + "/openneuro/{source_path}",
+            "datasets": {
+                "ds002680": {
+                    "s3_object_url_template": self.url + "/nemar/{git_annex_key}",
+                    "openneuro_s3_url_template": self.url + "/openneuro/{source_path}",
+                }
             }
         }
 
