@@ -256,6 +256,18 @@ still runs when the optional branch is unavailable. These properties do not
 change the source guards, assertions, or pytest outcomes. A passing case with a
 false guard property is not evidence that the guarded behavior was validated.
 
+For the binary recording comparisons, check out
+``sccn/neuroscanio`` at ``5915f10abac2db12f07876b9cf994371973f6c49`` and
+``sccn/erpssimport`` at ``0d92fbf7fe8d28975bdb681514b82b1d729d00a3``
+under the reference EEGLAB's ``plugins`` directory. Install Fileio or
+FieldTrip-lite for the BDF helpers and Biosig for GDF. The reference setup
+copies the private BDF readers to a temporary directory. If the ERPSS
+decoder cannot run on your platform, setup builds it there with MATLAB's
+C compiler. Configure the compiler with ``mex -setup C`` if needed.
+
+Fetch the recordings with ``git lfs pull`` in the pinned ``eeglab_tests``
+checkout. Install the Python ``biosig`` extra for the GDF comparisons.
+
 For the full contract selection, omit the ``not gui`` and ``not slow`` filters.
 MATLAB windows, progress dialogs, video rendering, full-recording ICA and
 multi-subject bootstraps can run for substantially longer than the numerical

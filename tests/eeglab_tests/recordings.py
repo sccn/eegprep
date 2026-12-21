@@ -71,7 +71,7 @@ def assert_same_cnt(actual: dict, expected: dict, *, label: str) -> None:
     if _number(actual["ldnsamples"]) != _number(expected["ldnsamples"]):
         raise AssertionError(f"{label} ldnsamples differs")
     actual_labels = _string_list(actual["labels"])
-    expected_labels = _string_list(expected["labels"])
+    expected_labels = [_token(electrode["lab"]) for electrode in _records(expected["electloc"])]
     if actual_labels != expected_labels:
         raise AssertionError(f"{label} channels {actual_labels} != {expected_labels}")
     actual_events = _cnt_events(actual.get("event"))
