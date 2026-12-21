@@ -21,6 +21,7 @@ from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.plugins.dipfit.pop_dipfit_gridsearch import pop_dipfit_gridsearch
 from eegprep.plugins.dipfit.pop_dipfit_settings import pop_dipfit_settings
+from tests.matlab_batch_engine import read_matlab_value
 
 _SAMPLE_DIR = Path(__file__).resolve().parents[1] / "sample_data"
 
@@ -149,16 +150,16 @@ def _matlab_quote(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
-def _matlab_state(engine: Any) -> dict[str, Any]:
-    study = engine.eval("STUDY", nargout=1)
-    n_sets = int(engine.eval("length(ALLEEG)", nargout=1))
+def _matlab_state(engine: Any, directory: Path) -> dict[str, Any]:
+    study = read_matlab_value(engine, "STUDY", directory)
+    n_sets = int(read_matlab_value(engine, "length(ALLEEG)", directory))
     alleeg_rows = []
     for idx in range(1, n_sets + 1):
         row = {
-            field: _plain(engine.eval(f"ALLEEG({idx}).{field}", nargout=1))
+            field: _plain(read_matlab_value(engine, f"ALLEEG({idx}).{field}", directory))
             for field in ("subject", "condition", "group", "session", "run", "saved")
         }
-        n_ica = int(engine.eval(f"size(ALLEEG({idx}).icaweights, 1)", nargout=1))
+        n_ica = int(read_matlab_value(engine, f"size(ALLEEG({idx}).icaweights, 1)", directory))
         row["icaweights"] = np.zeros((n_ica, 1)) if n_ica else np.zeros((0, 0))
         alleeg_rows.append(row)
     return _canonical_state(study, None, raw_alleeg_list=alleeg_rows)
@@ -252,7 +253,7 @@ def test_pop_study_and_std_editset_match_eeglab_exactly(tmp_path: Path) -> None:
             f"'commands', {load_cmds_mat}, 'updatedat', 'off');",
             nargout=0,
         )
-        assert _canonical_state(py_study, None, raw_alleeg_list=py_alleeg) == _matlab_state(engine)
+        assert _canonical_state(py_study, None, raw_alleeg_list=py_alleeg) == _matlab_state(engine, tmp_path)
 
         # 2. Edit after load with updatedat='on' (only changed datasets get saved='no' when starting from loaded files)
         py_study_on, py_alleeg_on = std_editset(None, [], name="ParityOn", commands=load_cmds_py, updatedat="on")
@@ -261,7 +262,7 @@ def test_pop_study_and_std_editset_match_eeglab_exactly(tmp_path: Path) -> None:
             f"[STUDY, ALLEEG] = std_editset([], [], 'name', 'ParityOn', 'commands', {load_cmds_mat}, 'updatedat', 'on');",
             nargout=0,
         )
-        assert _canonical_state(py_study_on, None, raw_alleeg_list=py_alleeg_on) == _matlab_state(engine)
+        assert _canonical_state(py_study_on, None, raw_alleeg_list=py_alleeg_on) == _matlab_state(engine, tmp_path)
 
         # Edit only dataset 2 after saving/marking all 'yes' so dataset 1 & 3 stay saved='yes' and dataset 2 becomes 'no'
         for item in py_alleeg_on:
@@ -279,7 +280,7 @@ def test_pop_study_and_std_editset_match_eeglab_exactly(tmp_path: Path) -> None:
             "'commands', {{'index', 2, 'condition', 'target', 'run', 3}}, 'updatedat', 'on');",
             nargout=0,
         )
-        assert _canonical_state(py_study_on, None, raw_alleeg_list=py_alleeg_on) == _matlab_state(engine)
+        assert _canonical_state(py_study_on, None, raw_alleeg_list=py_alleeg_on) == _matlab_state(engine, tmp_path)
 
         # 3. dipselect (residual variance 15%) across real dipole models
         py_study_dip, py_alleeg_dip = std_editset(
@@ -290,7 +291,7 @@ def test_pop_study_and_std_editset_match_eeglab_exactly(tmp_path: Path) -> None:
             nargout=0,
         )
         dip_state = _canonical_state(py_study_dip, None, raw_alleeg_list=py_alleeg_dip)
-        assert dip_state == _matlab_state(engine)
+        assert dip_state == _matlab_state(engine, tmp_path)
         assert 0 < len(dip_state["datasetinfo"][0]["comps"]) < 32
 
         # 4. rmclust='off' vs rmclust='on' on a STUDY with one added cluster
@@ -308,7 +309,7 @@ def test_pop_study_and_std_editset_match_eeglab_exactly(tmp_path: Path) -> None:
             "[STUDY, ALLEEG] = std_editset(STUDY, ALLEEG, 'notes', 'KeptCluster', 'rmclust', 'off');", nargout=0
         )
         kept_state = _canonical_state(py_kept, None, raw_alleeg_list=py_alleeg_kept)
-        assert kept_state == _matlab_state(engine)
+        assert kept_state == _matlab_state(engine, tmp_path)
         assert kept_state["non_parent_clusters"] == 1
 
         py_dropped, py_alleeg_dropped = std_editset(py_kept, py_alleeg_kept, notes="DroppedCluster", rmclust="on")
@@ -316,7 +317,7 @@ def test_pop_study_and_std_editset_match_eeglab_exactly(tmp_path: Path) -> None:
             "[STUDY, ALLEEG] = std_editset(STUDY, ALLEEG, 'notes', 'DroppedCluster', 'rmclust', 'on');", nargout=0
         )
         dropped_state = _canonical_state(py_dropped, None, raw_alleeg_list=py_alleeg_dropped)
-        assert dropped_state == _matlab_state(engine)
+        assert dropped_state == _matlab_state(engine, tmp_path)
         assert dropped_state["non_parent_clusters"] == 0
 
         # 5. Deferred removal: remove 1 then remove 2 out of 3 keeps dataset 3 ('S03')
@@ -328,7 +329,7 @@ def test_pop_study_and_std_editset_match_eeglab_exactly(tmp_path: Path) -> None:
             nargout=0,
         )
         rem_state = _canonical_state(py_rem, None, raw_alleeg_list=py_alleeg_rem)
-        assert rem_state == _matlab_state(engine)
+        assert rem_state == _matlab_state(engine, tmp_path)
         assert [row["subject"] for row in rem_state["datasetinfo"]] == ["S03"]
     finally:
         engine.eval("clear STUDY ALLEEG;", nargout=0)

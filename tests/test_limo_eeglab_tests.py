@@ -120,6 +120,20 @@ def _limo_entries(values):
     return values.ravel(order="F") if isinstance(values, np.ndarray) else values
 
 
+def _suite_root_or_skip(request, reason: str) -> Path:
+    """The pinned eeglab_tests checkout, or skip when none was given.
+
+    ``--eeglab-root`` defaults to ``EEGPREP_EEGLAB_ROOT``, which usually names an
+    ordinary EEGLAB checkout. Its parent counts as the suite only when it holds
+    ``unittesting_limo``. A suite at another commit still fails in the fixture.
+    """
+    if not request.config.getoption("--eeglab-suite-root"):
+        reference = request.config.getoption("--eeglab-root")
+        if not reference or not (Path(reference).parent / "unittesting_limo").is_dir():
+            pytest.skip(reason)
+    return request.getfixturevalue("eeglab_suite_root")
+
+
 def require_pinned_limo_sources(suite_root: Path, *sources: str) -> None:
     """Refuse to run a port whose suite source is not the revision it was read from."""
     for source in (*sources, "unittesting_limo/limo_test_lists.m", "unittesting_limo/limo_test_output.m"):
@@ -419,9 +433,9 @@ def test_reference_limo_irls_validation(eeglab_backend, limo_source_directory, e
 
 
 def test_irls_native_overlay_applies_only_approved_input_repairs(request, tmp_path):
-    if not (request.config.getoption("--eeglab-suite-root") or request.config.getoption("--eeglab-root")):
-        pytest.skip("IRLS overlay verification requires the optional pinned EEGLAB tests checkout")
-    eeglab_suite_root = request.getfixturevalue("eeglab_suite_root")
+    eeglab_suite_root = _suite_root_or_skip(
+        request, "IRLS overlay verification requires the optional pinned EEGLAB tests checkout"
+    )
     original = eeglab_suite_root / IRLS_SOURCE
     before = original.read_bytes()
     original_helper = original.with_name("limo_test_glmboot.m")
@@ -477,10 +491,8 @@ def test_irls_maximum_preserves_matlab_nan_and_first_index_semantics(values, max
 
 def test_limo_ported_sources_match_the_pinned_suite(request):
     """The heavy LIMO ports run by hand, so a moved pin must flag changed sources here."""
-    if not (request.config.getoption("--eeglab-suite-root") or request.config.getoption("--eeglab-root")):
-        pytest.skip("LIMO source verification requires the optional pinned EEGLAB tests checkout")
     require_pinned_limo_sources(
-        request.getfixturevalue("eeglab_suite_root"),
+        _suite_root_or_skip(request, "LIMO source verification requires the optional pinned EEGLAB tests checkout"),
         LIMO_PREPROCESSING_SOURCE,
         LIMO_INTEGRATION_SOURCE,
         LIMO_SECOND_LEVEL_SOURCE,
