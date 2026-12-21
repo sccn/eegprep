@@ -793,7 +793,7 @@ def topoplot(datavector, chan_locs, **kwargs):
             )
 
         theta_c = linspace(0, 2 * np.pi, 100)
-        # Background ring hides the jagged color edge at rmax
+        # Mask the jagged color edge against the figure background (topoplot.m).
         ax.plot(
             np.cos(theta_c) * (rmax * 0.99),
             np.sin(theta_c) * (rmax * 0.99),

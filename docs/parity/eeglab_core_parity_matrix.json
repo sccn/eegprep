@@ -4489,7 +4489,7 @@
         "gui",
         "file_channel"
       ],
-      "test_notes": "tests/test_phase2_file_channel_location.py::test_reference_pop_readlocs_four_original_files is a provenance-linked smoke call of four location files and asserts nothing about the returned coordinates. Python behavioral coverage is test_readlocs_reads_packaged_mat_backed_montage (342 labels, fiducial type, and coordinate fields), test_readlocs_and_writelocs_round_trip_locs_and_ced (Fz/Cz labels and the Fz X coordinate), and test_readlocs_custom_format_reorders_and_applies_one_based_readchans (channel order and a 1-based readchans selection of Fp2)."
+      "test_notes": "tests/test_phase2_file_channel_location.py::test_reference_pop_readlocs_four_original_files is a provenance-linked smoke call of four location files and asserts nothing about the returned coordinates. Python behavioral coverage is test_readlocs_reads_packaged_mat_backed_montage (342 labels, fiducial type, and coordinate fields), test_readlocs_and_writelocs_round_trip_locs_and_ced (Fz/Cz labels and the Fz X coordinate), and test_readlocs_custom_format_reorders_and_applies_one_based_readchans (channel order and a 1-based readchans selection of Fp2). The test_pop_readlocs cases exercise the chooser, cancellation, format and header changes, column previews, electrode map, custom history replay and errors for binary files or missing displays."
     },
     {
       "eeglab_path": "functions/popfunc/pop_readsegegi.m",
@@ -6105,7 +6105,7 @@
         "helper",
         "file_channel"
       ],
-      "test_notes": "tests/test_phase2_file_channel_location.py::test_reference_readlocs_bugzilla_339 and test_reference_readlocs_bugzilla_72 are provenance-linked smoke calls and assert nothing about channel fields. Python behavioral tests assert a 342-channel packaged montage (test_readlocs_reads_packaged_mat_backed_montage), custom-format order and 1-based readchans (test_readlocs_custom_format_reorders_and_applies_one_based_readchans), BESA column radii [7.3, 7.6, 8.1, 8.7] (test_readlocs_custom_besa_columns_accept_upstream_regression_values), quoted CED types (test_readlocs_ced_preserves_upstream_quoted_channel_type), and the locs/CED label round trip (test_readlocs_and_writelocs_round_trip_locs_and_ced)."
+      "test_notes": "tests/test_phase2_file_channel_location.py::test_reference_readlocs_bugzilla_339 and test_reference_readlocs_bugzilla_72 are provenance-linked smoke calls and assert nothing about channel fields. Python behavioral tests assert a 342-channel packaged montage (test_readlocs_reads_packaged_mat_backed_montage), custom-format order and 1-based readchans (test_readlocs_custom_format_reorders_and_applies_one_based_readchans), BESA column radii [7.3, 7.6, 8.1, 8.7] (test_readlocs_custom_besa_columns_accept_upstream_regression_values), quoted CED types (test_readlocs_ced_preserves_upstream_quoted_channel_type), and the locs/CED label round trip (test_readlocs_and_writelocs_round_trip_locs_and_ced). test_readlocs_brainstorm_channels_and_fiducials checks first-coil positions, empty locations and fiducials. test_readlocs_fieldtrip_mat checks variable precedence and pixel scaling. test_readlocs_fieldtrip_lay checks polar coordinates, names with spaces and the column-one fallback."
     },
     {
       "eeglab_path": "functions/sigprocfunc/readneurodat.m",
