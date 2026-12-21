@@ -1079,6 +1079,30 @@ def test_rmbase_mean_nan_spread_is_not_filed():
 
 
 @pytest.mark.parametrize("pipeline", [False, True])
+def test_rmbase_matches_matlab_bridge_precision(pipeline):
+    eeg = create_test_eeg(n_channels=2, n_samples=64, srate=128.0, n_trials=1)
+    eeg["data"] = (50.0 * np.random.default_rng(1283).standard_normal((2, 64))).astype(np.float32)
+    eeg["event"] = [{"type": "square", "latency": 20.0}]
+    params = freeze_params({"timerange": [], "pointrange": [1, 2, 4, 10], "chanlist": []})
+    case = FuzzCase(
+        "pipeline" if pipeline else "pop_rmbase",
+        EEGSpec((0, 1), 0, 64, 1, -1, 0, 0),
+        freeze_params({}) if pipeline else params,
+        pipeline=(("pop_rmbase", params),) if pipeline else (),
+    )
+
+    def oracle(_case, dataset):
+        data = np.array(dataset["data"], dtype=np.float64)
+        data -= np.mean(data[:, [0, 1, 3, 9]], axis=1)[:, None]
+        return {**dataset, "data": data}
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _CallBackend(oracle), load_tolerances())
+    assert outcome.diverged is False
+    assert outcome.max_abs == 0.0
+    assert eeg["data"].dtype == np.float32
+
+
+@pytest.mark.parametrize("pipeline", [False, True])
 @pytest.mark.parametrize("gap, accepted", [(7.105427357601002e-15, True), (1e-12, False)])
 def test_rmbase_542_roundoff_acceptance(pipeline, gap, accepted):
     eeg = create_test_eeg(n_channels=1, n_samples=4, srate=128, n_trials=2)
