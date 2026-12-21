@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``loadcnt`` now subtracts the baseline and scales Neuroscan CNT samples in
+  double precision before rounding to single precision. This matches the
+  calibration in MATLAB's ``loadcnt`` from neuroscanio. (#391)
+
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
   each continuous portion between boundary events, as ``pop_spectopo`` does
   (#1271). It skips portions shorter than one window and raises ``ValueError``
