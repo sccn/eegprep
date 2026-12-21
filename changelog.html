@@ -510,9 +510,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 choose a file and records the choice in history. Keep <code class="docutils literal notranslate"><span class="pre">autodetect</span></code> to use
 the extension or select <code class="docutils literal notranslate"><span class="pre">sfp</span></code> for an EGI Cartesian file named <code class="docutils literal notranslate"><span class="pre">.xyz</span></code>.
 The reader warns about this case when it detects <code class="docutils literal notranslate"><span class="pre">.xyz</span></code> (#1300).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code> now uses a light blue background, bold titles and a compact
-color bar beside the last map on each page. A 6 by 6 grid opens at 900 by
-900 pixels at 100 dpi. A single map opens at 560 by 420 pixels. (#1215)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code> keeps the earlier EEGPrep figure layout and places a compact
+color bar beside the last plotted scalp map on each page. Signed component
+maps use <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">+</span></code> labels. (#1215, #1338)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">loadcnt</span></code> now subtracts the baseline and scales Neuroscan CNT samples in
 double precision before rounding to single precision. This matches the
 calibration in MATLAB’s <code class="docutils literal notranslate"><span class="pre">loadcnt</span></code> from neuroscanio. (#391)</p></li>
