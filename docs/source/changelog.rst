@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_topoplot`` now uses a light blue background, bold titles and a compact
+  color bar beside the last map on each page. A 6 by 6 grid opens at 900 by
+  900 pixels at 100 dpi. A single map opens at 560 by 420 pixels. (#1215)
+
 - ``loadcnt`` now subtracts the baseline and scales Neuroscan CNT samples in
   double precision before rounding to single precision. This matches the
   calibration in MATLAB's ``loadcnt`` from neuroscanio. (#391)
