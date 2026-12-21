@@ -1,18 +1,16 @@
 """MNE to EEG conversion functions."""
 
-from pathlib import Path
-import tempfile
-
-import numpy as np
-
 from eegprep.extras import import_optional_dependency
 
-from ..popfunc.pop_loadset import pop_loadset
+from ..adminfunc.eeg_checkset import eeg_checkset
+from ..popfunc.eeg_emptyset import eeg_emptyset
 from ._eeg_mne import (
     _consistent_durations,
-    _duration_samples,
+    _mne_raw_events_to_eeg_events,
     _mne_epochs_to_eeg_events,
-    _mne_subject,
+    _apply_ica_to_eeg,
+    _apply_mne_metadata_to_eeg,
+    _scale_channels,
     _rebuild_epoch_structure,
     _restore_numeric_event_types,
 )
@@ -27,21 +25,13 @@ def _mne_events_to_eeglab_events(raw_or_epochs):
     only when ``str(float(text))`` does.
     """
     events = []
-    sfreq = raw_or_epochs.info['sfreq']
     if (
         hasattr(raw_or_epochs, 'annotations')
         and raw_or_epochs.annotations is not None
         and len(raw_or_epochs.annotations) > 0
     ):
-        first_samp = int(getattr(raw_or_epochs, 'first_samp', 0) or 0)
-        for ann in raw_or_epochs.annotations:
-            # MNE annotation onsets count from first_samp=0, so remove first_samp to index the imported data.
-            latency = int(round(float(ann['onset']) * sfreq - first_samp)) + 1  # EEGLAB is 1-based
-            event = {'latency': latency, 'type': ann['description']}
-            if ann['duration']:
-                event['duration'] = _duration_samples(ann['duration'], sfreq)
-            events.append(event)
-    elif hasattr(raw_or_epochs, 'events') and raw_or_epochs.events is not None:
+        return _mne_raw_events_to_eeg_events(raw_or_epochs)
+    if hasattr(raw_or_epochs, 'events') and raw_or_epochs.events is not None:
         for ev in raw_or_epochs.events:
             latency = int(ev[0]) + 1  # sample index, 1-based
             event_type = None
@@ -56,7 +46,7 @@ def _mne_events_to_eeglab_events(raw_or_epochs):
     return _consistent_durations(_restore_numeric_event_types(events))
 
 
-def eeg_mne2eeg(raw, *, feature="eeg_mne2eeg"):
+def eeg_mne2eeg(raw, *, ica=None, feature="eeg_mne2eeg"):
     """Convert an MNE Raw or Epochs object to an EEG dataset.
 
     ``info['subject_info']['his_id']`` is copied to ``EEG['subject']``. For
@@ -79,6 +69,8 @@ def eeg_mne2eeg(raw, *, feature="eeg_mne2eeg"):
     ----------
     raw : mne.io.BaseRaw | mne.BaseEpochs
         MNE Raw or Epochs object.
+    ica : mne.preprocessing.ICA | None
+        Fitted decomposition to import in place of any stored EEG decomposition.
 
     Returns
     -------
@@ -86,25 +78,27 @@ def eeg_mne2eeg(raw, *, feature="eeg_mne2eeg"):
         EEG data structure.
     """
     mne = import_optional_dependency("mne", feature=feature)
-    mne_export = import_optional_dependency("mne.export", feature=feature)
-    raw_or_epochs = raw
-
-    with tempfile.TemporaryDirectory(prefix="eegprep-mne2eeg-") as temp_dir:
-        set_path = Path(temp_dir) / "bridge.set"
-        if isinstance(raw_or_epochs, mne.BaseEpochs):
-            mne_export.export_epochs(str(set_path), raw_or_epochs, fmt='eeglab')
-        else:
-            mne_export.export_raw(str(set_path), raw_or_epochs, fmt='eeglab')
-        EEG = pop_loadset(str(set_path))
-
-    EEG['subject'] = _mne_subject(raw_or_epochs)
-    if isinstance(raw_or_epochs, mne.BaseEpochs):
-        EEG['event'] = _mne_epochs_to_eeg_events(raw_or_epochs)
-        EEG['urevent'] = np.array([])
+    if not isinstance(raw, (mne.io.BaseRaw, mne.BaseEpochs)):
+        raise TypeError('Expected an MNE Raw or Epochs object')
+    epoched = isinstance(raw, mne.BaseEpochs)
+    data = raw.get_data().transpose(1, 2, 0) if epoched else raw.get_data()
+    EEG = eeg_emptyset()
+    EEG.update(
+        saved='no',
+        nbchan=len(raw.ch_names),
+        pnts=data.shape[1],
+        trials=data.shape[2] if epoched else 1,
+        srate=float(raw.info['sfreq']),
+        xmin=float(raw.times[0]),
+        xmax=float(raw.times[-1]),
+        data=_scale_channels(data, raw.get_channel_types(), 1e6),
+    )
+    _apply_mne_metadata_to_eeg(EEG, raw)
+    events = _mne_epochs_to_eeg_events(raw) if epoched else _mne_events_to_eeglab_events(raw)
+    EEG['event'] = events
+    _apply_ica_to_eeg(EEG, raw, ica)
+    EEG = eeg_checkset(EEG)
+    if epoched:
         return _rebuild_epoch_structure(EEG)
-
-    eeglab_events = _mne_events_to_eeglab_events(raw_or_epochs)
-    if eeglab_events:
-        EEG['event'] = eeglab_events
-        EEG['urevent'] = np.array([])
+    EEG['event'] = events
     return EEG

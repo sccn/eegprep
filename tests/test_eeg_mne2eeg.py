@@ -4,6 +4,7 @@ Test suite for eeg_mne2eeg.py - MNE to EEGLAB conversion.
 This module tests the eeg_mne2eeg function that converts MNE objects to EEGLAB datasets.
 """
 
+from datetime import datetime, timezone
 import unittest
 import sys
 import numpy as np
@@ -22,6 +23,8 @@ try:
 except ImportError:
     MNE_AVAILABLE = False
 
+from eegprep.functions.adminfunc.eeg_options import double_precision_inside
+from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.miscfunc._eeg_mne import _apply_eeg_events_to_mne, _subject_text
 from eegprep.functions.miscfunc.eeg_eeg2mne import eeg_eeg2mne
 from eegprep.functions.miscfunc.eeg_mne2eeg import eeg_mne2eeg, _mne_events_to_eeglab_events
@@ -236,6 +239,125 @@ def _mne_rows(epochs):
 
 class TestMNERoundTrip(unittest.TestCase):
     """EEG and MNE epoch conversions preserve events and subject."""
+
+    @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+    def test_native_gsr_keeps_conductance_units(self):
+        data = pop_loadset(CONTINUOUS_DATASET)['data'][:1, :128].astype(float)
+        raw = mne.io.RawArray(data, mne.create_info(['Skin'], 128, 'gsr'), verbose=False)
+        restored = eeg_eeg2mne(eeg_mne2eeg(raw))
+        self.assertEqual(restored.get_channel_types(), ['gsr'])
+        np.testing.assert_array_equal(restored.get_data(), data)
+
+    @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+    def test_double_precision_and_selected_epochs(self):
+        original = pop_loadset(EPOCHED_DATASET)
+        epochs = eeg_eeg2mne(original)[[1, 3]]
+        epochs.apply_function(lambda data: data + 1e-13)
+        with double_precision_inside():
+            restored = eeg_mne2eeg(epochs)
+        np.testing.assert_array_equal(restored['data'], epochs.get_data().transpose(1, 2, 0) * 1e6)
+        expected = [e['position'] for e in original['event'] if e['epoch'] in (2, 4)]
+        self.assertEqual([e['position'] for e in restored['event']], expected)
+
+    @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+    def test_continuous_metadata_and_fractional_events(self):
+        eeg = pop_loadset(CONTINUOUS_DATASET)
+        fields = dict(
+            setname='Recording',
+            group='control',
+            condition='rest',
+            session=2,
+            run=3,
+            comments='notes',
+            history='command',
+            ref='average',
+        )
+        eeg.update(fields, etc={'nested': {'key': 5}})
+        eeg['chanlocs'][0]['ref'] = 'Cz'
+        eeg['xmin'] = 1
+        raw = eeg_eeg2mne(eeg)
+        self.assertEqual(raw.first_samp, 128)
+        self.assertTrue(raw.info['custom_ref_applied'])
+        restored = eeg_mne2eeg(raw)
+        self.assertEqual({key: restored[key] for key in fields}, fields)
+        self.assertEqual(restored['chanlocs'][0]['ref'], 'Cz')
+        self.assertEqual(restored['etc']['nested'], {'key': 5})
+        event = restored['event'][0]
+        self.assertEqual(set(event), {'type', 'position', 'latency'})
+        self.assertEqual((event['type'], event['position']), ('square', 2))
+        np.testing.assert_array_max_ulp(event['latency'], eeg['event'][0]['latency'], maxulp=1)
+        raw.crop(tmin=0.5)
+        self.assertAlmostEqual(eeg_mne2eeg(raw)['event'][0]['latency'], 65.00875)
+        raw.annotations.onset[0] += 0.125
+        self.assertAlmostEqual(
+            eeg_mne2eeg(raw)['event'][0]['latency'], raw.annotations.onset[0] * 128 - raw.first_samp + 1
+        )
+
+    @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+    def test_info_and_all_channels_round_trip(self):
+        names = ['EEG000', 'STI 014', 'epoc', 'EOG']
+        types = ['eeg', 'stim', 'misc', 'eog']
+        info = mne.create_info(names, 128, types)
+        data = pop_loadset(CONTINUOUS_DATASET)['data'][:4, :512].astype(float)
+        data[[0, 3]] *= 1e-6
+        raw = mne.io.RawArray(data, info, verbose=False)
+        raw.set_meas_date(datetime(2020, 1, 1, tzinfo=timezone.utc))
+        raw.info.update(
+            description='record',
+            subject_info=dict(his_id='s1', first_name='A'),
+            line_freq=60.0,
+            bads=['EEG000'],
+            experimenter='AB',
+            proj_name='P',
+            device_info=dict(type='amp'),
+        )
+        eeg = eeg_mne2eeg(raw)
+        self.assertEqual([loc['labels'] for loc in eeg['chanlocs']], names)
+        for loc in eeg['chanlocs']:
+            self.assertEqual([loc[key] for key in 'XYZ'], [None] * 3)
+        np.testing.assert_array_equal(eeg['data'][1:3], data[1:3])
+        restored = eeg_eeg2mne(eeg)
+        self.assertEqual(restored.get_channel_types(), types)
+        for key in (
+            'description',
+            'subject_info',
+            'meas_date',
+            'line_freq',
+            'bads',
+            'experimenter',
+            'proj_name',
+            'device_info',
+        ):
+            self.assertEqual(restored.info[key], raw.info[key])
+        np.testing.assert_array_equal(restored.get_data(), data)
+        restored.set_channel_types({'epoc': 'resp'}, on_unit_change='ignore')
+        self.assertEqual(eeg_mne2eeg(restored)['chanlocs'][2]['type'].lower(), 'resp')
+
+    @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+    def test_saved_ica_follows_channel_names(self):
+        original = pop_loadset(EPOCHED_DATASET)
+        epochs = eeg_eeg2mne(original)
+        epochs.pick(epochs.ch_names[::-1])
+        restored = eeg_mne2eeg(epochs)
+        for field in ('icaweights', 'icasphere', 'icawinv'):
+            np.testing.assert_array_equal(restored[field], original[field])
+        np.testing.assert_array_equal(restored['icachansind'], original['icachansind'][::-1])
+        np.testing.assert_array_equal(restored['icaact'], original['icaact'])
+        np.testing.assert_array_equal(restored['etc']['icaweights_beforerms'], original['etc']['icaweights_beforerms'])
+        epochs.drop_channels(epochs.ch_names[:1])
+        self.assertEqual(eeg_mne2eeg(epochs)['icaweights'].size, 0)
+
+    @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+    def test_explicit_ica_on_raw_and_epochs(self):
+        ica = mne.preprocessing.read_ica_eeglab(EPOCHED_DATASET)
+        for filename in (CONTINUOUS_DATASET, EPOCHED_DATASET):
+            inst = eeg_eeg2mne(pop_loadset(filename))
+            eeg = eeg_mne2eeg(inst, ica=ica)
+            self.assertEqual(eeg['icaact'].shape, eeg['data'].shape)
+            unmixing = finite_matmul(ica.unmixing_matrix_, ica.pca_components_)
+            np.testing.assert_allclose(eeg['etc']['icaweights_beforerms'], unmixing, atol=1e-12)
+            reconstructed = finite_matmul(eeg['icawinv'], eeg['icaact'].reshape(32, -1))
+            np.testing.assert_allclose(reconstructed, eeg['data'].reshape(32, -1), atol=1e-3)
 
     @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
     def test_sample_epochs_round_trip_events_and_subject(self):

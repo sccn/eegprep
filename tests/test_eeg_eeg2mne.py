@@ -4,7 +4,10 @@ Test suite for eeg_eeg2mne.py - EEGLAB to MNE conversion.
 This module tests the eeg_eeg2mne function that converts EEGLAB datasets to MNE objects.
 """
 
+import cProfile
+from pathlib import Path
 import unittest
+import warnings
 import os
 import numpy as np
 import tempfile
@@ -12,7 +15,10 @@ import shutil
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.miscfunc.eeg_eeg2mne import eeg_eeg2mne
+from eegprep.functions.miscfunc.eeg_mne2eeg import eeg_mne2eeg
+from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
 try:
     import mne
@@ -94,6 +100,77 @@ class TestEEGEEG2MNE(unittest.TestCase):
         self.assertEqual(epochs.info['nchan'], epoched['nbchan'])
         self.assertEqual(len(epochs.times), epoched['pnts'])
         self.assertEqual(len(epochs), epoched['trials'])
+
+
+SAMPLES = Path(__file__).resolve().parents[1] / 'sample_data'
+
+
+@unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+class TestInMemoryConversion(unittest.TestCase):
+    def test_no_file_bridge_or_path_mutation(self):
+        eeg = pop_loadset(SAMPLES / 'eeglab_data.set')
+        paths = {key: eeg[key] for key in ('filename', 'filepath', 'datfile', 'saved')}
+        with cProfile.Profile() as profile:
+            restored = eeg_mne2eeg(eeg_eeg2mne(eeg))
+        calls = {entry.code for entry in profile.getstats()}
+        for function in (pop_saveset, pop_loadset, tempfile.TemporaryDirectory.__init__):
+            self.assertFalse(function.__code__ in calls, function.__name__)
+        self.assertEqual(paths, {key: eeg[key] for key in paths})
+        self.assertEqual([restored[key] for key in paths], ['', '', '', 'no'])
+
+    def test_unloaded_recording(self):
+        filename = SAMPLES / 'eeglab_data.set'
+        eeg = pop_loadset(filename, loadmode='info')
+        source = eeg['data']
+        raw, ica = eeg_eeg2mne(eeg, return_ica=True)
+        self.assertIsNone(ica)
+        self.assertEqual(eeg['data'], source)
+        np.testing.assert_array_equal(raw.get_data(), pop_loadset(filename)['data'].astype(float) * 1e-6)
+
+    def test_types_units_and_head_coordinates(self):
+        eeg = pop_loadset(SAMPLES / 'eeglab_data.set')
+        types = ['EEG', 'HEOG', 'VEOG', 'EKG', 'TRIG', 'STIM', 'MISC', 'NIRS', 'unknown']
+        for loc, kind in zip(eeg['chanlocs'], types):
+            loc['type'] = kind
+        eeg['chaninfo'] = dict(
+            nosedir='+Y',
+            nodatchans=[
+                dict(labels='Nz', X=0, Y=0.9, Z=0),
+                dict(labels='LPA', X=-0.8, Y=0, Z=0),
+                dict(labels='RPA', X=0.8, Y=0, Z=0),
+            ],
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', RuntimeWarning)
+            raw = eeg_eeg2mne(eeg)
+            restored = eeg_mne2eeg(raw)
+        self.assertEqual(
+            raw.get_channel_types()[:9],
+            ['eeg', 'eog', 'eog', 'ecg', 'stim', 'stim', 'misc', 'fnirs_cw_amplitude', 'misc'],
+        )
+        np.testing.assert_array_equal(raw.get_data()[:4], eeg['data'][:4].astype(float) * 1e-6)
+        np.testing.assert_array_equal(raw.get_data()[4:9], eeg['data'][4:9])
+        self.assertEqual([loc['type'] for loc in restored['chanlocs'][:9]], types)
+        x, y, z = [eeg['chanlocs'][1][key] for key in 'XYZ']
+        np.testing.assert_allclose(raw.info['chs'][1]['loc'][:3], np.array([x, y, z]) * 0.1)
+        np.testing.assert_allclose([restored['chanlocs'][1][key] for key in 'XYZ'], np.array([y, -x, z]) * 0.1)
+        fids = {loc['labels']: [loc[key] for key in 'XYZ'] for loc in restored['chaninfo']['nodatchans']}
+        np.testing.assert_allclose([fids['Nz'], fids['LPA'], fids['RPA']], [[0.09, 0, 0], [0, 0.08, 0], [0, -0.08, 0]])
+
+    def test_ica_matches_mne_reader(self):
+        filename = SAMPLES / 'eeglab_data_epochs_ica.set'
+        epochs, ica = eeg_eeg2mne(pop_loadset(filename), return_ica=True)
+        with np.errstate(all='ignore'):
+            reference = mne.preprocessing.read_ica_eeglab(filename)
+            expected = reference.get_sources(epochs).get_data()
+            actual = ica.get_sources(epochs).get_data()
+        self.assertEqual(ica.ch_names, reference.ch_names)
+        np.testing.assert_allclose(actual, expected, atol=1e-15)
+        np.testing.assert_allclose(
+            finite_matmul(ica.unmixing_matrix_, ica.pca_components_),
+            finite_matmul(reference.unmixing_matrix_, reference.pca_components_),
+            atol=1e-12,
+        )
 
 
 if __name__ == '__main__':

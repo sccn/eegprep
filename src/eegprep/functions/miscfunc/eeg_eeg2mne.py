@@ -1,29 +1,22 @@
 """EEG to MNE conversion functions."""
 
-from pathlib import Path
-import tempfile
-
 import numpy as np
 
 from eegprep.extras import import_optional_dependency
 
-from ..popfunc.pop_saveset import pop_saveset
-from ._eeg_mne import _apply_eeg_events_to_mne, _eeg_subject, _events_by_epoch, _set_mne_subject
+from ..adminfunc.eeg_getdatact import dataset_data
+from ._eeg_mne import (
+    _apply_eeg_events_to_mne,
+    _build_mne_info_and_montage,
+    _eeg_continuous_events_to_annotations,
+    _eeg_ica_to_mne,
+    _epoch_events_and_ids,
+    _scale_channels,
+    _store_eeg_metadata_on_mne,
+)
 
 
-def _with_readable_chaninfo(EEG):
-    """Fill an empty chaninfo field with a non-empty struct."""
-    chaninfo = EEG.get('chaninfo')
-    if isinstance(chaninfo, dict) and chaninfo:
-        return EEG
-    if isinstance(chaninfo, np.ndarray) and chaninfo.size > 0:
-        return EEG
-    copied = dict(EEG)
-    copied['chaninfo'] = {'nosedir': '+X', 'nodatchans': np.array([])}
-    return copied
-
-
-def eeg_eeg2mne(EEG, *, feature="eeg_eeg2mne"):
+def eeg_eeg2mne(EEG, *, return_ica=False, feature="eeg_eeg2mne"):
     """Convert an EEG dataset to an MNE Raw or Epochs object.
 
     Continuous data becomes Raw. Epoched data becomes Epochs. ``EEG['subject']``
@@ -41,12 +34,15 @@ def eeg_eeg2mne(EEG, *, feature="eeg_eeg2mne"):
     Parameters
     ----------
     EEG : dict
-        EEG data structure.
+        EEG data structure. Voltage channels are in microvolts.
+    return_ica : bool
+        Also return an MNE ICA object, or None when no decomposition is present.
 
     Returns
     -------
     mne.io.BaseRaw | mne.BaseEpochs
-        MNE object for the dataset.
+        MNE object for the dataset. With return_ica=True, returns a pair
+        of this object and the decomposition.
 
     Raises
     ------
@@ -54,19 +50,28 @@ def eeg_eeg2mne(EEG, *, feature="eeg_eeg2mne"):
         If an epoch has no events. The message names that epoch, 1-based.
     """
     mne = import_optional_dependency("mne", feature=feature)
-    if int(EEG.get('trials', 1) or 1) > 1:
-        _events_by_epoch(EEG)
-
-    with tempfile.TemporaryDirectory(prefix="eegprep-eeg2mne-") as temp_dir:
-        set_path = Path(temp_dir) / "bridge.set"
-        pop_saveset(_with_readable_chaninfo(EEG), str(set_path), version="6")
-
-        if int(EEG.get('trials', 1) or 1) > 1:
-            converted = mne.io.read_epochs_eeglab(str(set_path))
-        else:
-            converted = mne.io.read_raw_eeglab(str(set_path), preload=True)
-
-    _set_mne_subject(converted, _eeg_subject(EEG))
-    if int(EEG.get('trials', 1) or 1) > 1:
-        _apply_eeg_events_to_mne(converted, EEG)
-    return converted
+    epoched = int(EEG.get('trials', 1) or 1) > 1
+    if epoched:
+        events, event_id = _epoch_events_and_ids(EEG)
+    info = _build_mne_info_and_montage(EEG, mne)
+    data = dataset_data(EEG)
+    if data.ndim == 1:
+        data = data[np.newaxis, :]
+    scaled = _scale_channels(data, info.get_channel_types(), 1e-6)
+    xmin = float(EEG.get('xmin', 0.0) or 0.0)
+    if epoched:
+        inst = mne.EpochsArray(
+            scaled.transpose(2, 0, 1), info, events=events, event_id=event_id, tmin=xmin, baseline=None, verbose=False
+        )
+        _apply_eeg_events_to_mne(inst, EEG)
+    else:
+        if scaled.ndim == 3:
+            scaled = scaled.squeeze(axis=2)
+        srate = info['sfreq']
+        first_samp = int(round(xmin * srate))
+        inst = mne.io.RawArray(scaled, info, first_samp=first_samp, copy='auto', verbose=False)
+        inst.set_annotations(_eeg_continuous_events_to_annotations(EEG, srate, first_samp, mne))
+    _store_eeg_metadata_on_mne(inst, EEG, inst.ch_names)
+    if return_ica:
+        return inst, _eeg_ica_to_mne(EEG, inst.info, mne)
+    return inst

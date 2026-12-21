@@ -10,6 +10,12 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``eeg_eeg2mne`` and ``eeg_mne2eeg`` now convert continuous and epoched data
+  in memory (#23). They preserve channel types and units, electrode positions,
+  fiducials, fractional event latencies, scalar event fields, recording metadata
+  and ICA decompositions. Use ``return_ica=True`` to get an MNE ICA object and
+  ``ica=`` to import a fitted decomposition.
+
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
   each continuous portion between boundary events, as ``pop_spectopo`` does
   (#1271). It skips portions shorter than one window and raises ``ValueError``
