@@ -17,6 +17,7 @@ import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
 from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, eeg_checkchanlocs
+from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.pophelp import pophelp
 from eegprep.functions.guifunc.questdlg2 import questdlg2
@@ -29,7 +30,7 @@ from eegprep.functions.sigprocfunc.forcelocs import forcelocs
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.sigprocfunc.convertlocs import _DEFAULT_HEAD_RADIUS, convertlocs
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
-from eegprep.functions.sigprocfunc.readlocs import readlocs
+from eegprep.functions.sigprocfunc.readlocs import READ_FORMAT_TYPESTRINGS, readlocs
 from eegprep.functions.sigprocfunc.writelocs import writelocs
 
 logger = logging.getLogger(__name__)
@@ -400,8 +401,54 @@ def _lookup_templates() -> list[tuple[str, str]]:
     return templates
 
 
+def _read_format_dialog_spec() -> DialogSpec:
+    return DialogSpec(
+        title="Channel locations: load -- pop_chanedit()",
+        function_name="chanedit_load",
+        eeglab_source="functions/popfunc/pop_chanedit.m",
+        layout="supergui",
+        geometry=((1, 1, 1), (1,)),
+        geomvert=(1, 8),
+        controls=(
+            ControlSpec("text", "File format:"),
+            ControlSpec("spacer"),
+            ControlSpec("spacer"),
+            ControlSpec(
+                "listbox", "|".join(("autodetect", *READ_FORMAT_TYPESTRINGS.values())), tag="filetype", value=1
+            ),
+        ),
+        help_text="pophelp('pop_readlocs')",
+        known_differences=(
+            "The list omits unsupported asc and dat formats.",
+            "EEGPrep keeps the load dialog title. EEGLAB leaves it blank.",
+            "Help opens pop_readlocs instead of readlocs.",
+        ),
+    )
+
+
+def _prompt_read_locations(renderer):
+    try:
+        from PySide6 import QtWidgets
+    except ImportError as exc:
+        raise RuntimeError("The file chooser requires PySide6. Install eegprep[gui].") from exc
+
+    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    filename = choose_path(
+        QtWidgets, QtWidgets.QApplication.activeWindow(), "Load a channel location file", "", "All files (*)"
+    )
+    if not filename:
+        return []
+    result = inputgui(_read_format_dialog_spec(), renderer=renderer)
+    if result is None:
+        return []
+    types = ("autodetect", *READ_FORMAT_TYPESTRINGS)
+    return [("load", [filename, "filetype", types[int(result["filetype"]) - 1]])]
+
+
 def _prompt_chanedit_action(tag, renderer):
-    file_actions = {"load", "lookup", "save", "saveothers"}
+    if tag == "load":
+        return _prompt_read_locations(renderer)
+    file_actions = {"lookup", "save", "saveothers"}
     if tag == "lookup":
         templates = _lookup_templates()
         descriptions = "|".join(description for description, _path in templates)

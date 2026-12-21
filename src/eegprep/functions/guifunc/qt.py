@@ -854,7 +854,13 @@ class QtDialogRenderer:
             source.clicked.connect(source.window().accept)
         elif callback.name == "run_dialog_action":
             source = widgets[params["button"]]
-            source.clicked.connect(lambda: _run_dialog_action(source, widgets, params))
+            if _qt_isinstance(source, "QListWidget"):
+                signal = source.currentRowChanged
+            elif _is_line_edit(source):
+                signal = source.editingFinished
+            else:
+                signal = source.clicked
+            signal.connect(lambda: _run_dialog_action(source, widgets, params))
         elif callback.name == "close_dialog":
             source = widgets[params["button"]]
             dialog = source.window()
@@ -2108,6 +2114,9 @@ def _same_displayed_value(previous: Any, value: Any) -> bool:
 
 
 def _set_widget_display_value(widget: Any, value: Any) -> None:
+    if _qt_isinstance(widget, "QListWidget"):
+        widget.setCurrentRow(int(value) - 1)
+        return
     if _is_button(widget) and isinstance(value, (bool, np.bool_)):
         widget.setChecked(bool(value))
         return
@@ -2294,7 +2303,9 @@ def _open_eegplot(parent: Any, params: Mapping[str, Any]) -> None:
 
 
 def _run_dialog_action(parent: Any, widgets: Mapping[str, Any], params: Mapping[str, Any]) -> None:
-    def update(values: Mapping[str, Any]) -> None:
+    def update(values: Mapping[str, Any], enabled: Mapping[str, bool] | None = None) -> None:
+        for tag, state in (enabled or {}).items():
+            widgets[tag].setEnabled(state)
         for tag, value in values.items():
             # A pushbutton holding a value (EEGLAB figure userdata) keeps its label.
             if _is_button(widgets[tag]) and widgets[tag].property(_VALUE_PROPERTY) is not None:

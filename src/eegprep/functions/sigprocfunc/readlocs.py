@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ from eegprep.functions.miscfunc.value_parsing import is_empty_value, parse_key_v
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.convertlocs import convertlocs
 
+logger = logging.getLogger(__name__)
 
 CHANNEL_FORMATS: dict[str, dict[str, Any]] = {
     "loc": {"format": ("channum", "theta", "radius", "labels"), "skipline": 0},
@@ -40,6 +42,22 @@ CHANNEL_FORMATS: dict[str, dict[str, Any]] = {
     },
     "tsv": {"format": ("labels", "X", "Y", "Z"), "skipline": 1},
     "txt": {"format": ("labels", "sph_theta_besa", "sph_phi_besa"), "skipline": 0},
+}
+
+# readlocs.m chanformat order, omitting asc and dat until the reader supports them.
+READ_FORMAT_TYPESTRINGS: dict[str, str] = {
+    "polhemus": "Polhemus native .elp file",
+    "besa": "BESA spherical .elp file",
+    "xyz": "Matlab .xyz file",
+    "sfp": "BESA or EGI 3-D cartesian .sfp file",
+    "loc": "EEGLAB polar .loc file",
+    "sph": "Matlab .sph spherical file",
+    "elc": "ASA .elc 3-D file",
+    "chanedit": "EEGLAB complete 3-D file",
+    "tsv": "BIDS .tsv file",
+    "mat": "Brainstorm Matlab file format",
+    "lay": "Fieldtrip layout file",
+    "txt": "Fieldtrip .txt spherical file",
 }
 
 LIST_COLUMN_FORMATS = (
@@ -175,6 +193,8 @@ def _read_locs(source: Any, options: dict[str, Any]) -> list[dict[str, Any]]:
     filetype = _resolve_filetype(path, options)
     if filetype == "mat" or _looks_like_mat_file(path):
         locs = _read_mat_locations(path)
+    elif filetype == "lay":
+        locs = _postprocess_locations(_read_lay_locations(path))
     elif filetype in {"polhemus", "polhemusx", "polhemusy"}:
         locs = readelp(path)
         if not locs:
@@ -291,7 +311,63 @@ def _read_mat_locations(path: Path) -> list[dict[str, Any]]:
             for index, row in enumerate(coordinates)
         ]
         return _postprocess_locations(locs)
+    if "Channel" in data:
+        return _postprocess_locations(_brainstorm_locations(data))
+    if "lay" in data or "layout" in data:
+        layout = data["lay"] if "lay" in data else data["layout"]
+        return _postprocess_locations(_fieldtrip_layout_locations(layout))
     raise ValueError(f"No channel-location variables found in {path}")
+
+
+def _brainstorm_locations(data: dict[str, Any]) -> list[dict[str, Any]]:
+    locs = [
+        {"labels": _mat_value(channel.Name), **_xyz(channel.Loc), "type": _mat_value(channel.Type)}
+        for channel in np.asarray(data["Channel"], dtype=object).reshape(-1)
+    ]
+    if "SCS" in data:
+        for name in ("NAS", "LPA", "RPA"):
+            position = getattr(data["SCS"], name, [])
+            if np.size(position):
+                locs.append({"labels": name, **_xyz(position), "type": "FID"})
+    return locs
+
+
+def _xyz(value: Any) -> dict[str, float | str]:
+    # MATLAB Loc(1:3) selects the first coil of a 3 x N MEG position matrix.
+    xyz = np.asarray(value, dtype=float).reshape(-1, order="F")
+    if not xyz.size:
+        return {"X": "", "Y": "", "Z": ""}
+    return {"X": float(xyz[0]), "Y": float(xyz[1]), "Z": float(xyz[2])}
+
+
+def _fieldtrip_layout_locations(layout: Any) -> list[dict[str, Any]]:
+    pos = np.atleast_2d(np.asarray(layout.pos, dtype=float))
+    # EEGLAB infers pixel scaling from the horizontal coordinates alone.
+    if np.any(pos[:, 0] > 700):
+        pos = (pos - 400) / 800
+    elif np.any(pos[:, 0] > 400):
+        pos = (pos - 250) / 500
+    labels = np.asarray(layout.label, dtype=object).reshape(-1)
+    return _polar_locations(labels, pos[:, 0], pos[:, 1])
+
+
+def _read_lay_locations(path: Path) -> list[dict[str, Any]]:
+    rows = [line.split() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    # FieldTrip names can span several words. EEGLAB uses the row number instead.
+    labels = [" ".join(row[5:]) or row[0] for row in rows]
+    x = np.array([float(row[1]) for row in rows])
+    y = np.array([float(row[2]) for row in rows])
+    return _polar_locations(labels, x, y)
+
+
+def _polar_locations(labels: list[str] | np.ndarray, x: np.ndarray, y: np.ndarray) -> list[dict[str, Any]]:
+    logger.warning("This is a 2-D layout. Do not use its coordinates for source localization.")
+    theta = np.degrees(np.arctan2(x, y))
+    radius = np.sqrt(x**2 + y**2)
+    return [
+        {"labels": str(label), "theta": float(angle), "radius": float(distance)}
+        for label, angle, distance in zip(labels, theta, radius, strict=True)
+    ]
 
 
 def _mat_chanlocs_to_dicts(value: Any) -> list[dict[str, Any]]:
@@ -343,13 +419,20 @@ def _resolve_filetype(path: Path, options: dict[str, Any]) -> str:
     if requested and requested != "autodetect":
         return {"locs": "loc", "eloc": "loc"}.get(requested, requested)
     suffix = path.suffix.lower().lstrip(".")
-    return {
+    filetype = {
         "locs": "loc",
         "eloc": "loc",
         "ced": "chanedit",
         "elp": str(options.get("defaultelp") or "polhemus").lower(),
         "eps": "besa",
     }.get(suffix, suffix)
+    logger.info("readlocs(): '%s' format assumed from file extension", filetype)
+    if filetype == "xyz":
+        logger.warning(
+            'Matlab Cartesian coord. file extension (".xyz") detected. '
+            'If importing EGI Cartesian coords, force type "sfp" instead.'
+        )
+    return filetype
 
 
 def _looks_like_mat_file(path: Path) -> bool:
@@ -432,4 +515,4 @@ def _format_infos() -> list[dict[str, Any]]:
     ]
 
 
-__all__ = ["CHANNEL_FORMATS", "LIST_COLUMN_FORMATS", "readelp", "readeetraklocs", "readlocs"]
+__all__ = ["CHANNEL_FORMATS", "LIST_COLUMN_FORMATS", "READ_FORMAT_TYPESTRINGS", "readelp", "readeetraklocs", "readlocs"]

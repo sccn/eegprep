@@ -2,28 +2,76 @@
 
 from __future__ import annotations
 
+import platform
 from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib import font_manager
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
 from matplotlib.patches import ConnectionPatch
+from matplotlib.ticker import MaxNLocator, ScalarFormatter
 
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.sigprocfunc.icadefs import icadefs
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 
-# MATLAB's default axes color order, cycled across the oblique leader lines as
-# EEGLAB ``timtopo`` does when it draws each leader with no explicit color.
-_LEADER_COLORS = [
-    (0.000, 0.447, 0.741),
-    (0.850, 0.325, 0.098),
+# MATLAB R2025b canvas at 100 dpi and normalized axes before timtopo splits them.
+_DEFAULT_FIGSIZE = (11.11, 6.69)
+_BASE_AXES_POS = (0.13, 0.11, 0.775, 0.815)
+_AXFONT = 16
+_TITLEFONT = 16
+_IS_MAC = platform.system() == "Darwin"
+_AXES_FONTSIZE = 12 if _IS_MAC else 9
+_TEXT_FONTSIZE = 14 if _IS_MAC else 10
+_INSTALLED_FONTS = {font.name for font in font_manager.fontManager.ttflist}
+_PLOT_FONT = next(
+    (
+        name
+        for name in ("Helvetica", "Arial", "Liberation Sans", "Nimbus Sans", "DejaVu Sans")
+        if name in _INSTALLED_FONTS
+    ),
+    "sans-serif",
+)
+_MATLAB_COLOR_ORDER = (
+    (0.066, 0.443, 0.745),
+    (0.866, 0.329, 0.000),
     (0.929, 0.694, 0.125),
-    (0.494, 0.184, 0.556),
-    (0.466, 0.674, 0.188),
-    (0.301, 0.745, 0.933),
-    (0.635, 0.078, 0.184),
-]
+    (0.521, 0.086, 0.819),
+    (0.231, 0.666, 0.196),
+    (0.184, 0.745, 0.937),
+    (0.819, 0.015, 0.545),
+)
+
+
+class _AsciiMinusScalarFormatter(ScalarFormatter):
+    @staticmethod
+    def fix_minus(s: str) -> str:
+        return s
+
+
+def _set_window_title(fig: Any) -> None:
+    if fig.canvas.manager is not None:
+        number = getattr(fig, "number", None)
+        fig.canvas.manager.set_window_title(f"Figure {number}: timtopo()" if number is not None else "timtopo()")
+
+
+def _set_figure_suptitle(fig: Any, title: str) -> None:
+    fig.suptitle(
+        title,
+        x=0.5,
+        y=0.981,
+        ha="center",
+        va="center",
+        fontsize=_TEXT_FONTSIZE,
+        fontweight="normal",
+        fontfamily=_PLOT_FONT,
+    )
+
+
+def _set_map_title(ax: Any, label: str) -> None:
+    ax.set_title(label, fontweight="normal", fontsize=_AXFONT - 3, fontfamily=_PLOT_FONT, pad=10.0)
 
 
 def timtopo(
@@ -70,19 +118,27 @@ def timtopo(
     locs = chanlocs_as_list(chanlocs)
     draw_maps = bool(locs)
 
-    if draw_maps:
-        fig = plt.figure(figsize=(8, 6))
-        trace_ax = fig.add_axes([0.13, 0.10, 0.80, 0.50])
+    fig = plt.figure(figsize=_DEFAULT_FIGSIZE, facecolor=icadefs().BACKCOLOR)
+    _set_window_title(fig)
+    x, y, w, h = _BASE_AXES_POS
+    trace_ax = fig.add_axes([x, y, w, 0.6 * h if draw_maps else h], facecolor="white")
+    trace_ax.set_prop_cycle(color=_MATLAB_COLOR_ORDER)
+    if trace_chans.size == 1:
+        trace_ax.plot(x_values, trace_values.T, color="k", linewidth=2.0)
     else:
-        fig, trace_ax = plt.subplots(figsize=(8, 4))
-
-    trace_ax.plot(x_values, trace_values.T, linewidth=0.7)
+        trace_ax.plot(x_values, trace_values.T, linewidth=0.5)
     if _truthy_flag(plotenvelope):
         trace_ax.plot(x_values, np.nanmax(values, axis=0), color="k", linewidth=2.0, zorder=3)
         trace_ax.plot(x_values, np.nanmin(values, axis=0), color="k", linewidth=2.0, zorder=3)
-    trace_ax.set_xlabel("Latency (ms)")
-    trace_ax.set_ylabel("Potential (µV)")
-    trace_ax.grid(True, axis="y", linestyle=":")
+    trace_ax.set_xlabel("Latency (ms)", fontsize=_AXFONT, fontfamily=_PLOT_FONT)
+    trace_ax.set_ylabel("Potential (µV)", fontsize=_AXFONT, fontfamily=_PLOT_FONT)
+    trace_ax.grid(False)
+    trace_ax.tick_params(
+        which="both", direction="in", top=True, right=True, labelsize=_AXES_FONTSIZE, labelfontfamily=_PLOT_FONT
+    )
+    trace_ax.yaxis.set_major_locator(MaxNLocator(nbins=12, steps=[1, 2, 5, 10]))
+    trace_ax.xaxis.set_major_formatter(_AsciiMinusScalarFormatter())
+    trace_ax.yaxis.set_major_formatter(_AsciiMinusScalarFormatter())
     x_low, x_high = plot_xlim if plot_xlim is not None else (float(x_values[0]), float(x_values[-1]))
     trace_ax.set_xlim(x_low, x_high)
     y_low, y_high = (
@@ -109,16 +165,15 @@ def timtopo(
         _enable_click_maps(fig, trace_ax, target_ax, target_leader, values, x_values, locs, winsize, plot_options)
     else:
         for latency in map_times:
-            trace_ax.axvline(latency, color="b", linewidth=1.0)
+            trace_ax.axvline(latency, color="b", linewidth=0.5)
 
     if title:
         if draw_maps:
-            # EEGLAB places the timtopo title between the trace panel and the maps, left-aligned.
-            fig.text(0.03, 0.62, title, ha="left", fontsize=12)
+            fig.text(
+                x + 0.03 * w, y + 0.635 * h, title, ha="left", va="center", fontsize=_TITLEFONT, fontfamily=_PLOT_FONT
+            )
         else:
-            # No maps row to sit under; keep the title on the trace panel instead of at y=0.62,
-            # which would land inside the full-height axes.
-            trace_ax.set_title(title)
+            trace_ax.set_title(title, fontsize=_TITLEFONT, fontweight="normal", fontfamily=_PLOT_FONT)
     return fig
 
 
@@ -142,10 +197,13 @@ def _draw_maps_row(
     rightmost map axes, the topoplot options, and that map's leader line, which the
     click callback reuses."""
     count = len(map_times)
-    top_y, top_h = 0.66, 0.26
-    left, right = 0.10, 0.88
-    slot = (right - left) / count
-    map_w = min(slot * 0.92, 0.24)
+    x, y, w, h = _BASE_AXES_POS
+    head_sep = 0.2
+    map_w = min(w / ((6 * count - 1) / 5), 0.25 * h)
+    # timtopo.m (250-263) counts only complete gaps to the left of the midpoint.
+    left = x + w / 2 - (count / 2 + ((count - 1) // 2) * head_sep) * map_w - 0.01
+    map_y = y + 0.66 * h
+    map_h = map_w * (1 + head_sep)
     # EEGLAB shows electrode markers unless the maps get tiny (topowidth < 0.12).
     plot_options = {"electrodes": "on", "maplimits": "absmax", **(topoplot_options or {})}
     if map_w < 0.12:
@@ -154,41 +212,39 @@ def _draw_maps_row(
     for index, latency in enumerate(map_times):
         frame = int(np.argmin(np.abs(x_values - latency)))
         map_values = _latency_values(values, x_values, latency, winsize)
-        center = left + slot * (index + 0.5)
-        topo_ax = fig.add_axes([center - map_w / 2, top_y, map_w, top_h])
+        map_x = left + index * (1 + head_sep) * map_w
+        topo_ax = fig.add_axes([map_x, map_y, map_w, map_h])
         topoplot(map_values, locs, axes=topo_ax, **plot_options)
-        topo_ax.set_title(f"{latency:.0f}", fontweight="bold", fontsize=10)
+        _set_map_title(topo_ax, f"{latency:.0f}")
 
         # Blue vertical line through the data range at this latency, over a white
         # underlay so it reads clearly against the multicolored traces (EEGLAB).
         column = trace_values[:, frame]
         v_low, v_high = float(np.nanmin(column)), float(np.nanmax(column))
         v_top = v_high + (float(voffsets[index]) if index < voffsets.size else 0.0)
-        trace_ax.plot([latency, latency], [v_low, v_top], color="w", linewidth=2.0, zorder=3)
-        trace_ax.plot([latency, latency], [v_low, v_top], color="b", linewidth=1.5, zorder=4)
+        trace_ax.plot([latency, latency], [v_low, v_top], color="w", linewidth=0.5, zorder=3)
+        trace_ax.plot([latency, latency], [v_low, v_top], color="b", linewidth=0.5, zorder=4)
 
-        # Oblique leader line from the marker's top to the bottom-center of the map,
-        # cycling MATLAB's default color order the way EEGLAB does.
+        # timtopo.m maps (0, -0.74) from [-1, 1] before topoplot adjusts the aspect.
         leader = fig.add_artist(
             ConnectionPatch(
                 xyA=(latency, v_top),
                 coordsA=trace_ax.transData,
-                xyB=(0.5, 0.0),
-                coordsB=topo_ax.transAxes,
-                color=_LEADER_COLORS[index % len(_LEADER_COLORS)],
-                linewidth=1.0,
+                xyB=(map_x + 0.5 * map_w, map_y + 0.13 * map_h),
+                coordsB=fig.transFigure,
+                color=_MATLAB_COLOR_ORDER[index % len(_MATLAB_COLOR_ORDER)],
+                linewidth=1.5,
             )
         )
 
-    cbar_ax = fig.add_axes([0.925, top_y + 0.07, 0.018, top_h - 0.14])
+    cbar_ax = fig.add_axes([x + 0.995 * w, y + 0.62 * h, 0.02 * w, 0.09 * h])
     cmap = plt.get_cmap((topoplot_options or {}).get("colormap") or "turbo")
     colorbar = fig.colorbar(ScalarMappable(cmap=cmap, norm=Normalize(vmin=-1, vmax=1)), cax=cbar_ax)
-    # Inset the +/- labels from the bar ends (EEGLAB places them at the outermost ticks,
-    # not flush with the extremes). Purely cosmetic; the bar spans the full gradient and
-    # does not drive the per-map scalp colors.
-    colorbar.set_ticks([-0.8, 0, 0.8])
-    colorbar.set_ticklabels(["-", "", "+"])
-    colorbar.ax.tick_params(length=0)
+    colorbar.set_ticks([])
+    for symbol, height in (("+", 0.695), ("-", 0.625)):
+        fig.text(
+            x + 0.986 * w, y + height * h, symbol, ha="center", va="center", fontsize=_AXFONT, fontfamily=_PLOT_FONT
+        )
     return topo_ax, plot_options, leader
 
 
@@ -219,7 +275,7 @@ def _enable_click_maps(
             label = f"{latency - winsize:.0f} to {latency + winsize:.0f} ms"
         else:
             label = f"{latency:.0f} ms"
-        target_ax.set_title(label, fontweight="bold", fontsize=10)
+        _set_map_title(target_ax, label)
         event.canvas.draw_idle()
 
     fig.canvas.mpl_connect("button_press_event", _on_click)

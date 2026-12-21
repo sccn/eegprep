@@ -281,6 +281,9 @@ def matlab_epoch(engine, case, eeg):
 
 def python_rmbase(case, eeg):
     timerange, pointrange, chanlist = _rmbase_args(thaw_params(case.params))
+    # pop_rmbase.m preserves the class of EEG.data because it skips a final
+    # eeg_checkset. Match the double input assigned by matlab_restore_input.
+    eeg = {**eeg, "data": np.array(np.asarray(eeg["data"]), dtype=np.float64)}
     return pop_rmbase(eeg, timerange, pointrange, chanlist, gui=False)
 
 
