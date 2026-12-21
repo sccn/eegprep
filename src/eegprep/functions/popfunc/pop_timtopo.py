@@ -17,7 +17,7 @@ from eegprep.functions.popfunc.plot_utils import (
     parse_plot_options_text,
     show_figures,
 )
-from eegprep.functions.sigprocfunc.timtopo import timtopo
+from eegprep.functions.sigprocfunc.timtopo import _set_figure_suptitle, timtopo
 
 
 def pop_timtopo(
@@ -88,9 +88,10 @@ def pop_timtopo(
         plotchans=plotchans_value,
         voffsets=voffsets_value,
         plotenvelope=plotenvelope_value,
-        title=plot_title,
         topoplot_options=merged_options,
     )
+    if plot_title:
+        _set_figure_suptitle(figure, plot_title)
     history_range = timerange
     if history_range is None or history_range == []:
         history_range = [float(times[0]), float(times[-1])] if len(times) else []
