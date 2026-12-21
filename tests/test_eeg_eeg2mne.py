@@ -18,6 +18,7 @@ from eegprep.functions.miscfunc.eeg_eeg2mne import eeg_eeg2mne
 from eegprep.functions.miscfunc.eeg_mne2eeg import eeg_mne2eeg
 from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
 try:
@@ -156,6 +157,30 @@ class TestInMemoryConversion(unittest.TestCase):
         np.testing.assert_allclose([restored['chanlocs'][1][key] for key in 'XYZ'], np.array([y, -x, z]) * 0.1)
         fids = {loc['labels']: [loc[key] for key in 'XYZ'] for loc in restored['chaninfo']['nodatchans']}
         np.testing.assert_allclose([fids['Nz'], fids['LPA'], fids['RPA']], [[0.09, 0, 0], [0, 0.08, 0], [0, -0.08, 0]])
+
+    def test_reference_channel_uses_recorded_channel_frame(self):
+        eeg = pop_reref(pop_loadset(SAMPLES / 'eeglab_data_epochs_ica.set'), 3)
+        eeg['chaninfo']['nosedir'] = '+Y'
+        original = eeg['chaninfo']['nodatchans'][0]
+        x, y, z = (original[key] for key in 'XYZ')
+        restored = eeg_mne2eeg(eeg_eeg2mne(eeg))
+        ref = restored['chaninfo']['nodatchans'][0]
+        self.assertEqual((ref['labels'], ref['ref']), ('F3', 'F3'))
+        np.testing.assert_allclose([ref[key] for key in 'XYZ'], np.array([y, -x, z]) / 1000)
+        self.assertAlmostEqual(ref['sph_radius'], restored['chanlocs'][0]['sph_radius'])
+        self.assertAlmostEqual(ref['sph_theta'], original['sph_theta'] - 90)
+        self.assertAlmostEqual(ref['theta'], original['theta'] + 90)
+        self.assertEqual(original['sph_radius'], 85.0)
+
+    def test_reference_only_distance_scale(self):
+        eeg = pop_loadset(SAMPLES / 'eeglab_data.set')
+        eeg['chanlocs'] = [dict(labels=loc['labels']) for loc in eeg['chanlocs']]
+        missing = dict(labels='unused', X=0, Y=0, Z=0)
+        eeg['chaninfo'] = dict(nosedir='-Y', nodatchans=[dict(labels='REF', X=8, Y=2, Z=1), missing])
+        restored = eeg_mne2eeg(eeg_eeg2mne(eeg))
+        ref, unused = restored['chaninfo']['nodatchans']
+        np.testing.assert_allclose([ref[key] for key in 'XYZ'], [-0.02, 0.08, 0.01])
+        self.assertEqual(unused, missing)
 
     def test_ica_matches_mne_reader(self):
         filename = SAMPLES / 'eeglab_data_epochs_ica.set'

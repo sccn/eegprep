@@ -53,7 +53,7 @@ def eeg_eeg2mne(EEG, *, return_ica=False, feature="eeg_eeg2mne"):
     epoched = int(EEG.get('trials', 1) or 1) > 1
     if epoched:
         events, event_id = _epoch_events_and_ids(EEG)
-    info = _build_mne_info_and_montage(EEG, mne)
+    info, location_meta = _build_mne_info_and_montage(EEG, mne)
     data = dataset_data(EEG)
     if data.ndim == 1:
         data = data[np.newaxis, :]
@@ -71,7 +71,7 @@ def eeg_eeg2mne(EEG, *, return_ica=False, feature="eeg_eeg2mne"):
         first_samp = int(round(xmin * srate))
         inst = mne.io.RawArray(scaled, info, first_samp=first_samp, copy='auto', verbose=False)
         inst.set_annotations(_eeg_continuous_events_to_annotations(EEG, srate, first_samp, mne))
-    _store_eeg_metadata_on_mne(inst, EEG, inst.ch_names)
+    _store_eeg_metadata_on_mne(inst, EEG, location_meta)
     if return_ica:
         return inst, _eeg_ica_to_mne(EEG, inst.info, mne)
     return inst

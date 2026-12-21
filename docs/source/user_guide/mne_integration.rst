@@ -184,7 +184,8 @@ Boundary Notes
   are onset times in seconds and events arrays are sample-index rows.
 * Electrode positions from an MNE montage become ``chanlocs`` ``X``, ``Y``
   and ``Z`` in metres, with +X toward the nose and +Y toward the left ear.
-  The nasion and both ear landmarks use the same frame. Channels without a
+  The nasion, both ear landmarks and reference electrodes in
+  ``chaninfo["nodatchans"]`` use the same frame and units. Channels without a
   position keep empty coordinates. On export EEGPrep uses ``chaninfo.nosedir``
   and estimates the distance unit from the mean sensor radius. A channel
   position alone cannot supply the separate source and detector locations

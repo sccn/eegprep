@@ -115,15 +115,34 @@ def _build_mne_info_and_montage(EEG, mne):
     nose = _subject_text(chaninfo.get('nosedir')).strip().upper()
     points = [_head_point(loc, nose) for loc in locs]
     fids = {}
+    labels = {}
+    nodata = []
+    positioned = []
     for loc in chanlocs_as_list(chaninfo.get('nodatchans')):
         key = _fiducial_name(loc)
-        if key and (point := _head_point(loc, nose)) is not None:
-            fids[key] = point
-    radii = [np.linalg.norm(point) for point in points if point is not None]
-    if not radii and not fids:
-        return info
-    radius = np.mean(radii or [np.linalg.norm(point) for point in fids.values()])
+        point = _head_point(loc, nose)
+        if key:
+            labels[key] = _subject_text(loc.get('labels')) or key
+            if point is not None:
+                fids[key] = point
+        else:
+            reference = deepcopy(loc)
+            nodata.append(reference)
+            if point is not None:
+                positioned.append((reference, point))
+
+    location_meta = {'fiducial_labels': labels, 'nodatchans': nodata}
+    scale_points = [point for point in points if point is not None] or list(fids.values())
+    if not scale_points:
+        scale_points = [point for _, point in positioned]
+    if not scale_points:
+        return info, location_meta
+    radius = np.mean([np.linalg.norm(point) for point in scale_points])
     scale = 1.0 if radius < 0.25 else 0.1 if radius < 2.5 else 0.01 if radius < 25 else 0.001
+    for reference, point in positioned:
+        x, y, z = point * scale
+        reference.update(convertlocs(dict(X=float(y), Y=float(-x), Z=float(z)), 'cart2all'))
+
     positions = {
         name: point * scale
         for name, kind, point in zip(info['ch_names'], types, points)
@@ -140,7 +159,7 @@ def _build_mne_info_and_montage(EEG, mne):
         info.set_montage(montage, on_missing='ignore')
     for channel, point in zip(info['chs'], points):
         channel['loc'][:3] = np.nan if point is None else point * scale
-    return info
+    return info, location_meta
 
 
 def _mne_info_to_chanlocs_and_chaninfo(inst, saved_meta):
@@ -555,7 +574,8 @@ def _rebuild_epoch_structure(EEG):
     return EEG
 
 
-def _store_eeg_metadata_on_mne(inst, EEG, ch_names):
+def _store_eeg_metadata_on_mne(inst, EEG, location_meta):
+    ch_names = inst.ch_names
     info = inst.info
     info['description'] = _subject_text(EEG.get('setname')) or None
     meta = {field: deepcopy(EEG[field]) for field in _DATASET_FIELDS if field in EEG}
@@ -589,15 +609,7 @@ def _store_eeg_metadata_on_mne(inst, EEG, ch_names):
         if not is_empty_value(loc.get('type')) and (original := _subject_text(loc.get('type')))
     }
     meta['chan_refs'] = {name: deepcopy(loc['ref']) for name, loc in zip(ch_names, locs) if 'ref' in loc}
-    meta['fiducial_labels'] = {}
-    meta['nodatchans'] = []
-    if isinstance(EEG.get('chaninfo'), dict):
-        for loc in chanlocs_as_list(EEG['chaninfo'].get('nodatchans')):
-            key = _fiducial_name(loc)
-            if key:
-                meta['fiducial_labels'][key] = _subject_text(loc.get('labels')) or key
-            else:
-                meta['nodatchans'].append(deepcopy(loc))
+    meta.update(location_meta)
 
     weights = np.asarray(EEG.get('icaweights'))
     sphere = np.asarray(EEG.get('icasphere'))
