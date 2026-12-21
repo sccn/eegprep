@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_topoplot`` now uses a light blue background, bold titles and a compact
+  color bar beside the last map on each page. A 6 by 6 grid opens at 900 by
+  900 pixels at 100 dpi. A single map opens at 560 by 420 pixels. (#1215)
+
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
   each continuous portion between boundary events, as ``pop_spectopo`` does
   (#1271). It skips portions shorter than one window and raises ``ValueError``

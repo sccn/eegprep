@@ -17,6 +17,7 @@ from eegprep.functions.popfunc.pop_topoplot import (
     pop_topoplot,
     pop_topoplot_dialog_spec,
 )
+from eegprep.functions.sigprocfunc.icadefs import icadefs
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.fixtures import create_test_eeg_with_ica
@@ -59,9 +60,8 @@ def _reference_colorbar_properties(eeglab_backend, request):
         count, ticks, labels, limits = eeglab_backend("eegprep_test_colorbar_graphics", "colorbar", nargout=4)
         assert count == 1
         return ticks, labels, limits
-    # Matplotlib identifies actual colorbar axes with this label, while
-    # EEGLAB uses axes Tag='cbar'. Query the drawn object, not its inputs.
-    bars = [axis for axis in plt.gcf().axes if axis.get_label() == "<colorbar>"]
+    # The cbar axes gid corresponds to EEGLAB's Tag='cbar'.
+    bars = [axis for axis in plt.gcf().axes if axis.get_gid() == "cbar"]
     assert len(bars) == 1
     bar = bars[0]
     return (
@@ -212,6 +212,23 @@ def test_plot_channel_locations_returns_valid_console_command():
     assert command == "topoplot([], EEG['chanlocs'], style='blank', electrodes='numpoint')"
     assert figure.axes[0].get_title() == "Channel locations"
     plt.close(figure)
+
+
+def test_pop_topoplot_component_page_matches_eeglab_layout():
+    eeg = create_test_eeg_with_ica(n_channels=6, n_samples=30, n_components=2)
+    (fig,) = pop_topoplot(eeg, 0, [1, 2], "title", [6, 6], electrodes="off", plot="off")
+    try:
+        assert fig.canvas.get_width_height() == (900, 900)
+        np.testing.assert_allclose(fig.get_facecolor()[:3], icadefs().BACKCOLOR)
+        first = fig.axes[0]
+        np.testing.assert_allclose(first.get_position(original=True).bounds, [0.13, 0.8224, 0.1023, 0.1026], atol=1e-4)
+        assert first.title.get_fontweight() == "bold"
+        assert first.title.get_fontsize() == 12.5
+        (bar,) = [axis for axis in fig.axes if axis.get_gid() == "cbar"]
+        np.testing.assert_allclose(bar.get_position(original=True).bounds, [0.3868, 0.8224, 0.00409, 0.1026], atol=1e-4)
+        assert [label.get_text() for label in bar.get_yticklabels()] == ["-", "0", "+"]
+    finally:
+        plt.close(fig)
 
 
 def test_pop_topoplot_component_pages_scale_each_map_to_own_absmax():

@@ -793,9 +793,13 @@ def topoplot(datavector, chan_locs, **kwargs):
             )
 
         theta_c = linspace(0, 2 * np.pi, 100)
-        # white ring hides the jagged color edge at rmax
+        # A ring in the figure background color hides the jagged color edge at rmax
         ax.plot(
-            np.cos(theta_c) * (rmax * 0.99), np.sin(theta_c) * (rmax * 0.99), color='white', linewidth=2.5, zorder=3
+            np.cos(theta_c) * (rmax * 0.99),
+            np.sin(theta_c) * (rmax * 0.99),
+            color=fig.get_facecolor(),
+            linewidth=2.5,
+            zorder=3,
         )
         # head drawn at squeezefac*rmax, so it sits inside the color skirt (EEGLAB)
         headrad = squeezefac * rmax
