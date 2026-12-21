@@ -526,6 +526,10 @@ numbers in <code class="docutils literal notranslate"><span class="pre">.lay</sp
 EEGLAB was 4.3e-14 for <code class="docutils literal notranslate"><span class="pre">easycapM20.mat</span></code> and 9.95e-14 across six real files.
 A synthetic layout with a maximum x of exactly 400 stayed in pixels and
 differed by up to 1.91e-11 after projection onto the sphere. (#1299)</p></li>
+<li><p>Calling <code class="docutils literal notranslate"><span class="pre">pop_readlocs()</span></code> now opens a file chooser and an import window.
+Check the format, skip header rows, assign custom columns and preview the
+electrode map before importing. Use <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code> to save the choices
+as a replayable command. Without a display, pass a file name. (#1301)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_rejchan</span></code> with <code class="docutils literal notranslate"><span class="pre">'measure',</span> <span class="pre">'spec'</span></code> now computes a separate spectrum for
 each continuous portion between boundary events, as <code class="docutils literal notranslate"><span class="pre">pop_spectopo</span></code> does
 (#1271). It skips portions shorter than one window and raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
