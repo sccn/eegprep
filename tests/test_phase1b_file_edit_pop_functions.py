@@ -1541,7 +1541,7 @@ def test_chanedit_read_locations_format_and_cancel(tmp_path, filename, selection
         return
     assert [loc["labels"] for loc in out["chanlocs"]] == ["Fz", "Pz"]
     assert out["chanlocs"][0]["X"] == 8
-    assert f"'load', {{'{path}' 'filetype' '{filetype}'}}" in command
+    assert f"'load', {{'{path.as_posix()}' 'filetype' '{filetype}'}}" in command
     replay = pop_chanedit(_eeg(), "load", [str(path), "filetype", filetype])
     np.testing.assert_array_equal(out["chanlocs"], replay["chanlocs"])
 
