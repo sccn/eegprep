@@ -12,6 +12,11 @@ Unreleased
 
 - The ICLabel int8 check now covers all seven classes across 2,526 components. Only Heart remains unverified (2 components). (#404)
 
+- **Read locations** in ``pop_chanedit`` now asks for the file format after you
+  choose a file and records the choice in history. Keep ``autodetect`` to use
+  the extension or select ``sfp`` for an EGI Cartesian file named ``.xyz``.
+  The reader warns about this case when it detects ``.xyz`` (#1300).
+
 - ``pop_topoplot`` now uses a light blue background, bold titles and a compact
   color bar beside the last map on each page. A 6 by 6 grid opens at 900 by
   900 pixels at 100 dpi. A single map opens at 560 by 420 pixels. (#1215)

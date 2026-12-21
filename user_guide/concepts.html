@@ -700,6 +700,11 @@ STUDY channel measures can share the same metadata.</p>
 <p>Use <code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code> or <code class="docutils literal notranslate"><span class="pre">pop_readlocs</span></code> when working through interactive
 channel-location dialogs. Use <code class="docutils literal notranslate"><span class="pre">readlocs</span></code> or direct dictionary updates only
 when scripting and you already know the channel table shape you need.</p>
+<p>In <strong>Edit &gt; Channel locations</strong>, choose <strong>Read locations</strong> and select a file.
+The <strong>File format</strong> list defaults to <code class="docutils literal notranslate"><span class="pre">autodetect</span></code>, which uses the extension.
+For an EGI Cartesian file named <code class="docutils literal notranslate"><span class="pre">cap.xyz</span></code>, choose the BESA or EGI <code class="docutils literal notranslate"><span class="pre">.sfp</span></code>
+entry. The editor records the format in history so you can repeat the import
+with <code class="docutils literal notranslate"><span class="pre">pop_chanedit(EEG,</span> <span class="pre">&quot;load&quot;,</span> <span class="pre">[&quot;cap.xyz&quot;,</span> <span class="pre">&quot;filetype&quot;,</span> <span class="pre">&quot;sfp&quot;])</span></code>.</p>
 </section>
 <section id="ica-and-iclabel-fields">
 <h2>ICA and ICLabel Fields<a class="headerlink" href="#ica-and-iclabel-fields" title="Link to this heading">#</a></h2>

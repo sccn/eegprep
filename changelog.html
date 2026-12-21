@@ -506,6 +506,10 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
 <li><p>The ICLabel int8 check now covers all seven classes across 2,526 components. Only Heart remains unverified (2 components). (#404)</p></li>
+<li><p><strong>Read locations</strong> in <code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code> now asks for the file format after you
+choose a file and records the choice in history. Keep <code class="docutils literal notranslate"><span class="pre">autodetect</span></code> to use
+the extension or select <code class="docutils literal notranslate"><span class="pre">sfp</span></code> for an EGI Cartesian file named <code class="docutils literal notranslate"><span class="pre">.xyz</span></code>.
+The reader warns about this case when it detects <code class="docutils literal notranslate"><span class="pre">.xyz</span></code> (#1300).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code> now uses a light blue background, bold titles and a compact
 color bar beside the last map on each page. A 6 by 6 grid opens at 900 by
 900 pixels at 100 dpi. A single map opens at 560 by 420 pixels. (#1215)</p></li>
