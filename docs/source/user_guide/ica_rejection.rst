@@ -116,10 +116,21 @@ independent of the signs chosen by the eigensolver. With ``posact='on'``,
 component's largest absolute activation is positive. This last step leaves
 the training bias unchanged.
 
-EEGLAB keeps the eigenvector signs chosen by its eigensolver. With the
-default starting weights, a map and its activity can both have the opposite
-sign in EEGLAB while projecting back to the same channel signals. With
-custom starting weights, different PCA signs can change the ICA solution.
+With ``posact='off'``, the default, ``runica`` then orients each component
+map ``w`` after training. When the absolute channel sum exceeds 0.3 times
+``sum(abs(w))``, the map is mostly one sign and gets a positive sum, which
+corresponds to an outward-facing dipole. Any other map gets a positive
+first entry of largest magnitude. The component's weights row, activation
+and nonzero bias change sign with its map, so channel projections do not
+change. On the tutorial recording with ``pca=16``, EEGPrep and the
+``runica`` of sccn/eeglab#1072 with ``'pythoncompat', 'on'`` give the same
+signed maps to 1e-15.
+
+EEGLAB versions before sccn/eeglab#1072 keep the eigenvector signs chosen
+by the eigensolver. With the default starting weights, a map and its
+activity can both have the opposite sign there while projecting back to the
+same channel signals. With custom starting weights, different PCA signs can
+change the ICA solution.
 
 The rank-31 reconstruction is the PCA projection of the recording. On the
 average-referenced tutorial data, EEGPrep stays on that projection to

@@ -17,7 +17,10 @@ Unreleased
   ``pop_runica``. These sign changes preserve channel projections.
   ``posact='on'`` still orients maps, weights and activations by peak
   activation. The bias and results with custom starting weights are now
-  independent of eigenvector signs in both modes. Runs without PCA are
+  independent of eigenvector signs in both modes. With ``posact='off'`` and
+  PCA, each final map with an absolute channel sum above 0.3 times
+  ``sum(abs(w))`` gets a positive sum, and any other map a positive first
+  entry of largest magnitude, as in sccn/eeglab#1072. Runs without PCA are
   unchanged. (#1214)
 
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for

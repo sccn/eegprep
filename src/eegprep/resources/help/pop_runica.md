@@ -66,7 +66,10 @@ Behavior:
   each PCA axis positive. This keeps eigenvector sign choices from affecting
   the bias or how `runica` uses starting weights. With `posact='on'`, the
   final maps, weights and activations still follow the sign convention
-  that makes each component's largest absolute activation positive.
+  that makes each component's largest absolute activation positive. With
+  `posact='off'`, a map whose channel sum exceeds 0.3 times the sum of its
+  absolute values gets a positive sum, so mostly one-signed maps face
+  outward. Any other map gets a positive first entry of largest magnitude.
 - Existing ICA decompositions are saved in `EEG.etc.oldicaweights`,
   `EEG.etc.oldicasphere`, and `EEG.etc.oldicachansind` before being replaced.
 - Existing ICLabel classifications are removed when ICA is recomputed because they no longer describe the active components.

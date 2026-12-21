@@ -75,6 +75,7 @@ MAX_KURTSIZE = 6000
 MIN_KURTSIZE = 2000
 SIGNCOUNT_THRESHOLD = 25
 SIGNCOUNT_STEP = 2
+PCA_MONOPOLAR_FRACTION = 0.3
 DEFAULT_SPHEREFLAG = 'on'
 DEFAULT_INTERRUPT = 'off'
 DEFAULT_PCAFLAG = 'off'
@@ -217,7 +218,12 @@ def runica(data, *args, **kwargs):
     entry of largest magnitude is positive. This makes the training bias
     and the interpretation of starting weights independent of eigenvector
     signs. ``posact='on'`` still orients the final component maps, weights
-    and activations so each peak activation is positive.
+    and activations so each peak activation is positive. With
+    ``posact='off'``, a component map ``w`` whose channel sum exceeds 0.3
+    times ``sum(abs(w))`` in absolute value is oriented to a positive sum,
+    and any other map so its first entry of largest magnitude is positive.
+    The component's weights row, activation and nonzero bias follow the
+    map. Both steps match sccn/eeglab#1072.
 
     On the average-referenced tutorial recording, the rank-31 PCA projectors
     from ``eig`` agree between EEGLAB d0963be9 (MATLAB R2025b) and EEGPrep to
@@ -1345,6 +1351,18 @@ def runica(data, *args, **kwargs):
         if np.any(flip):
             winv[:, flip] *= -1
             weights = _matmul(finite_pinv(winv, solver=pinv), np.linalg.inv(sphere))
+    elif pcaflag == 'on':
+        # Stage B of runica.m (sccn/eeglab#1072): a monopolar map gets a
+        # positive channel sum, a balanced map a positive first largest
+        # magnitude channel. Only rows are negated, as in MATLAB.
+        polarity = np.sum(winv, axis=0)
+        balanced = np.abs(polarity) <= PCA_MONOPOLAR_FRACTION * np.sum(np.abs(winv), axis=0)
+        peak_channels = np.argmax(np.abs(winv), axis=0)
+        polarity[balanced] = winv[peak_channels, np.arange(ncomps)][balanced]
+        flip = polarity < 0
+        weights[flip, :] *= -1
+        bias[flip & (bias[:, 0] != 0)] *= -1
+        activations_unsorted[flip] *= -1
 
     # Permute activations and reorder weights (MATLAB lines 1521-1528)
     if verbose:

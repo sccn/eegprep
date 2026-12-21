@@ -411,7 +411,8 @@ def test_pop_runica_pca_16_sample_data_has_deterministic_component_signs():
     unmixing = finite_matmul(out["icaweights"], out["icasphere"])
     assert unmixing.shape == (16, 32)
     assert np.min(np.abs(unmixing[:, 0])) > 1e-3
-    np.testing.assert_array_equal(np.sign(unmixing[:, 0]), [1, -1, -1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1])
+    # Same signs as pop_runica of EEGLAB 8f643a53c (sccn/eeglab#1072) in MATLAB R2025b.
+    np.testing.assert_array_equal(np.sign(unmixing[:, 0]), [-1, -1, -1, 1, 1, 1, -1, -1, -1, 1, -1, 1, 1, 1, 1, -1])
 
 
 def test_pop_runica_uses_covariance_eigenvalue_rank_when_matrix_rank_is_full():
