@@ -720,6 +720,8 @@ which now returns it in decibels. (#1200)</p></li>
 (<code class="docutils literal notranslate"><span class="pre">7620314b</span></code>). EEGLAB changed one line of <code class="docutils literal notranslate"><span class="pre">std_spec.m</span></code>: the <code class="docutils literal notranslate"><span class="pre">'psd'</span></code> spectrum of a
 continuous recording that holds a boundary event is now computed, where EEGLAB stopped
 with an error. EEGPrep already computed it, and no EEGPrep result changes. (#1245)</p></li>
+<li><p>Tests now compare the <code class="docutils literal notranslate"><span class="pre">'psd'</span></code> spectrum of a continuous recording containing a boundary
+event with the spectrum from EEGLAB. No EEGPrep result changes. (#1249)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_chanedit(EEG,</span> <span class="pre">&quot;lookup&quot;,</span> <span class="pre">...)</span></code> accepts the template names
 <code class="docutils literal notranslate"><span class="pre">standard-10-5-cap385.elp</span></code>, <code class="docutils literal notranslate"><span class="pre">standard_1005.elc</span></code>, and <code class="docutils literal notranslate"><span class="pre">standard_1005.ced</span></code>
 without a path and uses the bundled DIPFIT templates, as EEGLAB does. Before,
