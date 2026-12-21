@@ -30,6 +30,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import scipy.io
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 
 from eegprep import pop_loadset, pop_saveset, pop_select
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
@@ -99,7 +100,7 @@ class TestSpectopoParity(unittest.TestCase):
 
 def _check_spectrum_layout(fig):
     # Normalized positions measured with EEGLAB 7620314bc in MATLAB R2025b.
-    fig.canvas.draw()
+    FigureCanvasAgg(fig).draw()
     width, height = fig.get_size_inches()
     assert width / height == pytest.approx(1.66, abs=0.01)
     assert mcolors.to_rgb(fig.get_facecolor()) == icadefs().BACKCOLOR
