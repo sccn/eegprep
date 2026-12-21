@@ -171,6 +171,10 @@ required Git LFS datasets, and install MATLAB Engine for the installed MATLAB
 release into the development environment. MATLAB, plugins, and reference data
 are development dependencies only; EEGPrep users do not need them.
 
+For headless tests, set ``EEGPREP_MATLAB_OPTIONS=-nodisplay`` before running
+pytest. Tests that need a visible MATLAB figure for ``getframe`` skip when
+the options include ``-nodisplay`` or ``-noFigureWindows``.
+
 Select a migrated test module and run it against the pinned EEGLAB checkout:
 
 .. code-block:: bash

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import ast
 from copy import deepcopy
-import importlib
 import os
 from pathlib import Path
 import shutil
@@ -23,6 +22,7 @@ import pytest
 import scipy.io
 
 from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.adminfunc.eeglabcompat import start_matlab_engine
 from eegprep.functions.guifunc.qt import QtDialogRenderer
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_comperp import pop_comperp
@@ -68,7 +68,7 @@ from eegprep.functions.sigprocfunc.headplot import (
     load_headplot_spline,
     _interpolate_values,
 )
-from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg_with_ica
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg_with_ica, matlab_engine_available
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.gui import close_reference_gui
 
@@ -561,12 +561,8 @@ def test_pop_headplot_gui_setup_result_is_replayable(sample_eeg, tmp_path):
 
 @pytest.mark.matlab
 def test_headplot_setup_spline_metadata_matches_eeglab(sample_eeg, tmp_path):
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if not eeglab_root.exists():
         pytest.skip("EEGLAB reference checkout not available")
@@ -577,7 +573,7 @@ def test_headplot_setup_spline_metadata_matches_eeglab(sample_eeg, tmp_path):
     matlab_output = tmp_path / "headplot_setup.mat"
     headplot_setup(sample_eeg["chanlocs"], python_spline, chaninfo=sample_eeg["chaninfo"], transform=transform)
 
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         for relative in (
             "functions/guifunc",
@@ -619,12 +615,8 @@ def test_headplot_setup_spline_metadata_matches_eeglab(sample_eeg, tmp_path):
 
 @pytest.mark.matlab
 def test_headplot_interpolated_values_match_eeglab(sample_eeg, tmp_path):
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if not eeglab_root.exists():
         pytest.skip("EEGLAB reference checkout not available")
@@ -636,7 +628,7 @@ def test_headplot_interpolated_values_match_eeglab(sample_eeg, tmp_path):
     matlab_output = tmp_path / "headplot_interp.mat"
     headplot_setup(sample_eeg["chanlocs"], python_spline, chaninfo=sample_eeg["chaninfo"], transform=transform)
 
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         for relative in (
             "functions/guifunc",
@@ -676,12 +668,8 @@ def test_headplot_interpolated_values_match_eeglab(sample_eeg, tmp_path):
 
 @pytest.mark.matlab
 def test_headplot_setup_ica_metadata_matches_eeglab(tmp_path):
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if not eeglab_root.exists():
         pytest.skip("EEGLAB reference checkout not available")
@@ -694,7 +682,7 @@ def test_headplot_setup_ica_metadata_matches_eeglab(tmp_path):
     matlab_output = tmp_path / "headplot_ica.mat"
     headplot_setup(eeg["chanlocs"], python_spline, chaninfo=eeg["chaninfo"], transform=transform, ica="on")
 
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         for relative in (
             "functions/guifunc",
@@ -732,19 +720,15 @@ def test_headplot_setup_ica_metadata_matches_eeglab(tmp_path):
 
 @pytest.mark.matlab
 def test_traditional_transform_matrix_matches_eeglab(tmp_path):
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if not eeglab_root.exists():
         pytest.skip("EEGLAB reference checkout not available")
 
     transform = [5, -3, 2, 0.05, -0.04, 0.03, 2, 1.5, 1.2]
     matlab_output = tmp_path / "traditionaldipfit.mat"
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         engine.addpath(str(eeglab_root / "plugins" / "dipfit"), nargout=0)
         engine.eval(

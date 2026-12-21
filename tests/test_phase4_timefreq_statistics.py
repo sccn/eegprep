@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import ast
 from copy import deepcopy
-import importlib
 import os
 from pathlib import Path
 from unittest import mock
@@ -19,6 +18,7 @@ from scipy import stats
 
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
 from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.adminfunc.eeglabcompat import start_matlab_engine
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.guifunc.session import EEGPrepSession
@@ -64,7 +64,7 @@ from eegprep.functions.timefreqfunc.rspfunc import rspfunc
 from eegprep.functions.timefreqfunc.tf_cycle_calc import tf_cycle_calc
 from eegprep.functions.timefreqfunc.timefreq import _replace_zero_bins, timefreq
 from eegprep.functions.timefreqfunc.timewarp import timewarp
-from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg_with_ica
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg_with_ica, matlab_engine_available
 
 
 @pytest.fixture(scope="module")
@@ -1320,19 +1320,15 @@ def test_signalstat_kolmogorov_smirnov_decision():
 
 @pytest.mark.matlab
 def test_signalstat_statistics_match_eeglab(tmp_path):
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if eeglab_root is None:
         pytest.skip("EEGLAB reference checkout not available")
 
     values = np.asarray([1.0, 2.5, -3.0, 4.25, 5.5, 9.0, 12.0, 20.0])
     output = tmp_path / "signalstat.mat"
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         engine.addpath(str(eeglab_root / "functions" / "sigprocfunc"), nargout=0)
         engine.eval(
@@ -1363,12 +1359,8 @@ def test_signalstat_statistics_match_eeglab(tmp_path):
 
 @pytest.mark.matlab
 def test_timefreq_helpers_match_eeglab_deterministic_outputs(tmp_path):
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if eeglab_root is None:
         pytest.skip("EEGLAB reference checkout not available")
@@ -1388,7 +1380,7 @@ def test_timefreq_helpers_match_eeglab_deterministic_outputs(tmp_path):
     output = tmp_path / "timefreq_outputs.mat"
     scipy.io.savemat(inputs, {"data": trials, "P": power, "time_values": time_values})
 
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         engine.addpath(engine.genpath(str(eeglab_root / "functions")), nargout=0)
         engine.eval(
@@ -1494,12 +1486,8 @@ def test_newtimef_matches_eeglab_ersp_itc_and_pvalues(tmp_path):
     # compute_pvals formula, reimplemented inline below because it is a private subfunction of
     # newtimef.m and cannot be called directly, on fixed observed/null arrays -- no bootstrap
     # randomness on either side.
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if eeglab_root is None:
         pytest.skip("EEGLAB reference checkout not available")
@@ -1530,7 +1518,7 @@ def test_newtimef_matches_eeglab_ersp_itc_and_pvalues(tmp_path):
     output = tmp_path / "newtimef_outputs.mat"
     scipy.io.savemat(inputs, {"data": trials, "obs": observed, "null": null, "timesout": timesout})
 
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         engine.addpath(engine.genpath(str(eeglab_root / "functions")), nargout=0)
         engine.eval(
@@ -1587,12 +1575,8 @@ def test_newtimef_scale_and_baseline_modes_match_eeglab(tmp_path):
     # and the cycles=0 short-time FFT path. Each case is deterministic, so P (ERSP), R (complex ITC),
     # and mbase (baseline spectrum) match EEGLAB tightly. mbase in particular guards the units EEGLAB
     # returns: dB for the default log scale (newtimef.m:1399), absolute power for abs/basenorm/trialbase.
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if eeglab_root is None:
         pytest.skip("EEGLAB reference checkout not available")
@@ -1617,7 +1601,7 @@ def test_newtimef_scale_and_baseline_modes_match_eeglab(tmp_path):
     output = tmp_path / "newtimef_modes_outputs.mat"
     scipy.io.savemat(inputs, {"data": trials, "timesout": timesout})
 
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         engine.addpath(engine.genpath(str(eeglab_root / "functions")), nargout=0)
         engine.eval(
@@ -1672,12 +1656,8 @@ def test_timefreq_negative_ntimesout_times_match_eeglab(tmp_path):
     # exclusive stop vs MATLAB's inclusive a:step:b. frames/winsize/nsub are chosen so EEGLAB's
     # colon endpoint (length-ceil(winsize/2)-1) lands exactly on a grid point, so dropping or
     # adding the trailing time would change the output length and fail here.
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if eeglab_root is None:
         pytest.skip("EEGLAB reference checkout not available")
@@ -1693,7 +1673,7 @@ def test_timefreq_negative_ntimesout_times_match_eeglab(tmp_path):
     output = tmp_path / "timefreq_subsample_outputs.mat"
     scipy.io.savemat(inputs, {"data": trials})
 
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         engine.addpath(engine.genpath(str(eeglab_root / "functions")), nargout=0)
         engine.eval(
@@ -1751,12 +1731,8 @@ def test_bootstrap_power_null_matches_eeglab_bootstat(tmp_path):
     # distribution. Bootstrap is random, so compare the converged per-frequency null spread
     # on identical trial-common baseline power (where average-then-resample would diverge)
     # within a loose tolerance, against real EEGLAB bootstat.
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if eeglab_root is None:
         pytest.skip("EEGLAB reference checkout not available")
@@ -1770,7 +1746,7 @@ def test_bootstrap_power_null_matches_eeglab_bootstat(tmp_path):
     output = tmp_path / "bootstrap_power_outputs.mat"
     scipy.io.savemat(inputs, {"P": power})
 
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         engine.addpath(engine.genpath(str(eeglab_root / "functions")), nargout=0)
         engine.eval(
@@ -1804,12 +1780,8 @@ def test_bootstrap_itc_null_matches_eeglab_bootstat(tmp_path):
     # identical complex tf estimates (newtimef.m ITC path, phasecoher normalization).
     # Note: naccu here counts full shuffles, whereas EEGLAB's dimaccu accumulates over time bins
     # (~naccu/ntimes shuffles); the pooled distributions coincide, which is what this test checks.
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if eeglab_root is None:
         pytest.skip("EEGLAB reference checkout not available")
@@ -1828,7 +1800,7 @@ def test_bootstrap_itc_null_matches_eeglab_bootstat(tmp_path):
     output = tmp_path / "bootstrap_itc_outputs.mat"
     scipy.io.savemat(inputs, {"tf": tf})
 
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         engine.addpath(engine.genpath(str(eeglab_root / "functions")), nargout=0)
         engine.eval(
@@ -1856,19 +1828,15 @@ def test_bootstrap_itc_null_matches_eeglab_bootstat(tmp_path):
 
 @pytest.mark.matlab
 def test_ramberg_schmeiser_helpers_match_eeglab_deterministic_outputs(tmp_path):
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if eeglab_root is None:
         pytest.skip("EEGLAB reference checkout not available")
 
     values = np.linspace(-1.0, 1.0, 101)
     output = tmp_path / "rsfit_outputs.mat"
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         engine.addpath(str(eeglab_root / "functions" / "timefreqfunc"), nargout=0)
         engine.eval(

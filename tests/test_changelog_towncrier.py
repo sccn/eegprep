@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,7 +38,8 @@ def test_repository_changelog_draft_renders():
     # After the first release the migrated entries belong in the published section.
     published = (REPO_ROOT / CHANGELOG).read_text(encoding="utf-8").partition(".. towncrier release notes start")[2]
     for number in (391, 1215, 1226, 1234, 1266, 1271, 1285, 1286, 1296, 1299):
-        assert f"(#{number})" in draft.stdout or f"(#{number})" in published
+        # An entry shared by two issues ends in "(#1215, #1338)".
+        assert re.search(rf"#{number}[,)]", draft.stdout + published)
     for fragment in (REPO_ROOT / CHANGES).glob("[0-9]*.rst"):
         assert f"#{fragment.name.split('.')[0]}" in draft.stdout
 

@@ -16,7 +16,6 @@ class ICADefaults:
     DEFAULT_EPOCH: int = 10
     YDIR: int = 1
     HZDIR: str = "up"
-    AXES_FONTSIZE_L: float = 12.5
     BACKCOLOR: tuple[float, float, float] = (0.93, 0.96, 1.0)
     BACKEEGLABCOLOR: tuple[float, float, float] = (0.66, 0.76, 1.0)
 

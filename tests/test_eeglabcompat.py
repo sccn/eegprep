@@ -30,8 +30,49 @@ from eegprep.functions.miscfunc.misc import matlab_mtimes
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.utils.testing import DebuggableTestCase
 import eegprep.functions.adminfunc.eeglabcompat as eeglabcompat
+from tests import fixtures, test_tutorial_eeglab_tests
 from tests.eeg_options_snapshot import require_single_precision
 from tests.fuzz.harness import load_seen_input
+
+
+@pytest.mark.parametrize(
+    "options, args, has_display",
+    [
+        (None, (), True),
+        ("", (), True),
+        ("   ", (), True),
+        ("-nodisplay", ("-nodisplay",), False),
+        ("  -nodisplay -nosplash  ", ("-nodisplay -nosplash",), False),
+        ("-noFigureWindows", ("-noFigureWindows",), False),
+        ('-logfile "log -nodisplay file"', ('-logfile "log -nodisplay file"',), True),
+    ],
+)
+def test_matlab_startup_options(monkeypatch, options, args, has_display):
+    if options is None:
+        monkeypatch.delenv("EEGPREP_MATLAB_OPTIONS", raising=False)
+    else:
+        monkeypatch.setenv("EEGPREP_MATLAB_OPTIONS", options)
+    assert eeglabcompat._matlab_startup_args() == args
+    assert fixtures.matlab_has_display() is has_display
+
+
+@pytest.mark.matlab
+def test_matlab_engine_starts_without_figure_windows(monkeypatch):
+    if os.environ.get("EEGPREP_MATLAB_BATCH_DIR") or not fixtures.matlab_engine_available():
+        pytest.skip("Requires the native MATLAB Engine")
+    monkeypatch.setenv("EEGPREP_MATLAB_OPTIONS", "  -nodisplay -nosplash  ")
+    engine = eeglabcompat.start_matlab_engine()
+    try:
+        assert engine.eval("feature('ShowFigureWindows')") == 0
+    finally:
+        engine.quit()
+
+
+def test_matlab_movie_skips_without_display(monkeypatch, request, tmp_path):
+    monkeypatch.setenv("EEGPREP_MATLAB_OPTIONS", "-nodisplay")
+    monkeypatch.setattr(request.config.option, "eeglab_backend", "matlab")
+    with pytest.raises(pytest.skip.Exception, match="EEGPREP_MATLAB_OPTIONS"):
+        test_tutorial_eeglab_tests.test_reference_tutorial_make_eeg_movie(None, tmp_path, tmp_path, request)
 
 
 def test_eeglab_clean_artifacts_roundtrip_uses_private_tempdir(monkeypatch, tmp_path):
@@ -408,6 +449,8 @@ def test_get_eeglab_matlab_session_runs_in_single_precision():
     except Exception as exc:
         pytest.skip(f"MATLAB not available: {exc}")
     require_single_precision(eeglab.engine)
+    if not fixtures.matlab_has_display():
+        assert eeglab.engine.eval("feature('ShowFigureWindows')") == 0
 
 
 def test_stale_continuous_trials_survive_the_matlab_roundtrip():

@@ -8,6 +8,7 @@ import asyncio
 import importlib.util
 import os
 from pathlib import Path
+import shlex
 import unittest
 
 import numpy as np
@@ -18,6 +19,7 @@ except ImportError:
     QLabel = None
     QPushButton = None
 
+from eegprep.functions.adminfunc.eeglabcompat import MATLAB_OPTIONS_ENV
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins.ICLabel import iclabel_net_onnx
@@ -27,6 +29,12 @@ SAMPLE_DATASET_PATH = Path(__file__).resolve().parents[1] / "sample_data" / "eeg
 SAMPLE_ICA_DATASET_PATH = SAMPLE_DATASET_PATH.parent / "eeglab_data_with_ica_tmp.set"
 
 DROPPED_NULL_RECONSTRUCTION_GAP = 0.5
+
+
+def matlab_has_display() -> bool:
+    """Return whether MATLAB startup options allow visible figure windows."""
+    options = os.environ.get(MATLAB_OPTIONS_ENV, "").strip()
+    return frozenset({"-nodisplay", "-noFigureWindows"}).isdisjoint(shlex.split(options))
 
 
 def matlab_engine_available():
