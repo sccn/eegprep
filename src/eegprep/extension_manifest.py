@@ -1,7 +1,7 @@
 """Plugin manifests: a plugin declared by a JSON data file instead of registration code.
 
 A plugin package ships ``eeglab_plugin.json`` and names it in its ``eeglab.plugins``
-entry point (``example = "eeglab_plugin_example:eeglab_plugin.json"``). The manifest
+entry point (``example = "eeglab_example:eeglab_plugin.json"``). The manifest
 lists each function the plugin adds and the menu where it appears. It is read from
 disk without importing the package, so discovering plugins runs no plugin code, and
 the same file can be checked from a wheel without installing it.

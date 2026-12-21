@@ -10,6 +10,23 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
+  each continuous portion between boundary events, as ``pop_spectopo`` does
+  (#1271). It skips portions shorter than one window and raises ``ValueError``
+  if none hold a full window. With two cuts between window edges in
+  ``eeglab_data.set``, the largest differences from EEGLAB were 0.33 after
+  normalization, 0.40 dB at 1 to 50 Hz and 0.49 dB at 2.4 to 40.6 Hz.
+  The largest relative error is now 3.1e-7 against EEGLAB 7620314bc and
+  about 1e-15 with double precision input (as in sccn/eeglab#1061). (#1296)
+
+- ``pop_loadset()`` called without a file name opens the file chooser, as in EEGLAB,
+  instead of raising ``ValueError``. ``pop_loadset`` accepts ``return_com=True``, so
+  ``EEG = pop_loadset()`` in ``eegprep-console`` stores the dataset and records the same
+  history command as File > Load existing dataset; Cancel leaves ``EEG`` as it was. The
+  menu now opens the same chooser, with EEGLAB's title
+  ``Load dataset(s) -- pop_loadset()``. Without a display, the call raises an error that
+  asks for a file name instead of stopping Python. (#1234)
+
 - ``pop_spectopo`` follows EEGLAB in four more places. For components
   (``dataflag=0``) the result now holds the spectra of the channels of the
   decomposition in ``spectra``, the
@@ -136,12 +153,7 @@ Version 0.6.0
   gives -0.9 to 3.0, so other channels could pass a threshold. With two thresholds a
   channel is now rejected when its lowest value is below the first or its highest
   value above the second, as in EEGLAB. ``'measure', 'std'`` uses N-1. Both measures
-  now agree with EEGLAB to 1e-7 or better on the sample datasets. One difference
-  remains for continuous data with boundary events: EEGLAB computes the spectrum of
-  each continuous portion on its own, and EEGPrep still computes one spectrum across
-  the boundaries. With two portions removed from ``eeglab_data.set``, the normalized
-  measure differs from EEGLAB's by up to 0.33. This waits for the boundary support
-  of ``pop_spectopo`` (#1271). (#1268)
+  now agree with EEGLAB to 1e-7 or better on the sample datasets. (#1268)
 
 - EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
   #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's

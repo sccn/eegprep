@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "eeglab_plugin_example"
+name = "eeglab_example"
 version = "0.1.0"
 description = "Smallest EEGPrep plugin declared by a manifest file"
 readme = "README.md"
@@ -11,10 +11,10 @@ requires-python = ">=3.12"
 dependencies = ["eegprep>=0.6.0", "numpy"]
 
 [project.entry-points."eeglab.plugins"]
-example = "eeglab_plugin_example:eeglab_plugin.json"
+example = "eeglab_example:eeglab_plugin.json"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-eeglab_plugin_example = ["eeglab_plugin.json", "help/*.md"]
+eeglab_example = ["eeglab_plugin.json", "help/*.md"]

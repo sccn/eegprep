@@ -1,6 +1,6 @@
 """Check that an installed plugin works: the same check after an install, at submission, and in a plugin's own tests.
 
-Command line: ``eegprep-check-plugin eeglab_plugin_biopac --version 1.1``.
+Command line: ``eegprep-check-plugin eeglab_biopac --version 1.1``.
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ def run_plugin_check(pip_name: str, version: str = "", *, python: str = sys.exec
 def main(argv: list[str] | None = None) -> int:
     """Check one installed plugin package and return 0 when it works."""
     parser = argparse.ArgumentParser(description="Check that an installed EEGPrep plugin works.")
-    parser.add_argument("pip_name", help="package name, such as eeglab_plugin_biopac")
+    parser.add_argument("pip_name", help="package name, such as eeglab_biopac")
     parser.add_argument("--version", default="", help="version that must be installed")
     parser.add_argument("--json", action="store_true", help="print the result as one line of JSON")
     args = parser.parse_args(argv)

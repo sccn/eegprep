@@ -11,7 +11,7 @@ A plugin is a normal Python package with three things:
 
    ```toml
    [project.entry-points."eeglab.plugins"]
-   example = "eeglab_plugin_example:eeglab_plugin.json"
+   example = "eeglab_example:eeglab_plugin.json"
    ```
 
 EEGPrep reads the manifest without running the plugin's code. A function is

@@ -19,8 +19,8 @@ from eegprep.functions.adminfunc.plugin_check import plugin_check
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "extensions" / "eeglab_plugin_example" / "src"
-PACKAGE = "eeglab_plugin_example"
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "extensions" / "eeglab_example" / "src"
+PACKAGE = "eeglab_example"
 
 
 def _registry(

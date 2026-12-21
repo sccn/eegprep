@@ -84,7 +84,7 @@ def valid_package_name(name: str) -> bool:
 
 def _invalid_name(pip_name: str) -> PluginInstallResult:
     """Return the result for a plugin name that is not a package name."""
-    message = f"{pip_name!r} is not a package name. Give the name alone, such as eeglab_plugin_biopac."
+    message = f"{pip_name!r} is not a package name. Give the name alone, such as eeglab_biopac."
     return PluginInstallResult(False, "invalid_name", message)
 
 
@@ -100,7 +100,7 @@ def plugin_install(
     """Install the plugin package ``pip_name`` into the environment of ``python`` and check it.
 
     Args:
-        pip_name: Package name, such as ``eeglab_plugin_biopac``.
+        pip_name: Package name, such as ``eeglab_biopac``.
         version: Version to install. The latest when empty.
         requires_eegprep: EEGPrep versions the plugin accepts, as the server lists
             them. Checked before anything is downloaded.

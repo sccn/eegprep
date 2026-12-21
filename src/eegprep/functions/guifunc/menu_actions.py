@@ -570,26 +570,13 @@ class MenuActionDispatcher:
         warndlg2(message, "EEGPrep", parent=parent)
 
     def _loadset(self, parent: Any | None) -> None:
-        from eegprep.functions.popfunc.pop_loadset import pop_loadset
+        from eegprep.functions.popfunc.pop_loadset import choose_dataset_file, pop_loadset
 
-        qt_widgets = _require_qt_widgets()
-        filename = choose_path(
-            qt_widgets,
-            parent,
-            "Load existing dataset",
-            "",
-            "EEGPrep/EEGLAB datasets (*.set *.mat);;All files (*)",
-            native_file_dialogs=self.native_file_dialogs,
-        )
+        filename = choose_dataset_file(parent)
         if not filename:
             return
-        loaded = Path(filename)
-        command = (
-            f"EEG = pop_loadset('filename', {format_history_value(loaded.name)}, "
-            f"'filepath', {format_history_value(str(loaded.parent))});"
-        )
-        self._last_data_folder = str(loaded.parent)
-        eeg = pop_loadset(filename)
+        eeg, command = pop_loadset(filename, return_com=True)
+        self._last_data_folder = eeg["filepath"]
         self._store_current_from_gui(eeg, new=True, command=command)
         self._refresh()
 
