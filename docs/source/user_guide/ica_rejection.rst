@@ -305,22 +305,18 @@ when that runtime has an EEGLAB ICLabel checkout with those artifacts.
 Measured Agreement of the Two Files
 -----------------------------------
 
-The full-precision file matches the PyTorch network built from the same EEGLAB
-weights to float32 kernel noise. On the 217 evaluation components described
-below, the raw network outputs differ from PyTorch by at most 2.1e-06 and the
-averaged class probabilities by at most 1.2e-06, with the same top-1 class and
-keep-or-reject decision for every component
-(``tests/test_iclabel_quantization.py`` checks this against PyTorch whenever
-PyTorch is installed).
+The browser uses the 8-bit network. Native runs use the full-precision
+network. To measure the effect of quantization, we compared both files on
+2,526 independent components from 45 recordings. The full-precision network
+provided the reference probabilities. Agreement measures how closely the files
+match. It does not measure classification accuracy against human labels.
 
-Quantization changes the class probabilities of the 8-bit file slightly. To
-measure how much, the full-precision (float32) network classified a frozen set
-of 217 independent components, one recording from each of seven subjects of the
-public OpenNeuro dataset ds002680, and its probabilities were stored once as
-reference values (``tools/iclabel/evaluation_teacher_probabilities.npy``). The
-committed manifest ``tools/iclabel/evaluation_manifest.json`` records the
-recordings and the ICA settings. The 8-bit file passed all three acceptance
-criteria:
+Each subject contributed one recording. We kept all components from 14
+recordings of OpenNeuro ds002680 and 13 of ds003061. For the 18 recordings of
+ds002718 we used the first 600 seconds of each and kept all resulting
+components. The recording list and ICA settings are in
+``tools/iclabel/evaluation_manifest.json``. The reference probabilities are in
+``tools/iclabel/evaluation_teacher_probabilities.npy``.
 
 .. list-table::
    :header-rows: 1
@@ -332,19 +328,19 @@ criteria:
      - Passed
    * - Components whose top-1 class matches
      - at least 0.95
-     - 1.0 (217 of 217)
+     - 0.99881 (2,523 of 2,526)
      - yes
    * - Components with the same keep-or-reject decision under the default
        ``pop_icflag`` thresholds
      - at least 0.99
-     - 1.0 (217 of 217)
+     - 0.99960 (2,525 of 2,526)
      - yes
    * - Largest absolute difference in any class probability
      - at most 0.015
      - 0.01346
      - yes
 
-The mean absolute probability difference was 0.00080. "Keep-or-reject" asks
+The mean absolute probability difference was 0.00067. "Keep-or-reject" asks
 whether ``pop_icflag`` would flag the component for removal. A variant that
 also quantized the activations (calibrated int8) was evaluated during development
 and exceeded the 0.015 probability criterion, so it was not shipped.
@@ -356,19 +352,24 @@ packaged file. Continuous integration also rebuilds both networks from
 ``iclabel.onnx`` to 1e-5 and the 8-bit file to produce network outputs
 identical to the shipped ``iclabel_int8.onnx`` on the evaluation components.
 
-These are measured agreement results on one frozen set, not an accuracy claim.
-A class is verified for the browser int8 network only when that set has at least
-20 of its components and int8 top-1 and default keep-or-reject agreement with
-the full-precision network are both at least 0.95. Only Other (193) is verified.
-On those Other components the largest absolute probability difference is 0.01123.
-Brain (18), Eye (5), Muscle (1), Heart (0), Line Noise (0), and Channel Noise (0)
-are unverified because each has fewer than 20 examples in the evaluation set.
+A class is verified when the full-precision network assigns it at least
+20 components and both the top-1 and default keep-or-reject agreement for
+that class reach 0.95. The results by class were
+Brain (588, verified), Muscle (311, verified), Eye (92, verified),
+Heart (2, unverified), Line Noise (176, verified),
+Channel Noise (295, verified), and Other (1062, verified).
 
-The browser keeps the int8 network. Native runs keep the
-full-precision network. Native results follow releases up to 0.5.0, which
-classified with PyTorch, to about 1e-6; results from the browser's 8-bit file
-can differ from them by up to 0.01346, the set-wide maximum on this set. That
-maximum is on a Brain component, not on Other.
+The two Heart components came from two subjects. Both networks agreed on
+both components, but this is too little evidence to verify Heart. The
+component count is a minimum for this check. Several components can come
+from the same subject.
+
+The three top-1 disagreements involved one Brain, one Muscle and one
+Channel Noise component. Only one rejection decision changed. For subject
+sub-006 of ds002718, the Eye probability rose from 0.89884 to 0.90046
+with the 8-bit network. This crossed the default 0.90 threshold, so
+``pop_icflag`` flagged the component for removal. The largest probability
+difference was on a Brain component.
 
 Developers who change ``netICL.mat`` or the quantization rebuild the packaged
 networks with the ``torch`` extra; the procedure is in :ref:`releasing`.

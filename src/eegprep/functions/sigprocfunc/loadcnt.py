@@ -395,10 +395,10 @@ def _read_data(
         target = np.memmap(mapped_path, dtype=target_dtype, mode="w+", shape=(channels, sample_count), order="F")
 
     source_dtype = np.dtype("<i2" if dataformat == "int16" else "<i4")
-    baselines = np.asarray([item["baseline"] for item in electrodes], dtype=target_dtype)
+    baselines = np.asarray([item["baseline"] for item in electrodes], dtype=np.float64)
     factors = np.asarray(
-        [item["senstivity"] * item["calib"] / 204.8 for item in electrodes],
-        dtype=target_dtype,
+        [item["senstivity"] * (item["calib"] / 204.8) for item in electrodes],
+        dtype=np.float64,
     )
 
     def store(values: np.ndarray, source_start: int) -> None:
@@ -406,7 +406,8 @@ def _read_data(
         upper = min(first_sample + sample_count, source_start + values.shape[1])
         if lower >= upper:
             return
-        selected = values[:, lower - source_start : upper - source_start].astype(target_dtype)
+        selected = values[:, lower - source_start : upper - source_start]
+        # As in loadcnt.m, calibrate in double precision and round only on storage.
         if scale:
             selected = (selected - baselines[:, np.newaxis]) * factors[:, np.newaxis]
         target[:, lower - first_sample : upper - first_sample] = selected
