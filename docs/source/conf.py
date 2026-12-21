@@ -4,6 +4,7 @@
 # list see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -320,10 +321,11 @@ def _unreleased_changelog(app, docname, source, repo_root: Path = REPO_ROOT):
     if CHANGELOG_DRAFT_MARKER not in source[0]:
         raise RuntimeError("changelog.rst has lost its towncrier draft marker")
     result = subprocess.run(
-        [sys.executable, "-m", "towncrier", "build", "--draft", "--version", "Unreleased"],
+        [sys.executable, "-X", "utf8", "-m", "towncrier", "build", "--draft", "--version", "Unreleased"],
         cwd=repo_root,
         capture_output=True,
-        text=True,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        encoding="utf-8",
         check=False,
     )
     if result.returncode:

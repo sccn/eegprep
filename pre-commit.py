@@ -145,7 +145,7 @@ _check_results: list[CheckResult] = []
 
 
 def run_cmd(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, cwd=ROOT_DIR, capture_output=True, text=True, check=check)
+    return subprocess.run(cmd, cwd=ROOT_DIR, capture_output=True, encoding="utf-8", errors="replace", check=check)
 
 
 def relpath(path: pathlib.Path) -> str:
