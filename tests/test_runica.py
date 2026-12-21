@@ -24,7 +24,7 @@ from scipy.optimize import linear_sum_assignment
 
 from eegprep.functions.sigprocfunc.runica import runica
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
-from eegprep.functions.miscfunc.misc import finite_matmul
+from eegprep.functions.miscfunc.misc import finite_matmul, finite_pinv
 from eegprep.functions.popfunc.eeg_runica import _matlab_eps, eeg_runica
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_reref import pop_reref
@@ -413,6 +413,25 @@ def test_pop_runica_pca_16_sample_data_has_deterministic_component_signs():
     assert np.min(np.abs(unmixing[:, 0])) > 1e-3
     # Same signs as pop_runica of EEGLAB 8f643a53c (sccn/eeglab#1072) in MATLAB R2025b.
     np.testing.assert_array_equal(np.sign(unmixing[:, 0]), [-1, -1, -1, 1, 1, 1, -1, -1, -1, 1, -1, 1, 1, 1, 1, -1])
+
+
+def test_runica_pca_orients_balanced_maps_by_their_largest_entry():
+    data = pop_loadset("sample_data/eeglab_data.set")["data"][:8, 1800:2400].astype(np.float64)
+    weights, sphere, _, bias, _, _, activations = runica(
+        data, pca=6, extended=1, maxsteps=5, rndreset="off", verbose="off", return_activations=True
+    )
+    unmixing = finite_matmul(weights, sphere)
+    maps = finite_pinv(unmixing)
+    sums = maps.sum(axis=0)
+    peaks = maps[np.argmax(np.abs(maps), axis=0), np.arange(maps.shape[1])]
+    # EEGLAB 8f643a53c (sccn/eeglab#1072) in MATLAB R2025b returns the same two
+    # balanced maps with negative sums, positive largest entries and negative biases.
+    balanced = np.flatnonzero(sums < 0)
+    assert len(balanced) == 2
+    assert np.all(np.abs(sums[balanced]) <= 0.3 * np.abs(maps[:, balanced]).sum(axis=0))
+    assert np.all(peaks[balanced] > 0)
+    assert np.all(bias[balanced, 0] < 0)
+    np.testing.assert_allclose(activations, finite_matmul(unmixing, data), rtol=0, atol=1e-13)
 
 
 def test_pop_runica_uses_covariance_eigenvalue_rank_when_matrix_rank_is_full():

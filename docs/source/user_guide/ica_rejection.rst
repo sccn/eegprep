@@ -122,9 +122,11 @@ map ``w`` after training. When the absolute channel sum exceeds 0.3 times
 corresponds to an outward-facing dipole. Any other map gets a positive
 first entry of largest magnitude. The component's weights row, activation
 and nonzero bias change sign with its map, so channel projections do not
-change. On the tutorial recording with ``pca=16``, EEGPrep and the
-``runica`` of sccn/eeglab#1072 with ``'pythoncompat', 'on'`` give the same
-signed maps to 1e-15.
+change. On the double precision tutorial recording with ``pca=16``,
+EEGPrep and the ``runica`` of sccn/eeglab#1072 with ``'pythoncompat', 'on'``
+give all 16 components the same sign. After matching component order,
+``weights * sphere`` agrees to 1e-15 and the maps, its pseudo-inverse, to
+3.3e-13.
 
 EEGLAB versions before sccn/eeglab#1072 keep the eigenvector signs chosen
 by the eigensolver. With the default starting weights, a map and its
