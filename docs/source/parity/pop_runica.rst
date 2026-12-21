@@ -16,10 +16,9 @@ comparison is made and what its bound means is explained in :doc:`index`.
      - Same title, controls, order and default values on macOS and Linux. The
        list of algorithms and the size of the window on macOS differ.
    * - Output
-     - The 32 scalp maps show the same components with the same polarity. Since
-       pull request `#1321 <https://github.com/sccn/eegprep/pull/1321>`__ the
-       page has the same size, background, bold titles and colour bar as in
-       EEGLAB. The maps are slightly larger in EEGPrep.
+     - The 32 scalp maps show the same components with the same polarity, and
+       the small colour bar is beside the last map in both programs. The EEGPrep
+       figure and its maps are larger, on a white background.
    * - Numbers
      - 6 of 7 test cases are within the bound on macOS and on Linux. **1 fails:**
        with a PCA reduction, some components have the opposite sign.
@@ -74,14 +73,14 @@ Output
      - EEGPrep (Python)
    * - macOS
      - .. image:: ../_static/parity/pop_runica/output_eeglab_mac.png
-          :width: 98.9%
+          :width: 70.9%
           :alt: pop_runica output in EEGLAB (MATLAB) on macOS
      - .. image:: ../_static/parity/pop_runica/output_eegprep_mac.png
-          :width: 98.9%
+          :width: 99.2%
           :alt: pop_runica output in EEGPrep (Python) on macOS
    * - Linux
      - .. image:: ../_static/parity/pop_runica/output_eeglab_linux.png
-          :width: 100.0%
+          :width: 71.7%
           :alt: pop_runica output in EEGLAB (MATLAB) on Linux
      - .. image:: ../_static/parity/pop_runica/output_eegprep_linux.png
           :width: 100.0%
@@ -212,8 +211,8 @@ How it was made
 ---------------
 
 - **Date:** 2026-12-21 (UTC).
-- **EEGLAB:** commit `ffa89b8fd <https://github.com/sccn/eeglab/commit/ffa89b8fd2142415178d314b5ac402f37ceb58bf>`__ of the default branch, a clean clone on each system.
-- **EEGPrep:** commit `d4470ab45 <https://github.com/sccn/eegprep/commit/d4470ab450d7fb44da2c3b97d20f4e979947aeee>`__ of the default branch, a clean clone on each system.
+- **EEGLAB:** commit `5fde9dc0c <https://github.com/sccn/eeglab/commit/5fde9dc0c0e4a71f92414eb0d4133da561a6eb22>`__ of the default branch, a clean clone on each system.
+- **EEGPrep:** commit `7f7e403c7 <https://github.com/sccn/eegprep/commit/7f7e403c783f3d2a154fdbb1b7192370ca7584a0>`__ of the default branch, a clean clone on each system.
 - **Input files:** ``sample_data/eeglab_data.set`` and ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with their ``.fdt`` files. Their SHA-256 digests are the same on every system.
 - **Threads:** one computing thread in both programs.
 - **EEGLAB options:** ``option_single`` is 1 (1 is the default of EEGLAB: data in single precision).
@@ -312,13 +311,13 @@ The same calls in EEGPrep:
       * - File
         - SHA-256
       * - ``window_eeglab_mac.png``
-        - ``ad76c55c455b6a6642c9c7f0aa37455e2c3aef7cd4d2862e714a7c9f02b9d107``
+        - ``92b0a9e0f4f057242289cbfd5748254e02df3655a6845d694a8451d5922f2ac8``
       * - ``output_eeglab_mac.png``
-        - ``13a16656948dbe6c64ae8430d24c13f9e200ae54bdf60b03abe18754d3e57b42``
+        - ``ff7175e8bda52351c3b5a2976d489be90a23d0efaadd10e90f8b3f1b8f249830``
       * - ``window_eegprep_mac.png``
-        - ``70f851ed2ea13bf654414f2b754e1ba81faed48f1c28ec96d1890127aa458137``
+        - ``2523a6130127faab97cbd3b4f27e787d9b9315a25bd3f3640f3b76a76de6da06``
       * - ``output_eegprep_mac.png``
-        - ``c74a21f833229ad2ae247e39aa1059d1b84a15d767728267acd443ca7a6ea049``
+        - ``6ac35f6be9c182a2b9a4155eb6d051642e7698f72f18b9a8c1b2ab9461dff83b``
       * - ``window_eeglab_linux.png``
         - ``2ccef8aa6b4615384678486096d90381ce238d1c28c0739b94d2d67c44e7fd23``
       * - ``output_eeglab_linux.png``
@@ -326,7 +325,7 @@ The same calls in EEGPrep:
       * - ``window_eegprep_linux.png``
         - ``38f382dac5421e70bbcd9fb67b4e0e1ff6306c18568e243da56f0d3ccb8ece01``
       * - ``output_eegprep_linux.png``
-        - ``9a39f8a47da70966552ba70f755aae6959efc267679e197f01f0f2e48d58bf94``
+        - ``18998e9d5d732c016a9a4a43e14a16d2f9d01bda58b92ca527183ae977424d32``
 
 Known differences
 -----------------
@@ -378,25 +377,24 @@ The window differences are followed in issue
 
 **Output**
 
-The figure is drawn by ``pop_topoplot``. Pull request
-`#1321 <https://github.com/sccn/eegprep/pull/1321>`__ (issue
-`#1215 <https://github.com/sccn/eegprep/issues/1215>`__) gave it the size,
-spacing, light blue background, bold titles and small colour bar of EEGLAB.
+The figure is drawn by ``pop_topoplot``. Since pull request
+`#1341 <https://github.com/sccn/eegprep/pull/1341>`__ (issue
+`#1338 <https://github.com/sccn/eegprep/issues/1338>`__) EEGPrep keeps its own
+figure layout and draws a small colour bar beside the last map, as EEGLAB does.
 
-- **The maps are slightly larger in EEGPrep**, about 70 points across against
-  62 on macOS, and 70 pixels against 62 on Linux, and the grid starts a little
-  lower.
-- **The head outline is thicker in EEGPrep**, 2.5 points against 2 in EEGLAB
-  (about 3.5 to 4 pixels wide on Linux against 2.5 in EEGLAB), for the head
-  ring, the nose and the ears. The electrode markers now have the same size as
-  in EEGLAB (about 3.5 to 4 points across).
-- **The labels of the colour bar touch the bar in EEGPrep.** EEGLAB leaves a
-  small gap between the bar and its ``+``, ``0`` and ``-`` marks.
-- **The EEGPrep figure is a little taller,** 900 × 972 points against 900 × 956 on
-  macOS, and 910 × 973 pixels against 910 × 962 on Linux, because the Matplotlib
-  toolbar is taller than the MATLAB toolstrip. The area of the maps is the same.
+- **The EEGPrep figure is larger:** 1260 × 1079 points against 900 × 956 on
+  macOS, and 1270 × 1273 pixels against 910 × 962 on Linux. Its maps are larger
+  too, about 98 points across against 62 on macOS, and 117 pixels against 64 on
+  Linux.
+- **The background is white in EEGPrep** and light blue in EEGLAB. The titles
+  (``IC 1``, ...) are bold in EEGLAB and regular in EEGPrep.
+- **The electrode markers have the same size on screen in both programs**, about
+  3.5 points across on macOS and 3 pixels on Linux, so they look finer on the
+  larger EEGPrep maps. The head outline is about as thick in both, 3.5 points
+  on macOS, and 4 pixels against 3 on Linux.
 - The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
   the Matplotlib toolbar, and the fonts differ. This difference is intended.
 
-The figure differences are followed in issue
+The larger figure, the white background and the regular titles are intended:
+the EEGPrep layout was kept by decision in issue
 `#1338 <https://github.com/sccn/eegprep/issues/1338>`__.

@@ -6,5 +6,5 @@
        `#1213 <https://github.com/sccn/eegprep/issues/1213>`__. 2.0e-04 at most
        for the 6 others, within the bound of 1e-03.
      - 2026-12-21
-     - `ffa89b8fd <https://github.com/sccn/eeglab/commit/ffa89b8fd2142415178d314b5ac402f37ceb58bf>`__
-     - `d4470ab45 <https://github.com/sccn/eegprep/commit/d4470ab450d7fb44da2c3b97d20f4e979947aeee>`__
+     - `5fde9dc0c <https://github.com/sccn/eeglab/commit/5fde9dc0c0e4a71f92414eb0d4133da561a6eb22>`__
+     - `7f7e403c7 <https://github.com/sccn/eegprep/commit/7f7e403c783f3d2a154fdbb1b7192370ca7584a0>`__
