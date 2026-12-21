@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Calling ``pop_readlocs()`` now opens a file chooser and an import window.
+  Check the format, skip header rows, assign custom columns and preview the
+  electrode map before importing. Use ``return_com=True`` to save the choices
+  as a replayable command. Without a display, pass a file name. (#1301)
+
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
   each continuous portion between boundary events, as ``pop_spectopo`` does
   (#1271). It skips portions shorter than one window and raises ``ValueError``

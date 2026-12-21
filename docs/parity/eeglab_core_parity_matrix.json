@@ -4489,7 +4489,7 @@
         "gui",
         "file_channel"
       ],
-      "test_notes": "tests/test_phase2_file_channel_location.py::test_reference_pop_readlocs_four_original_files is a provenance-linked smoke call of four location files and asserts nothing about the returned coordinates. Python behavioral coverage is test_readlocs_reads_packaged_mat_backed_montage (342 labels, fiducial type, and coordinate fields), test_readlocs_and_writelocs_round_trip_locs_and_ced (Fz/Cz labels and the Fz X coordinate), and test_readlocs_custom_format_reorders_and_applies_one_based_readchans (channel order and a 1-based readchans selection of Fp2)."
+      "test_notes": "tests/test_phase2_file_channel_location.py::test_reference_pop_readlocs_four_original_files is a provenance-linked smoke call of four location files and asserts nothing about the returned coordinates. Python behavioral coverage is test_readlocs_reads_packaged_mat_backed_montage (342 labels, fiducial type, and coordinate fields), test_readlocs_and_writelocs_round_trip_locs_and_ced (Fz/Cz labels and the Fz X coordinate), and test_readlocs_custom_format_reorders_and_applies_one_based_readchans (channel order and a 1-based readchans selection of Fp2). The test_pop_readlocs cases exercise the chooser, cancellation, format and header changes, column previews, electrode map, custom history replay and errors for binary files or missing displays."
     },
     {
       "eeglab_path": "functions/popfunc/pop_readsegegi.m",
