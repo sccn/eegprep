@@ -638,10 +638,29 @@ def main(argv: Sequence[str] | None = None) -> None:
         type=Path,
         help="verify the committed report's digest and require its gate and metrics to match the new report",
     )
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=DEFAULT_FROZEN_MANIFEST,
+        help="frozen evaluation manifest (defaults to evaluation_manifest.json)",
+    )
+    parser.add_argument(
+        "--evaluation-features",
+        type=Path,
+        default=DEFAULT_EVALUATION_FEATURES,
+        help="frozen evaluation feature archive (defaults to evaluation_features.npz)",
+    )
+    parser.add_argument(
+        "--teacher-probabilities",
+        type=Path,
+        default=DEFAULT_TEACHER_PROBABILITIES,
+        help="frozen float32 teacher probabilities (defaults to evaluation_teacher_probabilities.npy)",
+    )
     args = parser.parse_args(argv)
 
+    features: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
     if args.require_float32_close_to is not None:
-        features = load_verified_feature_archive(DEFAULT_EVALUATION_FEATURES, load_frozen_manifest())
+        features = load_verified_feature_archive(args.evaluation_features, load_frozen_manifest(args.manifest))
         difference = float(
             np.max(
                 np.abs(
@@ -656,7 +675,13 @@ def main(argv: Sequence[str] | None = None) -> None:
             )
 
     model = quantize_weight_only(args.float32_artifact, args.output)
-    report = evaluate_model(model, float32_model=args.float32_artifact)
+    report = evaluate_model(
+        model,
+        evaluation_features=args.evaluation_features,
+        teacher_probabilities=args.teacher_probabilities,
+        manifest=args.manifest,
+        float32_model=args.float32_artifact,
+    )
     print(json.dumps(report, indent=2, sort_keys=True))
     failures = gate_failures(report["metrics"])
     if failures:
@@ -665,7 +690,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         # Both models run here, in the same ONNX Runtime on the same CPU, so kernel
         # differences between machines cancel and exact equality is platform
         # independent: it fails only when the two networks differ.
-        features = load_verified_feature_archive(DEFAULT_EVALUATION_FEATURES, load_frozen_manifest())
+        if features is None:
+            features = load_verified_feature_archive(args.evaluation_features, load_frozen_manifest(args.manifest))
         if not np.array_equal(run_network(model, features), run_network(args.require_identical_to, features)):
             raise SystemExit(
                 f"ICLabel int8 model {model} is not numerically identical to {args.require_identical_to} "
