@@ -132,7 +132,11 @@ def _extract_recording_features(
             for i, loc in enumerate(eeg["chanlocs"])
             if loc["type"] == recipe["channel_type"] and all(np.isfinite(loc.get(axis, np.nan)) for axis in "XYZ")
         ]
-        eeg = pop_select(eeg, channel=channels)
+        points = []
+        if "max_seconds" in recipe:
+            # pop_select point bounds are one-based and inclusive.
+            points = [1, min(eeg["pnts"], int(recipe["max_seconds"] * eeg["srate"]))]
+        eeg = pop_select(eeg, channel=channels, point=points)
     if recipe["highpass_hz"]:
         eeg = pop_eegfiltnew(eeg, locutoff=recipe["highpass_hz"])
     print(f"ICA {raw_path}", flush=True)
