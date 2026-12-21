@@ -505,6 +505,13 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">readlocs</span></code> now reads Brainstorm channels (<code class="docutils literal notranslate"><span class="pre">.mat</span></code>) and FieldTrip layouts
+(<code class="docutils literal notranslate"><span class="pre">.mat</span></code> and <code class="docutils literal notranslate"><span class="pre">.lay</span></code>). Unlike EEGLAB 7620314bc, it keeps channels with
+empty Brainstorm positions and uses available channel names instead of row
+numbers in <code class="docutils literal notranslate"><span class="pre">.lay</span></code> files. The largest absolute coordinate difference from
+EEGLAB was 4.3e-14 for <code class="docutils literal notranslate"><span class="pre">easycapM20.mat</span></code> and 9.95e-14 across six real files.
+A synthetic layout with a maximum x of exactly 400 stayed in pixels and
+differed by up to 1.91e-11 after projection onto the sphere. (#1299)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_rejchan</span></code> with <code class="docutils literal notranslate"><span class="pre">'measure',</span> <span class="pre">'spec'</span></code> now computes a separate spectrum for
 each continuous portion between boundary events, as <code class="docutils literal notranslate"><span class="pre">pop_spectopo</span></code> does
 (#1271). It skips portions shorter than one window and raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
