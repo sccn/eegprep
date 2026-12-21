@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -62,6 +63,31 @@ def file_dialog_kwargs(
     current = kwargs.get("options")
     kwargs["options"] = dont_confirm if current is None else current | dont_confirm
     return kwargs
+
+
+def choose_input_file(function: str, title: str, name_filter: str, example: str, parent=None) -> str:
+    """Prompt for an input file, explaining how to supply a path when Qt is unavailable."""
+    try:
+        from PySide6 import QtWidgets
+
+        from eegprep.functions.guifunc.questdlg2 import dialog_parent
+    except ImportError as exc:
+        raise RuntimeError(
+            f"{function}: no file name was given and the file chooser needs PySide6. "
+            f"Install eegprep[gui], or call {example}."
+        ) from exc
+    has_display = not sys.platform.startswith("linux") or bool(
+        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    )
+    if QtWidgets.QApplication.instance() is None and not has_display:
+        # Without a display, QApplication() stops the whole process instead of raising.
+        raise RuntimeError(
+            f"{function}: no file name was given and no display is available for the file chooser. Call {example}."
+        )
+    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    # On macOS the native chooser needs a parent window to open as a sheet (#1090).
+    parent = dialog_parent(parent) or QtWidgets.QApplication.activeWindow()
+    return choose_path(QtWidgets, parent, title, "", name_filter)
 
 
 def choose_path(
