@@ -9,8 +9,6 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.cm import ScalarMappable
-from matplotlib.colors import Normalize
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
@@ -22,10 +20,23 @@ from eegprep.functions.popfunc.plot_utils import component_map_data, show_figure
 from eegprep.functions.popfunc.plot_utils import component_maps as ica_component_maps
 from eegprep.functions.popfunc.plot_utils import history_command as plot_history_command
 from eegprep.functions.sigprocfunc.axcopy import axcopy
+from eegprep.functions.sigprocfunc.cbar import cbar
+from eegprep.functions.sigprocfunc.icadefs import icadefs
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 
 # EEGLAB pop_topoplot.m line 465 resizes the axcopy window to [560 420] pixels (100 dpi).
 _ENLARGED_MAP_SIZE = (5.6, 4.2)
+# pop_topoplot.m line 229 uses SIZEBOX = 150 pixels per cell at 100 dpi.
+_SIZEBOX_INCHES = 1.5
+# MATLAB subplot insets take 24% of the horizontal step and 28% of the vertical step.
+_MATLAB_SUBPLOT_GRID = {
+    "left": 0.13,
+    "right": 0.905,
+    "bottom": 0.11,
+    "top": 0.925,
+    "wspace": 0.24 / 0.76,
+    "hspace": 0.28 / 0.72,
+}
 
 
 def pop_topoplot(
@@ -247,7 +258,9 @@ def _plot_map_pages(
     component: bool = False,
     channel_matrix: np.ndarray | None = None,
 ) -> list[Any]:
-    rows, cols = rowcols
+    single = len(maps) == 1
+    rows, cols = (1, 1) if single else rowcols
+    figsize = _ENLARGED_MAP_SIZE if single else (cols * _SIZEBOX_INCHES, rows * _SIZEBOX_INCHES)
     per_page = rows * cols
     figures = []
     colorbar = _is_on(options.pop("colorbar", "on"))
@@ -255,9 +268,9 @@ def _plot_map_pages(
     for page_start in range(0, len(maps), per_page):
         page_maps = maps[page_start : page_start + per_page]
         page_labels = labels[page_start : page_start + per_page]
-        fig, axes = plt.subplots(rows, cols, squeeze=False, figsize=(cols * 2.1, rows * 2.0))
+        fig, axes = plt.subplots(rows, cols, squeeze=False, figsize=figsize, gridspec_kw=_MATLAB_SUBPLOT_GRID)
+        fig.set_facecolor(icadefs().BACKCOLOR)
         colorbar_image = None
-        plotted_axes = []
         redraws = {}
         for ax, values, label in zip(axes.ravel(), page_maps, page_labels):
             if values is None:
@@ -265,6 +278,7 @@ def _plot_map_pages(
                 continue
             draw = partial(
                 _draw_map,
+                component=component,
                 values=values,
                 label=label,
                 chanlocs=chanlocs,
@@ -276,18 +290,16 @@ def _plot_map_pages(
             redraws[ax] = draw
             if ax.images:
                 colorbar_image = ax.images[-1]
-                plotted_axes.append(ax)
         for ax in axes.ravel()[len(page_maps) :]:
             ax.axis("off")
         # EEGLAB prints the figure title at the bottom (textsc at y=0.05), not the top.
         if topotitle:
-            fig.text(0.5, 0.02, topotitle, ha="center", va="bottom", fontweight="bold")
-        fig.tight_layout(rect=(0, 0.05, 1, 1) if topotitle else (0, 0, 1, 1))
+            fig.text(0.5, 0.05, topotitle, ha="center", va="center", fontweight="bold")
         if colorbar and colorbar_image is not None:
             _add_map_colorbar(
-                fig,
+                axes.ravel()[len(page_maps) - 1],
                 colorbar_image,
-                plotted_axes,
+                single=single,
                 component=component,
                 maplimits=maplimits,
             )
@@ -299,6 +311,7 @@ def _plot_map_pages(
 def _draw_map(
     ax: Any,
     *,
+    component: bool,
     values: np.ndarray,
     label: str,
     chanlocs: list[dict[str, Any]],
@@ -311,28 +324,33 @@ def _draw_map(
         topoplot(values, chanlocs, axes=ax, colorbar=False, maplimits=maplimits, **options)
     else:
         _plot_channel_grid(ax, values, channel_matrix, maplimits=maplimits, options=options)
-    ax.set_title(label)
+    ax.set_title(label, fontweight="bold", fontsize=icadefs().AXES_FONTSIZE_L if component else 10)
 
 
 def _add_map_colorbar(
-    fig: Any,
+    anchor: Any,
     image: Any,
-    axes: list[Any],
     *,
+    single: bool,
     component: bool,
     maplimits: Any,
 ) -> None:
-    """Draw the shared scalp-map colorbar using EEGLAB's displayed limits."""
-    limits = _numeric_maplimits(maplimits)
-    mappable = image
-    if limits is not None:
-        mappable = ScalarMappable(norm=Normalize(vmin=limits[0], vmax=limits[1]), cmap=image.get_cmap())
-        mappable.set_array([])
-    cbar = fig.colorbar(mappable, ax=axes, shrink=0.7)
-    low, high = cbar.mappable.get_clim()
+    """Place the color strip beside the final grid cell used on this page."""
+    limits = _numeric_maplimits(maplimits) or image.get_clim()
+    plt.sca(anchor)
+    # cbar reads the axes position. Use the full subplot cell before equal aspect squares the map.
+    aspect = anchor.get_aspect()
+    anchor.set_aspect("auto")
+    bar = cbar("vert", 0, limits, cmap=image.get_cmap())
+    anchor.set_aspect(aspect)
+    if single:
+        x, y, width, height = bar.get_position(original=True).bounds
+        bar.set_position([x - 0.05, y + 0.13, 0.7 * width, height - 0.26])
+    low, high = limits
     if component and low < 0 < high:
-        cbar.set_ticks([low, 0.0, high])
-        cbar.set_ticklabels(["-", "0", "+"])
+        bar.set_yticks([0.0, -low / (high - low), 1.0], ["-", "0", "+"])
+        # Keep the polarity labels inside a full 300 px wide component page.
+        bar.tick_params(direction="in", pad=0.5, labelsize=icadefs().AXES_FONTSIZE_L + 2)
 
 
 def _numeric_maplimits(maplimits: Any) -> tuple[float, float] | None:
@@ -423,7 +441,7 @@ def _plot_channel_grid(
     grid_values[nonzero] = flat_values[indices] * np.sign(channel_matrix[nonzero])
     low, high = _grid_maplimits(grid_values, maplimits)
     colormap = plt.get_cmap(options.get("colormap") or "turbo").copy()
-    colormap.set_bad("white" if _is_on(options.get("whitebk", "off")) else ax.get_facecolor())
+    colormap.set_bad("white" if _is_on(options.get("whitebk", "off")) else ax.figure.get_facecolor())
     ax.imshow(
         np.ma.masked_invalid(grid_values),
         cmap=colormap,
