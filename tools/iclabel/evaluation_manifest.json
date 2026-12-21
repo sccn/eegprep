@@ -1,11 +1,43 @@
 {
   "status": "frozen",
   "frozen_on": "2026-09-17",
-  "purpose": "Real independent components from seven public recordings for ICLabel float32 versus int8 parity.",
+  "purpose": "Real independent components from public EEG recordings for ICLabel float32 versus int8 parity.",
   "revisions": [
     {
       "date": "2026-10-12",
       "change": "Removed the calibration split (sub-009 to sub-015) and its feature archive together with the calibrated int8 candidate, which failed the gate and never shipped, and froze the float32 teacher probabilities so the gate no longer needs the float32 model. The evaluation recordings, components, and features are unchanged."
+    },
+    {
+      "date": "2026-12-21",
+      "change": "Issue #404. A adds ds002680 sub-009 through sub-015 (unused by weight-only quantization). B adds ds003061 run-1. C adds ds002718. Exclude all six datasets previously evaluated at a162ca10. The first full ds002718 ICA exceeded 15 minutes, so all 18 use the first 600 seconds before filtering. The first ds003061 recording finished in 676 seconds, so all 13 use their full length.",
+      "stop_block": "C",
+      "after_A": {
+        "Brain": 29,
+        "Muscle": 4,
+        "Eye": 8,
+        "Heart": 0,
+        "Line Noise": 0,
+        "Channel Noise": 0,
+        "Other": 393
+      },
+      "after_B": {
+        "Brain": 243,
+        "Muscle": 54,
+        "Eye": 36,
+        "Heart": 1,
+        "Line Noise": 40,
+        "Channel Noise": 150,
+        "Other": 742
+      },
+      "after_C": {
+        "Brain": 588,
+        "Muscle": 311,
+        "Eye": 92,
+        "Heart": 2,
+        "Line Noise": 176,
+        "Channel Noise": 295,
+        "Other": 1062
+      }
     }
   ],
   "datasets": {
@@ -26,7 +58,30 @@
       "openneuro_s3_url_template": "https://s3.amazonaws.com/openneuro.org/ds002680/{source_path}",
       "recipe": {
         "channel_type": null,
-        "highpass_hz": null
+        "highpass_hz": null,
+        "session": "ses-01",
+        "run": "run-1"
+      }
+    },
+    "ds003061": {
+      "openneuro_source_id": "ds003061",
+      "openneuro_doi": "10.18112/openneuro.ds003061.v1.1.2",
+      "license": "CC0",
+      "openneuro_s3_url_template": "https://s3.amazonaws.com/openneuro.org/ds003061/{source_path}",
+      "recipe": {
+        "channel_type": "EEG",
+        "highpass_hz": 1
+      }
+    },
+    "ds002718": {
+      "openneuro_source_id": "ds002718",
+      "openneuro_doi": "10.18112/openneuro.ds002718.v1.0.5",
+      "license": "CC0",
+      "openneuro_s3_url_template": "https://s3.amazonaws.com/openneuro.org/ds002718/{source_path}",
+      "recipe": {
+        "channel_type": "EEG",
+        "highpass_hz": 1,
+        "max_seconds": 600
       }
     }
   },
@@ -39,57 +94,98 @@
         "sub-005",
         "sub-006",
         "sub-007",
-        "sub-008"
+        "sub-008",
+        "sub-009",
+        "sub-010",
+        "sub-011",
+        "sub-012",
+        "sub-013",
+        "sub-014",
+        "sub-015"
+      ],
+      "ds003061": [
+        "sub-001",
+        "sub-002",
+        "sub-003",
+        "sub-004",
+        "sub-005",
+        "sub-006",
+        "sub-007",
+        "sub-008",
+        "sub-009",
+        "sub-010",
+        "sub-011",
+        "sub-012",
+        "sub-013"
+      ],
+      "ds002718": [
+        "sub-002",
+        "sub-003",
+        "sub-004",
+        "sub-005",
+        "sub-006",
+        "sub-007",
+        "sub-008",
+        "sub-009",
+        "sub-010",
+        "sub-011",
+        "sub-012",
+        "sub-013",
+        "sub-014",
+        "sub-015",
+        "sub-016",
+        "sub-017",
+        "sub-018",
+        "sub-019"
       ]
     },
     "recordings_per_subject": 1,
-    "evaluation_session": "ses-01",
-    "run": "run-1",
     "component_indices_are_zero_based": true,
     "confidence_based_filtering": false,
     "label_based_selection": false,
     "selection_declared_before_quantized_evaluation": true,
-    "selection_bias_mitigation": "One complete recording is selected per subject for seven subjects, and every component emitted by the fixed ICA solve is retained. A pre-freeze audit found the session-01 and session-02 signal matrices identical for sampled subjects, so session identity is not treated as independence. No component or subject is selected or removed using float32 probabilities, labels, thresholds, or quantization results."
+    "selection_bias_mitigation": "Preserve the original 217 components first. Add whole blocks in order, retaining every ICA component. Stop after the first block with at least 20 float32 teacher winners in every class, or after C. Never use int8 results or confidence to select recordings."
   },
   "preprocessing": {
-    "input_format": "Public NEMAR EEGLAB .set recordings with embedded data.",
+    "input_format": "Public EEGLAB .set recordings with embedded data.",
     "loader": "eegprep.pop_loadset",
     "ica": "eegprep.functions.popfunc.eeg_runica.eeg_runica(EEG, extended=1, seed=379, rndreset='off', maxsteps=512, verbose=False)",
     "ica_component_order": "eeg_runica output order; no post-hoc label- or confidence-based reordering",
     "thread_policy": "OPENBLAS_NUM_THREADS=1, OMP_NUM_THREADS=1, MKL_NUM_THREADS=1",
     "feature_extraction": "eegprep.plugins.ICLabel.ICL_feature_extractor.ICL_feature_extractor(EEG, True)",
-    "additional_filtering_or_resampling": "none",
+    "additional_filtering_or_resampling": "Use each dataset recipe. Where specified, select EEG channels with finite X, Y, Z using pop_select, then pop_eegfiltnew with locutoff=highpass_hz. No resampling.",
     "network_inputs": "The saved float32 features are expanded and transposed with the same four-way augmentation and NCHW conversion used by iclabel.py. Quantization does not alter feature extraction, normalization, augmentation, or softmax."
   },
   "generation": {
     "script": "tools/iclabel/freeze_iclabel_evaluation.py",
-    "command": "MNE_DONTWRITE_HOME=true OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --no-sync python -m tools.iclabel.freeze_iclabel_evaluation --manifest tools/iclabel/evaluation_manifest.json --data-dir <DATA_DIR> --output-dir tools/iclabel",
+    "command": "MNE_DONTWRITE_HOME=true VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --no-sync python -m tools.iclabel.freeze_iclabel_evaluation --manifest tools/iclabel/evaluation_manifest.json --data-dir <DATA_DIR> --output-dir tools/iclabel",
     "data_directory_layout": "Raw files under <DATA_DIR>/<dataset>/<source_path> and checkpoints under <DATA_DIR>/features/<dataset>/<subject>.npz.",
-    "resume_rule": "Existing recordings are accepted only when their manifest size and MD5 match; existing feature checkpoints are accepted only when they load and pass the expected float32 shape and finiteness checks; any other checkpoint is logged and recomputed."
+    "resume_rule": "Existing recordings are accepted only when their manifest size and MD5 match; existing feature checkpoints are accepted only when they load and pass the expected float32 shape and finiteness checks; any other checkpoint is logged and recomputed.",
+    "environment": "Python 3.12, NumPy 2.2.6. New ds002680 features on macOS arm64 with SciPy 1.16.3. ds003061 and ds002718 features on Linux x86_64 with SciPy 1.15.3. Original sub-002 through sub-008 checkpoints from evaluation_features.npz at 02d9003ab."
   },
   "evaluation": {
-    "component_count": 217,
+    "component_count": 2526,
     "feature_archive": {
       "path": "tools/iclabel/evaluation_features.npz",
-      "sha256": "dbb2c0cc063d29ab2e8e59fafb0f474df780a458ac17be9d4732abc0233c8b44",
+      "sha256": "7225ce5d881438def801165bbd3c5f1b020273495b8a40483321056018cbb128",
       "dtype": "float32"
     },
     "teacher_probabilities": {
       "path": "tools/iclabel/evaluation_teacher_probabilities.npy",
-      "sha256": "4378b436bcbf7aaf3752881b53ee60c11f5f9cdfde8f32cc7e9dc4d9ab92be07",
+      "sha256": "60bae83a40f77ecb255b505cd2761369598941186b05f88b2bc823ea78224b0b",
       "dtype": "float32",
-      "shape": [217, 7],
-      "frozen_on": "2026-10-12",
-      "source": "Float32 ONNX export of netICL.mat (tools/iclabel/export_iclabel_onnx.py, opset 17, SHA-256 1f16c67ebdbd8e6a30759ab628b61b693a0c4011e35a20e538acbebc1d4ebce4) run with ONNX Runtime 1.30.0 CPUExecutionProvider on macOS arm64 over evaluation_features.npz, then averaged over the four ICLabel augmentations by postprocess_network_output.",
-      "command": "uv run --no-sync python -c \"from pathlib import Path; from tools.iclabel.quantize_iclabel_onnx import write_teacher_probabilities; print(write_teacher_probabilities(Path('build/iclabel/iclabel_float32.onnx')))\"",
+      "shape": [2526, 7],
+      "frozen_on": "2026-12-21",
+      "source": "Packaged iclabel.onnx (SHA-256 1f16c67ebdbd8e6a30759ab628b61b693a0c4011e35a20e538acbebc1d4ebce4) from netICL.mat, opset 17. ONNX Runtime 1.32.0 CPUExecutionProvider on macOS arm64, averaging all four augmentations. The first 217 rows match the original ONNX Runtime 1.30.0 teacher byte for byte.",
+      "command": "uv run --no-sync python -c \"from tools.iclabel.quantize_iclabel_onnx import PACKAGED_FLOAT32_MODEL, write_teacher_probabilities; print(write_teacher_probabilities(PACKAGED_FLOAT32_MODEL))\"",
       "class_distribution": {
-        "Brain": 18,
-        "Muscle": 1,
-        "Eye": 5,
-        "Heart": 0,
-        "Line Noise": 0,
-        "Channel Noise": 0,
-        "Other": 193
+        "Brain": 588,
+        "Muscle": 311,
+        "Eye": 92,
+        "Heart": 2,
+        "Line Noise": 176,
+        "Channel Noise": 295,
+        "Other": 1062
       }
     },
     "recordings": [
@@ -162,6 +258,348 @@
         "md5": "fa74eef298dea1a89109dc816506cd49",
         "dataset": "ds002680",
         "component_count": 31
+      },
+      {
+        "subject": "sub-009",
+        "source_path": "sub-009/ses-01/eeg/sub-009_ses-01_task-gonogo_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+        "size_bytes": 29952960,
+        "md5": "fa3a60a1cab32edea706089d767ed6c2",
+        "dataset": "ds002680",
+        "component_count": 31
+      },
+      {
+        "subject": "sub-010",
+        "source_path": "sub-010/ses-01/eeg/sub-010_ses-01_task-gonogo_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+        "size_bytes": 28014160,
+        "md5": "e4506f8a5f506fed93dd18d47ce3235c",
+        "dataset": "ds002680",
+        "component_count": 31
+      },
+      {
+        "subject": "sub-011",
+        "source_path": "sub-011/ses-01/eeg/sub-011_ses-01_task-gonogo_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+        "size_bytes": 31064192,
+        "md5": "99357f6d192139929b44b3373cc8e33e",
+        "dataset": "ds002680",
+        "component_count": 31
+      },
+      {
+        "subject": "sub-012",
+        "source_path": "sub-012/ses-01/eeg/sub-012_ses-01_task-gonogo_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+        "size_bytes": 28173976,
+        "md5": "8e009a8be773b494bde2403155062f5b",
+        "dataset": "ds002680",
+        "component_count": 31
+      },
+      {
+        "subject": "sub-013",
+        "source_path": "sub-013/ses-01/eeg/sub-013_ses-01_task-gonogo_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+        "size_bytes": 27891160,
+        "md5": "e33fa885e4b28ff90348e0b9ecf6d746",
+        "dataset": "ds002680",
+        "component_count": 31
+      },
+      {
+        "subject": "sub-014",
+        "source_path": "sub-014/ses-01/eeg/sub-014_ses-01_task-gonogo_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+        "size_bytes": 27532304,
+        "md5": "0f4427a4694ac72648a7fc428a6d8b0f",
+        "dataset": "ds002680",
+        "component_count": 31
+      },
+      {
+        "subject": "sub-015",
+        "source_path": "sub-015/ses-01/eeg/sub-015_ses-01_task-gonogo_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+        "size_bytes": 28665632,
+        "md5": "dcea224b0a2fbeed595b3ea1ea336d13",
+        "dataset": "ds002680",
+        "component_count": 31
+      },
+      {
+        "subject": "sub-001",
+        "source_path": "sub-001/eeg/sub-001_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 63516912,
+        "md5": "2975e3a5779465394e03961323e25f4a",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-002",
+        "source_path": "sub-002/eeg/sub-002_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 63068800,
+        "md5": "70658e46b56bd79cd4d43e9be2e0a79e",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-003",
+        "source_path": "sub-003/eeg/sub-003_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 63100664,
+        "md5": "5e2c55cc42da6c308f804a03a830fe55",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-004",
+        "source_path": "sub-004/eeg/sub-004_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 63100280,
+        "md5": "1890441af3c650d4901bbb39affcf6b8",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-005",
+        "source_path": "sub-005/eeg/sub-005_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 63099984,
+        "md5": "59045e7605450f055ee7ab0f2fb8c0c4",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-006",
+        "source_path": "sub-006/eeg/sub-006_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 68321936,
+        "md5": "bce239449b88abf306c411cd34c7da7e",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-007",
+        "source_path": "sub-007/eeg/sub-007_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 63766016,
+        "md5": "8c99ed0ce6a2286e9f8229a4363a407c",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-008",
+        "source_path": "sub-008/eeg/sub-008_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 63489072,
+        "md5": "d2348bc62488f90ebbfad681e6c98e2a",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-009",
+        "source_path": "sub-009/eeg/sub-009_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 63847808,
+        "md5": "041537d4fee33d3f497002ded8b8c68f",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-010",
+        "source_path": "sub-010/eeg/sub-010_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 63519320,
+        "md5": "487773b775f514b0d61355b5a20a7c45",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-011",
+        "source_path": "sub-011/eeg/sub-011_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 63515752,
+        "md5": "cd32468c974a77686b7f4c1c98f5da2a",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-012",
+        "source_path": "sub-012/eeg/sub-012_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 8025984,
+        "md5": "4d392211cd61776a06c51d08168cb4f3",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-013",
+        "source_path": "sub-013/eeg/sub-013_task-P300_run-1_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+        "size_bytes": 63426872,
+        "md5": "2ed8d80e2d1e0aab716310ecc046ba5c",
+        "dataset": "ds003061",
+        "component_count": 64
+      },
+      {
+        "subject": "sub-002",
+        "source_path": "sub-002/eeg/sub-002_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 234483968,
+        "md5": "29d744aa57bddb3be16574f6d23abe1b",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-003",
+        "source_path": "sub-003/eeg/sub-003_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 231683904,
+        "md5": "ed21d1bb604964eeba5a17c71e43e093",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-004",
+        "source_path": "sub-004/eeg/sub-004_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 233849488,
+        "md5": "29b6cd1dbebf95c5240e1821a546dc27",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-005",
+        "source_path": "sub-005/eeg/sub-005_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 232330264,
+        "md5": "caaf8769bd466812cf49d2bdb256631f",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-006",
+        "source_path": "sub-006/eeg/sub-006_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 231822680,
+        "md5": "177a965c07d24d9247608e3a4c2d4634",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-007",
+        "source_path": "sub-007/eeg/sub-007_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 230770576,
+        "md5": "0e1061438316c412c0dd336dd457eab3",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-008",
+        "source_path": "sub-008/eeg/sub-008_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 230902528,
+        "md5": "2cb30ac0c79e54e052b1d628fb58954d",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-009",
+        "source_path": "sub-009/eeg/sub-009_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 232091680,
+        "md5": "fe124e97551baa5ec94304dfeec784f6",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-010",
+        "source_path": "sub-010/eeg/sub-010_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 231147256,
+        "md5": "fe7b1c4d1e08bf35e57e48b2a7158d8c",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-011",
+        "source_path": "sub-011/eeg/sub-011_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 232208064,
+        "md5": "3e64c5721b827f95b12a0122631fe715",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-012",
+        "source_path": "sub-012/eeg/sub-012_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 233452552,
+        "md5": "127c20f4754cffc9ba31aa7d04200820",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-013",
+        "source_path": "sub-013/eeg/sub-013_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 230293520,
+        "md5": "143343ced252c85888237429c88786bc",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-014",
+        "source_path": "sub-014/eeg/sub-014_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 232073128,
+        "md5": "c14aeda746c0c9257c14e1352ec60bf9",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-015",
+        "source_path": "sub-015/eeg/sub-015_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 228289408,
+        "md5": "8b88ee23f055f38a8e8c555e09f716a4",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-016",
+        "source_path": "sub-016/eeg/sub-016_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 227932480,
+        "md5": "9841745a338162a8d168687e9ae2592c",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-017",
+        "source_path": "sub-017/eeg/sub-017_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 231044152,
+        "md5": "c8fbef35b24132ee9b40a28c866cf86b",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-018",
+        "source_path": "sub-018/eeg/sub-018_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 227230688,
+        "md5": "0daa00e17f0dafaf12a23e307d3ad385",
+        "dataset": "ds002718",
+        "component_count": 70
+      },
+      {
+        "subject": "sub-019",
+        "source_path": "sub-019/eeg/sub-019_task-FaceRecognition_eeg.set",
+        "component_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69],
+        "size_bytes": 232270744,
+        "md5": "46503d99dadd49c6f722b47f67f21ee2",
+        "dataset": "ds002718",
+        "component_count": 70
       }
     ]
   }
