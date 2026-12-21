@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_timtopo`` now centers the title above the scalp maps. The ERP figure
+  uses EEGLAB's layout, light blue background, trace colors, tick marks and
+  color bar position. The ERP and scalp map values are unchanged. (#1226)
+
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
   each continuous portion between boundary events, as ``pop_spectopo`` does
   (#1271). It skips portions shorter than one window and raises ``ValueError``
