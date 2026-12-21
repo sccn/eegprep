@@ -163,6 +163,9 @@ Version 0.6.0
   continuous recording that holds a boundary event is now computed, where EEGLAB stopped
   with an error. EEGPrep already computed it, and no EEGPrep result changes. (#1245)
 
+- Tests now compare the ``'psd'`` spectrum of a continuous recording containing a boundary
+  event with the spectrum from EEGLAB. No EEGPrep result changes. (#1249)
+
 - ``pop_chanedit(EEG, "lookup", ...)`` accepts the template names
   ``standard-10-5-cap385.elp``, ``standard_1005.elc``, and ``standard_1005.ced``
   without a path and uses the bundled DIPFIT templates, as EEGLAB does. Before,

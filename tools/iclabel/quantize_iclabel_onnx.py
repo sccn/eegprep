@@ -11,7 +11,7 @@ augmentation, and the averaging of augmented outputs run outside the network
 and are unchanged.
 
 The gate compares the quantized model with frozen float32 "teacher"
-probabilities, the outputs of the unquantized network, on the 217 evaluation
+probabilities, the outputs of the unquantized network, on the evaluation
 components described in ``evaluation_manifest.json``. It passes when the
 most probable class agrees for at least 95% of components, the keep-or-reject
 decision under the default ``pop_icflag`` thresholds agrees for at least 99%,
@@ -85,7 +85,6 @@ DEFAULT_FROZEN_MANIFEST = Path(__file__).with_name("evaluation_manifest.json")
 DEFAULT_EVALUATION_FEATURES = Path(__file__).with_name("evaluation_features.npz")
 DEFAULT_TEACHER_PROBABILITIES = Path(__file__).with_name("evaluation_teacher_probabilities.npy")
 DEFAULT_REPORT = Path(__file__).with_name("parity_report.json")
-COMPONENTS_PER_RECORDING = 31
 _HASH_CHUNK_SIZE = 1024 * 1024
 # ONNX Runtime float32 probabilities differ across CPUs by about 1e-6 (eager PyTorch versus
 # ONNX Runtime: 1.19e-06 on the evaluation set), and the drift metrics move by at most as much.
@@ -144,21 +143,30 @@ def _validate_frozen_manifest(manifest: Mapping[str, Any]) -> None:
             isinstance(metadata.get(field), str) for field in ("path", "sha256")
         ):
             raise ValueError(f"ICLabel evaluation {entry} metadata must include path and sha256")
-    recordings = evaluation["recordings"]
-    if evaluation.get("component_count") != len(recordings) * COMPONENTS_PER_RECORDING:
-        raise ValueError("ICLabel evaluation component_count does not match its recordings")
-    for recording in recordings:
+    datasets = manifest.get("datasets")
+    if not isinstance(datasets, Mapping) or not datasets:
+        raise ValueError("ICLabel manifest is missing datasets")
+    subjects = {dataset: [] for dataset in datasets}
+    total = 0
+    for recording in evaluation["recordings"]:
         if not isinstance(recording, Mapping):
             raise ValueError("ICLabel evaluation recording must be an object")
-        if recording.get("component_indices") != list(range(COMPONENTS_PER_RECORDING)):
-            raise ValueError(f"ICLabel evaluation recordings must retain all {COMPONENTS_PER_RECORDING} components")
-        for field in ("subject", "source_path", "git_annex_key", "size_bytes", "md5"):
+        dataset = recording.get("dataset")
+        if dataset not in datasets:
+            raise ValueError(f"ICLabel evaluation recording has unknown dataset {dataset}")
+        for field in ("subject", "source_path", "size_bytes", "md5"):
             if field not in recording:
                 raise ValueError(f"ICLabel evaluation recording is missing {field}")
+        count = recording.get("component_count")
+        if not isinstance(count, int) or count < 1 or recording.get("component_indices") != list(range(count)):
+            raise ValueError(f"ICLabel evaluation recordings must retain all {count} components in order")
+        total += count
+        subjects[dataset].append(recording["subject"])
 
-    subjects = [recording["subject"] for recording in recordings]
-    if subjects != sorted(set(subjects)):
-        raise ValueError("ICLabel evaluation subjects must be unique and sorted")
+    if not total or evaluation.get("component_count") != total:
+        raise ValueError("ICLabel evaluation component_count does not match its recordings")
+    if any(ids != sorted(set(ids)) for ids in subjects.values()):
+        raise ValueError("ICLabel evaluation subjects must be unique and sorted within each dataset")
     if policy.get("evaluation_subjects") != subjects:
         raise ValueError("ICLabel evaluation subject policy does not match its recordings")
 
@@ -554,7 +562,6 @@ def evaluate_model(
 def _attach_class_sources(metrics: dict[str, Any], teacher: np.ndarray, manifest: Mapping[str, Any]) -> None:
     labels = np.argmax(np.asarray(teacher), axis=1)
     recordings = manifest["evaluation"]["recordings"]
-    dataset_id = str(manifest["dataset"]["openneuro_source_id"])
     subjects = {name: [] for name in ICLABEL_CLASSES}
     offset = 0
     for recording in recordings:
@@ -566,10 +573,9 @@ def _attach_class_sources(metrics: dict[str, Any], teacher: np.ndarray, manifest
             )
         present = {ICLABEL_CLASSES[int(label)] for label in labels[offset : offset + width]}
         offset += width
-        subject = str(recording["subject"])
+        subject = f"{recording['dataset']}/{recording['subject']}"
         for name in present:
-            if subject not in subjects[name]:
-                subjects[name].append(subject)
+            subjects[name].append(subject)
     if offset != len(labels):
         raise ValueError(
             f"evaluate_model: the teacher has {len(labels)} components but the manifest recordings cover {offset}. "
@@ -578,7 +584,7 @@ def _attach_class_sources(metrics: dict[str, Any], teacher: np.ndarray, manifest
     for name in ICLABEL_CLASSES:
         row = metrics["per_class_agreement"][name]
         row["subjects"] = subjects[name]
-        row["datasets"] = [dataset_id] if row["count"] else []
+        row["datasets"] = sorted({subject.split("/")[0] for subject in subjects[name]})
         if bool(row["count"]) != bool(subjects[name]):
             raise ValueError(
                 f"evaluate_model: {name} has {row['count']} components and subjects {subjects[name]}. "
@@ -632,10 +638,29 @@ def main(argv: Sequence[str] | None = None) -> None:
         type=Path,
         help="verify the committed report's digest and require its gate and metrics to match the new report",
     )
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=DEFAULT_FROZEN_MANIFEST,
+        help="frozen evaluation manifest (defaults to evaluation_manifest.json)",
+    )
+    parser.add_argument(
+        "--evaluation-features",
+        type=Path,
+        default=DEFAULT_EVALUATION_FEATURES,
+        help="frozen evaluation feature archive (defaults to evaluation_features.npz)",
+    )
+    parser.add_argument(
+        "--teacher-probabilities",
+        type=Path,
+        default=DEFAULT_TEACHER_PROBABILITIES,
+        help="frozen float32 teacher probabilities (defaults to evaluation_teacher_probabilities.npy)",
+    )
     args = parser.parse_args(argv)
 
+    features: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
     if args.require_float32_close_to is not None:
-        features = load_verified_feature_archive(DEFAULT_EVALUATION_FEATURES, load_frozen_manifest())
+        features = load_verified_feature_archive(args.evaluation_features, load_frozen_manifest(args.manifest))
         difference = float(
             np.max(
                 np.abs(
@@ -650,7 +675,13 @@ def main(argv: Sequence[str] | None = None) -> None:
             )
 
     model = quantize_weight_only(args.float32_artifact, args.output)
-    report = evaluate_model(model, float32_model=args.float32_artifact)
+    report = evaluate_model(
+        model,
+        evaluation_features=args.evaluation_features,
+        teacher_probabilities=args.teacher_probabilities,
+        manifest=args.manifest,
+        float32_model=args.float32_artifact,
+    )
     print(json.dumps(report, indent=2, sort_keys=True))
     failures = gate_failures(report["metrics"])
     if failures:
@@ -659,7 +690,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         # Both models run here, in the same ONNX Runtime on the same CPU, so kernel
         # differences between machines cancel and exact equality is platform
         # independent: it fails only when the two networks differ.
-        features = load_verified_feature_archive(DEFAULT_EVALUATION_FEATURES, load_frozen_manifest())
+        if features is None:
+            features = load_verified_feature_archive(args.evaluation_features, load_frozen_manifest(args.manifest))
         if not np.array_equal(run_network(model, features), run_network(args.require_identical_to, features)):
             raise SystemExit(
                 f"ICLabel int8 model {model} is not numerically identical to {args.require_identical_to} "
