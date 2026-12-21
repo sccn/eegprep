@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import scipy.io
 
 from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace, _console_python_command
 from eegprep.functions.guifunc.session import EEGPrepSession
@@ -444,6 +445,95 @@ def test_readlocs_reads_packaged_mat_backed_montage() -> None:
     assert [loc["labels"] for loc in locs[:3]] == ["LPA", "RPA", "Nz"]
     assert locs[0]["type"] == "FID"
     assert {"X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi"} <= set(locs[3])
+
+
+@pytest.mark.parametrize("empty_loc", [False, True])
+def test_readlocs_brainstorm_channels_and_fiducials(tmp_path: Path, empty_loc: bool) -> None:
+    coils = np.array([[0.01, 1, 2, 3], [0.02, 4, 5, 6], [0.11, 7, 8, 9]])
+    rows = [
+        ("Cz", [0, 0, 0.1], "EEG"),
+        ("Fp1.", [0.09, 0.03, 0.02], "EEG"),
+        ("MEG01", coils, "MEG"),
+        ("T7", [0, 0.08, 0], "EEG"),
+    ]
+    if empty_loc:
+        rows.append(("ECG", [], "ECG"))
+    channels = np.array(rows, dtype=[("Name", "O"), ("Loc", "O"), ("Type", "O")])
+    scs = {"NAS": [0.1, 0, 0], "LPA": [], "RPA": [0, -0.07, 0]}
+    path = tmp_path / "brainstorm.mat"
+    scipy.io.savemat(path, {"Channel": channels, "SCS": scs})
+
+    locs = readlocs(path)
+    copy = tmp_path / "brainstorm"
+    copy.write_bytes(path.read_bytes())
+    assert readlocs(copy, "filetype", "mat") == locs
+    if empty_loc:
+        ecg = locs.pop(4)
+        assert (ecg["labels"], ecg["type"]) == ("ECG", "ECG")
+        assert [ecg[key] for key in "XYZ"] == ["", "", ""]
+    assert [loc["labels"] for loc in locs] == ["Cz", "Fp1", "MEG01", "T7", "NAS", "RPA"]
+    assert [loc["type"] for loc in locs] == ["EEG", "EEG", "MEG", "EEG", "FID", "FID"]
+    cz, fp1, meg, t7, _, rpa = locs
+    assert [cz["radius"], cz["sph_phi"]] == pytest.approx([0, 90], abs=1e-12)
+    fields = ("X", "Y", "Z", "theta", "radius")
+    assert [fp1[key] for key in (*fields, "sph_radius")] == pytest.approx(
+        [0.09, 0.03, 0.02, -18.43494882292201, 0.43386284381751045, 0.09695359714832658], abs=1e-12
+    )
+    assert [meg[key] for key in fields] == pytest.approx(
+        [0.01, 0.02, 0.11, -63.43494882292201, 0.0638358883540639], abs=1e-12
+    )
+    assert [t7["theta"], t7["radius"], rpa["theta"], rpa["radius"]] == pytest.approx([-90, 0.5, 90, 0.5], abs=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("variable", "scale", "offset", "count"),
+    [
+        ("lay", 1, 0, 5),
+        ("layout", 1, 0, 5),
+        ("lay", 800, 400, 5),
+        ("lay", 500, 250, 5),
+        ("both", 1, 0, 5),
+        ("lay", 500, 250, 4),
+    ],
+)
+def test_readlocs_fieldtrip_mat(tmp_path: Path, variable, scale, offset, count, caplog) -> None:
+    labels = np.array(["Fp1", "Fp2", "Cz", "Oz", "T8"], dtype=object)[:count]
+    pos = np.array([[-0.3, 0.4], [0.3, 0.4], [0, 0], [0, -0.45], [0.45, 0]])[:count]
+    layout = {"label": labels, "pos": pos * scale + offset}
+    data = {"lay": layout, "layout": {"label": labels, "pos": 2 * pos}} if variable == "both" else {variable: layout}
+    path = tmp_path / "layout.mat"
+    scipy.io.savemat(path, data)
+
+    locs = readlocs(path)
+    assert caplog.text.count("source localization") == 1
+    assert readlocs(path, "filetype", "mat") == locs
+    assert [loc["labels"] for loc in locs] == labels.tolist()
+    fp1 = locs[0]
+    if count == 4:
+        # The largest x is exactly 400. A y above 400 does not trigger scaling.
+        assert [fp1["theta"], fp1["radius"]] == pytest.approx([12.528807709151522, 460.9772228646444], abs=1e-12)
+        return
+    assert [loc["theta"] for loc in locs] == pytest.approx(
+        [-36.86989764584401, 36.86989764584401, 0, 180, 90], abs=1e-12
+    )
+    assert [loc["radius"] for loc in locs] == pytest.approx([0.5, 0.5, 0, 0.45, 0.45], abs=1e-12)
+    assert [fp1[key] for key in ("X", "Y", "Z", "sph_radius")] == pytest.approx([68, 51, 0, 85], abs=1e-12)
+
+
+def test_readlocs_fieldtrip_lay(tmp_path: Path, caplog) -> None:
+    path = tmp_path / "layout.lay"
+    path.write_text("1 -0.30 0.40 0.1 0.1 Fp1\n2 0.30 0.40 0.1 0.1 Fp2\n3 0.0 0.0 0.1 0.1 MEG 001+002\n")
+    locs = readlocs(path)
+    assert caplog.text.count("source localization") == 1
+    assert [loc["labels"] for loc in locs] == ["Fp1", "Fp2", "MEG 001+002"]
+    assert [loc["theta"] for loc in locs] == pytest.approx([-36.86989764584401, 36.86989764584401, 0], abs=1e-12)
+    assert [loc["radius"] for loc in locs] == pytest.approx([0.5, 0.5, 0], abs=1e-12)
+    copy = tmp_path / "layout.txt"
+    copy.write_bytes(path.read_bytes())
+    assert readlocs(copy, "filetype", "lay") == locs
+
+    path.write_text("1 -0.30 0.40\n2 0.30 0.40\n3 0.0 0.0\n")
+    assert [loc["labels"] for loc in readlocs(path)] == ["1", "2", "3"]
 
 
 def test_readlocs_and_writelocs_round_trip_locs_and_ced(tmp_path: Path) -> None:
