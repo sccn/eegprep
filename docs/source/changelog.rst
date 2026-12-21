@@ -10,6 +10,16 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``std_precomp`` now uses logarithmic spacing from 3 Hz to Nyquist when
+  the epoch allows it, ``padratio=1`` and ``cycles=[3, 0.5]`` for ERSP and ITC.
+  It lets ``newtimef`` choose the frequency count and defaults to 200 time
+  points. On Fp1 in the first 20 trials of the first dataset in
+  ``n400clustedit.study``, the dialog settings now give 100 frequencies from
+  3 to 100 Hz and 200 times from −1540 to 1440 ms. Previously the frequencies
+  were linear from 4.69 to 50 Hz and times ran from −1740 to 1640 ms.
+  Recompute ERSP and ITC stored by earlier versions with ``recompute='on'``.
+  (#1310)
+
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
   each continuous portion between boundary events, as ``pop_spectopo`` does
   (#1271). It skips portions shorter than one window and raises ``ValueError``

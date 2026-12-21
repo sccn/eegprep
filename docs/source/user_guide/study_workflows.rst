@@ -189,6 +189,10 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
+To apply the new frequency, padding and time defaults to ERSP and ITC
+measures stored by earlier versions, rerun ``std_precomp`` with
+``ersp='on', itc='on', recompute='on'``.
+
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.

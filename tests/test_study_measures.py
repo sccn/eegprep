@@ -129,6 +129,98 @@ def test_std_precomp_baseline_and_design_contract(caplog):
     assert "ignoring EEGLAB-only option(s): interp" in caplog.text
 
 
+# MATLAB R2025b, EEGLAB f958b876e: eegprep_test_std_ersp(_SAMPLE_EPOCHS, params{:}).
+# Samples from the first, middle and last frequency and time, paired along the diagonal.
+_ERSP_CASES = [
+    (
+        {},
+        [3, 3.322180402675707, 64],
+        [-437.5, 1437.5],
+        31,
+        [1.0325171322, 0.5749362382, 0.3179449162],
+        [0.0926714911, 0.1062289128, 0.05],
+    ),
+    (
+        {"cycles": [3, 0.8], "nfreqs": 100.0, "ntimesout": 200.0},
+        [3, 3.094183673726622, 64],
+        [-437.5, 1437.5],
+        100,
+        [1.0325171322, 0.8354541811, -0.0013941056],
+        [0.0926714911, 0.1101950952, 0.05],
+    ),
+    (
+        {"cycles": 0.0},
+        [2, 4, 64],
+        [-750, 1742.1875],
+        31,
+        [3.9678421874, 0.1872830527, 0.0846842574],
+        [0.0233490144, 0.1156539154, 0.025],
+    ),
+    (
+        {"cycles": [9, 0.5]},
+        [18, 19.02063465289526, 64],
+        [-718.75, 1718.75],
+        24,
+        [1.0555343083, -0.7456518904, 0.4916371597],
+        [0.2202158994, 0.0658729039, 0.1],
+    ),
+    (
+        {"freqs": [0.0, 40.0], "freqscale": "linear", "padratio": 2.0},
+        [3, 4, 40],
+        [-437.5, 1437.5],
+        38,
+        [1.0325171322, -1.1749037088, 0.0269917257],
+        [0.0926714911, 0.1972186207, 0.0966427977],
+    ),
+]
+
+
+def _sample_ersp_group(params):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, _ = std_precomp(study, alleeg, [1], ersp="on", itc="on", erspparams=params)
+    return study["changrp"][0]
+
+
+def _check_ersp_group(group, freqs, times, ersp, itc, *, samples=False):
+    actual_freqs = np.asarray(group["erspfreqs"])
+    actual_times = np.asarray(group["ersptimes"])
+    if samples:
+        actual_freqs = actual_freqs[[0, 1, -1]]
+        actual_times = actual_times[[0, -1]]
+    np.testing.assert_allclose(actual_times, times, rtol=1e-12)
+    # At the FFT midpoint, exp(log(3)) can round toward either the 2 or 4 Hz bin (#1311).
+    fft_midpoint = freqs[0] == 2 and actual_freqs[0] == 4
+    start = 1 if fft_midpoint else 0
+    np.testing.assert_allclose(actual_freqs[start:], freqs[start:], rtol=1e-12)
+    for field, expected in (("erspdata", ersp), ("itcdata", itc)):
+        values = np.asarray(group[field][0])
+        # std_ersp stores complex trials in single precision. Allow one step at the peak of the measure.
+        step = np.spacing(np.float32(np.abs(values).max()))
+        if fft_midpoint:
+            np.testing.assert_array_equal(values[0], values[1])
+        if samples:
+            values = values[[0, len(values) // 2, -1], [0, 100, -1]]
+        np.testing.assert_allclose(values[start:], expected[start:], rtol=0, atol=step)
+    if fft_midpoint:
+        pytest.xfail("#1311: the first FFT bin is 4 Hz in EEGPrep and 2 Hz in EEGLAB")
+
+
+@pytest.mark.parametrize(("params", "freqs", "times", "count", "ersp", "itc"), _ERSP_CASES)
+def test_std_precomp_ersp_itc_match_eeglab_std_ersp(params, freqs, times, count, ersp, itc):
+    group = _sample_ersp_group(params)
+    assert len(group["erspfreqs"]) == count
+    assert len(group["ersptimes"]) == 200
+    _check_ersp_group(group, freqs, times, ersp, itc, samples=True)
+
+
+@pytest.mark.parametrize("params", [case[0] for case in _ERSP_CASES])
+def test_matlab_std_ersp_matches_std_precomp(eeglab_matlab_engine, params):
+    ersp, itc, times, freqs = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_ersp", str(_SAMPLE_EPOCHS), nargout=4, **params
+    )
+    _check_ersp_group(_sample_ersp_group(params), np.ravel(freqs), np.ravel(times), ersp, itc)
+
+
 def _sample_fft_groups(channels, **specparams):
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
     study, _alleeg = std_precomp(
