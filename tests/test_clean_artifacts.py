@@ -454,6 +454,29 @@ def test_burst_rejection_that_flags_every_sample_rejects_nothing():
     assert not mask.any()
 
 
+def test_burst_rejection_uses_clean_asr_mask_and_skips_cleanly_on_calibration_error():
+    spec = EEGSpec(tuple(range(4)), 0, 3000, 1, -1, 0, 0)
+    eeg = materialize_eeg(FuzzCase("clean_asr", spec, ()))
+    eeg["data"][:, 1000:1100] *= 40
+    _, repaired = clean_asr(eeg, ref_tolerances=(-np.inf, 5.5), return_mask=True)
+    kept = ~repaired
+    edges = np.flatnonzero(np.diff(np.r_[False, kept, False]))
+    for start, stop in edges.reshape(-1, 2):
+        if stop - 1 - start < 5:
+            kept[start:stop] = False
+    assert 0 < kept.sum() < (~repaired).sum()
+    options = _artifact_options(BurstRejection=True, WindowCriterion="off")
+    cleaned, *_ = clean_artifacts(eeg, **options)
+    np.testing.assert_array_equal(cleaned["etc"]["clean_sample_mask"], kept)
+    np.testing.assert_array_equal(cleaned["data"], eeg["data"][:, kept])
+
+    short = _issue_524_eeg()
+    options = _issue_524_options() | {"BurstRejection": "on"}
+    skipped = pop_clean_rawdata(short, gui=False, **options)
+    np.testing.assert_array_equal(skipped["data"], short["data"])
+    np.testing.assert_array_equal(skipped["etc"]["clean_sample_mask"], np.ones(44, dtype=bool))
+
+
 @pytest.mark.usefixtures("double_precision")
 def test_burst_rejection_keeps_the_samples_from_before_asr():
     """Burst rejection returns the samples from before ASR, not the ASR output.

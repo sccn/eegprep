@@ -226,6 +226,24 @@ names ``asr_calibrate_r``, the sample counts, and the choice to record more
 data or set ``BurstCriterion`` off. ``pop_clean_rawdata`` warns and leaves
 the burst stage unchanged. EEGLAB does not catch that call.
 
+Measure the Fraction of Samples Repaired by ASR
+===============================================
+
+Pass ``return_mask=True`` to get one boolean per input sample. A sample is
+``True`` when the absolute changes across channels sum to at least ``1e-8``
+or ASR replaces a nonfinite value. ASR measures the change in float64 before
+rounding the output back to float32.
+
+.. code-block:: python
+
+   from eegprep import clean_asr
+
+   cleaned, repaired_mask = clean_asr(EEG, return_mask=True)
+   repaired_fraction = repaired_mask.mean()
+
+   # With both options, the state comes before the mask.
+   cleaned, state, repaired_mask = clean_asr(EEG, return_state=True, return_mask=True)
+
 Save and Reapply the ASR State
 ==============================
 

@@ -239,6 +239,66 @@ def _nan_tail_recording():
     }
 
 
+def _burst_recording():
+    spec = EEGSpec(tuple(range(4)), 0, 3000, 1, -1, 0, 0)
+    eeg = materialize_eeg(FuzzCase("clean_asr", spec, ()))
+    eeg["data"][:, 1000:1100] *= 40
+    return eeg
+
+
+@pytest.mark.parametrize("mode", [None, "calib", True])
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_clean_asr_return_mask_combinations_and_dtypes(mode, dtype):
+    eeg = _burst_recording()
+    eeg["data"] = eeg["data"].astype(dtype)
+    # Multiple chunks let full Riemannian ASR leave part of the recording untouched.
+    options = dict(useriemannian=mode, maxmem=1)
+    plain = clean_asr(eeg, **options)
+    cleaned, state = clean_asr(eeg, return_state=True, **options)
+    masked, mask = clean_asr(eeg, return_mask=True, **options)
+    both, saved, both_mask = clean_asr(eeg, return_state=True, return_mask=True, **options)
+
+    assert mask.dtype == np.dtype(bool)
+    assert mask.shape == (eeg["pnts"],)
+    assert 0 < mask.sum() < eeg["pnts"]
+    assert "return_mask" not in saved
+    assert masked["etc"].keys() == plain["etc"].keys()
+    raw = eeg["data"].astype(np.float64)
+    reconstructed = clean_asr(dict(eeg, data=raw), state=state)["data"]
+    np.testing.assert_array_equal(mask, ~(np.sum(np.abs(raw - reconstructed), axis=0) < 1e-8))
+
+    again, repeated = clean_asr(eeg, state=state, return_mask=True)
+    replay, _, replay_mask = clean_asr(eeg, state=saved, return_state=True, return_mask=True)
+    for result in (cleaned, masked, both, again, replay):
+        np.testing.assert_array_equal(result["data"], plain["data"], strict=True)
+    for other in (both_mask, repeated, replay_mask):
+        np.testing.assert_array_equal(other, mask)
+
+
+def test_clean_asr_return_mask_before_float32_rounding():
+    eeg = _burst_recording()
+    eeg["data"] = (100.0 + eeg["data"] * 1e-6).astype(np.float32)
+    cleaned, mask = clean_asr(eeg, return_mask=True)
+    raw = eeg["data"].astype(np.float64)
+    change = np.sum(np.abs(raw - clean_asr(dict(eeg, data=raw))["data"]), axis=0)
+    rounded_away = np.all(cleaned["data"] == eeg["data"], axis=0)
+    assert np.any(rounded_away & (change > 1e-8) & (change < 1e-6))
+    np.testing.assert_array_equal(mask, change >= 1e-8)
+
+
+def test_clean_asr_return_mask_threshold_and_nans():
+    eeg = _burst_recording()
+    eeg["data"] *= 1e-11 / eeg["data"][:, :1000].std()
+    cleaned, mask = clean_asr(eeg, return_mask=True)
+    change = np.sum(np.abs(eeg["data"] - cleaned["data"]), axis=0)
+    assert 0 < change.max() < 1e-8
+    assert not mask.any()
+
+    cleaned, mask = clean_asr(_nan_tail_recording(), ref_maxbadchannels="off", return_mask=True)
+    assert np.isfinite(cleaned["data"][:, 245:247]).all()
+    assert mask[245:247].all()
+
+
 def _reflect_tail(data, srate):
     """clean_asr.m:189 reflection of the original samples, NaNs included."""
     window_len = max(0.5, 1.5 * data.shape[0] / srate)
