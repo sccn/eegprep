@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Package help now describes overloaded functions. The API guide clarifies
+  LIMO limits and binary reader validation. Import ``ICADefaults`` from
+  ``eegprep.functions.sigprocfunc.icadefs`` instead of ``eegprep`` (#393).
+
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
   each continuous portion between boundary events, as ``pop_spectopo`` does
   (#1271). It skips portions shorter than one window and raises ``ValueError``

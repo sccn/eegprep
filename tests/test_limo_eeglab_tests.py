@@ -1570,6 +1570,17 @@ def test_limo_preprocessing_statistics_workflow_fits_wls_and_repeated_measures(t
     assert len(returned) == len(alleeg)
     assert all(left is right for left, right in zip(returned, alleeg))
     assert study["limo"]["method"] == "WLS"
+    with pytest.raises(NotImplementedError, match="time-domain"):
+        pop_limo(study, alleeg, measure="datspec")
+    assert study["limo"]["unsupported"] == [
+        "MATLAB .mat interchange",
+        "bootstrap",
+        "TFCE",
+        "LIMO plotting and GUI dialogs",
+        "non-time-domain measures",
+        "multi-factor and factorial repeated-measures ANOVA",
+        "external limo_* toolbox functions",
+    ]
     assert len(model_files["files"]) == 6
     assert command.startswith("STUDY, ALLEEG, model_files = pop_limo(")
     assert all(Path(file).is_file() for file in model_files["files"])

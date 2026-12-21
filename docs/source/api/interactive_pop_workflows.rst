@@ -47,6 +47,11 @@ and ``pop_readegi`` or ``pop_mffimport`` for EGI. For an EEGLAB ``.set`` file
 use ``pop_loadset``, which supports metadata-only and 1-based channel loading
 through ``loadmode``. ``pop_fileio`` reports that FieldTrip File-IO is unavailable.
 
+The :ref:`binary_recording_validation` for BrainVision, EGI and BDF via
+``pop_biosig`` used MATLAB and recorded data in #484. Default CNT, ERPSS,
+low-level BDF and GDF writer tests use generated files. See
+`#391 <https://github.com/sccn/eegprep/issues/391>`_ for their MATLAB checks.
+
 ``pop_importpres`` recognizes tab-delimited Presentation headers and also
 accepts EEGLAB's positional event-type, time, and duration field names.
 ``pop_read_erpss`` imports uncompressed and delta-compressed ERPSS ``.RAW``
@@ -343,7 +348,10 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.
    eegprep.pop_limoresults
    eegprep.pop_listfactors
    eegprep.pop_loadbci
+   eegprep.pop_loadbva
+   eegprep.pop_loadeeg
    eegprep.pop_mergeset
+   eegprep.pop_mffimport
    eegprep.pop_multifit
    eegprep.pop_newset
    eegprep.pop_read_erpss

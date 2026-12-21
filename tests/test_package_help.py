@@ -12,6 +12,7 @@ from pathlib import Path
 import eegprep
 from eegprep.extras import PUBLIC_EXTRAS, extra_for_library
 from eegprep.package_help import render_help
+from tests.test_package_exports import PUBLIC_CONSTANTS
 
 HEAVY_MODULES = ("numpy", "scipy", "mne", "matplotlib", "h5py", "oct2py")
 SRC_ROOT = Path(eegprep.__file__).resolve().parent
@@ -82,9 +83,13 @@ def test_help_describes_every_public_name_without_importing_the_stack() -> None:
     for extra in ("eeglab", "mne", "pybids", "picard", "full"):
         assert f'pip install "eegprep[{extra}]"' in text
     assert "restores the previous complete install" in text
-    described = [line for line in text.splitlines() if line.startswith("  ") and "  " in line[2:]]
-    summaries = [line for line in described if line.split("  ", 2)[-1].strip()]
-    assert len(summaries) > 400
+    described = {
+        name
+        for name, summary in re.findall(r"(?m)^  (\w+)(?:\(\))? +(.+)$", text)
+        if summary.strip() and not summary.lstrip().startswith("[")
+    }
+    missing = eegprep._LAZY_EXPORTS.keys() - PUBLIC_CONSTANTS - described
+    assert not missing
     for name, (extra, detail) in PUBLIC_EXTRAS.items():
         line = next(line for line in text.splitlines() if _line_mentions(line, name))
         assert f"[{extra} extra: {detail}" in line

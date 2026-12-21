@@ -10,6 +10,7 @@ import pytest
 from scipy import io as scipy_io
 from scipy import stats as scipy_stats
 
+import eegprep
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
 from tests.test_statcond_eeglab_tests import _assert_derived_p
 from eegprep.functions.statistics import (
@@ -398,6 +399,7 @@ def test_matlab_parity_for_ttests_corrcoef_and_anova(matlab_statistics_engine, t
             "corrVals = corrcoef_cell(first, second); "
             "oneway = {first, second, fourth}; "
             "[anovaF, anovaDf] = anova1_cell(oneway); "
+            "[rmF, rmDf] = anova1rm_cell(oneway); "
             "twoway = {first, second; third(:,1:5), fourth}; "
             "[fC, fR, fI, dfC, dfR, dfI] = anova2_cell(twoway); "
             "[rmR, rmC, rmI, rmDfR, rmDfC, rmDfI] = anova2rm_cell(twoway);"
@@ -410,6 +412,8 @@ def test_matlab_parity_for_ttests_corrcoef_and_anova(matlab_statistics_engine, t
             "corrVals",
             "anovaF",
             "anovaDf",
+            "rmF",
+            "rmDf",
             "fC",
             "fR",
             "fI",
@@ -428,6 +432,7 @@ def test_matlab_parity_for_ttests_corrcoef_and_anova(matlab_statistics_engine, t
     paired_t, paired_df = ttest_cell(first, second)
     welch_t, welch_df = ttest2_cell(first, third, variance="inhomogenous")
     one_way_f, one_way_df = anova1_cell([first, second, fourth])
+    rm_f, rm_df = eegprep.anova1rm_cell([first, second, fourth])
     two_way = anova2_cell(((first, second), (third[:, :5], fourth)))
     repeated = anova2rm_cell(((first, second), (third[:, :5], fourth)))
 
@@ -438,6 +443,8 @@ def test_matlab_parity_for_ttests_corrcoef_and_anova(matlab_statistics_engine, t
     npt.assert_allclose(corrcoef_cell(first, second), matlab["corrVals"])
     npt.assert_allclose(one_way_f, matlab["anovaF"], rtol=ANOVA_PARITY_RTOL, atol=ANOVA_PARITY_ATOL)
     npt.assert_allclose(one_way_df, matlab["anovaDf"])
+    npt.assert_allclose(rm_f, matlab["rmF"], rtol=ANOVA_PARITY_RTOL, atol=ANOVA_PARITY_ATOL)
+    npt.assert_allclose(rm_df, matlab["rmDf"])
     npt.assert_allclose(two_way.columns, matlab["fC"], rtol=ANOVA_PARITY_RTOL, atol=ANOVA_PARITY_ATOL)
     npt.assert_allclose(two_way.rows, matlab["fR"], rtol=ANOVA_PARITY_RTOL, atol=ANOVA_PARITY_ATOL)
     npt.assert_allclose(two_way.interaction, matlab["fI"], rtol=ANOVA_PARITY_RTOL, atol=ANOVA_PARITY_ATOL)
@@ -492,3 +499,22 @@ def test_matlab_statcond_unpaired_default_matches_eeglab(matlab_statistics_engin
             np.ravel(matlab[f"{prefix}P"]),
             stat_rtol=stat_rtol,
         )
+
+
+def test_anova1rm_cell_repeated_cases():
+    first = np.arange(1, 13, dtype=float).reshape(6, 2).T
+    second = first + [[1, 0, 3, 2, 1, 1], [2, 1, 2, 0, 3, 2]]
+    f_values, df = eegprep.anova1rm_cell([first, second, first + 2])
+    npt.assert_allclose(f_values, [17.5, 19.375])
+    assert df == (2, 10)
+    with pytest.raises(ValueError, match="two conditions"):
+        eegprep.anova1rm_cell([first])
+    with pytest.raises(ValueError, match="at least 2 cases"):
+        eegprep.anova1rm_cell([first[:, :1], second[:, :1]])
+
+
+def test_teststat_reproduces_finite_statistics():
+    result = eegprep.teststat(seed=0)
+    assert result.keys() == {"paired_t_mean", "one_way_f_mean", "two_way_interaction_mean"}
+    assert all(np.isfinite(value) for value in result.values())
+    assert result == eegprep.teststat(seed=0)
