@@ -513,6 +513,41 @@ if none hold a full window. With two cuts between window edges in
 normalization, 0.40 dB at 1 to 50 Hz and 0.49 dB at 2.4 to 40.6 Hz.
 The largest relative error is now 3.1e-7 against EEGLAB 7620314bc and
 about 1e-15 with double precision input (as in sccn/eeglab#1061). (#1296)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset()</span></code> called without a file name opens the file chooser, as in EEGLAB,
+instead of raising <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> accepts <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code>, so
+<code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">=</span> <span class="pre">pop_loadset()</span></code> in <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> stores the dataset and records the same
+history command as File &gt; Load existing dataset; Cancel leaves <code class="docutils literal notranslate"><span class="pre">EEG</span></code> as it was. The
+menu now opens the same chooser, with EEGLAB’s title
+<code class="docutils literal notranslate"><span class="pre">Load</span> <span class="pre">dataset(s)</span> <span class="pre">--</span> <span class="pre">pop_loadset()</span></code>. Without a display, the call raises an error that
+asks for a file name instead of stopping Python. (#1234)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_spectopo</span></code> follows EEGLAB in four more places. For components
+(<code class="docutils literal notranslate"><span class="pre">dataflag=0</span></code>) the result now holds the spectra of the channels of the
+decomposition in <code class="docutils literal notranslate"><span class="pre">spectra</span></code>, the
+component spectra in <code class="docutils literal notranslate"><span class="pre">speccomp</span></code> (one row per component, zeros for those left out)
+and their percent relative variance in <code class="docutils literal notranslate"><span class="pre">contrib</span></code>. Before, <code class="docutils literal notranslate"><span class="pre">spectra</span></code> held the
+component spectra and <code class="docutils literal notranslate"><span class="pre">speccomp</span></code> was empty: read <code class="docutils literal notranslate"><span class="pre">speccomp</span></code> instead. With
+<code class="docutils literal notranslate"><span class="pre">'ERP'</span></code> the epochs are averaged in the precision of the data in memory, and the
+component spectra are those of the averaged epochs. On
+continuous data with boundary events the spectrum of each continuous portion is
+computed on its own, where it was computed across the boundaries. The samples of
+a time range are counted from <code class="docutils literal notranslate"><span class="pre">xmin</span></code> at the sampling rate, so a limit between two
+samples goes to the nearest one. (#1271)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_jointprob</span></code> now gives EEGLAB’s joint probability of the channels to 1.1e-13
+on <code class="docutils literal notranslate"><span class="pre">eeglab_data_epochs_ica.set</span></code>, where it differed in the fourth digit. The values
+are sorted into their 1000 bins in the precision of the data (single precision
+for a dataset loaded from EEGLAB), and the component activations used by the
+rejection functions are computed as EEGLAB’s <code class="docutils literal notranslate"><span class="pre">eeg_getica</span></code> does, in single
+precision when the data are single. The joint probability of the components then
+equals EEGLAB’s to 1.5e-13 on macOS. On Linux and Windows it differs by up to
+0.009, with the same marked epochs: the linear algebra library of NumPy there
+rounds the last bit of the single precision activations differently from MATLAB.
+In component mode <code class="docutils literal notranslate"><span class="pre">pop_eegthresh</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_rejtrend</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_rejspec</span></code> and
+<code class="docutils literal notranslate"><span class="pre">pop_rejkurt</span></code> mark the same epochs as EEGLAB on that dataset, before and after
+this change. With a subset of channels or components,
+<code class="docutils literal notranslate"><span class="pre">EEG.stats.jp</span></code> and <code class="docutils literal notranslate"><span class="pre">icajp</span></code> now come from every channel or component of the
+dataset, and <code class="docutils literal notranslate"><span class="pre">EEG.stats.jpE</span></code> and <code class="docutils literal notranslate"><span class="pre">icajpE</span></code> keep one row per channel or
+component, as in EEGLAB. The subset still selects the rows whose single-channel
+measure can mark an epoch. (#1266)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_rejspec</span></code> now uses symmetric Slepian tapers in the multitaper method,
 maps FFT frequency limits to spectrum positions with EEGLAB’s <code class="docutils literal notranslate"><span class="pre">eegthresh</span></code> rule,
 and computes both FFT and multitaper spectra in double precision, matching EEGLAB
@@ -525,6 +560,19 @@ the position just above it (by up to <code class="docutils literal notranslate">
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> instead of marking nothing. For odd <code class="docutils literal notranslate"><span class="pre">pnts</span></code>, the FFT spectrum keeps
 <code class="docutils literal notranslate"><span class="pre">(pnts</span> <span class="pre">-</span> <span class="pre">1)</span> <span class="pre">//</span> <span class="pre">2</span></code> positive frequency positions, whereas EEGLAB errors on a
 fractional index. (#1286)</p></li>
+<li><p>After <code class="docutils literal notranslate"><span class="pre">pop_loadset(...,</span> <span class="pre">loadmode=&quot;info&quot;)</span></code>, sample data now stays on disk as
+a filename or <code class="docutils literal notranslate"><span class="pre">&quot;in</span> <span class="pre">set</span> <span class="pre">file&quot;</span></code> through <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">eeg_store</span></code>, matching EEGLAB, instead of being loaded on the first
+<code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> call. Pass <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;loaddata&quot;)</span></code> to load the
+samples, and <code class="docutils literal notranslate"><span class="pre">icaact</span></code> and ICA RMS weight scaling wait until the data is
+loaded. <code class="docutils literal notranslate"><span class="pre">pop_select</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_epoch</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_reref</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_mergeset</span></code>,
+<code class="docutils literal notranslate"><span class="pre">pop_chanevent</span></code>, <code class="docutils literal notranslate"><span class="pre">eeg_getica</span></code>, and <code class="docutils literal notranslate"><span class="pre">eeg_retrieve</span></code> load the samples on a
+working copy when given a header only dataset. (#1285)</p></li>
+</ul>
+</section>
+<section id="version-0-6-0">
+<h2>Version 0.6.0<a class="headerlink" href="#version-0-6-0" title="Link to this heading">#</a></h2>
+<ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code> no longer raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when an edit leaves a number of
 data-channel locations that differs from the number of data channels, for example
 <code class="docutils literal notranslate"><span class="pre">pop_chanedit(EEG,</span> <span class="pre">&quot;delete&quot;,</span> <span class="pre">3)</span></code>. As EEGLAB does, it logs <code class="docutils literal notranslate"><span class="pre">Channel</span> <span class="pre">structure</span> <span class="pre">size</span>
@@ -540,23 +588,8 @@ data channels from <code class="docutils literal notranslate"><span class="pre">
 <li><p>Fixed a <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> in <code class="docutils literal notranslate"><span class="pre">signalstat</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_signalstat</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_eventstat</span></code>
 on SciPy 1.18.1. The fix leaves results unchanged on SciPy 1.15.3 and
 1.16.3. (#1263)</p></li>
-<li><p>After <code class="docutils literal notranslate"><span class="pre">pop_loadset(...,</span> <span class="pre">loadmode=&quot;info&quot;)</span></code>, sample data now stays on disk as
-a filename or <code class="docutils literal notranslate"><span class="pre">&quot;in</span> <span class="pre">set</span> <span class="pre">file&quot;</span></code> through <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG)</span></code> and
-<code class="docutils literal notranslate"><span class="pre">eeg_store</span></code>, matching EEGLAB, instead of being loaded on the first
-<code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> call. Pass <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;loaddata&quot;)</span></code> to load the
-samples, and <code class="docutils literal notranslate"><span class="pre">icaact</span></code> and ICA RMS weight scaling wait until the data is
-loaded. <code class="docutils literal notranslate"><span class="pre">pop_select</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_epoch</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_reref</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_mergeset</span></code>,
-<code class="docutils literal notranslate"><span class="pre">pop_chanevent</span></code>, <code class="docutils literal notranslate"><span class="pre">eeg_getica</span></code>, and <code class="docutils literal notranslate"><span class="pre">eeg_retrieve</span></code> load the samples on a
-working copy when given a header only dataset. (#1285)</p></li>
 <li><p>The <strong>Merge datasets</strong> (<code class="docutils literal notranslate"><span class="pre">pop_mergeset</span></code>) and <strong>ERP data and scalp maps</strong>
 (<code class="docutils literal notranslate"><span class="pre">pop_timtopo</span></code>) windows now have a title, as in EEGLAB. (#1265)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset()</span></code> called without a file name opens the file chooser, as in EEGLAB,
-instead of raising <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> accepts <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code>, so
-<code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">=</span> <span class="pre">pop_loadset()</span></code> in <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> stores the dataset and records the same
-history command as File &gt; Load existing dataset; Cancel leaves <code class="docutils literal notranslate"><span class="pre">EEG</span></code> as it was. The
-menu now opens the same chooser, with EEGLAB’s title
-<code class="docutils literal notranslate"><span class="pre">Load</span> <span class="pre">dataset(s)</span> <span class="pre">--</span> <span class="pre">pop_loadset()</span></code>. Without a display, the call raises an error that
-asks for a file name instead of stopping Python. (#1234)</p></li>
 <li><p>Modal dialogs opened from a menu in <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> now respond at normal
 speed when typing, selecting text, or pressing buttons. Before, IPython’s Qt
 input hook left its pipe notifier active while the dialog ran its own event
@@ -616,40 +649,12 @@ four use the earlier row layout and three are taller than the screen of the Linu
 test machine. Dialogs keep their size on Linux. On macOS they are 137 pixels shorter (median), and shorter than
 EEGLAB’s own windows there. Widths still follow the font of the system: 2 %
 narrower on macOS (median). (#1221)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">pop_jointprob</span></code> now gives EEGLAB’s joint probability of the channels to 1.1e-13
-on <code class="docutils literal notranslate"><span class="pre">eeglab_data_epochs_ica.set</span></code>, where it differed in the fourth digit. The values
-are sorted into their 1000 bins in the precision of the data (single precision
-for a dataset loaded from EEGLAB), and the component activations used by the
-rejection functions are computed as EEGLAB’s <code class="docutils literal notranslate"><span class="pre">eeg_getica</span></code> does, in single
-precision when the data are single. The joint probability of the components then
-equals EEGLAB’s to 1.5e-13 on macOS. On Linux and Windows it differs by up to
-0.009, with the same marked epochs: the linear algebra library of NumPy there
-rounds the last bit of the single precision activations differently from MATLAB.
-In component mode <code class="docutils literal notranslate"><span class="pre">pop_eegthresh</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_rejtrend</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_rejspec</span></code> and
-<code class="docutils literal notranslate"><span class="pre">pop_rejkurt</span></code> mark the same epochs as EEGLAB on that dataset, before and after
-this change. With a subset of channels or components,
-<code class="docutils literal notranslate"><span class="pre">EEG.stats.jp</span></code> and <code class="docutils literal notranslate"><span class="pre">icajp</span></code> now come from every channel or component of the
-dataset, and <code class="docutils literal notranslate"><span class="pre">EEG.stats.jpE</span></code> and <code class="docutils literal notranslate"><span class="pre">icajpE</span></code> keep one row per channel or
-component, as in EEGLAB. The subset still selects the rows whose single-channel
-measure can mark an epoch. (#1266)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eegprep.utils.testing.use_64bit_eeg_options</span></code> and the packaged template
 <code class="docutils literal notranslate"><span class="pre">resources/eeg_options_64bit.m</span></code> are removed. The helper wrote
 <code class="docutils literal notranslate"><span class="pre">option_single</span> <span class="pre">=</span> <span class="pre">0</span></code> into <code class="docutils literal notranslate"><span class="pre">~/eeg_options.m</span></code> and left it there when the test
 process was killed, so later EEGLAB sessions ran in double precision. The tests
 now compare with EEGLAB at its default <code class="docutils literal notranslate"><span class="pre">option_single</span> <span class="pre">=</span> <span class="pre">1</span></code>, never write that
 option, and stop when the MATLAB session has it off. (#1209)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">pop_spectopo</span></code> follows EEGLAB in four more places. For components
-(<code class="docutils literal notranslate"><span class="pre">dataflag=0</span></code>) the result now holds the spectra of the channels of the
-decomposition in <code class="docutils literal notranslate"><span class="pre">spectra</span></code>, the
-component spectra in <code class="docutils literal notranslate"><span class="pre">speccomp</span></code> (one row per component, zeros for those left out)
-and their percent relative variance in <code class="docutils literal notranslate"><span class="pre">contrib</span></code>. Before, <code class="docutils literal notranslate"><span class="pre">spectra</span></code> held the
-component spectra and <code class="docutils literal notranslate"><span class="pre">speccomp</span></code> was empty: read <code class="docutils literal notranslate"><span class="pre">speccomp</span></code> instead. With
-<code class="docutils literal notranslate"><span class="pre">'ERP'</span></code> the epochs are averaged in the precision of the data in memory, and the
-component spectra are those of the averaged epochs. On
-continuous data with boundary events the spectrum of each continuous portion is
-computed on its own, where it was computed across the boundaries. The samples of
-a time range are counted from <code class="docutils literal notranslate"><span class="pre">xmin</span></code> at the sampling rate, so a limit between two
-samples goes to the nearest one. (#1271)</p></li>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">BurstRejection</span></code> on, <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> keep the
 samples from before ASR, as EEGLAB does (<code class="docutils literal notranslate"><span class="pre">clean_artifacts.m</span></code> line 296). Before, the
 kept samples were taken from the ASR output. A sample is kept when ASR changes it by
@@ -2723,6 +2728,7 @@ EEGLAB’s <code class="docutils literal notranslate"><span class="pre">asr_cali
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#unreleased">Unreleased</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-0-6-0">Version 0.6.0</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-0-5-0">Version 0.5.0</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-0-4-0">Version 0.4.0</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-0-3-0">Version 0.3.0</a></li>
