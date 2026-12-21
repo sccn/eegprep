@@ -9,7 +9,11 @@ from typing import Any
 import numpy as np
 from scipy.signal import detrend
 
+from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.miscfunc.event_utils import boundary_event_indices
+from eegprep.functions.miscfunc.value_parsing import is_empty_value
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc._rejection import component_rejection_flags
 from eegprep.functions.popfunc._event_utils import events_as_list
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.eeg_mergelocs import eeg_mergelocs
@@ -24,6 +28,7 @@ from eegprep.functions.popfunc.plot_utils import (
 )
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_text_tokens
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
+from eegprep.functions.studyfunc._cluster_utils import cluster_at, sets_array
 from eegprep.functions.studyfunc._study_utils import (
     as_alleeg_list,
     build_python_call,
@@ -60,6 +65,9 @@ def std_precomp(
     savetrials: str | bool = "off",
     allcomps: str | bool = "off",
     recompute: str | bool = "off",
+    interp: str | bool = "off",
+    rmicacomps: str = "off",
+    rmclust: Any = None,
     design: int | None = None,
     erpparams: Any = None,
     specparams: Any = None,
@@ -73,6 +81,12 @@ def std_precomp(
     parent ``STUDY.cluster`` entry for components. Channels are matched across
     datasets by label in the merged montage order from ``eeg_mergelocs``, and
     numeric channel selections use positions starting at 1 in that merged list.
+    ``rmicacomps='on'`` removes flagged ICA components and ``'processica'``
+    removes the unflagged ones. ``rmclust`` also removes components from the
+    listed 1-based STUDY clusters, counting each component once.
+    ``interp='on'`` fills missing selected channels by spherical interpolation
+    after removal. These options have no effect on component measures.
+
     In ``specparams``, ``specmode`` selects the spectrum: ``'psd'`` (default,
     Welch) or ``'fft'`` (the Hamming-tapered FFT of each detrended epoch).
     ``logtrials`` averages the decibels of the trials (``'on'``, default for
@@ -100,7 +114,15 @@ def std_precomp(
     erpparams = options.pop("erpparams", erpparams)
     specparams = options.pop("specparams", specparams)
     erspparams = options.pop("erspparams", erspparams)
-    ignored = {"interp", "rmicacomps", "rmclust", "cell", "erpim", "erpimparams"}
+    interp = is_on(options.pop("interp", interp))
+    rmicacomps = str(options.pop("rmicacomps", rmicacomps)).lower()
+    if rmicacomps not in {"on", "off", "processica"}:
+        raise ValueError("rmicacomps must be 'on', 'off' or 'processica'")
+    indices = numeric_vector(options.pop("rmclust", rmclust))
+    if not all(i.is_integer() and 1 <= i <= len(study["cluster"]) for i in indices):
+        raise ValueError(f"rmclust indices must be 1-based and within 1..{len(study['cluster'])}")
+    rmclust = indices.astype(int).tolist()
+    ignored = {"cell", "erpim", "erpimparams"}
     ignored_present = sorted(key for key in options if key in ignored)
     if ignored_present:
         logger.warning("std_precomp: ignoring EEGLAB-only option(s): %s", ", ".join(ignored_present))
@@ -121,6 +143,8 @@ def std_precomp(
             chanorcomp,
             computed,
             int(design),
+            interp=interp,
+            rmcomps=_removed_components(study, datasets, rmicacomps, rmclust),
             cached=_cached_by_name(study.get("changrp")),
             force=force,
             erpparams=_params_dict(erpparams),
@@ -154,6 +178,9 @@ def std_precomp(
         "design": int(design),
         "computed": computed,
         "storage": "STUDY in-memory JSON-safe arrays",
+        "interp": "on" if interp else "off",
+        "rmicacomps": rmicacomps,
+        "rmclust": rmclust,
         "recompute": "on" if is_on(recompute) else "off",
     }
     study["saved"] = "no"
@@ -161,6 +188,9 @@ def std_precomp(
     command = _history_command(
         chanorcomp,
         computed,
+        interp=interp,
+        rmicacomps=rmicacomps,
+        rmclust=rmclust,
         allcomps=allcomps,
         scalp=scalp,
         recompute=recompute,
@@ -173,12 +203,34 @@ def std_precomp(
     return (study, datasets, command) if return_com else (study, datasets)
 
 
+def _removed_components(
+    study: dict[str, Any], datasets: list[dict[str, Any]], rmicacomps: str, rmclust: list[int]
+) -> list[list[int]]:
+    removed: list[set[int]] = [set() for _ in datasets]
+    for index in rmclust:
+        cluster = cluster_at(study, index)
+        sets = sets_array(cluster["sets"])
+        for dataset, components in enumerate(removed, start=1):
+            # A column can link a component to multiple conditions of one subject.
+            for column in np.flatnonzero(np.any(sets == dataset, axis=0)):
+                components.add(cluster["comps"][column])
+    if rmicacomps != "off":
+        for eeg, components in zip(datasets, removed):
+            weights = np.asarray(eeg.get("icaweights", []))
+            if weights.ndim == 2 and weights.size:
+                flags = component_rejection_flags(eeg, weights.shape[0])
+                components.update((np.flatnonzero(flags if rmicacomps == "on" else ~flags) + 1).tolist())
+    return [sorted(components) for components in removed]
+
+
 def _precompute_channels(
     datasets: list[dict[str, Any]],
     chanorcomp: Any,
     computed: list[str],
     design: int,
     *,
+    interp: bool,
+    rmcomps: list[list[int]],
     cached: dict[str, dict[str, Any]],
     force: bool,
     erpparams: dict[str, Any],
@@ -207,9 +259,37 @@ def _precompute_channels(
             for label, sets in duplicates.values()
         ]
         raise ValueError(f"Duplicate channel label(s) in STUDY datasets: {', '.join(duplicate_items)}.")
-    merged_locs, _ = eeg_mergelocs(*([{"labels": label} for label in ds_labels] for ds_labels in dataset_labels))
+    montages = []
+    for eeg, ds_labels in zip(datasets, dataset_labels):
+        locs = chanlocs_as_list(eeg.get("chanlocs")) if interp else []
+        montages.append([{**(locs[i] if i < len(locs) else {}), "labels": label} for i, label in enumerate(ds_labels)])
+    merged_locs, _ = eeg_mergelocs(*montages)
     labels = [str(loc["labels"]) for loc in merged_locs]
     selected = _channel_indices(chanorcomp, labels)
+    requested = {labels[i].lower() for i in selected}
+    datasets = datasets.copy()
+    for index, (eeg, lookup, components) in enumerate(zip(datasets, lookups, rmcomps)):
+        target = None
+        if interp and not requested.issubset(lookup):
+            target = []
+            for loc in merged_locs:
+                key = loc["labels"].lower()
+                if key in requested:
+                    if key not in lookup and any(is_empty_value(loc.get(axis)) for axis in ("X", "Y", "Z")):
+                        raise RuntimeError("Channel locations required for interpolation")
+                    # eeg_interp matches case exactly. Keep the spelling of existing channels.
+                    label = dataset_labels[index][lookup[key]] if key in lookup else loc["labels"]
+                    target.append({**loc, "labels": label})
+                elif key in lookup:
+                    target.append(montages[index][lookup[key]])
+        if target is None and not components:
+            continue
+        data = eeg_getdatact(eeg, rmcomps=components or None, interp=target)
+        datasets[index] = {**eeg, "data": data, "nbchan": data.shape[0]}
+        if target is not None:
+            datasets[index]["chanlocs"] = target
+            lookups[index] = {loc["labels"].lower(): row for row, loc in enumerate(target)}
+
     rows_by_channel: list[list[int]] = []
     missing: list[str] = []
     for channel_index in selected:
@@ -1103,6 +1183,9 @@ def _history_command(
     chanorcomp: Any,
     computed: list[str],
     *,
+    interp: bool,
+    rmicacomps: str,
+    rmclust: list[int],
     allcomps: Any,
     scalp: Any,
     recompute: Any,
@@ -1114,6 +1197,12 @@ def _history_command(
 ) -> str:
     kwargs: dict[str, Any] = {name: "on" if name in computed else "off" for name in MEASURE_NAMES}
     kwargs["design"] = design
+    if interp:
+        kwargs["interp"] = "on"
+    if rmicacomps != "off":
+        kwargs["rmicacomps"] = rmicacomps
+    if rmclust:
+        kwargs["rmclust"] = rmclust
     if is_on(allcomps):
         kwargs["allcomps"] = "on"
     if is_on(scalp):

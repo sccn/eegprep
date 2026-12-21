@@ -348,6 +348,44 @@ def _read_writable_n400(backend, directory):
 
 
 @pytest.mark.slow
+@pytest.mark.matlab_oracle
+@pytest.mark.parametrize(
+    ("removal", "first_erp", "first_spec"),
+    [
+        # EEGLAB 7620314bc, R2025b, Fp1 of S02 in dataset order (synonyms, non-synonyms).
+        ("rmclust", [35.98127746582031, 4.15236234664917], [63.766334533691406, 57.39588928222656]),
+        ("rmicacomps", [6.8486528396606445, 1.479341983795166], [55.58690643310547, 56.46998977661133]),
+    ],
+)
+def test_n400_precomp_removal(
+    eeglab_backend, eeglab_writable_study, eeglab_options_directory, double_precision, removal, first_erp, first_spec
+):
+    eeglab_backend("pop_editoptions", option_single=0.0, nargout=0)
+    erp, spec = eeglab_backend("eegprep_test_std_precomp_n400", str(eeglab_writable_study), removal, nargout=2)
+    study, datasets = eegprep.pop_loadstudy("n400clustedit.study", filepath=eeglab_writable_study)
+    if removal == "rmicacomps":
+        for eeg in datasets:
+            eeg["reject"]["gcompreject"] = np.isin(np.arange(1, 62), [1, 2])
+    study, _ = eegprep.std_precomp(
+        study,
+        datasets,
+        "channels",
+        erp="on",
+        spec="on",
+        specparams={"specmode": "fft"},
+        interp="on",
+        recompute="on",
+        **{removal: "on" if removal == "rmicacomps" else [3]},
+    )
+    for field, reference, fixed in (("erpdata", erp, first_erp), ("specdata", spec, first_spec)):
+        data = np.stack([g[field] for g in study["changrp"]]).transpose(2, 0, 1)
+        assert data.shape == reference.shape
+        assert data.shape[1:] == (61, 10)
+        np.testing.assert_array_equal(data[0, 0, [0, 5]].astype(np.float32), fixed)
+        assert np.all(np.abs(data - reference) <= np.spacing(np.abs(reference).astype(np.float32)))
+
+
+@pytest.mark.slow
 @_reference("std_itcplot", "test_test_std_itcplot")
 @pytest.mark.gui
 def test_reference_std_itcplot(eeglab_backend, eeglab_writable_study, request):
