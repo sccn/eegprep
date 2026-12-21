@@ -644,6 +644,9 @@ git<span class="w"> </span>-C<span class="w"> </span>/path/to/eeglab_tests/eegla
 required Git LFS datasets, and install MATLAB Engine for the installed MATLAB
 release into the development environment. MATLAB, plugins, and reference data
 are development dependencies only; EEGPrep users do not need them.</p>
+<p>For headless tests, set <code class="docutils literal notranslate"><span class="pre">EEGPREP_MATLAB_OPTIONS=-nodisplay</span></code> before running
+pytest. Tests that need a visible MATLAB figure for <code class="docutils literal notranslate"><span class="pre">getframe</span></code> skip when
+the options include <code class="docutils literal notranslate"><span class="pre">-nodisplay</span></code> or <code class="docutils literal notranslate"><span class="pre">-noFigureWindows</span></code>.</p>
 <p>Select a migrated test module and run it against the pinned EEGLAB checkout:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>pytest<span class="w"> </span>path/to/test_module.py<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--eeglab-backend<span class="o">=</span>matlab<span class="w"> </span>--eeglab-root<span class="o">=</span>/path/to/eeglab_tests/eeglab

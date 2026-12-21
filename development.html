@@ -703,6 +703,10 @@ or treating unresolved diagnostic failures as passes.</p>
 </section>
 <section id="explicit-matlab-support-paths">
 <h4>Explicit MATLAB support paths<a class="headerlink" href="#explicit-matlab-support-paths" title="Link to this heading">#</a></h4>
+<p>EEGPrep passes <code class="docutils literal notranslate"><span class="pre">EEGPREP_MATLAB_OPTIONS</span></code> to each new MATLAB Engine session.
+An unset or blank value keeps the Engine defaults. For headless runs, set
+<code class="docutils literal notranslate"><span class="pre">EEGPREP_MATLAB_OPTIONS=-nodisplay</span></code>. Both <code class="docutils literal notranslate"><span class="pre">-nodisplay</span></code> and <code class="docutils literal notranslate"><span class="pre">-noFigureWindows</span></code>
+disable tests that need a visible figure for <code class="docutils literal notranslate"><span class="pre">getframe</span></code>.</p>
 <p>Backend-neutral contracts run with <code class="docutils literal notranslate"><span class="pre">--eeglab-backend=matlab</span></code> and an explicit
 <code class="docutils literal notranslate"><span class="pre">--eeglab-root</span></code>. The automatically assigned <code class="docutils literal notranslate"><span class="pre">eeglab_contract</span></code> marker selects
 tests using the backend fixture, excluding ordinary direct-Python regressions
