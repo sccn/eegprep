@@ -386,6 +386,10 @@ spacing, light blue background, bold titles and small colour bar of EEGLAB.
 - **The maps are slightly larger in EEGPrep**, about 70 points across against
   62 on macOS, and 70 pixels against 62 on Linux, and the grid starts a little
   lower.
+- **The head outline is thicker in EEGPrep**, 2.5 points against 2 in EEGLAB
+  (about 3.5 to 4 pixels wide on Linux against 2.5 in EEGLAB), for the head
+  ring, the nose and the ears. The electrode markers now have the same size as
+  in EEGLAB (about 3.5 to 4 points across).
 - **The labels of the colour bar touch the bar in EEGPrep.** EEGLAB leaves a
   small gap between the bar and its ``+``, ``0`` and ``-`` marks.
 - **The EEGPrep figure is a little taller,** 900 × 972 points against 900 × 956 on
@@ -393,3 +397,6 @@ spacing, light blue background, bold titles and small colour bar of EEGLAB.
   toolbar is taller than the MATLAB toolstrip. The area of the maps is the same.
 - The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
   the Matplotlib toolbar, and the fonts differ. This difference is intended.
+
+The figure differences are followed in issue
+`#1338 <https://github.com/sccn/eegprep/issues/1338>`__.
