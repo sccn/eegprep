@@ -10,6 +10,12 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The manual ``coregister`` editor now shows EEGLAB's ``Help me`` instructions
+  in a separate window when ``helpmsg='on'``. DIPFIT's ``Head model and settings``
+  and ``pop_headplot`` enable it so you can read the instructions while aligning
+  channels. A live MATLAB test compares ``pop_chanedit`` coordinates and nose
+  direction for ``standard_1005.elc`` and ``standard_1005.ced``. (#1202)
+
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
   each continuous portion between boundary events, as ``pop_spectopo`` does
   (#1271). It skips portions shorter than one window and raises ``ValueError``

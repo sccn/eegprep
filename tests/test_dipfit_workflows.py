@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import os
+from pathlib import Path
 from unittest import mock
 
 import matplotlib.figure
@@ -10,6 +11,10 @@ import numpy as np
 import pytest
 
 from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.guifunc import coregister as coregister_gui
+from eegprep.functions.guifunc.qt import _dipfit_coregister, _run_headplot_manual_coreg
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.sigprocfunc.coregister import CoregistrationResult, coregister
 from eegprep.plugins.dipfit._mri import (
     dipfit_mri_slice_indices,
     dipfit_mri_slices,
@@ -27,7 +32,12 @@ from eegprep.plugins.dipfit._coordinates import (
 )
 from eegprep.plugins.dipfit.eeglab2fieldtrip import eeglab2fieldtrip
 from eegprep.plugins.dipfit.dipfit_gridsearch import fitting_config
-from eegprep.plugins.dipfit._utils import DIPFITUnavailableError, dipfit_history, normalize_model_list
+from eegprep.plugins.dipfit._utils import (
+    DIPFITUnavailableError,
+    dipfit_history,
+    normalize_model_list,
+    packaged_dipfit_file,
+)
 from eegprep.plugins.dipfit.ft_dipolefitting import (
     compute_dipole_leadfield as ft_compute_leadfield,
     standard_besa_headmodel,
@@ -51,7 +61,7 @@ from eegprep.plugins.dipfit.pop_leadfield import (
     pop_leadfield_dialog_spec,
 )
 from eegprep.plugins.dipfit.pop_multifit import pop_multifit
-from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg, create_test_eeg_with_ica
 
 
 @pytest.mark.gui
@@ -786,8 +796,6 @@ def test_default_bem_coregister_click_returns_a_transform(qapp):
 
 def test_besa_template_is_packaged_and_warps(qapp):
     from eegprep.functions.guifunc.coregister import load_coregister_mesh
-    from eegprep.functions.sigprocfunc.coregister import coregister
-    from eegprep.plugins.dipfit._utils import packaged_dipfit_file
 
     electrodes = packaged_dipfit_file("standard_BESA/standard-10-5-cap385.elp")
     mesh = load_coregister_mesh(str(packaged_dipfit_file("standard_BESA/standard_BESA.mat")))
@@ -1269,7 +1277,6 @@ def test_coregister_fields_and_writeback_use_four_significant_digits(qapp, monke
     from PySide6.QtWidgets import QCheckBox, QLineEdit
 
     from eegprep.functions.guifunc.coregister import CoregisterDialog
-    from eegprep.functions.guifunc.qt import _dipfit_coregister
 
     monkeypatch.setattr(
         "eegprep.functions.guifunc.qt.run_coregister_dialog",
@@ -1338,3 +1345,117 @@ def test_headless_coregister_resolves_a_stored_dipfit_template():
     resolved = _resolve_coregistration_file("standard_BESA/standard-10-5-cap385.elp")
     assert resolved.is_file()
     assert resolved.name == "standard-10-5-cap385.elp"
+
+
+@pytest.mark.modal_dialogs
+def test_coregister_help_text_and_help_me_button(qapp):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    locs = pop_loadset(str(SAMPLE_DATASET_PATH))["chanlocs"]
+    common = (
+        "User channels (sometimes hidden in the 3-D mesh) are in green, reference channels in brown.\n"
+        'Press "Warp" to automatically warp user channels to corresponding reference channels.\n'
+        "Then, if desired, further edit the transformation manually using the coregister gui buttons.\n\n"
+        "To use locations of corresponding reference channels (and discard current locations),\n"
+        'select "Edit > Channel locations" in the EEGLAB menu and press "Look up locs". Select a\n'
+        "head model.\n"
+    )
+    dipfit = (
+        'Then re-open "Tools > Source localization using DIPFIT > Head model and settings"\n'
+        'in the EEGLAB menu and select the "No Co-Reg." option.'
+    )
+    generic = "Then re-open the graphic interface function you were using."
+    messages = []
+
+    def read_warning():
+        warning = qapp.activeModalWidget()
+        messages.append((warning.windowTitle(), "\n".join(label.text() for label in warning.findChildren(QLabel))))
+        warning.accept()
+
+    bem = Path(packaged_dipfit_file("standard_BEM/elec/standard_1005.elc"))
+    for reference, ending in [
+        (bem, dipfit),
+        ("standard_BESA/standard-10-5-cap385.elp", dipfit),
+        ("mheadnew.xyz", generic),
+        (list(locs), generic),
+    ]:
+        _, dialog = coregister_gui.build_coregister_dialog(locs, reference)
+        try:
+            button = next(b for b in dialog.findChildren(QPushButton) if b.text() == "Help me")
+            QTimer.singleShot(0, read_warning)
+            button.click()
+            assert messages[-1] == ("Warning", common + ending)
+        finally:
+            dialog.close()
+
+
+@pytest.mark.modal_dialogs
+def test_coregister_helpmsg_opens_non_modal_popup_and_callers_enable_it(qapp):
+    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QPushButton
+
+    locs = pop_loadset(str(SAMPLE_DATASET_PATH))["chanlocs"]
+    reference = "mheadnew.xyz"
+    title = "Co-register channel locations"
+    with pytest.raises(ValueError, match="helpmsg"):
+        coregister_gui.build_coregister_dialog(locs, reference, helpmsg="bad")
+    with pytest.raises(ValueError, match="helpmsg"):
+        coregister(locs, locs, helpmsg="bad")
+    visible = {w for w in qapp.topLevelWidgets() if w.isVisible()}
+    result = coregister(locs, locs, helpmsg="on")
+    assert isinstance(result, CoregistrationResult)
+    np.testing.assert_array_equal(result.transform, coregister(locs, locs).transform)
+    assert {w for w in qapp.topLevelWidgets() if w.isVisible()} == visible
+
+    for mode, dismiss in [("off", False), ("on", True), ("on", False)]:
+        _, dialog = coregister_gui.build_coregister_dialog(locs, reference, helpmsg=mode)
+        try:
+            dialog.show()
+            children = [w for w in dialog.findChildren(QDialog) if w.windowTitle() == title]
+            if mode == "off":
+                assert not children
+                continue
+            (popup,) = children
+            assert popup.isVisible()
+            assert popup.windowModality() == Qt.WindowModality.NonModal
+            assert "\n".join(
+                label.text() for label in popup.findChildren(QLabel)
+            ) == coregister_gui.coregister_help_text(reference)
+            if dismiss:
+                popup.findChild(QPushButton, "questdlg2_default").click()
+                dialog.hide()
+                dialog.show()
+                assert not any(w.isVisible() for w in dialog.findChildren(QDialog))
+            dialog.accept()
+            assert not popup.isVisible()
+        finally:
+            dialog.close()
+
+    seen = []
+
+    def check_editor():
+        editor = qapp.activeModalWidget()
+        if editor is None:
+            return
+        seen.append((editor.objectName(), [w.windowTitle() for w in editor.findChildren(QDialog) if w.isVisible()]))
+        editor.reject()
+
+    widgets = {
+        "transform": QLineEdit(),
+        "chanfile": QLineEdit("standard_BEM/elec/standard_1005.elc"),
+        "hdmfile": QLineEdit(),
+    }
+    timer = QTimer()
+    timer.timeout.connect(check_editor)
+    timer.start(10)
+    try:
+        _dipfit_coregister(
+            None, widgets, {"chanlocs": locs, "target": "transform", "chanfile": "chanfile", "hdmfile": "hdmfile"}
+        )
+        _run_headplot_manual_coreg(
+            None, widgets, {"chanlocs": locs, "transform_target": "transform", "reference_choices": [reference]}
+        )
+    finally:
+        timer.stop()
+    assert seen == [("coregister", [title]), ("coregister", [title])]
