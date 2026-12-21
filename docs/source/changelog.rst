@@ -111,6 +111,10 @@ Unreleased
   ``pop_chanevent``, ``eeg_getica``, and ``eeg_retrieve`` load the samples on a
   working copy when given a header only dataset. (#1285)
 
+- Channel and component figures in ``spectopo`` and ``pop_spectopo`` now use
+  EEGLAB's wider layout, light blue background, scalp map and color bar
+  placement, inward ticks and larger labels. (#1223)
+
 Version 0.6.0
 =============
 
