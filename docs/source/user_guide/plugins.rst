@@ -397,9 +397,9 @@ Use ``pop_loadcnt`` for continuous Neuroscan ``.cnt`` recordings and
 
 The plugin registers **From Neuroscan .CNT file** and **From Neuroscan .EEG
 file** under **File > Import data > Using EEGPrep functions and plugins**.
-Lower level readers ``loadcnt`` and ``loadeeg`` live in
-``eegprep.plugins.neuroscanio`` and remain available at the top level of
-``eegprep``.
+Import ``pop_loadcnt``, ``pop_loadeeg``, ``loadcnt``, and ``loadeeg`` from the
+top level of ``eegprep`` (for example ``from eegprep import loadcnt``) or from
+their full module paths such as ``eegprep.plugins.neuroscanio.loadcnt``.
 
 External Extensions
 ===================

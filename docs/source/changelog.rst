@@ -11,10 +11,10 @@ Unreleased
 ==========
 
 - Neuroscan readers ``loadcnt``, ``loadeeg``, ``pop_loadcnt``, and
-  ``pop_loadeeg`` and their **File > Import data** menu items now live in the
-  bundled ``neuroscanio`` plugin (``eegprep.plugins.neuroscanio``), matching
-  EEGLAB. Top level imports such as ``from eegprep import pop_loadcnt`` remain
-  unchanged. (#1334)
+  ``pop_loadeeg`` and their **File > Import data** menu items now live in
+  submodules under ``eegprep.plugins.neuroscanio`` in the bundled
+  ``neuroscanio`` plugin, matching EEGLAB. Top level imports such as
+  ``from eegprep import pop_loadcnt`` remain unchanged. (#1334)
 
 - ``pop_topoplot`` now uses a light blue background, bold titles and a compact
   color bar beside the last map on each page. A 6 by 6 grid opens at 900 by

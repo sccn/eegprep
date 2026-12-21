@@ -59,11 +59,14 @@ Readers and writers for EEG datasets, channel locations, and MNE interchange.
 and 256/257-channel nets.
 
 ``loadcnt``, ``loadeeg``, ``pop_loadcnt``, and ``pop_loadeeg`` are provided by
-the bundled ``neuroscanio`` plugin (``eegprep.plugins.neuroscanio``) and remain
-available at the top level of ``eegprep`` without an EEGLAB checkout. ``loadcnt``
-and ``pop_loadcnt`` support 16- and 32-bit recordings, channel-blocked storage,
-microvolt calibration, partial reads, event tables, and ``.fdt``-backed data.
-ANT Neuro CNT is a separate format and is not accepted by this reader.
+the bundled ``neuroscanio`` plugin modules
+(``eegprep.plugins.neuroscanio.loadcnt``, ``loadeeg``, ``pop_loadcnt``, and
+``pop_loadeeg``) and are imported from the top level of ``eegprep`` (for example
+``from eegprep import loadcnt, pop_loadcnt``) without an EEGLAB checkout.
+``loadcnt`` and ``pop_loadcnt`` support 16- and 32-bit recordings,
+channel-blocked storage, microvolt calibration, partial reads, event tables,
+and ``.fdt``-backed data. ANT Neuro CNT is a separate format and is not
+accepted by this reader.
 
 BrainVision recordings
 ----------------------

@@ -218,7 +218,7 @@ that EEGPrep records in GUI and console history.
 | MATLAB command history | `LASTCOM`, `ALLCOM`, and `eegh()` in `eegprep-console` |
 | `pop_*` wrappers | Python `eegprep.pop_*` functions with `return_com=True` |
 | EEGBrowser / scrolling review | EEGPrep EEGBrowser and `pop_eegplot` workflows |
-| clean_rawdata, ICLabel, FIRFilt, DIPFIT, EEG-BIDS | Bundled EEGPrep plugin ports and menu integrations |
+| clean_rawdata, ICLabel, FIRFilt, DIPFIT, EEG-BIDS, neuroscanio | Bundled EEGPrep plugin ports and menu integrations |
 | STUDY workflows | Python STUDY structures, GUI paths, and `std_*` helpers |
 | MATLAB scripts | Python scripts, CLI pipelines, and history-derived commands |
 
