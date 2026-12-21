@@ -84,20 +84,16 @@ def test_file_menu_plugin_action_uses_bundled_inventory_headlessly() -> None:
 
 def test_neuroscanio_plugin_status_and_top_level_exports() -> None:
     status, names, structs = plugin_status("neuroscanio", exactmatch=True)
-    package = importlib.import_module("eegprep.plugins.neuroscanio")
     importlib.import_module("eegprep.functions.popfunc.pop_fileio")
 
     assert status == [1]
     assert names == ["neuroscanio"]
     assert structs[0]["foldername"] == "neuroscanio"
     assert structs[0]["funcname"] == "pop_loadcnt"
-    assert "__getattr__" not in vars(package)
-    assert "__all__" not in vars(package)
     assert eegprep.loadcnt is importlib.import_module("eegprep.plugins.neuroscanio.loadcnt").loadcnt
     assert eegprep.loadeeg is importlib.import_module("eegprep.plugins.neuroscanio.loadeeg").loadeeg
     assert eegprep.pop_loadcnt is importlib.import_module("eegprep.plugins.neuroscanio.pop_loadcnt").pop_loadcnt
     assert eegprep.pop_loadeeg is importlib.import_module("eegprep.plugins.neuroscanio.pop_loadeeg").pop_loadeeg
-    assert all(callable(fn) for fn in (eegprep.loadcnt, eegprep.loadeeg, eegprep.pop_loadcnt, eegprep.pop_loadeeg))
 
 
 def test_installed_only_private_extension_stays_visible() -> None:

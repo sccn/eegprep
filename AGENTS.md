@@ -16,6 +16,7 @@ Primary references:
 - `src/eegprep/plugins/clean_rawdata/private/`: ports of clean_rawdata private helpers such as `fit_eeg_distribution`, `geometric_median`, FIR helpers, covariance helpers, and spherical-spline interpolation.
 - `src/eegprep/plugins/ICLabel/`: Python ports of the EEGLAB ICLabel plugin and two bundled networks built from `netICL.mat`: `iclabel.onnx`, the full-precision network every native run loads (`tools/iclabel/export_iclabel_onnx.py`), and `iclabel_int8.onnx`, its 8-bit weight-only quantization that the browser loads (`tools/iclabel/quantize_iclabel_onnx.py`); `netICL.mat` stays in the source tree but is not packaged.
 - `src/eegprep/plugins/firfilt/`: Python ports of the EEGLAB firfilt plugin helpers.
+- `src/eegprep/plugins/neuroscanio/`: Neuroscan CNT and EEG readers, their `pop_*` wrappers, and import menu entries.
 - `src/eegprep/functions/miscfunc/`: EEGLAB-style miscellaneous helpers, including format conversion and numerical utilities.
 - `src/eegprep/functions/eegobj/`: Python counterpart to EEGLAB's `functions/@eegobj/`.
 - `src/eegprep/plugins/EEG_BIDS/`: Python ports and workflow helpers for the EEGLAB EEG-BIDS plugin.
