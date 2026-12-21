@@ -23,6 +23,7 @@ _GROUPS: tuple[tuple[str, str], ...] = (
     ("eegprep.functions.statistics", "Statistics"),
     ("eegprep.functions.studyfunc", "Study"),
     ("eegprep.plugins.EEG_BIDS", "BIDS"),
+    ("eegprep.plugins.neuroscanio", "Neuroscan"),
     ("eegprep.plugins.ICLabel", "Component classification"),
     ("eegprep.plugins.dipfit", "Dipole fitting"),
     ("eegprep.functions.guifunc", "GUI"),

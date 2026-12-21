@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import importlib
 import os
 import sys
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 import pytest
+
+import eegprep
 
 from eegprep.extensions import ExtensionRecord, ExtensionSourceType, ExtensionSpec, ExtensionStatus
 from eegprep.functions.adminfunc.plugin_menu import (
@@ -73,9 +76,23 @@ def test_file_menu_plugin_action_uses_bundled_inventory_headlessly() -> None:
         "firfilt",
         "dipfit",
         "EEG_BIDS",
+        "neuroscanio",
         "BioSig",
         "MNE-IO",
     ]
+
+
+def test_neuroscanio_plugin_status_and_top_level_exports() -> None:
+    status, names, structs = plugin_status("neuroscanio", exactmatch=True)
+
+    assert status == [1]
+    assert names == ["neuroscanio"]
+    assert structs[0]["foldername"] == "neuroscanio"
+    assert structs[0]["funcname"] == "pop_loadcnt"
+    assert eegprep.loadcnt is importlib.import_module("eegprep.plugins.neuroscanio.loadcnt").loadcnt
+    assert eegprep.loadeeg is importlib.import_module("eegprep.plugins.neuroscanio.loadeeg").loadeeg
+    assert eegprep.pop_loadcnt is importlib.import_module("eegprep.plugins.neuroscanio.pop_loadcnt").pop_loadcnt
+    assert eegprep.pop_loadeeg is importlib.import_module("eegprep.plugins.neuroscanio.pop_loadeeg").pop_loadeeg
 
 
 def test_installed_only_private_extension_stays_visible() -> None:

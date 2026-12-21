@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
+import subprocess
 import sys
 import textwrap
 from importlib import metadata
@@ -45,9 +47,40 @@ def test_bundled_extension_records_match_plugin_inventory() -> None:
 
     records = registry.discover()
 
-    assert [record.name for record in records] == ["clean_rawdata", "ICLabel", "firfilt", "dipfit", "EEG_BIDS"]
-    assert [record.status for record in records] == [ExtensionStatus.BUNDLED] * 5
+    assert [record.name for record in records] == [
+        "clean_rawdata",
+        "ICLabel",
+        "firfilt",
+        "dipfit",
+        "EEG_BIDS",
+        "neuroscanio",
+    ]
+    assert [record.status for record in records] == [ExtensionStatus.BUNDLED] * 6
     assert all(record.spec is not None for record in records)
+
+
+def test_neuroscanio_discovery_keeps_reader_modules_unloaded() -> None:
+    src_root = str(Path(__file__).resolve().parents[1] / "src")
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join([src_root, *([env["PYTHONPATH"]] if env.get("PYTHONPATH") else [])])
+    script = (
+        "import sys\n"
+        "from eegprep.extensions import ExtensionRegistry\n"
+        "records = ExtensionRegistry(include_entry_points=False).discover()\n"
+        "assert any(record.name == 'neuroscanio' for record in records)\n"
+        "loaded = [\n"
+        "    name for name in (\n"
+        "        'eegprep.plugins.neuroscanio.loadcnt',\n"
+        "        'eegprep.plugins.neuroscanio.loadeeg',\n"
+        "        'eegprep.plugins.neuroscanio.pop_loadcnt',\n"
+        "        'eegprep.plugins.neuroscanio.pop_loadeeg',\n"
+        "    )\n"
+        "    if name in sys.modules\n"
+        "]\n"
+        "assert not loaded, loaded\n"
+    )
+    result = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
 
 
 def test_entry_point_import_failure_is_isolated_and_logged(

@@ -17,12 +17,12 @@ from eegprep.functions.popfunc._file_io import eeg_from_data, mne_raw_to_eeg
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_loadbv import pop_loadbv
-from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
 from eegprep.functions.popfunc.pop_loadset import _is_hdf5_file, pop_loadset
 from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.popfunc.pop_readegi import pop_readegi
-from eegprep.functions.sigprocfunc.loadeeg import _detect_format, loadeeg
+from eegprep.plugins.neuroscanio.loadeeg import _detect_format, loadeeg
+from eegprep.plugins.neuroscanio.pop_loadcnt import pop_loadcnt
 
 logger = logging.getLogger(__name__)
 

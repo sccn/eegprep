@@ -24,7 +24,7 @@ What Carries Over
    * - ``chanlocs``, ``event``, ``urevent``, ``epoch``, ICA fields
      - Same dictionary field names.
    * - Bundled plugins
-     - clean_rawdata, FIRFilt, ICLabel, DIPFIT, and EEG-BIDS are in-package
+     - clean_rawdata, FIRFilt, ICLabel, DIPFIT, EEG-BIDS, and neuroscanio are in-package
        Python ports or explicit standalone boundaries.
    * - STUDY
      - Implemented as EEGPrep-owned dictionaries and JSON-safe measure caches.

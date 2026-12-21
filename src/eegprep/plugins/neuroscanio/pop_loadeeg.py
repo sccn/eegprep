@@ -15,7 +15,7 @@ from eegprep.functions.popfunc._file_io import events_to_records
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_importepoch import pop_importepoch
-from eegprep.functions.sigprocfunc.loadeeg import loadeeg
+from eegprep.plugins.neuroscanio.loadeeg import loadeeg
 
 
 def pop_loadeeg(

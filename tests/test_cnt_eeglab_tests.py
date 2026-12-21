@@ -19,8 +19,8 @@ import pytest
 
 from eegprep.functions.adminfunc.storage import MemmapData
 from eegprep.functions.popfunc.pop_fileio import _read_recording
-from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
-from eegprep.functions.sigprocfunc.loadcnt import loadcnt
+from eegprep.plugins.neuroscanio.loadcnt import loadcnt
+from eegprep.plugins.neuroscanio.pop_loadcnt import pop_loadcnt
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 

@@ -154,8 +154,9 @@ def test_f10_import_dialogs_cancel_without_reading_or_mutating(app, tmp_path, na
     timer = QtCore.QTimer()
     timer.timeout.connect(cancel)
     timer.start(10)
+    package = 'eegprep.plugins.neuroscanio' if name in {'pop_loadcnt', 'pop_loadeeg'} else 'eegprep.functions.popfunc'
     try:
-        function = getattr(importlib.import_module(f'eegprep.functions.popfunc.{name}'), name)
+        function = getattr(importlib.import_module(f'{package}.{name}'), name)
         out, command = function(**arguments, gui=True, return_com=True)
     finally:
         timer.stop()
@@ -386,6 +387,10 @@ def test_f8_import_menu_keeps_pinned_labels_and_order():
     ]
     actions = [item.action for item in native.children]
     assert actions.index('pop_loadbv') < actions.index('pop_mffimport') < actions.index('pop_loadcnt')
+    assert actions.index('pop_readegi') + 1 == actions.index('pop_loadcnt')
+    assert actions.index('pop_loadcnt') + 1 == actions.index('pop_loadeeg')
+    cnt_item = next(item for item in native.children if item.action == 'pop_loadcnt')
+    assert cnt_item.separator is True
     assert [item.label for item in imported.children if item.action == 'pop_mneio'] == ['Using the MNE-IO interface']
     assert [item.label for item in imported.children if item.action == 'pop_biosig'] == ['Using the BIOSIG interface']
     import_event = next(item for item in file_menu.children if item.label == 'Import event info')
@@ -408,7 +413,8 @@ def test_native_readers_are_available_without_plugins():
     file_menu = next(item for item in eeglab_menus(all_menus=True, include_plugins=False) if item.label == "File")
     imported = next(item for item in file_menu.children if item.label == "Import data")
     actions = [item.action for item in imported.children[0].children]
-    assert {"pop_readegi", "pop_loadbv", "pop_loadcnt", "pop_loadeeg", "pop_mffimport", "pop_loadbva"} <= set(actions)
+    assert {"pop_readegi", "pop_loadbv", "pop_mffimport", "pop_loadbva"} <= set(actions)
+    assert {"pop_loadcnt", "pop_loadeeg"}.isdisjoint(actions)
     assert "pop_fileio" not in [item.action for item in imported.children]
 
 
@@ -598,8 +604,9 @@ def test_f10_reader_options_apply_selection_and_replay(app, tmp_path, name):
     timer = QtCore.QTimer()
     timer.timeout.connect(accept)
     timer.start(10)
+    package = 'eegprep.plugins.neuroscanio' if name in {'pop_loadcnt', 'pop_loadeeg'} else 'eegprep.functions.popfunc'
     try:
-        function = getattr(importlib.import_module(f'eegprep.functions.popfunc.{name}'), name)
+        function = getattr(importlib.import_module(f'{package}.{name}'), name)
         eeg, command = function(path, gui=True, return_com=True)
     finally:
         timer.stop()

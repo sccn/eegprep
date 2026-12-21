@@ -10,6 +10,12 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Neuroscan readers ``loadcnt``, ``loadeeg``, ``pop_loadcnt``, and
+  ``pop_loadeeg`` and their **File > Import data** menu items now live in the
+  bundled ``neuroscanio`` plugin (``eegprep.plugins.neuroscanio``), matching
+  EEGLAB. Top level imports such as ``from eegprep import pop_loadcnt`` remain
+  unchanged. (#1334)
+
 - ``pop_timtopo`` now centers the title above the scalp maps. The ERP figure
   uses EEGLAB's layout, light blue background, trace colors, tick marks and
   color bar position. The ERP and scalp map values are unchanged. (#1226)

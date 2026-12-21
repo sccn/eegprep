@@ -213,6 +213,7 @@ _BUNDLED_PLUGIN_MENU_SUMMARIES = {
     "firfilt": "Tools > Filter the data",
     "dipfit": "Tools > Source localization using DIPFIT",
     "EEG_BIDS": "File > Import BIDS folder to STUDY",
+    "neuroscanio": "File > Import data > Using EEGPrep functions and plugins",
 }
 
 

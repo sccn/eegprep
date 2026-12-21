@@ -25,15 +25,15 @@ from pyedflib import highlevel
 from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from eegprep.functions.popfunc.pop_importegimat import pop_importegimat
 from eegprep.functions.popfunc.pop_loadbv import pop_loadbv
-from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
 from eegprep.functions.popfunc.pop_read_erpss import pop_read_erpss
 from eegprep.functions.popfunc.pop_readegi import pop_readegi
 from eegprep.functions.popfunc.pop_readsegegi import pop_readsegegi
-from eegprep.functions.sigprocfunc.loadcnt import loadcnt
 from eegprep.functions.sigprocfunc.openbdf import openbdf
 from eegprep.functions.sigprocfunc.writegdf import writegdf
 from eegprep.functions.sigprocfunc.readbdf import readbdf
 from eegprep.functions.sigprocfunc.readegi import readegi
+from eegprep.plugins.neuroscanio.loadcnt import loadcnt
+from eegprep.plugins.neuroscanio.pop_loadcnt import pop_loadcnt
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 from tests.eeglab_tests.recordings import (

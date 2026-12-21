@@ -43,6 +43,10 @@ Bundled Plugin Inventory
      - ``pop_importbids``, ``pop_exportbids``, ``pop_load_frombids``,
        ``bids_preproc``, ``bids_list_eeg_files``
      - BIDS import/export, metadata loading, and batch preprocessing helpers.
+   * - neuroscanio
+     - ``pop_loadcnt``, ``pop_loadeeg``, ``loadcnt``, ``loadeeg``
+     - Continuous Neuroscan ``.cnt`` and epoched ``.eeg`` binary recording
+       import.
 
 Inspect Installed Plugin Metadata
 =================================
@@ -377,6 +381,25 @@ Use ``pop_load_frombids`` for one EEG recording inside a BIDS dataset and
    )
 
 See :ref:`bids_workflow` for BIDS dataset layout and batch notes.
+
+neuroscanio
+===========
+
+Use ``pop_loadcnt`` for continuous Neuroscan ``.cnt`` recordings and
+``pop_loadeeg`` for epoched ``.eeg`` files:
+
+.. code-block:: python
+
+   from eegprep import pop_loadcnt, pop_loadeeg
+
+   EEG, com = pop_loadcnt("recording.cnt", dataformat="auto", return_com=True)
+   epochs = pop_loadeeg("epochs.eeg")
+
+The plugin registers **From Neuroscan .CNT file** and **From Neuroscan .EEG
+file** under **File > Import data > Using EEGPrep functions and plugins**.
+Lower level readers ``loadcnt`` and ``loadeeg`` live in
+``eegprep.plugins.neuroscanio`` and remain available at the top level of
+``eegprep``.
 
 External Extensions
 ===================

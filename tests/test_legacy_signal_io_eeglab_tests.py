@@ -434,7 +434,7 @@ def _write_neuroscan_eeg(
 def test_loadeeg_discards_incomplete_truncated_sweep(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     source = tmp_path / "bugzilla_456.eeg"
     first, _second = _write_neuroscan_eeg(source, truncate_second=True)
-    with caplog.at_level(logging.WARNING, logger="eegprep.functions.sigprocfunc.loadeeg"):
+    with caplog.at_level(logging.WARNING, logger="eegprep.plugins.neuroscanio.loadeeg"):
         result = loadeeg(source, format="short")
     signal, accept, types, reaction_times, responses, names, points, sweeps, srate, xmin, xmax = result
     factors = np.asarray([2.0 / 204.8, 8.0 / 204.8])

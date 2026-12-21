@@ -141,7 +141,7 @@ Where EEGLAB Users Should Go First
        and :doc:`user_guide/interactive_console`
    * - ``pop_*`` scripts
      - :doc:`user_guide/scripting_workflows` and :doc:`api/interactive_pop_workflows`
-   * - clean_rawdata, FIRFilt, ICLabel, DIPFIT, EEG-BIDS
+   * - clean_rawdata, FIRFilt, ICLabel, DIPFIT, EEG-BIDS, neuroscanio
      - :doc:`user_guide/plugins`
    * - EEGBrowser and visual rejection
      - :doc:`user_guide/eegbrowser`

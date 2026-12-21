@@ -58,8 +58,10 @@ Readers and writers for EEG datasets, channel locations, and MNE interchange.
 ``readegilocs`` includes packaged EGI montages for 32/33, 64/65, 128/129,
 and 256/257-channel nets.
 
-``loadcnt`` and ``pop_loadcnt`` read Neuroscan CNT data without an EEGLAB
-checkout. They support 16- and 32-bit recordings, channel-blocked storage,
+``loadcnt``, ``loadeeg``, ``pop_loadcnt``, and ``pop_loadeeg`` are provided by
+the bundled ``neuroscanio`` plugin (``eegprep.plugins.neuroscanio``) and remain
+available at the top level of ``eegprep`` without an EEGLAB checkout. ``loadcnt``
+and ``pop_loadcnt`` support 16- and 32-bit recordings, channel-blocked storage,
 microvolt calibration, partial reads, event tables, and ``.fdt``-backed data.
 ANT Neuro CNT is a separate format and is not accepted by this reader.
 

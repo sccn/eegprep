@@ -15,7 +15,7 @@ from eegprep.functions.adminfunc.storage import MemmapData
 from eegprep.functions.miscfunc.value_parsing import parse_key_value_args
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
-from eegprep.functions.sigprocfunc.loadcnt import loadcnt
+from eegprep.plugins.neuroscanio.loadcnt import loadcnt
 
 
 def pop_loadcnt(

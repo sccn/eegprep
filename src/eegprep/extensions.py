@@ -26,6 +26,7 @@ from eegprep.plugins.ICLabel.menu import iclabel_menu, viewprops_plot_menus
 from eegprep.plugins.clean_rawdata.menu import clean_rawdata_menu
 from eegprep.plugins.dipfit.menu import dipfit_menu
 from eegprep.plugins.firfilt.menu import firfilt_filter_items
+from eegprep.plugins.neuroscanio.menu import neuroscanio_import_menus
 
 EXTENSION_API_VERSION = "1"
 EXTENSION_ENTRY_POINT_GROUP = "eegprep.extensions"
@@ -337,6 +338,7 @@ class ExtensionRegistry:
         return None
 
     def _bundled_records(self) -> list[ExtensionRecord]:
+        cnt_menu, eeg_menu = neuroscanio_import_menus()
         specs = (
             ExtensionSpec(
                 name="clean_rawdata",
@@ -513,6 +515,37 @@ class ExtensionRegistry:
                     ExtensionPopFunction(
                         name="pop_exportbids",
                         target=LazyImport("eegprep.plugins.EEG_BIDS.pop_exportbids", "pop_exportbids"),
+                    ),
+                ),
+            ),
+            ExtensionSpec(
+                name="neuroscanio",
+                display_name="neuroscanio",
+                version="bundled",
+                package_name="eegprep.plugins.neuroscanio",
+                source_type=ExtensionSourceType.BUNDLED,
+                description="Import Neuroscan continuous (.cnt) and epoched (.eeg) binary recordings.",
+                capabilities=("import", "io"),
+                menus=(
+                    _extension_menu_from_spec(
+                        cnt_menu,
+                        path=("File", "Import data", "import data"),
+                        insert_after="pop_readegi",
+                    ),
+                    _extension_menu_from_spec(
+                        eeg_menu,
+                        path=("File", "Import data", "import data"),
+                        insert_after="pop_loadcnt",
+                    ),
+                ),
+                pop_functions=(
+                    ExtensionPopFunction(
+                        name="pop_loadcnt",
+                        target=LazyImport("eegprep.plugins.neuroscanio.pop_loadcnt", "pop_loadcnt"),
+                    ),
+                    ExtensionPopFunction(
+                        name="pop_loadeeg",
+                        target=LazyImport("eegprep.plugins.neuroscanio.pop_loadeeg", "pop_loadeeg"),
                     ),
                 ),
             ),

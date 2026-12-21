@@ -28,5 +28,5 @@ so they have no page.
 
 - A MATLAB function that EEGPrep provides: ``savefig``.
 
-Three functions have their counterpart in an EEGLAB plugin and get a page as well:
-``loadcnt`` and ``loadeeg`` (neuroscanio) and ``read_erpss`` (erpssimport).
+One function has its counterpart in an EEGLAB plugin and gets a page as well:
+``read_erpss`` (erpssimport).

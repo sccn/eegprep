@@ -729,7 +729,7 @@ class MenuActionDispatcher:
 
                 eeg_out, command = pop_loadbv(filename, gui=True, return_com=True)
             elif action == "pop_loadcnt":
-                from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
+                from eegprep.plugins.neuroscanio.pop_loadcnt import pop_loadcnt
 
                 eeg_out, command = pop_loadcnt(filename, gui=True, return_com=True)
             elif action == "pop_readegi":
@@ -737,7 +737,7 @@ class MenuActionDispatcher:
 
                 eeg_out, command = pop_readegi(filename, gui=True, return_com=True)
             elif action == "pop_loadeeg":
-                from eegprep.functions.popfunc.pop_loadeeg import pop_loadeeg
+                from eegprep.plugins.neuroscanio.pop_loadeeg import pop_loadeeg
 
                 eeg_out, command = pop_loadeeg(filename, gui=True, return_com=True)
             else:

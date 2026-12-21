@@ -45,8 +45,8 @@ from eegprep.functions.popfunc.pop_importpres import pop_importpres
 from eegprep.functions.popfunc.pop_interp import pop_interp
 from eegprep.functions.popfunc.pop_jointprob import pop_jointprob
 from eegprep.functions.popfunc.pop_loadbv import pop_loadbv
-from eegprep.functions.popfunc.pop_loadeeg import pop_loadeeg
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.plugins.neuroscanio.pop_loadeeg import pop_loadeeg
 from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_newcrossf import pop_newcrossf
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef

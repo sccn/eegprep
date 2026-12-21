@@ -27,7 +27,6 @@ from eegprep.functions.popfunc.pop_chanevent import pop_chanevent, pop_chanevent
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_export import pop_export
 from eegprep.functions.popfunc.pop_fileio import pop_fileio
-from eegprep.functions.popfunc.pop_loadcnt import _eeg_event
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_runscript import pop_runscript
@@ -47,6 +46,7 @@ from eegprep.plugins.EEG_BIDS.bids_tools import (
     validate_bids,
 )
 from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
+from eegprep.plugins.neuroscanio.pop_loadcnt import _eeg_event
 
 
 @pytest.fixture
@@ -769,7 +769,7 @@ def test_mff_segmentation_follows_categories_not_epochs_xml(tmp_path):
 
 @pytest.mark.parametrize("precision, expected", [("16", "short"), ("32", "int32"), ("Auto", None), ("0", None)])
 def test_pop_loadeeg_parses_subset_text_into_replayable_history(precision, expected):
-    from eegprep.functions.popfunc.pop_loadeeg import _ranges
+    from eegprep.plugins.neuroscanio.pop_loadeeg import _ranges
 
     ranges = _ranges({"precision": precision, "trials": "1:3", "types": "1 2", "channels": "", "responses": ""})
     assert ranges.get("format") == expected
@@ -902,7 +902,7 @@ def test_chanevent_expression_matches_matlab_round_bitand_and_chaining():
 
 
 def test_pop_loadeeg_history_is_positional_and_events_follow_latency(tmp_path, monkeypatch):
-    from eegprep.functions.popfunc.pop_loadeeg import pop_loadeeg
+    from eegprep.plugins.neuroscanio.pop_loadeeg import pop_loadeeg
 
     path = tmp_path / "epochs.eeg"
     path.write_bytes(b"")
@@ -911,7 +911,7 @@ def test_pop_loadeeg_history_is_positional_and_events_follow_latency(tmp_path, m
         signal = np.zeros((1, 8))
         return signal, [1, 1], [1, 1], np.array([0.5, 0.01]), [0, 0], ["Cz"], 4, 2, 100.0, -0.1, 0.03
 
-    monkeypatch.setattr("eegprep.functions.popfunc.pop_loadeeg.loadeeg", fake)
+    monkeypatch.setattr("eegprep.plugins.neuroscanio.pop_loadeeg.loadeeg", fake)
     eeg, command = pop_loadeeg(
         path.name,
         str(path.parent),
