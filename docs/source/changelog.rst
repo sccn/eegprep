@@ -12,6 +12,11 @@ Unreleased
 
 - The ICLabel int8 check now covers all seven classes across 2,526 components. Only Heart remains unverified (2 components). (#404)
 
+- **Read locations** in ``pop_chanedit`` now asks for the file format after you
+  choose a file and records the choice in history. Keep ``autodetect`` to use
+  the extension or select ``sfp`` for an EGI Cartesian file named ``.xyz``.
+  The reader warns about this case when it detects ``.xyz`` (#1300).
+
 - ``pop_topoplot`` keeps the earlier EEGPrep figure layout and places a compact
   color bar beside the last plotted scalp map on each page. Signed component
   maps use ``-``, ``0`` and ``+`` labels. (#1215, #1338)
@@ -31,6 +36,11 @@ Unreleased
   EEGLAB was 4.3e-14 for ``easycapM20.mat`` and 9.95e-14 across six real files.
   A synthetic layout with a maximum x of exactly 400 stayed in pixels and
   differed by up to 1.91e-11 after projection onto the sphere. (#1299)
+
+- Calling ``pop_readlocs()`` now opens a file chooser and an import window.
+  Check the format, skip header rows, assign custom columns and preview the
+  electrode map before importing. Use ``return_com=True`` to save the choices
+  as a replayable command. Without a display, pass a file name. (#1301)
 
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
   each continuous portion between boundary events, as ``pop_spectopo`` does
