@@ -326,6 +326,18 @@ def test_restore_double_eeg_data_uses_matlab_layout(tmp_path):
     assert loaded["data"].dtype == np.float64
 
 
+@pytest.mark.parametrize("matlab_shape, loaded_shape", [((20, 0), (20, 0, 0)), ((32, 51, 0), (32, 51, 0))])
+def test_restore_double_eeg_data_keeps_the_matlab_size_of_an_empty_array(tmp_path, matlab_shape, loaded_shape):
+    path = tmp_path / "roundtrip.mat"
+    scipy.io.savemat(path, {"eegprep_roundtrip_data": np.zeros(matlab_shape)})
+    loaded = {"data": np.zeros(loaded_shape, dtype=np.float32)}
+
+    _restore_double_eeg_data(loaded, str(path))
+
+    assert loaded["data"].shape == matlab_shape
+    assert loaded["data"].dtype == np.float64
+
+
 def test_matlab_bridge_restores_icaact_from_the_data(eeglab_matlab_engine):
     """Round-trip ICA through MatlabWrapper and match MATLAB's activation class.
 
