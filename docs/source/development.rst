@@ -232,6 +232,11 @@ or treating unresolved diagnostic failures as passes.
 Explicit MATLAB support paths
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+EEGPrep passes ``EEGPREP_MATLAB_OPTIONS`` to each new MATLAB Engine session.
+An unset or blank value keeps the Engine defaults. For headless runs, set
+``EEGPREP_MATLAB_OPTIONS=-nodisplay``. Both ``-nodisplay`` and ``-noFigureWindows``
+disable tests that need a visible figure for ``getframe``.
+
 Backend-neutral contracts run with ``--eeglab-backend=matlab`` and an explicit
 ``--eeglab-root``. The automatically assigned ``eeglab_contract`` marker selects
 tests using the backend fixture, excluding ordinary direct-Python regressions

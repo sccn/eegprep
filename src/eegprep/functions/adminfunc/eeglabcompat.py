@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 REPO_ROOT = PACKAGE_ROOT.parent.parent
 EEGLAB_ROOT_ENV = "EEGPREP_EEGLAB_ROOT"
+MATLAB_OPTIONS_ENV = "EEGPREP_MATLAB_OPTIONS"
 
 # can be either 'OCT' (for Oct2Py) or 'MAT' (MATLAB engine)
 default_runtime = 'MAT'
@@ -433,6 +434,21 @@ class MatlabWrapper:
         return wrapper
 
 
+def _matlab_startup_args() -> tuple[str, ...]:
+    options = os.environ.get(MATLAB_OPTIONS_ENV, "").strip()
+    # Passing an empty string would override the Engine's default startup options.
+    return (options,) if options else ()
+
+
+def start_matlab_engine(feature: str = "get_eeglab"):
+    """Start MATLAB with EEGPREP_MATLAB_OPTIONS or the Engine defaults."""
+    try:
+        matlab_engine = importlib.import_module("matlab.engine")
+    except ImportError as exc:
+        raise ImportError(missing_matlab_message(feature)) from exc
+    return matlab_engine.start_matlab(*_matlab_startup_args())
+
+
 # noinspection PyDefaultArgument
 def get_eeglab(
     runtime: str = default_runtime,
@@ -475,14 +491,7 @@ def get_eeglab(
             engine.logger.setLevel(logging.WARNING)
             engine.warning('off', 'backtrace')
         elif rt == 'mat':
-            try:
-                # Use import_module so ty can run before MATLAB Engine is installed.
-                matlab_engine = importlib.import_module("matlab.engine")
-            except ImportError as exc:
-                raise ImportError(missing_matlab_message(feature)) from exc
-            engine = matlab_engine.start_matlab()
-            # engine.cd(path2eeglab)
-            # engine.eval('eeglab nogui;', nargout=0) # starting EEGLAB is too slow
+            engine = start_matlab_engine(feature=feature)
         else:
             raise ValueError(f"Unsupported runtime: {runtime}. Should be 'OCT' or 'MAT'")
 
