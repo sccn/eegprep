@@ -213,11 +213,23 @@ def test_matlab_std_precomp_removal_interpolation(
         assert np.all(np.abs(data - reference) <= np.spacing(np.abs(reference).astype(np.float32)))
 
 
-def test_std_precomp_missing_channel_needs_coordinates():
+@pytest.mark.parametrize(
+    "coordinates",
+    [
+        {},
+        {"X": np.nan, "Y": 2.0, "Z": 3.0},
+        {"X": 1.0, "Y": np.array([np.nan]), "Z": 3.0},
+        {"X": 1.0, "Y": 2.0, "Z": np.inf},
+    ],
+    ids=["empty", "nan-x", "nan-array-y", "infinite-z"],
+)
+def test_std_precomp_missing_channel_needs_coordinates(coordinates):
     study, datasets = _removal_study()
+    eog = next(loc for loc in datasets[0]["chanlocs"] if loc["labels"] == "EOG1")
+    eog.update(coordinates)
     datasets[1] = pop_select(datasets[1], nochannel=["EOG1"])
     with pytest.raises(RuntimeError, match="Channel locations required for interpolation"):
-        std_precomp(study, datasets, ["EOG1"], erp="on", interp="on")
+        std_precomp(study, datasets, ["EOG1"], erp="on", spec="on", interp="on")
 
 
 def test_std_precomp_removal_time_frequency():

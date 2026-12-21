@@ -275,7 +275,10 @@ def _precompute_channels(
             for loc in merged_locs:
                 key = loc["labels"].lower()
                 if key in requested:
-                    if key not in lookup and any(is_empty_value(loc.get(axis)) for axis in ("X", "Y", "Z")):
+                    if key not in lookup and any(
+                        is_empty_value(loc.get(axis)) or not np.isfinite(np.asarray(loc[axis], dtype=float)).all()
+                        for axis in ("X", "Y", "Z")
+                    ):
                         raise RuntimeError("Channel locations required for interpolation")
                     # eeg_interp matches case exactly. Keep the spelling of existing channels.
                     label = dataset_labels[index][lookup[key]] if key in lookup else loc["labels"]
