@@ -69,7 +69,9 @@ def _restore_double_eeg_data(eeg, path: str) -> None:
     current = np.asarray(eeg["data"])
     if stashed.size != current.size:
         return
-    eeg["data"] = np.reshape(stashed, current.shape, order="F")
+    # A two-file save rebuilds the shape from the header. After eeg_eegrej,
+    # stale trials=0 can turn MATLAB's (20, 0) into (20, 0, 0) on reload.
+    eeg["data"] = stashed if stashed.size == 0 else np.reshape(stashed, current.shape, order="F")
     if "eegprep_roundtrip_icaact" in saved:
         eeg["icaact"] = np.asarray(saved["eegprep_roundtrip_icaact"])
 
