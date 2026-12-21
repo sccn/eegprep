@@ -139,8 +139,18 @@ Use ``return_ica=True`` to get an MNE ICA object alongside either ``Raw`` or
 ``restored`` uses the original weights, sphere and inverse and recomputes
 activations from the current samples. Channel order can change. Removing
 or renaming an ICA channel prevents automatic restoration. Pass a fitted
-MNE decomposition explicitly as in ``imported`` to use it instead. EEGPrep
-applies its ICA scaling preference to an explicit decomposition.
+MNE decomposition explicitly as in ``imported`` to use it instead.
+
+For ICA fitted in MNE, EEGPrep converts the weights for voltage channels
+to match samples in microvolts. Other channels keep their original units.
+ICA imported from EEGLAB already uses microvolts. EEGPrep then applies
+its ``option_scaleicarms`` preference. When comparing activations with
+MNE, account for the channel means that MNE subtracts during ICA.
+EEGPrep applies the weights directly to the stored samples.
+
+For joint EEG and MEG fits, the large difference in channel scales can
+reduce the accuracy of the inverse matrix. Check the reconstructed sensor
+signals before using ``icawinv`` for backprojection.
 
 The dataset name maps to the MNE description. EEGPrep keeps additional
 subject details in ``etc["mne_subject_info"]`` and stores the measurement date,

@@ -23,7 +23,7 @@ try:
 except ImportError:
     MNE_AVAILABLE = False
 
-from eegprep.functions.adminfunc.eeg_options import double_precision_inside
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, double_precision_inside
 from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.miscfunc._eeg_mne import _apply_eeg_events_to_mne, _subject_text
 from eegprep.functions.miscfunc.eeg_eeg2mne import eeg_eeg2mne
@@ -358,6 +358,47 @@ class TestMNERoundTrip(unittest.TestCase):
             np.testing.assert_allclose(eeg['etc']['icaweights_beforerms'], unmixing, atol=1e-12)
             reconstructed = finite_matmul(eeg['icawinv'], eeg['icaact'].reshape(32, -1))
             np.testing.assert_allclose(reconstructed, eeg['data'].reshape(32, -1), atol=1e-3)
+
+    @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+    def test_mne_fitted_ica_without_rms_uses_microvolts(self):
+        data = pop_loadset(CONTINUOUS_DATASET)['data'][[3, 0, 2, 4], :4096].astype(float)
+        # MNE subtracts the channel means when transforming data. EEGPrep applies a linear matrix.
+        data -= data.mean(axis=1, keepdims=True)
+        raw = mne.io.RawArray(data * 1e-6, mne.create_info(4, 128, 'eeg'), verbose=False)
+        ica = mne.preprocessing.ICA(n_components=4, random_state=0, max_iter=500).fit(raw, verbose=False)
+        sources = ica.get_sources(raw).get_data()
+        previous = EEG_OPTIONS['option_scaleicarms']
+        try:
+            EEG_OPTIONS['option_scaleicarms'] = 0
+            with double_precision_inside():
+                eeg = eeg_mne2eeg(raw, ica=ica)
+        finally:
+            EEG_OPTIONS['option_scaleicarms'] = previous
+        np.testing.assert_allclose(eeg['icaact'], sources, atol=1e-10)
+        np.testing.assert_allclose(finite_matmul(eeg['icawinv'], sources), data, atol=1e-10)
+
+    @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+    def test_mne_fitted_ica_mixed_channel_units(self):
+        # Use recorded traces at EEG and magnetometer magnitudes, with a channel excluded from ICA.
+        data = pop_loadset(CONTINUOUS_DATASET)['data'][[3, 0, 2, 4, 6], :4096].astype(float)
+        data -= data.mean(axis=1, keepdims=True)
+        data *= np.array([1e-6, 1, 1e-13, 1e-6, 1e-13])[:, None]
+        info = mne.create_info(['Fz', 'other', 'M1', 'F4', 'M2'], 128, ['eeg', 'misc', 'mag', 'eeg', 'mag'])
+        epochs = mne.EpochsArray(data.reshape(5, 8, -1).transpose(1, 0, 2), info, verbose=False)
+        ica = mne.preprocessing.ICA(n_components=4, random_state=0, max_iter=500).fit(epochs, verbose=False)
+        sources = np.hstack(ica.get_sources(epochs).get_data())
+        epochs.pick(epochs.ch_names[::-1])
+        with double_precision_inside():
+            eeg = eeg_mne2eeg(epochs, ica=ica)
+        selected = eeg['data'][eeg['icachansind']].reshape(4, -1, order='F')
+        before = finite_matmul(eeg['etc']['icaweights_beforerms'], selected)
+        np.testing.assert_allclose(before, sources, atol=1e-10)
+        activations = eeg['icaact'].reshape(4, -1, order='F')
+        np.testing.assert_allclose(
+            activations / activations.std(axis=1, keepdims=True),
+            sources / sources.std(axis=1, keepdims=True),
+            atol=1e-10,
+        )
 
     @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
     def test_sample_epochs_round_trip_events_and_subject(self):

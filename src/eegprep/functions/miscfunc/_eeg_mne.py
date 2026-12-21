@@ -692,8 +692,13 @@ def _apply_ica_to_eeg(EEG, inst, ica):
 
         indices = np.array([inst.ch_names.index(name) for name in ica.ch_names])
         EEG['icachansind'] = indices
+        # Imported EEGLAB weights already act on microvolts.
+        channel_scale = None
+        if ica.current_fit != 'eeglab':
+            types = inst.get_channel_types()
+            channel_scale = [1e-6 if types[i] in _VOLTAGE_MNE_TYPES else 1.0 for i in indices]
         weights, sphere, inverse, activations = _mne_ica_to_eeglab_fields(
-            ica, EEG['data'][indices], EEG['pnts'], EEG['trials']
+            ica, EEG['data'][indices], EEG['pnts'], EEG['trials'], channel_scale=channel_scale
         )
         EEG.update(
             icaweights=weights,
