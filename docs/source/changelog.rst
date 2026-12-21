@@ -10,9 +10,9 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
-- ``pop_topoplot`` now uses a light blue background, bold titles and a compact
-  color bar beside the last map on each page. A 6 by 6 grid opens at 900 by
-  900 pixels at 100 dpi. A single map opens at 560 by 420 pixels. (#1215)
+- ``pop_topoplot`` keeps the earlier EEGPrep figure layout and places a compact
+  color bar beside the last plotted scalp map on each page. Signed component
+  maps use ``-``, ``0`` and ``+`` labels. (#1215, #1338)
 
 - ``pop_timtopo`` now centers the title above the scalp maps. The ERP figure
   uses EEGLAB's layout, light blue background, trace colors, tick marks and
