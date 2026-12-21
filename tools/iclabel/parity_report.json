@@ -9,9 +9,9 @@
     "Other"
   ],
   "evaluation_features": {
-    "component_count": 217,
+    "component_count": 2526,
     "path": "tools/iclabel/evaluation_features.npz",
-    "sha256": "dbb2c0cc063d29ab2e8e59fafb0f474df780a458ac17be9d4732abc0233c8b44"
+    "sha256": "7225ce5d881438def801165bbd3c5f1b020273495b8a40483321056018cbb128"
   },
   "float32_model": {
     "path": "src/eegprep/plugins/ICLabel/iclabel.onnx",
@@ -30,25 +30,32 @@
   "manifest": "evaluation_manifest.json",
   "metrics": {
     "evaluated_classes": [
+      "Brain",
+      "Muscle",
+      "Eye",
+      "Line Noise",
+      "Channel Noise",
       "Other"
     ],
-    "keep_reject_agreement": 1.0,
+    "keep_reject_agreement": 0.9996041171813144,
     "max_probability_abs_diff": 0.013459265232086182,
-    "mean_probability_abs_diff": 0.0008022966030173169,
+    "mean_probability_abs_diff": 0.0006651115222713258,
     "model_class_distribution": {
-      "Brain": 18,
-      "Channel Noise": 0,
-      "Eye": 5,
-      "Heart": 0,
-      "Line Noise": 0,
-      "Muscle": 1,
-      "Other": 193
+      "Brain": 588,
+      "Channel Noise": 294,
+      "Eye": 92,
+      "Heart": 2,
+      "Line Noise": 176,
+      "Muscle": 310,
+      "Other": 1064
     },
     "per_class_agreement": {
       "Brain": {
-        "count": 18,
+        "count": 588,
         "datasets": [
-          "ds002680"
+          "ds002680",
+          "ds002718",
+          "ds003061"
         ],
         "keep_reject_agreement": 1.0,
         "max_probability_abs_diff": 0.013459265232086182,
@@ -57,69 +64,253 @@
           "ds002680/sub-004",
           "ds002680/sub-005",
           "ds002680/sub-007",
-          "ds002680/sub-008"
+          "ds002680/sub-008",
+          "ds002680/sub-009",
+          "ds002680/sub-010",
+          "ds002680/sub-012",
+          "ds002680/sub-013",
+          "ds002680/sub-014",
+          "ds002680/sub-015",
+          "ds003061/sub-001",
+          "ds003061/sub-002",
+          "ds003061/sub-003",
+          "ds003061/sub-004",
+          "ds003061/sub-005",
+          "ds003061/sub-006",
+          "ds003061/sub-007",
+          "ds003061/sub-008",
+          "ds003061/sub-009",
+          "ds003061/sub-010",
+          "ds003061/sub-011",
+          "ds003061/sub-012",
+          "ds003061/sub-013",
+          "ds002718/sub-002",
+          "ds002718/sub-003",
+          "ds002718/sub-004",
+          "ds002718/sub-005",
+          "ds002718/sub-006",
+          "ds002718/sub-007",
+          "ds002718/sub-008",
+          "ds002718/sub-009",
+          "ds002718/sub-010",
+          "ds002718/sub-011",
+          "ds002718/sub-012",
+          "ds002718/sub-013",
+          "ds002718/sub-014",
+          "ds002718/sub-015",
+          "ds002718/sub-016",
+          "ds002718/sub-017",
+          "ds002718/sub-018",
+          "ds002718/sub-019"
         ],
-        "top1_agreement": 1.0
+        "top1_agreement": 0.9982993197278912
       },
       "Channel Noise": {
-        "count": 0,
-        "datasets": [],
-        "keep_reject_agreement": null,
-        "max_probability_abs_diff": null,
-        "subjects": [],
-        "top1_agreement": null
-      },
-      "Eye": {
-        "count": 5,
+        "count": 295,
         "datasets": [
-          "ds002680"
+          "ds002718",
+          "ds003061"
         ],
         "keep_reject_agreement": 1.0,
-        "max_probability_abs_diff": 0.005437970161437988,
+        "max_probability_abs_diff": 0.01055094599723816,
+        "subjects": [
+          "ds003061/sub-001",
+          "ds003061/sub-002",
+          "ds003061/sub-003",
+          "ds003061/sub-004",
+          "ds003061/sub-005",
+          "ds003061/sub-006",
+          "ds003061/sub-007",
+          "ds003061/sub-008",
+          "ds003061/sub-009",
+          "ds003061/sub-010",
+          "ds003061/sub-011",
+          "ds003061/sub-012",
+          "ds003061/sub-013",
+          "ds002718/sub-002",
+          "ds002718/sub-003",
+          "ds002718/sub-004",
+          "ds002718/sub-005",
+          "ds002718/sub-006",
+          "ds002718/sub-007",
+          "ds002718/sub-008",
+          "ds002718/sub-009",
+          "ds002718/sub-010",
+          "ds002718/sub-011",
+          "ds002718/sub-012",
+          "ds002718/sub-013",
+          "ds002718/sub-014",
+          "ds002718/sub-015",
+          "ds002718/sub-016",
+          "ds002718/sub-017",
+          "ds002718/sub-018",
+          "ds002718/sub-019"
+        ],
+        "top1_agreement": 0.9966101694915255
+      },
+      "Eye": {
+        "count": 92,
+        "datasets": [
+          "ds002680",
+          "ds002718",
+          "ds003061"
+        ],
+        "keep_reject_agreement": 0.9891304347826086,
+        "max_probability_abs_diff": 0.009430646896362305,
         "subjects": [
           "ds002680/sub-002",
           "ds002680/sub-004",
           "ds002680/sub-005",
           "ds002680/sub-006",
-          "ds002680/sub-007"
+          "ds002680/sub-007",
+          "ds002680/sub-010",
+          "ds002680/sub-013",
+          "ds002680/sub-014",
+          "ds003061/sub-001",
+          "ds003061/sub-002",
+          "ds003061/sub-003",
+          "ds003061/sub-005",
+          "ds003061/sub-006",
+          "ds003061/sub-007",
+          "ds003061/sub-008",
+          "ds003061/sub-009",
+          "ds003061/sub-010",
+          "ds003061/sub-011",
+          "ds003061/sub-012",
+          "ds003061/sub-013",
+          "ds002718/sub-002",
+          "ds002718/sub-003",
+          "ds002718/sub-004",
+          "ds002718/sub-005",
+          "ds002718/sub-006",
+          "ds002718/sub-007",
+          "ds002718/sub-008",
+          "ds002718/sub-009",
+          "ds002718/sub-010",
+          "ds002718/sub-011",
+          "ds002718/sub-012",
+          "ds002718/sub-013",
+          "ds002718/sub-014",
+          "ds002718/sub-015",
+          "ds002718/sub-016",
+          "ds002718/sub-017",
+          "ds002718/sub-018",
+          "ds002718/sub-019"
         ],
         "top1_agreement": 1.0
       },
       "Heart": {
-        "count": 0,
-        "datasets": [],
-        "keep_reject_agreement": null,
-        "max_probability_abs_diff": null,
-        "subjects": [],
-        "top1_agreement": null
-      },
-      "Line Noise": {
-        "count": 0,
-        "datasets": [],
-        "keep_reject_agreement": null,
-        "max_probability_abs_diff": null,
-        "subjects": [],
-        "top1_agreement": null
-      },
-      "Muscle": {
-        "count": 1,
+        "count": 2,
         "datasets": [
-          "ds002680"
+          "ds002718",
+          "ds003061"
         ],
         "keep_reject_agreement": 1.0,
-        "max_probability_abs_diff": 0.005008101463317871,
+        "max_probability_abs_diff": 0.0038004666566848755,
         "subjects": [
-          "ds002680/sub-007"
+          "ds003061/sub-004",
+          "ds002718/sub-002"
         ],
         "top1_agreement": 1.0
       },
-      "Other": {
-        "count": 193,
+      "Line Noise": {
+        "count": 176,
         "datasets": [
-          "ds002680"
+          "ds002718",
+          "ds003061"
         ],
         "keep_reject_agreement": 1.0,
-        "max_probability_abs_diff": 0.011229157447814941,
+        "max_probability_abs_diff": 0.01237708330154419,
+        "subjects": [
+          "ds003061/sub-001",
+          "ds003061/sub-002",
+          "ds003061/sub-003",
+          "ds003061/sub-004",
+          "ds003061/sub-005",
+          "ds003061/sub-006",
+          "ds003061/sub-007",
+          "ds003061/sub-008",
+          "ds003061/sub-009",
+          "ds003061/sub-010",
+          "ds003061/sub-011",
+          "ds003061/sub-012",
+          "ds002718/sub-002",
+          "ds002718/sub-003",
+          "ds002718/sub-004",
+          "ds002718/sub-005",
+          "ds002718/sub-006",
+          "ds002718/sub-007",
+          "ds002718/sub-008",
+          "ds002718/sub-009",
+          "ds002718/sub-010",
+          "ds002718/sub-011",
+          "ds002718/sub-012",
+          "ds002718/sub-013",
+          "ds002718/sub-014",
+          "ds002718/sub-015",
+          "ds002718/sub-016",
+          "ds002718/sub-017",
+          "ds002718/sub-018",
+          "ds002718/sub-019"
+        ],
+        "top1_agreement": 1.0
+      },
+      "Muscle": {
+        "count": 311,
+        "datasets": [
+          "ds002680",
+          "ds002718",
+          "ds003061"
+        ],
+        "keep_reject_agreement": 1.0,
+        "max_probability_abs_diff": 0.00993373990058899,
+        "subjects": [
+          "ds002680/sub-007",
+          "ds002680/sub-010",
+          "ds002680/sub-011",
+          "ds002680/sub-015",
+          "ds003061/sub-001",
+          "ds003061/sub-002",
+          "ds003061/sub-003",
+          "ds003061/sub-004",
+          "ds003061/sub-005",
+          "ds003061/sub-006",
+          "ds003061/sub-007",
+          "ds003061/sub-008",
+          "ds003061/sub-009",
+          "ds003061/sub-010",
+          "ds003061/sub-011",
+          "ds003061/sub-013",
+          "ds002718/sub-002",
+          "ds002718/sub-003",
+          "ds002718/sub-004",
+          "ds002718/sub-005",
+          "ds002718/sub-006",
+          "ds002718/sub-007",
+          "ds002718/sub-008",
+          "ds002718/sub-009",
+          "ds002718/sub-010",
+          "ds002718/sub-011",
+          "ds002718/sub-012",
+          "ds002718/sub-013",
+          "ds002718/sub-014",
+          "ds002718/sub-015",
+          "ds002718/sub-016",
+          "ds002718/sub-017",
+          "ds002718/sub-018",
+          "ds002718/sub-019"
+        ],
+        "top1_agreement": 0.9967845659163987
+      },
+      "Other": {
+        "count": 1062,
+        "datasets": [
+          "ds002680",
+          "ds002718",
+          "ds003061"
+        ],
+        "keep_reject_agreement": 1.0,
+        "max_probability_abs_diff": 0.011815011501312256,
         "subjects": [
           "ds002680/sub-002",
           "ds002680/sub-003",
@@ -127,29 +318,62 @@
           "ds002680/sub-005",
           "ds002680/sub-006",
           "ds002680/sub-007",
-          "ds002680/sub-008"
+          "ds002680/sub-008",
+          "ds002680/sub-009",
+          "ds002680/sub-010",
+          "ds002680/sub-011",
+          "ds002680/sub-012",
+          "ds002680/sub-013",
+          "ds002680/sub-014",
+          "ds002680/sub-015",
+          "ds003061/sub-001",
+          "ds003061/sub-002",
+          "ds003061/sub-003",
+          "ds003061/sub-004",
+          "ds003061/sub-005",
+          "ds003061/sub-006",
+          "ds003061/sub-007",
+          "ds003061/sub-008",
+          "ds003061/sub-009",
+          "ds003061/sub-010",
+          "ds003061/sub-011",
+          "ds003061/sub-012",
+          "ds003061/sub-013",
+          "ds002718/sub-002",
+          "ds002718/sub-003",
+          "ds002718/sub-004",
+          "ds002718/sub-005",
+          "ds002718/sub-006",
+          "ds002718/sub-007",
+          "ds002718/sub-008",
+          "ds002718/sub-009",
+          "ds002718/sub-010",
+          "ds002718/sub-011",
+          "ds002718/sub-012",
+          "ds002718/sub-013",
+          "ds002718/sub-014",
+          "ds002718/sub-015",
+          "ds002718/sub-016",
+          "ds002718/sub-017",
+          "ds002718/sub-018",
+          "ds002718/sub-019"
         ],
         "top1_agreement": 1.0
       }
     },
-    "sample_count": 217,
+    "sample_count": 2526,
     "teacher_class_distribution": {
-      "Brain": 18,
-      "Channel Noise": 0,
-      "Eye": 5,
-      "Heart": 0,
-      "Line Noise": 0,
-      "Muscle": 1,
-      "Other": 193
+      "Brain": 588,
+      "Channel Noise": 295,
+      "Eye": 92,
+      "Heart": 2,
+      "Line Noise": 176,
+      "Muscle": 311,
+      "Other": 1062
     },
-    "top1_agreement": 1.0,
+    "top1_agreement": 0.998812351543943,
     "unverified_classes": [
-      "Brain",
-      "Muscle",
-      "Eye",
-      "Heart",
-      "Line Noise",
-      "Channel Noise"
+      "Heart"
     ]
   },
   "packaged_model": {
@@ -158,10 +382,10 @@
     "size_bytes": 2932897
   },
   "quantization": "int8 Conv weights per output channel with a float DequantizeLinear before each Conv; float32 model inputs, outputs, and softmax; feature extraction, augmentation, and output averaging unchanged from iclabel.py",
-  "report_sha256": "5e94ac5fe9b484df4309e024de8c0a5b8e13553a121eb34e741030aa7dfe7c9a",
+  "report_sha256": "ef906db1185821f4750a0c254411ef7b59ccfc9bd7596ca59e269e3c79457700",
   "teacher_probabilities": {
     "path": "tools/iclabel/evaluation_teacher_probabilities.npy",
-    "sha256": "4378b436bcbf7aaf3752881b53ee60c11f5f9cdfde8f32cc7e9dc4d9ab92be07"
+    "sha256": "60bae83a40f77ecb255b505cd2761369598941186b05f88b2bc823ea78224b0b"
   },
   "thresholds": [
     [
