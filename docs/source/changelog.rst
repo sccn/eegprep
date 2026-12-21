@@ -17,9 +17,9 @@ Unreleased
   the extension or select ``sfp`` for an EGI Cartesian file named ``.xyz``.
   The reader warns about this case when it detects ``.xyz`` (#1300).
 
-- ``pop_topoplot`` now uses a light blue background, bold titles and a compact
-  color bar beside the last map on each page. A 6 by 6 grid opens at 900 by
-  900 pixels at 100 dpi. A single map opens at 560 by 420 pixels. (#1215)
+- ``pop_topoplot`` keeps the earlier EEGPrep figure layout and places a compact
+  color bar beside the last plotted scalp map on each page. Signed component
+  maps use ``-``, ``0`` and ``+`` labels. (#1215, #1338)
 
 - ``loadcnt`` now subtracts the baseline and scales Neuroscan CNT samples in
   double precision before rounding to single precision. This matches the

@@ -4,6 +4,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 from matplotlib.backend_bases import MouseEvent, NavigationToolbar2
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.collections import PathCollection
 import numpy as np
 import pytest
@@ -17,7 +18,6 @@ from eegprep.functions.popfunc.pop_topoplot import (
     pop_topoplot,
     pop_topoplot_dialog_spec,
 )
-from eegprep.functions.sigprocfunc.icadefs import icadefs
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.fixtures import create_test_eeg_with_ica
@@ -214,21 +214,47 @@ def test_plot_channel_locations_returns_valid_console_command():
     plt.close(figure)
 
 
-def test_pop_topoplot_component_page_matches_eeglab_layout():
-    eeg = create_test_eeg_with_ica(n_channels=6, n_samples=30, n_components=2)
-    (fig,) = pop_topoplot(eeg, 0, [1, 2], "title", [6, 6], electrodes="off", plot="off")
-    try:
-        assert fig.canvas.get_width_height() == (900, 900)
-        np.testing.assert_allclose(fig.get_facecolor()[:3], icadefs().BACKCOLOR)
-        first = fig.axes[0]
-        np.testing.assert_allclose(first.get_position(original=True).bounds, [0.13, 0.8224, 0.1023, 0.1026], atol=1e-4)
-        assert first.title.get_fontweight() == "bold"
-        assert first.title.get_fontsize() == 12.5
-        (bar,) = [axis for axis in fig.axes if axis.get_gid() == "cbar"]
-        np.testing.assert_allclose(bar.get_position(original=True).bounds, [0.3868, 0.8224, 0.00409, 0.1026], atol=1e-4)
-        assert [label.get_text() for label in bar.get_yticklabels()] == ["-", "0", "+"]
-    finally:
-        plt.close(fig)
+def test_pop_topoplot_component_page_layout(epochs):
+    (fig,) = pop_topoplot(epochs, 0, [1, 2], "title", [6, 6], electrodes="off", plot="off")
+    FigureCanvasAgg(fig).draw()
+
+    assert fig.canvas.get_width_height() == (1260, 1200)
+    assert fig.get_facecolor()[:3] == (1.0, 1.0, 1.0)
+    assert fig.axes[0].title.get_fontweight() == "normal"
+    (bar,) = [axis for axis in fig.axes if axis.get_gid() == "cbar"]
+    last_pos = fig.axes[1].get_position()
+    bar_pos = bar.get_position()
+    assert bar_pos.x0 == pytest.approx(last_pos.x1 + 0.02, abs=1e-4)
+    assert bar_pos.y0 == pytest.approx(last_pos.y0, abs=1e-4)
+    assert bar_pos.height == pytest.approx(last_pos.height, abs=1e-4)
+    assert bar_pos.x1 < 0.5
+    assert [label.get_text() for label in bar.get_yticklabels()] == ["-", "0", "+"]
+
+
+def test_pop_topoplot_colorbar_skips_trailing_nan(epochs):
+    (fig,) = pop_topoplot(epochs, 0, [1, 2, float("nan")], "title", [1, 3], plot="off")
+    FigureCanvasAgg(fig).draw()
+
+    (bar,) = [axis for axis in fig.axes if axis.get_gid() == "cbar"]
+    assert not fig.axes[2].images
+    assert bar.get_position().x0 == pytest.approx(fig.axes[1].get_position().x1 + 0.02, abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    ("typeplot", "items", "rowcols"),
+    [
+        (0, [1], [1, 1]),
+        (0, [*range(1, 33), 1, 2, 3, 4], [6, 6]),
+        (1, [0, 50, 100, 150, 200, 250], [2, 3]),
+    ],
+)
+def test_pop_topoplot_full_row_colorbar_fits_canvas(epochs, typeplot, items, rowcols):
+    (fig,) = pop_topoplot(epochs, typeplot, items, "title", rowcols, plot="off")
+    canvas = FigureCanvasAgg(fig)
+    canvas.draw()
+
+    (bar,) = [axis for axis in fig.axes if axis.get_gid() == "cbar"]
+    assert bar.get_tightbbox(canvas.get_renderer()).x1 <= canvas.get_width_height()[0]
 
 
 def test_pop_topoplot_component_pages_scale_each_map_to_own_absmax():
