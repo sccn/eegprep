@@ -118,13 +118,18 @@ the training bias unchanged.
 
 With ``posact='off'``, the default, ``runica`` then orients each component
 map ``w`` after training. When the absolute channel sum exceeds 0.3 times
-``sum(abs(w))``, the map is mostly one sign and gets a positive sum, which
-corresponds to an outward-facing dipole. Any other map gets a positive
-first entry of largest magnitude. The component's weights row, activation
-and nonzero bias change sign with its map, so channel projections do not
-change. On the double precision tutorial recording with ``pca=16``,
-EEGPrep and the ``runica`` of sccn/eeglab#1072 with ``'pythoncompat', 'on'``
-give all 16 components the same sign. After matching component order,
+``sum(abs(w))``, the map is mostly one sign and is flipped if needed so its
+sum is positive. Any other map gets a positive first entry of largest
+magnitude. This is a display convention that favors positive maps for
+mostly one-signed components. It does not establish the direction of a
+dipole, because the channel sum depends on the EEG reference. After average
+referencing, every map sums to about zero, so the largest entry decides.
+The component's weights row, activation and nonzero bias change sign with
+its map, so channel projections do not change.
+
+On the double precision tutorial recording with ``pca=16``, EEGPrep and
+the ``runica`` of sccn/eeglab#1072 with ``'pythoncompat', 'on'`` give all
+16 components the same sign. After matching component order,
 ``weights * sphere`` agrees to 1e-15 and the maps, its pseudo-inverse, to
 3.3e-13.
 

@@ -67,9 +67,10 @@ Behavior:
   the bias or how `runica` uses starting weights. With `posact='on'`, the
   final maps, weights and activations still follow the sign convention
   that makes each component's largest absolute activation positive. With
-  `posact='off'`, a map whose channel sum exceeds 0.3 times the sum of its
-  absolute values gets a positive sum, so mostly one-signed maps face
-  outward. Any other map gets a positive first entry of largest magnitude.
+  `posact='off'`, a map `w` with `abs(sum(w)) > 0.3 * sum(abs(w))` is
+  flipped if needed so its sum is positive. This convention shows mostly
+  one-signed maps as positive. The sum depends on the EEG reference. Any
+  other map gets a positive first entry of largest magnitude.
 - Existing ICA decompositions are saved in `EEG.etc.oldicaweights`,
   `EEG.etc.oldicasphere`, and `EEG.etc.oldicachansind` before being replaced.
 - Existing ICLabel classifications are removed when ICA is recomputed because they no longer describe the active components.
