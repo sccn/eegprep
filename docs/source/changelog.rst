@@ -10,6 +10,11 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- **Read locations** in ``pop_chanedit`` now asks for the file format after you
+  choose a file and records the choice in history. Keep ``autodetect`` to use
+  the extension or select ``sfp`` for an EGI Cartesian file named ``.xyz``.
+  The reader warns about this case when it detects ``.xyz`` (#1300).
+
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
   each continuous portion between boundary events, as ``pop_spectopo`` does
   (#1271). It skips portions shorter than one window and raises ``ValueError``

@@ -14,6 +14,7 @@ import pytest
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.storage import OffloadedData, eeg_data_shape
+from eegprep.functions.guifunc.file_dialogs import native_file_dialog_override
 from eegprep.functions.guifunc.select_multiple_datasets import select_multiple_datasets
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
@@ -1473,6 +1474,76 @@ def test_chanedit_action_dialog_applies_to_the_current_montage(tag, result, fiel
     actual = out["chanlocs"][1][field]
     assert actual == expected if isinstance(expected, str) else actual == pytest.approx(expected, abs=1e-12)
     assert command
+
+
+@pytest.mark.modal_dialogs
+@pytest.mark.parametrize(
+    ("filename", "selection", "filetype"),
+    [
+        ("cap.xyz", "BESA or EGI 3-D cartesian .sfp file", "sfp"),
+        ("cap.sfp", "autodetect", "autodetect"),
+        (None, None, None),
+        ("cap.xyz", None, None),
+    ],
+)
+def test_chanedit_read_locations_format_and_cancel(tmp_path, filename, selection, filetype):
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QFileDialog, QLineEdit
+
+    path = tmp_path / (filename or "cap.xyz")
+    path.write_text("Fz 0 8 4\nPz 0 -8 4\n")
+    app = QApplication.instance() or QApplication([])
+    seen = []
+
+    def choose_file():
+        chooser = app.activeModalWidget()
+        if not isinstance(chooser, QFileDialog):
+            return
+        seen.append(chooser.windowTitle())
+        if filename is None:
+            chooser.reject()
+        else:
+            chooser.findChild(QLineEdit, "fileNameEdit").setText(str(path))
+            chooser.accept()
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            seen.append(spec.function_name)
+            controls = controls_by_tag(spec)
+            if spec.function_name == "chanedit_load":
+                formats = controls["filetype"].string.split("|")
+                assert formats[0] == "autodetect"
+                assert controls["filetype"].value == 1
+                if selection is None:
+                    return None
+                return {"filetype": formats.index(selection) + 1}
+            values = {tag: control.value for tag, control in controls.items()}
+            timer = QTimer()
+            timer.timeout.connect(choose_file)
+            timer.start(20)
+            try:
+                controls["load"].callback.params["action"](values, values.update)
+            finally:
+                timer.stop()
+            return values
+
+    with native_file_dialog_override(False):
+        out, command = pop_chanedit(_eeg(), gui=True, renderer=Renderer(), return_com=True)
+
+    expected = ["pop_chanedit", "Load a channel location file"]
+    if filename is not None:
+        expected.append("chanedit_load")
+    assert seen == expected
+    if selection is None:
+        np.testing.assert_array_equal(out["chanlocs"], _eeg()["chanlocs"])
+        assert "'load'" not in command
+        return
+    assert [loc["labels"] for loc in out["chanlocs"]] == ["Fz", "Pz"]
+    assert out["chanlocs"][0]["X"] == 8
+    assert f"'load', {{'{path}' 'filetype' '{filetype}'}}" in command
+    replay = pop_chanedit(_eeg(), "load", [str(path), "filetype", filetype])
+    np.testing.assert_array_equal(out["chanlocs"], replay["chanlocs"])
 
 
 def test_chanedit_offers_lookup_for_labels_without_coordinates():

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ from eegprep.functions.miscfunc.value_parsing import is_empty_value, parse_key_v
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.convertlocs import convertlocs
 
+logger = logging.getLogger(__name__)
 
 CHANNEL_FORMATS: dict[str, dict[str, Any]] = {
     "loc": {"format": ("channum", "theta", "radius", "labels"), "skipline": 0},
@@ -40,6 +42,21 @@ CHANNEL_FORMATS: dict[str, dict[str, Any]] = {
     },
     "tsv": {"format": ("labels", "X", "Y", "Z"), "skipline": 1},
     "txt": {"format": ("labels", "sph_theta_besa", "sph_phi_besa"), "skipline": 0},
+}
+
+# readlocs.m chanformat order, omitting asc, dat and lay until the reader supports them.
+READ_FORMAT_TYPESTRINGS: dict[str, str] = {
+    "polhemus": "Polhemus native .elp file",
+    "besa": "BESA spherical .elp file",
+    "xyz": "Matlab .xyz file",
+    "sfp": "BESA or EGI 3-D cartesian .sfp file",
+    "loc": "EEGLAB polar .loc file",
+    "sph": "Matlab .sph spherical file",
+    "elc": "ASA .elc 3-D file",
+    "chanedit": "EEGLAB complete 3-D file",
+    "tsv": "BIDS .tsv file",
+    "mat": "Brainstorm Matlab file format",
+    "txt": "Fieldtrip .txt spherical file",
 }
 
 LIST_COLUMN_FORMATS = (
@@ -343,13 +360,20 @@ def _resolve_filetype(path: Path, options: dict[str, Any]) -> str:
     if requested and requested != "autodetect":
         return {"locs": "loc", "eloc": "loc"}.get(requested, requested)
     suffix = path.suffix.lower().lstrip(".")
-    return {
+    filetype = {
         "locs": "loc",
         "eloc": "loc",
         "ced": "chanedit",
         "elp": str(options.get("defaultelp") or "polhemus").lower(),
         "eps": "besa",
     }.get(suffix, suffix)
+    logger.info("readlocs(): '%s' format assumed from file extension", filetype)
+    if filetype == "xyz":
+        logger.warning(
+            'Matlab Cartesian coord. file extension (".xyz") detected. '
+            'If importing EGI Cartesian coords, force type "sfp" instead.'
+        )
+    return filetype
 
 
 def _looks_like_mat_file(path: Path) -> bool:
@@ -432,4 +456,4 @@ def _format_infos() -> list[dict[str, Any]]:
     ]
 
 
-__all__ = ["CHANNEL_FORMATS", "LIST_COLUMN_FORMATS", "readelp", "readeetraklocs", "readlocs"]
+__all__ = ["CHANNEL_FORMATS", "LIST_COLUMN_FORMATS", "READ_FORMAT_TYPESTRINGS", "readelp", "readeetraklocs", "readlocs"]

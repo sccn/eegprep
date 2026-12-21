@@ -22,10 +22,18 @@ are turned to put the nose at +X, and `originalnosedir` records `+Y`.
 The GUI presents the first channel in an EEGLAB-style channel editor. Type a
 channel number and press Enter, or use the arrows, to show another channel.
 The number stays inside 1 through the channel count. An edit is kept on the
-channel you leave, and Ok records every edit in order. Read locations imports a
-file in channel order; Look up locs matches the existing channel labels to a
-template. Labels without coordinates trigger a lookup prompt with a packaged
-montage, so no EEGLAB installation is needed.
+channel you leave, and Ok records every edit in order.
+
+**Read locations** imports a file in channel order. Choose the file, then use
+**File format** to keep `autodetect` (use the file extension) or select a format.
+For example, choose the BESA or EGI `.sfp` entry for an EGI Cartesian file
+named `cap.xyz`. History records the choice as `'filetype' 'sfp'` or, for
+automatic detection, `'filetype' 'autodetect'`. The list omits EEGLAB's `asc`,
+`dat` and `lay` formats.
+
+**Look up locs** matches the existing channel labels to a template. Labels
+without coordinates trigger a lookup prompt with a packaged montage, so no
+EEGLAB installation is needed.
 
 The action buttons also provide 2-D/3-D plots, head-center optimization,
 rotation, coordinate conversions, head-radius scaling, channel type/reference
