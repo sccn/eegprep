@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- ``pop_timtopo`` now centers the title above the scalp maps. The ERP figure
+  uses EEGLAB's layout, light blue background, trace colors, tick marks and
+  color bar position. The ERP and scalp map values are unchanged. (#1226)
+
 - ``readlocs`` now reads Brainstorm channels (``.mat``) and FieldTrip layouts
   (``.mat`` and ``.lay``). Unlike EEGLAB 7620314bc, it keeps channels with
   empty Brainstorm positions and uses available channel names instead of row
