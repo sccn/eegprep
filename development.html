@@ -724,6 +724,16 @@ the scientific body. The clustering contract separately records
 still runs when the optional branch is unavailable. These properties do not
 change the source guards, assertions, or pytest outcomes. A passing case with a
 false guard property is not evidence that the guarded behavior was validated.</p>
+<p>For the binary recording comparisons, check out
+<code class="docutils literal notranslate"><span class="pre">sccn/neuroscanio</span></code> at <code class="docutils literal notranslate"><span class="pre">5915f10abac2db12f07876b9cf994371973f6c49</span></code> and
+<code class="docutils literal notranslate"><span class="pre">sccn/erpssimport</span></code> at <code class="docutils literal notranslate"><span class="pre">0d92fbf7fe8d28975bdb681514b82b1d729d00a3</span></code>
+under the reference EEGLAB’s <code class="docutils literal notranslate"><span class="pre">plugins</span></code> directory. Install Fileio or
+FieldTrip-lite for the BDF helpers and Biosig for GDF. The reference setup
+copies the private BDF readers to a temporary directory. If the ERPSS
+decoder cannot run on your platform, setup builds it there with MATLAB’s
+C compiler. Configure the compiler with <code class="docutils literal notranslate"><span class="pre">mex</span> <span class="pre">-setup</span> <span class="pre">C</span></code> if needed.</p>
+<p>Fetch the recordings with <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">lfs</span> <span class="pre">pull</span></code> in the pinned <code class="docutils literal notranslate"><span class="pre">eeglab_tests</span></code>
+checkout. Install the Python <code class="docutils literal notranslate"><span class="pre">biosig</span></code> extra for the GDF comparisons.</p>
 <p>For the full contract selection, omit the <code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">gui</span></code> and <code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">slow</span></code> filters.
 MATLAB windows, progress dialogs, video rendering, full-recording ICA and
 multi-subject bootstraps can run for substantially longer than the numerical

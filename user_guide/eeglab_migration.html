@@ -1399,6 +1399,14 @@ scripts that table. Replay the recorded line in EEGLAB to open the dialog.</p></
 three extra samples. <code class="docutils literal notranslate"><span class="pre">loadcnt</span></code> stores the same 0-based sample offset as
 MATLAB <code class="docutils literal notranslate"><span class="pre">loadcnt</span></code>, and <code class="docutils literal notranslate"><span class="pre">pop_loadcnt</span></code> adds 1, matching <code class="docutils literal notranslate"><span class="pre">pop_loadcnt.m</span></code>
 line 152. The first boundary is kept because its duration is left unset.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_read_erpss</span></code> reads channel names from the ERPSS file header.
+The MATLAB erpssimport plugin leaves <code class="docutils literal notranslate"><span class="pre">EEG.chanlocs</span></code> empty.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_writeeeg(eeg,</span> <span class="pre">path,</span> <span class="pre">&quot;TYPE&quot;,</span> <span class="pre">&quot;GDF&quot;)</span></code> writes GDF 1.25 and keeps
+the original sample count. Text event types receive numeric codes.
+For <code class="docutils literal notranslate"><span class="pre">eeglab_data.set</span></code>, MATLAB’s <code class="docutils literal notranslate"><span class="pre">writeeeg</span></code> writes GDF 2.11 with
+one second per block. It pads the last block with 88 NaN samples per
+channel and rescales the data to the digital range 0 to 100. With
+overflow detection on, the largest sample reads back as NaN.</p></li>
 <li><p>File &gt; Import data &gt; Using the BIOSIG interface (<code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code>) reads EDF,
 BDF and GDF with the optional BioSig Python binding. The Extension Manager
 and the import menu can install it. For GDF, the binding always uses
