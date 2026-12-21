@@ -784,6 +784,8 @@ oracle. The job runs at 10:23 UTC on MATLAB R2024b and can be started
 manually with ``workflow_dispatch``. The bridge restores ``EEG.data`` from a
 float64 MAT variable after ``pop_loadset`` and checks that MATLAB saw the
 same shape, dtype, NaN, +Inf, -Inf, and values before any numeric comparison.
+For empty results, the bridge keeps the dimensions MATLAB held in memory,
+even when a two-file save records a different shape in the dataset header.
 An identity transfer of values float32 cannot represent runs before the
 other sanity cases. If that check fails, the job fails and does not open an
 issue. A MATLAB exception, and a cleaning wrapper that returns its input

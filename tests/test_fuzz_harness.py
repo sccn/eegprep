@@ -1471,6 +1471,68 @@ def test_replay_20261016_fuzz_mismatches(eeglab_matlab_engine, tmp_path):
         assert (home.read_bytes() if home.is_file() else None) == home_bytes
 
 
+_EEGREJ_SHAPE_20261220 = FuzzCase(
+    "eeg_eegrej",
+    EEGSpec(
+        channels=tuple(range(6, 26)),
+        start=1003,
+        length=1024,
+        decimate=2,
+        nan_channel=-1,
+        nan_start=0,
+        nan_length=0,
+        source="eeglab_data_with_ica_tmp",
+        events="keep+boundary",
+    ),
+    freeze_params(
+        {
+            "eegplot": True,
+            "regions": [[92.5, 140], [371.25, 198.75], [195.5, 241.5], [207.0, 392.25], [175.25, 7.75], [1, 1024]],
+            "stale_trials": True,
+        }
+    ),
+)
+
+
+def test_replay_20261220_eeg_eegrej_two_file_save(eeglab_matlab_engine, tmp_path):
+    """Replay issue #1284 with a two-file save after rejecting all samples."""
+    case = _EEGREJ_SHAPE_20261220
+    eeg = materialize_eeg(case)
+    assert data_sha256(np.asarray(eeg["data"])) == "fc4a70dbd3fbeaacd6cb762a9da27a1076e289c9ca0f7ded444441831dc5a48c"
+    home = Path.home() / "eeg_options.m"
+    home_bytes = home.read_bytes() if home.is_file() else None
+    engine = eeglab_matlab_engine
+    options_dir = tmp_path / "eeg_options"
+    original_path = _isolate_eeg_options(engine, options_dir)
+    try:
+        engine.eval("clear functions; eeglab_options;", nargout=0)
+        option_file = Path(str(engine.eval("char(option_file)", nargout=1)).strip()).expanduser()
+        assert option_file.resolve().is_relative_to(options_dir.resolve())
+        engine.eval(
+            "pop_editoptions('option_savetwofiles', 1); clear functions; clear eeg_options; eeglab_options;",
+            nargout=0,
+        )
+        assert int(engine.eval("option_savetwofiles", nargout=1)) == 1
+        assert int(engine.eval("option_single", nargout=1)) == 1
+
+        oracle = dispatch_matlab(MatlabWrapper(engine), case, copy.deepcopy(eeg))
+        python = dispatch_python(case, copy.deepcopy(eeg))
+        assert oracle["data"].shape == (20, 0)
+        assert oracle["trials"] == 0
+        assert oracle["pnts"] == 0
+        assert python["data"].shape == (20, 0)
+        assert python["trials"] == 1
+        outcome = evaluate_case(
+            case, lambda _: eeg, _CallBackend(lambda *_: python), _CallBackend(lambda *_: oracle), load_tolerances()
+        )
+        assert outcome.diverged is False, outcome.detail
+        assert "stored trials value was 0" in outcome.detail
+    finally:
+        engine.path(original_path, nargout=0)
+        engine.eval("clear icadefs eeg_options; eeglab_options;", nargout=0)
+        assert (home.read_bytes() if home.is_file() else None) == home_bytes
+
+
 def test_replay_20261015_fuzz_mismatches(eeglab_matlab_engine):
     """Replay the 20261015 filings against EEGLAB. Run with --eeglab-backend=matlab -s."""
     engine = MatlabWrapper(eeglab_matlab_engine)
