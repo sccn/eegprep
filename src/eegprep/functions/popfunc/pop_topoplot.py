@@ -349,7 +349,8 @@ def _add_map_colorbar(
     low, high = limits
     if component and low < 0 < high:
         bar.set_yticks([0.0, -low / (high - low), 1.0], ["-", "0", "+"])
-        bar.tick_params(labelsize=icadefs().AXES_FONTSIZE_L + 2)
+        # Keep the polarity labels inside a full 300 px wide component page.
+        bar.tick_params(direction="in", pad=0.5, labelsize=icadefs().AXES_FONTSIZE_L + 2)
 
 
 def _numeric_maplimits(maplimits: Any) -> tuple[float, float] | None:
