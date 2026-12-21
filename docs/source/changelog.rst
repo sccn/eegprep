@@ -10,6 +10,13 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- With PCA and ``posact='off'``, ``runica`` now makes the first entry of
+  largest magnitude on each principal axis positive. This can reverse the
+  sign of corresponding ``weights``, ``bias`` and ``activations`` in ``runica``,
+  and ``icaweights``, ``icawinv``, ``icaact`` and ``etc.icaweights_beforerms``
+  in ``eeg_runica`` and ``pop_runica``. Channel projections and full rank
+  runs without PCA are unchanged. (#1214)
+
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
   each continuous portion between boundary events, as ``pop_spectopo`` does
   (#1271). It skips portions shorter than one window and raises ``ValueError``

@@ -26,7 +26,7 @@ import numpy as np
 from scipy.linalg import sqrtm, pinv, eig
 from ...plugins.clean_rawdata.private.ransac import rand_permutation
 from ..miscfunc.matlab_inputs import scalar_index
-from ..miscfunc.misc import finite_pinv
+from ..miscfunc.misc import canonicalize_signs, finite_pinv
 from ..miscfunc.value_parsing import parse_key_value_args
 from . import runica_matmul as _runica_matmul
 
@@ -212,6 +212,10 @@ def runica(data, *args, **kwargs):
     estimate is below the channel count. Compare spheres on the signal
     subspace, or compare the ``pop_runica`` decomposition to the rank-reduced
     PCA projection.
+
+    With PCA and the default ``posact='off'``, the first entry of largest
+    magnitude on each principal axis is positive. This removes dependence
+    on the eigensolver's choice of sign, which EEGLAB keeps.
 
     On the average-referenced tutorial recording, the rank-31 PCA projectors
     from ``eig`` agree between EEGLAB d0963be9 (MATLAB R2025b) and EEGPrep to
@@ -530,9 +534,10 @@ def runica(data, *args, **kwargs):
         PCEigenVec = PCEigenVec.real
 
         PCindex = np.argsort(PCeigenval)[::-1]  # descending order
-        PCEigenVectors = PCEigenVec[:, PCindex]
-
-        eigenvectors = PCEigenVectors
+        eigenvectors = PCEigenVec[:, PCindex]
+        # posact orients components by peak activation and keeps the original training bias.
+        if posactflag == 'off':
+            eigenvectors = canonicalize_signs(eigenvectors)
         data = _matmul(eigenvectors[:, :ncomps].T, data)
 
     if sphering == 'on':

@@ -108,6 +108,13 @@ call does not reduce rank. Its sphering matrix is
 ``2 * inv(sqrtm(cov(data)))``, which is not meaningful along the
 average-reference direction.
 
+For both explicit and automatic PCA, ``runica`` with ``posact='off'``
+orients each principal axis so the first entry of largest magnitude is
+positive. This prevents differences in eigenvector signs across systems
+from reversing component polarity. EEGLAB keeps the signs chosen by its
+eigensolver. A component's map and activity may therefore both have the
+opposite sign in EEGLAB, with the same projection back to the channels.
+
 The rank-31 reconstruction is the PCA projection of the recording. On the
 average-referenced tutorial data, EEGPrep stays on that projection to
 5.4e-13. EEGLAB's projectors agree with EEGPrep's to 2.3e-13 before scaling.

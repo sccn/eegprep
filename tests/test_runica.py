@@ -9,6 +9,7 @@ IMPORTANT: For parity tests, use rndreset='off' to ensure deterministic behavior
 with seed 5489 (MATLAB default). This allows exact comparison of results.
 """
 
+import importlib
 import os
 import tempfile
 import unittest
@@ -23,6 +24,7 @@ from scipy.optimize import linear_sum_assignment
 
 from eegprep.functions.sigprocfunc.runica import runica
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
+from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.popfunc.eeg_runica import _matlab_eps, eeg_runica
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_reref import pop_reref
@@ -356,6 +358,42 @@ class TestRunicaParity(unittest.TestCase):
         np.testing.assert_allclose(reconstructed, _runica_pca_projection(python_data, 31), rtol=1e-10, atol=1e-12)
         _aligned, correlations = _aligned_mixing_columns(maps, python["icawinv"])
         self.assertGreaterEqual(float(correlations.min()), 0.9999)
+
+
+def test_runica_pca_is_invariant_to_eigenvector_column_signs(monkeypatch):
+    data = pop_loadset("sample_data/eeglab_data.set")["data"][:6, :600].astype(float)
+    avg_ref = data - data.mean(axis=0, keepdims=True)
+    options = dict(extended=1, maxsteps=5, verbose="off", rndreset="off")
+
+    def decompose():
+        direct = runica(data, pca=4, return_activations=True, **options)
+        auto = pop_runica(_eeg_from(avg_ref), icatype="runica", interrupt="off", **options)
+        assert auto["icaweights"].shape == (5, 6)
+        return direct, auto
+
+    def flipped_eig(covariance):
+        values, vectors = eig(covariance)
+        return values, vectors * [-1, 1, -1, -1, 1, -1]
+
+    expected, expected_auto = decompose()
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.sigprocfunc.runica"), "eig", flipped_eig)
+    actual, actual_auto = decompose()
+    for result, reference in zip(actual, expected, strict=True):
+        np.testing.assert_allclose(result, reference, rtol=0, atol=1e-13)
+    for field in ("icaweights", "icasphere", "icawinv", "icaact"):
+        np.testing.assert_allclose(actual_auto[field], expected_auto[field], rtol=0, atol=1e-13)
+    np.testing.assert_allclose(
+        actual_auto["etc"]["icaweights_beforerms"], expected_auto["etc"]["icaweights_beforerms"], rtol=0, atol=1e-13
+    )
+
+
+def test_pop_runica_pca_16_sample_data_has_deterministic_component_signs():
+    eeg = pop_loadset("sample_data/eeglab_data.set")
+    out = pop_runica(eeg, icatype="runica", extended=1, pca=16, interrupt="off", verbose="off")
+    unmixing = finite_matmul(out["icaweights"], out["icasphere"])
+    assert unmixing.shape == (16, 32)
+    assert np.min(np.abs(unmixing[:, 0])) > 1e-3
+    np.testing.assert_array_equal(np.sign(unmixing[:, 0]), [1, -1, -1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1])
 
 
 def test_pop_runica_uses_covariance_eigenvalue_rank_when_matrix_rank_is_full():
