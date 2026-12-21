@@ -366,11 +366,6 @@ def test_frozen_teacher_matches_the_netICL_network():
     with torch.no_grad():
         output = model(*(torch.from_numpy(np.ascontiguousarray(array)) for array in prepare_network_inputs(features)))
 
-    # The teacher came from ONNX Runtime float32 kernels and this reference from eager PyTorch
-    # kernels on the same weights (measured on the 217 evaluation components: max abs diff
-    # 1.19e-06, mean 7.6e-08). The bound is the one used for eager PyTorch versus the float32
-    # ONNX export on the CI platforms and is over 100 times below the 0.015 probability gate,
-    # so a different network would still fail.
     np.testing.assert_allclose(postprocess_network_output(output.numpy()), teacher, rtol=1e-4, atol=1e-5)
 
 
@@ -427,7 +422,7 @@ def test_production_runtime_reproduces_the_frozen_float32_teacher():
     probabilities = postprocess_network_output(run_iclabel_net(*prepare_network_inputs(features)))
 
     # The native default is the float32 network the teacher was frozen from, so unlike the 8-bit
-    # file it matches to float32 noise on every one of the 217 components, not just inside the gate.
+    # file it matches to float32 noise on every component, not just inside the gate.
     np.testing.assert_allclose(probabilities, teacher, rtol=1e-4, atol=1e-5)
 
 
@@ -455,10 +450,6 @@ def test_packaged_full_precision_model_matches_torch_on_the_evaluation_component
 
     packaged = run_iclabel_net(*inputs)
 
-    # Measured on the 217 evaluation components with ONNX Runtime 1.32.0 and PyTorch 2.12.1: the raw
-    # network outputs differ by at most 2.1e-06 and the averaged probabilities by at most 1.2e-06
-    # (mean 7.6e-08), four orders of magnitude inside the 0.015 gate that the 8-bit file only just
-    # meets with 0.01346.
     np.testing.assert_allclose(packaged, reference, rtol=1e-4, atol=1e-5)
     metrics = compare_predictions(postprocess_network_output(reference), postprocess_network_output(packaged))
     assert metrics["top1_agreement"] == 1.0
