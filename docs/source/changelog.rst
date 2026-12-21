@@ -10,9 +10,15 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The ICLabel int8 check now covers all seven classes across 2,526 components. Only Heart remains unverified (2 components). (#404)
+
 - ``pop_topoplot`` keeps the earlier EEGPrep figure layout and places a compact
   color bar beside the last plotted scalp map on each page. Signed component
   maps use ``-``, ``0`` and ``+`` labels. (#1215, #1338)
+
+- ``loadcnt`` now subtracts the baseline and scales Neuroscan CNT samples in
+  double precision before rounding to single precision. This matches the
+  calibration in MATLAB's ``loadcnt`` from neuroscanio. (#391)
 
 - ``pop_timtopo`` now centers the title above the scalp maps. The ERP figure
   uses EEGLAB's layout, light blue background, trace colors, tick marks and
@@ -246,6 +252,9 @@ Version 0.6.0
   (``7620314b``). EEGLAB changed one line of ``std_spec.m``: the ``'psd'`` spectrum of a
   continuous recording that holds a boundary event is now computed, where EEGLAB stopped
   with an error. EEGPrep already computed it, and no EEGPrep result changes. (#1245)
+
+- Tests now compare the ``'psd'`` spectrum of a continuous recording containing a boundary
+  event with the spectrum from EEGLAB. No EEGPrep result changes. (#1249)
 
 - ``pop_chanedit(EEG, "lookup", ...)`` accepts the template names
   ``standard-10-5-cap385.elp``, ``standard_1005.elc``, and ``standard_1005.ced``
