@@ -4,13 +4,16 @@
 # list see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
+import subprocess
 import sys
 from pathlib import Path
 
 DOCS_SOURCE = Path(__file__).parent
+REPO_ROOT = DOCS_SOURCE.parent.parent
+CHANGELOG_DRAFT_MARKER = ".. towncrier-draft-entries\n"
 
 # Add the source directory to the path so we can import eegprep
-sys.path.insert(0, str(DOCS_SOURCE.parent.parent / "src"))
+sys.path.insert(0, str(REPO_ROOT / "src"))
 
 # -- Project information -------------------------------------------------------
 project = "eegprep"
@@ -310,5 +313,33 @@ def _parity_summary(app, docname, source):
     source[0] = source[0].replace(PARITY_SUMMARY_MARKER, summary)
 
 
+def _unreleased_changelog(app, docname, source, repo_root: Path = REPO_ROOT):
+    """Render pending Towncrier fragments on the changelog page."""
+    if docname != "changelog":
+        return
+    if CHANGELOG_DRAFT_MARKER not in source[0]:
+        raise RuntimeError("changelog.rst has lost its towncrier draft marker")
+    result = subprocess.run(
+        [sys.executable, "-m", "towncrier", "build", "--draft", "--version", "Unreleased"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(f"towncrier draft failed:\n{result.stderr or result.stdout}")
+    # Drop Towncrier's "Version Unreleased" title and underline.
+    _, _, body = result.stdout.partition("\n\n")
+    replacement = f"Unreleased\n==========\n\n{body}" if body.strip() else ""
+    source[0] = source[0].replace(CHANGELOG_DRAFT_MARKER, replacement)
+
+
+def _changelog_always_reread(app, env, added, changed, removed):
+    """Pick up new or deleted fragments outside the Sphinx source tree."""
+    return ["changelog"] if "changelog" in env.found_docs else []
+
+
 def setup(app):
     app.connect("source-read", _parity_summary)
+    app.connect("source-read", _unreleased_changelog)
+    app.connect("env-get-outdated", _changelog_always_reread)

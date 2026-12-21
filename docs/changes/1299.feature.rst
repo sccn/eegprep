@@ -1,0 +1,7 @@
+``readlocs`` now reads Brainstorm channels (``.mat``) and FieldTrip layouts
+(``.mat`` and ``.lay``). Unlike EEGLAB 7620314bc, it keeps channels with
+empty Brainstorm positions and uses available channel names instead of row
+numbers in ``.lay`` files. The largest absolute coordinate difference from
+EEGLAB was 4.3e-14 for ``easycapM20.mat`` and 9.95e-14 across six real files.
+A synthetic layout with a maximum x of exactly 400 stayed in pixels and
+differed by up to 1.91e-11 after projection onto the sphere.

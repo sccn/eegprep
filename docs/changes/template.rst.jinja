@@ -1,0 +1,16 @@
+{%- set ns = namespace(entries=[]) -%}
+{%- for _, categories in sections.items() -%}
+{%- for _, category_entries in categories.items() -%}
+{%- for text, issues in category_entries.items() -%}
+{%- set sort_key = (issues[-1].lstrip("#") | int(default=0)) if issues else 0 -%}
+{%- set ns.entries = ns.entries + [(sort_key, text, issues)] -%}
+{%- endfor -%}
+{%- endfor -%}
+{%- endfor -%}
+{% if ns.entries %}
+
+{% for _, text, issues in ns.entries | sort(attribute=0, reverse=True) %}
+- {{ text }}{{ " (" ~ (issues | join(", ")) ~ ")" if issues else "" }}
+
+{% endfor %}
+{% endif %}

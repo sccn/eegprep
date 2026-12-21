@@ -22,6 +22,7 @@
 #       Equivalent uv invocation when the executable bit or shebang is unavailable.
 #
 # Checks currently run:
+#   - Changelog edits use fragments outside releases.
 #   - Python syntax parsing for *.py files.
 #   - JSON, TOML and YAML syntax parsing.
 #   - Jupyter notebooks have no code-cell outputs or execution counts.
@@ -279,6 +280,31 @@ def check_python_ast(files: list[pathlib.Path], fix: bool) -> int:
     return record("Python syntax", 1, buf.getvalue())
 
 
+def check_changelog_not_edited_directly(files: list[pathlib.Path], changed_from: str | None) -> int:
+    changelog = "docs/source/changelog.rst"
+    if changelog not in {relpath(p) for p in files}:
+        return 0
+
+    name = "Changelog fragments"
+    if changed_from == "master" or (changed_from and changed_from.endswith("/master")):
+        return record(name, 0)
+
+    base_ref = changed_from
+    if base_ref is None:
+        develop = run_cmd(["git", "rev-parse", "--verify", "--quiet", "origin/develop"], check=False)
+        base_ref = "origin/develop" if develop.returncode == 0 else "HEAD"
+    base = run_cmd(["git", "show", f"{base_ref}:{changelog}"], check=False)
+    # The migration itself introduces the release marker.
+    if base.returncode or ".. towncrier release notes start" not in base.stdout:
+        return record(name, 0)
+
+    revision = f"{changed_from}...HEAD" if changed_from else "--cached"
+    diff = run_cmd(["git", "diff", revision, "--", "src/eegprep/__init__.py"])
+    if any(line.startswith("+__version__ =") for line in diff.stdout.splitlines()):
+        return record(name, 0)
+    return record(name, 1, f"Do not edit {changelog} directly. Add a fragment as described in docs/changes/README.rst.")
+
+
 def check_merge_conflicts(files: list[pathlib.Path], fix: bool) -> int:
     del fix
     files_with_conflicts = []
@@ -495,6 +521,8 @@ def main() -> int:
 
     echo(f"Checking {len(files)} file(s)")
     exit_codes = []
+    if not args.all_files and not args.files:
+        exit_codes.append(check_changelog_not_edited_directly(files, args.changed_from))
     for config in PRECOMMIT_CONFIGS:
         matched_files = get_matching_files(config.patterns, files, config.exclude_patterns)
         if not matched_files:
