@@ -28,8 +28,8 @@ channel you leave, and Ok records every edit in order.
 **File format** to keep `autodetect` (use the file extension) or select a format.
 For example, choose the BESA or EGI `.sfp` entry for an EGI Cartesian file
 named `cap.xyz`. History records the choice as `'filetype' 'sfp'` or, for
-automatic detection, `'filetype' 'autodetect'`. The list omits EEGLAB's `asc`,
-`dat` and `lay` formats.
+automatic detection, `'filetype' 'autodetect'`. The list omits EEGLAB's `asc`
+and `dat` formats.
 
 **Look up locs** matches the existing channel labels to a template. Labels
 without coordinates trigger a lookup prompt with a packaged montage, so no

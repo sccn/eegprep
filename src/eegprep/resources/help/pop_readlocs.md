@@ -7,6 +7,21 @@ supports common channel-location text formats such as `.locs`, `.ced`, `.sfp`,
 `.xyz`, `.sph`, `.elp`, `.elc`, and tab-separated files, plus packaged montage
 resources when they are supplied explicitly.
 
+For Brainstorm channel files (`.mat`), EEGPrep keeps the original units, uses
+the first coil for each MEG channel and appends available NAS, LPA and RPA
+fiducials. If a channel has an empty `Loc`, EEGPrep keeps its name and type
+with blank coordinates. EEGLAB stops reading the file in this case.
+
+FieldTrip layouts can be text files (`.lay`) or MATLAB files (`.mat` with
+`lay` or `layout`). For text files, EEGPrep uses the name starting in column
+six so channels can be matched by name. EEGLAB uses column one, which EEGPrep
+uses only when the name is missing. Rows named `COMNT` and `SCALE` are kept
+as channels.
+
+**Do not use FieldTrip layout coordinates for source localization.** The
+three dimensional coordinates are projected from a flat layout onto a sphere
+of radius 85. They do not measure sensor positions.
+
 Use `return_com=True` to get the replayable console command together with the
 loaded channel locations.
 

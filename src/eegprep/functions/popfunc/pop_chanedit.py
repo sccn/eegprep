@@ -419,7 +419,7 @@ def _read_format_dialog_spec() -> DialogSpec:
         ),
         help_text="pophelp('pop_readlocs')",
         known_differences=(
-            "The list omits unsupported asc, dat and lay formats.",
+            "The list omits unsupported asc and dat formats.",
             "EEGPrep keeps the load dialog title. EEGLAB leaves it blank.",
             "Help opens pop_readlocs instead of readlocs.",
         ),
