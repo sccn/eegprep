@@ -122,8 +122,10 @@ map ``w`` after training. When the absolute channel sum exceeds 0.3 times
 sum is positive. Any other map gets a positive first entry of largest
 magnitude. This is a display convention that favors positive maps for
 mostly one-signed components. It does not establish the direction of a
-dipole, because the channel sum depends on the EEG reference. After average
-referencing, every map sums to about zero, so the largest entry decides.
+dipole, because the channel sum depends on the EEG reference. When ICA
+uses all the channels of an average reference and PCA removes the null
+direction, each map sums to about zero, so its largest entry decides. With
+a subset of those channels (``chanind``), the sum rule can still apply.
 The component's weights row, activation and nonzero bias change sign with
 its map, so channel projections do not change.
 
