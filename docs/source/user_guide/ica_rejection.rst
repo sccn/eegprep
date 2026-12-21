@@ -108,12 +108,18 @@ call does not reduce rank. Its sphering matrix is
 ``2 * inv(sqrtm(cov(data)))``, which is not meaningful along the
 average-reference direction.
 
-For both explicit and automatic PCA, ``runica`` with ``posact='off'``
-orients each principal axis so the first entry of largest magnitude is
-positive. This prevents differences in eigenvector signs across systems
-from reversing component polarity. EEGLAB keeps the signs chosen by its
-eigensolver. A component's map and activity may therefore both have the
-opposite sign in EEGLAB, with the same projection back to the channels.
+For both explicit and automatic PCA, ``runica`` orients each principal
+axis before training so its first entry of largest magnitude is positive.
+This makes the training bias and the interpretation of starting weights
+independent of the signs chosen by the eigensolver. With ``posact='on'``,
+``runica`` still orients the final maps, weights and activations so each
+component's largest absolute activation is positive. This last step leaves
+the training bias unchanged.
+
+EEGLAB keeps the eigenvector signs chosen by its eigensolver. With the
+default starting weights, a map and its activity can both have the opposite
+sign in EEGLAB while projecting back to the same channel signals. With
+custom starting weights, different PCA signs can change the ICA solution.
 
 The rank-31 reconstruction is the PCA projection of the recording. On the
 average-referenced tutorial data, EEGPrep stays on that projection to

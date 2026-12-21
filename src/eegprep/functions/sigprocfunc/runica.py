@@ -213,9 +213,11 @@ def runica(data, *args, **kwargs):
     subspace, or compare the ``pop_runica`` decomposition to the rank-reduced
     PCA projection.
 
-    With PCA and the default ``posact='off'``, the first entry of largest
-    magnitude on each principal axis is positive. This removes dependence
-    on the eigensolver's choice of sign, which EEGLAB keeps.
+    Before training with PCA, each principal axis is oriented so its first
+    entry of largest magnitude is positive. This makes the training bias
+    and the interpretation of starting weights independent of eigenvector
+    signs. ``posact='on'`` still orients the final component maps, weights
+    and activations so each peak activation is positive.
 
     On the average-referenced tutorial recording, the rank-31 PCA projectors
     from ``eig`` agree between EEGLAB d0963be9 (MATLAB R2025b) and EEGPrep to
@@ -534,10 +536,7 @@ def runica(data, *args, **kwargs):
         PCEigenVec = PCEigenVec.real
 
         PCindex = np.argsort(PCeigenval)[::-1]  # descending order
-        eigenvectors = PCEigenVec[:, PCindex]
-        # posact orients components by peak activation and keeps the original training bias.
-        if posactflag == 'off':
-            eigenvectors = canonicalize_signs(eigenvectors)
+        eigenvectors = canonicalize_signs(PCEigenVec[:, PCindex])
         data = _matmul(eigenvectors[:, :ncomps].T, data)
 
     if sphering == 'on':

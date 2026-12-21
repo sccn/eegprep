@@ -360,26 +360,44 @@ class TestRunicaParity(unittest.TestCase):
         self.assertGreaterEqual(float(correlations.min()), 0.9999)
 
 
-def test_runica_pca_is_invariant_to_eigenvector_column_signs(monkeypatch):
+def _flipped_eig(covariance):
+    values, vectors = eig(covariance)
+    return values, vectors * [-1, 1, -1, -1, 1, -1]
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"posact": "on"}, {"posact": "on", "weights": np.eye(4) + 0.1}],
+    ids=["default", "posact", "posact-custom-weights"],
+)
+def test_runica_pca_is_invariant_to_eigenvector_column_signs(monkeypatch, options):
     data = pop_loadset("sample_data/eeglab_data.set")["data"][:6, :600].astype(float)
-    avg_ref = data - data.mean(axis=0, keepdims=True)
-    options = dict(extended=1, maxsteps=5, verbose="off", rndreset="off")
 
     def decompose():
-        direct = runica(data, pca=4, return_activations=True, **options)
-        auto = pop_runica(_eeg_from(avg_ref), icatype="runica", interrupt="off", **options)
-        assert auto["icaweights"].shape == (5, 6)
-        return direct, auto
+        return runica(
+            data, pca=4, extended=1, maxsteps=5, verbose="off", rndreset="off", return_activations=True, **options
+        )
 
-    def flipped_eig(covariance):
-        values, vectors = eig(covariance)
-        return values, vectors * [-1, 1, -1, -1, 1, -1]
-
-    expected, expected_auto = decompose()
-    monkeypatch.setattr(importlib.import_module("eegprep.functions.sigprocfunc.runica"), "eig", flipped_eig)
-    actual, actual_auto = decompose()
+    expected = decompose()
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.sigprocfunc.runica"), "eig", _flipped_eig)
+    actual = decompose()
     for result, reference in zip(actual, expected, strict=True):
         np.testing.assert_allclose(result, reference, rtol=0, atol=1e-13)
+
+
+def test_pop_runica_auto_pca_is_invariant_to_eigenvector_column_signs(monkeypatch):
+    data = pop_loadset("sample_data/eeglab_data.set")["data"][:6, :600].astype(float)
+    avg_ref = data - data.mean(axis=0, keepdims=True)
+
+    def decompose():
+        return pop_runica(
+            _eeg_from(avg_ref), icatype="runica", interrupt="off", extended=1, maxsteps=5, verbose="off", rndreset="off"
+        )
+
+    expected_auto = decompose()
+    assert expected_auto["icaweights"].shape == (5, 6)
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.sigprocfunc.runica"), "eig", _flipped_eig)
+    actual_auto = decompose()
     for field in ("icaweights", "icasphere", "icawinv", "icaact"):
         np.testing.assert_allclose(actual_auto[field], expected_auto[field], rtol=0, atol=1e-13)
     np.testing.assert_allclose(
