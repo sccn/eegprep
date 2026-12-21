@@ -10,6 +10,8 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- The ICLabel int8 check now covers all seven classes across 2,526 components. Only Heart remains unverified (2 components). (#404)
+
 - **Read locations** in ``pop_chanedit`` now asks for the file format after you
   choose a file and records the choice in history. Keep ``autodetect`` to use
   the extension or select ``sfp`` for an EGI Cartesian file named ``.xyz``.
