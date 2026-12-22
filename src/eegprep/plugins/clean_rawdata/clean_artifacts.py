@@ -288,29 +288,26 @@ def clean_artifacts(
     BUR = EEG  # default in case ASR is skipped
     if not _is_off(BurstCriterion):
         logger.info('Applying ASR burst repair...')
-        # Snapshot the pre-repair data to compare against the ASR-repaired
-        # result; clean_asr returns a fresh dataset (BUR) and leaves EEG intact.
-        original_data = EEG['data'].copy() if BurstRejection else None
-        useriemannian = _DISTANCE_MODES[distance]
+        asr_options: dict[str, Any] = dict(
+            cutoff=float(BurstCriterion),
+            ref_maxbadchannels=BurstCriterionRefMaxBadChns,
+            ref_tolerances=BurstCriterionRefTolerances,
+            useriemannian=_DISTANCE_MODES[distance],
+            maxmem=int(MaxMem),
+        )
         try:
-            BUR = clean_asr(
-                EEG,
-                cutoff=float(BurstCriterion),
-                ref_maxbadchannels=BurstCriterionRefMaxBadChns,
-                ref_tolerances=BurstCriterionRefTolerances,
-                use_gpu=False,
-                useriemannian=useriemannian,
-                maxmem=int(MaxMem),
-            )
+            if BurstRejection:
+                BUR, repaired_mask = clean_asr(EEG, return_mask=True, **asr_options)
+            else:
+                BUR = clean_asr(EEG, **asr_options)
         except ASRCalibrationError as exc:
             logger.warning("ASR calibration failed and the recording was left unchanged. %s", exc)
             BUR = EEG
+            if BurstRejection:
+                repaired_mask = np.zeros(EEG['data'].shape[1], dtype=bool)
 
         if BurstRejection:
-            # Determine unchanged samples: compare the pre-repair snapshot with
-            # the ASR-repaired data returned in BUR.
-            sample_mask = np.sum(np.abs(original_data - BUR['data']), axis=0) < 1e-8
-            del original_data
+            sample_mask = ~repaired_mask
             # Convert retained samples to inclusive zero-based intervals.
             retain_intervals = mask_to_intervals(sample_mask, value=True) - 1
 
