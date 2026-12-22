@@ -93,6 +93,7 @@ Do not write comments that restate the code. Comments are only allowed to explai
 
 ## Public APIs and Docs
 
+- For each user-facing change, add `docs/changes/<PR_or_issue>.<type>.rst` (`feature`, `bugfix`, `doc`, or `misc`) without a leading `- ` or trailing `(#n)`. See `docs/changes/README.rst`. Never edit `docs/source/changelog.rst` directly.
 - Public APIs need concise docstrings. Use the style already present in nearby code; Google-style is preferred for new public functions.
 - Skip docstrings for trivial private helpers with clear names.
 - Any user-facing EEGPrep change must include matching Sphinx updates under `docs/source/` in the same branch unless the change has no user-visible behavior. Update workflow/tutorial pages, examples, generated or hand-written API pages, troubleshooting notes, and migration notes where relevant.

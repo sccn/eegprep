@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from eegprep import pop_dipparams
 from eegprep.functions.studyfunc.pop_erpimparams import pop_erpimparams
 from eegprep.functions.studyfunc.pop_erpparams import pop_erpparams
 from eegprep.functions.studyfunc.pop_erspparams import pop_erspparams
@@ -270,3 +271,12 @@ def _reference_parameter_workflow(kind):
 
 for _kind in _PARAMETER_CASES:
     globals()[f"test_reference_pop_{_kind}params"] = _reference_parameter_workflow(_kind)
+
+
+def test_pop_dipparams_stores_defaults_options_and_command():
+    study = pop_dipparams({})
+    defaults = {"axistight": "off", "projimg": "off", "projlines": "off", "density": "off", "centrline": "on"}
+    assert study["etc"]["dipparams"] == defaults
+    updated, command = pop_dipparams(study, "density", "on", return_com=True)
+    assert updated["etc"]["dipparams"] == {**defaults, "density": "on"}
+    assert command == "STUDY = pop_dipparams(STUDY, density='on')"

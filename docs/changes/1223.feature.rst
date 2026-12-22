@@ -1,0 +1,3 @@
+Channel and component figures in ``spectopo`` and ``pop_spectopo`` now use
+EEGLAB's wider layout, light blue background, scalp map and color bar
+placement, inward ticks and larger labels.
