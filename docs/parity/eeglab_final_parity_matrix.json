@@ -871,31 +871,29 @@
       ],
       "eegprep_equivalent": [
         "eegprep.functions.studyfunc.pop_limo",
+        "eegprep.functions.studyfunc.pop_limoresults",
         "eegprep.functions.studyfunc.std_limo",
-        "eegprep.functions.studyfunc.std_limodesign"
+        "eegprep.functions.studyfunc.std_limodesign",
+        "eegprep.functions.studyfunc.std_limoresults",
+        "eegprep.functions.studyfunc.std_readfilelimo"
       ],
-      "status": "optional_dependency",
+      "status": "partial",
       "responsible_phase": "phase_4",
       "phase_issue": "#161 STUDY statistics, PAC, and LIMO-compatible workflows",
-      "optional_dependency": {
-        "name": "LIMO-compatible statistics backend",
-        "dependency_type": "external statistics workflow",
-        "fallback_behavior": "Build standalone design matrices with std_limodesign, and keep explicit NotImplementedError limitations for model execution and result browsing until EEGPrep owns or integrates a tested LIMO-compatible backend.",
-        "user_message": "EEGPrep builds LIMO-compatible design matrices but does not silently emulate EEGLAB LIMO model fitting, result computation, or browsing.",
-        "phase_contract": "Phase 4 implements the feasible standalone design layer and documents the external backend boundary for fitting/results."
-      },
-      "rationale": "LIMO is a separate MATLAB toolbox-level workflow. EEGPrep now owns design-matrix preparation while keeping model fitting and result browsing behind explicit external-backend limitations.",
+      "rationale": "EEGPrep builds designs, fits time-domain STUDY models and computes contrasts and group statistics. MATLAB MAT interchange, bootstrap, TFCE, LIMO plots and dialogs, non-time-domain measures, multifactor ANOVA and external limo_* functions remain unsupported.",
       "user_facing_surface": [
-        "STUDY LIMO menus",
         "pop_limo",
+        "pop_limoresults",
         "std_limo",
-        "std_limodesign"
+        "std_limodesign",
+        "std_limoresults",
+        "std_readfilelimo"
       ],
       "docs_targets": [
-        "docs/source/user_guide/study_workflows.rst",
-        "docs/source/user_guide/installation.rst"
+        "docs/source/user_guide/study_workflows.rst"
       ],
-      "test_notes": "Phase 4 tests std_limodesign matrix/export behavior and keeps limitation tests for model/result entry points; placeholder LIMO outputs are not acceptable."
+      "test_notes": "test_study_measures.py checks design export. test_limo_eeglab_tests.py exercises OLS, WLS, IRLS, group statistics, NPZ round trips and unsupported options.",
+      "follow_up_issue": "https://github.com/sccn/eegprep/issues/1130"
     },
     {
       "row_id": "optional-pac-workflows",

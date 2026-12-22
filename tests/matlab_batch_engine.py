@@ -234,6 +234,24 @@ def _decode(value):
     return value
 
 
+_READ_VARIABLE = "eegprep_read_value__"
+
+
+def read_matlab_value(engine, expression, directory):
+    """Read a MATLAB expression through a MAT-file, decoded like a BatchEngine output.
+
+    The real Engine cannot return a struct array and returns ``[]`` as
+    ``matlab.double``. This path gives the same Python value with both engines.
+    """
+    path = Path(directory) / f"{_READ_VARIABLE}.mat"
+    quoted = "'" + str(path).replace("'", "''") + "'"
+    engine.eval(
+        f"{_READ_VARIABLE} = {expression}; save({quoted}, '{_READ_VARIABLE}', '-v7'); clear {_READ_VARIABLE};",
+        nargout=0,
+    )
+    return _decode(scipy.io.loadmat(path, squeeze_me=False)[_READ_VARIABLE])
+
+
 class _Workspace:
     def __init__(self, engine):
         self._engine = engine

@@ -9,8 +9,6 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.cm import ScalarMappable
-from matplotlib.colors import Normalize
 
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
@@ -22,6 +20,7 @@ from eegprep.functions.popfunc.plot_utils import component_map_data, show_figure
 from eegprep.functions.popfunc.plot_utils import component_maps as ica_component_maps
 from eegprep.functions.popfunc.plot_utils import history_command as plot_history_command
 from eegprep.functions.sigprocfunc.axcopy import axcopy
+from eegprep.functions.sigprocfunc.cbar import cbar
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 
 # EEGLAB pop_topoplot.m line 465 resizes the axcopy window to [560 420] pixels (100 dpi).
@@ -257,9 +256,10 @@ def _plot_map_pages(
         page_labels = labels[page_start : page_start + per_page]
         fig, axes = plt.subplots(rows, cols, squeeze=False, figsize=(cols * 2.1, rows * 2.0))
         colorbar_image = None
-        plotted_axes = []
+        last_map_ax = None
+        last_map_col = -1
         redraws = {}
-        for ax, values, label in zip(axes.ravel(), page_maps, page_labels):
+        for idx, (ax, values, label) in enumerate(zip(axes.ravel(), page_maps, page_labels)):
             if values is None:
                 ax.axis("off")
                 continue
@@ -276,21 +276,19 @@ def _plot_map_pages(
             redraws[ax] = draw
             if ax.images:
                 colorbar_image = ax.images[-1]
-                plotted_axes.append(ax)
+                last_map_ax = ax
+                last_map_col = idx % cols
         for ax in axes.ravel()[len(page_maps) :]:
             ax.axis("off")
         # EEGLAB prints the figure title at the bottom (textsc at y=0.05), not the top.
         if topotitle:
             fig.text(0.5, 0.02, topotitle, ha="center", va="bottom", fontweight="bold")
-        fig.tight_layout(rect=(0, 0.05, 1, 1) if topotitle else (0, 0, 1, 1))
-        if colorbar and colorbar_image is not None:
-            _add_map_colorbar(
-                fig,
-                colorbar_image,
-                plotted_axes,
-                component=component,
-                maplimits=maplimits,
-            )
+        has_colorbar = colorbar and colorbar_image is not None and last_map_ax is not None
+        # Allow for cbar's 2% gap and 0.38 inches for the strip and tick labels.
+        right = 0.98 - 0.38 / (cols * 2.1) if has_colorbar and last_map_col == cols - 1 else 1.0
+        fig.tight_layout(rect=(0, 0.05 if topotitle else 0, right, 1))
+        if has_colorbar:
+            _add_map_colorbar(last_map_ax, colorbar_image, component=component, maplimits=maplimits)
         axcopy(fig, redraws, figsize=_ENLARGED_MAP_SIZE)
         figures.append(fig)
     return figures
@@ -315,24 +313,19 @@ def _draw_map(
 
 
 def _add_map_colorbar(
-    fig: Any,
+    anchor: Any,
     image: Any,
-    axes: list[Any],
     *,
     component: bool,
     maplimits: Any,
 ) -> None:
-    """Draw the shared scalp-map colorbar using EEGLAB's displayed limits."""
-    limits = _numeric_maplimits(maplimits)
-    mappable = image
-    if limits is not None:
-        mappable = ScalarMappable(norm=Normalize(vmin=limits[0], vmax=limits[1]), cmap=image.get_cmap())
-        mappable.set_array([])
-    cbar = fig.colorbar(mappable, ax=axes, shrink=0.7)
-    low, high = cbar.mappable.get_clim()
+    """Place the color strip beside the last plotted map on this page."""
+    limits = _numeric_maplimits(maplimits) or image.get_clim()
+    plt.sca(anchor)
+    bar = cbar("vert", 0, limits, cmap=image.get_cmap())
+    low, high = limits
     if component and low < 0 < high:
-        cbar.set_ticks([low, 0.0, high])
-        cbar.set_ticklabels(["-", "0", "+"])
+        bar.set_yticks([0.0, -low / (high - low), 1.0], ["-", "0", "+"])
 
 
 def _numeric_maplimits(maplimits: Any) -> tuple[float, float] | None:

@@ -12,13 +12,12 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import importlib
-
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from scipy.io import loadmat
 
+from eegprep.functions.adminfunc.eeglabcompat import start_matlab_engine
 from eegprep.functions.sigprocfunc.savefig import savefig
 from tests.fixtures import matlab_engine_available
 
@@ -194,7 +193,6 @@ def test_openfig_round_trip(tmp_path):
     """MATLAB openfig recovers line, image, and text stored by savefig."""
     if not matlab_engine_available():
         pytest.skip("MATLAB engine not available")
-    matlab_engine = importlib.import_module("matlab.engine")
 
     fig, _axes = _sample_figure()
     fig_path = tmp_path / "roundtrip.fig"
@@ -203,7 +201,7 @@ def test_openfig_round_trip(tmp_path):
     plt.close(fig)
     fig_literal = fig_path.as_posix().replace("'", "''")
     out_literal = out_path.as_posix().replace("'", "''")
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         engine.eval(
             f"""

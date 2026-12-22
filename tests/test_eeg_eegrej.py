@@ -265,6 +265,42 @@ class TestEEGEegrejExtended(unittest.TestCase):
         self.assertEqual(stims, [45.0])
         self.assertEqual(result["pnts"], 105)
 
+    def test_eeg_eegrej_unrounded_event_bounds(self):
+        """EEGLAB 7620314bc uses inclusive raw bounds and strict rounded bounds."""
+        latencies = [52.8, 53, 53.1, 100, 288.9, 289, 289.1, 300]
+        edge_latencies = [0.5, 1, 60, 60.2, 60.4, 61, 350, 350.3, 351, 400, 400.5]
+        cases = [
+            ([52.75, 289.25], latencies, 163, ["boundary", "h"], [52.5, 63], 237),
+            (
+                [53.25, 288.75],
+                latencies,
+                163,
+                ["f", "g", "boundary", "a", "b", "h"],
+                [52, 52.1, 52.5, 52.8, 53, 63],
+                237,
+            ),
+            ([52.5, 289.5], latencies, 162, ["boundary", "h"], [52.5, 62], 238),
+            (
+                [-3, 60.2],
+                edge_latencies,
+                340,
+                ["boundary", "f", "g", "h", "i", "j", "k"],
+                [0.5, 1, 290, 290.3, 291, 340, 340.5],
+                60,
+            ),
+        ]
+        for region, original, pnts, types, expected, duration in cases:
+            with self.subTest(region=region):
+                EEG = self.base_eeg.copy()
+                EEG.update(data=np.zeros((2, 400)), pnts=400, nbchan=2, xmax=3.99)
+                EEG["event"] = [{"type": t, "latency": lat} for t, lat in zip("abcdefghijk", original)]
+                result = eeg_eegrej(EEG, np.array([region]))
+                events = result["event"]
+                self.assertEqual(result["pnts"], pnts)
+                self.assertEqual([event["type"] for event in events], types)
+                np.testing.assert_allclose([event["latency"] for event in events], expected, atol=1e-9, rtol=0)
+                self.assertEqual(events[types.index("boundary")]["duration"], duration)
+
     def test_eeg_eegrej_empty_result_xmax_is_minus_one_sample(self):
         EEG = self.base_eeg.copy()
         result = eeg_eegrej(EEG, np.array([[1, 20]]))

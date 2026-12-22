@@ -22,6 +22,7 @@ from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
@@ -287,7 +288,7 @@ def test_std_precomp_fft_spectrum_matches_eeglab_std_spec(specparams, expected):
     group = _sample_fft_groups([1], **specparams)[0]
 
     assert group["name"] == "FPz"
-    # std_spec.m line 451: (1:floor(nfft/2)-1) * srate / nfft, 384 points at 128 Hz.
+    # std_spec.m line 454: (1:floor(nfft/2)-1) * srate / nfft, 384 points at 128 Hz.
     np.testing.assert_allclose(group["specfreqs"], np.arange(1, 192) * 128 / 384, rtol=1e-15, atol=0)
     # 1/3 Hz, 10 Hz and the last frequency (63.67 Hz).
     np.testing.assert_allclose(np.asarray(group["specdata"])[0, [0, 29, 190]], expected, rtol=1e-12, atol=0)
@@ -373,6 +374,15 @@ def test_matlab_std_readdata_psd_matches_std_precomp_on_continuous_data(eeglab_m
     _assert_psd_spectrum_matches_matlab_std_readdata(eeglab_matlab_engine, _SAMPLE_CONTINUOUS, specparams)
 
 
+@pytest.mark.parametrize("specparams", _PSD_SPECPARAMS)
+def test_matlab_std_readdata_psd_matches_std_precomp_on_continuous_data_with_a_boundary_event(
+    eeglab_matlab_engine, tmp_path, specparams
+):
+    dataset = tmp_path / "boundary.set"
+    pop_saveset(pop_select(pop_loadset(str(_SAMPLE_CONTINUOUS)), rmtime=[100, 110.25]), str(dataset))
+    _assert_psd_spectrum_matches_matlab_std_readdata(eeglab_matlab_engine, dataset, specparams)
+
+
 @pytest.mark.parametrize(
     ("specparams", "bins", "expected"),
     [
@@ -412,9 +422,14 @@ def test_std_precomp_cuts_continuous_data_into_one_second_epochs_as_eeglab_std_s
             [0, 9, 62],
             [55.741584777832031, 47.595394134521484, 22.533012390136719],
         ),
-        # EEGLAB stops in 'psd' mode on such a recording (spectcomp, spectopo.m line 960),
-        # so the 'psd' spectrum of these epochs has no EEGLAB value.
-        (None, [], []),
+        # EEGLAB 7620314bc, MATLAB R2025b: the same recording in 'psd' mode.
+        # std_spec.m line 303 clears the boundaries after epoching (sccn/eeglab#1036).
+        (None, [0, 10, 64], [28.256410598754883, 12.487186431884766, -15.830850601196289]),
+        (
+            {"specmode": "psd", "logtrials": "on"},
+            [0, 10, 64],
+            [18.337873458862305, 8.2494449615478516, -28.055877685546875],
+        ),
     ],
 )
 def test_std_precomp_leaves_out_the_one_second_epochs_that_hold_a_boundary_event(specparams, bins, expected):
@@ -442,9 +457,10 @@ def _continuous_study(points, boundaries=()):
     [
         # EEGLAB f958b876e, MATLAB R2025b, double precision: std_spec(EEG, ..., 'savetrials', 'on') on
         # the first points of sample_data/eeglab_data.set (128 Hz), power of channel FPz in the only
-        # 1 s epoch that is left. With the boundary event EEGLAB stops in 'psd' mode, as above.
+        # 1 s epoch that is left. At 7620314bc the boundary leaves the same epoch in both modes.
         (160, [], None, [0, 10, 64], [964.3383694740481, 4.3158511143984235, 0.00214517476829597]),
         (160, [], {"specmode": "fft"}, [0, 9, 62], [16535.273873611946, 13971.158095725219, 7.363456321694171]),
+        (256, [150.5], None, [0, 10, 64], [964.3383694740481, 4.3158511143984235, 0.00214517476829597]),
         (256, [150.5], {"specmode": "fft"}, [0, 9, 62], [16535.273873611946, 13971.158095725219, 7.363456321694171]),
     ],
 )

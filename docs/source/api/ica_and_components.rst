@@ -68,12 +68,12 @@ The ICA decomposition dialog lists the algorithms EEGPrep supports (Extended Inf
    :toctree: generated/
 
    eegprep.ICL_feature_extractor
-   eegprep.ICADefaults
    eegprep.compvar
    eegprep.eeg_amica
    eegprep.eeg_autocorr
    eegprep.eeg_autocorr_fftw
    eegprep.eeg_autocorr_welch
+   eegprep.eeg_dipselect
    eegprep.eeg_getica
    eegprep.eeg_icalabelstat
    eegprep.eeg_icflag

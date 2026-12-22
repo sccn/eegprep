@@ -675,12 +675,12 @@ def _single_trial_spectra(
 
 
 def _one_second_epochs(data: np.ndarray, eeg: dict[str, Any]) -> np.ndarray:
-    """Cut a dataset with one trial into the 1 s epochs of std_spec.m (lines 265 to 303).
+    """Cut a dataset with one trial into the 1 s epochs of std_spec.m (lines 265 to 304).
 
     One epoch starts every 0.5 s. As in EEGLAB, only the boundary events are kept
     for the epoching, which drops the epochs that contain one or run past the end.
     When no epoch is left, EEGLAB stops with an error that depends on the recording
-    (eeg_regepochs.m line 106, pop_select.m line 278, std_spec.m lines 443 and 485).
+    (eeg_regepochs.m line 106, pop_select.m line 278, std_spec.m lines 444 and 486).
     """
     events = events_as_list(eeg.get("event"))
     continuous = eeg_emptyset()
@@ -712,7 +712,7 @@ def _spec_trial_unit(params: dict[str, Any]) -> str:
 
 
 def _fft_trial_power(data: np.ndarray, srate: float, nfft: int | None) -> tuple[np.ndarray, np.ndarray]:
-    """Return the single-trial power of the 'fft' mode of std_spec.m (lines 435 to 466).
+    """Return the single-trial power of the 'fft' mode of std_spec.m (lines 436 to 467).
 
     Each epoch is detrended, tapered with a Hamming window over its whole length
     and transformed. The power is the squared magnitude, without normalization,
@@ -728,7 +728,7 @@ def _fft_trial_power(data: np.ndarray, srate: float, nfft: int | None) -> tuple[
 def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
     """Average single-trial power into decibels as std_readdata.m (lines 277 to 283) does.
 
-    With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 307),
+    With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 308),
     the decibels of each trial are averaged. Otherwise the power is averaged first.
     """
     logtrials = params.get("logtrials", "notset")

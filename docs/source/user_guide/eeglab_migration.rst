@@ -785,6 +785,14 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   three extra samples. ``loadcnt`` stores the same 0-based sample offset as
   MATLAB ``loadcnt``, and ``pop_loadcnt`` adds 1, matching ``pop_loadcnt.m``
   line 152. The first boundary is kept because its duration is left unset.
+* ``pop_read_erpss`` reads channel names from the ERPSS file header.
+  The MATLAB erpssimport plugin leaves ``EEG.chanlocs`` empty.
+* ``pop_writeeeg(eeg, path, "TYPE", "GDF")`` writes GDF 1.25 and keeps
+  the original sample count. Text event types receive numeric codes.
+  For ``eeglab_data.set``, MATLAB's ``writeeeg`` writes GDF 2.11 with
+  one second per block. It pads the last block with 88 NaN samples per
+  channel and rescales the data to the digital range 0 to 100. With
+  overflow detection on, the largest sample reads back as NaN.
 * File > Import data > Using the BIOSIG interface (``pop_biosig``) reads EDF,
   BDF and GDF with the optional BioSig Python binding. The Extension Manager
   and the import menu can install it. For GDF, the binding always uses

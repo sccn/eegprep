@@ -1,0 +1,3 @@
+``eeg_eegrej`` now checks event latencies against the region bounds before
+rounding, as EEGLAB does. This affects only fractional bounds or bounds
+outside the recording.

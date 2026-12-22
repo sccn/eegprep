@@ -12,6 +12,7 @@ from matplotlib import pyplot as plt
 import numpy as np
 import pytest
 
+from eegprep import std_dipoleclusters
 from eegprep.functions.studyfunc.std_dipplot import std_dipplot
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.gui import close_reference_gui
@@ -163,3 +164,8 @@ def test_incompatible_coordinate_formats_are_not_combined():
 
     with pytest.raises(ValueError, match="incompatible coordinate formats"):
         std_dipplot(study, alleeg, clusters=2, plot=False)
+
+
+def test_std_dipoleclusters_points_to_existing_dipole_plots():
+    with pytest.raises(NotImplementedError, match="std_dipplot"):
+        std_dipoleclusters()
