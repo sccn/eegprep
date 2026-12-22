@@ -273,7 +273,6 @@ include = [
   "tools",
 ]
 exclude = [
-  "scripts/mne_iclabel_script.py",
   "scripts/test_flask.py",
   "scripts/tmp_pipeline_for_ppt.py",
   "src/eegprep/eeglab/**",
