@@ -200,6 +200,11 @@ To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
 ``ersp='on', itc='on', recompute='on'``.
 
+ERSP and ITC plots (``std_erspplot``, ``std_itcplot``, the channel plot
+dialog and the **Test** button) draw each row at its own frequency. When the
+frequencies are logarithmically spaced, the frequency axis is logarithmic
+and labelled in Hz.
+
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.

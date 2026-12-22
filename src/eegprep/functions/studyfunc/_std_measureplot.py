@@ -6,6 +6,7 @@ from copy import deepcopy
 from typing import Any
 
 import matplotlib.pyplot as plt
+from matplotlib.ticker import LogLocator, NullFormatter, ScalarFormatter
 import numpy as np
 
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
@@ -423,6 +424,21 @@ def _draw_line_significance(
         axis.fill_between(x_axis, 0, 1, where=mask, color="gold", alpha=0.14, transform=axis.get_xaxis_transform())
 
 
+def _draw_time_frequency_image(
+    axis: Any, image: np.ndarray, times: np.ndarray, freqs: np.ndarray, **kwargs: Any
+) -> Any:
+    """Draw each row at its own frequency, on a log axis when the frequencies are log-spaced."""
+    freqs = np.asarray(freqs, dtype=float)
+    mesh = axis.pcolormesh(times, freqs, image, shading="nearest", **kwargs)
+    # std_plottf.m lines 148 to 152 ('freqscale', 'auto'); midind is 1-based there.
+    if freqs.size > 2 and freqs[0] > 0 and abs(freqs[freqs.size // 2 - 1] / freqs[-1] - 0.5) >= 0.1:
+        axis.set_yscale("log")
+        axis.yaxis.set_major_locator(LogLocator(subs=(1.0, 2.0, 5.0)))
+        axis.yaxis.set_major_formatter(ScalarFormatter())
+        axis.yaxis.set_minor_formatter(NullFormatter())
+    return mesh
+
+
 def _plot_grouped_images(
     grouped: GroupedMeasure,
     datatype: str,
@@ -443,13 +459,7 @@ def _plot_grouped_images(
     for axis, panel in zip(axes.flat, panels):
         condition_index, group_index, label, image = panel
         kwargs = {"vmin": limits[0], "vmax": limits[1]} if limits.size == 2 else {}
-        mesh = axis.imshow(
-            image,
-            aspect="auto",
-            origin="lower",
-            extent=[float(x_axis[0]), float(x_axis[-1]), float(y_axis[0]), float(y_axis[-1])],
-            **kwargs,
-        )
+        mesh = _draw_time_frequency_image(axis, image, x_axis, y_axis, **kwargs)
         mask = _image_mask(statistics, condition_index, group_index)
         if mask is not None and mask.shape == image.shape and np.any(mask):
             axis.contour(x_axis, y_axis, mask.astype(float), levels=[0.5], colors="white", linewidths=1.0)
@@ -541,12 +551,7 @@ def _plot_multiple_targets(
             axis.plot(x_axis, mean)
             axis.set_xlabel("Time (ms)" if datatype == "erp" else "Frequency (Hz)")
         else:
-            axis.imshow(
-                mean,
-                aspect="auto",
-                origin="lower",
-                extent=[float(x_axis[0]), float(x_axis[-1]), float(y_axis[0]), float(y_axis[-1])],
-            )
+            _draw_time_frequency_image(axis, mean, x_axis, y_axis)
         axis.set_title(title)
     for axis in axes.flat[len(targets) :]:
         axis.set_visible(False)
@@ -817,12 +822,7 @@ def _plot_image(
             raise ValueError("time-frequency measure data must be 3-D or 4-D")
     image = np.nanmean(np.stack(images, axis=0), axis=0)
     fig, ax = plt.subplots(figsize=(7, 4.8))
-    mesh = ax.imshow(
-        image,
-        aspect="auto",
-        origin="lower",
-        extent=[float(x_axis[0]), float(x_axis[-1]), float(y_axis[0]), float(y_axis[-1])],
-    )
+    mesh = _draw_time_frequency_image(ax, image, x_axis, y_axis)
     ax.set_xlabel("Time (ms)")
     ax.set_ylabel("Frequency (Hz)")
     ax.set_title(title or f"STUDY {datatype.upper()}")

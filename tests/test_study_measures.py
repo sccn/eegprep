@@ -24,11 +24,14 @@ from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.studyfunc._std_measureplot import plot_measure_data
 from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
 from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_erspplot import std_erspplot
 from eegprep.functions.studyfunc.std_interp import std_interp
+from eegprep.functions.studyfunc.std_itcplot import std_itcplot
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_readdata import (
@@ -1172,7 +1175,7 @@ def test_precomp_ersp_test_button_plots_an_image_and_refuses_continuous_data():
     action = _precomp_action(spec, "ersp_test")
 
     figure = action({"ersp_params": "'cycles', [3 0.8], 'nfreqs', 10, 'ntimesout', 12"}, {}.update)
-    assert figure.axes[0].images[0].get_array().shape == (10, 12)
+    assert figure.axes[0].collections[0].get_array().shape == (10, 12)
     plt.close(figure)
 
     with pytest.raises(ValueError, match="Error while calling function, check syntax"):
@@ -1182,6 +1185,43 @@ def test_precomp_ersp_test_button_plots_an_image_and_refuses_continuous_data():
     datasets[0]["trials"] = 1
     with pytest.raises(ValueError, match="Cannot calculate ERSP/ITC on continuous data"):
         action({"ersp_params": ""}, {}.update)
+
+
+def _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs):
+    axis = figure.axes[0]
+    artist = axis.collections[0]
+    values = np.asarray(artist.get_array()).reshape(len(freqs), len(times))
+    figure.canvas.draw()
+    pixels = np.asarray(figure.canvas.buffer_rgba()).astype(int)
+    column = len(times) // 2
+    for row in range(1, len(freqs) - 1):
+        x, y = axis.transData.transform((times[column], freqs[row]))
+        shown = pixels[pixels.shape[0] - 1 - int(y), int(x)]
+        np.testing.assert_allclose(
+            shown, artist.to_rgba(values[row, column], bytes=True), atol=1, err_msg=str(freqs[row])
+        )
+
+
+@pytest.mark.parametrize("freqs", [np.geomspace(3.0, 100.0, 8), np.linspace(4.0, 50.0, 8)], ids=["log", "linear"])
+def test_time_frequency_image_draws_each_row_at_its_frequency(freqs):
+    """std_plottf.m lines 148 to 152 and tftopo.m 'logfreq', 'native'."""
+    times = np.linspace(-200.0, 600.0, 5)
+    data = np.tile(np.arange(freqs.size, dtype=float)[:, None], (2, 1, times.size))
+
+    figure = plot_measure_data([data], "ersp", times, freqs)
+    _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs)
+    plt.close(figure)
+
+
+@pytest.mark.parametrize("plotter", [std_erspplot, std_itcplot])
+def test_study_time_frequency_plot_draws_each_row_at_its_frequency(plotter):
+    study, datasets = _study_pair()
+    erspparams = {"cycles": [3, 0.5], "freqs": [8, 40], "nfreqs": 6, "timesout": 5, "baseline": np.nan}
+    study, datasets = std_precomp(study, datasets, [1], ersp="on", itc="on", erspparams=erspparams)
+
+    _study, _cells, times, freqs, figure = plotter(study, datasets, channels=[1])
+    _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs)
+    plt.close(figure)
 
 
 @pytest.mark.parametrize(("chanorcomp", "ending"), [("channels", "...'"), ("components", "...")])
