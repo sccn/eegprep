@@ -127,14 +127,14 @@ def _eegrej(
     if events_out and all("latency" in ev for ev in events_out):
         ori_lat = np.array([float(ev.get("latency", float("nan"))) for ev in events_out], dtype=float)
         lat = ori_lat.copy()
-        # eeg_eegrej.m includes both endpoints before rounding or clipping.
+        # eeg_eegrej.m (27c1af4c, lines 113-119) includes both endpoints
+        # of the raw bounds and of the rounded, clamped bounds.
         rejected = np.zeros(ori_lat.size, dtype=bool)
         for beg, end in raw_regions:
             rejected |= (ori_lat >= beg) & (ori_lat <= end)
 
-        # eeg_insertbound.m also removes events strictly inside the rounded bounds.
         for beg, end in r:
-            rejected |= (ori_lat > beg) & (ori_lat < end)
+            rejected |= (ori_lat >= beg) & (ori_lat <= end)
             span = int(end - beg + 1)
             lat[ori_lat > beg] -= span
 

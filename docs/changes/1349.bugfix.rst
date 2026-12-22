@@ -1,0 +1,4 @@
+``eeg_eegrej`` now removes ordinary events on the first and last removed samples
+when region limits fall between samples, matching EEGLAB since sccn/eeglab#1088.
+This also applies to time ranges in ``pop_select``. Boundary events and their
+durations are unchanged.
