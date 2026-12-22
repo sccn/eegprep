@@ -1,6 +1,7 @@
 """Shared helpers for EEG and MNE conversion."""
 
 from copy import deepcopy
+from datetime import date, datetime
 import re
 
 import numpy as np
@@ -107,7 +108,7 @@ def _build_mne_info_and_montage(EEG, mne):
     types = [_eeg_type_to_mne(loc.get('type'), accepted) for loc in locs]
     # The EEG label GSR aliases bio, but native MNE gsr data is conductance.
     etc = EEG['etc'] if isinstance(EEG.get('etc'), dict) else {}
-    for name in etc.get('mne_info', {}).get('gsr_channels', []):
+    for name in np.atleast_1d(etc.get('mne_info', {}).get('gsr_channels', [])).tolist():
         if name in names and _subject_text(locs[names.index(name)].get('type')).lower() == 'gsr':
             types[names.index(name)] = 'gsr'
     info = mne.create_info(names, float(EEG['srate']), types)
@@ -583,6 +584,16 @@ def _store_eeg_metadata_on_mne(inst, EEG, location_meta):
     meta['etc'] = deepcopy(etc)
     subject_info = dict(etc.get('mne_subject_info', {}))
     subject_info.pop('his_id', None)
+    # MAT files can return integer codes as doubles and empty dates as empty arrays.
+    for key in ('id', 'sex', 'hand'):
+        if key in subject_info:
+            subject_info[key] = int(subject_info[key])
+    for key in ('weight', 'height'):
+        if key in subject_info:
+            subject_info[key] = float(subject_info[key])
+    if 'birthday' in subject_info:
+        birthday = subject_info['birthday']
+        subject_info['birthday'] = None if is_empty_value(birthday) else date.fromisoformat(birthday)
     if subject_info:
         info['subject_info'] = subject_info
     _set_mne_subject(inst, _eeg_subject(EEG))
@@ -591,9 +602,9 @@ def _store_eeg_metadata_on_mne(inst, EEG, location_meta):
         if key not in measurement:
             continue
         if key == 'meas_date':
-            inst.set_meas_date(measurement[key])
+            inst.set_meas_date(datetime.fromisoformat(measurement[key]))
         elif key == 'bads':
-            info[key] = [name for name in measurement[key] if name in ch_names]
+            info[key] = [name for name in np.atleast_1d(measurement[key]).tolist() if name in ch_names]
         else:
             info[key] = deepcopy(measurement[key])
     ref = EEG.get('ref')
@@ -639,9 +650,13 @@ def _apply_mne_metadata_to_eeg(EEG, inst):
     etc.pop('mne_subject_info', None)
     etc.pop('mne_info', None)
     subject = dict(info.get('subject_info') or {})
+    if subject.get('birthday') is not None:
+        subject['birthday'] = subject['birthday'].isoformat()
     if subject.keys() - {'his_id'}:
         etc['mne_subject_info'] = deepcopy(subject)
     measurement = {key: deepcopy(info[key]) for key in _INFO_FIELDS if info.get(key)}
+    if 'meas_date' in measurement:
+        measurement['meas_date'] = measurement['meas_date'].isoformat()
     gsr_channels = [name for name, kind in zip(inst.ch_names, inst.get_channel_types()) if kind == 'gsr']
     if gsr_channels:
         measurement['gsr_channels'] = gsr_channels

@@ -155,7 +155,10 @@ signals before using ``icawinv`` for backprojection.
 The dataset name maps to the MNE description. EEGPrep keeps additional
 subject details in ``etc["mne_subject_info"]`` and stores the measurement date,
 line frequency, experimenter, project name, device information and bad
-channels in ``etc["mne_info"]``. Check these fields before sharing a recording.
+channels in ``etc["mne_info"]``. EEGPrep stores the measurement timestamp and
+date of birth as ISO 8601 text so they survive saving and reopening a
+``.set`` file. Conversion back to MNE restores the date types. Check these
+fields before sharing a recording.
 
 Group, condition, session, run, comments, reference, history, event and
 epoch descriptions, ``etc`` and the original ICA matrices travel in

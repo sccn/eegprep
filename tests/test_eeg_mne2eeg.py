@@ -4,7 +4,7 @@ Test suite for eeg_mne2eeg.py - MNE to EEGLAB conversion.
 This module tests the eeg_mne2eeg function that converts MNE objects to EEGLAB datasets.
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import unittest
 import sys
 import numpy as np
@@ -29,6 +29,7 @@ from eegprep.functions.miscfunc._eeg_mne import _apply_eeg_events_to_mne, _subje
 from eegprep.functions.miscfunc.eeg_eeg2mne import eeg_eeg2mne
 from eegprep.functions.miscfunc.eeg_mne2eeg import eeg_mne2eeg, _mne_events_to_eeglab_events
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EPOCHED_DATASET = REPO_ROOT / 'sample_data' / 'eeglab_data_epochs_ica.set'
@@ -332,6 +333,40 @@ class TestMNERoundTrip(unittest.TestCase):
         np.testing.assert_array_equal(restored.get_data(), data)
         restored.set_channel_types({'epoc': 'resp'}, on_unit_change='ignore')
         self.assertEqual(eeg_mne2eeg(restored)['chanlocs'][2]['type'].lower(), 'resp')
+
+    @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+    def test_mne_metadata_survives_set_file(self):
+        sample = pop_loadset(CONTINUOUS_DATASET)
+        data = sample['data'][[13, 2], :512].astype(float) * 1e-6
+        raw = mne.io.RawArray(data, mne.create_info(['Cz', 'F3'], sample['srate'], 'eeg'), verbose=False)
+        raw.set_meas_date(datetime(2020, 1, 2, 3, 4, 5, 123456, tzinfo=timezone.utc))
+        raw.info['subject_info'] = dict(
+            his_id='s1', birthday=date(1990, 1, 1), id=8, sex=1, hand=2, weight=70.5, height=1.75
+        )
+        raw.info['bads'] = ['Cz']
+        for version in ('6', '7.3'):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / 'recording.set'
+                pop_saveset(eeg_mne2eeg(raw), str(path), version=version)
+                restored = eeg_eeg2mne(pop_loadset(path))
+                for key in ('meas_date', 'subject_info', 'bads'):
+                    self.assertEqual(restored.info[key], raw.info[key])
+
+    @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
+    def test_single_channel_lists_and_empty_birthday_in_set_file(self):
+        sample = pop_loadset(CONTINUOUS_DATASET)
+        data = sample['data'][[0, 13], :128].astype(float) * 1e-6
+        info = mne.create_info(['Skin', 'Cz'], sample['srate'], ['gsr', 'eeg'])
+        info['bads'] = ['Cz']
+        info['subject_info'] = dict(his_id='s1', birthday=None)
+        raw = mne.io.RawArray(data, info, verbose=False)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'recording.set'
+            pop_saveset(eeg_mne2eeg(raw), str(path))
+            restored = eeg_eeg2mne(pop_loadset(path))
+        self.assertEqual(restored.info['subject_info'], raw.info['subject_info'])
+        self.assertEqual(restored.info['bads'], ['Cz'])
+        self.assertEqual(restored.get_channel_types(), ['gsr', 'eeg'])
 
     @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
     def test_saved_ica_follows_channel_names(self):
