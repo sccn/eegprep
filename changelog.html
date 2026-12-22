@@ -584,6 +584,9 @@ this change. With a subset of channels or components,
 dataset, and <code class="docutils literal notranslate"><span class="pre">EEG.stats.jpE</span></code> and <code class="docutils literal notranslate"><span class="pre">icajpE</span></code> keep one row per channel or
 component, as in EEGLAB. The subset still selects the rows whose single-channel
 measure can mark an epoch. (#1266)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_eegrej</span></code> now checks event latencies against the region bounds before
+rounding, as EEGLAB does. This affects only fractional bounds or bounds
+outside the recording. (#1254)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset()</span></code> called without a file name opens the file chooser, as in EEGLAB,
 instead of raising <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> accepts <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code>, so
 <code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">=</span> <span class="pre">pop_loadset()</span></code> in <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> stores the dataset and records the same
