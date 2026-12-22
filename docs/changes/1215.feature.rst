@@ -1,0 +1,3 @@
+``pop_topoplot`` keeps the earlier EEGPrep figure layout and places a compact
+color bar beside the last plotted scalp map on each page. Signed component
+maps use ``-``, ``0`` and ``+`` labels.

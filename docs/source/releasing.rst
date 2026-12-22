@@ -56,11 +56,14 @@ problems before a tag exists:
    gh workflow run release.yml --ref master -f dry_run=true
    gh run watch "$(gh run list --workflow=release.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 
-**2. Bump the version** in ``src/eegprep/__init__.py``, then commit and land it on
-``master``:
+**2. Bump the version** in ``src/eegprep/__init__.py``. Run Towncrier with the
+same version to add a new section to ``docs/source/changelog.rst`` and remove
+the collected fragments from ``docs/changes/``. Commit these changes together
+with the version bump and land the release on ``master``:
 
 .. code-block:: bash
 
+   uv run towncrier build --version 0.5.0 --yes
    git commit -am "release: 0.5.0"
    git checkout master && git merge --no-ff develop && git push origin master
 
@@ -89,8 +92,6 @@ If it fails, inspect and fix:
 .. code-block:: bash
 
    gh run view --log-failed
-
-**5. Add a section to** :ref:`changelog`.
 
 What the workflow does
 ======================
