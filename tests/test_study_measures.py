@@ -465,6 +465,37 @@ def test_std_precomp_ersp_names_the_wavelet_that_does_not_fit_and_runs_from_4hz(
     np.testing.assert_allclose(itc[np.ix_([0, -1], [0, -1])], expected, rtol=0, atol=np.spacing(np.float32(1)))
 
 
+# MATLAB R2025b, EEGLAB 7620314bc: eegprep_test_std_ersp fails for the first parameters of each case
+# (timefreq.m line 645) and returns these times and ITC corners with 'freqs', [4 64] added.
+@pytest.mark.parametrize(
+    ("pnts", "timesout", "message", "times", "itc"),
+    [
+        (
+            136,
+            [300.0, 400.0],
+            "143 sample window does not fit in the 136 sample epoch. Raise the lowest frequency",
+            [296.875, 398.4375],
+            [[0.348304190656, 0.4392985025], [0.05, 0.15]],
+        ),
+        (
+            None,
+            [1500.0, 1550.0],
+            "143 sample window, output times must lie between -441.406 and 1433.59 ms. Move the requested times",
+            [1500, 1546.875],
+            [[0.106734249403, 0.13686747038], [0.025, 0.125]],
+        ),
+    ],
+)
+def test_std_precomp_ersp_says_why_requested_times_cannot_be_computed(tmp_path, pnts, timesout, message, times, itc):
+    filename = _short_sample_epochs(tmp_path, pnts) if pnts else _SAMPLE_EPOCHS
+    with pytest.raises(ValueError, match=message):
+        _sample_ersp_group({"timesout": timesout}, filename)
+    group = _sample_ersp_group({"timesout": timesout, "freqs": [4.0, 64.0]}, filename)
+    np.testing.assert_array_equal(group["ersptimes"], times)
+    values = np.asarray(group["itcdata"][0])[np.ix_([0, -1], [0, -1])]
+    np.testing.assert_allclose(values, itc, rtol=0, atol=np.spacing(np.float32(1)))
+
+
 def _sample_fft_groups(channels, **specparams):
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
     study, _alleeg = std_precomp(
