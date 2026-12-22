@@ -347,7 +347,7 @@ def test_matlab_std_readdata_erpim_n400(eeglab_matlab_engine, eeglab_writable_st
     path = eeglab_writable_study / "n400clustedit.study"
     params = {"nlines": 10.0, "smoothing": 10.0}
     image, times, _, subjects, conditions, labels = call_matlab(
-        eeglab_matlab_engine, "eegprep_test_std_readdata_erpim", str(path), nargout=6, **params
+        eeglab_matlab_engine, "eegprep_test_std_readdata_erpim", str(path), "channels", nargout=6, **params
     )
     study, alleeg = pop_loadstudy(path)
     labels = labels.ravel().tolist()

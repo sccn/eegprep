@@ -20,6 +20,7 @@ import pytest
 import eegprep
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.miscfunc.misc import matlab_mtimes
 from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -30,7 +31,7 @@ from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dia
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_interp import std_interp
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
-from eegprep.functions.studyfunc.std_precomp import std_precomp
+from eegprep.functions.studyfunc.std_precomp import _erpimage_projection, std_precomp
 from eegprep.functions.studyfunc.std_readdata import (
     std_readdata,
     std_readerp,
@@ -328,10 +329,40 @@ def test_std_precomp_erpim_sorted():
     )
 
 
-def test_std_precomp_erpim_components():
+def test_erpim_projection_96_inputs():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    # Stack three blocks of recorded trials to exercise a second, partial block of 64 inputs.
+    data = np.concatenate(np.split(eeg["data"][:, :, :78], 3, axis=2), axis=0)
+    weights = matlab_mtimes(eeg["icaweights"][:3], eeg["icasphere"]).ravel()
+    projection = _erpimage_projection(weights, data)
+    # MATLAB R2025b, Apple Accelerate, first ten samples of the first projected trial.
+    expected = np.array(
+        [
+            -14.3901205,
+            -9.434681,
+            -17.871172,
+            -13.633179,
+            -16.28371,
+            -18.317717,
+            -15.465834,
+            -6.3975153,
+            -9.336671,
+            -6.7799816,
+        ],
+        dtype=np.float32,
+    )
+    np.testing.assert_array_equal(projection[:10, 0], expected)
+
+
+def _sample_component_image():
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
     study, _ = std_precomp(study, alleeg, "components", erpim="on", allcomps="on", erpimparams=_ERPIM_PARAMS)
     _, [image], _, _ = std_readdata(study, datatype="erpim", clusters=1)
+    return image
+
+
+def test_std_precomp_erpim_components():
+    image = _sample_component_image()
     assert image.shape == (1, 32, 10, 384)
     _assert_erpim_values(image[0, 0, 9, 373], 0.49002552032470703, 18.971149444580078)
     _assert_erpim_values(
@@ -368,13 +399,21 @@ def test_std_precomp_erpim_errors(dataset, params, error):
         std_precomp(study, alleeg, [1], erpim="on", erpimparams=params)
 
 
+def test_matlab_std_readdata_erpim_components(eeglab_matlab_engine):
+    reference = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_readdata_erpim", str(_SAMPLE_EPOCHS), "components", **_ERPIM_PARAMS
+    )
+    image = _sample_component_image()
+    _assert_erpim_values(image[0], np.moveaxis(reference, -1, 0), np.abs(reference).max())
+
+
 @pytest.mark.parametrize("sorttype", ["", "rt"])
 def test_matlab_std_readdata_erpim(eeglab_matlab_engine, sorttype):
     params = dict(_ERPIM_PARAMS)
     if sorttype:
         params["sorttype"] = sorttype
     image, times, events = call_matlab(
-        eeglab_matlab_engine, "eegprep_test_std_readdata_erpim", str(_SAMPLE_EPOCHS), nargout=3, **params
+        eeglab_matlab_engine, "eegprep_test_std_readdata_erpim", str(_SAMPLE_EPOCHS), "channels", nargout=3, **params
     )
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
     study, _ = std_precomp(study, alleeg, "channels", erpim="on", erpimparams=params)

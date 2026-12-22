@@ -1,5 +1,5 @@
-function [image, times, events, subjects, conditions, labels] = eegprep_test_std_readdata_erpim(filename, varargin)
-% Read all channels of a sample dataset or a writable copy of the N400 STUDY.
+function [image, times, events, subjects, conditions, labels] = eegprep_test_std_readdata_erpim(filename, kind, varargin)
+% Read channel or component images from a sample dataset or a writable N400 STUDY.
 if endsWith(filename, '.study')
     [folder, name, ext] = fileparts(filename);
     [STUDY, ALLEEG] = pop_loadstudy('filename', [name ext], 'filepath', folder);
@@ -16,10 +16,17 @@ else
     [STUDY, ALLEEG] = std_editset([], EEG, 'name', 'erpim', 'updatedat', 'off', ...
         'commands', { { 'index', 1, 'subject', 'S01' } });
 end
-labels = {ALLEEG(1).chanlocs.labels};
-[STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, {}, 'erpim', 'on', 'recompute', 'on', 'erpimparams', varargin);
+opts = {'erpim', 'on', 'recompute', 'on', 'erpimparams', varargin};
+if strcmp(kind, 'components')
+    [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, 'components', 'allcomps', 'on', opts{:});
+    selection = {'clusters', 1};
+else
+    labels = {ALLEEG(1).chanlocs.labels};
+    [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, {}, opts{:});
+    selection = {'channels', labels};
+end
 STUDY = pop_erpimparams(STUDY, 'default');
-[~, cells, times, ~, ev] = std_readdata(STUDY, ALLEEG, 'channels', labels, 'datatype', 'erpim');
+[~, cells, times, ~, ev] = std_readdata(STUDY, ALLEEG, selection{:}, 'datatype', 'erpim');
 image = double(cat(5, cells{:}));
 times = double(times);
 events = double(ev{1});

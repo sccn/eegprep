@@ -632,10 +632,7 @@ def _channel_erpimage(
 
 
 def _erpimage_projection(weights: np.ndarray, data: np.ndarray) -> np.ndarray:
-    """Apply one ICA row in the single precision order of the R2025b Mac reference."""
-    # eeg_getdatact projects one row per request. BLAS libraries group the
-    # products differently. The reference halves 64 partial sums down to
-    # four, then adds those in order.
+    """Project one ICA row using the float32 sum order measured with Apple Accelerate."""
     if weights.size == 1:
         return (weights[0] * data[0].astype(float)).astype(np.float32)
     width = 64
@@ -643,7 +640,6 @@ def _erpimage_projection(weights: np.ndarray, data: np.ndarray) -> np.ndarray:
     sums = weights[:width] * data[:width]
     for start in range(width, len(weights), width):
         block = data[start : start + width]
-        # A double product of two singles preserves the fused multiply-add rounding.
         sums[: len(block)] += weights[start : start + width].astype(float) * block
     while width > 4:
         width //= 2

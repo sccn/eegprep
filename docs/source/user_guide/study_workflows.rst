@@ -261,6 +261,14 @@ adds a component axis after dataset, with NaN for unselected components.
 ``erpimevents`` holds smoothed sort values by dataset and line, or an empty
 list for unsorted trials.
 
+For single precision (``float32``) channel data with both ``icaweights`` and
+``icasphere``, ERP images recompute each component from the channel data,
+even if ``icaact`` is populated. The sums follow the order measured with
+MATLAB R2025b on Apple Accelerate. Other BLAS libraries may round differently.
+For double precision data, ERP images use stored ``icaact`` when available
+and otherwise compute activations in double precision. If the ICA matrices
+are missing, stored activations are required for either data type.
+
 EEGLAB builds images per subject and design cell when reading. These results
 are comparable when each subject contributes one dataset per cell, as in
 ``n400clustedit.study``. Pooling datasets within a cell or splitting a dataset
