@@ -624,6 +624,13 @@ computed, and these epochs are its trials. <code class="docutils literal notrans
 retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
 and ITC phase. Field names follow EEGLAB’s cached-measure names without
 runtime sidecar dependencies.</p>
+<p>Omitted <code class="docutils literal notranslate"><span class="pre">erspparams</span></code> keys default to <code class="docutils literal notranslate"><span class="pre">cycles=[3,</span> <span class="pre">0.5]</span></code>, <code class="docutils literal notranslate"><span class="pre">padratio=1</span></code>,
+logarithmic spacing from 3 Hz to Nyquist and 200 time points. On epochs
+shorter than the nominal 3 Hz window (<code class="docutils literal notranslate"><span class="pre">cycles[0]</span> <span class="pre">/</span> <span class="pre">3</span></code> s), <code class="docutils literal notranslate"><span class="pre">newtimef</span></code>
+chooses the lower limit. The wavelet is about 11% longer than that window:
+epochs between the two lengths raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> until <code class="docutils literal notranslate"><span class="pre">freqs</span></code> sets a
+higher lower limit. <code class="docutils literal notranslate"><span class="pre">newtimef</span></code> also chooses the frequency count unless
+<code class="docutils literal notranslate"><span class="pre">nfreqs</span></code> is set.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

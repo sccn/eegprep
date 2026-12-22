@@ -543,6 +543,28 @@ PCA, each final map with an absolute channel sum above 0.3 times
 <code class="docutils literal notranslate"><span class="pre">sum(abs(w))</span></code> gets a positive sum, and any other map a positive first
 entry of largest magnitude, as in sccn/eeglab#1072. Runs without PCA are
 unchanged. (#1326)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> now uses logarithmic spacing from 3 Hz to Nyquist when
+the epoch allows it, <code class="docutils literal notranslate"><span class="pre">padratio=1</span></code> and <code class="docutils literal notranslate"><span class="pre">cycles=[3,</span> <span class="pre">0.5]</span></code> for ERSP and ITC.
+It lets <code class="docutils literal notranslate"><span class="pre">newtimef</span></code> choose the frequency count and defaults to 200 time
+points. On Fp1 in the first 20 trials of the first dataset in
+<code class="docutils literal notranslate"><span class="pre">n400clustedit.study</span></code>, the dialog settings now give 100 frequencies from
+3 to 100 Hz and 200 times from −1540 to 1440 ms. Previously the frequencies
+were linear from 4.69 to 50 Hz and times ran from −1740 to 1640 ms.
+Recompute ERSP and ITC stored by earlier versions with <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>.
+For channels, name in that call every channel and measure to keep: a channel
+call keeps only what it names.
+Recomputing a component measure without <code class="docutils literal notranslate"><span class="pre">savetrials='on'</span></code> now removes the
+single trials stored for it. They were kept under the new frequencies and
+times, and plots of designs that group trials within a dataset drew them.
+Epochs between 1 s and about 1.11 s cannot hold the 3 Hz wavelet and now
+raise an error, as in EEGLAB. The error names both lengths: set a higher
+lower limit with <code class="docutils literal notranslate"><span class="pre">freqs</span></code> or use longer epochs. With the 3 Hz limit, times
+requested with <code class="docutils literal notranslate"><span class="pre">timesout</span></code> must lie at least 0.56 s from each end of the
+epoch.
+STUDY ERSP and ITC plots now draw each row at its own frequency, on a
+logarithmic frequency axis when the frequencies are logarithmically spaced.
+Two output times that round to the same sample are drawn as one column: a
+time range that held only such a pair gave a blank plot. (#1310)</p></li>
 <li><p>For channel measures, <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_precomp</span></code> now remove ICA
 components selected by <code class="docutils literal notranslate"><span class="pre">rmicacomps</span></code> and <code class="docutils literal notranslate"><span class="pre">rmclust</span></code> before filling missing
 channels with <code class="docutils literal notranslate"><span class="pre">interp='on'</span></code>. Use <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code> to replace cached
