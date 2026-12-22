@@ -1645,11 +1645,6 @@ Version 0.6.0
   samples 245-246 set to NaN, that lookahead was 133.655 and the cleaned
   data differed by 11.593.
 
-- For channel measures, ``std_precomp`` and ``pop_precomp`` now remove ICA
-  components selected by ``rmicacomps`` and ``rmclust`` before filling missing
-  channels with ``interp='on'``. Use ``recompute='on'`` to replace cached
-  measures. (#1308)
-
 Version 0.5.0
 =============
 
