@@ -203,6 +203,22 @@ def test_loadcnt_scales_counts_per_channel_and_honors_precision(
     assert scaled["header"]["block_samples"] == 5
 
 
+def test_loadcnt_rounds_only_after_calibration(tmp_path: Path) -> None:
+    sensitivity = float(np.float32(12.849507))
+    path = _write_cnt(
+        tmp_path / "calibration.cnt",
+        np.array([[38513]]),
+        dataformat="int32",
+        rate=128,
+        baselines=(0,),
+        sensitivities=(sensitivity,),
+        calibrations=(1.0,),
+    )
+    data = loadcnt(path, dataformat="int32", precision="single")["data"]
+    expected = np.float32(38513 * (sensitivity * (1.0 / 204.8)))
+    np.testing.assert_array_equal(data, [[expected]])
+
+
 def test_loadcnt_reads_int32_channel_blocks_by_byte_width(tmp_path: Path) -> None:
     counts = np.asarray(
         [

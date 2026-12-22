@@ -38,7 +38,7 @@ from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids
 from eegprep.plugins.ICLabel.pop_icflag import pop_icflag
 from tests.eeglab_tests import eeglab_test, load_matlab_test_fixture
 from tests.eeglab_tests.gui import close_reference_gui
-from tests.fixtures import create_test_eeg
+from tests.fixtures import create_test_eeg, matlab_has_display
 from tests.test_eeg_store import _source_dataset_row
 from tests.test_study_grouped_measure_plots_eeglab_tests import _cell_row, _records
 
@@ -289,6 +289,8 @@ class _TutorialVideo:
 def test_reference_tutorial_make_eeg_movie(eeglab_backend, eeglab_suite_root, eeglab_working_directory, request):
     backend = eeglab_backend
     if request.config.getoption("--eeglab-backend") == "matlab":
+        if not matlab_has_display():
+            pytest.skip("Requires a visible MATLAB figure for getframe, disabled by EEGPREP_MATLAB_OPTIONS")
         engine = request.getfixturevalue("eeglab_matlab_engine")
         visibility = backend("eegprep_test_transport", "figure_visibility")
         request.addfinalizer(lambda: engine.set(0.0, "DefaultFigureVisible", visibility, nargout=0))

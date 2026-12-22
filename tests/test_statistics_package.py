@@ -13,6 +13,7 @@ from scipy import stats as scipy_stats
 import eegprep
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
 from tests.test_statcond_eeglab_tests import _assert_derived_p
+from eegprep.functions.adminfunc.eeglabcompat import start_matlab_engine
 from eegprep.functions.statistics import (
     TwoWayEffects,
     anova1_cell,
@@ -307,9 +308,7 @@ def matlab_statistics_engine():
     if not matlab_engine_available():
         pytest.skip("MATLAB engine not available or skipped")
     try:
-        import matlab.engine
-
-        engine = matlab.engine.start_matlab()
+        engine = start_matlab_engine()
     except Exception as exc:  # pragma: no cover - depends on local MATLAB setup
         pytest.skip(f"MATLAB engine not available: {exc}")
 
