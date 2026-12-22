@@ -203,10 +203,20 @@ Recomputing a measure removes the single trials stored for it. Add
 ``savetrials='on'`` when a design variable changes within a dataset: the
 plots of such a design need the trials and ask for them when they are missing.
 
+A channel call rebuilds ``STUDY.changrp`` from its own arguments. It keeps
+only the channels and the measures named in that call, so ERP and spectrum
+plots report a missing measure after a refresh that names only ERSP and ITC.
+List every channel and every channel measure to keep, each with the options
+it was first computed with, for example ``erp='on', spec='on'`` and the
+original ``specparams``. Component measures left out of a call stay in the
+parent cluster.
+
 ERSP and ITC plots (``std_erspplot``, ``std_itcplot``, the channel plot
 dialog and the **Test** button) draw each row at its own frequency. When the
 frequencies are logarithmically spaced, the frequency axis is logarithmic
-and labelled in Hz. With ``cycles=0`` a logarithmic grid can hold the same
+and labelled in Hz. The axis runs from the first stored frequency to the
+last, so a list written from high to low is drawn with its first frequency
+at the bottom. With ``cycles=0`` a logarithmic grid can hold the same
 FFT frequency several times. The plot draws it once. Output times are
 rounded to samples, as in EEGLAB, so two of them can be equal when the
 requested times are one sample apart or less. The plot draws one column

@@ -455,7 +455,11 @@ def _draw_time_frequency_image(
     freqs = np.asarray(freqs, dtype=float)[rows]
     image = np.asarray(image)[np.ix_(rows, columns)]
     # std_plottf.m lines 148 to 152 ('freqscale', 'auto'); midind is 1-based there.
-    log_spaced = freqs.size > 2 and freqs[0] > 0 and abs(freqs[freqs.size // 2 - 1] / freqs[-1] - 0.5) >= 0.1
+    # The test runs on ascending values, so a list written from high to low gets the same scale.
+    ascending = np.sort(freqs)
+    log_spaced = (
+        freqs.size > 2 and ascending[0] > 0 and abs(ascending[freqs.size // 2 - 1] / ascending[-1] - 0.5) >= 0.1
+    )
     # tftopo.m line 474 ('logfreq', 'native'): rows are split halfway in log(Hz).
     freq_edges = np.exp(_cell_edges(np.log(freqs))) if log_spaced else _cell_edges(freqs)
     mesh = axis.pcolormesh(_cell_edges(times), freq_edges, image, shading="flat", **kwargs)
@@ -463,7 +467,7 @@ def _draw_time_frequency_image(
         axis.set_yscale("log")
         # tftopo.m lines 477 to 498: ticks at whole frequencies, evenly spread in log(Hz).
         # A range under 5 Hz keeps decimals, so the ticks stay distinct.
-        decimals = max(0, int(np.ceil(-np.log10((freqs[-1] - freqs[0]) / 5))))
+        decimals = max(0, int(np.ceil(-np.log10(abs(freqs[-1] - freqs[0]) / 5))))
         ticks = np.unique(np.round(np.geomspace(freqs[0], freqs[-1], 6), decimals))
         axis.set_yticks(ticks[ticks > 0])
         axis.yaxis.set_major_formatter(ScalarFormatter())

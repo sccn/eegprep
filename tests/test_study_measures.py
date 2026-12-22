@@ -1340,37 +1340,43 @@ def _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs):
     # tftopo.m lines 475 and 501: the axes end at the first and last time and frequency.
     np.testing.assert_allclose(axis.get_xlim(), (times[0], times[-1]))
     np.testing.assert_allclose(axis.get_ylim(), (freqs[0], freqs[-1]))
-    assert np.sum((axis.get_yticks() > freqs[0]) & (axis.get_yticks() < freqs[-1])) >= 2
+    assert np.sum((axis.get_yticks() > min(freqs)) & (axis.get_yticks() < max(freqs))) >= 2
     column = len(times) // 2
     for row in range(1, len(freqs) - 1):
         _assert_color_shown(figure, times[column], freqs[row], values[row, column])
 
 
 @pytest.mark.parametrize(
-    "freqs",
+    ("freqs", "scale"),
     [
-        np.geomspace(3.0, 100.0, 8),
-        np.geomspace(3.0, 100.0, 4),
-        np.geomspace(21.0, 45.0, 8),
-        np.geomspace(8.0, 9.0, 5),
-        np.linspace(4.0, 50.0, 8),
+        (np.geomspace(3.0, 100.0, 8), "log"),
+        (np.geomspace(3.0, 100.0, 4), "log"),
+        (np.geomspace(21.0, 45.0, 8), "log"),
+        (np.geomspace(8.0, 9.0, 5), "log"),
+        (np.linspace(4.0, 50.0, 8), "linear"),
+        (np.geomspace(100.0, 3.0, 8), "log"),
+        (np.linspace(40.0, 5.0, 8), "linear"),
     ],
-    ids=["log", "sparse log", "narrow log", "log within 1 Hz", "linear"],
+    ids=["log", "sparse log", "narrow log", "log within 1 Hz", "linear", "descending log", "descending linear"],
 )
-def test_time_frequency_image_draws_each_row_at_its_frequency(freqs):
+def test_time_frequency_image_draws_each_row_at_its_frequency(freqs, scale):
     """std_plottf.m lines 148 to 152 and tftopo.m 'logfreq', 'native'."""
     times = np.linspace(-200.0, 600.0, 5)
     data = np.tile(np.arange(freqs.size, dtype=float)[:, None], (2, 1, times.size))
 
     figure = plot_measure_data([data], "ersp", times, freqs)
+    assert figure.axes[0].get_yscale() == scale
     _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs)
     plt.close(figure)
 
 
 @pytest.mark.parametrize("plotter", [std_erspplot, std_itcplot])
-def test_study_time_frequency_plot_draws_each_row_at_its_frequency(plotter):
+@pytest.mark.parametrize(
+    "grid", [{"freqs": [8, 40], "nfreqs": 6}, {"freqs": [40, 32, 24, 16, 8]}], ids=["ascending", "descending"]
+)
+def test_study_time_frequency_plot_draws_each_row_at_its_frequency(plotter, grid):
     study, datasets = _study_pair()
-    erspparams = {"cycles": [3, 0.5], "freqs": [8, 40], "nfreqs": 6, "timesout": 5, "baseline": np.nan}
+    erspparams = {"cycles": [3, 0.5], "timesout": 5, "baseline": np.nan, **grid}
     study, datasets = std_precomp(study, datasets, [1], ersp="on", itc="on", erspparams=erspparams)
 
     _study, _cells, times, freqs, figure = plotter(study, datasets, channels=[1])
