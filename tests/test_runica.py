@@ -9,6 +9,7 @@ IMPORTANT: For parity tests, use rndreset='off' to ensure deterministic behavior
 with seed 5489 (MATLAB default). This allows exact comparison of results.
 """
 
+import importlib
 import os
 import tempfile
 import unittest
@@ -23,6 +24,7 @@ from scipy.optimize import linear_sum_assignment
 
 from eegprep.functions.sigprocfunc.runica import runica
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
+from eegprep.functions.miscfunc.misc import finite_matmul, finite_pinv
 from eegprep.functions.popfunc.eeg_runica import _matlab_eps, eeg_runica
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_reref import pop_reref
@@ -356,6 +358,80 @@ class TestRunicaParity(unittest.TestCase):
         np.testing.assert_allclose(reconstructed, _runica_pca_projection(python_data, 31), rtol=1e-10, atol=1e-12)
         _aligned, correlations = _aligned_mixing_columns(maps, python["icawinv"])
         self.assertGreaterEqual(float(correlations.min()), 0.9999)
+
+
+def _flipped_eig(covariance):
+    values, vectors = eig(covariance)
+    return values, vectors * [-1, 1, -1, -1, 1, -1]
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"posact": "on"}, {"posact": "on", "weights": np.eye(4) + 0.1}],
+    ids=["default", "posact", "posact-custom-weights"],
+)
+def test_runica_pca_is_invariant_to_eigenvector_column_signs(monkeypatch, options):
+    data = pop_loadset("sample_data/eeglab_data.set")["data"][:6, :600].astype(float)
+
+    def decompose():
+        return runica(
+            data, pca=4, extended=1, maxsteps=5, verbose="off", rndreset="off", return_activations=True, **options
+        )
+
+    expected = decompose()
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.sigprocfunc.runica"), "eig", _flipped_eig)
+    actual = decompose()
+    for result, reference in zip(actual, expected, strict=True):
+        np.testing.assert_allclose(result, reference, rtol=0, atol=1e-13)
+
+
+def test_pop_runica_auto_pca_is_invariant_to_eigenvector_column_signs(monkeypatch):
+    data = pop_loadset("sample_data/eeglab_data.set")["data"][:6, :600].astype(float)
+    avg_ref = data - data.mean(axis=0, keepdims=True)
+
+    def decompose():
+        return pop_runica(
+            _eeg_from(avg_ref), icatype="runica", interrupt="off", extended=1, maxsteps=5, verbose="off", rndreset="off"
+        )
+
+    expected_auto = decompose()
+    assert expected_auto["icaweights"].shape == (5, 6)
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.sigprocfunc.runica"), "eig", _flipped_eig)
+    actual_auto = decompose()
+    for field in ("icaweights", "icasphere", "icawinv", "icaact"):
+        np.testing.assert_allclose(actual_auto[field], expected_auto[field], rtol=0, atol=1e-13)
+    np.testing.assert_allclose(
+        actual_auto["etc"]["icaweights_beforerms"], expected_auto["etc"]["icaweights_beforerms"], rtol=0, atol=1e-13
+    )
+
+
+def test_pop_runica_pca_16_sample_data_has_deterministic_component_signs():
+    eeg = pop_loadset("sample_data/eeglab_data.set")
+    out = pop_runica(eeg, icatype="runica", extended=1, pca=16, interrupt="off", verbose="off")
+    unmixing = finite_matmul(out["icaweights"], out["icasphere"])
+    assert unmixing.shape == (16, 32)
+    assert np.min(np.abs(unmixing[:, 0])) > 1e-3
+    # Same signs as pop_runica of EEGLAB 8f643a53c (sccn/eeglab#1072) in MATLAB R2025b.
+    np.testing.assert_array_equal(np.sign(unmixing[:, 0]), [-1, -1, -1, 1, 1, 1, -1, -1, -1, 1, -1, 1, 1, 1, 1, -1])
+
+
+def test_runica_pca_orients_balanced_maps_by_their_largest_entry():
+    data = pop_loadset("sample_data/eeglab_data.set")["data"][:8, 1800:2400].astype(np.float64)
+    weights, sphere, _, bias, _, _, activations = runica(
+        data, pca=6, extended=1, maxsteps=5, rndreset="off", verbose="off", return_activations=True
+    )
+    unmixing = finite_matmul(weights, sphere)
+    maps = finite_pinv(unmixing)
+    sums = maps.sum(axis=0)
+    peaks = maps[np.argmax(np.abs(maps), axis=0), np.arange(maps.shape[1])]
+    # EEGLAB 8f643a53c (sccn/eeglab#1072) in MATLAB R2025b returns the same two
+    # balanced maps with negative sums, positive largest entries and negative biases.
+    balanced = np.flatnonzero(sums < 0)
+    assert len(balanced) == 2
+    assert np.all(np.abs(sums[balanced]) <= 0.3 * np.abs(maps[:, balanced]).sum(axis=0))
+    assert np.all(peaks[balanced] > 0)
+    assert np.all(bias[balanced, 0] < 0)
+    np.testing.assert_allclose(activations, finite_matmul(unmixing, data), rtol=0, atol=1e-13)
 
 
 def test_pop_runica_uses_covariance_eigenvalue_rank_when_matrix_rank_is_full():

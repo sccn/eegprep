@@ -1,0 +1,5 @@
+``eeg_eeg2mne`` and ``eeg_mne2eeg`` now convert continuous and epoched data
+in memory (#23). They preserve channel types and units, electrode positions,
+fiducials, fractional event latencies, scalar event fields, recording metadata
+and ICA decompositions. Use ``return_ica=True`` to get an MNE ICA object and
+``ica=`` to import a fitted decomposition.

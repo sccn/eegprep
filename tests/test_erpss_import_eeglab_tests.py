@@ -1,4 +1,9 @@
-"""Current ``eeglab_tests`` coverage for ERPSS recording import."""
+"""ERPSS recording imports.
+
+The test_upstream_* case uses eeglab_backend on the original compressed
+recordings. Python tests write compressed and uncompressed fixtures locally.
+See tests/eeglab_tests/__init__.py for the EEGLAB and suite pins.
+"""
 
 from __future__ import annotations
 

@@ -116,7 +116,15 @@ def pop_limo(
         "model_files": paths,
         "dataset_indices": dataset_indices,
         "chanloc": deepcopy(datasets[dataset_indices[0] - 1].get("chanlocs") or []),
-        "unsupported": ["MATLAB .mat interchange", "bootstrap", "TFCE", "LIMO plotting"],
+        "unsupported": [
+            "MATLAB .mat interchange",
+            "bootstrap",
+            "TFCE",
+            "LIMO plotting and GUI dialogs",
+            "non-time-domain measures",
+            "multi-factor and factorial repeated-measures ANOVA",
+            "external limo_* toolbox functions",
+        ],
     }
     study["saved"] = "no"
     command = build_python_call(

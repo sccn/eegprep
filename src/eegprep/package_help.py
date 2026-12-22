@@ -141,6 +141,14 @@ def _module_path(module_name: str) -> Path | None:
     return None
 
 
+def _is_overload(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    return any(
+        (isinstance(decorator, ast.Name) and decorator.id == "overload")
+        or (isinstance(decorator, ast.Attribute) and decorator.attr == "overload")
+        for decorator in node.decorator_list
+    )
+
+
 def _find_definition(module_name: str, name: str, seen: frozenset[tuple[str, str]]) -> ast.AST | None:
     key = (module_name, name)
     if key in seen:
@@ -151,6 +159,8 @@ def _find_definition(module_name: str, name: str, seen: frozenset[tuple[str, str
     seen = seen | {key}
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == name:
+            if not isinstance(node, ast.ClassDef) and _is_overload(node):
+                continue
             return node
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == name:
             return node

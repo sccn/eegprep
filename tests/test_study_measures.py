@@ -18,9 +18,11 @@ import numpy as np
 import pytest
 
 import eegprep
+from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
@@ -127,7 +129,140 @@ def test_std_precomp_baseline_and_design_contract(caplog):
     assert study["changrp"][0]["measureinfo"]["design"] == 2
     assert study["etc"]["eegprep"]["study_measures"]["design"] == 2
     np.testing.assert_allclose(np.mean(erpdata[:, :2], axis=1), 0.0)
-    assert "ignoring EEGLAB-only option(s): interp" in caplog.text
+    assert "ignoring EEGLAB-only option(s): interp" not in caplog.text
+
+
+def _removal_study(interpolate=False):
+    first = pop_loadset(str(_SAMPLE_EPOCHS))
+    first["subject"] = "S01"
+    second = pop_select(first, nochannel=["FPz"]) if interpolate else deepcopy(first)
+    # MATLAB pop_select keeps the activations of the original 32-channel decomposition.
+    second["icaact"] = first["icaact"]
+    for eeg in (first, second):
+        eeg["reject"]["gcompreject"] = np.isin(np.arange(1, 33), [1, 3])
+    second["subject"] = "S02"
+    study, datasets = pop_study(None, [first, second], name="Removal")
+    study["cluster"].append({"name": "Artifacts", "sets": [[1, 1, 2]], "comps": [2, 5, 4]})
+    return study, datasets
+
+
+def _removal_measures(options, channels):
+    study, datasets = _removal_study("interp" in options)
+    original = [eeg["data"].copy() for eeg in datasets]
+    study, returned, command = std_precomp(study, datasets, channels, erp="on", spec="on", return_com=True, **options)
+    for eeg, data in zip(returned, original, strict=True):
+        np.testing.assert_array_equal(eeg["data"], data)
+    for key, value in options.items():
+        assert study["etc"]["eegprep"]["study_measures"][key] == value
+        assert f"{key}={value!r}" in command
+    return tuple(np.stack([g[key] for g in study["changrp"]]).transpose(2, 0, 1) for key in ("erpdata", "specdata"))
+
+
+# MATLAB R2025b, EEGLAB 7620314bc, eegprep_test_std_precomp_rmcomps_interp.
+# Samples/bins 1 and 11, FPz and F3, both subjects. std_readdata packs doubles into single cells.
+_REMOVAL_CASES = [
+    (
+        {"rmicacomps": "on"},
+        [1.9994456, 1.9994456, 1.3238025, 1.3238025, 0.23222545, 0.23222545, 1.5031765, 1.5031765],
+        [21.620787, 21.620787, 20.123251, 20.123251, 10.701349, 10.701349, 12.707369, 12.707369],
+    ),
+    (
+        {"rmicacomps": "processica"},
+        [1.4463843, 1.4463843, 1.3744028, 1.3744028, 0.67758566, 0.67758566, -0.842746, -0.842746],
+        [26.023354, 26.023354, 20.234272, 20.234272, 5.2191114, 5.2191114, 7.521403, 7.521403],
+    ),
+    (
+        {"rmclust": [2]},
+        [3.721231, 3.145184, 2.9121494, 2.3655877, 0.6217645, 0.79736024, 0.31888705, 0.5360211],
+        [27.053417, 26.871153, 22.972174, 22.846031, 10.902639, 11.74008, 13.219279, 14.199977],
+    ),
+    (
+        {"interp": "on"},
+        [3.4458299, 1.4490873, 2.6982052, 2.6982052, 0.9098111, -0.5262637, 0.6604304, 0.6604304],
+        [26.911438, 21.721777, 22.789032, 22.789032, 12.317652, 13.519819, 14.50482, 14.50482],
+    ),
+    (
+        {"rmicacomps": "on", "interp": "on"},
+        [1.9994456, 0.16923918, 1.3238025, 1.3238025, 0.23222545, 0.44683608, 1.5031765, 1.5031765],
+        [21.620787, 18.341066, 20.123251, 20.123251, 10.701349, 11.01156, 12.707369, 12.707369],
+    ),
+]
+
+
+@pytest.mark.parametrize(("options", "erp", "spec"), _REMOVAL_CASES)
+def test_std_precomp_removal_interpolation(double_precision, options, erp, spec):
+    actual = _removal_measures(options, ["FPz", "F3"])
+    for data, expected in zip(actual, (erp, spec), strict=True):
+        np.testing.assert_array_equal(data[[0, 10]].ravel().astype(np.float32), np.float32(expected))
+
+
+@pytest.mark.parametrize("options", [case[0] for case in _REMOVAL_CASES])
+def test_matlab_std_precomp_removal_interpolation(
+    eeglab_matlab_engine, eeglab_options_directory, double_precision, options
+):
+    call_matlab(eeglab_matlab_engine, "pop_editoptions", option_single=0.0, nargout=0)
+    matlab_options = {key: np.array([value], float) if key == "rmclust" else value for key, value in options.items()}
+    expected = call_matlab(
+        eeglab_matlab_engine,
+        "eegprep_test_std_precomp_rmcomps_interp",
+        str(_SAMPLE_EPOCHS),
+        "double",
+        nargout=2,
+        **matlab_options,
+    )
+    for data, reference in zip(_removal_measures(options, "channels"), expected, strict=True):
+        assert data.shape == reference.shape
+        assert np.all(np.abs(data - reference) <= np.spacing(np.abs(reference).astype(np.float32)))
+
+
+@pytest.mark.parametrize(
+    "coordinates",
+    [
+        {},
+        {"X": np.nan, "Y": 2.0, "Z": 3.0},
+        {"X": 1.0, "Y": np.array([np.nan]), "Z": 3.0},
+        {"X": 1.0, "Y": 2.0, "Z": np.inf},
+    ],
+    ids=["empty", "nan-x", "nan-array-y", "infinite-z"],
+)
+def test_std_precomp_missing_channel_needs_coordinates(coordinates):
+    study, datasets = _removal_study()
+    eog = next(loc for loc in datasets[0]["chanlocs"] if loc["labels"] == "EOG1")
+    eog.update(coordinates)
+    datasets[1] = pop_select(datasets[1], nochannel=["EOG1"])
+    with pytest.raises(RuntimeError, match="Channel locations required for interpolation"):
+        std_precomp(study, datasets, ["EOG1"], erp="on", spec="on", interp="on")
+
+
+def test_std_precomp_removal_time_frequency():
+    study, datasets = _removal_study()
+    cleaned = [{**eeg, "data": eeg_getdatact(eeg, rmcomps=[1, 3])} for eeg in datasets]
+    params = {"ersp": "on", "itc": "on", "erspparams": {"nfreqs": 5, "ntimesout": 12}}
+    actual, _ = std_precomp(study, datasets, [1], rmicacomps="on", **params)
+    expected, _ = std_precomp(study, cleaned, [1], **params)
+    for field in ("erspdata", "itcdata"):
+        np.testing.assert_allclose(actual["changrp"][0][field], expected["changrp"][0][field], rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("options", [{"rmicacomps": "yes"}, {"rmclust": [0]}, {"rmclust": [1.5]}, {"rmclust": [3]}])
+def test_std_precomp_invalid_removal(options):
+    study, datasets = _removal_study()
+    with pytest.raises(ValueError, match="rmicacomps|rmclust"):
+        std_precomp(study, datasets, [1], erp="on", **options)
+
+
+def test_precomp_dialog_removal_interpolation():
+    study, datasets = _removal_study(interpolate=True)
+    study["cluster"].append({"name": "Overlap", "sets": [[1, 2]], "comps": [2, 3]})
+    spec = pop_precomp_dialog_spec(study, datasets, "channels")
+    values = _precomp_values(spec, erp_on=True, rmica1_on=True, rmica2_on=True, rmica2_val=[2, 3])
+    spec.validate(values)
+    actual, _, command = pop_precomp(study, datasets, gui=True, renderer=_Renderer(values), return_com=True)
+    for option in ("interp='on'", "rmicacomps='on'", "rmclust=[2, 3]"):
+        assert option in command
+    for index, components in enumerate(([1, 2, 3, 5], [1, 3, 4])):
+        cleaned = eeg_getdatact(datasets[index], rmcomps=components, interp=datasets[0]["chanlocs"] if index else None)
+        np.testing.assert_array_equal(actual["changrp"][0]["erpdata"][index], cleaned[0].astype(float).mean(axis=1))
 
 
 # EEGLAB f958b876e, MATLAB R2025b, std_precomp followed by std_readdata.
@@ -274,7 +409,7 @@ def test_std_precomp_fft_spectrum_matches_eeglab_std_spec(specparams, expected):
     group = _sample_fft_groups([1], **specparams)[0]
 
     assert group["name"] == "FPz"
-    # std_spec.m line 451: (1:floor(nfft/2)-1) * srate / nfft, 384 points at 128 Hz.
+    # std_spec.m line 454: (1:floor(nfft/2)-1) * srate / nfft, 384 points at 128 Hz.
     np.testing.assert_allclose(group["specfreqs"], np.arange(1, 192) * 128 / 384, rtol=1e-15, atol=0)
     # 1/3 Hz, 10 Hz and the last frequency (63.67 Hz).
     np.testing.assert_allclose(np.asarray(group["specdata"])[0, [0, 29, 190]], expected, rtol=1e-12, atol=0)
@@ -360,6 +495,15 @@ def test_matlab_std_readdata_psd_matches_std_precomp_on_continuous_data(eeglab_m
     _assert_psd_spectrum_matches_matlab_std_readdata(eeglab_matlab_engine, _SAMPLE_CONTINUOUS, specparams)
 
 
+@pytest.mark.parametrize("specparams", _PSD_SPECPARAMS)
+def test_matlab_std_readdata_psd_matches_std_precomp_on_continuous_data_with_a_boundary_event(
+    eeglab_matlab_engine, tmp_path, specparams
+):
+    dataset = tmp_path / "boundary.set"
+    pop_saveset(pop_select(pop_loadset(str(_SAMPLE_CONTINUOUS)), rmtime=[100, 110.25]), str(dataset))
+    _assert_psd_spectrum_matches_matlab_std_readdata(eeglab_matlab_engine, dataset, specparams)
+
+
 @pytest.mark.parametrize(
     ("specparams", "bins", "expected"),
     [
@@ -399,9 +543,14 @@ def test_std_precomp_cuts_continuous_data_into_one_second_epochs_as_eeglab_std_s
             [0, 9, 62],
             [55.741584777832031, 47.595394134521484, 22.533012390136719],
         ),
-        # EEGLAB stops in 'psd' mode on such a recording (spectcomp, spectopo.m line 960),
-        # so the 'psd' spectrum of these epochs has no EEGLAB value.
-        (None, [], []),
+        # EEGLAB 7620314bc, MATLAB R2025b: the same recording in 'psd' mode.
+        # std_spec.m line 303 clears the boundaries after epoching (sccn/eeglab#1036).
+        (None, [0, 10, 64], [28.256410598754883, 12.487186431884766, -15.830850601196289]),
+        (
+            {"specmode": "psd", "logtrials": "on"},
+            [0, 10, 64],
+            [18.337873458862305, 8.2494449615478516, -28.055877685546875],
+        ),
     ],
 )
 def test_std_precomp_leaves_out_the_one_second_epochs_that_hold_a_boundary_event(specparams, bins, expected):
@@ -429,9 +578,10 @@ def _continuous_study(points, boundaries=()):
     [
         # EEGLAB f958b876e, MATLAB R2025b, double precision: std_spec(EEG, ..., 'savetrials', 'on') on
         # the first points of sample_data/eeglab_data.set (128 Hz), power of channel FPz in the only
-        # 1 s epoch that is left. With the boundary event EEGLAB stops in 'psd' mode, as above.
+        # 1 s epoch that is left. At 7620314bc the boundary leaves the same epoch in both modes.
         (160, [], None, [0, 10, 64], [964.3383694740481, 4.3158511143984235, 0.00214517476829597]),
         (160, [], {"specmode": "fft"}, [0, 9, 62], [16535.273873611946, 13971.158095725219, 7.363456321694171]),
+        (256, [150.5], None, [0, 10, 64], [964.3383694740481, 4.3158511143984235, 0.00214517476829597]),
         (256, [150.5], {"specmode": "fft"}, [0, 9, 62], [16535.273873611946, 13971.158095725219, 7.363456321694171]),
     ],
 )
@@ -884,13 +1034,10 @@ def _precomp_values(spec, **checked):
     ("checked", "change", "message"),
     [
         ({}, None, "No measure selected: aborting."),
-        ({"erp_on": True, "rmica1_on": True}, None, "Removing ICA components"),
-        ({"erp_on": True, "rmica2_on": True}, None, "Removing ICA components"),
         (
-            {"erp_on": True},
+            {"erp_on": True, "interpolate_on": False},
             "different_channels",
-            "The datasets do not all have the same channels. "
-            "EEGPrep cannot interpolate channels while precomputing yet.",
+            "The datasets do not all have the same channels. Check the spherical interpolation box.",
         ),
         ({"spectra_on": True, "spec_params": "'specmode', 'pburg'"}, None, "'pburg' is not available yet"),
         ({"erp_on": True, "erp_params": "-200 0"}, None, "Plot options must be key/value pairs"),

@@ -1,3 +1,10 @@
+"""Legacy signal and file helpers.
+
+The test_reference_*, test_upstream_* and test_eegfilt_sample_data_matches_matlab
+cases use eeglab_backend. Other tests exercise Python on generated signals and files.
+See tests/eeglab_tests/__init__.py for the EEGLAB and suite pins.
+"""
+
 from __future__ import annotations
 
 import logging

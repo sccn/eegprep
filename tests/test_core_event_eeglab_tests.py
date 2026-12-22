@@ -11,7 +11,9 @@ import pytest
 from matplotlib import pyplot as plt
 
 from eegprep import (
+    EEG_OPTIONS,
     eeg_addnewevents,
+    eeg_boundarytype,
     eeg_amplitudearea,
     eeg_chaninds,
     eeg_context,
@@ -928,3 +930,18 @@ def test_reference_getchanlist_no_match(eeglab_backend):
 @eeglab_test("unittesting_popfunc/getchanlist/popfunc_getchanlist_wrapperTest.m", "test_pass_one_arg")
 def test_reference_getchanlist_default_all_channels(eeglab_backend):
     assert_matlab_near(eeglab_backend("getchanlist", _reference_typed_locations()), [[1.0, 2.0, 3.0, 4.0, 5.0]])
+
+
+def test_eeg_boundarytype_follows_event_types_and_boundary_option():
+    numeric = [{"type": 1}, {"type": 2}]
+    previous = EEG_OPTIONS["option_boundary99"]
+    try:
+        EEG_OPTIONS["option_boundary99"] = 0
+        assert eeg_boundarytype(numeric) == "boundary"
+        EEG_OPTIONS["option_boundary99"] = 1
+        assert eeg_boundarytype(numeric) == -99
+        assert eeg_boundarytype([{"type": "stim"}]) == "boundary"
+        assert eeg_boundarytype(numeric, [{"type": "stim"}]) == "boundary"
+        assert eeg_boundarytype([], []) == "boundary"
+    finally:
+        EEG_OPTIONS["option_boundary99"] = previous

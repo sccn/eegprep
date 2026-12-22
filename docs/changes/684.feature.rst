@@ -1,0 +1,2 @@
+``clean_asr(..., return_mask=True)`` now reports which samples ASR repaired.
+Burst rejection keeps samples containing NaNs when calibration fails.

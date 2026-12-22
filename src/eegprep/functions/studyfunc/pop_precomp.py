@@ -309,7 +309,7 @@ def pop_precomp_dialog_spec(
             "The selected design is recorded in measure metadata; Phase 5b cached arrays are dataset-level averages and "
             "are not split into EEGLAB design cells.",
             "The ERP-image row is disabled: EEGPrep has no ERP-image precompute.",
-            "Ok refuses what EEGPrep cannot precompute (ICA component removal, datasets whose channels differ, "
+            "Ok refuses what EEGPrep cannot precompute ("
             "spectral methods other than 'fft' and 'psd', single-trial datasets). EEGLAB warns about single-trial "
             "datasets when the measure box is clicked.",
             "No notice that ERSP plus ITC requires disk space: EEGPrep writes no measure file.",
@@ -437,18 +437,10 @@ def _validate_precomp(datasets: list[dict[str, Any]], is_components: bool, value
     erp, spec, ersp, itc = (is_on(values.get(tag)) for tag in ("erp_on", "spectra_on", "ersp_on", "itc_on"))
     if not (erp or spec or ersp or itc or is_on(values.get("scalp_on"))):
         raise ValueError("No measure selected: aborting.")
-    if is_on(values.get("rmica1_on")) or is_on(values.get("rmica2_on")):
-        raise ValueError(
-            "Removing ICA components while precomputing is not available yet in EEGPrep. "
-            "Uncheck the two ICA removal boxes."
-        )
-    if not is_components and datasets:
+    if not is_components and datasets and not is_on(values.get("interpolate_on")):
         first_channels = {label.lower() for label in channel_labels(datasets[0])}
         if any({label.lower() for label in channel_labels(eeg)} != first_channels for eeg in datasets[1:]):
-            raise ValueError(
-                "The datasets do not all have the same channels. "
-                "EEGPrep cannot interpolate channels while precomputing yet."
-            )
+            raise ValueError("The datasets do not all have the same channels. Check the spherical interpolation box.")
     if erp:
         parse_plot_options_text(values.get("erp_params"))
     if spec:
@@ -476,6 +468,12 @@ def _options_from_gui(result: dict[str, Any]) -> dict[str, Any]:
         "allcomps": "off" if is_on(result.get("component_rv_on", True)) else "on",
         "recompute": "on" if is_on(result.get("recomp_on")) else "off",
     }
+    if is_on(result.get("interpolate_on")):
+        options["interp"] = "on"
+    if is_on(result.get("rmica1_on")):
+        options["rmicacomps"] = "on"
+    if is_on(result.get("rmica2_on")):
+        options["rmclust"] = numeric_vector(result["rmica2_val"], dtype=int).tolist()
     if spec_on and (spec_params := _params_from_text(result.get("spec_params"))):
         options["specparams"] = spec_params
     if (ersp_on or itc_on) and (ersp_params := _params_from_text(result.get("ersp_params"))):

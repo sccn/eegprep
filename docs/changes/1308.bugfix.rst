@@ -1,0 +1,4 @@
+For channel measures, ``std_precomp`` and ``pop_precomp`` now remove ICA
+components selected by ``rmicacomps`` and ``rmclust`` before filling missing
+channels with ``interp='on'``. Use ``recompute='on'`` to replace cached
+measures.

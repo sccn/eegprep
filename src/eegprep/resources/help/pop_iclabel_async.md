@@ -53,11 +53,12 @@ count once, when its WebAssembly backend starts, so a host that already created 
 A host may run Pyodide in a Web Worker to keep the page responsive.
 If no bridge is registered, the call raises an error that names it.
 
-Only Other (193 components) is verified for the browser's int8 network.
-On those components the largest absolute probability difference is 0.01123.
-A class is verified when the evaluation set has at least 20 of its components and both its
-top-1 and default keep-or-reject agreement with the full-precision network reach 0.95.
-Brain (18), Eye (5), Muscle (1), Heart, Line Noise, and Channel Noise each have fewer than
-20 examples and are unverified. The set-wide maximum difference is 0.01346.
+The largest absolute probability difference between the browser and native
+networks was 0.01346 across 2,526 components. A class needs at least 20 components
+and at least 0.95 agreement on both the top label and the default keep or reject
+decision for verification. The results were
+Brain (588, verified), Muscle (311, verified), Eye (92, verified),
+Heart (2, unverified), Line Noise (176, verified),
+Channel Noise (295, verified), and Other (1062, verified).
 
 See also: POP_ICLABEL

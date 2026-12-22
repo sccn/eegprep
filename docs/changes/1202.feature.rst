@@ -1,0 +1,5 @@
+The manual ``coregister`` editor now shows EEGLAB's ``Help me`` instructions
+in a separate window when ``helpmsg='on'``. DIPFIT's ``Head model and settings``
+and ``pop_headplot`` enable it so you can read the instructions while aligning
+channels. A live MATLAB test compares ``pop_chanedit`` coordinates and nose
+direction for ``standard_1005.elc`` and ``standard_1005.ced``.

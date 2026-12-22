@@ -232,6 +232,11 @@ or treating unresolved diagnostic failures as passes.
 Explicit MATLAB support paths
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+EEGPrep passes ``EEGPREP_MATLAB_OPTIONS`` to each new MATLAB Engine session.
+An unset or blank value keeps the Engine defaults. For headless runs, set
+``EEGPREP_MATLAB_OPTIONS=-nodisplay``. Both ``-nodisplay`` and ``-noFigureWindows``
+disable tests that need a visible figure for ``getframe``.
+
 Backend-neutral contracts run with ``--eeglab-backend=matlab`` and an explicit
 ``--eeglab-root``. The automatically assigned ``eeglab_contract`` marker selects
 tests using the backend fixture, excluding ordinary direct-Python regressions
@@ -255,6 +260,18 @@ the scientific body. The clustering contract separately records
 still runs when the optional branch is unavailable. These properties do not
 change the source guards, assertions, or pytest outcomes. A passing case with a
 false guard property is not evidence that the guarded behavior was validated.
+
+For the binary recording comparisons, check out
+``sccn/neuroscanio`` at ``5915f10abac2db12f07876b9cf994371973f6c49`` and
+``sccn/erpssimport`` at ``0d92fbf7fe8d28975bdb681514b82b1d729d00a3``
+under the reference EEGLAB's ``plugins`` directory. Install Fileio or
+FieldTrip-lite for the BDF helpers and Biosig for GDF. The reference setup
+copies the private BDF readers to a temporary directory. If the ERPSS
+decoder cannot run on your platform, setup builds it there with MATLAB's
+C compiler. Configure the compiler with ``mex -setup C`` if needed.
+
+Fetch the recordings with ``git lfs pull`` in the pinned ``eeglab_tests``
+checkout. Install the Python ``biosig`` extra for the GDF comparisons.
 
 For the full contract selection, omit the ``not gui`` and ``not slow`` filters.
 MATLAB windows, progress dialogs, video rendering, full-recording ICA and
@@ -772,6 +789,8 @@ oracle. The job runs at 10:23 UTC on MATLAB R2024b and can be started
 manually with ``workflow_dispatch``. The bridge restores ``EEG.data`` from a
 float64 MAT variable after ``pop_loadset`` and checks that MATLAB saw the
 same shape, dtype, NaN, +Inf, -Inf, and values before any numeric comparison.
+For empty results, the bridge keeps the dimensions MATLAB held in memory,
+even when a two-file save records a different shape in the dataset header.
 An identity transfer of values float32 cannot represent runs before the
 other sanity cases. If that check fails, the job fails and does not open an
 issue. A MATLAB exception, and a cleaning wrapper that returns its input
@@ -1091,6 +1110,14 @@ comparison, and a selected strict expected failure. An ``@eeglab_test`` source
 link, a pinned suite SHA, or a filename containing ``eeglab_tests`` does not
 by itself establish a live MATLAB comparison. A ``gui``-marked contract
 excluded by ``-m "not gui"`` stays outside the normal non-GUI CI lane.
+
+Use ``tests/test_*_eeglab_tests.py`` for modules with upstream contracts.
+Name new contracts ``test_reference_*`` or ``test_upstream_*`` and request
+``eeglab_backend``. In mixed modules, describe which checks use that fixture
+and which run only in Python. Refer to ``tests/eeglab_tests/__init__.py``
+for the EEGLAB and eeglab_tests pins. Keep EEGLAB and eeglab_tests commit
+hashes out of module docstrings. Put new Python-only tests in
+``tests/test_<module>.py``.
 
 Use ``stale_skip`` only when every stale-policy field in the matrix is false:
 the function is not menu-reachable, not a documented user API, not called by an
