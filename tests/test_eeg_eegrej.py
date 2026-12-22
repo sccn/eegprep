@@ -308,6 +308,16 @@ class TestEEGEegrejExtended(unittest.TestCase):
                 [49, 90],
             ),
             ([[-10, -5]], [1, 2, 400], [], 399, ["boundary", "b", "c"], [0.5, 1, 399], [1]),
+            (
+                [[10, 53], [53.25, 70]],
+                [5, 53, 53.125, 54, 80],
+                [],
+                339,
+                ["a", "boundary", "e"],
+                [5, 9.5, 19],
+                [61],
+            ),
+            ([[10, 53], [53.75, 70]], [53.125], [], 339, ["a", "boundary"], [9.125, 9.5], [61]),
         ]
         for regions, original, boundaries, pnts, types, expected, durations in cases:
             with self.subTest(regions=regions, original=original, boundaries=boundaries):
@@ -322,6 +332,27 @@ class TestEEGEegrejExtended(unittest.TestCase):
                 self.assertEqual([event["type"] for event in events], types)
                 np.testing.assert_allclose([event["latency"] for event in events], expected, atol=1e-9, rtol=0)
                 self.assertEqual([event["duration"] for event in events if event["type"] == "boundary"], durations)
+
+    def test_eeg_eegrej_preserves_boundaries_one_sample_apart(self):
+        """EEGLAB 27c1af4c keeps distinct boundaries even at large latencies."""
+        cases = [
+            (
+                [[120003.25, 120051.75]],
+                [{"type": "stim", "latency": 120003}, {"type": "boundary", "latency": 120053.5, "duration": 7}],
+                120950,
+            ),
+            ([[120003, 120052], [120054, 120060]], [], 120943),
+        ]
+        for regions, events, pnts in cases:
+            with self.subTest(regions=regions):
+                EEG = self.base_eeg.copy()
+                EEG.update(data=np.zeros((2, 121000)), pnts=121000, nbchan=2, xmax=1209.99, event=events)
+                result = eeg_eegrej(EEG, np.array(regions))
+                self.assertEqual(result["pnts"], pnts)
+                self.assertEqual(
+                    [(e["type"], e["latency"], e["duration"]) for e in result["event"]],
+                    [("boundary", 120002.5, 50), ("boundary", 120003.5, 7)],
+                )
 
     def test_eeg_eegrej_empty_result_xmax_is_minus_one_sample(self):
         EEG = self.base_eeg.copy()

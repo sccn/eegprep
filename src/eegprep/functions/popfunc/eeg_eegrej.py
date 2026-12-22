@@ -94,10 +94,8 @@ def _eegrej(
         raise ValueError("regions must be of shape (n_regions, 2)")
 
     # Round half away from zero, clamp to [1, n], sort each row then sort rows.
-    r = np.asarray(round_mat(raw_regions), dtype=int)
-    r[:, 0] = np.clip(r[:, 0], 1, n)
-    r[:, 1] = np.clip(r[:, 1], 1, n)
-    r.sort(axis=1)
+    rounded_regions = np.clip(np.asarray(round_mat(raw_regions), dtype=int), 1, n)
+    r = np.sort(rounded_regions, axis=1)
     r = r[np.lexsort((r[:, 1], r[:, 0]))]
 
     # Enforce non-overlap by shifting starts forward (like MATLAB)
@@ -127,14 +125,14 @@ def _eegrej(
     if events_out and all("latency" in ev for ev in events_out):
         ori_lat = np.array([float(ev.get("latency", float("nan"))) for ev in events_out], dtype=float)
         lat = ori_lat.copy()
-        # eeg_eegrej.m (27c1af4c, lines 113-119) includes both endpoints
-        # of the raw bounds and of the rounded, clamped bounds.
+        # eeg_eegrej.m (27c1af4c, lines 113-119) tests both sets of bounds
+        # before shifting overlaps, which can leave gaps at fractional latencies.
         rejected = np.zeros(ori_lat.size, dtype=bool)
-        for beg, end in raw_regions:
-            rejected |= (ori_lat >= beg) & (ori_lat <= end)
+        for bounds in (raw_regions, rounded_regions):
+            for beg, end in bounds:
+                rejected |= (ori_lat >= beg) & (ori_lat <= end)
 
         for beg, end in r:
-            rejected |= (ori_lat >= beg) & (ori_lat <= end)
             span = int(end - beg + 1)
             lat[ori_lat > beg] -= span
 
@@ -192,7 +190,7 @@ def _eegrej(
                 merged_be.append(be)
                 merged_du.append(float(durations[i]))
             else:
-                if np.isclose(be, merged_be[-1]):
+                if be == merged_be[-1]:
                     merged_du[-1] += float(durations[i])
                 else:
                     merged_be.append(be)
@@ -268,7 +266,7 @@ def _eegrej(
                 merged_events
                 and _is_boundary_event(ev)
                 and _is_boundary_event(merged_events[-1])
-                and np.isclose(float(ev.get("latency", 0.0)), float(merged_events[-1].get("latency", 0.0)))
+                and float(ev.get("latency", 0.0)) == float(merged_events[-1].get("latency", 0.0))
             ):
                 prev_dur = float(merged_events[-1].get("duration", 0.0) or 0.0)
                 cur_dur = float(ev.get("duration", 0.0) or 0.0)
