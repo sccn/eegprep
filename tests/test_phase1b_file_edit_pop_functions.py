@@ -30,6 +30,7 @@ from eegprep.functions.popfunc.pop_rmdat import pop_rmdat, pop_rmdat_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent, pop_selectevent_dialog_spec
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.eeglab_tests.assertions import assert_matlab_struct_near, matlab_field_concat
+from tests.eeglab_tests.backend import call_matlab, skip_without_matlab_plugin
 from tests.fixtures import SAMPLE_DATASET_PATH, matlab_engine_available
 
 
@@ -1050,6 +1051,38 @@ def test_chanedit_bem_lookup_aliases_turn_the_nose_to_plus_x(alias):
     np.testing.assert_allclose([out["chanlocs"][0][axis] for axis in "XYZ"], [88.247, -0.1123, -1.713], atol=1e-10)
     assert out["chaninfo"]["nosedir"] == "+X"
     assert out["chaninfo"]["originalnosedir"] == "+Y"
+
+
+# MATLAB R2025b, both aliases: max absolute difference 7.11e-14, max relative difference 2.35e-13.
+@pytest.mark.parametrize("alias", ["standard_1005.elc", "standard_1005.ced"])
+def test_matlab_chanedit_bem_lookup_matches_eeglab(eeglab_matlab_engine, alias):
+    skip_without_matlab_plugin(eeglab_matlab_engine, "dipfitdefs", "DIPFIT")
+    sample_path = str(SAMPLE_DATASET_PATH.with_name("eeglab_data.set"))
+    matlab_eeg = call_matlab(eeglab_matlab_engine, "pop_loadset", sample_path)
+    matlab_out = call_matlab(eeglab_matlab_engine, "pop_chanedit", matlab_eeg, "lookup", alias)
+    python_out = pop_chanedit(pop_loadset(sample_path), lookup=alias)
+
+    assert matlab_out["chaninfo"]["nosedir"] == python_out["chaninfo"]["nosedir"] == "+X"
+    assert matlab_out["chaninfo"]["originalnosedir"] == python_out["chaninfo"]["originalnosedir"] == "+Y"
+    matlab_locs = np.ravel(matlab_out["chanlocs"], order="F")
+    python_locs = python_out["chanlocs"]
+    assert [str(ch["labels"]) for ch in matlab_locs] == [ch["labels"] for ch in python_locs]
+
+    fields = ("X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi", "sph_radius")
+    unmatched = []
+    python_values, matlab_values = [], []
+    for ml, pl in zip(matlab_locs, python_locs, strict=True):
+        if pl["labels"] in ("EOG1", "EOG2"):
+            unmatched.append(pl["labels"])
+            for field in fields:
+                assert np.size(ml[field]) == 0
+                assert field not in pl or np.size(pl[field]) == 0 or pl[field] == ""
+        else:
+            python_values.append([pl[field] for field in fields])
+            matlab_values.append([np.asarray(ml[field]).item() for field in fields])
+    assert sorted(unmatched) == ["EOG1", "EOG2"]
+    assert len(python_values) == 30
+    np.testing.assert_allclose(python_values, matlab_values, rtol=0, atol=1e-12)
 
 
 def test_chanedit_lookup_without_matches_preserves_locations(tmp_path):
