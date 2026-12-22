@@ -633,7 +633,7 @@ _MNE_SCALARS = ('srate', 'pnts', 'trials', 'nbchan', 'xmin', 'xmax')
 
 
 def _assert_mne_export(
-    memory, obj, kind, *, data, scalars, times, labels, positions, empty_types, event_types, latencies, epochs
+    memory, kind, *, data, scalars, times, labels, positions, empty_types, event_types, latencies, epochs
 ):
     np.testing.assert_array_equal(memory['data'], data)
     np.testing.assert_array_equal(memory['times'], times)
@@ -642,14 +642,14 @@ def _assert_mne_export(
 
     channels = memory['chanlocs']
     assert [ch['labels'] for ch in channels] == labels
-    assert [ch['type'] for ch in channels] == [t.upper() for t in obj.get_channel_types()]
+    eog_labels = ['EOG1', 'EOG2'] if kind == 'epoched' else []
+    assert [ch['type'] for ch in channels] == ['EOG' if label in eog_labels else 'EEG' for label in labels]
     # MNE's EEGLAB export leaves chanlocs.type empty.
     np.testing.assert_array_equal(empty_types, [True] * len(channels))
-    expected_missing = [] if kind == 'continuous' else ['EOG1', 'EOG2']
     for axis in 'XYZ':
         missing, values = positions[axis]
         absent = [ch[axis] is None for ch in channels]
-        assert [ch['labels'] for ch in channels if ch[axis] is None] == expected_missing
+        assert [ch['labels'] for ch in channels if ch[axis] is None] == eog_labels
         np.testing.assert_array_equal(absent, missing)
         np.testing.assert_array_equal([ch[axis] for ch in channels if ch[axis] is not None], values)
 
@@ -657,17 +657,13 @@ def _assert_mne_export(
     assert [event['type'] for event in events] == event_types
     in_memory = np.asarray([event['latency'] for event in events], dtype=float)
     saved = np.asarray(latencies, dtype=float)
-    if kind == 'continuous':
-        np.testing.assert_array_equal(in_memory, saved)
-        return
-
-    # MNE's EEGLAB reader keeps epoch 2's first event (sample 423). The original time-locks on the second, latency 513.
-    np.testing.assert_array_equal(in_memory, _locking_latencies(pop_loadset(EPOCHED_DATASET)))
-    np.testing.assert_array_equal(np.flatnonzero(in_memory != saved), [1])
-    assert saved[1] == 424
-    # MNE 1.12.1 with eeglabio 0.1.3 writes the 0-based epochs.selection as event.epoch.
-    np.testing.assert_array_equal([event['epoch'] for event in events], np.arange(1, 81))
-    np.testing.assert_array_equal(epochs, np.arange(80))
+    np.testing.assert_array_equal(in_memory, saved)
+    if kind == 'epoched':
+        # Epoch 2 has two square events. The second, at latency 513, marks time zero.
+        np.testing.assert_array_equal(in_memory, _locking_latencies(pop_loadset(EPOCHED_DATASET)))
+        expected_epochs = np.arange(1, 81)
+        np.testing.assert_array_equal([event['epoch'] for event in events], expected_epochs)
+        np.testing.assert_array_equal(epochs, expected_epochs)
 
 
 @pytest.mark.skipif(not MNE_AVAILABLE, reason='MNE not available')
@@ -686,7 +682,6 @@ def test_memory_conversion_matches_file_saved_by_mne(tmp_path, kind):
 
     _assert_mne_export(
         eeg_mne2eeg(obj),
-        obj,
         kind,
         data=saved['data'],
         scalars=saved,
@@ -716,7 +711,6 @@ def test_memory_conversion_matches_mne_file_loaded_by_eeglab(eeglab_matlab_engin
 
     _assert_mne_export(
         eeg_mne2eeg(obj),
-        obj,
         kind,
         data=np.array(engine.eval('ML.data', nargout=1)),
         scalars={field: engine.eval(f'ML.{field}', nargout=1) for field in _MNE_SCALARS},
