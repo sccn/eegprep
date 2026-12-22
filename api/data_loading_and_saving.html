@@ -575,6 +575,21 @@
 <span id="api-data-loading-and-saving"></span><h1>Data Loading and Saving<a class="headerlink" href="#data-loading-and-saving" title="Link to this heading">#</a></h1>
 <p>Readers and writers for EEG datasets, channel locations, and MNE interchange.
 <code class="docutils literal notranslate"><span class="pre">getchanlist</span></code> returns 1-based channel numbers.</p>
+<section id="real-recording-checks">
+<span id="binary-recording-validation"></span><h2>Real recording checks<a class="headerlink" href="#real-recording-checks" title="Link to this heading">#</a></h2>
+<p>The MATLAB comparisons in <code class="docutils literal notranslate"><span class="pre">tests/test_binary_recording_reference.py</span></code>
+(<a class="reference external" href="https://github.com/sccn/eegprep/pull/484">#484</a> and
+<a class="reference external" href="https://github.com/sccn/eegprep/pull/1324">#1324</a>) cover real recordings
+for <code class="docutils literal notranslate"><span class="pre">pop_loadbv</span></code>, <code class="docutils literal notranslate"><span class="pre">readegi</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_readegi</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_readsegegi</span></code>,
+<code class="docutils literal notranslate"><span class="pre">pop_importegimat</span></code>, BDF through <code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code>, <code class="docutils literal notranslate"><span class="pre">loadcnt</span></code>,
+<code class="docutils literal notranslate"><span class="pre">pop_loadcnt</span></code>, <code class="docutils literal notranslate"><span class="pre">read_erpss</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_read_erpss</span></code>, <code class="docutils literal notranslate"><span class="pre">openbdf</span></code> and
+<code class="docutils literal notranslate"><span class="pre">readbdf</span></code>. They also write GDF files with <code class="docutils literal notranslate"><span class="pre">pop_writeeeg</span></code> and <code class="docutils literal notranslate"><span class="pre">writegdf</span></code>
+and read them back in both directions. Default Python tests use generated
+files, so an ordinary test run needs neither MATLAB nor the Git LFS
+recordings.</p>
+</section>
+<section id="functions">
+<h2>Functions<a class="headerlink" href="#functions" title="Link to this heading">#</a></h2>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.biosig2eeglabevent.html#eegprep.biosig2eeglabevent" title="eegprep.biosig2eeglabevent"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.biosig2eeglabevent</span></code></a>(EVENT[, ...])</p></td>
@@ -721,6 +736,7 @@ and 256/257-channel nets.</p>
 checkout. They support 16- and 32-bit recordings, channel-blocked storage,
 microvolt calibration, partial reads, event tables, and <code class="docutils literal notranslate"><span class="pre">.fdt</span></code>-backed data.
 ANT Neuro CNT is a separate format and is not accepted by this reader.</p>
+</section>
 <section id="brainvision-recordings">
 <h2>BrainVision recordings<a class="headerlink" href="#brainvision-recordings" title="Link to this heading">#</a></h2>
 <p>Load a BrainVision Data Exchange recording through its header. The companion
@@ -808,6 +824,8 @@ event-code metadata without loading signal samples.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#real-recording-checks">Real recording checks</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#functions">Functions</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#brainvision-recordings">BrainVision recordings</a></li>
 </ul>
   </nav></div>

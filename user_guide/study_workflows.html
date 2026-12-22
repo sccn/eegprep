@@ -972,12 +972,17 @@ creating figures.</p>
 </section>
 <section id="limitations">
 <h2>Limitations<a class="headerlink" href="#limitations" title="Link to this heading">#</a></h2>
-<p>The standalone layer does not silently read version-dependent MATLAB LIMO
-<code class="docutils literal notranslate"><span class="pre">.mat</span></code> structures. Convert them explicitly or use LIMO in MATLAB;
-<code class="docutils literal notranslate"><span class="pre">std_readfilelimo</span></code> accepts only EEGPrep-owned <code class="docutils literal notranslate"><span class="pre">.npz</span></code> output. First-level
-and group bootstrap, TFCE correction, factorial repeated-measures designs,
-and LIMO’s result plotting/report interface remain explicit unsupported
-boundaries. WLS follows LIMO’s PCOut residual projection and uses one robust
+<p>Use <code class="docutils literal notranslate"><span class="pre">pop_limo</span></code> for epoched time-domain data (<code class="docutils literal notranslate"><span class="pre">measure=&quot;daterp&quot;</span></code> or its
+alias <code class="docutils literal notranslate"><span class="pre">&quot;erp&quot;</span></code>). Spectral and time-frequency measures are unsupported.
+For independent groups, both <code class="docutils literal notranslate"><span class="pre">&quot;one-way</span> <span class="pre">anova&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;n-ways</span> <span class="pre">anova&quot;</span></code> test
+a single factor. Repeated measures ANOVA expects subjects by conditions
+for one within-subject factor. Neither multiple between-subject factors
+nor factorial repeated measures designs are supported.</p>
+<p><code class="docutils literal notranslate"><span class="pre">std_readfilelimo</span></code> reads EEGPrep <code class="docutils literal notranslate"><span class="pre">.npz</span></code> files. Use external tools for
+MATLAB LIMO <code class="docutils literal notranslate"><span class="pre">.mat</span></code> interchange, bootstrap inference, TFCE, LIMO plots and
+interactive dialogs. EEGPrep does not implement the external <code class="docutils literal notranslate"><span class="pre">limo_*</span></code>
+toolbox functions.</p>
+<p>WLS follows LIMO’s PCOut residual projection and uses one robust
 observation weight across the fitted channel/time grid. IRLS uses feature-wise
 Tukey-bisquare weights.</p>
 <p><code class="docutils literal notranslate"><span class="pre">std_dipplot</span></code> does not compute dipole models: localize components first with

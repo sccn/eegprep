@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Package help now describes overloaded functions. The API guide clarifies
+  LIMO limits and binary reader validation. Import ``ICADefaults`` from
+  ``eegprep.functions.sigprocfunc.icadefs`` instead of ``eegprep`` (#393).
+
 - The manual ``coregister`` editor now shows EEGLAB's ``Help me`` instructions
   in a separate window when ``helpmsg='on'``. DIPFIT's ``Head model and settings``
   and ``pop_headplot`` enable it so you can read the instructions while aligning

@@ -458,12 +458,12 @@
 <li class="toctree-l1"><a class="reference internal" href="epoching_and_selection.html">Epoching and Selection</a></li>
 <li class="toctree-l1 current active has-children"><a class="current reference internal" href="#">ICA and Components</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.ICL_feature_extractor.html">ICL_feature_extractor</a></li>
-<li class="toctree-l2"><a class="reference internal" href="generated/eegprep.ICADefaults.html">ICADefaults</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.compvar.html">compvar</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.eeg_amica.html">eeg_amica</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.eeg_autocorr.html">eeg_autocorr</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.eeg_autocorr_fftw.html">eeg_autocorr_fftw</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.eeg_autocorr_welch.html">eeg_autocorr_welch</a></li>
+<li class="toctree-l2"><a class="reference internal" href="generated/eegprep.eeg_dipselect.html">eeg_dipselect</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.eeg_getica.html">eeg_getica</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.eeg_icalabelstat.html">eeg_icalabelstat</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.eeg_icflag.html">eeg_icflag</a></li>
@@ -616,23 +616,23 @@ separately. It shows positions to three decimal places and residual variance to 
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.ICL_feature_extractor.html#eegprep.ICL_feature_extractor" title="eegprep.ICL_feature_extractor"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.ICL_feature_extractor</span></code></a>(EEG[, ...])</p></td>
 <td><p>Extract features for ICLabel classification.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.ICADefaults.html#eegprep.ICADefaults" title="eegprep.ICADefaults"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.ICADefaults</span></code></a>(ICABINARY[, ...])</p></td>
-<td><p>Stable constants historically introduced by EEGLAB's <code class="docutils literal notranslate"><span class="pre">icadefs</span></code> script.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.compvar.html#eegprep.compvar" title="eegprep.compvar"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.compvar</span></code></a>(data, act, winv, compnums)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.compvar.html#eegprep.compvar" title="eegprep.compvar"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.compvar</span></code></a>(data, act, winv, compnums)</p></td>
 <td><p>Back-project components and compute percent variance accounted for.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eeg_amica.html#eegprep.eeg_amica" title="eegprep.eeg_amica"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_amica</span></code></a>(EEG[, posact, sortcomps, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eeg_amica.html#eegprep.eeg_amica" title="eegprep.eeg_amica"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_amica</span></code></a>(EEG[, posact, sortcomps, ...])</p></td>
 <td><p>Perform ICA decomposition using AMICA (Adaptive Mixture ICA).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eeg_autocorr.html#eegprep.eeg_autocorr" title="eegprep.eeg_autocorr"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_autocorr</span></code></a>(EEG[, pct_data])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eeg_autocorr.html#eegprep.eeg_autocorr" title="eegprep.eeg_autocorr"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_autocorr</span></code></a>(EEG[, pct_data])</p></td>
 <td><p>Compute autocorrelation of ICA components.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eeg_autocorr_fftw.html#eegprep.eeg_autocorr_fftw" title="eegprep.eeg_autocorr_fftw"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_autocorr_fftw</span></code></a>(EEG[, pct_data])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eeg_autocorr_fftw.html#eegprep.eeg_autocorr_fftw" title="eegprep.eeg_autocorr_fftw"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_autocorr_fftw</span></code></a>(EEG[, pct_data])</p></td>
 <td><p>Compute autocorrelation of EEG ICA components using FFT.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eeg_autocorr_welch.html#eegprep.eeg_autocorr_welch" title="eegprep.eeg_autocorr_welch"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_autocorr_welch</span></code></a>(EEG[, pct_data])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eeg_autocorr_welch.html#eegprep.eeg_autocorr_welch" title="eegprep.eeg_autocorr_welch"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_autocorr_welch</span></code></a>(EEG[, pct_data])</p></td>
 <td><p>Compute autocorrelation of EEG ICA components using Welch method.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.eeg_dipselect.html#eegprep.eeg_dipselect" title="eegprep.eeg_dipselect"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_dipselect</span></code></a>(EEG[, rvThreshold, ...])</p></td>
+<td><p>Select 1-based ICA components with dipole residual variance below <code class="docutils literal notranslate"><span class="pre">rvThreshold</span></code> (%).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.eeg_getica.html#eegprep.eeg_getica" title="eegprep.eeg_getica"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.eeg_getica</span></code></a>(EEG[, comp])</p></td>
 <td><p>Return stored or recomputed ICA component activations.</p></td>

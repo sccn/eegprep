@@ -1,0 +1,6 @@
+﻿pop\_loadeeg
+============
+
+.. currentmodule:: eegprep
+
+.. autofunction:: pop_loadeeg

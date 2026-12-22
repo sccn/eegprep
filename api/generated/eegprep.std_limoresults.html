@@ -609,6 +609,10 @@
 <p>Statistical tests operate across the first (subject) axis. <code class="docutils literal notranslate"><span class="pre">source</span></code> may
 contain arrays, in-memory first-level model dictionaries, or paths created
 by <a class="reference internal" href="eegprep.pop_limo.html#eegprep.pop_limo" title="eegprep.pop_limo"><code class="xref py py-func docutils literal notranslate"><span class="pre">pop_limo()</span></code></a>. Parameter indices follow EEGLAB’s 1-based convention.</p>
+<p>Both <code class="docutils literal notranslate"><span class="pre">one-way</span> <span class="pre">anova</span></code> and the legacy label <code class="docutils literal notranslate"><span class="pre">n-ways</span> <span class="pre">anova</span></code> test one
+factor across independent groups. <code class="docutils literal notranslate"><span class="pre">repeated</span> <span class="pre">measures</span> <span class="pre">anova</span></code> tests one
+within-subject factor (subjects by conditions). Designs with multiple
+factors require external LIMO tools.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

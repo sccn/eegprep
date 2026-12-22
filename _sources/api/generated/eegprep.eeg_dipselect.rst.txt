@@ -1,0 +1,6 @@
+﻿eeg\_dipselect
+==============
+
+.. currentmodule:: eegprep
+
+.. autofunction:: eeg_dipselect

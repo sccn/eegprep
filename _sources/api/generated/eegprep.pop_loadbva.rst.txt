@@ -1,0 +1,6 @@
+﻿pop\_loadbva
+============
+
+.. currentmodule:: eegprep
+
+.. autofunction:: pop_loadbva

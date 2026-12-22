@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>ICADefaults &#8212; EEGPrep manual</title>
+    <title>eeg_dipselect &#8212; EEGPrep manual</title>
   
   
   
@@ -58,13 +58,13 @@
     <script src="../../_static/togglebutton.js?v=b8b12719"></script>
     <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
-    <script>DOCUMENTATION_OPTIONS.pagename = 'api/generated/eegprep.ICADefaults';</script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'api/generated/eegprep.eeg_dipselect';</script>
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="icon" href="../../_static/logo.jpg"/>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
-    <link rel="next" title="compvar" href="eegprep.compvar.html" />
-    <link rel="prev" title="ICL_feature_extractor" href="eegprep.ICL_feature_extractor.html" />
+    <link rel="next" title="eeg_getica" href="eegprep.eeg_getica.html" />
+    <link rel="prev" title="eeg_autocorr_welch" href="eegprep.eeg_autocorr_welch.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="0.6.0" />
@@ -458,12 +458,12 @@
 <li class="toctree-l1"><a class="reference internal" href="../epoching_and_selection.html">Epoching and Selection</a></li>
 <li class="toctree-l1 current active has-children"><a class="reference internal" href="../ica_and_components.html">ICA and Components</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="eegprep.ICL_feature_extractor.html">ICL_feature_extractor</a></li>
-<li class="toctree-l2 current active"><a class="current reference internal" href="#">ICADefaults</a></li>
 <li class="toctree-l2"><a class="reference internal" href="eegprep.compvar.html">compvar</a></li>
 <li class="toctree-l2"><a class="reference internal" href="eegprep.eeg_amica.html">eeg_amica</a></li>
 <li class="toctree-l2"><a class="reference internal" href="eegprep.eeg_autocorr.html">eeg_autocorr</a></li>
 <li class="toctree-l2"><a class="reference internal" href="eegprep.eeg_autocorr_fftw.html">eeg_autocorr_fftw</a></li>
 <li class="toctree-l2"><a class="reference internal" href="eegprep.eeg_autocorr_welch.html">eeg_autocorr_welch</a></li>
+<li class="toctree-l2 current active"><a class="current reference internal" href="#">eeg_dipselect</a></li>
 <li class="toctree-l2"><a class="reference internal" href="eegprep.eeg_getica.html">eeg_getica</a></li>
 <li class="toctree-l2"><a class="reference internal" href="eegprep.eeg_icalabelstat.html">eeg_icalabelstat</a></li>
 <li class="toctree-l2"><a class="reference internal" href="eegprep.eeg_icflag.html">eeg_icflag</a></li>
@@ -550,7 +550,7 @@
     
     <li class="breadcrumb-item"><a href="../ica_and_components.html" class="nav-link">ICA and Components</a></li>
     
-    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">ICADefaults</span></li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">eeg_dipselect</span></li>
   </ul>
 </nav>
 </div>
@@ -567,67 +567,25 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section id="icadefaults">
-<h1>ICADefaults<a class="headerlink" href="#icadefaults" title="Link to this heading">#</a></h1>
-<dl class="py class">
-<dt class="sig sig-object py" id="eegprep.ICADefaults">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">ICADefaults</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ICABINARY</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">DEFAULT_SRATE</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">256.0175</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">DEFAULT_TIMLIM</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(-1000,</span> <span class="pre">2000)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">DEFAULT_EPOCH</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">YDIR</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">HZDIR</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'up'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">BACKCOLOR</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.93,</span> <span class="pre">0.96,</span> <span class="pre">1.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">BACKEEGLABCOLOR</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.66,</span> <span class="pre">0.76,</span> <span class="pre">1.0)</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#eegprep.ICADefaults" title="Link to this definition">#</a></dt>
-<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
-<p>Stable constants historically introduced by EEGLAB’s <code class="docutils literal notranslate"><span class="pre">icadefs</span></code> script.</p>
+  <section id="eeg-dipselect">
+<h1>eeg_dipselect<a class="headerlink" href="#eeg-dipselect" title="Link to this heading">#</a></h1>
+<dl class="py function">
+<dt class="sig sig-object py" id="eegprep.eeg_dipselect">
+<span class="sig-name descname"><span class="pre">eeg_dipselect</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">EEG</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rvThreshold</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">selectionType</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'inbrain'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">depthThreshold</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#eegprep.eeg_dipselect" title="Link to this definition">#</a></dt>
+<dd><p>Select 1-based ICA components with dipole residual variance below <code class="docutils literal notranslate"><span class="pre">rvThreshold</span></code> (%).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>ICABINARY</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
-<li><p><strong>DEFAULT_SRATE</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p></li>
-<li><p><strong>DEFAULT_TIMLIM</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>]</em>)</p></li>
-<li><p><strong>DEFAULT_EPOCH</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
-<li><p><strong>YDIR</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
-<li><p><strong>HZDIR</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
-<li><p><strong>BACKCOLOR</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>]</em>)</p></li>
-<li><p><strong>BACKEEGLABCOLOR</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>]</em>)</p></li>
+<li><p><strong>EEG</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a><em>]</em>)</p></li>
+<li><p><strong>rvThreshold</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><em>None</em>)</p></li>
+<li><p><strong>selectionType</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>depthThreshold</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p></li>
 </ul>
 </dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)">list</a>[<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)">int</a>]</p>
+</dd>
 </dl>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="eegprep.ICADefaults.ICABINARY">
-<span class="sig-name descname"><span class="pre">ICABINARY</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#eegprep.ICADefaults.ICABINARY" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="eegprep.ICADefaults.DEFAULT_SRATE">
-<span class="sig-name descname"><span class="pre">DEFAULT_SRATE</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">256.0175</span></span><a class="headerlink" href="#eegprep.ICADefaults.DEFAULT_SRATE" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="eegprep.ICADefaults.DEFAULT_TIMLIM">
-<span class="sig-name descname"><span class="pre">DEFAULT_TIMLIM</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(-1000,</span> <span class="pre">2000)</span></span><a class="headerlink" href="#eegprep.ICADefaults.DEFAULT_TIMLIM" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="eegprep.ICADefaults.DEFAULT_EPOCH">
-<span class="sig-name descname"><span class="pre">DEFAULT_EPOCH</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">10</span></span><a class="headerlink" href="#eegprep.ICADefaults.DEFAULT_EPOCH" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="eegprep.ICADefaults.YDIR">
-<span class="sig-name descname"><span class="pre">YDIR</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1</span></span><a class="headerlink" href="#eegprep.ICADefaults.YDIR" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="eegprep.ICADefaults.HZDIR">
-<span class="sig-name descname"><span class="pre">HZDIR</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'up'</span></span><a class="headerlink" href="#eegprep.ICADefaults.HZDIR" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="eegprep.ICADefaults.BACKCOLOR">
-<span class="sig-name descname"><span class="pre">BACKCOLOR</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(0.93,</span> <span class="pre">0.96,</span> <span class="pre">1.0)</span></span><a class="headerlink" href="#eegprep.ICADefaults.BACKCOLOR" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="eegprep.ICADefaults.BACKEEGLABCOLOR">
-<span class="sig-name descname"><span class="pre">BACKEEGLABCOLOR</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(0.66,</span> <span class="pre">0.76,</span> <span class="pre">1.0)</span></span><a class="headerlink" href="#eegprep.ICADefaults.BACKEEGLABCOLOR" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
-
 </dd></dl>
 
 </section>
@@ -643,20 +601,20 @@
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="eegprep.ICL_feature_extractor.html"
+       href="eegprep.eeg_autocorr_welch.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">ICL_feature_extractor</p>
+        <p class="prev-next-title">eeg_autocorr_welch</p>
       </div>
     </a>
     <a class="right-next"
-       href="eegprep.compvar.html"
+       href="eegprep.eeg_getica.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">compvar</p>
+        <p class="prev-next-title">eeg_getica</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -679,17 +637,7 @@
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep.ICADefaults"><code class="docutils literal notranslate"><span class="pre">ICADefaults</span></code></a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep.ICADefaults.ICABINARY"><code class="docutils literal notranslate"><span class="pre">ICADefaults.ICABINARY</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep.ICADefaults.DEFAULT_SRATE"><code class="docutils literal notranslate"><span class="pre">ICADefaults.DEFAULT_SRATE</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep.ICADefaults.DEFAULT_TIMLIM"><code class="docutils literal notranslate"><span class="pre">ICADefaults.DEFAULT_TIMLIM</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep.ICADefaults.DEFAULT_EPOCH"><code class="docutils literal notranslate"><span class="pre">ICADefaults.DEFAULT_EPOCH</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep.ICADefaults.YDIR"><code class="docutils literal notranslate"><span class="pre">ICADefaults.YDIR</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep.ICADefaults.HZDIR"><code class="docutils literal notranslate"><span class="pre">ICADefaults.HZDIR</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep.ICADefaults.BACKCOLOR"><code class="docutils literal notranslate"><span class="pre">ICADefaults.BACKCOLOR</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep.ICADefaults.BACKEEGLABCOLOR"><code class="docutils literal notranslate"><span class="pre">ICADefaults.BACKEEGLABCOLOR</span></code></a></li>
-</ul>
-</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep.eeg_dipselect"><code class="docutils literal notranslate"><span class="pre">eeg_dipselect()</span></code></a></li>
 </ul>
   </nav></div>
 

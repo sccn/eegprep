@@ -585,7 +585,10 @@
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.pop_limoresults.html">pop_limoresults</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.pop_listfactors.html">pop_listfactors</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.pop_loadbci.html">pop_loadbci</a></li>
+<li class="toctree-l2"><a class="reference internal" href="generated/eegprep.pop_loadbva.html">pop_loadbva</a></li>
+<li class="toctree-l2"><a class="reference internal" href="generated/eegprep.pop_loadeeg.html">pop_loadeeg</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.pop_mergeset.html">pop_mergeset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="generated/eegprep.pop_mffimport.html">pop_mffimport</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.pop_multifit.html">pop_multifit</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.pop_newset.html">pop_newset</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated/eegprep.pop_read_erpss.html">pop_read_erpss</a></li>
@@ -697,6 +700,9 @@ Analyzer MATLAB exports, <code class="docutils literal notranslate"><span class=
 and <code class="docutils literal notranslate"><span class="pre">pop_readegi</span></code> or <code class="docutils literal notranslate"><span class="pre">pop_mffimport</span></code> for EGI. For an EEGLAB <code class="docutils literal notranslate"><span class="pre">.set</span></code> file
 use <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code>, which supports metadata-only and 1-based channel loading
 through <code class="docutils literal notranslate"><span class="pre">loadmode</span></code>. <code class="docutils literal notranslate"><span class="pre">pop_fileio</span></code> reports that FieldTrip File-IO is unavailable.</p>
+<p>The <a class="reference internal" href="data_loading_and_saving.html#binary-recording-validation"><span class="std std-ref">Real recording checks</span></a> compare BrainVision, EGI, CNT, ERPSS
+and BDF readers and the GDF writer with MATLAB on recorded data (#484 and
+#1324). Default tests of these readers and writers use generated files.</p>
 <p><code class="docutils literal notranslate"><span class="pre">pop_importpres</span></code> recognizes tab-delimited Presentation headers and also
 accepts EEGLAB’s positional event-type, time, and duration field names.
 <code class="docutils literal notranslate"><span class="pre">pop_read_erpss</span></code> imports uncompressed and delta-compressed ERPSS <code class="docutils literal notranslate"><span class="pre">.RAW</span></code>
@@ -1208,37 +1214,46 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_loadbci.html#eegprep.pop_loadbci" title="eegprep.pop_loadbci"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_loadbci</span></code></a>(filename[, srate, ...])</p></td>
 <td><p>Import a BCI2000-style file into an EEG dictionary.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_loadbva.html#eegprep.pop_loadbva" title="eegprep.pop_loadbva"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_loadbva</span></code></a>(filename, *[, return_com])</p></td>
+<td><p>Import a BrainVision Analyzer MATLAB export.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_loadeeg.html#eegprep.pop_loadeeg" title="eegprep.pop_loadeeg"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_loadeeg</span></code></a>(filename[, filepath, ...])</p></td>
+<td><p>Load a Neuroscan <code class="docutils literal notranslate"><span class="pre">.eeg</span></code> epoch file the way <code class="docutils literal notranslate"><span class="pre">pop_loadeeg.m</span></code> does.</p></td>
+</tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_mergeset.html#eegprep.pop_mergeset" title="eegprep.pop_mergeset"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_mergeset</span></code></a>(INEEG1[, INEEG2, ...])</p></td>
 <td><p>Merge two or more EEG datasets.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_multifit.html#eegprep.pop_multifit" title="eegprep.pop_multifit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_multifit</span></code></a>([EEG, comps, gui, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_mffimport.html#eegprep.pop_mffimport" title="eegprep.pop_mffimport"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_mffimport</span></code></a>(filename[, typefield, ...])</p></td>
+<td><p>Import an EGI <code class="docutils literal notranslate"><span class="pre">.mff</span></code> folder.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_multifit.html#eegprep.pop_multifit" title="eegprep.pop_multifit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_multifit</span></code></a>([EEG, comps, gui, ...])</p></td>
 <td><p>Fit multiple ICA components using grid search and nonlinear refinement.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_newset.html#eegprep.pop_newset" title="eegprep.pop_newset"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_newset</span></code></a>(ALLEEG, EEG, CURRENTSET, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_newset.html#eegprep.pop_newset" title="eegprep.pop_newset"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_newset</span></code></a>(ALLEEG, EEG, CURRENTSET, ...)</p></td>
 <td><p>Store or retrieve datasets following EEGLAB's <code class="docutils literal notranslate"><span class="pre">pop_newset</span></code> contract.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_read_erpss.html#eegprep.pop_read_erpss" title="eegprep.pop_read_erpss"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_read_erpss</span></code></a>(filename[, srate, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_read_erpss.html#eegprep.pop_read_erpss" title="eegprep.pop_read_erpss"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_read_erpss</span></code></a>(filename[, srate, ...])</p></td>
 <td><p>Import an ERPSS recording into an EEG dictionary.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_rejmenu.html#eegprep.pop_rejmenu" title="eegprep.pop_rejmenu"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_rejmenu</span></code></a>(EEG[, icacomp, gui, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_rejmenu.html#eegprep.pop_rejmenu" title="eegprep.pop_rejmenu"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_rejmenu</span></code></a>(EEG[, icacomp, gui, ...])</p></td>
 <td><p>Calculate and review data or ICA epoch marks before combining them.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_rmdat.html#eegprep.pop_rmdat" title="eegprep.pop_rmdat"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_rmdat</span></code></a>(EEG[, events, timelims, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_rmdat.html#eegprep.pop_rmdat" title="eegprep.pop_rmdat"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_rmdat</span></code></a>(EEG[, events, timelims, ...])</p></td>
 <td><p>Keep or remove continuous data around event types.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_runscript.html#eegprep.pop_runscript" title="eegprep.pop_runscript"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_runscript</span></code></a>(filename[, namespace])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_runscript.html#eegprep.pop_runscript" title="eegprep.pop_runscript"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_runscript</span></code></a>(filename[, namespace])</p></td>
 <td><p>Run a <code class="docutils literal notranslate"><span class="pre">.py</span></code>, <code class="docutils literal notranslate"><span class="pre">.m</span></code>, or <code class="docutils literal notranslate"><span class="pre">.txt</span></code> history script.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_signalstat.html#eegprep.pop_signalstat" title="eegprep.pop_signalstat"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_signalstat</span></code></a>([EEG, typeproc, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_signalstat.html#eegprep.pop_signalstat" title="eegprep.pop_signalstat"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_signalstat</span></code></a>([EEG, typeproc, ...])</p></td>
 <td><p>Compute and plot statistics for one channel or component.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_snapread.html#eegprep.pop_snapread" title="eegprep.pop_snapread"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_snapread</span></code></a>(filename[, gain, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_snapread.html#eegprep.pop_snapread" title="eegprep.pop_snapread"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_snapread</span></code></a>(filename[, gain, ...])</p></td>
 <td><p>Import a SnapMaster <code class="docutils literal notranslate"><span class="pre">.SMA</span></code> file.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_timef.html#eegprep.pop_timef" title="eegprep.pop_timef"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_timef</span></code></a>([EEG, typeproc, num, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_timef.html#eegprep.pop_timef" title="eegprep.pop_timef"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_timef</span></code></a>([EEG, typeproc, num, ...])</p></td>
 <td><p>Run legacy <code class="docutils literal notranslate"><span class="pre">pop_timef</span></code> through EEGPrep's <code class="docutils literal notranslate"><span class="pre">pop_newtimef</span></code> implementation.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/eegprep.pop_writelocs.html#eegprep.pop_writelocs" title="eegprep.pop_writelocs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_writelocs</span></code></a>(chans[, filename, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/eegprep.pop_writelocs.html#eegprep.pop_writelocs" title="eegprep.pop_writelocs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">eegprep.pop_writelocs</span></code></a>(chans[, filename, ...])</p></td>
 <td><p>Write channel locations and return a replayable history command.</p></td>
 </tr>
 </tbody>

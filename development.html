@@ -1499,6 +1499,13 @@ comparison, and a selected strict expected failure. An <code class="docutils lit
 link, a pinned suite SHA, or a filename containing <code class="docutils literal notranslate"><span class="pre">eeglab_tests</span></code> does not
 by itself establish a live MATLAB comparison. A <code class="docutils literal notranslate"><span class="pre">gui</span></code>-marked contract
 excluded by <code class="docutils literal notranslate"><span class="pre">-m</span> <span class="pre">&quot;not</span> <span class="pre">gui&quot;</span></code> stays outside the normal non-GUI CI lane.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">tests/test_*_eeglab_tests.py</span></code> for modules with upstream contracts.
+Name new contracts <code class="docutils literal notranslate"><span class="pre">test_reference_*</span></code> or <code class="docutils literal notranslate"><span class="pre">test_upstream_*</span></code> and request
+<code class="docutils literal notranslate"><span class="pre">eeglab_backend</span></code>. In mixed modules, describe which checks use that fixture
+and which run only in Python. Refer to <code class="docutils literal notranslate"><span class="pre">tests/eeglab_tests/__init__.py</span></code>
+for the EEGLAB and eeglab_tests pins. Keep EEGLAB and eeglab_tests commit
+hashes out of module docstrings. Put new Python-only tests in
+<code class="docutils literal notranslate"><span class="pre">tests/test_&lt;module&gt;.py</span></code>.</p>
 <p>Use <code class="docutils literal notranslate"><span class="pre">stale_skip</span></code> only when every stale-policy field in the matrix is false:
 the function is not menu-reachable, not a documented user API, not called by an
 in-scope workflow, not required by parity tests, not needed as a helper for the
