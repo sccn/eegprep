@@ -941,8 +941,7 @@ def _lookup_chanlocs(chanlocs: list[dict[str, Any]], value: Any) -> tuple[list[d
     template = _read_chanloc_file(value)
     lookup_name = str(_channel_location_path(value)).lower()
     nose = {"nosedir": "+X"}
-    # pop_chanedit.m sets nosedir +Y for these templates but tests the typed name, which misses
-    # the standard_1005.ced alias of standard_1005.elc. Testing the file read turns both.
+    # pop_chanedit.m lookup (sccn/eeglab#1033): DIPFIT standard_10xx .elc templates have nose +Y and turn to +X.
     if "standard_10" in lookup_name and lookup_name.endswith(".elc"):
         _, info, template = eeg_checkchanlocs(template, {"nosedir": "+Y"})
         nose = {key: info[key] for key in ("nosedir", "originalnosedir") if key in info}
