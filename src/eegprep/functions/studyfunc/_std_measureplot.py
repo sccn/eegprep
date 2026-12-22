@@ -5,6 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+from matplotlib.collections import LineCollection
 import matplotlib.pyplot as plt
 from matplotlib.ticker import ScalarFormatter
 import numpy as np
@@ -457,6 +458,15 @@ def _draw_time_frequency_image(
     return mesh
 
 
+def _mask_outline(corners: np.ndarray, mask: np.ndarray) -> list[np.ndarray]:
+    """Return the mesh edges where the mask changes between neighboring cells."""
+    rows, columns = np.nonzero(mask[1:] != mask[:-1])
+    between_rows = [corners[row + 1, [column, column + 1]] for row, column in zip(rows, columns)]
+    rows, columns = np.nonzero(mask[:, 1:] != mask[:, :-1])
+    between_columns = [corners[[row, row + 1], column + 1] for row, column in zip(rows, columns)]
+    return between_rows + between_columns
+
+
 def _plot_grouped_images(
     grouped: GroupedMeasure,
     datatype: str,
@@ -480,7 +490,8 @@ def _plot_grouped_images(
         mesh = _draw_time_frequency_image(axis, image, x_axis, y_axis, **kwargs)
         mask = _image_mask(statistics, condition_index, group_index)
         if mask is not None and mask.shape == image.shape and np.any(mask):
-            axis.contour(x_axis, y_axis, mask.astype(float), levels=[0.5], colors="white", linewidths=1.0)
+            outline = _mask_outline(mesh.get_coordinates(), mask)
+            axis.add_collection(LineCollection(outline, colors="white", linewidths=1.0))
         axis.set_title(label)
         axis.set_xlabel("Time (ms)")
         axis.set_ylabel("Frequency (Hz)")

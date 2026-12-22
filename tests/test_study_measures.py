@@ -24,7 +24,8 @@ from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
-from eegprep.functions.studyfunc._std_measureplot import plot_measure_data
+from eegprep.functions.studyfunc._std_measureplot import _plot_grouped_images, plot_measure_data
+from eegprep.functions.studyfunc._study_measure_cells import GroupedMeasure
 from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
@@ -34,6 +35,7 @@ from eegprep.functions.studyfunc.std_interp import std_interp
 from eegprep.functions.studyfunc.std_itcplot import std_itcplot
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
 from eegprep.functions.studyfunc.std_precomp import std_precomp
+from eegprep.functions.studyfunc.std_stat import StudyStatistics
 from eegprep.functions.studyfunc.std_readdata import (
     std_readerp,
 )
@@ -1229,6 +1231,26 @@ def test_study_time_frequency_plot_draws_each_row_at_its_frequency(plotter):
 
     _study, _cells, times, freqs, figure = plotter(study, datasets, channels=[1])
     _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs)
+    plt.close(figure)
+
+
+def test_significance_outline_follows_the_plotted_rows():
+    times = np.linspace(-200.0, 600.0, 5)
+    freqs = np.geomspace(3.0, 100.0, 4)
+    mask = np.zeros((freqs.size, times.size), dtype=bool)
+    mask[1] = True
+    cells = [[np.zeros((freqs.size, times.size, 2))], [np.ones((freqs.size, times.size, 2))]]
+    grouped = GroupedMeasure(cells, ["standard", "target"], ["All"], [[["S01", "S02"]], [["S01", "S02"]]])
+    statistics = StudyStatistics([], [], [], [mask], [], [], 0.05, "param", "none")
+
+    figure = _plot_grouped_images(
+        grouped, "ersp", times, freqs, statistics, title="Fp1", caxis=None, plotsubjects=False
+    )
+    mesh, outline = figure.axes[0].collections[:2]
+    row_edges = np.asarray(mesh.get_coordinates())[:, 0, 1]
+    outline_freqs = np.unique(np.concatenate([path.vertices[:, 1] for path in outline.get_paths()]))
+    np.testing.assert_allclose(outline_freqs, row_edges[1:3])
+    assert row_edges[2] < 20.0
     plt.close(figure)
 
 
