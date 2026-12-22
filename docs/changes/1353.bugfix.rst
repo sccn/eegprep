@@ -1,0 +1,5 @@
+``eeg_eegrej`` now adds the duration of each boundary inside a removed
+region to the new boundary without dropping other events that shift to
+the same latency. It handles boundaries shifted to latency zero as EEGLAB
+does, keeps a boundary on the last sample and preserves both final events
+when they share a type and latency.

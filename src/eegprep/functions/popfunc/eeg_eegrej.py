@@ -132,22 +132,27 @@ def _eegrej(
             for beg, end in bounds:
                 rejected |= (ori_lat >= beg) & (ori_lat <= end)
 
+        nested = np.zeros(ori_lat.size, dtype=bool)
         for beg, end in r:
             span = int(end - beg + 1)
             lat[ori_lat > beg] -= span
+            nested |= (ori_lat > beg) & (ori_lat < end)
 
         for i, ev in enumerate(events_out):
             ev["latency"] = float(lat[i])
 
-        # Keep nested boundaries until their durations have been accounted for.
-        events_out = [ev for i, ev in enumerate(events_out) if not rejected[i] or _is_boundary_event(ev)]
+        # eeg_insertbound.m chooses the boundary type before removing findnested's indices.
+        kept = [i for i, ev in enumerate(events_out) if not rejected[i] or _is_boundary_event(ev)]
+        bound_type = eeg_boundarytype([events_out[i] for i in kept])
+        events_out = [events_out[i] for i in kept if not nested[i]]
+    else:
+        bound_type = eeg_boundarytype(events_out)
 
     # Boundary latencies: start-1, then subtract cumulative prior durations, then +0.5
     base_durations = (r[:, 1] - r[:, 0] + 1).astype(int)
 
     # Find nested boundary events inside regions and accumulate their durations.
     durations = base_durations.astype(float).copy()
-    nested_to_remove: List[int] = []  # indices into events_out to remove after loop
     if ori_events and all("latency" in ev for ev in ori_events):
         ori_lat = np.array([float(ev.get("latency", float("nan"))) for ev in ori_events], dtype=float)
         for i_region, (beg, end) in enumerate(r):
@@ -156,8 +161,6 @@ def _eegrej(
             for i_ev, m in enumerate(inside_mask):
                 if m and _is_boundary_event(ori_events[i_ev]):
                     extra += float(ori_events[i_ev].get("duration", 0.0) or 0.0)
-                    # Mark for removal from events_out (find by matching latency)
-                    nested_to_remove.append(i_ev)
             durations[i_region] += extra
 
     # Compute boundevents considering prior removals.
@@ -202,7 +205,6 @@ def _eegrej(
 
     # Insert boundary events (always, even if no original events)
     if True:
-        bound_type = eeg_boundarytype(events_out)
         for i in range(len(boundevents)):
             be = float(boundevents[i])
             if be > 0 and be < (newn + 1):
@@ -217,37 +219,6 @@ def _eegrej(
                         ),
                     }
                 )
-
-    # Remove nested boundary events that were absorbed into new boundaries.
-    # These are pre-existing boundaries that fell inside removal regions;
-    # their durations were added to the new boundary's .duration field above.
-    # Match by original latency (adjusted by prior region removals).
-    if nested_to_remove:
-        # Collect adjusted latencies of nested boundaries to remove
-        nested_lats = set()
-        for idx in nested_to_remove:
-            if idx < len(ori_events):
-                # The latency was already adjusted in events_out during the
-                # latency shift loop; find the event by identity (same dict ref
-                # won't work since we copied). Use a latency-based search on
-                # the boundary events that are NOT newly inserted.
-                nested_lats.add(float(ori_events[idx].get("latency", float("nan"))))
-        if nested_lats:
-            # ori_lat was captured before adjustments; recompute adjusted lat
-            ori_lat_arr = np.array([float(ev.get("latency", float("nan"))) for ev in ori_events], dtype=float)
-            adj_lat = ori_lat_arr.copy()
-            for beg, end in r:
-                span = int(end - beg + 1)
-                adj_lat[ori_lat_arr > beg] -= span
-            adj_nested_lats = set(float(adj_lat[i]) for i in nested_to_remove if i < len(adj_lat))
-
-            cleaned = []
-            for ev in events_out:
-                if _is_boundary_event(ev) and float(ev.get("latency", -1)) in adj_nested_lats:
-                    adj_nested_lats.discard(float(ev.get("latency", -1)))
-                    continue  # skip this nested boundary
-                cleaned.append(ev)
-            events_out = cleaned
 
     filtered: List[Dict] = []
     for ev in events_out:
@@ -325,21 +296,6 @@ def eeg_eegrej(EEG, regions, *, return_regions: bool = False):
     # Use backend-generated events list (boundary insertion already done by _eegrej)
     EEG["event"] = _events_as_dicts(event2)
     EEG["event"].sort(key=lambda e: e.get("latency", float("inf")))
-
-    # light duplicate cleanup mirroring MATLAB edge cases: only drop boundary
-    # events sitting at the very first/last sample, never genuine stimulus events
-    if len(EEG["event"]) > 1 and EEG["event"][0].get("latency") == 0 and _is_boundary_event(EEG["event"][0]):
-        EEG["event"] = EEG["event"][1:]
-    if (
-        len(EEG["event"]) > 1
-        and EEG["event"][-1].get("latency") == EEG["pnts"]
-        and _is_boundary_event(EEG["event"][-1])
-    ):
-        EEG["event"] = EEG["event"][:-1]
-    if len(EEG["event"]) > 2:
-        if EEG["event"][-1].get("latency") == EEG["event"][-2].get("latency"):
-            if EEG["event"][-1].get("type") == EEG["event"][-2].get("type"):
-                EEG["event"].pop()
 
     extra_fields = set().union(*(ev.keys() for ev in EEG['event'])) - {"type", "latency", "duration"}
     for ev in EEG['event']:
