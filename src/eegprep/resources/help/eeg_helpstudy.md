@@ -34,8 +34,14 @@ parent `STUDY.cluster[0]` entry by `pop_precomp`.
 `pop_limo` fits standalone first-level OLS, robust WLS, and IRLS models from
 the active design. `pop_limoresults` computes core contrasts and group
 statistics; `std_readfilelimo` reloads EEGPrep's versioned `.npz` output.
-Bootstrap, TFCE, MATLAB LIMO `.mat` interchange, and the external result
-plotting interface remain explicit boundaries. `std_dipplot` plots existing
+
+`pop_limo` fits only epoched time-domain data (`measure="daterp"` or `"erp"`).
+Group ANOVA supports one independent or one repeated factor. Multiple factors
+and factorial repeated measures require external tools. EEGPrep does not
+provide bootstrap inference, TFCE, MATLAB LIMO `.mat` interchange, LIMO
+plots or dialogs, or the external `limo_*` toolbox functions.
+
+`std_dipplot` plots existing
 `EEG.dipfit.model` values by STUDY cluster and returns selected coordinates,
 moments, residual variances, and centroids. The broader
 `std_dipoleclusters` workflow remains behind the DIPFIT/FieldTrip backend

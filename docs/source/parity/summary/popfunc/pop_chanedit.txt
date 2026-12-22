@@ -2,10 +2,8 @@
      - Same controls, order and default values on macOS, Linux and Windows. The
        shape of the menu and the size of the window differ. On Windows the last
        row of buttons of the EEGPrep window is cut.
-     - :parity-fail:`Fails` for 3 of 11 test cases (two calls that EEGLAB does not
-       complete on the sample dataset, and the deletion of a channel), issue
-       `#1252 <https://github.com/sccn/eegprep/issues/1252>`__. 3.9e-16 at most
-       for the 8 others, within the bound of 1e-09.
-     - 2026-12-19
-     - `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__
-     - `e7558a9a6 <https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7>`__ on macOS and Linux, `a5e57027f <https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2>`__ on Windows
+     - :parity-pass:`Passes`. 3.9e-16 at most: the 11 test cases are within the
+       bound of 1e-09, and 1 is identical to EEGLAB.
+     - 2026-12-21
+     - `c801707b8 <https://github.com/sccn/eeglab/commit/c801707b805991d5ed2f8c2dc94b72bdc2c02551>`__
+     - `02d9003ab <https://github.com/sccn/eegprep/commit/02d9003ab003ec7682e433aeccb555170b880bb3>`__

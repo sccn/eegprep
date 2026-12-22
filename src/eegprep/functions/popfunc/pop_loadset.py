@@ -2,7 +2,6 @@
 
 import logging
 import os
-import sys
 from pathlib import Path, PureWindowsPath
 
 import h5py
@@ -11,7 +10,7 @@ import scipy.io
 from scipy.io.matlab import MatReadError
 
 from eegprep.functions.adminfunc.storage import memmap_fdt, read_fdt
-from eegprep.functions.guifunc.file_dialogs import choose_path
+from eegprep.functions.guifunc.file_dialogs import choose_input_file
 from eegprep.functions.popfunc._file_io import ur_indices_to_zero_based
 from eegprep.functions.popfunc._matlab_fields import dataset_from_mat, normalize_icachansind
 from eegprep.functions.popfunc._pop_utils import (
@@ -160,28 +159,9 @@ def choose_dataset_file(parent=None) -> str:
     belongs to the visible EEGPrep main window, or to the active window if
     there is no main window.
     """
-    try:
-        from PySide6 import QtWidgets
-
-        from eegprep.functions.guifunc.questdlg2 import dialog_parent
-    except ImportError as exc:
-        raise RuntimeError(
-            "pop_loadset: no file name was given and the file chooser needs PySide6. "
-            "Install eegprep[gui], or call pop_loadset('path/to/file.set')."
-        ) from exc
-    has_display = not sys.platform.startswith("linux") or bool(
-        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    return choose_input_file(
+        "pop_loadset", FILE_CHOOSER_TITLE, FILE_CHOOSER_FILTER, "pop_loadset('path/to/file.set')", parent
     )
-    if QtWidgets.QApplication.instance() is None and not has_display:
-        # Without a display, QApplication() stops the whole process instead of raising.
-        raise RuntimeError(
-            "pop_loadset: no file name was given and no display is available for the file chooser. "
-            "Call pop_loadset('path/to/file.set')."
-        )
-    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    # On macOS the native chooser needs a parent window to open as a sheet (#1090).
-    parent = dialog_parent(parent) or QtWidgets.QApplication.activeWindow()
-    return choose_path(QtWidgets, parent, FILE_CHOOSER_TITLE, "", FILE_CHOOSER_FILTER)
 
 
 def _history_command(filename: str, filepath: str, loadmode, use_memmap: bool) -> str:

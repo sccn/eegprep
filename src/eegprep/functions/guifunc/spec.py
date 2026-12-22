@@ -40,7 +40,9 @@ class CallbackSpec:
 
     ``submit_dialog`` accepts the dialog and records the button pressed, optionally after validation and confirmation.
     ``run_dialog_action`` calls ``params['action'](values, update)`` with the
-    tagged form values and an ``update({tag: value})`` callback. Actions can
+    tagged form values on button clicks, list row changes or completed edits.
+    ``update({tag: value}, {tag: enabled})`` takes 1-based list rows and an
+    optional second mapping to enable or disable controls. Actions can
     refresh the form immediately or after a child window accepts changes.
     ``study_pages`` calls ``params['turn'](values, step)`` on page button clicks
     and writes the returned ``{tag: {"string", "value", "count"}}`` entries back.

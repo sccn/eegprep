@@ -1,7 +1,8 @@
-"""Ports of the maintained grouped STUDY measure-plot wrapper methods.
+"""Grouped STUDY measure plots.
 
-Upstream suite: sccn/eeglab_tests@fec88f9ffe7c225eb1de8924db8b6a3e0d53a4d9
-EEGLAB tree: sccn/eeglab@d0963be9d81acc5b66e84f8d3d7c89e3ce127cc4
+The test_reference_* cases use eeglab_backend with a writable copy of the
+suite STUDY. The Python statistics and grouping checks use generated data.
+See tests/eeglab_tests/__init__.py for the EEGLAB and suite pins.
 """
 
 from __future__ import annotations

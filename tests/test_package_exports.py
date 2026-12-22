@@ -2,12 +2,62 @@
 
 from __future__ import annotations
 
+from importlib.util import find_spec
+from pathlib import Path
+import re
 import subprocess
 import sys
 import textwrap
 
 
 import eegprep
+from eegprep.functions import guifunc, miscfunc, sigprocfunc, statistics
+from eegprep.functions.sigprocfunc.icadefs import ICADefaults
+
+
+PUBLIC_CONSTANTS = {
+    "__version__",
+    "EEG_OPTIONS",
+    "EXTENSION_API_VERSION",
+    "EXTENSION_COMPATIBILITY_POLICY",
+    "EXTENSION_NAMING_PREFIX",
+    "EXTENSION_TRUST_MESSAGE",
+}
+
+
+def test_icadefs_returns_module_specific_defaults() -> None:
+    assert isinstance(eegprep.icadefs(), ICADefaults)
+    assert "ICADefaults" not in eegprep.__all__
+
+
+def test_public_exports_resolve_with_docstrings() -> None:
+    for package in (eegprep, guifunc, miscfunc, sigprocfunc, statistics):
+        for name in package.__all__:
+            if (
+                package is guifunc
+                and name in {"EEGPrepMainWindow", "build_main_window"}
+                and find_spec("PySide6") is None
+            ):
+                continue
+            value = getattr(package, name)
+            if name not in PUBLIC_CONSTANTS:
+                assert (value.__doc__ or "").strip(), f"{package.__name__}.{name}"
+
+
+def test_api_autosummary_covers_lazy_exports() -> None:
+    api = Path(__file__).resolve().parents[1] / "docs/source/api"
+    documented = set()
+    for page in api.glob("*.rst"):
+        for block in page.read_text(encoding="utf-8").split(".. autosummary::")[1:]:
+            entries = re.split(r"(?m)^\S", block, maxsplit=1)[0]
+            documented.update(re.findall(r"(?m)^   eegprep\.(\w+)$", entries))
+    missing = eegprep._LAZY_EXPORTS.keys() - PUBLIC_CONSTANTS - documented
+    assert not missing
+
+
+def test_disp_prints_only_the_value(capsys) -> None:
+    eegprep.disp("trial 3")
+    assert capsys.readouterr().out == "trial 3\n"
 
 
 def test_lazy_exports_stay_sorted() -> None:

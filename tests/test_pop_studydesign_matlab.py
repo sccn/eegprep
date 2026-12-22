@@ -30,6 +30,7 @@ from eegprep.functions.studyfunc.pop_studydesign import (
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from tests.fixtures import create_test_eeg
+from tests.matlab_batch_engine import read_matlab_value
 
 _VARIABLE_FIELDS = ("label", "value", "vartype", "pairing", "level")
 
@@ -305,8 +306,8 @@ def test_pop_studydesign_history_matches_eeglab_designs(tmp_path):
         engine.eval("[STUDY, alltrialinfo] = std_maketrialinfo(STUDY, ALLEEG);", nargout=0)
         for statement in [*_matlab_history(create_command), *_matlab_history(delete_command)]:
             engine.eval(statement, nargout=0)
-        matlab_designs = _canonical_designs(engine.eval("STUDY.design", nargout=1))
-        matlab_current = int(engine.eval("STUDY.currentdesign", nargout=1))
+        matlab_designs = _canonical_designs(read_matlab_value(engine, "STUDY.design", tmp_path))
+        matlab_current = int(read_matlab_value(engine, "STUDY.currentdesign", tmp_path))
     finally:
         engine.eval("clear STUDY ALLEEG alltrialinfo com index;", nargout=0)
 

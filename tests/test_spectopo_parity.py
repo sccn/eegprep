@@ -1,4 +1,4 @@
-"""Numerical parity between EEGPrep and MATLAB/EEGLAB ``spectopo``.
+"""Figure and numerical parity between EEGPrep and MATLAB/EEGLAB ``spectopo``.
 
 Runs EEGLAB's ``spectopo`` through the MATLAB engine and compares the returned
 channel log-power spectra (dB) against EEGPrep's ``spectopo`` on the identical
@@ -25,14 +25,17 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import scipy.io
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 
 from eegprep import pop_loadset, pop_saveset, pop_select
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.popfunc.pop_spectopo import pop_spectopo
+from eegprep.functions.sigprocfunc.icadefs import icadefs
 from eegprep.functions.sigprocfunc.spectopo import spectopo
 from tests.fixtures import create_test_eeg_with_ica
 
@@ -93,6 +96,72 @@ class TestSpectopoParity(unittest.TestCase):
             atol=SPECTRA_ATOL_DB,
             err_msg="EEGPrep spectopo channel spectra differ from EEGLAB (pwelch) beyond tolerance",
         )
+
+
+def _check_spectrum_layout(fig):
+    # Normalized positions measured with EEGLAB 7620314bc in MATLAB R2025b.
+    FigureCanvasAgg(fig).draw()
+    width, height = fig.get_size_inches()
+    assert width / height == pytest.approx(1.66, abs=0.01)
+    assert mcolors.to_rgb(fig.get_facecolor()) == icadefs().BACKCOLOR
+    spectrum = fig.axes[0]
+    assert mcolors.to_rgb(spectrum.get_facecolor()) == (1, 1, 1)
+    assert spectrum.get_position().bounds == pytest.approx((0.13, 0.08, 0.775, 0.5194), abs=0.005)
+    assert fig.axes[-1].get_position().bounds == pytest.approx((0.925, 0.6712, 0.03, 0.2238), abs=0.005)
+    for axis in (spectrum.xaxis, spectrum.yaxis):
+        tick = axis.get_major_ticks()[0]
+        assert tick.get_tickdir() == "in"
+        assert tick.tick1line.get_markersize() == pytest.approx(11.5, abs=0.5)
+        assert tick.label1.get_fontsize() == axis.label.get_fontsize() == 12.5
+
+
+@pytest.mark.parametrize("freqrange", [[2, 25], [1, 60]])
+def test_pop_spectopo_channel_figure_matches_eeglab_layout(freqrange):
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data.set"))
+    times = [eeg["xmin"] * 1000, eeg["xmax"] * 1000]
+    fig = pop_spectopo(
+        eeg, 1, times, "EEG", percent=100, freq=[6, 10, 22], freqrange=freqrange, electrodes="off", plot="off"
+    )["figure"]
+    try:
+        _check_spectrum_layout(fig)
+        low, high = fig.axes[0].get_xlim()
+        visible = [tick for tick in fig.axes[0].get_xticks() if low <= tick <= high]
+        assert visible == list(range(5, freqrange[1] + 1, 5))
+        maps = [ax for ax in fig.axes[1:] if ax.images]
+        for ax, x in zip(maps, (0.2364, 0.5175, 0.7986), strict=True):
+            for limits in (ax.get_xlim(), ax.get_ylim()):
+                assert limits == pytest.approx((-0.7242, 0.7242), abs=1e-4)
+            center = fig.transFigure.inverted().transform(ax.transData.transform((0, 0)))
+            assert center == pytest.approx((x, 0.7831), abs=0.005)
+            left, right = ax.transData.transform([(-0.5, 0), (0.5, 0)])
+            assert (right[0] - left[0]) / fig.bbox.height == pytest.approx(0.1545, abs=0.005)
+            assert ax.title.get_fontweight() == "bold"
+            assert ax.title.get_fontsize() == 12.5
+            colors = [mcolors.to_rgb(line.get_color()) for line in ax.lines]
+            assert (1, 1, 1) not in colors
+            assert icadefs().BACKCOLOR in colors
+    finally:
+        plt.close(fig)
+
+
+def test_pop_spectopo_component_figure_matches_eeglab_layout():
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data_epochs_ica.set"))
+    times = [eeg["xmin"] * 1000, eeg["xmax"] * 1000]
+    fig = pop_spectopo(
+        eeg, 0, times, "EEG", freq=[10], freqrange=[2, 25], plotchan=0, nicamaps=5, electrodes="off", plot="off"
+    )["figure"]
+    try:
+        _check_spectrum_layout(fig)
+        maps = [ax for ax in fig.axes[1:] if ax.images]
+        assert len(maps) == 6
+        assert sum(ax.get_title() == "10.0 Hz" for ax in maps) == 1
+        for ax in maps:
+            composite = ax.get_title() == "10.0 Hz"
+            _, y = fig.transFigure.inverted().transform(ax.transData.transform((0, 0)))
+            assert y == pytest.approx(0.8231 if composite else 0.7831, abs=0.005)
+            assert ax.title.get_fontsize() == (12.5 if composite else 16)
+    finally:
+        plt.close(fig)
 
 
 def test_pop_spectopo_splits_spectopo_options_before_topoplot():
