@@ -553,13 +553,11 @@ the table below. How a comparison is made and what the colours mean is explained
 <td><p>Same controls, order and default values on macOS, Linux and Windows. The
 shape of the menu and the size of the window differ. On Windows the last
 row of buttons of the EEGPrep window is cut.</p></td>
-<td><p><span class="parity-fail">Fails</span> for 3 of 11 test cases (two calls that EEGLAB does not
-complete on the sample dataset, and the deletion of a channel), issue
-<a class="reference external" href="https://github.com/sccn/eegprep/issues/1252">#1252</a>. 3.9e-16 at most
-for the 8 others, within the bound of 1e-09.</p></td>
-<td><p>2026-12-19</p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a></p></td>
-<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> on macOS and Linux, <a class="reference external" href="https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2">a5e57027f</a> on Windows</p></td>
+<td><p><span class="parity-pass">Passes</span>. 3.9e-16 at most: the 11 test cases are within the
+bound of 1e-09, and 1 is identical to EEGLAB.</p></td>
+<td><p>2026-12-21</p></td>
+<td><p><a class="reference external" href="https://github.com/sccn/eeglab/commit/c801707b805991d5ed2f8c2dc94b72bdc2c02551">c801707b8</a></p></td>
+<td><p><a class="reference external" href="https://github.com/sccn/eegprep/commit/02d9003ab003ec7682e433aeccb555170b880bb3">02d9003ab</a></p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="pop_eegfiltnew.html"><span class="doc">pop_eegfiltnew</span></a></p></td>
 <td><p>Same controls, order and default values on macOS, Linux and Windows. The
