@@ -4489,7 +4489,7 @@
         "gui",
         "file_channel"
       ],
-      "test_notes": "tests/test_phase2_file_channel_location.py::test_reference_pop_readlocs_four_original_files is a provenance-linked smoke call of four location files and asserts nothing about the returned coordinates. Python behavioral coverage is test_readlocs_reads_packaged_mat_backed_montage (342 labels, fiducial type, and coordinate fields), test_readlocs_and_writelocs_round_trip_locs_and_ced (Fz/Cz labels and the Fz X coordinate), and test_readlocs_custom_format_reorders_and_applies_one_based_readchans (channel order and a 1-based readchans selection of Fp2)."
+      "test_notes": "tests/test_phase2_file_channel_location.py::test_reference_pop_readlocs_four_original_files is a provenance-linked smoke call of four location files and asserts nothing about the returned coordinates. Python behavioral coverage is test_readlocs_reads_packaged_mat_backed_montage (342 labels, fiducial type, and coordinate fields), test_readlocs_and_writelocs_round_trip_locs_and_ced (Fz/Cz labels and the Fz X coordinate), and test_readlocs_custom_format_reorders_and_applies_one_based_readchans (channel order and a 1-based readchans selection of Fp2). The test_pop_readlocs cases exercise the chooser, cancellation, format and header changes, column previews, electrode map, custom history replay and errors for binary files or missing displays."
     },
     {
       "eeglab_path": "functions/popfunc/pop_readsegegi.m",
@@ -6105,7 +6105,7 @@
         "helper",
         "file_channel"
       ],
-      "test_notes": "tests/test_phase2_file_channel_location.py::test_reference_readlocs_bugzilla_339 and test_reference_readlocs_bugzilla_72 are provenance-linked smoke calls and assert nothing about channel fields. Python behavioral tests assert a 342-channel packaged montage (test_readlocs_reads_packaged_mat_backed_montage), custom-format order and 1-based readchans (test_readlocs_custom_format_reorders_and_applies_one_based_readchans), BESA column radii [7.3, 7.6, 8.1, 8.7] (test_readlocs_custom_besa_columns_accept_upstream_regression_values), quoted CED types (test_readlocs_ced_preserves_upstream_quoted_channel_type), and the locs/CED label round trip (test_readlocs_and_writelocs_round_trip_locs_and_ced)."
+      "test_notes": "tests/test_phase2_file_channel_location.py::test_reference_readlocs_bugzilla_339 and test_reference_readlocs_bugzilla_72 are provenance-linked smoke calls and assert nothing about channel fields. Python behavioral tests assert a 342-channel packaged montage (test_readlocs_reads_packaged_mat_backed_montage), custom-format order and 1-based readchans (test_readlocs_custom_format_reorders_and_applies_one_based_readchans), BESA column radii [7.3, 7.6, 8.1, 8.7] (test_readlocs_custom_besa_columns_accept_upstream_regression_values), quoted CED types (test_readlocs_ced_preserves_upstream_quoted_channel_type), and the locs/CED label round trip (test_readlocs_and_writelocs_round_trip_locs_and_ced). test_readlocs_brainstorm_channels_and_fiducials checks first-coil positions, empty locations and fiducials. test_readlocs_fieldtrip_mat checks variable precedence and pixel scaling. test_readlocs_fieldtrip_lay checks polar coordinates, names with spaces and the column-one fallback."
     },
     {
       "eeglab_path": "functions/sigprocfunc/readneurodat.m",
@@ -6964,18 +6964,17 @@
     {
       "eeglab_path": "functions/studyfunc/pop_dipparams.m",
       "eeglab_name": "pop_dipparams",
-      "eegprep_equivalent": null,
+      "eegprep_equivalent": "src/eegprep/functions/studyfunc/pop_dipparams.py",
       "gap_category": "4_study_group_depth",
-      "status": "external_dependency_skip",
-      "rationale": "DIPFIT/dipole parameter dialog depends on external dipole-model workflows not implemented in EEGPrep core.",
+      "status": "partial",
+      "rationale": "Sets STUDY dipole plotting defaults and options programmatically. The interactive parameter dialog is unavailable.",
       "responsible_phase": "phase_6",
       "user_facing_surface": [
         "api",
         "console",
-        "gui",
         "study"
       ],
-      "test_notes": "No standalone parity test required unless a later phase supplies the external dependency and reclassifies this row.",
+      "test_notes": "test_study_params_eeglab_tests.py checks defaults, an option update and the history command.",
       "follow_up_issue": "https://github.com/sccn/eegprep/issues/149"
     },
     {
@@ -7050,28 +7049,30 @@
       "eeglab_name": "pop_limo",
       "eegprep_equivalent": "src/eegprep/functions/studyfunc/pop_limo.py",
       "gap_category": "4_study_group_depth",
-      "status": "external_dependency_skip",
-      "rationale": "Standalone EEGPrep exports this familiar LIMO name only to raise a clear external-toolbox limitation; no LIMO behavior is faked.",
+      "status": "partial",
+      "rationale": "Fits epoched time-domain STUDY models using OLS, WLS or IRLS. Spectral measures, bootstrap, TFCE and interactive LIMO dialogs are unavailable.",
       "responsible_phase": "phase_6",
       "user_facing_surface": [
         "python_api",
         "help"
       ],
-      "test_notes": "Covered by explicit NotImplementedError tests and help documentation."
+      "test_notes": "test_limo_eeglab_tests.py: Checks WLS models, saved files, history, unsupported features and rejection of datspec.",
+      "follow_up_issue": "https://github.com/sccn/eegprep/issues/1130"
     },
     {
       "eeglab_path": "functions/studyfunc/pop_limoresults.m",
       "eeglab_name": "pop_limoresults",
       "eegprep_equivalent": "src/eegprep/functions/studyfunc/pop_limoresults.py",
       "gap_category": "4_study_group_depth",
-      "status": "external_dependency_skip",
-      "rationale": "Standalone EEGPrep exports this familiar LIMO name only to raise a clear external-toolbox limitation; no LIMO behavior is faked.",
+      "status": "partial",
+      "rationale": "Stores group results and contrasts in the STUDY without the interactive LIMO plot and report dialogs.",
       "responsible_phase": "phase_6",
       "user_facing_surface": [
         "python_api",
         "help"
       ],
-      "test_notes": "Covered by explicit NotImplementedError tests and help documentation."
+      "test_notes": "test_limo_eeglab_tests.py: Checks contrast results, STUDY updates and the history command.",
+      "follow_up_issue": "https://github.com/sccn/eegprep/issues/1130"
     },
     {
       "eeglab_path": "functions/studyfunc/pop_listfactors.m",
@@ -7560,16 +7561,16 @@
     {
       "eeglab_path": "functions/studyfunc/std_dipoleclusters.m",
       "eeglab_name": "std_dipoleclusters",
-      "eegprep_equivalent": null,
+      "eegprep_equivalent": "src/eegprep/functions/studyfunc/std_dipoleclusters.py",
       "gap_category": "4_study_group_depth",
       "status": "external_dependency_skip",
-      "rationale": "Dipole clustering depends on DIPFIT/dipole model outputs outside EEGPrep core.",
+      "rationale": "The standalone entry point reports the missing DIPFIT/FieldTrip clustering workflow. std_dipplot displays existing models.",
       "responsible_phase": "phase_6",
       "user_facing_surface": [
         "api",
         "study"
       ],
-      "test_notes": "No standalone parity test required unless a later phase supplies the external dependency and reclassifies this row.",
+      "test_notes": "test_study_dipplot_eeglab_tests.py checks that NotImplementedError points to std_dipplot.",
       "follow_up_issue": "https://github.com/sccn/eegprep/issues/149"
     },
     {
@@ -7884,28 +7885,30 @@
       "eeglab_name": "std_limo",
       "eegprep_equivalent": "src/eegprep/functions/studyfunc/std_limo.py",
       "gap_category": "4_study_group_depth",
-      "status": "external_dependency_skip",
-      "rationale": "Standalone EEGPrep exports this familiar LIMO name only to raise a clear external-toolbox limitation; no LIMO behavior is faked.",
+      "status": "partial",
+      "rationale": "Fits first-level OLS, WLS and IRLS models on supplied data and design matrices without the external LIMO toolbox pipeline.",
       "responsible_phase": "phase_6",
       "user_facing_surface": [
         "python_api",
         "help"
       ],
-      "test_notes": "Covered by explicit NotImplementedError tests and help documentation."
+      "test_notes": "test_limo_eeglab_tests.py: Checks OLS estimates, WLS and IRLS reference values and downweighting of outliers.",
+      "follow_up_issue": "https://github.com/sccn/eegprep/issues/1130"
     },
     {
       "eeglab_path": "functions/studyfunc/std_limodesign.m",
       "eeglab_name": "std_limodesign",
       "eegprep_equivalent": "src/eegprep/functions/studyfunc/std_limodesign.py",
       "gap_category": "4_study_group_depth",
-      "status": "external_dependency_skip",
-      "rationale": "Standalone EEGPrep exports this familiar LIMO name only to raise a clear external-toolbox limitation; no LIMO behavior is faked.",
+      "status": "partial",
+      "rationale": "Builds categorical and continuous designs with interactions and split regressors. External LIMO batch integration is unavailable.",
       "responsible_phase": "phase_6",
       "user_facing_surface": [
         "python_api",
         "help"
       ],
-      "test_notes": "Covered by explicit NotImplementedError tests and help documentation."
+      "test_notes": "test_study_measures.py checks design matrices, split regressors and exported files.",
+      "follow_up_issue": "https://github.com/sccn/eegprep/issues/1130"
     },
     {
       "eeglab_path": "functions/studyfunc/std_limoerase.m",
@@ -7926,14 +7929,15 @@
       "eeglab_name": "std_limoresults",
       "eegprep_equivalent": "src/eegprep/functions/studyfunc/std_limoresults.py",
       "gap_category": "4_study_group_depth",
-      "status": "external_dependency_skip",
-      "rationale": "Standalone EEGPrep exports this familiar LIMO name only to raise a clear external-toolbox limitation; no LIMO behavior is faked.",
+      "status": "partial",
+      "rationale": "Computes contrasts, group tests, regression and summaries. ANOVA uses a single independent or repeated factor. Bootstrap and TFCE are unsupported.",
       "responsible_phase": "phase_6",
       "user_facing_surface": [
         "python_api",
         "help"
       ],
-      "test_notes": "Covered by explicit NotImplementedError tests and help documentation."
+      "test_notes": "test_limo_eeglab_tests.py: Checks group statistics against SciPy, the one-factor N-Ways ANOVA label, repeated measures and unsupported inference.",
+      "follow_up_issue": "https://github.com/sccn/eegprep/issues/1130"
     },
     {
       "eeglab_path": "functions/studyfunc/std_lm_getvars.m",
@@ -8364,14 +8368,15 @@
       "eeglab_name": "std_readfilelimo",
       "eegprep_equivalent": "src/eegprep/functions/studyfunc/std_readfilelimo.py",
       "gap_category": "4_study_group_depth",
-      "status": "external_dependency_skip",
-      "rationale": "Standalone EEGPrep exports this familiar LIMO name only to raise a clear external-toolbox limitation; no LIMO behavior is faked.",
+      "status": "partial",
+      "rationale": "Loads EEGPrep model and result dictionaries and versioned NPZ files. MATLAB LIMO MAT structures are unsupported.",
       "responsible_phase": "phase_6",
       "user_facing_surface": [
         "python_api",
         "help"
       ],
-      "test_notes": "Covered by explicit NotImplementedError tests and help documentation."
+      "test_notes": "test_limo_eeglab_tests.py: Checks model and result round trips and rejection of MATLAB MAT files.",
+      "follow_up_issue": "https://github.com/sccn/eegprep/issues/1130"
     },
     {
       "eeglab_path": "functions/studyfunc/std_readitc.m",

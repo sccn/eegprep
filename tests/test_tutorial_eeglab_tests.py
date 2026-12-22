@@ -1,7 +1,8 @@
-"""Original EEGLAB tutorial contracts and supplemental generated-data examples.
+"""EEGLAB tutorial workflows.
 
-Upstream suite: sccn/eeglab_tests@fec88f9ffe7c225eb1de8924db8b6a3e0d53a4d9
-EEGLAB tree: sccn/eeglab@d0963be9d81acc5b66e84f8d3d7c89e3ce127cc4
+The test_reference_* cases replay the tutorials through eeglab_backend.
+The Python face experiment uses a generated BIDS dataset.
+See tests/eeglab_tests/__init__.py for the EEGLAB and suite pins.
 Tutorial scripts: sccn/eeglab-tutorial-scripts@58bf12dd53e894dd3ee1285946563cd94999db16
 """
 
@@ -37,7 +38,7 @@ from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids
 from eegprep.plugins.ICLabel.pop_icflag import pop_icflag
 from tests.eeglab_tests import eeglab_test, load_matlab_test_fixture
 from tests.eeglab_tests.gui import close_reference_gui
-from tests.fixtures import create_test_eeg
+from tests.fixtures import create_test_eeg, matlab_has_display
 from tests.test_eeg_store import _source_dataset_row
 from tests.test_study_grouped_measure_plots_eeglab_tests import _cell_row, _records
 
@@ -288,6 +289,8 @@ class _TutorialVideo:
 def test_reference_tutorial_make_eeg_movie(eeglab_backend, eeglab_suite_root, eeglab_working_directory, request):
     backend = eeglab_backend
     if request.config.getoption("--eeglab-backend") == "matlab":
+        if not matlab_has_display():
+            pytest.skip("Requires a visible MATLAB figure for getframe, disabled by EEGPREP_MATLAB_OPTIONS")
         engine = request.getfixturevalue("eeglab_matlab_engine")
         visibility = backend("eegprep_test_transport", "figure_visibility")
         request.addfinalizer(lambda: engine.set(0.0, "DefaultFigureVisible", visibility, nargout=0))

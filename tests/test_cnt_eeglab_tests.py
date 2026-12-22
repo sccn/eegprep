@@ -1,12 +1,9 @@
-"""Executable ports of the current EEGLAB CNT loader wrappers.
+"""CNT loader tests.
 
-Upstream suite: sccn/eeglab_tests@fec88f9ffe7c225eb1de8924db8b6a3e0d53a4d9
-EEGLAB tree: sccn/eeglab@d0963be9d81acc5b66e84f8d3d7c89e3ce127cc4
+The test_upstream_* cases use eeglab_backend on the original recordings.
+Default Python tests write small CNT files to exercise format and option handling.
+See tests/eeglab_tests/__init__.py for the EEGLAB and suite pins.
 CNT implementation: sccn/neuroscanio@5915f10abac2db12f07876b9cf994371973f6c49
-
-The two upstream recordings are 14 MB and 27 MB Git LFS objects. These tests
-generate specification-level CNT files so ordinary CI executes every option
-path without copying those binary recordings into EEGPrep.
 """
 
 from __future__ import annotations
@@ -204,6 +201,22 @@ def test_loadcnt_scales_counts_per_channel_and_honors_precision(
     assert scaled["data"].dtype == np.float32
     assert scaled["dataformat"] == "int16"
     assert scaled["header"]["block_samples"] == 5
+
+
+def test_loadcnt_rounds_only_after_calibration(tmp_path: Path) -> None:
+    sensitivity = float(np.float32(12.849507))
+    path = _write_cnt(
+        tmp_path / "calibration.cnt",
+        np.array([[38513]]),
+        dataformat="int32",
+        rate=128,
+        baselines=(0,),
+        sensitivities=(sensitivity,),
+        calibrations=(1.0,),
+    )
+    data = loadcnt(path, dataformat="int32", precision="single")["data"]
+    expected = np.float32(38513 * (sensitivity * (1.0 / 204.8)))
+    np.testing.assert_array_equal(data, [[expected]])
 
 
 def test_loadcnt_reads_int32_channel_blocks_by_byte_width(tmp_path: Path) -> None:

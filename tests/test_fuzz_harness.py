@@ -19,6 +19,8 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from tests.fixtures import create_test_eeg
 from eegprep.plugins.clean_rawdata.asr_calibrate import ASRCalibrationError
 from eegprep.plugins.clean_rawdata.clean_asr import clean_asr
+from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
+from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
 from eegprep.plugins.clean_rawdata.private.windows import matlab_window_offsets
 from tests.fuzz.harness import (
     EEGSpec,
@@ -1079,6 +1081,30 @@ def test_rmbase_mean_nan_spread_is_not_filed():
 
 
 @pytest.mark.parametrize("pipeline", [False, True])
+def test_rmbase_matches_matlab_bridge_precision(pipeline):
+    eeg = create_test_eeg(n_channels=2, n_samples=64, srate=128.0, n_trials=1)
+    eeg["data"] = (50.0 * np.random.default_rng(1283).standard_normal((2, 64))).astype(np.float32)
+    eeg["event"] = [{"type": "square", "latency": 20.0}]
+    params = freeze_params({"timerange": [], "pointrange": [1, 2, 4, 10], "chanlist": []})
+    case = FuzzCase(
+        "pipeline" if pipeline else "pop_rmbase",
+        EEGSpec((0, 1), 0, 64, 1, -1, 0, 0),
+        freeze_params({}) if pipeline else params,
+        pipeline=(("pop_rmbase", params),) if pipeline else (),
+    )
+
+    def oracle(_case, dataset):
+        data = np.array(dataset["data"], dtype=np.float64)
+        data -= np.mean(data[:, [0, 1, 3, 9]], axis=1)[:, None]
+        return {**dataset, "data": data}
+
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _CallBackend(oracle), load_tolerances())
+    assert outcome.diverged is False
+    assert outcome.max_abs == 0.0
+    assert eeg["data"].dtype == np.float32
+
+
+@pytest.mark.parametrize("pipeline", [False, True])
 @pytest.mark.parametrize("gap, accepted", [(7.105427357601002e-15, True), (1e-12, False)])
 def test_rmbase_542_roundoff_acceptance(pipeline, gap, accepted):
     eeg = create_test_eeg(n_channels=1, n_samples=4, srate=128, n_trials=2)
@@ -1468,6 +1494,68 @@ def test_replay_20261016_fuzz_mismatches(eeglab_matlab_engine, tmp_path):
     finally:
         eeglab_matlab_engine.path(original_path, nargout=0)
         eeglab_matlab_engine.eval("clear icadefs eeg_options; eeglab_options;", nargout=0)
+        assert (home.read_bytes() if home.is_file() else None) == home_bytes
+
+
+_EEGREJ_SHAPE_20261220 = FuzzCase(
+    "eeg_eegrej",
+    EEGSpec(
+        channels=tuple(range(6, 26)),
+        start=1003,
+        length=1024,
+        decimate=2,
+        nan_channel=-1,
+        nan_start=0,
+        nan_length=0,
+        source="eeglab_data_with_ica_tmp",
+        events="keep+boundary",
+    ),
+    freeze_params(
+        {
+            "eegplot": True,
+            "regions": [[92.5, 140], [371.25, 198.75], [195.5, 241.5], [207.0, 392.25], [175.25, 7.75], [1, 1024]],
+            "stale_trials": True,
+        }
+    ),
+)
+
+
+def test_replay_20261220_eeg_eegrej_two_file_save(eeglab_matlab_engine, tmp_path):
+    """Replay issue #1284 with a two-file save after rejecting all samples."""
+    case = _EEGREJ_SHAPE_20261220
+    eeg = materialize_eeg(case)
+    assert data_sha256(np.asarray(eeg["data"])) == "fc4a70dbd3fbeaacd6cb762a9da27a1076e289c9ca0f7ded444441831dc5a48c"
+    home = Path.home() / "eeg_options.m"
+    home_bytes = home.read_bytes() if home.is_file() else None
+    engine = eeglab_matlab_engine
+    options_dir = tmp_path / "eeg_options"
+    original_path = _isolate_eeg_options(engine, options_dir)
+    try:
+        engine.eval("clear functions; eeglab_options;", nargout=0)
+        option_file = Path(str(engine.eval("char(option_file)", nargout=1)).strip()).expanduser()
+        assert option_file.resolve().is_relative_to(options_dir.resolve())
+        engine.eval(
+            "pop_editoptions('option_savetwofiles', 1); clear functions; clear eeg_options; eeglab_options;",
+            nargout=0,
+        )
+        assert int(engine.eval("option_savetwofiles", nargout=1)) == 1
+        assert int(engine.eval("option_single", nargout=1)) == 1
+
+        oracle = dispatch_matlab(MatlabWrapper(engine), case, copy.deepcopy(eeg))
+        python = dispatch_python(case, copy.deepcopy(eeg))
+        assert oracle["data"].shape == (20, 0)
+        assert oracle["trials"] == 0
+        assert oracle["pnts"] == 0
+        assert python["data"].shape == (20, 0)
+        assert python["trials"] == 1
+        outcome = evaluate_case(
+            case, lambda _: eeg, _CallBackend(lambda *_: python), _CallBackend(lambda *_: oracle), load_tolerances()
+        )
+        assert outcome.diverged is False, outcome.detail
+        assert "stored trials value was 0" in outcome.detail
+    finally:
+        engine.path(original_path, nargout=0)
+        engine.eval("clear icadefs eeg_options; eeglab_options;", nargout=0)
         assert (home.read_bytes() if home.is_file() else None) == home_bytes
 
 
@@ -2036,6 +2124,109 @@ def test_one_channel_sort_defect_is_not_a_divergence(tmp_path):
     assert other.diverged is True
 
 
+def _time_sorted_one_channel_ref(eeg: dict, ref: float, zthresholds: tuple[float, float]) -> np.ndarray:
+    _cleaned, _mask, diag = clean_windows(copy.deepcopy(eeg), ref, zthresholds, 1.0, return_diagnostics=True)
+    swz = np.sort(np.asarray(diag["zscores"], dtype=np.float64), axis=1)
+    removed = (np.isfinite(swz[0]) & (swz[0] > zthresholds[1])) | (swz[0] < zthresholds[0])
+    sample_mask = np.ones(int(eeg["pnts"]), dtype=bool)
+    for window in np.flatnonzero(removed):
+        start = int(diag["window_offsets"][window])
+        sample_mask[start : start + int(diag["window_length"])] = False
+    sample_mask[0] &= sample_mask[1]
+    sample_mask[-1] &= sample_mask[-2]
+    return np.array(np.asarray(eeg["data"])[:, sample_mask], dtype=np.float64, copy=True)
+
+
+def test_one_channel_time_sorted_asr_output_is_not_a_divergence():
+    """Issue 1198: MATLAB calibrates ASR on windows sorted across time."""
+    # MATLAB replay before classification: max absolute error 37.56936, max relative error 3.85036.
+    case = FuzzCase(
+        "clean_asr",
+        EEGSpec((14,), 234, 723, 2, 0, 16, 3),
+        freeze_params({"entry": "clean_asr", "cutoff": 10.0, "ref_maxbadchannels": 0.05, "window_len": None}),
+    )
+    eeg = materialize_eeg(case)
+    assert data_sha256(np.asarray(eeg["data"])) == "ca7ffb36191de93d73a19ac71d46b250e4be30235d88b5ced212b9729fedc97c"
+
+    time_sorted_ref = _time_sorted_one_channel_ref(eeg, 0.05, (-3.5, 5.5))
+    oracle_data = np.asarray(
+        clean_asr(copy.deepcopy(eeg), cutoff=10.0, ref_maxbadchannels=time_sorted_ref)["data"],
+        dtype=np.float64,
+    )
+    python_data = np.asarray(dispatch_python(case, copy.deepcopy(eeg))["data"], dtype=np.float64)
+    assert float(np.max(np.abs(python_data - oracle_data))) == pytest.approx(37.56936363709139)
+
+    tolerances = load_tolerances()
+    outcome = evaluate_case(
+        case, lambda _case: eeg, PythonBackend(), _Backend(lambda _case, _dataset: oracle_data), tolerances
+    )
+    assert outcome.diverged is False
+    assert outcome.error_class == "match"
+    assert "#583" in outcome.detail
+
+    def perturbed(_case, _dataset):
+        changed = oracle_data.copy()
+        changed[0, 300] += 1.0
+        return changed
+
+    real_gap = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(perturbed), tolerances)
+    assert real_gap.diverged is True
+    assert real_gap.error_class == "numeric"
+
+    rawdata_case = FuzzCase(
+        "clean_asr",
+        case.spec,
+        freeze_params({"entry": "clean_rawdata", "cutoff": 10.0, "ref_maxbadchannels": 0.05, "window_len": None}),
+    )
+    rawdata_ref = _time_sorted_one_channel_ref(eeg, 0.05, (-np.inf, 5.5))
+    rawdata_oracle = np.asarray(
+        pop_clean_rawdata(
+            copy.deepcopy(eeg),
+            gui=False,
+            FlatlineCriterion="off",
+            Highpass="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            WindowCriterion="off",
+            BurstCriterion=10.0,
+            BurstCriterionRefMaxBadChns=rawdata_ref,
+            BurstRejection="off",
+        )["data"],
+        dtype=np.float64,
+    )
+    rawdata_outcome = evaluate_case(
+        rawdata_case,
+        lambda _case: eeg,
+        PythonBackend(),
+        _Backend(lambda _case, _dataset: rawdata_oracle),
+        tolerances,
+    )
+    assert rawdata_outcome.diverged is False
+    assert "#583" in rawdata_outcome.detail
+
+    short_py_case = FuzzCase(
+        "clean_asr",
+        EEGSpec((13,), 15498, 1091, 2, -1, 0, 0),
+        freeze_params({"entry": "clean_asr", "cutoff": 20.0, "ref_maxbadchannels": 0.2, "window_len": 0.5}),
+    )
+    short_py_eeg = materialize_eeg(short_py_case)
+    short_py_ref = _time_sorted_one_channel_ref(short_py_eeg, 0.2, (-3.5, 5.5))
+    short_py_oracle = np.asarray(
+        clean_asr(copy.deepcopy(short_py_eeg), cutoff=20.0, window_len=0.5, ref_maxbadchannels=short_py_ref)["data"],
+        dtype=np.float64,
+    )
+    short_py_outcome = evaluate_case(
+        short_py_case,
+        lambda _case: short_py_eeg,
+        PythonBackend(),
+        _Backend(lambda _case, _dataset: short_py_oracle),
+        tolerances,
+    )
+    assert short_py_outcome.diverged is False
+    assert "#583" in short_py_outcome.detail
+    assert short_py_outcome.reference_samples == 52
+
+
 def test_batch_response_keeps_a_caught_lasterror(tmp_path):
     import scipy.io
 
@@ -2265,7 +2456,6 @@ def test_channel_cleaned_short_calibration_return_is_not_a_divergence():
     """
     case = _gui_clean_case(1034)
     eeg = materialize_eeg(case)
-    from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
 
     options = dict(_GUI_CLEAN)
     options.pop("entry")

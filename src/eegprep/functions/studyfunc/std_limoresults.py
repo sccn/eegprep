@@ -34,6 +34,11 @@ def std_limoresults(
     Statistical tests operate across the first (subject) axis. ``source`` may
     contain arrays, in-memory first-level model dictionaries, or paths created
     by :func:`pop_limo`. Parameter indices follow EEGLAB's 1-based convention.
+
+    Both ``one-way anova`` and the legacy label ``n-ways anova`` test one
+    factor across independent groups. ``repeated measures anova`` tests one
+    within-subject factor (subjects by conditions). Designs with multiple
+    factors require external LIMO tools.
     """
     if nboot or tfce:
         raise NotImplementedError("LIMO bootstrap and TFCE correction are not implemented in EEGPrep")

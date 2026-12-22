@@ -1,4 +1,9 @@
-"""Ports of the current EEGLAB segmented EGI MATLAB import test."""
+"""EGI MATLAB imports.
+
+The test_upstream_* case uses eeglab_backend on the original Net Station
+export. Python tests generate continuous and segmented MATLAB files.
+See tests/eeglab_tests/__init__.py for the EEGLAB and suite pins.
+"""
 
 from __future__ import annotations
 

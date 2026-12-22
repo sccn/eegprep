@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import ast
+import subprocess
+import sys
 from importlib.resources import files
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+import scipy.io
 
 from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace, _console_python_command
+from eegprep.functions.guifunc.file_dialogs import native_file_dialog_override
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep import (
     convertlocs,
@@ -444,6 +449,286 @@ def test_readlocs_reads_packaged_mat_backed_montage() -> None:
     assert [loc["labels"] for loc in locs[:3]] == ["LPA", "RPA", "Nz"]
     assert locs[0]["type"] == "FID"
     assert {"X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi"} <= set(locs[3])
+
+
+@pytest.mark.parametrize("empty_loc", [False, True])
+def test_readlocs_brainstorm_channels_and_fiducials(tmp_path: Path, empty_loc: bool) -> None:
+    coils = np.array([[0.01, 1, 2, 3], [0.02, 4, 5, 6], [0.11, 7, 8, 9]])
+    rows = [
+        ("Cz", [0, 0, 0.1], "EEG"),
+        ("Fp1.", [0.09, 0.03, 0.02], "EEG"),
+        ("MEG01", coils, "MEG"),
+        ("T7", [0, 0.08, 0], "EEG"),
+    ]
+    if empty_loc:
+        rows.append(("ECG", [], "ECG"))
+    channels = np.array(rows, dtype=[("Name", "O"), ("Loc", "O"), ("Type", "O")])
+    scs = {"NAS": [0.1, 0, 0], "LPA": [], "RPA": [0, -0.07, 0]}
+    path = tmp_path / "brainstorm.mat"
+    scipy.io.savemat(path, {"Channel": channels, "SCS": scs})
+
+    locs = readlocs(path)
+    copy = tmp_path / "brainstorm"
+    copy.write_bytes(path.read_bytes())
+    assert readlocs(copy, "filetype", "mat") == locs
+    if empty_loc:
+        ecg = locs.pop(4)
+        assert (ecg["labels"], ecg["type"]) == ("ECG", "ECG")
+        assert [ecg[key] for key in "XYZ"] == ["", "", ""]
+    assert [loc["labels"] for loc in locs] == ["Cz", "Fp1", "MEG01", "T7", "NAS", "RPA"]
+    assert [loc["type"] for loc in locs] == ["EEG", "EEG", "MEG", "EEG", "FID", "FID"]
+    cz, fp1, meg, t7, _, rpa = locs
+    assert [cz["radius"], cz["sph_phi"]] == pytest.approx([0, 90], abs=1e-12)
+    fields = ("X", "Y", "Z", "theta", "radius")
+    assert [fp1[key] for key in (*fields, "sph_radius")] == pytest.approx(
+        [0.09, 0.03, 0.02, -18.43494882292201, 0.43386284381751045, 0.09695359714832658], abs=1e-12
+    )
+    assert [meg[key] for key in fields] == pytest.approx(
+        [0.01, 0.02, 0.11, -63.43494882292201, 0.0638358883540639], abs=1e-12
+    )
+    assert [t7["theta"], t7["radius"], rpa["theta"], rpa["radius"]] == pytest.approx([-90, 0.5, 90, 0.5], abs=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("variable", "scale", "offset", "count"),
+    [
+        ("lay", 1, 0, 5),
+        ("layout", 1, 0, 5),
+        ("lay", 800, 400, 5),
+        ("lay", 500, 250, 5),
+        ("both", 1, 0, 5),
+        ("lay", 500, 250, 4),
+    ],
+)
+def test_readlocs_fieldtrip_mat(tmp_path: Path, variable, scale, offset, count, caplog) -> None:
+    labels = np.array(["Fp1", "Fp2", "Cz", "Oz", "T8"], dtype=object)[:count]
+    pos = np.array([[-0.3, 0.4], [0.3, 0.4], [0, 0], [0, -0.45], [0.45, 0]])[:count]
+    layout = {"label": labels, "pos": pos * scale + offset}
+    data = {"lay": layout, "layout": {"label": labels, "pos": 2 * pos}} if variable == "both" else {variable: layout}
+    path = tmp_path / "layout.mat"
+    scipy.io.savemat(path, data)
+
+    locs = readlocs(path)
+    assert caplog.text.count("source localization") == 1
+    assert readlocs(path, "filetype", "mat") == locs
+    assert [loc["labels"] for loc in locs] == labels.tolist()
+    fp1 = locs[0]
+    if count == 4:
+        # The largest x is exactly 400. A y above 400 does not trigger scaling.
+        assert [fp1["theta"], fp1["radius"]] == pytest.approx([12.528807709151522, 460.9772228646444], abs=1e-12)
+        return
+    assert [loc["theta"] for loc in locs] == pytest.approx(
+        [-36.86989764584401, 36.86989764584401, 0, 180, 90], abs=1e-12
+    )
+    assert [loc["radius"] for loc in locs] == pytest.approx([0.5, 0.5, 0, 0.45, 0.45], abs=1e-12)
+    assert [fp1[key] for key in ("X", "Y", "Z", "sph_radius")] == pytest.approx([68, 51, 0, 85], abs=1e-12)
+
+
+def test_readlocs_fieldtrip_lay(tmp_path: Path, caplog) -> None:
+    path = tmp_path / "layout.lay"
+    path.write_text("1 -0.30 0.40 0.1 0.1 Fp1\n2 0.30 0.40 0.1 0.1 Fp2\n3 0.0 0.0 0.1 0.1 MEG 001+002\n")
+    locs = readlocs(path)
+    assert caplog.text.count("source localization") == 1
+    assert [loc["labels"] for loc in locs] == ["Fp1", "Fp2", "MEG 001+002"]
+    assert [loc["theta"] for loc in locs] == pytest.approx([-36.86989764584401, 36.86989764584401, 0], abs=1e-12)
+    assert [loc["radius"] for loc in locs] == pytest.approx([0.5, 0.5, 0], abs=1e-12)
+    copy = tmp_path / "layout.txt"
+    copy.write_bytes(path.read_bytes())
+    assert readlocs(copy, "filetype", "lay") == locs
+
+    path.write_text("1 -0.30 0.40\n2 0.30 0.40\n3 0.0 0.0\n")
+    assert [loc["labels"] for loc in readlocs(path)] == ["1", "2", "3"]
+
+
+@pytest.fixture
+def locs_file(tmp_path):
+    path = tmp_path / "cap.locs"
+    # First six rows of EEGLAB sample_data/eeglab_chan32.locs, including the extra tabs.
+    path.write_text(
+        "1\t       0\t 0.50669\t     FPz\n"
+        "2\t      23\t 0.71\t    \tEOG1\n"
+        "3\t -39.947\t 0.34459\t      F3\n"
+        "4\t       0\t 0.25338\t      Fz\n"
+        "5\t  39.897\t  0.3445\t      F4\n"
+        "6\t     -43\t 0.65\t    \tEOG2\n"
+    )
+    return path
+
+
+def _import_locations(qt_dialogs, path, edit=None, *, return_com=True, cancel=False):
+    qt = qt_dialogs.qt
+    widgets = qt.QtWidgets
+    app = widgets.QApplication.instance() or widgets.QApplication([])
+    timer = qt.QtCore.QTimer()
+    titles = []
+
+    def answer():
+        dialog = app.activeModalWidget()
+        if dialog is None:
+            return
+        titles.append(dialog.windowTitle())
+        if isinstance(dialog, widgets.QFileDialog):
+            if path is None:
+                dialog.reject()
+            else:
+                dialog.findChild(widgets.QLineEdit, "fileNameEdit").setText(str(path))
+                dialog.accept()
+            return
+        timer.stop()
+        try:
+            controls = {w.objectName(): w for w in dialog.findChildren(widgets.QWidget) if w.objectName()}
+            if edit:
+                edit(controls)
+            controls["cancel" if cancel else "Import"].click()
+        finally:
+            if dialog.isVisible():
+                dialog.reject()
+
+    timer.timeout.connect(answer)
+    timer.start(10)
+    try:
+        with native_file_dialog_override(False):
+            result = pop_readlocs(return_com=return_com)
+    finally:
+        timer.stop()
+    assert titles == ["Importing electrode location file -- pop_readlocs()"] * (1 if path is None else 2)
+    return result
+
+
+@pytest.mark.gui
+def test_pop_readlocs_import(qt_dialogs, locs_file):
+    def inspect(form):
+        formats = form["format"]
+        assert [formats.item(i).text() for i in range(formats.count())] == [
+            "besa",
+            "xyz",
+            "sfp",
+            "loc",
+            "sph",
+            "chanedit",
+            "tsv",
+            "txt",
+            "custom",
+        ]
+        assert formats.currentItem().text() == "loc"
+        assert form["headlines"].text() == "0"
+        for i, name in enumerate(("channum", "theta", "radius", "labels"), 1):
+            column = form[f"col{i}"]
+            assert not column.isEnabled()
+            assert column.currentItem().text() == name
+        assert [form[f"text{i}"].text().splitlines()[0] for i in range(1, 5)] == ["1", "0", "0.50669", "FPz"]
+
+    locs, command = _import_locations(qt_dialogs, locs_file, inspect)
+    assert locs == pop_readlocs(locs_file)
+    assert [loc["labels"] for loc in locs] == ["FPz", "EOG1", "F3", "Fz", "F4", "EOG2"]
+    assert command == f"EEG['chanlocs'] = pop_readlocs('{locs_file.as_posix()}', 'filetype', 'loc', 'skiplines', 0);"
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("return_com", [False, True])
+def test_pop_readlocs_cancel(qt_dialogs, locs_file, return_com):
+    for path in (None, locs_file):
+        result = _import_locations(qt_dialogs, path, return_com=return_com, cancel=True)
+        assert result == (([], "") if return_com else [])
+
+
+@pytest.mark.gui
+def test_pop_readlocs_change_format_and_header(qt_dialogs, locs_file):
+    def edit(form):
+        form["format"].setCurrentRow(8)
+        assert form["col2"].isEnabled()
+        assert form["col2"].currentItem().text() == "theta"
+        form["format"].setCurrentRow(6)
+        assert not form["col2"].isEnabled()
+        assert form["col2"].currentItem().text() == "X"
+        header = form["headlines"]
+        assert header.text() == "1"
+        form["format"].setCurrentRow(3)
+        for text in ("1", "abc"):
+            header.setText(text)
+            header.editingFinished.emit()
+            assert form["text4"].text().splitlines()[0] == "EOG1"
+
+    _import_locations(qt_dialogs, locs_file, edit, cancel=True)
+
+
+@pytest.mark.gui
+def test_pop_readlocs_custom_replay(qt_dialogs, tmp_path):
+    montage = files("eegprep").joinpath("resources", "montages", "egi-gsn-hydrocell-32.sfp")
+    path = tmp_path / "cap.abc"
+    path.write_bytes(montage.read_bytes())
+
+    def edit(form):
+        assert form["format"].currentItem().text() == "custom"
+        assert form["headlines"].text() == "0"
+        for i, name in enumerate(("labels", "-Y", "X", "Z"), 1):
+            column = form[f"col{i}"]
+            assert column.isEnabled()
+            column.setCurrentRow(next(j for j in range(column.count()) if column.item(j).text() == name))
+
+    locs, command = _import_locations(qt_dialogs, path, edit)
+    assert len(locs) == 36
+    assert locs == pop_readlocs(montage)
+    eeg = {}
+    exec(command, {"EEG": eeg, "pop_readlocs": pop_readlocs})
+    assert eeg["chanlocs"] == locs
+
+
+@pytest.mark.gui
+def test_pop_readlocs_preview_keeps_import_open(qt_dialogs, locs_file):
+    def preview(form):
+        figures = set(plt.get_fignums())
+        form["preview"].click()
+        (number,) = set(plt.get_fignums()) - figures
+        figure = plt.figure(number)
+        try:
+            assert "F3" in [label.get_text() for label in figure.axes[0].texts]
+            assert form["Import"].isVisible()
+        finally:
+            plt.close(figure)
+
+    assert _import_locations(qt_dialogs, locs_file, preview, return_com=False) == pop_readlocs(locs_file)
+
+
+@pytest.mark.gui
+def test_pop_readlocs_binary_file(qt_dialogs, tmp_path):
+    montage = files("eegprep").joinpath("resources", "montages", "standard-10-5-342ch.locs")
+    path = tmp_path / "cap.mat"
+    path.write_bytes(montage.read_bytes())
+    with pytest.raises(ValueError, match=r"cap.mat.*pop_readlocs\(filename\)"):
+        _import_locations(qt_dialogs, path)
+
+
+@pytest.mark.gui
+def test_pop_readlocs_extra_column(qt_dialogs, locs_file):
+    locs = pop_readlocs(locs_file)
+    locs_file.write_text("".join(f"{line}\textra\n" for line in locs_file.read_text().splitlines()))
+
+    def inspect(form):
+        assert form["col5"].currentItem().text() == "not def"
+        assert not form["col5"].isEnabled()
+
+    assert _import_locations(qt_dialogs, locs_file, inspect, return_com=False) == locs
+
+
+def test_pop_readlocs_missing_filename_with_options():
+    with pytest.raises(ValueError, match="file name"):
+        pop_readlocs("", filetype="loc")
+
+
+@pytest.mark.gui
+def test_pop_readlocs_no_display():
+    pytest.importorskip("PySide6.QtWidgets")
+    code = """
+import os, sys
+from eegprep import pop_readlocs
+sys.platform = 'linux'
+os.environ.pop('DISPLAY', None)
+os.environ.pop('WAYLAND_DISPLAY', None)
+pop_readlocs()
+"""
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    assert "RuntimeError: pop_readlocs: no file name was given and no display" in result.stderr
 
 
 def test_readlocs_and_writelocs_round_trip_locs_and_ced(tmp_path: Path) -> None:
