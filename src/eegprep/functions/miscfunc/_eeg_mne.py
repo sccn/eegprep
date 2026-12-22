@@ -584,7 +584,10 @@ def _store_eeg_metadata_on_mne(inst, EEG, location_meta):
     meta['etc'] = deepcopy(etc)
     subject_info = dict(etc.get('mne_subject_info', {}))
     subject_info.pop('his_id', None)
-    # MAT files can return integer codes as doubles and empty dates as empty arrays.
+    # MAT files can return integer codes as doubles and empty fields as empty arrays.
+    for key in ('first_name', 'middle_name', 'last_name'):
+        if key in subject_info:
+            subject_info[key] = _subject_text(subject_info[key])
     for key in ('id', 'sex', 'hand'):
         if key in subject_info:
             subject_info[key] = int(subject_info[key])
@@ -660,6 +663,10 @@ def _apply_mne_metadata_to_eeg(EEG, inst):
     gsr_channels = [name for name, kind in zip(inst.ch_names, inst.get_channel_types()) if kind == 'gsr']
     if gsr_channels:
         measurement['gsr_channels'] = gsr_channels
+    # Use MATLAB cell arrays so shorter names are not padded with spaces.
+    for key in ('bads', 'gsr_channels'):
+        if key in measurement:
+            measurement[key] = np.array(measurement[key], dtype=object)
     if measurement:
         etc['mne_info'] = measurement
     EEG['etc'] = etc

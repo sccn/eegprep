@@ -337,13 +337,23 @@ class TestMNERoundTrip(unittest.TestCase):
     @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
     def test_mne_metadata_survives_set_file(self):
         sample = pop_loadset(CONTINUOUS_DATASET)
-        data = sample['data'][[13, 2], :512].astype(float) * 1e-6
-        raw = mne.io.RawArray(data, mne.create_info(['Cz', 'F3'], sample['srate'], 'eeg'), verbose=False)
+        data = sample['data'][:4, :512].astype(float) * 1e-6
+        names = [loc['labels'] for loc in sample['chanlocs'][:4]]
+        raw = mne.io.RawArray(data, mne.create_info(names, sample['srate'], 'eeg'), verbose=False)
         raw.set_meas_date(datetime(2020, 1, 2, 3, 4, 5, 123456, tzinfo=timezone.utc))
         raw.info['subject_info'] = dict(
-            his_id='s1', birthday=date(1990, 1, 1), id=8, sex=1, hand=2, weight=70.5, height=1.75
+            his_id='s1',
+            first_name='J',
+            middle_name='',
+            last_name='Doe',
+            birthday=date(1990, 1, 1),
+            id=8,
+            sex=1,
+            hand=2,
+            weight=70.5,
+            height=1.75,
         )
-        raw.info['bads'] = ['Cz']
+        raw.info['bads'] = ['FPz', 'EOG1', 'Fz']
         for version in ('6', '7.3'):
             with self.subTest(version=version), tempfile.TemporaryDirectory() as folder:
                 path = Path(folder) / 'recording.set'
@@ -353,20 +363,23 @@ class TestMNERoundTrip(unittest.TestCase):
                     self.assertEqual(restored.info[key], raw.info[key])
 
     @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
-    def test_single_channel_lists_and_empty_birthday_in_set_file(self):
+    def test_gsr_channels_and_empty_birthday_in_set_file(self):
         sample = pop_loadset(CONTINUOUS_DATASET)
-        data = sample['data'][[0, 13], :128].astype(float) * 1e-6
-        info = mne.create_info(['Skin', 'Cz'], sample['srate'], ['gsr', 'eeg'])
-        info['bads'] = ['Cz']
-        info['subject_info'] = dict(his_id='s1', birthday=None)
-        raw = mne.io.RawArray(data, info, verbose=False)
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / 'recording.set'
-            pop_saveset(eeg_mne2eeg(raw), str(path))
-            restored = eeg_eeg2mne(pop_loadset(path))
-        self.assertEqual(restored.info['subject_info'], raw.info['subject_info'])
-        self.assertEqual(restored.info['bads'], ['Cz'])
-        self.assertEqual(restored.get_channel_types(), ['gsr', 'eeg'])
+        data = sample['data'][[0, 1, 13], :128] * 1e-6
+        for gsr_names in (['Skin'], ['Skin', 'Sk']):
+            with self.subTest(gsr_names=gsr_names), tempfile.TemporaryDirectory() as folder:
+                types = ['gsr'] * len(gsr_names) + ['eeg']
+                info = mne.create_info(gsr_names + ['Cz'], sample['srate'], types)
+                info['bads'] = ['Cz']
+                info['subject_info'] = dict(his_id='s1', birthday=None)
+                raw = mne.io.RawArray(data[-len(types) :], info, verbose=False)
+                path = Path(folder) / 'recording.set'
+                pop_saveset(eeg_mne2eeg(raw), str(path))
+                restored = eeg_eeg2mne(pop_loadset(path))
+                self.assertEqual(restored.info['subject_info'], raw.info['subject_info'])
+                self.assertEqual(restored.info['bads'], ['Cz'])
+                self.assertEqual(restored.get_channel_types(), types)
+                np.testing.assert_array_equal(restored.get_data()[:-1], raw.get_data()[:-1])
 
     @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
     def test_saved_ica_follows_channel_names(self):
