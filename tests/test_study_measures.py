@@ -271,7 +271,15 @@ _ERPIM_PARAMS = {"nlines": 10.0, "smoothing": 10.0}
 
 
 def _assert_erpim_values(actual, reference, peak):
-    np.testing.assert_allclose(actual, reference, rtol=0, atol=float(np.spacing(np.float32(peak))))
+    step = float(np.spacing(np.float32(peak)))
+    max_error = np.max(np.abs(np.subtract(actual, reference, dtype=float)))
+    np.testing.assert_allclose(
+        actual,
+        reference,
+        rtol=0,
+        atol=step,
+        err_msg=f"Maximum error of {max_error / step:.3f} float32 steps at peak {peak:.6g}",
+    )
 
 
 @pytest.mark.parametrize("params", [None, _ERPIM_PARAMS])
