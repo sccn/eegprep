@@ -1189,6 +1189,15 @@ def test_precomp_ersp_test_button_plots_an_image_and_refuses_continuous_data():
         action({"ersp_params": ""}, {}.update)
 
 
+def _assert_color_shown(figure, time, frequency, value):
+    axis = figure.axes[0]
+    figure.canvas.draw()
+    pixels = np.asarray(figure.canvas.buffer_rgba()).astype(int)
+    x, y = axis.transData.transform((time, frequency))
+    shown = pixels[pixels.shape[0] - 1 - int(y), int(x)]
+    np.testing.assert_allclose(shown, axis.collections[0].to_rgba(value, bytes=True), atol=1, err_msg=str(frequency))
+
+
 def _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs):
     axis = figure.axes[0]
     artist = axis.collections[0]
@@ -1197,15 +1206,9 @@ def _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs):
     np.testing.assert_allclose(axis.get_xlim(), (times[0], times[-1]))
     np.testing.assert_allclose(axis.get_ylim(), (freqs[0], freqs[-1]))
     assert np.sum((axis.get_yticks() > freqs[0]) & (axis.get_yticks() < freqs[-1])) >= 2
-    figure.canvas.draw()
-    pixels = np.asarray(figure.canvas.buffer_rgba()).astype(int)
     column = len(times) // 2
     for row in range(1, len(freqs) - 1):
-        x, y = axis.transData.transform((times[column], freqs[row]))
-        shown = pixels[pixels.shape[0] - 1 - int(y), int(x)]
-        np.testing.assert_allclose(
-            shown, artist.to_rgba(values[row, column], bytes=True), atol=1, err_msg=str(freqs[row])
-        )
+        _assert_color_shown(figure, times[column], freqs[row], values[row, column])
 
 
 @pytest.mark.parametrize(
@@ -1231,6 +1234,21 @@ def test_study_time_frequency_plot_draws_each_row_at_its_frequency(plotter):
 
     _study, _cells, times, freqs, figure = plotter(study, datasets, channels=[1])
     _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs)
+    plt.close(figure)
+
+
+@pytest.mark.parametrize("plotter", [std_erspplot, std_itcplot])
+def test_study_time_frequency_plot_draws_a_repeated_fft_bin_once(plotter):
+    """timefreq.m lines 563 to 572: a log grid can select the same FFT bin several times."""
+    study, datasets = _study_pair()
+    erspparams = {"cycles": 0, "baseline": np.nan}
+    study, datasets = std_precomp(study, datasets, [1], ersp="on", itc="on", erspparams=erspparams)
+
+    _study, cells, times, freqs, figure = plotter(study, datasets, channels=[1], freqrange=[10, 20])
+    np.testing.assert_array_equal(freqs, [16.0, 16.0, 16.0])
+    assert cells[0].shape[0] == 3
+    column = len(times) // 2
+    _assert_color_shown(figure, times[column], 16.0, np.mean(cells[0], axis=-1)[0, column])
     plt.close(figure)
 
 
