@@ -108,6 +108,39 @@ call does not reduce rank. Its sphering matrix is
 ``2 * inv(sqrtm(cov(data)))``, which is not meaningful along the
 average-reference direction.
 
+For both explicit and automatic PCA, ``runica`` orients each principal
+axis before training so its first entry of largest magnitude is positive.
+This makes the training bias and the interpretation of starting weights
+independent of the signs chosen by the eigensolver. With ``posact='on'``,
+``runica`` still orients the final maps, weights and activations so each
+component's largest absolute activation is positive. This last step leaves
+the training bias unchanged.
+
+With ``posact='off'``, the default, ``runica`` then orients each component
+map ``w`` after training. When the absolute channel sum exceeds 0.3 times
+``sum(abs(w))``, the map is mostly one sign and is flipped if needed so its
+sum is positive. Any other map gets a positive first entry of largest
+magnitude. This is a display convention that favors positive maps for
+mostly one-signed components. It does not establish the direction of a
+dipole, because the channel sum depends on the EEG reference. When ICA
+uses all the channels of an average reference and PCA removes the null
+direction, each map sums to about zero, so its largest entry decides. With
+a subset of those channels (``chanind``), the sum rule can still apply.
+The component's weights row, activation and nonzero bias change sign with
+its map, so channel projections do not change.
+
+On the double precision tutorial recording with ``pca=16``, EEGPrep and
+the ``runica`` of sccn/eeglab#1072 with ``'pythoncompat', 'on'`` give all
+16 components the same sign. After matching component order,
+``weights * sphere`` agrees to 1e-15 and the maps, its pseudo-inverse, to
+3.3e-13.
+
+EEGLAB versions before sccn/eeglab#1072 keep the eigenvector signs chosen
+by the eigensolver. With the default starting weights, a map and its
+activity can both have the opposite sign there while projecting back to the
+same channel signals. With custom starting weights, different PCA signs can
+change the ICA solution.
+
 The rank-31 reconstruction is the PCA projection of the recording. On the
 average-referenced tutorial data, EEGPrep stays on that projection to
 5.4e-13. EEGLAB's projectors agree with EEGPrep's to 2.3e-13 before scaling.

@@ -1,0 +1,12 @@
+Before ICA training, ``runica`` now orients every PCA axis so its first
+entry of largest magnitude is positive. With default starting weights,
+``weights``, ``bias`` and ``activations`` can change sign, as can ``icaweights``,
+``icawinv``, ``icaact`` and ``etc.icaweights_beforerms`` in ``eeg_runica`` and
+``pop_runica``. These sign changes preserve channel projections.
+``posact='on'`` still orients maps, weights and activations by peak
+activation. The bias and results with custom starting weights are now
+independent of eigenvector signs in both modes. With ``posact='off'`` and
+PCA, each final map with an absolute channel sum above 0.3 times
+``sum(abs(w))`` gets a positive sum, and any other map a positive first
+entry of largest magnitude, as in sccn/eeglab#1072. Runs without PCA are
+unchanged.
