@@ -203,7 +203,8 @@ measures stored by earlier versions, rerun ``std_precomp`` with
 ERSP and ITC plots (``std_erspplot``, ``std_itcplot``, the channel plot
 dialog and the **Test** button) draw each row at its own frequency. When the
 frequencies are logarithmically spaced, the frequency axis is logarithmic
-and labelled in Hz.
+and labelled in Hz. With ``cycles=0`` a logarithmic grid can hold the same
+FFT frequency several times. The plot draws it once.
 
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or

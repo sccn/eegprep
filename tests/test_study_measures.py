@@ -1213,8 +1213,14 @@ def _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs):
 
 @pytest.mark.parametrize(
     "freqs",
-    [np.geomspace(3.0, 100.0, 8), np.geomspace(3.0, 100.0, 4), np.geomspace(21.0, 45.0, 8), np.linspace(4.0, 50.0, 8)],
-    ids=["log", "sparse log", "narrow log", "linear"],
+    [
+        np.geomspace(3.0, 100.0, 8),
+        np.geomspace(3.0, 100.0, 4),
+        np.geomspace(21.0, 45.0, 8),
+        np.geomspace(8.0, 9.0, 5),
+        np.linspace(4.0, 50.0, 8),
+    ],
+    ids=["log", "sparse log", "narrow log", "log within 1 Hz", "linear"],
 )
 def test_time_frequency_image_draws_each_row_at_its_frequency(freqs):
     """std_plottf.m lines 148 to 152 and tftopo.m 'logfreq', 'native'."""

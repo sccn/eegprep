@@ -453,7 +453,9 @@ def _draw_time_frequency_image(
     if log_spaced:
         axis.set_yscale("log")
         # tftopo.m lines 477 to 498: ticks at whole frequencies, evenly spread in log(Hz).
-        ticks = np.unique(np.round(np.geomspace(freqs[0], freqs[-1], 6)))
+        # A range under 5 Hz keeps decimals, so the ticks stay distinct.
+        decimals = max(0, int(np.ceil(-np.log10((freqs[-1] - freqs[0]) / 5))))
+        ticks = np.unique(np.round(np.geomspace(freqs[0], freqs[-1], 6), decimals))
         axis.set_yticks(ticks[ticks > 0])
         axis.yaxis.set_major_formatter(ScalarFormatter())
         axis.minorticks_off()
