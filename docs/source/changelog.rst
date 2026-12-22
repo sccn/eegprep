@@ -1707,6 +1707,10 @@ Unreleased
   samples 245-246 set to NaN, that lookahead was 133.655 and the cleaned
   data differed by 11.593.
 
+- ``std_precomp`` and ``pop_precomp`` now compute ERP images for channels
+  and components with ``erpim="on"``. Read one image per dataset with
+  ``std_readdata`` and ``datatype="erpim"``. (#1309)
+
 Version 0.5.0
 =============
 

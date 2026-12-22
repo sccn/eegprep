@@ -35,7 +35,11 @@ def std_readdata(
     infotype: str | None = None,
     **kwargs: Any,
 ) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray]:
-    """Read precomputed STUDY measures from EEGPrep's in-memory cache."""
+    """Read precomputed STUDY measures from EEGPrep's in-memory cache.
+
+    For ``datatype='erpim'``, the axes are times in ms and image line numbers.
+    Smoothed sort values remain in the channel or cluster's ``erpimevents``.
+    """
     study = ensure_study(STUDY)
     _ = design, ALLEEG, kwargs
     measure = _datatype(infotype or datatype)
@@ -185,10 +189,8 @@ def _datatype(value: str) -> str:
     text = str(value or "erp").lower()
     if text == "timef":
         text = "ersp"
-    if text == "itc":
-        return "itc"
-    if text not in {"erp", "spec", "ersp", "itc"}:
-        raise ValueError("datatype must be 'erp', 'spec', 'ersp', or 'itc'")
+    if text not in MEASURE_DATA_FIELDS:
+        raise ValueError("datatype must be 'erp', 'spec', 'ersp', 'itc', or 'erpim'")
     return text
 
 

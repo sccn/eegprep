@@ -219,6 +219,49 @@ measures one after another. **Ok** closes the window and records one
 ``pop_chanplot`` history line for each plot you opened, while **Cancel** records
 no history and leaves open figures on screen.
 
+ERP images
+----------
+
+For epoched data, compute one image per dataset from the console. The ERP
+image controls in the window are disabled. With the sample study above, sort
+trials by response time and read the image for FPz:
+
+.. code-block:: python
+
+   from eegprep import std_precomp, std_readdata
+
+   STUDY, ALLEEG = std_precomp(
+       STUDY, ALLEEG, ["FPz"], erpim="on",
+       erpimparams={"nlines": 10, "smoothing": 10, "sorttype": "rt"},
+   )
+   STUDY, images, times, lines = std_readdata(
+       STUDY, datatype="erpim", channels=["FPz"], timerange=[-200, 800]
+   )
+
+Each line averages a window of trials. Both the line count (``nlines``)
+and window width in trials (``smoothing``) default to 10. Omit ``sorttype``
+to keep trial order. Otherwise, trials without a matching event are dropped.
+Use ``sortwin`` to restrict events to a time interval in milliseconds and
+``sortfield`` to choose a numeric field (default ``"latency"``).
+Only ``concatenate="on"`` is supported. Set ``recompute="on"`` on
+``std_precomp`` to replace a cached image after changing parameters.
+
+Each ``changrp`` entry stores ``erpimdata`` by dataset, line and time.
+For components, pass ``"components"`` and ``allcomps="on"`` to ``std_precomp``
+and read with ``clusters=1`` in place of ``channels``. The parent cluster
+adds a component axis after dataset, with NaN for unselected components.
+``erpimtimes`` holds milliseconds and ``erpimtrials`` numbers the lines from 1.
+``erpimevents`` holds smoothed sort values by dataset and line, or an empty
+list for unsorted trials.
+
+EEGLAB builds images per subject and design cell when reading. These results
+are comparable when each subject contributes one dataset per cell, as in
+``n400clustedit.study``. Pooling datasets within a cell or splitting a dataset
+by trial variables is unsupported. EEGPrep uses 10 when smoothing is omitted
+and raises an error when no trials have a sort value. In the tested EEGLAB
+version, omitting smoothing can cause a read error and missing sort values
+for every trial can silently disable sorting.
+
 Tutorial-scale workflows
 ------------------------
 

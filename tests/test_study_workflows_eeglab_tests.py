@@ -15,12 +15,16 @@ from scipy.cluster import vq
 
 import eegprep
 from eegprep.functions.studyfunc.pop_corrmap import pop_corrmap
+from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
+from eegprep.functions.studyfunc.std_precomp import std_precomp
+from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.corrmap import corrmap
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_preclust import std_preclust
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
 from tests.eeglab_tests import eeglab_test
+from tests.eeglab_tests.backend import call_matlab
 from tests.eeglab_tests.gui import close_reference_gui
 
 
@@ -337,6 +341,85 @@ def test_reference_std_makedesign(eeglab_backend, eeglab_sample_study):
     if "cell" in designs.dtype.names:
         assert designs["cell"][0, 0].size == 8
         assert designs["cell"][0, 1].size == 8
+
+
+def test_matlab_std_readdata_erpim_n400(eeglab_matlab_engine, eeglab_writable_study):
+    path = eeglab_writable_study / "n400clustedit.study"
+    params = {"nlines": 10.0, "smoothing": 10.0}
+    image, times, _, subjects, conditions, labels = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_readdata_erpim", str(path), nargout=6, **params
+    )
+    study, alleeg = pop_loadstudy(path)
+    labels = labels.ravel().tolist()
+    study, _ = std_precomp(study, alleeg, labels, erpim="on", erpimparams=params)
+    _, data, axis, _ = std_readdata(study, datatype="erpim", channels=labels)
+    np.testing.assert_array_equal(axis, times.ravel())
+    rows = {(info["subject"], info["condition"]): i for i, info in enumerate(study["datasetinfo"])}
+    # Fp1, lines 1, 5, 10 at samples 1, 129, 384 from EEGLAB f958b876e, MATLAB R2025b.
+    held = {
+        ('S02', 'non-synonyms'): [
+            [-3.9878852, -1.2111688, 1.9285622],
+            [-7.4422956, -9.2387, -2.3933759],
+            [33.984577, -13.506731, 10.572622],
+        ],
+        ('S05', 'non-synonyms'): [
+            [-4.3862367, -5.3305717, -0.90903103],
+            [0.8500591, -2.6268983, -4.38904],
+            [-10.987267, -2.8137257, -10.131028],
+        ],
+        ('S07', 'non-synonyms'): [
+            [-2.7477515, -0.01568367, -3.0526464],
+            [-2.5183518, -2.2865448, -4.7485013],
+            [0.8136736, 0.32100874, -3.8850203],
+        ],
+        ('S08', 'non-synonyms'): [
+            [18.514053, -26.532366, 6.94684],
+            [15.587269, -3.36344, -20.147778],
+            [12.87114, -29.128263, -22.301844],
+        ],
+        ('S10', 'non-synonyms'): [
+            [2.8627799, -5.186347, -2.0578194],
+            [-3.970223, -4.66756, -3.135448],
+            [-0.5848506, -5.0888104, -3.0001493],
+        ],
+        ('S02', 'synonyms'): [
+            [61.2576, -5.7747846, 16.868273],
+            [30.355343, -13.902296, 15.450598],
+            [31.889067, -26.831266, 10.104308],
+        ],
+        ('S05', 'synonyms'): [
+            [-3.9878852, -1.2111688, 1.9285622],
+            [-7.4422956, -9.2387, -2.3933759],
+            [33.984577, -13.506731, 10.572622],
+        ],
+        ('S07', 'synonyms'): [
+            [-2.7445073, -0.8041632, -2.1732686],
+            [1.9304241, -4.9804735, -3.197728],
+            [-4.1161547, 0.8252006, 4.9218655],
+        ],
+        ('S08', 'synonyms'): [
+            [7.5184803, 22.647402, -1.215204],
+            [56.20439, 1.6773965, 11.1783],
+            [-8.891266, 0.36136067, 1.7107482],
+        ],
+        ('S10', 'synonyms'): [
+            [1.8177568, -1.9103398, -4.4149356],
+            [-1.3625132, -5.2797227, -6.3200707],
+            [-2.3291812, 0.72700185, -2.9711347],
+        ],
+    }
+    assert rows.keys() == held.keys()
+    step = float(np.spacing(np.float32(np.abs(image).max())))
+    for cell, condition in enumerate(conditions.ravel()):
+        for case, subject in enumerate(subjects.ravel()):
+            key = (subject, condition)
+            row = rows[key]
+            actual = np.stack([channel[row] for channel in data], axis=-1)
+            np.testing.assert_allclose(actual, image[..., case, cell], rtol=0, atol=step)
+            fp1 = actual[:, :, labels.index("Fp1")]
+            np.testing.assert_allclose(
+                fp1[[0, 4, 9]][:, [0, 128, 383]], np.asarray(held[key], dtype=np.float32), rtol=0, atol=step
+            )
 
 
 def _read_writable_n400(backend, directory):

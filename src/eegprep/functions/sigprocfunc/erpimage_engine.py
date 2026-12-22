@@ -736,6 +736,7 @@ def compute_erpimage(
             standard deviation with ``avg_type='gaussian'``.
         decimate: window advance in trials; values above sqrt(trials) give
             that many output rows; negative values subtract the window width.
+            A complex value uses its imaginary part as the exact advance.
         options: options from :func:`parse_erpimage_options`.
         rng: seed, ``numpy.random.Generator`` or ``RandomState`` used for
             the coherence bootstrap and the ``erpalpha`` permutations.
@@ -895,7 +896,12 @@ def _scalar_argument(value: Any, name: str, default: float) -> float:
     return number
 
 
-def _decimation(decimate: Any, ntrials: int) -> float:
+def _decimation(decimate: Any, ntrials: int) -> float | complex:
+    if np.iscomplexobj(decimate):
+        advance = _scalar_argument(np.imag(decimate), "decimate", 0.0)
+        if advance <= 0:
+            raise ValueError("erpimage(): the imaginary advance must be positive")
+        return 1j * advance
     decfactor = _scalar_argument(decimate, "decimate", 0.0)
     if decfactor == 0:
         return 1.0
@@ -1869,8 +1875,10 @@ def _ampsort_frequencies(values: np.ndarray, frames: int, srate: float, ampargs:
     return freqs[band]
 
 
-def _adjust_decimation(decfactor: float, ntrials: int, avewidth: float, rejection: float | None) -> float:
+def _adjust_decimation(decfactor: float | complex, ntrials: int, avewidth: float, rejection: float | None) -> float:
     """Decimation above sqrt(trials) means "output this many trials" (negative: minus the window)."""
+    if isinstance(decfactor, complex):
+        return decfactor.imag
     inverse = decfactor < 0
     decfactor = abs(decfactor)
     if decfactor <= np.sqrt(ntrials):

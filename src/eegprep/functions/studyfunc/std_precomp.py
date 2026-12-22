@@ -10,19 +10,23 @@ import numpy as np
 from scipy.signal import detrend
 
 from eegprep.functions.miscfunc.event_utils import boundary_event_indices
+from eegprep.functions.miscfunc.misc import matlab_mtimes
 from eegprep.functions.popfunc._event_utils import events_as_list
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+from eegprep.functions.popfunc.eeg_getepochevent import eeg_getepochevent
 from eegprep.functions.popfunc.eeg_mergelocs import eeg_mergelocs
 from eegprep.functions.popfunc.eeg_regepochs import eeg_regepochs
 from eegprep.functions.popfunc.plot_utils import (
     channel_labels,
     component_activations,
+    component_channel_indices,
     eeg_epoch_data,
     eeg_times_ms,
     numeric_vector,
     python_literal,
 )
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_text_tokens
+from eegprep.functions.sigprocfunc.erpimage_engine import compute_erpimage
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
 from eegprep.functions.studyfunc._study_utils import (
     as_alleeg_list,
@@ -30,13 +34,14 @@ from eegprep.functions.studyfunc._study_utils import (
     ensure_study,
     trialinfo_from_eeg,
 )
+from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.timefreqfunc.newtimef import newtimef
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbaseln
 
 
-MEASURE_NAMES = ("erp", "spec", "ersp", "itc")
+MEASURE_NAMES = ("erp", "spec", "ersp", "itc", "erpim")
 logger = logging.getLogger(__name__)
 
 # std_spec.m defaults of 'epochrecur' and 'epochlim', in seconds.
@@ -53,6 +58,7 @@ def std_precomp(
     chanorcomp: Any = "channels",
     *args: Any,
     erp: str | bool = "off",
+    erpim: str | bool = "off",
     spec: str | bool = "off",
     ersp: str | bool = "off",
     itc: str | bool = "off",
@@ -62,17 +68,21 @@ def std_precomp(
     recompute: str | bool = "off",
     design: int | None = None,
     erpparams: Any = None,
+    erpimparams: Any = None,
     specparams: Any = None,
     erspparams: Any = None,
     return_com: bool = False,
     **kwargs: Any,
 ) -> Any:
-    """Precompute ERP, spectrum, ERSP, and ITC measures for a STUDY.
+    """Precompute ERP, ERP image, spectrum, ERSP, and ITC measures for a STUDY.
 
     Measures are stored directly in ``STUDY.changrp`` for channels and in the
     parent ``STUDY.cluster`` entry for components. Channels are matched across
     datasets by label in the merged montage order from ``eeg_mergelocs``, and
     numeric channel selections use positions starting at 1 in that merged list.
+    ``erpim="on"`` computes one image per dataset. Set ``nlines`` and
+    ``smoothing`` (both default to 10) in ``erpimparams``. Use ``sorttype``
+    to sort trials by event latency or a numeric ``sortfield`` within ``sortwin``.
     In ``specparams``, ``specmode`` selects the spectrum: ``'psd'`` (default,
     Welch) or ``'fft'`` (the Hamming-tapered FFT of each detrended epoch).
     ``logtrials`` averages the decibels of the trials (``'on'``, default for
@@ -89,6 +99,7 @@ def std_precomp(
     study, datasets = std_checkset(ensure_study(STUDY), ALLEEG)
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     erp = options.pop("erp", erp)
+    erpim = options.pop("erpim", erpim)
     spec = options.pop("spec", spec)
     ersp = options.pop("ersp", ersp)
     itc = options.pop("itc", itc)
@@ -100,7 +111,8 @@ def std_precomp(
     erpparams = options.pop("erpparams", erpparams)
     specparams = options.pop("specparams", specparams)
     erspparams = options.pop("erspparams", erspparams)
-    ignored = {"interp", "rmicacomps", "rmclust", "cell", "erpim", "erpimparams"}
+    erpimparams = options.pop("erpimparams", erpimparams)
+    ignored = {"interp", "rmicacomps", "rmclust", "cell"}
     ignored_present = sorted(key for key in options if key in ignored)
     if ignored_present:
         logger.warning("std_precomp: ignoring EEGLAB-only option(s): %s", ", ".join(ignored_present))
@@ -109,12 +121,13 @@ def std_precomp(
         raise ValueError(f"Unknown std_precomp option(s): {', '.join(unsupported)}")
 
     kind = _measure_kind(chanorcomp)
-    computed = _selected_measures(erp=erp, spec=spec, ersp=ersp, itc=itc)
+    computed = _selected_measures(erp=erp, spec=spec, ersp=ersp, itc=itc, erpim=erpim)
     if kind == "components" and is_on(scalp):
         computed.append("scalp")
     if not computed:
         raise ValueError("std_precomp requires at least one measure enabled")
     force = is_on(recompute)
+    image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
     if kind == "channels":
         study["changrp"] = _precompute_channels(
             datasets,
@@ -124,6 +137,7 @@ def std_precomp(
             cached=_cached_by_name(study.get("changrp")),
             force=force,
             erpparams=_params_dict(erpparams),
+            erpimparams=image_params,
             specparams=_params_dict(specparams),
             erspparams=_params_dict(erspparams),
             savetrials=is_on(savetrials),
@@ -140,6 +154,7 @@ def std_precomp(
             allcomps=is_on(allcomps),
             scalp=is_on(scalp),
             erpparams=_params_dict(erpparams),
+            erpimparams=image_params,
             specparams=_params_dict(specparams),
             erspparams=_params_dict(erspparams),
             savetrials=is_on(savetrials),
@@ -166,6 +181,7 @@ def std_precomp(
         recompute=recompute,
         design=int(design),
         erpparams=erpparams,
+        erpimparams=erpimparams,
         specparams=specparams,
         erspparams=erspparams,
         savetrials=savetrials,
@@ -182,6 +198,7 @@ def _precompute_channels(
     cached: dict[str, dict[str, Any]],
     force: bool,
     erpparams: dict[str, Any],
+    erpimparams: dict[str, Any],
     specparams: dict[str, Any],
     erspparams: dict[str, Any],
     savetrials: bool,
@@ -244,6 +261,11 @@ def _precompute_channels(
                 "channels": [label],
             },
         }
+        if "erpim" in computed:
+            if _keep_cached(prior, "erpimdata", force):
+                _carry(entry, prior, ERPIMAGE_FIELDS)
+            else:
+                entry.update(_channel_erpimage(datasets, channel_rows, erpimparams))
         if "erp" in computed:
             erp_cached = _keep_cached(prior, "erpdata", force) and (not savetrials or "erpdatatrials" in prior)
             if erp_cached:
@@ -344,6 +366,7 @@ def _precompute_components(
     allcomps: bool,
     scalp: bool,
     erpparams: dict[str, Any],
+    erpimparams: dict[str, Any],
     specparams: dict[str, Any],
     erspparams: dict[str, Any],
     savetrials: bool,
@@ -376,6 +399,11 @@ def _precompute_components(
     )
     if scalp:
         cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
+    if "erpim" in computed:
+        if _keep_cached(cached, "erpimdata", force):
+            _carry(cluster, cached, ERPIMAGE_FIELDS)
+        else:
+            cluster.update(_component_erpimage(datasets, activations, selected, selection_mask, erpimparams))
     if "erp" in computed:
         erp_cached = _keep_cached(cached, "erpdata", force) and (not savetrials or "erpdatatrials" in cached)
         if erp_cached:
@@ -457,6 +485,119 @@ def _precompute_components(
             trial_cache["itcdatatrials"] = "phase radians"
         cluster["measureinfo"]["trial_cache"] = trial_cache
     return cluster
+
+
+def _erpimage_params(datasets: list[dict[str, Any]], value: Any) -> dict[str, Any]:
+    params = {"nlines": 10, "smoothing": 10, "sorttype": "", "sortwin": [], "sortfield": "latency", "concatenate": "on"}
+    supplied = _params_dict(value)
+    unknown = sorted(supplied.keys() - params.keys())
+    if unknown:
+        raise ValueError(f"Unknown erpimparams option(s): {', '.join(unknown)}")
+    params.update(supplied)
+    if str(params["concatenate"]).lower() != "on":
+        raise ValueError("erpimparams concatenate must be 'on'")
+    for name in ("nlines", "smoothing"):
+        number = float(params[name])
+        if not number.is_integer() or number < 1:
+            raise ValueError(f"erpimparams {name} must be a positive integer")
+        params[name] = int(number)
+    sortvars = []
+    for index, eeg in enumerate(datasets, start=1):
+        if eeg["trials"] == 1:
+            raise ValueError(f"dataset {index} has only one trial, cannot compute ERPimages")
+        sortvar = None
+        if params["sorttype"]:
+            sortvar, _ = eeg_getepochevent(
+                eeg, type=params["sorttype"], timewin=params["sortwin"], fieldname=params["sortfield"]
+            )
+        sortvars.append(sortvar)
+    params["times"] = _shared_times(datasets)
+    params["sortvars"] = sortvars
+    return params
+
+
+def _erpimage(data: np.ndarray, index: int, params: dict[str, Any]) -> tuple[np.ndarray, np.ndarray]:
+    sortvar = params["sortvars"][index]
+    lastx = data.shape[1] if sortvar is None else np.count_nonzero(~np.isnan(sortvar))
+    if lastx == 0:
+        raise ValueError(f"Cannot sort trials for dataset {index + 1}")
+    nlines, smoothing = params["nlines"], params["smoothing"]
+    if lastx < nlines + (smoothing - 1) // 2 + 3 or lastx <= smoothing:
+        raise ValueError(f"The default number of ERPimage lines is too large for dataset {index + 1}")
+    # std_readdata.m processerpim requests an exact advance, even above sqrt(trials).
+    advance = (lastx - smoothing) / (nlines - 0.5)
+    result = compute_erpimage(data, sortvar, params["times"], smoothing, 1j * advance, plotted=False)
+    return result.outdata.T, result.outvar
+
+
+def _channel_erpimage(
+    datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any]
+) -> dict[str, Any]:
+    images, events = [], []
+    for index, (eeg, row) in enumerate(zip(datasets, channel_rows)):
+        # Select first so the engine only converts this channel to double.
+        image, values = _erpimage(np.asarray(eeg["data"])[row], index, params)
+        images.append(image.tolist())
+        if params["sorttype"]:
+            events.append(values.tolist())
+    return {
+        "erpimdata": images,
+        "erpimtimes": params["times"].tolist(),
+        "erpimtrials": list(range(1, params["nlines"] + 1)),
+        "erpimevents": events,
+    }
+
+
+def _erpimage_projection(weights: np.ndarray, data: np.ndarray) -> np.ndarray:
+    """Apply one ICA row in the single precision order of the R2025b Mac reference."""
+    # eeg_getdatact projects one row per request. BLAS libraries group the
+    # products differently. The reference halves 64 partial sums down to
+    # four, then adds those in order.
+    if weights.size == 1:
+        return (weights[0] * data[0].astype(float)).astype(np.float32)
+    width = 64
+    weights = weights.astype(np.float32)[:, None, None]
+    sums = weights[:width] * data[:width]
+    for start in range(width, len(weights), width):
+        block = data[start : start + width]
+        # A double product of two singles preserves the fused multiply-add rounding.
+        sums[: len(block)] += weights[start : start + width].astype(float) * block
+    while width > 4:
+        width //= 2
+        if len(sums) > width:
+            sums[: len(sums) - width] += sums[width:]
+            sums = sums[:width]
+    return sums.sum(axis=0)
+
+
+def _component_erpimage(
+    datasets: list[dict[str, Any]],
+    activations: list[np.ndarray],
+    selected: np.ndarray,
+    selection_mask: np.ndarray,
+    params: dict[str, Any],
+) -> dict[str, Any]:
+    nlines = params["nlines"]
+    images = np.full((len(datasets), len(selected), nlines, len(params["times"])), np.nan)
+    events = np.full((len(datasets), nlines), np.nan)
+    for index, acts in enumerate(activations):
+        _log_component_dataset("erpim", index, datasets)
+        eeg = datasets[index]
+        data = np.asarray(eeg["data"])
+        unmixing = None
+        if data.dtype == np.float32 and np.size(eeg.get("icaweights", [])) and np.size(eeg.get("icasphere", [])):
+            data = data[component_channel_indices(eeg, data.shape[0])]
+            unmixing = matlab_mtimes(eeg["icaweights"], eeg["icasphere"])
+        for position in np.flatnonzero(selection_mask[index]):
+            component = selected[position]
+            signal = acts[component] if unmixing is None else _erpimage_projection(unmixing[component], data)
+            images[index, position], events[index] = _erpimage(signal, index, params)
+    return {
+        "erpimdata": images.tolist(),
+        "erpimtimes": params["times"].tolist(),
+        "erpimtrials": list(range(1, nlines + 1)),
+        "erpimevents": events.tolist() if params["sorttype"] else [],
+    }
 
 
 def _channel_erp(
@@ -1108,11 +1249,14 @@ def _history_command(
     recompute: Any,
     design: int,
     erpparams: Any,
+    erpimparams: Any,
     specparams: Any,
     erspparams: Any,
     savetrials: Any,
 ) -> str:
-    kwargs: dict[str, Any] = {name: "on" if name in computed else "off" for name in MEASURE_NAMES}
+    kwargs: dict[str, Any] = {
+        name: "on" if name in computed else "off" for name in MEASURE_NAMES if name != "erpim" or name in computed
+    }
     kwargs["design"] = design
     if is_on(allcomps):
         kwargs["allcomps"] = "on"
@@ -1122,6 +1266,8 @@ def _history_command(
         kwargs["recompute"] = "on"
     if is_on(savetrials):
         kwargs["savetrials"] = "on"
+    if "erpim" in computed and erpimparams:
+        kwargs["erpimparams"] = erpimparams
     if erpparams:
         kwargs["erpparams"] = erpparams
     if specparams:

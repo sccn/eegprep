@@ -65,7 +65,9 @@ dialog proposes `'specmode', 'psd'`, the Welch spectrum.
 
 ## Differences from EEGLAB
 
-- The ERP-image row is disabled: EEGPrep has no ERP-image precompute.
+- The ERP image row is disabled in the window. From the command line, use
+  `erpim="on"` to compute one image per dataset. Set the number of lines
+  and the smoothing width in trials with `erpimparams`. Both default to 10.
 - EEGLAB warns about single-trial datasets when the measure box is clicked.
   EEGPrep checks on Ok, with the other checks above.
 - EEGLAB says that ERSP plus ITC requires disk space. EEGPrep writes no measure

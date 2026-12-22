@@ -30,6 +30,7 @@ from eegprep.functions.studyfunc.std_interp import std_interp
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_readdata import (
+    std_readdata,
     std_readerp,
 )
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
@@ -127,6 +128,126 @@ def test_std_precomp_baseline_and_design_contract(caplog):
     assert study["etc"]["eegprep"]["study_measures"]["design"] == 2
     np.testing.assert_allclose(np.mean(erpdata[:, :2], axis=1), 0.0)
     assert "ignoring EEGLAB-only option(s): interp" in caplog.text
+
+
+# EEGLAB f958b876e, MATLAB R2025b, std_precomp followed by std_readdata.
+_ERPIM_PARAMS = {"nlines": 10.0, "smoothing": 10.0}
+
+
+def _assert_erpim_values(actual, reference, peak):
+    np.testing.assert_allclose(actual, reference, rtol=0, atol=float(np.spacing(np.float32(peak))))
+
+
+@pytest.mark.parametrize("params", [None, _ERPIM_PARAMS])
+def test_std_precomp_erpim(params):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    study, alleeg = pop_study(None, [eeg], name="Sample study")
+    study, _, command = std_precomp(study, alleeg, [1], erpim="on", erpimparams=params, return_com=True)
+    assert "erpim='on'" in command
+    assert study["changrp"][0]["erpimevents"] == []
+    _, [image], times, trials = std_readdata(study, datatype="erpim", channels=["FPz"])
+    assert image.shape == (1, 10, 384)
+    np.testing.assert_array_equal(trials, np.arange(1, 11))
+    np.testing.assert_array_equal(times, np.ravel(eeg["times"]))
+    _assert_erpim_values(
+        image[0, [0, 4, 9]][:, [0, 128, 383]],
+        [
+            [1.7888659238815308, -7.863712787628174, 0.8056004643440247],
+            [9.07461929321289, -1.319320797920227, 1.345854640007019],
+            [0.9215042591094971, -3.764348030090332, 9.395121574401855],
+        ],
+        55.320438385009766,
+    )
+
+
+def test_std_precomp_erpim_sorted():
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, _ = pop_precomp(study, alleeg, "channels", erpim="on", erpimparams={**_ERPIM_PARAMS, "sorttype": "rt"})
+    group = study["changrp"][0]
+    _assert_erpim_values(
+        np.asarray(group["erpimdata"])[0, [0, 4, 9]][:, [0, 128, 383]],
+        [
+            [-9.857590675354004, 7.241029739379883, 2.963235855102539],
+            [2.3106698989868164, 9.304028511047363, -7.174038410186768],
+            [28.82764434814453, -5.993430137634277, -3.6071112155914307],
+        ],
+        50.7562255859375,
+    )
+    _assert_erpim_values(
+        group["erpimevents"],
+        [
+            [
+                350.7239685058594,
+                368.62518310546875,
+                380.72601318359375,
+                392.82684326171875,
+                401.82745361328125,
+                414.4283142089844,
+                428.4292907714844,
+                440.3301086425781,
+                452.6309509277344,
+                480.4328308105469,
+            ]
+        ],
+        480.4328308105469,
+    )
+
+
+def test_std_precomp_erpim_components():
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, _ = std_precomp(study, alleeg, "components", erpim="on", allcomps="on", erpimparams=_ERPIM_PARAMS)
+    _, [image], _, _ = std_readdata(study, datatype="erpim", clusters=1)
+    assert image.shape == (1, 32, 10, 384)
+    _assert_erpim_values(image[0, 0, 9, 373], 0.49002552032470703, 18.971149444580078)
+    _assert_erpim_values(
+        image[0, :2][:, [0, 4, 9]][:, :, [0, 128, 383]],
+        [
+            [
+                [2.8856289386749268, 0.3579668402671814, 1.3450087308883667],
+                [3.3164896965026855, -2.004701614379883, -3.363251209259033],
+                [-2.0274338722229004, 1.804760456085205, -4.152327537536621],
+            ],
+            [
+                [3.3897008895874023, -2.3009016513824463, 4.3339033126831055],
+                [0.5234935283660889, 0.13626082241535187, 2.4122939109802246],
+                [-0.10897503048181534, 0.3386426866054535, -2.959371328353882],
+            ],
+        ],
+        18.971149444580078,
+    )
+
+
+@pytest.mark.parametrize(
+    ("dataset", "params", "error"),
+    [
+        (_SAMPLE_EPOCHS, {"nlines": 80}, "too large.*dataset 1"),
+        (_SAMPLE_EPOCHS, {"erp": "on"}, "Unknown.*erp\\b"),
+        (_SAMPLE_EPOCHS, {"concatenate": "off"}, "concatenate"),
+        (_SAMPLE_EPOCHS, {"sorttype": "absent"}, "Cannot sort trials.*dataset 1"),
+        (_SAMPLE_CONTINUOUS, {}, "dataset 1.*only one trial"),
+    ],
+)
+def test_std_precomp_erpim_errors(dataset, params, error):
+    study, alleeg = pop_study(None, [pop_loadset(str(dataset))], name="Sample study")
+    with pytest.raises(ValueError, match=error):
+        std_precomp(study, alleeg, [1], erpim="on", erpimparams=params)
+
+
+@pytest.mark.parametrize("sorttype", ["", "rt"])
+def test_matlab_std_readdata_erpim(eeglab_matlab_engine, sorttype):
+    params = dict(_ERPIM_PARAMS)
+    if sorttype:
+        params["sorttype"] = sorttype
+    image, times, events = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_readdata_erpim", str(_SAMPLE_EPOCHS), nargout=3, **params
+    )
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, _ = std_precomp(study, alleeg, "channels", erpim="on", erpimparams=params)
+    _, data, axis, _ = std_readdata(study, datatype="erpim", channels="channels")
+    np.testing.assert_array_equal(axis, times.ravel())
+    _assert_erpim_values(np.stack(data, axis=-1)[0], image, np.abs(image).max())
+    if sorttype:
+        _assert_erpim_values(study["changrp"][0]["erpimevents"][0], events.ravel(), np.abs(events).max())
 
 
 def _sample_fft_groups(channels, **specparams):
