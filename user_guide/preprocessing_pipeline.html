@@ -737,6 +737,22 @@ names <code class="docutils literal notranslate"><span class="pre">asr_calibrate
 data or set <code class="docutils literal notranslate"><span class="pre">BurstCriterion</span></code> off. <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> warns and leaves
 the burst stage unchanged. EEGLAB does not catch that call.</p>
 </section>
+<section id="measure-the-fraction-of-samples-repaired-by-asr">
+<h2>Measure the Fraction of Samples Repaired by ASR<a class="headerlink" href="#measure-the-fraction-of-samples-repaired-by-asr" title="Link to this heading">#</a></h2>
+<p>Pass <code class="docutils literal notranslate"><span class="pre">return_mask=True</span></code> to get one boolean per input sample. A sample is
+<code class="docutils literal notranslate"><span class="pre">True</span></code> when the absolute changes across channels sum to at least <code class="docutils literal notranslate"><span class="pre">1e-8</span></code>
+or ASR replaces a nonfinite value. ASR measures the change in float64 before
+rounding the output back to float32.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">eegprep</span><span class="w"> </span><span class="kn">import</span> <span class="n">clean_asr</span>
+
+<span class="n">cleaned</span><span class="p">,</span> <span class="n">repaired_mask</span> <span class="o">=</span> <span class="n">clean_asr</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="n">return_mask</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">repaired_fraction</span> <span class="o">=</span> <span class="n">repaired_mask</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+
+<span class="c1"># With both options, the state comes before the mask.</span>
+<span class="n">cleaned</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="n">repaired_mask</span> <span class="o">=</span> <span class="n">clean_asr</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="n">return_state</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">return_mask</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
 <section id="save-and-reapply-the-asr-state">
 <h2>Save and Reapply the ASR State<a class="headerlink" href="#save-and-reapply-the-asr-state" title="Link to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">clean_asr</span></code> can hand back the calibration it used, so the same cleaning can
@@ -1035,6 +1051,7 @@ replayed in scripts.</p></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#clean-continuous-data">Clean Continuous Data</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sampling-rates">Sampling Rates</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#riemannian-asr-notes">Riemannian ASR Notes</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#measure-the-fraction-of-samples-repaired-by-asr">Measure the Fraction of Samples Repaired by ASR</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#save-and-reapply-the-asr-state">Save and Reapply the ASR State</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#review-rejected-segments">Review Rejected Segments</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#resample">Resample</a></li>

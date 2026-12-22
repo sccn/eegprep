@@ -722,6 +722,10 @@ filters in float64 and restores float32 when the input samples were float32.
 <code class="docutils literal notranslate"><span class="pre">clean_channels_nolocs</span></code> and <code class="docutils literal notranslate"><span class="pre">clean_asr</span></code> compute in float64 and return
 float32 samples when the input samples were float32. <code class="docutils literal notranslate"><span class="pre">etc</span></code> must already be a
 dict; <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> provides one.</p>
+<p>Pass <code class="docutils literal notranslate"><span class="pre">return_mask=True</span></code> to <code class="docutils literal notranslate"><span class="pre">clean_asr</span></code> to get a boolean array of shape
+<code class="docutils literal notranslate"><span class="pre">(pnts,)</span></code> after the cleaned dataset and optional state. Here <code class="docutils literal notranslate"><span class="pre">True</span></code>
+marks a repaired sample. In <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> with burst rejection,
+<code class="docutils literal notranslate"><span class="pre">etc['clean_sample_mask']</span></code> marks samples kept after short runs are removed.</p>
 <p><code class="docutils literal notranslate"><span class="pre">clean_channel_mask</span></code> records original channels that remain in the dataset.
 Pass <code class="docutils literal notranslate"><span class="pre">return_diagnostics=True</span></code> to <code class="docutils literal notranslate"><span class="pre">clean_channels</span></code>,
 <code class="docutils literal notranslate"><span class="pre">clean_channels_nolocs</span></code>, <code class="docutils literal notranslate"><span class="pre">clean_flatlines</span></code>, or <code class="docutils literal notranslate"><span class="pre">clean_windows</span></code> for the

@@ -617,6 +617,8 @@ in a separate window when <code class="docutils literal notranslate"><span class
 and <code class="docutils literal notranslate"><span class="pre">pop_headplot</span></code> enable it so you can read the instructions while aligning
 channels. A live MATLAB test compares <code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code> coordinates and nose
 direction for <code class="docutils literal notranslate"><span class="pre">standard_1005.elc</span></code> and <code class="docutils literal notranslate"><span class="pre">standard_1005.ced</span></code>. (#1202)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">clean_asr(...,</span> <span class="pre">return_mask=True)</span></code> now reports which samples ASR repaired.
+Burst rejection keeps samples containing NaNs when calibration fails. (#684)</p></li>
 <li><p>The ICLabel int8 check now covers all seven classes across 2,526 components. Only Heart remains unverified (2 components). (#404)</p></li>
 <li><p>Package help now describes overloaded functions. The API guide clarifies
 LIMO limits and binary reader validation. Import <code class="docutils literal notranslate"><span class="pre">ICADefaults</span></code> from
