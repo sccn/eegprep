@@ -6,5 +6,8 @@ points. On Fp1 in the first 20 trials of the first dataset in
 3 to 100 Hz and 200 times from −1540 to 1440 ms. Previously the frequencies
 were linear from 4.69 to 50 Hz and times ran from −1740 to 1640 ms.
 Recompute ERSP and ITC stored by earlier versions with ``recompute='on'``.
+Epochs between 1 s and about 1.11 s cannot hold the 3 Hz wavelet and now
+raise an error, as in EEGLAB. The error names both lengths: set a higher
+lower limit with ``freqs`` or use longer epochs.
 STUDY ERSP and ITC plots now draw each row at its own frequency, on a
 logarithmic frequency axis when the frequencies are logarithmically spaced.

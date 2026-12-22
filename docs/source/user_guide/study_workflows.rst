@@ -208,6 +208,12 @@ FFT frequency several times. The plot draws it once. On epochs too short
 for the 3 Hz window, every row but the last holds the lowest FFT frequency,
 as in EEGLAB.
 
+The default 3 Hz wavelet spans about 1.11 s, more than the 1 s that selects
+it. On epochs between these two lengths ``std_precomp`` and the **Test**
+button stop with an error that names both lengths. EEGLAB stops there too.
+Set a higher lower limit, such as ``erspparams={"freqs": [4, 50]}``, or use
+longer epochs.
+
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.

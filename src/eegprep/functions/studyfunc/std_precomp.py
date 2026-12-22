@@ -105,9 +105,12 @@ def std_precomp(
     runtime sidecar dependencies.
 
     Omitted ``erspparams`` keys default to ``cycles=[3, 0.5]``, ``padratio=1``,
-    logarithmic spacing from 3 Hz to Nyquist and 200 time points. If the
-    3 Hz window does not fit, ``newtimef`` chooses the lower limit. It also
-    chooses the frequency count unless ``nfreqs`` is set.
+    logarithmic spacing from 3 Hz to Nyquist and 200 time points. On epochs
+    shorter than the nominal 3 Hz window (``cycles[0] / 3`` s), ``newtimef``
+    chooses the lower limit. The wavelet is about 11% longer than that window:
+    epochs between the two lengths raise ``ValueError`` until ``freqs`` sets a
+    higher lower limit. ``newtimef`` also chooses the frequency count unless
+    ``nfreqs`` is set.
     """
     datasets = as_alleeg_list(ALLEEG)
     if not datasets:
@@ -953,7 +956,7 @@ def _fill_missing_component_rows(values: list[list[np.ndarray | None]], shape: i
 
 
 def _ersp_freqs(freqs: Any, cycles: Any, padratio: float, srate: float, limits: list[float]) -> np.ndarray:
-    """Apply the 3 Hz lower limit of std_ersp.m when the window fits."""
+    """Apply the 3 Hz lower limit of std_ersp.m when the nominal window of compute_ersp_times.m fits."""
     freqs = np.array([0, srate / 2]) if freqs is None else numeric_vector(freqs)
     cycles = numeric_vector(cycles)
     # In compute_ersp_times.m, MATLAB's `if cycles == 0` requires all elements to be zero.

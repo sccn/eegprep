@@ -75,6 +75,7 @@ _SPECTRUM_TEST_NOTE = (
     "after computation"
 )
 _HEADING_LENGTH = 80
+_SYNTAX_ERROR = "Error while calling function, check syntax"
 
 
 def pop_precomp(
@@ -418,9 +419,12 @@ def _test_ersp(datasets: list[dict[str, Any]], values: dict[str, Any], _update: 
     eeg = _first_trials(datasets[0])
     try:
         params = parse_plot_options_text(values.get("ersp_params"))
-        measures = _channel_time_frequency([eeg], [0], params, savetrials=False)
     except (ValueError, TypeError, IndexError) as exc:
-        raise ValueError("Error while calling function, check syntax") from exc
+        raise ValueError(_SYNTAX_ERROR) from exc
+    try:
+        measures = _channel_time_frequency([eeg], [0], params, savetrials=False)
+    except (TypeError, IndexError) as exc:
+        raise ValueError(_SYNTAX_ERROR) from exc
     figure = plot_measure_data(
         [np.asarray(measures["erspdata"])],
         "ersp",

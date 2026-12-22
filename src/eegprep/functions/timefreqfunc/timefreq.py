@@ -321,7 +321,11 @@ def _output_times(
             if ntimes > frames - winsize:
                 ntimes = frames - winsize
             if ntimes <= 0:
-                raise ValueError("Not enough data points, reduce the window size or lowest frequency")
+                # timefreq.m line 612 advises a lower frequency, which lengthens the wavelet.
+                raise ValueError(
+                    f"Not enough data points: the {winsize} sample window does not fit in the {frames} sample "
+                    "epoch. Raise the lowest frequency, reduce the window size or use longer epochs"
+                )
             if causal == "on":
                 wanted = linspace(float(tlimits[0]) + 2.0 * wintime, float(tlimits[1]), ntimes)
             else:

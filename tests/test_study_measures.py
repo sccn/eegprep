@@ -444,6 +444,27 @@ def test_matlab_std_ersp_matches_std_precomp_on_short_epochs(eeglab_matlab_engin
     _check_ersp_group(_sample_ersp_group(params, filename), np.ravel(freqs), np.ravel(times), ersp, itc)
 
 
+def test_std_precomp_ersp_names_the_wavelet_that_does_not_fit_and_runs_from_4hz(tmp_path):
+    """std_ersp.m lines 256 to 261 size the 3 Hz window at 128 samples; dftfilt3.m line 173 builds 143."""
+    filename = _short_sample_epochs(tmp_path, 136)
+    message = "143 sample window does not fit in the 136 sample epoch. Raise the lowest frequency"
+    with pytest.raises(ValueError, match=message):
+        _sample_ersp_group({}, filename)
+    study, datasets = pop_study(None, [pop_loadset(str(filename))], name="Short epochs")
+    test = _precomp_action(pop_precomp_dialog_spec(study, datasets, "channels"), "ersp_test")
+    with pytest.raises(ValueError, match=message):
+        test({"ersp_params": "'cycles', [3 0.8], 'nfreqs', 100, 'ntimesout', 200"}, {}.update)
+
+    # MATLAB R2025b, EEGLAB 7620314bc: eegprep_test_std_ersp(filename, 'freqs', [4 64]).
+    group = _sample_ersp_group({"freqs": [4.0, 64.0]}, filename)
+    assert len(group["erspfreqs"]) == 16
+    np.testing.assert_allclose(np.asarray(group["erspfreqs"])[[0, -1]], [4, 64], rtol=1e-12)
+    np.testing.assert_array_equal(np.asarray(group["ersptimes"])[[0, 28]], [265.625, 484.375])
+    itc = np.asarray(group["itcdata"][0])
+    expected = [[0.368996347872, 0.445675134774], [0.075, 0.1]]
+    np.testing.assert_allclose(itc[np.ix_([0, -1], [0, -1])], expected, rtol=0, atol=np.spacing(np.float32(1)))
+
+
 def _sample_fft_groups(channels, **specparams):
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
     study, _alleeg = std_precomp(

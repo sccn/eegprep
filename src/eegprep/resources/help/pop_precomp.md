@@ -58,8 +58,14 @@ Values proposed by the dialog:
 If you omit ERSP or ITC parameters, `std_precomp` uses `cycles=[3, 0.5]`,
 `padratio=1`, 200 time points and logarithmic spacing from 3 Hz to the
 Nyquist frequency (half the sampling rate). A lower limit of 0 also becomes
-3 Hz when the window fits the epoch. Otherwise `newtimef` chooses the
-lower limit. It also chooses the frequency count when you omit `nfreqs`.
+3 Hz when the epoch is longer than the nominal 3 Hz window (1 s for three
+cycles). On shorter epochs `newtimef` chooses the lower limit. It also
+chooses the frequency count when you omit `nfreqs`.
+
+The 3 Hz wavelet is about 11% longer than its nominal window (1.11 s for
+three cycles). On epochs between these two lengths the computation stops with
+a "Not enough data points" error, as in EEGLAB. Raise the lower limit, for
+example `'freqs', [4 50]`, or use longer epochs.
 
 Ok keeps the dialog open and says why when EEGPrep cannot do what is checked:
 
