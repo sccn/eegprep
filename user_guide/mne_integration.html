@@ -545,18 +545,19 @@
                   
   <section id="mne-python-integration">
 <span id="mne-integration"></span><h1>MNE-Python Integration<a class="headerlink" href="#mne-python-integration" title="Link to this heading">#</a></h1>
-<p>This page addresses the MNE examples requested in GitHub issue #22. EEGPrep is
-not a replacement for MNE-Python. The intended workflow is to use EEGPrep when
-you want EEGPrep preprocessing, <code class="docutils literal notranslate"><span class="pre">pop_*</span></code> history, GUI review, and standalone
-plugin ports, then convert to MNE when your downstream analysis belongs in MNE.</p>
+<p>Use EEGPrep for preprocessing, command history and GUI review. You can then
+pass a recording to MNE for further analysis, or bring an MNE recording into
+EEGPrep. Both conversions run in memory.</p>
 <section id="install">
 <h2>Install<a class="headerlink" href="#install" title="Link to this heading">#</a></h2>
 <p>For MNE conversions, install the optional MNE dependency:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>add<span class="w"> </span><span class="s2">&quot;eegprep[mne]&quot;</span>
 </pre></div>
 </div>
-<p>EEGPrep’s conversion helpers use MNE’s EEGLAB import/export path internally.
-Keep MNE and EEGPrep in the same environment.</p>
+<p>Keep MNE and EEGPrep in the same environment. The converters create no
+temporary dataset files. If you loaded only the header with
+<code class="docutils literal notranslate"><span class="pre">pop_loadset(...,</span> <span class="pre">loadmode=&quot;info&quot;)</span></code>, keep the original data file available.
+Conversion reads its samples and leaves the original EEG dictionary unchanged.</p>
 </section>
 <section id="import-an-mne-recording">
 <h2>Import an MNE recording<a class="headerlink" href="#import-an-mne-recording" title="Link to this heading">#</a></h2>
@@ -613,11 +614,14 @@ dataset with MNE functions.</p>
 <span class="nb">print</span><span class="p">(</span><span class="n">com</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>Annotations become EEGPrep event records with EEGLAB-facing sample latencies.</p>
+<p>Annotation onsets become sample positions starting at 1 in the imported
+recording, including after cropping. The conversion keeps fractional sample
+positions and scalar event fields such as <code class="docutils literal notranslate"><span class="pre">position</span></code> in annotation extras.
+The new dataset is unsaved and its file paths are empty.</p>
 </section>
 <section id="mne-epochs-to-eegprep">
 <h2>MNE Epochs to EEGPrep<a class="headerlink" href="#mne-epochs-to-eegprep" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">eeg_mne2eeg</span></code> accepts MNE Epochs objects through MNE’s EEGLAB exporter. Each
+<p>When you pass MNE <code class="docutils literal notranslate"><span class="pre">Epochs</span></code> to <code class="docutils literal notranslate"><span class="pre">eeg_mne2eeg</span></code>, each
 epoch keeps its time-locking event at time 0 and any other event whose onset
 falls in the half-open window <code class="docutils literal notranslate"><span class="pre">[xmin,</span> <span class="pre">xmax</span> <span class="pre">+</span> <span class="pre">1/srate)</span></code>. Annotation
 durations are stored as <code class="docutils literal notranslate"><span class="pre">event['duration']</span></code> in samples. When any duration
@@ -625,10 +629,7 @@ is nonzero, every event has that field, and a zero duration is 0. An integer
 event type is restored only when <code class="docutils literal notranslate"><span class="pre">str(int(text))</span></code> reproduces the text, so
 <code class="docutils literal notranslate"><span class="pre">001</span></code> stays <code class="docutils literal notranslate"><span class="pre">001</span></code>. A float is restored only when <code class="docutils literal notranslate"><span class="pre">str(float(text))</span></code>
 reproduces the text, so <code class="docutils literal notranslate"><span class="pre">2.50</span></code> stays <code class="docutils literal notranslate"><span class="pre">2.50</span></code>. <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> then
-builds <code class="docutils literal notranslate"><span class="pre">EEG['epoch']</span></code> from those events. Use <code class="docutils literal notranslate"><span class="pre">eeg_mne2eeg_epochs</span></code> when you
-specifically need the ICA-aware epochs conversion helper; that helper expects
-both an MNE <code class="docutils literal notranslate"><span class="pre">Epochs</span></code> object and an MNE <code class="docutils literal notranslate"><span class="pre">ICA</span></code> object and applies the same
-event and epoch rules.</p>
+builds <code class="docutils literal notranslate"><span class="pre">EEG['epoch']</span></code> from those events.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">mne</span>
 
@@ -645,6 +646,45 @@ event and epoch rules.</p>
 <span class="nb">print</span><span class="p">(</span><span class="n">EEG</span><span class="p">[</span><span class="s2">&quot;trials&quot;</span><span class="p">])</span>
 </pre></div>
 </div>
+</section>
+<section id="ica-and-recording-metadata">
+<h2>ICA and recording metadata<a class="headerlink" href="#ica-and-recording-metadata" title="Link to this heading">#</a></h2>
+<p>Use <code class="docutils literal notranslate"><span class="pre">return_ica=True</span></code> to get an MNE ICA object alongside either <code class="docutils literal notranslate"><span class="pre">Raw</span></code> or
+<code class="docutils literal notranslate"><span class="pre">Epochs</span></code>. The second result is <code class="docutils literal notranslate"><span class="pre">None</span></code> when the dataset has no decomposition.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">eegprep</span><span class="w"> </span><span class="kn">import</span> <span class="n">eeg_eeg2mne</span><span class="p">,</span> <span class="n">eeg_mne2eeg</span><span class="p">,</span> <span class="n">pop_loadset</span>
+
+<span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_loadset</span><span class="p">(</span><span class="s2">&quot;sample_data/eeglab_data_epochs_ica.set&quot;</span><span class="p">)</span>
+<span class="n">epochs</span><span class="p">,</span> <span class="n">ica</span> <span class="o">=</span> <span class="n">eeg_eeg2mne</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="n">return_ica</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">restored</span> <span class="o">=</span> <span class="n">eeg_mne2eeg</span><span class="p">(</span><span class="n">epochs</span><span class="p">)</span>
+<span class="n">imported</span> <span class="o">=</span> <span class="n">eeg_mne2eeg</span><span class="p">(</span><span class="n">epochs</span><span class="p">,</span> <span class="n">ica</span><span class="o">=</span><span class="n">ica</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">restored</span></code> uses the original weights, sphere and inverse and recomputes
+activations from the current samples. Channel order can change. Removing
+or renaming an ICA channel prevents automatic restoration. Pass a fitted
+MNE decomposition explicitly as in <code class="docutils literal notranslate"><span class="pre">imported</span></code> to use it instead.</p>
+<p>For ICA fitted in MNE, EEGPrep converts the weights for voltage channels
+to match samples in microvolts. Other channels keep their original units.
+ICA imported from EEGLAB already uses microvolts. EEGPrep then applies
+its <code class="docutils literal notranslate"><span class="pre">option_scaleicarms</span></code> preference. When comparing activations with
+MNE, account for the channel means that MNE subtracts during ICA.
+EEGPrep applies the weights directly to the stored samples.</p>
+<p>For joint EEG and MEG fits, the large difference in channel scales can
+reduce the accuracy of the inverse matrix. Check the reconstructed sensor
+signals before using <code class="docutils literal notranslate"><span class="pre">icawinv</span></code> for backprojection.</p>
+<p>The dataset name maps to the MNE description. EEGPrep keeps additional
+subject details in <code class="docutils literal notranslate"><span class="pre">etc[&quot;mne_subject_info&quot;]</span></code> and stores the measurement date,
+line frequency, experimenter, project name, device information and bad
+channels in <code class="docutils literal notranslate"><span class="pre">etc[&quot;mne_info&quot;]</span></code>. In a <code class="docutils literal notranslate"><span class="pre">.set</span></code> file, MATLAB cell arrays preserve
+bad channel and skin conductance channel names of different lengths.
+EEGPrep stores the measurement timestamp and
+date of birth as ISO 8601 text so they survive saving and reopening a
+<code class="docutils literal notranslate"><span class="pre">.set</span></code> file. Conversion back to MNE restores the date types. Check these
+fields before sharing a recording.</p>
+<p>Group, condition, session, run, comments, reference, history, event and
+epoch descriptions, <code class="docutils literal notranslate"><span class="pre">etc</span></code> and the original ICA matrices travel in
+<code class="docutils literal notranslate"><span class="pre">info[&quot;temp&quot;][&quot;eegprep&quot;]</span></code>. This information is for an in memory round trip.
+Save the EEGPrep dataset separately if you need it after reopening an MNE file.</p>
 </section>
 <section id="round-trip-pattern">
 <h2>Round-Trip Pattern<a class="headerlink" href="#round-trip-pattern" title="Link to this heading">#</a></h2>
@@ -663,22 +703,28 @@ event and epoch rules.</p>
 <ul class="simple">
 <li><p>EEGPrep stores data in EEG dictionaries. MNE stores data in <code class="docutils literal notranslate"><span class="pre">Raw</span></code> and
 <code class="docutils literal notranslate"><span class="pre">Epochs</span></code> objects with an <code class="docutils literal notranslate"><span class="pre">Info</span></code> structure.</p></li>
-<li><p>MNE channel data is usually in volts. EEGLAB <code class="docutils literal notranslate"><span class="pre">.set</span></code> readers and writers may
-display EEG data in microvolt-oriented workflows. Inspect units before
-comparing absolute amplitudes.</p></li>
+<li><p>EEG, EOG, ECG, EMG, sEEG, ECoG, DBS and bio channels use microvolts in
+EEGPrep and volts in MNE. Other channels, including triggers, keep their
+values. EEGPrep applies its <code class="docutils literal notranslate"><span class="pre">option_single</span></code> precision setting on import.</p></li>
+<li><p>MNE uses standard channel types. For example, HEOG and VEOG become EOG,
+EKG becomes ECG and TRIG becomes stim. Unknown types become misc.
+EEGPrep restores the original label for the type unless you change it in MNE.</p></li>
 <li><p>EEGPrep event latencies are EEGLAB-facing sample positions. MNE annotations
 are onset times in seconds and events arrays are sample-index rows.</p></li>
 <li><p>Electrode positions from an MNE montage become <code class="docutils literal notranslate"><span class="pre">chanlocs</span></code> <code class="docutils literal notranslate"><span class="pre">X</span></code>, <code class="docutils literal notranslate"><span class="pre">Y</span></code>
 and <code class="docutils literal notranslate"><span class="pre">Z</span></code> in metres, with +X toward the nose and +Y toward the left ear.
-Channels without a position keep empty coordinates.</p></li>
+The nasion, both ear landmarks and reference electrodes in
+<code class="docutils literal notranslate"><span class="pre">chaninfo[&quot;nodatchans&quot;]</span></code> use the same frame and units. Channels without a
+position keep empty coordinates. On export EEGPrep uses <code class="docutils literal notranslate"><span class="pre">chaninfo.nosedir</span></code>
+and estimates the distance unit from the mean sensor radius. A channel
+position alone cannot supply the separate source and detector locations
+required for an fNIRS montage.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">EEG['subject']</span></code> is stored in <code class="docutils literal notranslate"><span class="pre">info['subject_info']['his_id']</span></code> and
 restored from that field.</p></li>
 <li><p>The urevent table and <code class="docutils literal notranslate"><span class="pre">event['urevent']</span></code> are dropped. Boolean, non-finite,
 and non-scalar event fields are dropped. Recordings with no durations omit
 <code class="docutils literal notranslate"><span class="pre">event['duration']</span></code>. <code class="docutils literal notranslate"><span class="pre">onset</span></code>, <code class="docutils literal notranslate"><span class="pre">description</span></code>, <code class="docutils literal notranslate"><span class="pre">ch_names</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">hed_string</span></code> cannot be stored as extra event fields.</p></li>
-<li><p>Conversion helpers use temporary EEGLAB files internally, so keep output paths
-writable and avoid using them inside tight real-time loops.</p></li>
 <li><p>For BIDS projects, use <a class="reference internal" href="bids_workflow.html#bids-workflow"><span class="std std-ref">BIDS Workflow</span></a> when you want EEGPrep’s BIDS
 metadata handling and use MNE-BIDS/MNE when your downstream analysis is
 MNE-native.</p></li>
@@ -738,6 +784,7 @@ MNE-native.</p></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#eegprep-to-mne-raw">EEGPrep to MNE Raw</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#mne-raw-to-eegprep">MNE Raw to EEGPrep</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#mne-epochs-to-eegprep">MNE Epochs to EEGPrep</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ica-and-recording-metadata">ICA and recording metadata</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#round-trip-pattern">Round-Trip Pattern</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#boundary-notes">Boundary Notes</a></li>
 </ul>
