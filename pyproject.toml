@@ -136,7 +136,8 @@ docs = [
   "myst-parser>=1.0.0",
   "sphinx-copybutton>=0.5.0",
   "sphinx-togglebutton>=0.3.0",
-  "sphinxcontrib-spelling>=7.1.0"
+  "sphinxcontrib-spelling>=7.1.0",
+  "towncrier>=24.8",
 ]
 all = [
   "eegprep[biosig]",
@@ -181,13 +182,46 @@ dev = [
   "pyqtgraph>=0.13.7",
   "PySide6>=6.6",
   "ruff>=0.15.14",
+  "towncrier>=24.8",
   "ty>=0.0.39",
   "hypothesis>=6.130",
 ]
 release = [
   "build>=1.2",
+  "towncrier>=24.8",
   "twine>=5.0",
 ]
+
+[tool.towncrier]
+directory = "docs/changes"
+filename = "docs/source/changelog.rst"
+start_string = ".. towncrier release notes start\n"
+title_format = "Version {version}"
+underlines = ["=", "-"]
+issue_format = "#{issue}"
+template = "docs/changes/template.rst.jinja"
+wrap = false
+ignore = []
+
+[[tool.towncrier.type]]
+directory = "feature"
+name = "Features"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "bugfix"
+name = "Bugfixes"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "doc"
+name = "Documentation"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "misc"
+name = "Misc"
+showcontent = true
 
 [tool.uv]
 constraint-dependencies = [

@@ -5,6 +5,6 @@
        signs with PCA), issue
        `#1213 <https://github.com/sccn/eegprep/issues/1213>`__. 2.0e-04 at most
        for the 6 others, within the bound of 1e-03.
-     - 2026-12-19
-     - `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__
-     - `e7558a9a6 <https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7>`__
+     - 2026-12-21
+     - `5fde9dc0c <https://github.com/sccn/eeglab/commit/5fde9dc0c0e4a71f92414eb0d4133da561a6eb22>`__
+     - `7f7e403c7 <https://github.com/sccn/eegprep/commit/7f7e403c783f3d2a154fdbb1b7192370ca7584a0>`__

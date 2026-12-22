@@ -1,0 +1,3 @@
+Package help now describes overloaded functions. The API guide clarifies
+LIMO limits and binary reader validation. Import ``ICADefaults`` from
+``eegprep.functions.sigprocfunc.icadefs`` instead of ``eegprep``.

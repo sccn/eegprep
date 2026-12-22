@@ -352,7 +352,12 @@ Before Submitting
 
     ./pre-commit.py
 
-4. Build documentation locally:
+4. For a user-facing change, add a changelog fragment named
+   ``docs/changes/<PR_or_issue>.<type>.rst``. Follow the
+   `fragment instructions <https://github.com/sccn/eegprep/blob/develop/docs/changes/README.rst>`_.
+   Never edit ``docs/source/changelog.rst`` directly.
+
+5. Build documentation locally:
 
 .. code-block:: bash
 
