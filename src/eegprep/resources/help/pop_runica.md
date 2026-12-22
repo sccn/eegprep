@@ -62,6 +62,15 @@ Behavior:
   tutorial recording it stays within 5.4e-13 of that projection. EEGLAB's
   scaled `icawinv * icaweights * icasphere * data` leaves its own projection
   by 5.7e-8.
+  Before training, `runica` makes the first entry of largest magnitude on
+  each PCA axis positive. This keeps eigenvector sign choices from affecting
+  the bias or how `runica` uses starting weights. With `posact='on'`, the
+  final maps, weights and activations still follow the sign convention
+  that makes each component's largest absolute activation positive. With
+  `posact='off'`, a map `w` with `abs(sum(w)) > 0.3 * sum(abs(w))` is
+  flipped if needed so its sum is positive. This convention shows mostly
+  one-signed maps as positive. The sum depends on the EEG reference. Any
+  other map gets a positive first entry of largest magnitude.
 - Existing ICA decompositions are saved in `EEG.etc.oldicaweights`,
   `EEG.etc.oldicasphere`, and `EEG.etc.oldicachansind` before being replaced.
 - Existing ICLabel classifications are removed when ICA is recomputed because they no longer describe the active components.

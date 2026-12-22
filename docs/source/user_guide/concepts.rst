@@ -143,6 +143,12 @@ Use ``pop_chanedit`` or ``pop_readlocs`` when working through interactive
 channel-location dialogs. Use ``readlocs`` or direct dictionary updates only
 when scripting and you already know the channel table shape you need.
 
+In **Edit > Channel locations**, choose **Read locations** and select a file.
+The **File format** list defaults to ``autodetect``, which uses the extension.
+For an EGI Cartesian file named ``cap.xyz``, choose the BESA or EGI ``.sfp``
+entry. The editor records the format in history so you can repeat the import
+with ``pop_chanedit(EEG, "load", ["cap.xyz", "filetype", "sfp"])``.
+
 ICA and ICLabel Fields
 ======================
 

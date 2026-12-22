@@ -184,12 +184,14 @@ def eeg_mne2eeg_epochs(epochs, ica):
     return scale_ica_to_rms_microvolt(_rebuild_epoch_structure(eeglab_dict))
 
 
-def _mne_ica_to_eeglab_fields(ica, data, n_times, n_epochs):
+def _mne_ica_to_eeglab_fields(ica, data, n_times, n_epochs, *, channel_scale=None):
     n_components = int(ica.n_components_)
     n_ica_channels = data.shape[0]
     prewhitener = _prewhitener_matrix(ica, n_ica_channels)
     pca_unmixing = finite_matmul(np.asarray(ica.unmixing_matrix_), np.asarray(ica.pca_components_)[:n_components])
     unmixing = finite_matmul(pca_unmixing, prewhitener)
+    if channel_scale is not None:
+        unmixing *= channel_scale
     sphere = np.eye(n_ica_channels)
     inverse_weights = finite_pinv(unmixing)
     activations_2d = finite_matmul(unmixing, data.reshape(n_ica_channels, -1, order="F"))

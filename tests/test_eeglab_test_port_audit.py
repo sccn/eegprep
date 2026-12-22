@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ast
+import re
 import subprocess
 import textwrap
 from pathlib import Path
@@ -413,3 +415,13 @@ def _git(repository: Path, *arguments: str) -> str:
         text=True,
     )
     return completed.stdout.strip()
+
+
+def test_port_module_docstrings_do_not_pin_eeglab_commits():
+    pinned = re.compile(r"\beeglab(?:_tests)?(?:@|/commit/|\s+)[0-9a-f]{7,40}\b", re.IGNORECASE)
+    stale = []
+    for path in Path(__file__).parent.glob("test_*_eeglab_tests.py"):
+        doc = ast.get_docstring(ast.parse(path.read_text(encoding="utf-8")))
+        if pinned.search(doc or ""):
+            stale.append(path.name)
+    assert not stale

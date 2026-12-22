@@ -154,6 +154,13 @@ class CoregistrationResult:
     transform: np.ndarray
 
 
+def _helpmsg_enabled(helpmsg: str) -> bool:
+    mode = str(helpmsg).lower()
+    if mode not in {"on", "off"}:
+        raise ValueError("coregister: helpmsg must be 'on' or 'off'")
+    return mode == "on"
+
+
 def coregister(
     chanlocs1: Any,
     chanlocs2: Any = None,
@@ -165,6 +172,7 @@ def coregister(
     warpmethod: str = "traditional",
     alignfid: Any = None,
     autoscale: str = "on",
+    helpmsg: str = "off",
 ) -> CoregistrationResult:
     """Coregister one electrode montage to another without opening a GUI.
 
@@ -173,7 +181,9 @@ def coregister(
     Talairach transform to common labels. ``alignfid`` and
     ``warpmethod='globalrescale'`` fit a shared scale transform. Channel files
     may be Cartesian ``.xyz``/``.sfp`` text or template ``.elc``/``.elp`` files.
+    The manual editor alone displays guidance when ``helpmsg="on"``.
     """
+    _helpmsg_enabled(helpmsg)
     source = load_coregistration_electrodes(chanlocs1, chaninfo=chaninfo1)
     target = load_coregistration_electrodes(chanlocs2, chaninfo=chaninfo2) if chanlocs2 is not None else None
     if target is not None and (warp is not None or alignfid is not None):

@@ -81,8 +81,8 @@ def _eegrej(
         raise ValueError("indata must be 2D (channels, frames)")
     n = x.shape[1]
 
-    r = np.asarray(regions, dtype=float)
-    if r.size == 0:
+    raw_regions = np.asarray(regions, dtype=float)
+    if raw_regions.size == 0:
         # nothing to remove; still ensure events sorted and valid
         events_out = [] if events is None else [dict(ev) for ev in events]
         if events_out and all("latency" in ev for ev in events_out):
@@ -90,11 +90,11 @@ def _eegrej(
         boundevents = np.array([], dtype=float)
         return x, float(timelength), events_out, boundevents
 
-    if r.ndim != 2 or r.shape[1] != 2:
+    if raw_regions.ndim != 2 or raw_regions.shape[1] != 2:
         raise ValueError("regions must be of shape (n_regions, 2)")
 
     # Round half away from zero, clamp to [1, n], sort each row then sort rows.
-    r = np.asarray(round_mat(r), dtype=int)
+    r = np.asarray(round_mat(raw_regions), dtype=int)
     r[:, 0] = np.clip(r[:, 0], 1, n)
     r[:, 1] = np.clip(r[:, 1], 1, n)
     r.sort(axis=1)
@@ -124,45 +124,35 @@ def _eegrej(
     events_out: List[Dict] = [dict(ev) for ev in ori_events]
 
     # Recompute event latencies and remove events inside regions.
-    # MATLAB eeg_eegrej.m uses inclusive bounds (>= and <=) but preserves
-    # boundary events (line 117: allEventFlag(boundaryIndices) = false).
     if events_out and all("latency" in ev for ev in events_out):
         ori_lat = np.array([float(ev.get("latency", float("nan"))) for ev in events_out], dtype=float)
         lat = ori_lat.copy()
-        rejected_per_region: List[List[int]] = []
+        # eeg_eegrej.m includes both endpoints before rounding or clipping.
+        rejected = np.zeros(ori_lat.size, dtype=bool)
+        for beg, end in raw_regions:
+            rejected |= (ori_lat >= beg) & (ori_lat <= end)
+
+        # eeg_insertbound.m also removes events strictly inside the rounded bounds.
         for beg, end in r:
-            # Inclusive bounds matching MATLAB (>= beg & <= end)
-            rej_idx = np.where((ori_lat >= beg) & (ori_lat <= end))[0].tolist()
-            # Preserve boundary events inside regions (MATLAB line 117)
-            rej_idx = [i for i in rej_idx if not _is_boundary_event(ori_events[i])]
-            rejected_per_region.append(rej_idx)
-            # subtract span from latencies whose original latency is strictly after region start
+            rejected |= (ori_lat > beg) & (ori_lat < end)
             span = int(end - beg + 1)
             lat[ori_lat > beg] -= span
 
         for i, ev in enumerate(events_out):
             ev["latency"] = float(lat[i])
 
-        # Remove non-boundary events inside rejected regions
-        rm_idx = sorted(set(idx for group in rejected_per_region for idx in group))
-        if rm_idx:
-            keep_mask = np.ones(len(events_out), dtype=bool)
-            keep_mask[rm_idx] = False
-            events_out = [ev for j, ev in enumerate(events_out) if keep_mask[j]]
+        # Keep nested boundaries until their durations have been accounted for.
+        events_out = [ev for i, ev in enumerate(events_out) if not rejected[i] or _is_boundary_event(ev)]
 
     # Boundary latencies: start-1, then subtract cumulative prior durations, then +0.5
     base_durations = (r[:, 1] - r[:, 0] + 1).astype(int)
 
     # Find nested boundary events inside regions and accumulate their durations.
-    # MATLAB eeg_insertbound uses findnested() with inclusive bounds to find
-    # boundary events inside each region, adds their durations to the new
-    # boundary's .duration field, and removes the nested events.
     durations = base_durations.astype(float).copy()
     nested_to_remove: List[int] = []  # indices into events_out to remove after loop
     if ori_events and all("latency" in ev for ev in ori_events):
         ori_lat = np.array([float(ev.get("latency", float("nan"))) for ev in ori_events], dtype=float)
         for i_region, (beg, end) in enumerate(r):
-            # Inclusive bounds matching MATLAB findnested (> beg & < end for strict interior)
             inside_mask = (ori_lat > beg) & (ori_lat < end)
             extra = 0.0
             for i_ev, m in enumerate(inside_mask):

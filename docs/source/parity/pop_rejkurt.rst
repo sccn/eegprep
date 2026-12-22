@@ -22,9 +22,8 @@ bound means is explained in :doc:`index`.
      - The ERP traces and the scalp map show the same data. The layout and the
        colours of the figure differ.
    * - Numbers
-     - **1 of 9 test cases fails**, on macOS, on Linux and on Windows: with a
-       subset of channels, the all-channel kurtosis is not computed from the same
-       channels. The 8 others are within the bound, at 2.0e-06 at most.
+     - The 9 test cases are within the bound on macOS, Linux and Windows. Five
+       are identical to EEGLAB. The largest distance is 2.0e-06.
    * - Windows
      - Captured in a Windows 11 virtual machine on an ARM processor. MATLAB is
        release R2024b there, where macOS and Linux have R2025b, and MATLAB and
@@ -105,12 +104,12 @@ All captures of this table are shown at one common scale. Click one to open the 
 Numbers
 -------
 
-One distance per test case, computed on the what the name of the test case says: the rejection flag of each of the 80 epochs (1 marked, 0 kept), the normalized kurtosis the flags come from (EEG.stats), or the data of the dataset once the marked epochs are removed (EEG.data). One bound for all of them: the flags, which are 0 or 1, pass only when identical: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
+One distance per test case, computed on the quantity that the name of the test case says: the rejection flag of each of the 80 epochs (1 marked, 0 kept), the normalized kurtosis the flags come from (EEG.stats), or the data of the dataset once the marked epochs are removed (EEG.data). One bound for all of them: the flags, which are 0 or 1, pass only when identical: the largest absolute difference between EEGPrep and EEGLAB, divided by the largest absolute value in EEGLAB.
 
 macOS
 ~~~~~
 
-Largest distance 3.5e-01, bound 1.0e-05: **fails for 1 of 9 test cases**.
+Largest distance 2.0e-06, bound 1.0e-05: **passes**.
 
 .. list-table::
    :header-rows: 1
@@ -146,19 +145,19 @@ Largest distance 3.5e-01, bound 1.0e-05: **fails for 1 of 9 test cases**.
      - identical
      - yes
    * - ``ten_channels_mark_all_channel_kurtosis``
-     - 2.1e+00
+     - 1.2e-05
      - 5.996
-     - 3.5e-01
-     - **no**
+     - 2.0e-06
+     - yes
    * - ``lower_and_upper_limits_mark_flags``
      - 0
      - 1.000
      - identical
      - yes
    * - ``components_mark_single_component_kurtosis``
-     - 5.1e-06
+     - 4.8e-06
      - 8.254
-     - 6.2e-07
+     - 5.8e-07
      - yes
    * - ``components_reject_data``
      - 0
@@ -173,7 +172,7 @@ Largest distance 3.5e-01, bound 1.0e-05: **fails for 1 of 9 test cases**.
 Linux
 ~~~~~
 
-Largest distance 3.5e-01, bound 1.0e-05: **fails for 1 of 9 test cases**.
+Largest distance 2.0e-06, bound 1.0e-05: **passes**.
 
 .. list-table::
    :header-rows: 1
@@ -209,19 +208,19 @@ Largest distance 3.5e-01, bound 1.0e-05: **fails for 1 of 9 test cases**.
      - identical
      - yes
    * - ``ten_channels_mark_all_channel_kurtosis``
-     - 2.1e+00
+     - 1.2e-05
      - 5.996
-     - 3.5e-01
-     - **no**
+     - 2.0e-06
+     - yes
    * - ``lower_and_upper_limits_mark_flags``
      - 0
      - 1.000
      - identical
      - yes
    * - ``components_mark_single_component_kurtosis``
-     - 5.1e-06
+     - 4.7e-06
      - 8.254
-     - 6.2e-07
+     - 5.7e-07
      - yes
    * - ``components_reject_data``
      - 0
@@ -236,7 +235,7 @@ Largest distance 3.5e-01, bound 1.0e-05: **fails for 1 of 9 test cases**.
 Windows
 ~~~~~~~
 
-Largest distance 3.5e-01, bound 1.0e-05: **fails for 1 of 9 test cases**.
+Largest distance 2.0e-06, bound 1.0e-05: **passes**.
 
 .. list-table::
    :header-rows: 1
@@ -272,19 +271,19 @@ Largest distance 3.5e-01, bound 1.0e-05: **fails for 1 of 9 test cases**.
      - identical
      - yes
    * - ``ten_channels_mark_all_channel_kurtosis``
-     - 2.1e+00
+     - 1.2e-05
      - 5.996
-     - 3.5e-01
-     - **no**
+     - 2.0e-06
+     - yes
    * - ``lower_and_upper_limits_mark_flags``
      - 0
      - 1.000
      - identical
      - yes
    * - ``components_mark_single_component_kurtosis``
-     - 4.5e-06
+     - 4.3e-06
      - 8.254
-     - 5.5e-07
+     - 5.2e-07
      - yes
    * - ``components_reject_data``
      - 0
@@ -299,9 +298,9 @@ Largest distance 3.5e-01, bound 1.0e-05: **fails for 1 of 9 test cases**.
 How it was made
 ---------------
 
-- **Date:** 2026-12-20 (UTC).
-- **EEGLAB:** commit `522b54294 <https://github.com/sccn/eeglab/commit/522b542946229bf77a0907da3b1cfe1eb5eaea5d>`__ on macOS and Linux, commit `4ef2319ec <https://github.com/sccn/eeglab/commit/4ef2319ecebb95e3cba11da2c6062f8e1ba56fe3>`__ on Windows, each of the default branch, a clean clone on each system.
-- **EEGPrep:** commit `125200891 <https://github.com/sccn/eegprep/commit/125200891ecb0fa1103426a2864ce4cb9a6b6093>`__ on macOS and Linux, commit `3b1b9bc16 <https://github.com/sccn/eegprep/commit/3b1b9bc16a3dc2aefadd84b509cef7535a6d05ae>`__ on Windows, each of the default branch, a clean clone on each system.
+- **Date:** 2026-12-21 (UTC).
+- **EEGLAB:** commit `c801707b8 <https://github.com/sccn/eeglab/commit/c801707b805991d5ed2f8c2dc94b72bdc2c02551>`__ of the default branch, a clean clone on each system.
+- **EEGPrep:** commit `557438aee <https://github.com/sccn/eegprep/commit/557438aee938f1c0d711dacbcf39084142c16a8e>`__ of the default branch, a clean clone on each system.
 - **Input files:** ``sample_data/eeglab_data_epochs_ica.set`` of that EEGLAB commit, with the ``.fdt`` data file of each dataset. Their SHA-256 digests are the same on every system.
 - **Threads:** one computing thread in both programs.
 - **EEGLAB options:** ``option_single`` is 1 (1 is the default of EEGLAB: data in single precision).
@@ -442,13 +441,13 @@ The same calls in EEGPrep:
       * - File
         - SHA-256
       * - ``window_eeglab_mac.png``
-        - ``4a2eac5626f7abb803a8ad25eed7e4837581a2c772aeb74536271e22ddf268b0``
+        - ``6a492a134e33fe717a877380476afeae99017877063aeb9f1b28608c4792cad9``
       * - ``output_eeglab_mac.png``
-        - ``4c54a5e5817490318b0f506d0e9a2537d1efa02de492e493fea88c355279ee79``
+        - ``f5eb42e426fac9bfe3d8c6fe915b9878935ecfd02aca6799cee5cb77611e47c4``
       * - ``window_eegprep_mac.png``
-        - ``72de08b4df123a0ebb1b7ed9d35aa9b1b36b25ed03e2625dfd81a166d46737ce``
+        - ``5d9ceb50a5f9bd36719911f8895259b42534d4bb874c513d22c529e65ae7f35b``
       * - ``output_eegprep_mac.png``
-        - ``fc48bafbcef48bb9be0492eedeaf00fc06725d254b91df55d420b5e5907a3033``
+        - ``ac5a9e01910443af4c842aedf2f3d5d9f635e84e7aa859dcdb93b7c328f59c05``
       * - ``window_eeglab_linux.png``
         - ``bc458047a636ad8e558b1f84e698d629ddfafcefdaed4180ea7d9f02ccc0dca9``
       * - ``output_eeglab_linux.png``
@@ -464,7 +463,7 @@ The same calls in EEGPrep:
       * - ``window_eegprep_windows.png``
         - ``3ddb681450d4dc74147c5dd759881c8938a966a6623f20555cf48416d6f3e14d``
       * - ``output_eegprep_windows.png``
-        - ``267f0f98d361b75c7aa8bc661be8e59fbe02f09a669af723090793fbfb53caa4``
+        - ``36695818e5c61992eef7541197cc0757083ee8f2a218da52f4310f7da4720d2f``
 
 Known differences
 -----------------
@@ -475,41 +474,33 @@ here.
 **Numbers**
 
 The bound of this page is 1e-05. The same epochs are marked in the two programs in
-every test case, on the three systems. The distances are the same on macOS and
-on Linux, and one of them changes in its last digits on Windows.
+every test case, on the three systems. Three of the four nonzero distances are the
+same on all three systems. The distance for component kurtosis varies in its
+last digits from one system to another.
 
-- ``ten_channels_mark_all_channel_kurtosis`` **fails at 0.35: the all-channel
-  kurtosis is not computed from the same channels.** With a subset of channels,
-  here 1 to 10, EEGLAB still computes the all-channel kurtosis ``EEG.stats.kurt``
-  from the 32 channels (``pop_rejkurt.m``, lines 200 to 202: ``tmpdata2`` is
-  built from the whole ``tmpdata``). EEGPrep computes it from the selected
-  channels only (``kurtosis_marks`` in ``functions/popfunc/_rejection.py``,
-  ``data[selected]``). The values of EEGLAB are those of the test case with all
-  the channels. Epochs 10 and 16 are over the all-channel limit in EEGLAB, and
-  epochs 10, 16 and 56 in EEGPrep. The flags still agree (test case
-  ``ten_channels_mark_flags``, 8 epochs marked), because epoch 56 is also
-  marked by a single channel.
-- Not covered by a test case: with a subset of channels, ``EEG.stats.kurtE`` has
-  one row per channel of the dataset in EEGLAB (32 × 80) and one row per selected
-  channel in EEGPrep (10 × 80).
-- The eight other test cases are within the bound. The flags are identical: 17
-  of the 80 epochs are marked with the 32 channels at 3 standard deviations, and
-  19 with a lower and an upper limit. The data after the rejection are identical
-  too: 63 epochs are left with the channels and 69 with the components. The
-  three test cases that compare the kurtosis itself are at 2.0e-06 at most.
-  EEGLAB computes the kurtosis on its single precision data, and EEGPrep converts
-  the data to double precision first. This cause is read in the code of the two
-  programs, not measured.
-- Windows: the kurtosis of the components is at 5.5e-07, against 6.2e-07 on macOS
-  and on Linux. The values of EEGPrep are the same on the three systems, and
-  those of EEGLAB on Windows differ from those of EEGLAB on macOS by 4.9e-06 at
-  most. EEGLAB computes the component activations as a matrix product in single
-  precision, whose last digit can change with the MATLAB release and the
-  processor. This cause is read in the code, not measured. The other distances
-  are the same on the three systems.
+Until pull request `#1278 <https://github.com/sccn/eegprep/pull/1278>`__, EEGPrep
+computed the kurtosis statistics from the selected channels only, and the
+distance for ``ten_channels_mark_all_channel_kurtosis`` was 0.35. It is now
+2.0e-06, the same as with all 32 channels.
 
-The failing test cases are followed in issue
-`#1267 <https://github.com/sccn/eegprep/issues/1267>`__.
+- All nine test cases are within the bound. The flags are identical. At 3
+  standard deviations, both programs mark 17 of the 80 epochs with all 32
+  channels and 8 with channels 1 to 10. With a lower and an upper limit, both
+  mark 19 epochs. The data after rejection are identical too. There are 63
+  epochs left with the channels and 69 with the components. The four test
+  cases that compare kurtosis itself have distances of at most 2.0e-06.
+  EEGLAB computes kurtosis on single precision data. EEGPrep converts the data
+  to double precision before computing kurtosis. This possible cause of the
+  small differences is read in the code, not measured.
+- The distance for component kurtosis is 5.8e-07 on macOS, 5.7e-07 on Linux
+  and 5.2e-07 on Windows. The EEGLAB values are identical on macOS and Linux.
+  On Windows they differ from those on macOS by at most 4.9e-06. The EEGPrep
+  values differ from those on macOS by at most 1.8e-06 on Linux and 2.4e-06
+  on Windows. Since pull request
+  `#1281 <https://github.com/sccn/eegprep/pull/1281>`__, EEGPrep computes
+  component activations with a single precision matrix product, as EEGLAB
+  does. Rounding in this product can vary across systems. This possible cause
+  is read in the code, not measured.
 
 **Window**
 
@@ -533,9 +524,8 @@ The failing test cases are followed in issue
   without a border, and the empty box is 15 points wide.
 - **macOS: the letters of the labels are a little closer together in EEGPrep.**
   The label of the first row is 221 points wide against 227 in EEGLAB.
-- macOS: the title bar of the EEGPrep window is grey because the window was not
-  the active one when it was captured. This is the state of the desktop, not a
-  difference between the two programs (see :doc:`index`).
+- On macOS, the title bars of both windows and both figures are grey in these
+  captures. This reflects the state of the desktop (see :doc:`index`).
 - **Linux: the buttons and the menu are grey or white with square corners in
   EEGPrep**, light blue with rounded corners in EEGLAB.
 - **Linux: the EEGPrep title bar has no minimize and no maximize button.** The
