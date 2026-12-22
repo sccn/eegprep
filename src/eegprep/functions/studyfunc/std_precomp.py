@@ -39,10 +39,23 @@ from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.timefreqfunc.newtimef import newtimef
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbaseln
+from eegprep.functions.timefreqfunc.timefreq import _padratio
 
 
 MEASURE_NAMES = ("erp", "spec", "ersp", "itc")
 logger = logging.getLogger(__name__)
+
+# std_ersp.m lines 186-194 and 255, applied before calling newtimef.
+_ERSP_CYCLES = [3, 0.5]
+_ERSP_PADRATIO = 1
+_ERSP_FREQSCALE = "log"
+_ERSP_LOWFREQ = 3.0
+_TRIAL_FIELDS = {
+    "erp": ("erpdatatrials", "erptrialinfo"),
+    "spec": ("specdatatrials", "spectrialinfo"),
+    "ersp": ("erspdatatrials", "erspsubjinds", "ersptrialinfo"),
+    "itc": ("itcdatatrials", "itcsubjinds", "itctrialinfo"),
+}
 
 # std_spec.m defaults of 'epochrecur' and 'epochlim', in seconds.
 _SPEC_EPOCH_RECURRENCE = 0.5
@@ -96,6 +109,14 @@ def std_precomp(
     retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
     and ITC phase. Field names follow EEGLAB's cached-measure names without
     runtime sidecar dependencies.
+
+    Omitted ``erspparams`` keys default to ``cycles=[3, 0.5]``, ``padratio=1``,
+    logarithmic spacing from 3 Hz to Nyquist and 200 time points. On epochs
+    shorter than the nominal 3 Hz window (``cycles[0] / 3`` s), ``newtimef``
+    chooses the lower limit. The wavelet is about 11% longer than that window:
+    epochs between the two lengths raise ``ValueError`` until ``freqs`` sets a
+    higher lower limit. ``newtimef`` also chooses the frequency count unless
+    ``nfreqs`` is set.
     """
     datasets = as_alleeg_list(ALLEEG)
     if not datasets:
@@ -171,7 +192,10 @@ def std_precomp(
         clusters = list(study.get("cluster") or [])
         if not clusters:
             clusters = [{"name": "ParentCluster", "sets": [], "comps": [], "child": []}]
-        clusters[0] = {**clusters[0], **cluster}
+        # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
+        stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
+        kept = {key: value for key, value in clusters[0].items() if key not in stale}
+        clusters[0] = {**kept, **cluster}
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
         "kind": kind,
@@ -940,20 +964,36 @@ def _fill_missing_component_rows(values: list[list[np.ndarray | None]], shape: i
     )
 
 
+def _ersp_freqs(freqs: Any, cycles: Any, padratio: float, srate: float, limits: list[float]) -> np.ndarray:
+    """Apply the 3 Hz lower limit of std_ersp.m when the nominal window of compute_ersp_times.m fits."""
+    freqs = np.array([0, srate / 2]) if freqs is None else numeric_vector(freqs)
+    cycles = numeric_vector(cycles)
+    # In compute_ersp_times.m, MATLAB's `if cycles == 0` requires all elements to be zero.
+    window = 1 / (_ERSP_LOWFREQ * padratio) if np.all(cycles == 0) else cycles[0] / _ERSP_LOWFREQ
+    half_window_ms = 500 * window
+    if freqs.size and freqs[0] == 0 and limits[0] + half_window_ms < limits[1] - half_window_ms:
+        freqs[0] = _ERSP_LOWFREQ
+    return freqs
+
+
 def _newtimef(data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]):
+    limits = [float(eeg.get("xmin", 0) or 0) * 1000.0, float(eeg.get("xmax", 0) or 0) * 1000.0]
+    srate = float(eeg.get("srate", 1.0) or 1.0)
+    cycles = _ERSP_CYCLES if params.get("cycles") is None else params["cycles"]
+    padratio = _padratio(_ERSP_PADRATIO if params.get("padratio") is None else params["padratio"])
     return newtimef(
         data,
         int(eeg.get("pnts", data.shape[0]) or data.shape[0]),
-        [float(eeg.get("xmin", 0) or 0) * 1000.0, float(eeg.get("xmax", 0) or 0) * 1000.0],
-        float(eeg.get("srate", 1.0) or 1.0),
-        params.get("cycles", [3, 0.8]),
+        limits,
+        srate,
+        cycles,
         winsize=params.get("winsize"),
-        freqs=params.get("freqs"),
-        nfreqs=params.get("nfreqs", 40),
-        freqscale=params.get("freqscale"),
-        timesout=params.get("timesout", 80),
+        freqs=_ersp_freqs(params.get("freqs"), cycles, padratio, srate, limits),
+        nfreqs=params.get("nfreqs"),
+        freqscale=_ERSP_FREQSCALE if params.get("freqscale") is None else params["freqscale"],
+        timesout=params.get("timesout"),
         ntimesout=params.get("ntimesout"),
-        padratio=params.get("padratio"),
+        padratio=padratio,
         baseline=params.get("baseline", 0),
         plot="off",
     )

@@ -15,6 +15,7 @@ from eegprep.functions.popfunc.plot_utils import python_literal
 from eegprep.functions.popfunc._pop_utils import parse_numeric_sequence, parse_text_tokens
 
 
+_BOUND_RTOL = 1e-12
 DATASETINFO_FIELDS = ("index", "setname", "filename", "filepath", "subject", "condition", "group", "session", "run")
 SUMMARY_FIELDS = ("subject", "condition", "group", "session", "run")
 RESERVED_VARIABLE_FIELDS = {
@@ -525,6 +526,15 @@ def axis_position(axis: np.ndarray, value: int, label: str, *, context: str = "C
     return int(matches[0])
 
 
+def within_bounds(axis: np.ndarray, low: float, high: float) -> np.ndarray:
+    """Return a mask of the axis samples inside ``[low, high]``.
+
+    A logarithmic frequency grid is ``exp(log(x))``, so its ends land a few floating point
+    steps from the requested limits. A bound that close to a sample includes it.
+    """
+    return (axis >= low - _BOUND_RTOL * abs(low)) & (axis <= high + _BOUND_RTOL * abs(high))
+
+
 def range_mask(axis: Any, bounds: Any, *, name: str = "range filter", empty_message: str | None = None) -> np.ndarray:
     """Return an inclusive mask for a cached measure axis."""
     axis_values = np.asarray(axis, dtype=float).ravel()
@@ -535,7 +545,7 @@ def range_mask(axis: Any, bounds: Any, *, name: str = "range filter", empty_mess
         return np.ones(axis_values.size, dtype=bool)
     if len(values) != 2:
         raise ValueError(f"{name} must contain [min max]")
-    mask = (axis_values >= values[0]) & (axis_values <= values[1])
+    mask = within_bounds(axis_values, values[0], values[1])
     if not np.any(mask):
         raise ValueError(empty_message or f"{name} does not include any cached measure samples")
     return mask

@@ -196,6 +196,42 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
+To apply the new frequency, padding and time defaults to ERSP and ITC
+measures stored by earlier versions, rerun ``std_precomp`` with
+``ersp='on', itc='on', recompute='on'``.
+Recomputing a measure removes the single trials stored for it. Add
+``savetrials='on'`` when a design variable changes within a dataset: the
+plots of such a design need the trials and ask for them when they are missing.
+
+A channel call rebuilds ``STUDY.changrp`` from its own arguments. It keeps
+only the channels and the measures named in that call, so ERP and spectrum
+plots report a missing measure after a refresh that names only ERSP and ITC.
+List every channel and every channel measure to keep, each with the options
+it was first computed with, for example ``erp='on', spec='on'`` and the
+original ``specparams``. Component measures left out of a call stay in the
+parent cluster.
+
+ERSP and ITC plots (``std_erspplot``, ``std_itcplot``, the channel plot
+dialog and the **Test** button) draw each row at its own frequency. When the
+frequencies are logarithmically spaced, the frequency axis is logarithmic
+and labelled in Hz. The axis runs from the first stored frequency to the
+last, so a list written from high to low is drawn with its first frequency
+at the bottom. With ``cycles=0`` a logarithmic grid can hold the same
+FFT frequency several times. The plot draws it once. Output times are
+rounded to samples, as in EEGLAB, so two of them can be equal when the
+requested times are one sample apart or less. The plot draws one column
+for them and the stored measure keeps both. On epochs too short
+for the 3 Hz window, every row but the last holds the lowest FFT frequency,
+as in EEGLAB.
+
+The default 3 Hz wavelet spans about 1.11 s, more than the 1 s that selects
+it. On epochs between these two lengths ``std_precomp`` and the **Test**
+button stop with an error that names both lengths. EEGLAB stops there too.
+Set a higher lower limit, such as ``erspparams={"freqs": [4, 50]}``, or use
+longer epochs. Times requested with ``timesout`` must lie at least half a
+wavelet (about 0.56 s at 3 Hz) from each end of the epoch. When none does,
+the error gives the interval that can be computed.
+
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or
 restrict the calculation to those selected for the study.

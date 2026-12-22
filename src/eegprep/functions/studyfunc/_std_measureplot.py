@@ -5,7 +5,9 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+from matplotlib.collections import LineCollection
 import matplotlib.pyplot as plt
+from matplotlib.ticker import ScalarFormatter
 import numpy as np
 
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
@@ -16,7 +18,12 @@ from eegprep.functions.studyfunc._study_measure_cells import (
     group_channel_measures,
     group_component_measures,
 )
-from eegprep.functions.studyfunc._study_utils import MEASURE_DATA_FIELDS, build_python_call, range_mask
+from eegprep.functions.studyfunc._study_utils import (
+    MEASURE_DATA_FIELDS,
+    build_python_call,
+    range_mask,
+    within_bounds,
+)
 from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 
@@ -423,6 +430,65 @@ def _draw_line_significance(
         axis.fill_between(x_axis, 0, 1, where=mask, color="gold", alpha=0.14, transform=axis.get_xaxis_transform())
 
 
+def _cell_edges(centers: np.ndarray) -> np.ndarray:
+    if centers.size == 1:
+        return centers[0] + np.array([-0.5, 0.5])
+    middle = (centers[:-1] + centers[1:]) / 2
+    return np.concatenate(([2 * centers[0] - middle[0]], middle, [2 * centers[-1] - middle[-1]]))
+
+
+def _first_copies(axis_values: Any) -> np.ndarray:
+    """Mark the first copy of each axis value.
+
+    A log grid can pick one FFT bin twice (timefreq.m lines 563 to 572), and two
+    output times can round to the same sample (lines 657 to 669).
+    """
+    return np.concatenate(([True], np.diff(np.asarray(axis_values, dtype=float)) != 0))
+
+
+def _draw_time_frequency_image(
+    axis: Any, image: np.ndarray, times: np.ndarray, freqs: np.ndarray, **kwargs: Any
+) -> Any:
+    """Draw each row at its own frequency, on a log axis when the frequencies are log-spaced."""
+    rows, columns = _first_copies(freqs), _first_copies(times)
+    times = np.asarray(times, dtype=float)[columns]
+    freqs = np.asarray(freqs, dtype=float)[rows]
+    image = np.asarray(image)[np.ix_(rows, columns)]
+    # std_plottf.m lines 148 to 152 ('freqscale', 'auto'); midind is 1-based there.
+    # The test runs on ascending values, so a list written from high to low gets the same scale.
+    ascending = np.sort(freqs)
+    log_spaced = (
+        freqs.size > 2 and ascending[0] > 0 and abs(ascending[freqs.size // 2 - 1] / ascending[-1] - 0.5) >= 0.1
+    )
+    # tftopo.m line 474 ('logfreq', 'native'): rows are split halfway in log(Hz).
+    freq_edges = np.exp(_cell_edges(np.log(freqs))) if log_spaced else _cell_edges(freqs)
+    mesh = axis.pcolormesh(_cell_edges(times), freq_edges, image, shading="flat", **kwargs)
+    if log_spaced:
+        axis.set_yscale("log")
+        # tftopo.m lines 477 to 498: ticks at whole frequencies, evenly spread in log(Hz).
+        # A range under 5 Hz keeps decimals, so the ticks stay distinct.
+        decimals = max(0, int(np.ceil(-np.log10(abs(freqs[-1] - freqs[0]) / 5))))
+        ticks = np.unique(np.round(np.geomspace(freqs[0], freqs[-1], 6), decimals))
+        axis.set_yticks(ticks[ticks > 0])
+        axis.yaxis.set_major_formatter(ScalarFormatter())
+        axis.minorticks_off()
+    # tftopo.m lines 475 and 501: the axes end at the first and last time and frequency.
+    if times.size > 1:
+        axis.set_xlim(times[0], times[-1])
+    if freqs.size > 1:
+        axis.set_ylim(freqs[0], freqs[-1])
+    return mesh
+
+
+def _mask_outline(corners: np.ndarray, mask: np.ndarray) -> list[np.ndarray]:
+    """Return the mesh edges where the mask changes between neighboring cells."""
+    rows, columns = np.nonzero(mask[1:] != mask[:-1])
+    between_rows = [corners[row + 1, [column, column + 1]] for row, column in zip(rows, columns)]
+    rows, columns = np.nonzero(mask[:, 1:] != mask[:, :-1])
+    between_columns = [corners[[row, row + 1], column + 1] for row, column in zip(rows, columns)]
+    return between_rows + between_columns
+
+
 def _plot_grouped_images(
     grouped: GroupedMeasure,
     datatype: str,
@@ -443,16 +509,12 @@ def _plot_grouped_images(
     for axis, panel in zip(axes.flat, panels):
         condition_index, group_index, label, image = panel
         kwargs = {"vmin": limits[0], "vmax": limits[1]} if limits.size == 2 else {}
-        mesh = axis.imshow(
-            image,
-            aspect="auto",
-            origin="lower",
-            extent=[float(x_axis[0]), float(x_axis[-1]), float(y_axis[0]), float(y_axis[-1])],
-            **kwargs,
-        )
+        mesh = _draw_time_frequency_image(axis, image, x_axis, y_axis, **kwargs)
         mask = _image_mask(statistics, condition_index, group_index)
         if mask is not None and mask.shape == image.shape and np.any(mask):
-            axis.contour(x_axis, y_axis, mask.astype(float), levels=[0.5], colors="white", linewidths=1.0)
+            drawn = mask[np.ix_(_first_copies(y_axis), _first_copies(x_axis))]
+            outline = _mask_outline(mesh.get_coordinates(), drawn)
+            axis.add_collection(LineCollection(outline, colors="white", linewidths=1.0))
         axis.set_title(label)
         axis.set_xlabel("Time (ms)")
         axis.set_ylabel("Frequency (Hz)")
@@ -541,12 +603,7 @@ def _plot_multiple_targets(
             axis.plot(x_axis, mean)
             axis.set_xlabel("Time (ms)" if datatype == "erp" else "Frequency (Hz)")
         else:
-            axis.imshow(
-                mean,
-                aspect="auto",
-                origin="lower",
-                extent=[float(x_axis[0]), float(x_axis[-1]), float(y_axis[0]), float(y_axis[-1])],
-            )
+            _draw_time_frequency_image(axis, mean, x_axis, y_axis)
         axis.set_title(title)
     for axis in axes.flat[len(targets) :]:
         axis.set_visible(False)
@@ -646,7 +703,7 @@ def _nearest_or_range_mask(axis: np.ndarray, bounds: Any) -> np.ndarray:
         mask = np.zeros(axis.size, dtype=bool)
         mask[int(np.argmin(np.abs(axis - values[0])))] = True
         return mask
-    return (axis >= np.min(values)) & (axis <= np.max(values))
+    return within_bounds(axis, np.min(values), np.max(values))
 
 
 def _topoplot_options(value: Any) -> dict[str, Any]:
@@ -817,12 +874,7 @@ def _plot_image(
             raise ValueError("time-frequency measure data must be 3-D or 4-D")
     image = np.nanmean(np.stack(images, axis=0), axis=0)
     fig, ax = plt.subplots(figsize=(7, 4.8))
-    mesh = ax.imshow(
-        image,
-        aspect="auto",
-        origin="lower",
-        extent=[float(x_axis[0]), float(x_axis[-1]), float(y_axis[0]), float(y_axis[-1])],
-    )
+    mesh = _draw_time_frequency_image(ax, image, x_axis, y_axis)
     ax.set_xlabel("Time (ms)")
     ax.set_ylabel("Frequency (Hz)")
     ax.set_title(title or f"STUDY {datatype.upper()}")
