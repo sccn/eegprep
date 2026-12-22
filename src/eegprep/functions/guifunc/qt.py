@@ -2146,6 +2146,7 @@ def _dipfit_coregister(button: Any, widgets: dict[str, Any], params: Mapping[str
             chaninfo=params.get("chaninfo") or None,
             meshfile=packaged_dipfit_file(widgets[params["hdmfile"]].text().strip()),
             transform=current or None,
+            helpmsg="on",
             parent=button,
         )
     except (OSError, ValueError, RuntimeError) as exc:
@@ -2422,6 +2423,7 @@ def _run_headplot_manual_coreg(parent: Any, widgets: Mapping[str, Any], params: 
             chaninfo=dict(params.get("chaninfo") or {}),
             meshfile=meshfile,
             transform=_widget_text(transform_target),
+            helpmsg="on",
             parent=parent,
             title=str(params.get("title", "Co-registration plot for headplot mesh")),
         )
