@@ -13,6 +13,7 @@ from eegprep.functions.studyfunc._study_utils import (
     component_dataset_axis,
     component_measure_axis,
     range_mask,
+    within_bounds,
 )
 from eegprep.functions.studyfunc._cluster_utils import (
     checked_study_and_datasets,
@@ -216,9 +217,9 @@ def _slice_measure_axes(values: np.ndarray, source: dict[str, Any], measure: str
         freqrange = _bounds(spec.get("freqrange"))
         timewindow = _bounds(spec.get("timewindow"))
         if freqrange.size and freqs.size == out.shape[0]:
-            out = out[(freqs >= freqrange[0]) & (freqs <= freqrange[1]), :]
+            out = out[within_bounds(freqs, freqrange[0], freqrange[1]), :]
         if timewindow.size and times.size == out.shape[1]:
-            out = out[:, (times >= timewindow[0]) & (times <= timewindow[1])]
+            out = out[:, within_bounds(times, timewindow[0], timewindow[1])]
         return out.ravel()
     return values.ravel()
 

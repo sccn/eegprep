@@ -18,7 +18,12 @@ from eegprep.functions.studyfunc._study_measure_cells import (
     group_channel_measures,
     group_component_measures,
 )
-from eegprep.functions.studyfunc._study_utils import MEASURE_DATA_FIELDS, build_python_call, range_mask
+from eegprep.functions.studyfunc._study_utils import (
+    MEASURE_DATA_FIELDS,
+    build_python_call,
+    range_mask,
+    within_bounds,
+)
 from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 
@@ -689,7 +694,7 @@ def _nearest_or_range_mask(axis: np.ndarray, bounds: Any) -> np.ndarray:
         mask = np.zeros(axis.size, dtype=bool)
         mask[int(np.argmin(np.abs(axis - values[0])))] = True
         return mask
-    return (axis >= np.min(values)) & (axis <= np.max(values))
+    return within_bounds(axis, np.min(values), np.max(values))
 
 
 def _topoplot_options(value: Any) -> dict[str, Any]:

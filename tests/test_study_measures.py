@@ -24,7 +24,11 @@ from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
-from eegprep.functions.studyfunc._std_measureplot import _plot_grouped_images, plot_measure_data
+from eegprep.functions.studyfunc._std_measureplot import (
+    _nearest_or_range_mask,
+    _plot_grouped_images,
+    plot_measure_data,
+)
 from eegprep.functions.studyfunc._study_measure_cells import GroupedMeasure
 from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
@@ -36,7 +40,9 @@ from eegprep.functions.studyfunc.std_itcplot import std_itcplot
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_stat import StudyStatistics
+from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes
 from eegprep.functions.studyfunc.std_readdata import (
+    std_readdata,
     std_readerp,
 )
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
@@ -1313,6 +1319,37 @@ def test_study_time_frequency_plot_draws_a_repeated_fft_bin_once(plotter):
     column = len(times) // 2
     _assert_color_shown(figure, times[column], 16.0, np.mean(cells[0], axis=-1)[0, column])
     plt.close(figure)
+
+
+@pytest.mark.parametrize(("plotter", "datatype"), [(std_erspplot, "ersp"), (std_itcplot, "itc")])
+def test_study_frequency_range_keeps_rows_within_rounding_of_its_bounds(plotter, datatype):
+    """A log grid is exp(log(x)): its ends land a few floating point steps from the requested limits."""
+    study, datasets = _study_pair()
+    erspparams = {"cycles": [3, 0.5], "freqs": [8, 40], "nfreqs": 4, "timesout": 5, "baseline": np.nan}
+    study, datasets = std_precomp(study, datasets, [1], ersp="on", itc="on", erspparams=erspparams)
+    cached = np.asarray(study["changrp"][0][f"{datatype}freqs"])
+
+    for inward, expected in ((np.spacing(cached[[0, -1]]), cached), (np.full(2, 1e-4), cached[1:-1])):
+        freqrange = [cached[0] + inward[0], cached[-1] - inward[1]]
+        _study, data, _times, freqs = std_readdata(
+            study, datasets, datatype=datatype, channels=[1], freqrange=freqrange
+        )
+        np.testing.assert_array_equal(freqs, expected)
+        assert data[0].shape[1] == expected.size
+        _study, _cells, _times, freqs, figure = plotter(study, datasets, channels=[1], freqrange=freqrange)
+        np.testing.assert_array_equal(freqs, expected)
+        assert figure.axes[0].collections[0].get_array().shape[0] == expected.size
+        plt.close(figure)
+
+
+def test_preclust_and_scalp_map_ranges_keep_rows_within_rounding_of_their_bounds():
+    freqs = np.geomspace(5.0, 48.0, 4)
+    freqrange = [freqs[0] + np.spacing(freqs[0]), freqs[-1] - np.spacing(freqs[-1])]
+    values = np.ones((freqs.size, 3))
+    source = {"freqs": freqs.tolist(), "times": [0.0, 1.0, 2.0]}
+
+    assert _slice_measure_axes(values, source, "ersp", {"freqrange": freqrange}).size == values.size
+    assert _nearest_or_range_mask(freqs, freqrange).all()
 
 
 def test_significance_outline_follows_the_plotted_rows():
