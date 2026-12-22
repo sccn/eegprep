@@ -493,12 +493,19 @@ creating figures.
 Limitations
 ===========
 
-The standalone layer does not silently read version-dependent MATLAB LIMO
-``.mat`` structures. Convert them explicitly or use LIMO in MATLAB;
-``std_readfilelimo`` accepts only EEGPrep-owned ``.npz`` output. First-level
-and group bootstrap, TFCE correction, factorial repeated-measures designs,
-and LIMO's result plotting/report interface remain explicit unsupported
-boundaries. WLS follows LIMO's PCOut residual projection and uses one robust
+Use ``pop_limo`` for epoched time-domain data (``measure="daterp"`` or its
+alias ``"erp"``). Spectral and time-frequency measures are unsupported.
+For independent groups, both ``"one-way anova"`` and ``"n-ways anova"`` test
+a single factor. Repeated measures ANOVA expects subjects by conditions
+for one within-subject factor. Neither multiple between-subject factors
+nor factorial repeated measures designs are supported.
+
+``std_readfilelimo`` reads EEGPrep ``.npz`` files. Use external tools for
+MATLAB LIMO ``.mat`` interchange, bootstrap inference, TFCE, LIMO plots and
+interactive dialogs. EEGPrep does not implement the external ``limo_*``
+toolbox functions.
+
+WLS follows LIMO's PCOut residual projection and uses one robust
 observation weight across the fitted channel/time grid. IRLS uses feature-wise
 Tukey-bisquare weights.
 

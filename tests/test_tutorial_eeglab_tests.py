@@ -1,7 +1,8 @@
-"""Original EEGLAB tutorial contracts and supplemental generated-data examples.
+"""EEGLAB tutorial workflows.
 
-Upstream suite: sccn/eeglab_tests@fec88f9ffe7c225eb1de8924db8b6a3e0d53a4d9
-EEGLAB tree: sccn/eeglab@d0963be9d81acc5b66e84f8d3d7c89e3ce127cc4
+The test_reference_* cases replay the tutorials through eeglab_backend.
+The Python face experiment uses a generated BIDS dataset.
+See tests/eeglab_tests/__init__.py for the EEGLAB and suite pins.
 Tutorial scripts: sccn/eeglab-tutorial-scripts@58bf12dd53e894dd3ee1285946563cd94999db16
 """
 

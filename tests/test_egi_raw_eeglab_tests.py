@@ -1,4 +1,9 @@
-"""Behavioral ports of the current EEGLAB EGI Simple Binary tests."""
+"""EGI Simple Binary imports.
+
+The test_upstream_* cases use eeglab_backend on the suite recordings.
+Python tests use generated RAW files and check montage handling separately.
+See tests/eeglab_tests/__init__.py for the EEGLAB and suite pins.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +13,7 @@ import struct
 import numpy as np
 import pytest
 
-from eegprep import pop_readegi, pop_readsegegi, readegi
+from eegprep import pop_readegi, pop_readsegegi, readegi, readegihdr
 from eegprep.functions.sigprocfunc.readegilocs import readegilocs
 from tests.eeglab_tests import eeglab_test
 
@@ -454,3 +459,24 @@ def test_hydrocel_fiducials_are_not_data_channels(channels):
         nondata = [loc["labels"] for loc in current["chaninfo"]["nodatchans"]]
         assert data == [f"E{i}" for i in range(1, 257)] + (["Cz"] if channels == 257 else [])
         assert nondata == ["FidNz", "FidT9", "FidT10"] + (["Cz"] if channels == 256 else [])
+
+
+@pytest.mark.parametrize("version, segments, segsamps", [(2, 0, 0), (3, 3, 4)])
+def test_readegihdr_reads_continuous_and_segmented_headers(tmp_path, version, segments, segsamps):
+    signals, events = _segmented_values()
+    if not segments:
+        signals, events = signals[:, :, 0], events[:, :, 0]
+    path = tmp_path / "header.raw"
+    _write_egi_raw(path, version, signals, events=events, event_codes=("stim",))
+
+    header = readegihdr(path)
+    assert header["version"] == version
+    assert header["samp_rate"] == 250
+    assert header["nchan"] == 2
+    assert header["segments"] == segments
+    assert header["segsamps"] == segsamps
+    assert header["eventcode"] == ["stim"]
+    forced = readegihdr(path, forceversion=version + 2)
+    assert forced["file_version"] == version
+    assert forced["version"] == version + 2
+    assert forced["sample_width"] == 4
