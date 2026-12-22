@@ -199,6 +199,9 @@ over the whole recording: recompute it with ``recompute='on'``.
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
 ``ersp='on', itc='on', recompute='on'``.
+Recomputing a measure removes the single trials stored for it. Add
+``savetrials='on'`` when a design variable changes within a dataset: the
+plots of such a design need the trials and ask for them when they are missing.
 
 ERSP and ITC plots (``std_erspplot``, ``std_itcplot``, the channel plot
 dialog and the **Test** button) draw each row at its own frequency. When the

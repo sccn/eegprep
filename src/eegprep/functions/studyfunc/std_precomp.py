@@ -50,6 +50,12 @@ _ERSP_CYCLES = [3, 0.5]
 _ERSP_PADRATIO = 1
 _ERSP_FREQSCALE = "log"
 _ERSP_LOWFREQ = 3.0
+_TRIAL_FIELDS = {
+    "erp": ("erpdatatrials", "erptrialinfo"),
+    "spec": ("specdatatrials", "spectrialinfo"),
+    "ersp": ("erspdatatrials", "erspsubjinds", "ersptrialinfo"),
+    "itc": ("itcdatatrials", "itcsubjinds", "itctrialinfo"),
+}
 
 # std_spec.m defaults of 'epochrecur' and 'epochlim', in seconds.
 _SPEC_EPOCH_RECURRENCE = 0.5
@@ -186,7 +192,10 @@ def std_precomp(
         clusters = list(study.get("cluster") or [])
         if not clusters:
             clusters = [{"name": "ParentCluster", "sets": [], "comps": [], "child": []}]
-        clusters[0] = {**clusters[0], **cluster}
+        # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
+        stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
+        kept = {key: value for key, value in clusters[0].items() if key not in stale}
+        clusters[0] = {**kept, **cluster}
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
         "kind": kind,

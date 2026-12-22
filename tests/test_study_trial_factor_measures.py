@@ -179,3 +179,35 @@ def test_trial_factor_plot_requires_single_trial_precompute():
 
     with pytest.raises(ValueError, match="savetrials='on'"):
         std_erpplot(study, alleeg, channels=[1], noplot="on")
+
+
+@pytest.mark.parametrize(
+    "erspparams",
+    [
+        {"cycles": 0, "nfreqs": 4, "timesout": 5, "baseline": np.nan, "freqs": [8, 30]},
+        {},
+    ],
+    ids=["same grid size", "default grid"],
+)
+def test_component_recompute_without_savetrials_drops_trials_of_the_old_grid(erspparams):
+    component = {"name": "IC1", "sets": [[1, 2, 3, 4]], "comps": [1, 1, 1, 1], "child": []}
+    refresh = {"ersp": "on", "itc": "on", "recompute": "on", "erspparams": erspparams}
+    study, alleeg = _precompute_all(*_trial_factor_study())
+    study["cluster"].append(component)
+
+    study, alleeg = std_precomp(study, alleeg, "components", **refresh)
+
+    for plotter in (std_erspplot, std_itcplot):
+        with pytest.raises(ValueError, match="savetrials='on'"):
+            plotter(study, alleeg, clusters=2, noplot="on")
+    assert "erpdatatrials" in study["cluster"][0]
+
+    study, alleeg = std_precomp(study, alleeg, "components", savetrials="on", **refresh)
+    fresh, fresh_alleeg = std_precomp(*_trial_factor_study(), "components", savetrials="on", **refresh)
+    fresh["cluster"].append(component)
+    for plotter in (std_erspplot, std_itcplot):
+        cells = plotter(study, alleeg, clusters=2, noplot="on")[1]
+        expected = plotter(fresh, fresh_alleeg, clusters=2, noplot="on")[1]
+        for actual_row, expected_row in zip(cells, expected):
+            for actual, expected_values in zip(actual_row, expected_row):
+                np.testing.assert_array_equal(actual, expected_values)
