@@ -226,6 +226,10 @@ def _requested_freqs(
             count = 1
     count = max(1, count)
     if freqscale == "log":
+        if cycles[0] == 0 and low == 0 and high > 0:
+            # MATLAB's linspace from log(0) gives -Inf, then NaN up to log(high) (timefreq.m lines 256-257).
+            # min() maps each of them to the first FFT bin (lines 565-568).
+            return np.r_[np.full(count - 1, fft_freqs[0]), high], fft_freqs
         if low <= 0 or high <= 0:
             raise ValueError("log frequency scale requires positive frequency limits")
         return np.exp(linspace(np.log(low), np.log(high), count)), fft_freqs

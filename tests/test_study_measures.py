@@ -315,8 +315,8 @@ _ERSP_CASES = [
 ]
 
 
-def _sample_ersp_group(params):
-    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+def _sample_ersp_group(params, filename=_SAMPLE_EPOCHS):
+    study, alleeg = pop_study(None, [pop_loadset(str(filename))], name="Sample study")
     study, _ = std_precomp(study, alleeg, [1], ersp="on", itc="on", erspparams=params)
     return study["changrp"][0]
 
@@ -359,6 +359,63 @@ def test_matlab_std_ersp_matches_std_precomp(eeglab_matlab_engine, params):
         eeglab_matlab_engine, "eegprep_test_std_ersp", str(_SAMPLE_EPOCHS), nargout=4, **params
     )
     _check_ersp_group(_sample_ersp_group(params), np.ravel(freqs), np.ravel(times), ersp, itc)
+
+
+# MATLAB R2025b, EEGLAB 7620314bc: eegprep_test_std_ersp on _SAMPLE_EPOCHS cut to `pnts` samples from
+# -156.25 ms. The 3 Hz window of std_ersp.m fits from 44 samples on; below that the lower limit stays at
+# 0 Hz. Every case returns the 16 Hz bin for all rows but the last, which is 64 Hz.
+# Samples are the first and last frequency at the first and last time.
+_SHORT_FFT_CASES = [
+    (
+        43,
+        {"cycles": 0.0},
+        [-125, 140.625],
+        [[0.347714315217, 0.496881871036], [-0.0192907241512, -0.203940576164]],
+        [[0.221557109599, 0.111676720569], [0, 0.125]],
+    ),
+    (
+        43,
+        {"cycles": 0.0, "nfreqs": 100.0},
+        [-125, 140.625],
+        [[0.347714315217, 0.496881871036], [-0.0192907241512, -0.203940576164]],
+        [[0.221557109599, 0.111676720569], [0, 0.125]],
+    ),
+    (
+        44,
+        {"cycles": 0.0},
+        [-125, 148.4375],
+        [[0.347714315217, 0.528251463278], [-0.0192907241512, -0.192749116314]],
+        [[0.221557109599, 0.108392809408], [0, 0.125]],
+    ),
+]
+
+
+def _short_sample_epochs(tmp_path, pnts):
+    filename = tmp_path / "short_epochs.set"
+    pop_saveset(pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), point=[109, 108 + pnts]), str(filename))
+    return filename
+
+
+@pytest.mark.parametrize(("pnts", "params", "times", "ersp", "itc"), _SHORT_FFT_CASES)
+def test_std_precomp_fft_on_short_epochs_matches_eeglab_std_ersp(tmp_path, pnts, params, times, ersp, itc):
+    """timefreq.m lines 256 to 257 and 565 to 568 when the lower frequency limit is 0 Hz."""
+    group = _sample_ersp_group(params, _short_sample_epochs(tmp_path, pnts))
+    count = int(params.get("nfreqs", 4))
+    np.testing.assert_array_equal(group["erspfreqs"], [16.0] * (count - 1) + [64.0])
+    np.testing.assert_allclose(np.asarray(group["ersptimes"])[[0, -1]], times, rtol=1e-12)
+    for field, expected in (("erspdata", ersp), ("itcdata", itc)):
+        values = np.asarray(group[field][0])
+        step = np.spacing(np.float32(np.abs(values).max()))
+        np.testing.assert_allclose(values[np.ix_([0, -1], [0, -1])], expected, rtol=0, atol=step)
+
+
+@pytest.mark.parametrize(("pnts", "params"), [case[:2] for case in _SHORT_FFT_CASES])
+def test_matlab_std_ersp_matches_std_precomp_on_short_epochs(eeglab_matlab_engine, tmp_path, pnts, params):
+    filename = _short_sample_epochs(tmp_path, pnts)
+    ersp, itc, times, freqs = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_ersp", str(filename), nargout=4, **params
+    )
+    _check_ersp_group(_sample_ersp_group(params, filename), np.ravel(freqs), np.ravel(times), ersp, itc)
 
 
 def _sample_fft_groups(channels, **specparams):
