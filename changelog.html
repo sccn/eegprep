@@ -505,6 +505,14 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_mne2eeg_epochs(epochs,</span> <span class="pre">ica)</span></code> now returns exactly what
+<code class="docutils literal notranslate"><span class="pre">eeg_mne2eeg(epochs,</span> <span class="pre">ica=ica)</span></code> returns. With default settings, EEG data
+and <code class="docutils literal notranslate"><span class="pre">icaact</span></code> are in microvolts, 1,000,000 times the earlier values in volts.
+Channel positions are in metres, 1/1000 of the earlier values in millimetres.
+<code class="docutils literal notranslate"><span class="pre">times</span></code> is in milliseconds instead of seconds. Channel types follow MNE,
+and <code class="docutils literal notranslate"><span class="pre">ref</span></code> is now <code class="docutils literal notranslate"><span class="pre">'common'</span></code> for plain MNE epochs where it was <code class="docutils literal notranslate"><span class="pre">'average'</span></code>.
+With default ICA scaling, <code class="docutils literal notranslate"><span class="pre">icaweights</span></code> and <code class="docutils literal notranslate"><span class="pre">icawinv</span></code> are unchanged apart
+from rounding. Remove any scaling your code applied to the earlier output. (#1350)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code> keeps the earlier EEGPrep figure layout and places a compact
 color bar beside the last plotted scalp map on each page. Signed component
 maps use <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">+</span></code> labels. (#1215, #1338)</p></li>

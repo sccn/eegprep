@@ -579,25 +579,16 @@
 <dl class="py function">
 <dt class="sig sig-object py" id="eegprep.eeg_mne2eeg_epochs">
 <span class="sig-name descname"><span class="pre">eeg_mne2eeg_epochs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">epochs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ica</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#eegprep.eeg_mne2eeg_epochs" title="Link to this definition">#</a></dt>
-<dd><p>Convert MNE epochs with ICA to an EEG dataset.</p>
-<p>The time-locking event of each epoch is placed at time 0. Other events
-whose onset falls in <code class="docutils literal notranslate"><span class="pre">[tmin,</span> <span class="pre">tmax</span> <span class="pre">+</span> <span class="pre">1/srate)</span></code> are included.
-<code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> builds <code class="docutils literal notranslate"><span class="pre">EEG['epoch']</span></code>. Annotation durations are stored
-on <code class="docutils literal notranslate"><span class="pre">event['duration']</span></code> in samples. When any duration is nonzero, every
-event has that field, and a zero duration is 0. An integer type is restored
-only when <code class="docutils literal notranslate"><span class="pre">str(int(text))</span></code> reproduces the text, and a float only when
-<code class="docutils literal notranslate"><span class="pre">str(float(text))</span></code> does, so <code class="docutils literal notranslate"><span class="pre">'2.50'</span></code> stays text.
-<code class="docutils literal notranslate"><span class="pre">info['subject_info']['his_id']</span></code> is copied to <code class="docutils literal notranslate"><span class="pre">EEG['subject']</span></code>.</p>
-<p>The urevent table and <code class="docutils literal notranslate"><span class="pre">event['urevent']</span></code> do not survive. Boolean,
-non-finite, and non-scalar event fields do not survive. Annotation fields
-<code class="docutils literal notranslate"><span class="pre">onset</span></code>, <code class="docutils literal notranslate"><span class="pre">description</span></code>, <code class="docutils literal notranslate"><span class="pre">ch_names</span></code>, and <code class="docutils literal notranslate"><span class="pre">hed_string</span></code> cannot be
-stored as extra event fields. Recordings with no durations omit the field.</p>
+<dd><p>Convert MNE epochs and a fitted ICA to an EEG dataset.</p>
+<p>Same as <code class="docutils literal notranslate"><span class="pre">eeg_mne2eeg(epochs,</span> <span class="pre">ica=ica)</span></code>. Data and <code class="docutils literal notranslate"><span class="pre">icaact</span></code> are in
+microvolts, channel positions in metres and <code class="docutils literal notranslate"><span class="pre">times</span></code> in milliseconds.
+See <code class="docutils literal notranslate"><span class="pre">eeg_mne2eeg</span></code> for how events, the subject and metadata are converted.</p>
 <section id="parameters">
 <h2>Parameters<a class="headerlink" href="#parameters" title="Link to this heading">#</a></h2>
 <dl class="simple">
-<dt>epochs<span class="classifier">mne.Epochs</span></dt><dd><p>MNE epochs object.</p>
+<dt>epochs<span class="classifier">mne.BaseEpochs</span></dt><dd><p>MNE epochs object.</p>
 </dd>
-<dt>ica<span class="classifier">mne.preprocessing.ICA</span></dt><dd><p>MNE ICA object.</p>
+<dt>ica<span class="classifier">mne.preprocessing.ICA</span></dt><dd><p>Fitted MNE ICA object.</p>
 </dd>
 </dl>
 </section>
