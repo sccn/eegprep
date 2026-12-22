@@ -525,6 +525,10 @@ PCA, each final map with an absolute channel sum above 0.3 times
 <code class="docutils literal notranslate"><span class="pre">sum(abs(w))</span></code> gets a positive sum, and any other map a positive first
 entry of largest magnitude, as in sccn/eeglab#1072. Runs without PCA are
 unchanged. (#1326)</p></li>
+<li><p>For channel measures, <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_precomp</span></code> now remove ICA
+components selected by <code class="docutils literal notranslate"><span class="pre">rmicacomps</span></code> and <code class="docutils literal notranslate"><span class="pre">rmclust</span></code> before filling missing
+channels with <code class="docutils literal notranslate"><span class="pre">interp='on'</span></code>. Use <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code> to replace cached
+measures. (#1308)</p></li>
 <li><p>Calling <code class="docutils literal notranslate"><span class="pre">pop_readlocs()</span></code> now opens a file chooser and an import window.
 Check the format, skip header rows, assign custom columns and preview the
 electrode map before importing. Use <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code> to save the choices

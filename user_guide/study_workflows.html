@@ -682,12 +682,18 @@ in each measure group’s metadata. EEGPrep stores dataset-level averages, and
 optionally single-trial values, in the current standalone cache rather than
 EEGLAB sidecar measure files.</p>
 <p>Channel precomputation matches channels by label across datasets in the merged
-montage order from <code class="docutils literal notranslate"><span class="pre">eeg_mergelocs</span></code>, and raises an error when a requested
-channel is missing from any dataset (run <code class="docutils literal notranslate"><span class="pre">std_interp</span></code> first to add missing
-channels) or when a dataset repeats a channel label. A study precomputed with
+montage order from <code class="docutils literal notranslate"><span class="pre">eeg_mergelocs</span></code>. Repeated channel labels raise an error.
+A missing requested channel also raises an error unless interpolation is on. A study precomputed with
 an earlier version of EEGPrep whose datasets do not share the same channel order
 must be recomputed with <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>, because <code class="docutils literal notranslate"><span class="pre">recompute='off'</span></code> keeps
 the cached values.</p>
+<p>For channel measures, <code class="docutils literal notranslate"><span class="pre">rmicacomps='on'</span></code> removes flagged ICA components and
+<code class="docutils literal notranslate"><span class="pre">rmicacomps='processica'</span></code> removes unflagged ones. Use <code class="docutils literal notranslate"><span class="pre">rmclust=[2,</span> <span class="pre">3]</span></code> to
+also remove components from clusters 2 and 3, counting each component once.
+EEGPrep then fills missing requested channels by spherical interpolation
+when <code class="docutils literal notranslate"><span class="pre">interp='on'</span></code>. The dialog enables interpolation by default. Scripts
+default to off. The original datasets stay unchanged. Set <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>
+after changing these options or EEGPrep will keep the cached measures.</p>
 <p><code class="docutils literal notranslate"><span class="pre">specparams</span></code> selects the spectrum with <code class="docutils literal notranslate"><span class="pre">specmode</span></code>. Without it, or with
 <code class="docutils literal notranslate"><span class="pre">'psd'</span></code>, each trial gets a Welch power spectral density. The <code class="docutils literal notranslate"><span class="pre">pop_precomp</span></code>
 dialog proposes <code class="docutils literal notranslate"><span class="pre">'psd'</span></code> when a dataset has a single trial and <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>
@@ -715,8 +721,8 @@ that measure and writes the text back into the box. <strong>Test</strong>, for t
 spectrum and for ERSPs and ITCs, plots the measure for the first dataset over
 its first 20 trials (the spectrum of every channel, or the ERSP of the first
 channel), so you can check the parameters before the full run. <strong>Ok</strong> keeps the dialog open and says why when EEGPrep cannot do
-what is checked: no measure selected, one of the two ICA removal boxes, datasets
-that do not have the same channels, a spectral method other than <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>
+what is checked: no measure selected, different channel sets with interpolation
+off, a spectral method other than <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>
 and <code class="docutils literal notranslate"><span class="pre">'psd'</span></code>, or ERPs, ERSPs, ITCs or the <code class="docutils literal notranslate"><span class="pre">'fft'</span></code> spectrum asked for a
 dataset with a single trial. For such a dataset
 write <code class="docutils literal notranslate"><span class="pre">'specmode',</span> <span class="pre">'psd'</span></code> in the parameter box of the power spectrum.</p>

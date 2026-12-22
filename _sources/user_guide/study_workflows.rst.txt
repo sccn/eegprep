@@ -161,12 +161,19 @@ optionally single-trial values, in the current standalone cache rather than
 EEGLAB sidecar measure files.
 
 Channel precomputation matches channels by label across datasets in the merged
-montage order from ``eeg_mergelocs``, and raises an error when a requested
-channel is missing from any dataset (run ``std_interp`` first to add missing
-channels) or when a dataset repeats a channel label. A study precomputed with
+montage order from ``eeg_mergelocs``. Repeated channel labels raise an error.
+A missing requested channel also raises an error unless interpolation is on. A study precomputed with
 an earlier version of EEGPrep whose datasets do not share the same channel order
 must be recomputed with ``recompute='on'``, because ``recompute='off'`` keeps
 the cached values.
+
+For channel measures, ``rmicacomps='on'`` removes flagged ICA components and
+``rmicacomps='processica'`` removes unflagged ones. Use ``rmclust=[2, 3]`` to
+also remove components from clusters 2 and 3, counting each component once.
+EEGPrep then fills missing requested channels by spherical interpolation
+when ``interp='on'``. The dialog enables interpolation by default. Scripts
+default to off. The original datasets stay unchanged. Set ``recompute='on'``
+after changing these options or EEGPrep will keep the cached measures.
 
 ``specparams`` selects the spectrum with ``specmode``. Without it, or with
 ``'psd'``, each trial gets a Welch power spectral density. The ``pop_precomp``
@@ -198,8 +205,8 @@ that measure and writes the text back into the box. **Test**, for the power
 spectrum and for ERSPs and ITCs, plots the measure for the first dataset over
 its first 20 trials (the spectrum of every channel, or the ERSP of the first
 channel), so you can check the parameters before the full run. **Ok** keeps the dialog open and says why when EEGPrep cannot do
-what is checked: no measure selected, one of the two ICA removal boxes, datasets
-that do not have the same channels, a spectral method other than ``'fft'``
+what is checked: no measure selected, different channel sets with interpolation
+off, a spectral method other than ``'fft'``
 and ``'psd'``, or ERPs, ERSPs, ITCs or the ``'fft'`` spectrum asked for a
 dataset with a single trial. For such a dataset
 write ``'specmode', 'psd'`` in the parameter box of the power spectrum.
