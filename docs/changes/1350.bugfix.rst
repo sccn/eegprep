@@ -1,0 +1,8 @@
+``eeg_mne2eeg_epochs(epochs, ica)`` now returns exactly what
+``eeg_mne2eeg(epochs, ica=ica)`` returns. With default settings, EEG data
+and ``icaact`` are in microvolts, 1,000,000 times the earlier values in volts.
+Channel positions are in metres, 1/1000 of the earlier values in millimetres.
+``times`` is in milliseconds instead of seconds. Channel types follow MNE,
+and ``ref`` is now ``'common'`` for plain MNE epochs where it was ``'average'``.
+With default ICA scaling, ``icaweights`` and ``icawinv`` are unchanged apart
+from rounding. Remove any scaling your code applied to the earlier output.

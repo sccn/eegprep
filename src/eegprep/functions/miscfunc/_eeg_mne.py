@@ -707,11 +707,37 @@ def _eeg_ica_to_mne(EEG, info, mne):
     return ica
 
 
+def _mne_ica_to_eeglab_fields(ica, data, n_times, n_epochs, *, channel_scale=None):
+    n_components = int(ica.n_components_)
+    n_ica_channels = data.shape[0]
+    prewhitener = _prewhitener_matrix(ica, n_ica_channels)
+    pca_unmixing = finite_matmul(np.asarray(ica.unmixing_matrix_), np.asarray(ica.pca_components_)[:n_components])
+    unmixing = finite_matmul(pca_unmixing, prewhitener)
+    if channel_scale is not None:
+        unmixing *= channel_scale
+    sphere = np.eye(n_ica_channels)
+    inverse_weights = finite_pinv(unmixing)
+    activations_2d = finite_matmul(unmixing, data.reshape(n_ica_channels, -1, order="F"))
+    activations = activations_2d.reshape(n_components, n_times, n_epochs, order="F")
+    return unmixing, sphere, inverse_weights, activations
+
+
+def _prewhitener_matrix(ica, n_channels):
+    prewhitener = np.asarray(ica.pre_whitener_)
+    if ica.noise_cov is not None:
+        if prewhitener.shape != (n_channels, n_channels):
+            raise ValueError("MNE ICA pre-whitener has incompatible shape")
+        return prewhitener
+    values = prewhitener.reshape(-1)
+    if values.size == 1:
+        return np.eye(n_channels) / float(values[0])
+    if values.size != n_channels:
+        raise ValueError("MNE ICA pre-whitener has incompatible shape")
+    return np.diag(1.0 / values)
+
+
 def _apply_ica_to_eeg(EEG, inst, ica):
     if ica is not None:
-        # The legacy converter imports the epoch helpers from this module.
-        from .eeg_mne2eeg_epochs import _mne_ica_to_eeglab_fields
-
         indices = np.array([inst.ch_names.index(name) for name in ica.ch_names])
         EEG['icachansind'] = indices
         # Imported EEGLAB weights already act on microvolts.
