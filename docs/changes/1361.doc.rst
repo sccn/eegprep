@@ -1,0 +1,3 @@
+The development guide now lists the Python package versions used to validate
+the 12-recording parity test and explains how to check them before investigating
+an ICA mismatch.
