@@ -1191,6 +1191,10 @@ def _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs):
     axis = figure.axes[0]
     artist = axis.collections[0]
     values = np.asarray(artist.get_array()).reshape(len(freqs), len(times))
+    # tftopo.m lines 475 and 501: the axes end at the first and last time and frequency.
+    np.testing.assert_allclose(axis.get_xlim(), (times[0], times[-1]))
+    np.testing.assert_allclose(axis.get_ylim(), (freqs[0], freqs[-1]))
+    assert np.sum((axis.get_yticks() > freqs[0]) & (axis.get_yticks() < freqs[-1])) >= 2
     figure.canvas.draw()
     pixels = np.asarray(figure.canvas.buffer_rgba()).astype(int)
     column = len(times) // 2
@@ -1202,7 +1206,11 @@ def _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs):
         )
 
 
-@pytest.mark.parametrize("freqs", [np.geomspace(3.0, 100.0, 8), np.linspace(4.0, 50.0, 8)], ids=["log", "linear"])
+@pytest.mark.parametrize(
+    "freqs",
+    [np.geomspace(3.0, 100.0, 8), np.geomspace(3.0, 100.0, 4), np.geomspace(21.0, 45.0, 8), np.linspace(4.0, 50.0, 8)],
+    ids=["log", "sparse log", "narrow log", "linear"],
+)
 def test_time_frequency_image_draws_each_row_at_its_frequency(freqs):
     """std_plottf.m lines 148 to 152 and tftopo.m 'logfreq', 'native'."""
     times = np.linspace(-200.0, 600.0, 5)

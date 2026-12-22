@@ -6,7 +6,7 @@ from copy import deepcopy
 from typing import Any
 
 import matplotlib.pyplot as plt
-from matplotlib.ticker import LogLocator, NullFormatter, ScalarFormatter
+from matplotlib.ticker import ScalarFormatter
 import numpy as np
 
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
@@ -424,18 +424,36 @@ def _draw_line_significance(
         axis.fill_between(x_axis, 0, 1, where=mask, color="gold", alpha=0.14, transform=axis.get_xaxis_transform())
 
 
+def _cell_edges(centers: np.ndarray) -> np.ndarray:
+    if centers.size == 1:
+        return centers[0] + np.array([-0.5, 0.5])
+    middle = (centers[:-1] + centers[1:]) / 2
+    return np.concatenate(([2 * centers[0] - middle[0]], middle, [2 * centers[-1] - middle[-1]]))
+
+
 def _draw_time_frequency_image(
     axis: Any, image: np.ndarray, times: np.ndarray, freqs: np.ndarray, **kwargs: Any
 ) -> Any:
     """Draw each row at its own frequency, on a log axis when the frequencies are log-spaced."""
+    times = np.asarray(times, dtype=float)
     freqs = np.asarray(freqs, dtype=float)
-    mesh = axis.pcolormesh(times, freqs, image, shading="nearest", **kwargs)
     # std_plottf.m lines 148 to 152 ('freqscale', 'auto'); midind is 1-based there.
-    if freqs.size > 2 and freqs[0] > 0 and abs(freqs[freqs.size // 2 - 1] / freqs[-1] - 0.5) >= 0.1:
+    log_spaced = freqs.size > 2 and freqs[0] > 0 and abs(freqs[freqs.size // 2 - 1] / freqs[-1] - 0.5) >= 0.1
+    # tftopo.m line 474 ('logfreq', 'native'): rows are split halfway in log(Hz).
+    freq_edges = np.exp(_cell_edges(np.log(freqs))) if log_spaced else _cell_edges(freqs)
+    mesh = axis.pcolormesh(_cell_edges(times), freq_edges, image, shading="flat", **kwargs)
+    if log_spaced:
         axis.set_yscale("log")
-        axis.yaxis.set_major_locator(LogLocator(subs=(1.0, 2.0, 5.0)))
+        # tftopo.m lines 477 to 498: ticks at whole frequencies, evenly spread in log(Hz).
+        ticks = np.unique(np.round(np.geomspace(freqs[0], freqs[-1], 6)))
+        axis.set_yticks(ticks[ticks > 0])
         axis.yaxis.set_major_formatter(ScalarFormatter())
-        axis.yaxis.set_minor_formatter(NullFormatter())
+        axis.minorticks_off()
+    # tftopo.m lines 475 and 501: the axes end at the first and last time and frequency.
+    if times.size > 1:
+        axis.set_xlim(times[0], times[-1])
+    if freqs.size > 1:
+        axis.set_ylim(freqs[0], freqs[-1])
     return mesh
 
 
