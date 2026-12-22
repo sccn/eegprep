@@ -544,9 +544,12 @@ problems before a tag exists:</p>
 gh<span class="w"> </span>run<span class="w"> </span>watch<span class="w"> </span><span class="s2">&quot;</span><span class="k">$(</span>gh<span class="w"> </span>run<span class="w"> </span>list<span class="w"> </span>--workflow<span class="o">=</span>release.yml<span class="w"> </span>--limit<span class="w"> </span><span class="m">1</span><span class="w"> </span>--json<span class="w"> </span>databaseId<span class="w"> </span>--jq<span class="w"> </span><span class="s1">&#39;.[0].databaseId&#39;</span><span class="k">)</span><span class="s2">&quot;</span>
 </pre></div>
 </div>
-<p><strong>2. Bump the version</strong> in <code class="docutils literal notranslate"><span class="pre">src/eegprep/__init__.py</span></code>, then commit and land it on
-<code class="docutils literal notranslate"><span class="pre">master</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>commit<span class="w"> </span>-am<span class="w"> </span><span class="s2">&quot;release: 0.5.0&quot;</span>
+<p><strong>2. Bump the version</strong> in <code class="docutils literal notranslate"><span class="pre">src/eegprep/__init__.py</span></code>. Run Towncrier with the
+same version to add a new section to <code class="docutils literal notranslate"><span class="pre">docs/source/changelog.rst</span></code> and remove
+the collected fragments from <code class="docutils literal notranslate"><span class="pre">docs/changes/</span></code>. Commit these changes together
+with the version bump and land the release on <code class="docutils literal notranslate"><span class="pre">master</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>towncrier<span class="w"> </span>build<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.5.0<span class="w"> </span>--yes
+git<span class="w"> </span>commit<span class="w"> </span>-am<span class="w"> </span><span class="s2">&quot;release: 0.5.0&quot;</span>
 git<span class="w"> </span>checkout<span class="w"> </span>master<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>git<span class="w"> </span>merge<span class="w"> </span>--no-ff<span class="w"> </span>develop<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span>master
 </pre></div>
 </div>
@@ -570,7 +573,6 @@ git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>gh<span class="w"> </span>run<span class="w"> </span>view<span class="w"> </span>--log-failed
 </pre></div>
 </div>
-<p><strong>5. Add a section to</strong> <a class="reference internal" href="changelog.html#changelog"><span class="std std-ref">Changelog</span></a>.</p>
 </section>
 <section id="what-the-workflow-does">
 <h2>What the workflow does<a class="headerlink" href="#what-the-workflow-does" title="Link to this heading">#</a></h2>

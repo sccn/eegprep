@@ -505,28 +505,17 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
-<li><p>Package help now describes overloaded functions. The API guide clarifies
-LIMO limits and binary reader validation. Import <code class="docutils literal notranslate"><span class="pre">ICADefaults</span></code> from
-<code class="docutils literal notranslate"><span class="pre">eegprep.functions.sigprocfunc.icadefs</span></code> instead of <code class="docutils literal notranslate"><span class="pre">eegprep</span></code> (#393).</p></li>
-<li><p>The manual <code class="docutils literal notranslate"><span class="pre">coregister</span></code> editor now shows EEGLAB’s <code class="docutils literal notranslate"><span class="pre">Help</span> <span class="pre">me</span></code> instructions
-in a separate window when <code class="docutils literal notranslate"><span class="pre">helpmsg='on'</span></code>. DIPFIT’s <code class="docutils literal notranslate"><span class="pre">Head</span> <span class="pre">model</span> <span class="pre">and</span> <span class="pre">settings</span></code>
-and <code class="docutils literal notranslate"><span class="pre">pop_headplot</span></code> enable it so you can read the instructions while aligning
-channels. A live MATLAB test compares <code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code> coordinates and nose
-direction for <code class="docutils literal notranslate"><span class="pre">standard_1005.elc</span></code> and <code class="docutils literal notranslate"><span class="pre">standard_1005.ced</span></code>. (#1202)</p></li>
-<li><p>The ICLabel int8 check now covers all seven classes across 2,526 components. Only Heart remains unverified (2 components). (#404)</p></li>
-<li><p><strong>Read locations</strong> in <code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code> now asks for the file format after you
-choose a file and records the choice in history. Keep <code class="docutils literal notranslate"><span class="pre">autodetect</span></code> to use
-the extension or select <code class="docutils literal notranslate"><span class="pre">sfp</span></code> for an EGI Cartesian file named <code class="docutils literal notranslate"><span class="pre">.xyz</span></code>.
-The reader warns about this case when it detects <code class="docutils literal notranslate"><span class="pre">.xyz</span></code> (#1300).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code> keeps the earlier EEGPrep figure layout and places a compact
 color bar beside the last plotted scalp map on each page. Signed component
 maps use <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">+</span></code> labels. (#1215, #1338)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">loadcnt</span></code> now subtracts the baseline and scales Neuroscan CNT samples in
-double precision before rounding to single precision. This matches the
-calibration in MATLAB’s <code class="docutils literal notranslate"><span class="pre">loadcnt</span></code> from neuroscanio. (#391)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">pop_timtopo</span></code> now centers the title above the scalp maps. The ERP figure
-uses EEGLAB’s layout, light blue background, trace colors, tick marks and
-color bar position. The ERP and scalp map values are unchanged. (#1226)</p></li>
+<li><p>Calling <code class="docutils literal notranslate"><span class="pre">pop_readlocs()</span></code> now opens a file chooser and an import window.
+Check the format, skip header rows, assign custom columns and preview the
+electrode map before importing. Use <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code> to save the choices
+as a replayable command. Without a display, pass a file name. (#1301)</p></li>
+<li><p><strong>Read locations</strong> in <code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code> now asks for the file format after you
+choose a file and records the choice in history. Keep <code class="docutils literal notranslate"><span class="pre">autodetect</span></code> to use
+the extension or select <code class="docutils literal notranslate"><span class="pre">sfp</span></code> for an EGI Cartesian file named <code class="docutils literal notranslate"><span class="pre">.xyz</span></code>.
+The reader warns about this case when it detects <code class="docutils literal notranslate"><span class="pre">.xyz</span></code>. (#1300)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">readlocs</span></code> now reads Brainstorm channels (<code class="docutils literal notranslate"><span class="pre">.mat</span></code>) and FieldTrip layouts
 (<code class="docutils literal notranslate"><span class="pre">.mat</span></code> and <code class="docutils literal notranslate"><span class="pre">.lay</span></code>). Unlike EEGLAB 7620314bc, it keeps channels with
 empty Brainstorm positions and uses available channel names instead of row
@@ -534,10 +523,6 @@ numbers in <code class="docutils literal notranslate"><span class="pre">.lay</sp
 EEGLAB was 4.3e-14 for <code class="docutils literal notranslate"><span class="pre">easycapM20.mat</span></code> and 9.95e-14 across six real files.
 A synthetic layout with a maximum x of exactly 400 stayed in pixels and
 differed by up to 1.91e-11 after projection onto the sphere. (#1299)</p></li>
-<li><p>Calling <code class="docutils literal notranslate"><span class="pre">pop_readlocs()</span></code> now opens a file chooser and an import window.
-Check the format, skip header rows, assign custom columns and preview the
-electrode map before importing. Use <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code> to save the choices
-as a replayable command. Without a display, pass a file name. (#1301)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_rejchan</span></code> with <code class="docutils literal notranslate"><span class="pre">'measure',</span> <span class="pre">'spec'</span></code> now computes a separate spectrum for
 each continuous portion between boundary events, as <code class="docutils literal notranslate"><span class="pre">pop_spectopo</span></code> does
 (#1271). It skips portions shorter than one window and raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
@@ -546,13 +531,26 @@ if none hold a full window. With two cuts between window edges in
 normalization, 0.40 dB at 1 to 50 Hz and 0.49 dB at 2.4 to 40.6 Hz.
 The largest relative error is now 3.1e-7 against EEGLAB 7620314bc and
 about 1e-15 with double precision input (as in sccn/eeglab#1061). (#1296)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset()</span></code> called without a file name opens the file chooser, as in EEGLAB,
-instead of raising <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> accepts <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code>, so
-<code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">=</span> <span class="pre">pop_loadset()</span></code> in <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> stores the dataset and records the same
-history command as File &gt; Load existing dataset; Cancel leaves <code class="docutils literal notranslate"><span class="pre">EEG</span></code> as it was. The
-menu now opens the same chooser, with EEGLAB’s title
-<code class="docutils literal notranslate"><span class="pre">Load</span> <span class="pre">dataset(s)</span> <span class="pre">--</span> <span class="pre">pop_loadset()</span></code>. Without a display, the call raises an error that
-asks for a file name instead of stopping Python. (#1234)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_rejspec</span></code> now uses symmetric Slepian tapers in the multitaper method,
+maps FFT frequency limits to spectrum positions with EEGLAB’s <code class="docutils literal notranslate"><span class="pre">eegthresh</span></code> rule,
+and computes both FFT and multitaper spectra in double precision, matching EEGLAB
+after sccn/eeglab#1052 (sccn/eeglab#1062). On <code class="docutils literal notranslate"><span class="pre">eeglab_data_epochs_ica.set</span></code>,
+multitaper spectra move by up to 1.85 dB while rejection flags stay unchanged in
+the tested calls, and a 0.5 to 4 Hz FFT band at ±30 dB now also tests the 0.333 Hz
+position (17 epochs marked, 16 before), while the upper limit can likewise include
+the position just above it (by up to <code class="docutils literal notranslate"><span class="pre">srate</span> <span class="pre">/</span> <span class="pre">(2</span> <span class="pre">*</span> <span class="pre">pnts)</span></code>). An FFT band below
+<code class="docutils literal notranslate"><span class="pre">srate</span> <span class="pre">/</span> <span class="pre">(2</span> <span class="pre">*</span> <span class="pre">pnts)</span></code>, above <code class="docutils literal notranslate"><span class="pre">srate</span> <span class="pre">/</span> <span class="pre">2</span></code>, or with <code class="docutils literal notranslate"><span class="pre">high</span> <span class="pre">&lt;</span> <span class="pre">low</span></code> now raises
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> instead of marking nothing. For odd <code class="docutils literal notranslate"><span class="pre">pnts</span></code>, the FFT spectrum keeps
+<code class="docutils literal notranslate"><span class="pre">(pnts</span> <span class="pre">-</span> <span class="pre">1)</span> <span class="pre">//</span> <span class="pre">2</span></code> positive frequency positions, whereas EEGLAB errors on a
+fractional index. (#1286)</p></li>
+<li><p>After <code class="docutils literal notranslate"><span class="pre">pop_loadset(...,</span> <span class="pre">loadmode=&quot;info&quot;)</span></code>, sample data now stays on disk as
+a filename or <code class="docutils literal notranslate"><span class="pre">&quot;in</span> <span class="pre">set</span> <span class="pre">file&quot;</span></code> through <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">eeg_store</span></code>, matching EEGLAB, instead of being loaded on the first
+<code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> call. Pass <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;loaddata&quot;)</span></code> to load the
+samples, and <code class="docutils literal notranslate"><span class="pre">icaact</span></code> and ICA RMS weight scaling wait until the data is
+loaded. <code class="docutils literal notranslate"><span class="pre">pop_select</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_epoch</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_reref</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_mergeset</span></code>,
+<code class="docutils literal notranslate"><span class="pre">pop_chanevent</span></code>, <code class="docutils literal notranslate"><span class="pre">eeg_getica</span></code>, and <code class="docutils literal notranslate"><span class="pre">eeg_retrieve</span></code> load the samples on a
+working copy when given a header only dataset. (#1285)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_spectopo</span></code> follows EEGLAB in four more places. For components
 (<code class="docutils literal notranslate"><span class="pre">dataflag=0</span></code>) the result now holds the spectra of the channels of the
 decomposition in <code class="docutils literal notranslate"><span class="pre">spectra</span></code>, the
@@ -581,29 +579,31 @@ this change. With a subset of channels or components,
 dataset, and <code class="docutils literal notranslate"><span class="pre">EEG.stats.jpE</span></code> and <code class="docutils literal notranslate"><span class="pre">icajpE</span></code> keep one row per channel or
 component, as in EEGLAB. The subset still selects the rows whose single-channel
 measure can mark an epoch. (#1266)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">pop_rejspec</span></code> now uses symmetric Slepian tapers in the multitaper method,
-maps FFT frequency limits to spectrum positions with EEGLAB’s <code class="docutils literal notranslate"><span class="pre">eegthresh</span></code> rule,
-and computes both FFT and multitaper spectra in double precision, matching EEGLAB
-after sccn/eeglab#1052 (sccn/eeglab#1062). On <code class="docutils literal notranslate"><span class="pre">eeglab_data_epochs_ica.set</span></code>,
-multitaper spectra move by up to 1.85 dB while rejection flags stay unchanged in
-the tested calls, and a 0.5 to 4 Hz FFT band at ±30 dB now also tests the 0.333 Hz
-position (17 epochs marked, 16 before), while the upper limit can likewise include
-the position just above it (by up to <code class="docutils literal notranslate"><span class="pre">srate</span> <span class="pre">/</span> <span class="pre">(2</span> <span class="pre">*</span> <span class="pre">pnts)</span></code>). An FFT band below
-<code class="docutils literal notranslate"><span class="pre">srate</span> <span class="pre">/</span> <span class="pre">(2</span> <span class="pre">*</span> <span class="pre">pnts)</span></code>, above <code class="docutils literal notranslate"><span class="pre">srate</span> <span class="pre">/</span> <span class="pre">2</span></code>, or with <code class="docutils literal notranslate"><span class="pre">high</span> <span class="pre">&lt;</span> <span class="pre">low</span></code> now raises
-<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> instead of marking nothing. For odd <code class="docutils literal notranslate"><span class="pre">pnts</span></code>, the FFT spectrum keeps
-<code class="docutils literal notranslate"><span class="pre">(pnts</span> <span class="pre">-</span> <span class="pre">1)</span> <span class="pre">//</span> <span class="pre">2</span></code> positive frequency positions, whereas EEGLAB errors on a
-fractional index. (#1286)</p></li>
-<li><p>After <code class="docutils literal notranslate"><span class="pre">pop_loadset(...,</span> <span class="pre">loadmode=&quot;info&quot;)</span></code>, sample data now stays on disk as
-a filename or <code class="docutils literal notranslate"><span class="pre">&quot;in</span> <span class="pre">set</span> <span class="pre">file&quot;</span></code> through <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG)</span></code> and
-<code class="docutils literal notranslate"><span class="pre">eeg_store</span></code>, matching EEGLAB, instead of being loaded on the first
-<code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> call. Pass <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;loaddata&quot;)</span></code> to load the
-samples, and <code class="docutils literal notranslate"><span class="pre">icaact</span></code> and ICA RMS weight scaling wait until the data is
-loaded. <code class="docutils literal notranslate"><span class="pre">pop_select</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_epoch</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_reref</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_mergeset</span></code>,
-<code class="docutils literal notranslate"><span class="pre">pop_chanevent</span></code>, <code class="docutils literal notranslate"><span class="pre">eeg_getica</span></code>, and <code class="docutils literal notranslate"><span class="pre">eeg_retrieve</span></code> load the samples on a
-working copy when given a header only dataset. (#1285)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset()</span></code> called without a file name opens the file chooser, as in EEGLAB,
+instead of raising <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> accepts <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code>, so
+<code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">=</span> <span class="pre">pop_loadset()</span></code> in <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code> stores the dataset and records the same
+history command as File &gt; Load existing dataset; Cancel leaves <code class="docutils literal notranslate"><span class="pre">EEG</span></code> as it was. The
+menu now opens the same chooser, with EEGLAB’s title
+<code class="docutils literal notranslate"><span class="pre">Load</span> <span class="pre">dataset(s)</span> <span class="pre">--</span> <span class="pre">pop_loadset()</span></code>. Without a display, the call raises an error that
+asks for a file name instead of stopping Python. (#1234)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_timtopo</span></code> now centers the title above the scalp maps. The ERP figure
+uses EEGLAB’s layout, light blue background, trace colors, tick marks and
+color bar position. The ERP and scalp map values are unchanged. (#1226)</p></li>
 <li><p>Channel and component figures in <code class="docutils literal notranslate"><span class="pre">spectopo</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_spectopo</span></code> now use
 EEGLAB’s wider layout, light blue background, scalp map and color bar
 placement, inward ticks and larger labels. (#1223)</p></li>
+<li><p>The manual <code class="docutils literal notranslate"><span class="pre">coregister</span></code> editor now shows EEGLAB’s <code class="docutils literal notranslate"><span class="pre">Help</span> <span class="pre">me</span></code> instructions
+in a separate window when <code class="docutils literal notranslate"><span class="pre">helpmsg='on'</span></code>. DIPFIT’s <code class="docutils literal notranslate"><span class="pre">Head</span> <span class="pre">model</span> <span class="pre">and</span> <span class="pre">settings</span></code>
+and <code class="docutils literal notranslate"><span class="pre">pop_headplot</span></code> enable it so you can read the instructions while aligning
+channels. A live MATLAB test compares <code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code> coordinates and nose
+direction for <code class="docutils literal notranslate"><span class="pre">standard_1005.elc</span></code> and <code class="docutils literal notranslate"><span class="pre">standard_1005.ced</span></code>. (#1202)</p></li>
+<li><p>The ICLabel int8 check now covers all seven classes across 2,526 components. Only Heart remains unverified (2 components). (#404)</p></li>
+<li><p>Package help now describes overloaded functions. The API guide clarifies
+LIMO limits and binary reader validation. Import <code class="docutils literal notranslate"><span class="pre">ICADefaults</span></code> from
+<code class="docutils literal notranslate"><span class="pre">eegprep.functions.sigprocfunc.icadefs</span></code> instead of <code class="docutils literal notranslate"><span class="pre">eegprep</span></code>. (#393)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">loadcnt</span></code> now subtracts the baseline and scales Neuroscan CNT samples in
+double precision before rounding to single precision. This matches the
+calibration in MATLAB’s <code class="docutils literal notranslate"><span class="pre">loadcnt</span></code> from neuroscanio. (#391)</p></li>
 </ul>
 </section>
 <section id="version-0-6-0">
