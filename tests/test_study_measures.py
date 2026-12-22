@@ -1393,6 +1393,26 @@ def test_study_time_frequency_plot_draws_a_repeated_fft_bin_once(plotter):
     plt.close(figure)
 
 
+@pytest.mark.parametrize("plotter", [std_erspplot, std_itcplot])
+def test_study_time_frequency_plot_draws_a_repeated_time_once(plotter):
+    """timefreq.m lines 657 to 669: output times are rounded to samples, and two can land on the same one."""
+    study, datasets = _study_pair()
+    erspparams = {
+        "cycles": [3, 0.5],
+        "freqs": [8, 40],
+        "nfreqs": 6,
+        "timesout": [220, 240, 241, 270],
+        "baseline": np.nan,
+    }
+    study, datasets = std_precomp(study, datasets, [1], ersp="on", itc="on", erspparams=erspparams)
+
+    _study, cells, times, freqs, figure = plotter(study, datasets, channels=[1], timerange=[240, 245])
+    np.testing.assert_array_equal(times, [242.1875, 242.1875])
+    assert cells[0].shape[1] == 2
+    _assert_color_shown(figure, 242.1875, freqs[2], np.mean(cells[0], axis=-1)[2, 0])
+    plt.close(figure)
+
+
 @pytest.mark.parametrize(("plotter", "datatype"), [(std_erspplot, "ersp"), (std_itcplot, "itc")])
 def test_study_frequency_range_keeps_rows_within_rounding_of_its_bounds(plotter, datatype):
     """A log grid is exp(log(x)): its ends land a few floating point steps from the requested limits."""
@@ -1441,6 +1461,25 @@ def test_significance_outline_follows_the_plotted_rows():
     outline_freqs = np.unique(np.concatenate([path.vertices[:, 1] for path in outline.get_paths()]))
     np.testing.assert_allclose(outline_freqs, row_edges[1:3])
     assert row_edges[2] < 20.0
+    plt.close(figure)
+
+
+def test_significance_outline_follows_the_plotted_columns():
+    times = np.array([-200.0, 0.0, 0.0, 200.0, 400.0])
+    freqs = np.geomspace(3.0, 100.0, 4)
+    mask = np.zeros((freqs.size, times.size), dtype=bool)
+    mask[:, 3] = True
+    cells = [[np.zeros((freqs.size, times.size, 2))], [np.ones((freqs.size, times.size, 2))]]
+    grouped = GroupedMeasure(cells, ["standard", "target"], ["All"], [[["S01", "S02"]], [["S01", "S02"]]])
+    statistics = StudyStatistics([], [], [], [mask], [], [], 0.05, "param", "none")
+
+    figure = _plot_grouped_images(
+        grouped, "ersp", times, freqs, statistics, title="Fp1", caxis=None, plotsubjects=False
+    )
+    mesh, outline = figure.axes[0].collections[:2]
+    assert mesh.get_array().shape == (freqs.size, 4)
+    outline_times = np.unique(np.concatenate([path.vertices[:, 0] for path in outline.get_paths()]))
+    np.testing.assert_allclose(outline_times, [100.0, 300.0])
     plt.close(figure)
 
 

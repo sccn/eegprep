@@ -437,19 +437,23 @@ def _cell_edges(centers: np.ndarray) -> np.ndarray:
     return np.concatenate(([2 * centers[0] - middle[0]], middle, [2 * centers[-1] - middle[-1]]))
 
 
-def _first_rows(freqs: np.ndarray) -> np.ndarray:
-    """Mark the first row of each frequency: a log grid can pick one FFT bin twice (timefreq.m lines 563 to 572)."""
-    return np.concatenate(([True], np.diff(freqs) != 0))
+def _first_copies(axis_values: Any) -> np.ndarray:
+    """Mark the first copy of each axis value.
+
+    A log grid can pick one FFT bin twice (timefreq.m lines 563 to 572), and two
+    output times can round to the same sample (lines 657 to 669).
+    """
+    return np.concatenate(([True], np.diff(np.asarray(axis_values, dtype=float)) != 0))
 
 
 def _draw_time_frequency_image(
     axis: Any, image: np.ndarray, times: np.ndarray, freqs: np.ndarray, **kwargs: Any
 ) -> Any:
     """Draw each row at its own frequency, on a log axis when the frequencies are log-spaced."""
-    times = np.asarray(times, dtype=float)
-    freqs = np.asarray(freqs, dtype=float)
-    rows = _first_rows(freqs)
-    freqs, image = freqs[rows], np.asarray(image)[rows]
+    rows, columns = _first_copies(freqs), _first_copies(times)
+    times = np.asarray(times, dtype=float)[columns]
+    freqs = np.asarray(freqs, dtype=float)[rows]
+    image = np.asarray(image)[np.ix_(rows, columns)]
     # std_plottf.m lines 148 to 152 ('freqscale', 'auto'); midind is 1-based there.
     log_spaced = freqs.size > 2 and freqs[0] > 0 and abs(freqs[freqs.size // 2 - 1] / freqs[-1] - 0.5) >= 0.1
     # tftopo.m line 474 ('logfreq', 'native'): rows are split halfway in log(Hz).
@@ -504,7 +508,8 @@ def _plot_grouped_images(
         mesh = _draw_time_frequency_image(axis, image, x_axis, y_axis, **kwargs)
         mask = _image_mask(statistics, condition_index, group_index)
         if mask is not None and mask.shape == image.shape and np.any(mask):
-            outline = _mask_outline(mesh.get_coordinates(), mask[_first_rows(np.asarray(y_axis, dtype=float))])
+            drawn = mask[np.ix_(_first_copies(y_axis), _first_copies(x_axis))]
+            outline = _mask_outline(mesh.get_coordinates(), drawn)
             axis.add_collection(LineCollection(outline, colors="white", linewidths=1.0))
         axis.set_title(label)
         axis.set_xlabel("Time (ms)")

@@ -207,7 +207,10 @@ ERSP and ITC plots (``std_erspplot``, ``std_itcplot``, the channel plot
 dialog and the **Test** button) draw each row at its own frequency. When the
 frequencies are logarithmically spaced, the frequency axis is logarithmic
 and labelled in Hz. With ``cycles=0`` a logarithmic grid can hold the same
-FFT frequency several times. The plot draws it once. On epochs too short
+FFT frequency several times. The plot draws it once. Output times are
+rounded to samples, as in EEGLAB, so two of them can be equal when the
+requested times are one sample apart or less. The plot draws one column
+for them and the stored measure keeps both. On epochs too short
 for the 3 Hz window, every row but the last holds the lowest FFT frequency,
 as in EEGLAB.
 

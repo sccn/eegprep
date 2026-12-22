@@ -16,3 +16,5 @@ requested with ``timesout`` must lie at least 0.56 s from each end of the
 epoch.
 STUDY ERSP and ITC plots now draw each row at its own frequency, on a
 logarithmic frequency axis when the frequencies are logarithmically spaced.
+Two output times that round to the same sample are drawn as one column: a
+time range that held only such a pair gave a blank plot.
