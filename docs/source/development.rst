@@ -1075,7 +1075,7 @@ Compared with MATLAB at step 3, the harness environment differed in 122
 values and the checkout environment in 96. Despite the smaller count, the
 checkout environment had a larger relative ICA error against MATLAB
 (0.47 versus 1.93 × 10⁻⁵). When we swapped the cleaned inputs, both
-python-picard versions passed the ICA check with the harness input and
+environments passed the ICA check with the harness input and
 failed with the checkout input. In the checkout environment, the maximum
 difference from MATLAB at steps 5 to 7 reached 1.23 µV. The other 11
 recordings passed.
