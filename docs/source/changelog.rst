@@ -16,6 +16,44 @@ Unreleased
   and ICA decompositions. Use ``return_ica=True`` to get an MNE ICA object and
   ``ica=`` to import a fitted decomposition.
 
+- The manual ``coregister`` editor now shows EEGLAB's ``Help me`` instructions
+  in a separate window when ``helpmsg='on'``. DIPFIT's ``Head model and settings``
+  and ``pop_headplot`` enable it so you can read the instructions while aligning
+  channels. A live MATLAB test compares ``pop_chanedit`` coordinates and nose
+  direction for ``standard_1005.elc`` and ``standard_1005.ced``. (#1202)
+
+- The ICLabel int8 check now covers all seven classes across 2,526 components. Only Heart remains unverified (2 components). (#404)
+
+- **Read locations** in ``pop_chanedit`` now asks for the file format after you
+  choose a file and records the choice in history. Keep ``autodetect`` to use
+  the extension or select ``sfp`` for an EGI Cartesian file named ``.xyz``.
+  The reader warns about this case when it detects ``.xyz`` (#1300).
+
+- ``pop_topoplot`` keeps the earlier EEGPrep figure layout and places a compact
+  color bar beside the last plotted scalp map on each page. Signed component
+  maps use ``-``, ``0`` and ``+`` labels. (#1215, #1338)
+
+- ``loadcnt`` now subtracts the baseline and scales Neuroscan CNT samples in
+  double precision before rounding to single precision. This matches the
+  calibration in MATLAB's ``loadcnt`` from neuroscanio. (#391)
+
+- ``pop_timtopo`` now centers the title above the scalp maps. The ERP figure
+  uses EEGLAB's layout, light blue background, trace colors, tick marks and
+  color bar position. The ERP and scalp map values are unchanged. (#1226)
+
+- ``readlocs`` now reads Brainstorm channels (``.mat``) and FieldTrip layouts
+  (``.mat`` and ``.lay``). Unlike EEGLAB 7620314bc, it keeps channels with
+  empty Brainstorm positions and uses available channel names instead of row
+  numbers in ``.lay`` files. The largest absolute coordinate difference from
+  EEGLAB was 4.3e-14 for ``easycapM20.mat`` and 9.95e-14 across six real files.
+  A synthetic layout with a maximum x of exactly 400 stayed in pixels and
+  differed by up to 1.91e-11 after projection onto the sphere. (#1299)
+
+- Calling ``pop_readlocs()`` now opens a file chooser and an import window.
+  Check the format, skip header rows, assign custom columns and preview the
+  electrode map before importing. Use ``return_com=True`` to save the choices
+  as a replayable command. Without a display, pass a file name. (#1301)
+
 - ``pop_rejchan`` with ``'measure', 'spec'`` now computes a separate spectrum for
   each continuous portion between boundary events, as ``pop_spectopo`` does
   (#1271). It skips portions shorter than one window and raises ``ValueError``
@@ -84,6 +122,10 @@ Unreleased
   loaded. ``pop_select``, ``pop_epoch``, ``pop_reref``, ``pop_mergeset``,
   ``pop_chanevent``, ``eeg_getica``, and ``eeg_retrieve`` load the samples on a
   working copy when given a header only dataset. (#1285)
+
+- Channel and component figures in ``spectopo`` and ``pop_spectopo`` now use
+  EEGLAB's wider layout, light blue background, scalp map and color bar
+  placement, inward ticks and larger labels. (#1223)
 
 Version 0.6.0
 =============
@@ -236,6 +278,9 @@ Version 0.6.0
   (``7620314b``). EEGLAB changed one line of ``std_spec.m``: the ``'psd'`` spectrum of a
   continuous recording that holds a boundary event is now computed, where EEGLAB stopped
   with an error. EEGPrep already computed it, and no EEGPrep result changes. (#1245)
+
+- Tests now compare the ``'psd'`` spectrum of a continuous recording containing a boundary
+  event with the spectrum from EEGLAB. No EEGPrep result changes. (#1249)
 
 - ``pop_chanedit(EEG, "lookup", ...)`` accepts the template names
   ``standard-10-5-cap385.elp``, ``standard_1005.elc``, and ``standard_1005.ced``

@@ -4,9 +4,8 @@ Runs EEGLAB's ``envtopo`` through the MATLAB engine and compares the returned
 component-contribution outputs (ranking, selection, per-component peak frame and
 latency, and the sort-metric values) against EEGPrep's ``envtopo`` on the
 identical epoched ICA dataset. Requires the MATLAB engine plus an EEGLAB checkout
-(via ``eeglabcompat.get_eeglab``) and is skipped when either is unavailable, e.g.
-in CI. No MATLAB output is committed; the reference is regenerated live, mirroring
-``test_spectopo_parity.py``.
+and is skipped when either is unavailable. The reference is regenerated live,
+mirroring ``test_spectopo_parity.py``.
 
 Comparisons target the well-defined, quirk-free quantities:
   * ``compsplotted`` -- the top-N plotted IC numbers (distinct large metrics, so
@@ -32,7 +31,6 @@ os.environ["NUMEXPR_NUM_THREADS"] = "1"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
 
-import importlib
 import tempfile
 import unittest
 
@@ -45,7 +43,7 @@ import numpy as np
 import scipy.io
 
 from eegprep import pop_loadset, pop_saveset
-from eegprep.functions.adminfunc.eeglabcompat import _resolve_eeglab_root
+from eegprep.functions.adminfunc.eeglabcompat import _resolve_eeglab_root, start_matlab_engine
 from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.sigprocfunc.envtopo import envtopo
 
@@ -90,8 +88,7 @@ class TestEnvtopoParity(unittest.TestCase):
     def setUpClass(cls):
         engine = None
         try:
-            matlab_engine = importlib.import_module("matlab.engine")
-            engine = matlab_engine.start_matlab()
+            engine = start_matlab_engine()
             eeglab_root = _resolve_eeglab_root()
             # Octave sources in plugin folders replace MATLAB functions and hang topoplot.
             engine.addpath(str(eeglab_root), nargout=0)

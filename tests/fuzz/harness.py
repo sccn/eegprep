@@ -23,6 +23,7 @@ from typing import Callable
 
 import numpy as np
 import scipy.io
+from eegprep.functions.adminfunc.eeg_options import rounds_to_single
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab, matlab_held_data
 from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -1926,6 +1927,82 @@ def _one_channel_sort_is_known(case: FuzzCase, eeg: dict, python: SideResult, or
     return python.ok or _channel_axis_reference_is_short(eeg, params, python)
 
 
+def _one_channel_time_sorted_reference(eeg: dict, params: dict) -> np.ndarray | None:
+    """Reference ``clean_windows.m:115`` selects when ``sort(wz)`` sorts one row across time."""
+    data = np.asarray(eeg["data"])
+    ref = params.get("ref_maxbadchannels")
+    if ref is None or isinstance(ref, str):
+        return None
+    try:
+        _cleaned, _mask, diag = clean_windows(
+            copy.deepcopy(eeg),
+            float(ref),
+            _effective_reference_tolerances(params),
+            1.0,
+            return_diagnostics=True,
+        )
+    except ValueError:
+        return None
+    if int(diag["criteria"]["max_bad_channels"]) != 0:
+        return None
+    # With one channel the thresholds act on each score independently.
+    # Reorder the flags with the scores, leaving the window offsets in time order.
+    remove_mask = diag["window_flags"][np.argsort(diag["zscores"][0])]
+    if np.array_equal(remove_mask, diag["window_flags"]):
+        return None
+    sample_mask = np.ones(int(data.shape[1]), dtype=bool)
+    offsets = diag["window_offsets"]
+    width = int(diag["window_length"])
+    for window in np.flatnonzero(remove_mask):
+        start = int(offsets[window])
+        sample_mask[start : start + width] = False
+    if np.any(sample_mask):
+        # pop_select drops an isolated first or last sample.
+        sample_mask[0] &= sample_mask[1]
+        sample_mask[-1] &= sample_mask[-2]
+        kept = data[:, sample_mask]
+    else:
+        kept = data
+    if rounds_to_single():
+        kept = kept.astype(np.float32)
+    return np.array(kept, dtype=np.float64, copy=True)
+
+
+def _one_channel_time_sorted_asr_is_known(
+    case: FuzzCase, eeg: dict, python: SideResult, oracle: SideResult, tolerance: Tolerance
+) -> bool:
+    """True when the oracle output matches ASR calibrated on ``clean_windows.m``'s time-sorted row."""
+    if case.function != "clean_asr" or not oracle.ok or oracle.data is None or oracle.srate is None:
+        return False
+    data = np.asarray(eeg["data"])
+    if data.ndim != 2 or data.shape[0] != 1:
+        return False
+    if not python.ok and python.error_type != "ASRCalibrationError":
+        return False
+    params = thaw_params(case.params)
+    if "FlatlineCriterion" in params:
+        return False
+    if python.ok and python.data is not None and python.srate is not None:
+        gap, *_rest = compare_data(python.data, oracle.data, float(python.srate), float(oracle.srate), tolerance)
+        if not gap:
+            return False
+    reference = _one_channel_time_sorted_reference(eeg, params)
+    if reference is None:
+        return False
+    params["ref_maxbadchannels"] = reference
+    try:
+        if params.get("entry") == "clean_rawdata":
+            predicted = pop_clean_rawdata(copy.deepcopy(eeg), gui=False, **_rawdata_options(params))
+        else:
+            predicted = clean_asr(copy.deepcopy(eeg), **_asr_kwargs(params))
+    except ASRCalibrationError:
+        return False
+    oracle_gap, *_rest = compare_data(
+        predicted["data"], oracle.data, float(predicted["srate"]), float(oracle.srate), tolerance
+    )
+    return not oracle_gap
+
+
 def _wrapper_returned_unchanged(case: FuzzCase, eeg: dict, python: SideResult, oracle: SideResult) -> bool:
     """True when ``pop_clean_rawdata`` gave back the input and EEGPrep did not."""
     if case.function != "clean_asr" or not python.ok or not oracle.ok:
@@ -2174,22 +2251,23 @@ def evaluate_case(case, materialize, python_backend, oracle_backend, tolerances)
         # Below the rate where the default breakpoints stay monotonic,
         # clean_artifacts.m catches the filter error and returns the recording.
         return _outcome(case, False, True, "match", 0.0, 0.0, "match", digest)
-    if _one_channel_sort_is_known(case, eeg, python, oracle):
-        # clean_windows.m:115 sorts a 1-by-N score row across time. A correct
-        # sort keeps each window at its time index. A selection shorter than
-        # one RMS window then raises; MATLAB's sort can reach the fit first.
-        params = thaw_params(case.params)
-        selected = _selected_reference_length(eeg, params)
-        needed = int(round_mat(_ASR_CALIB_WINDOW * float(eeg["srate"])))
+    if _one_channel_sort_is_known(case, eeg, python, oracle) or _one_channel_time_sorted_asr_is_known(
+        case, eeg, python, oracle, tolerance
+    ):
+        selected = None
         detail = "known EEGLAB defect: clean_windows sorts one channel across time (#583)"
         if not python.ok:
-            detail += f"; channel-axis reference has {selected} samples and one RMS window needs {needed}"
+            selected = _selected_reference_length(eeg, thaw_params(case.params))
+            needed = int(round_mat(_ASR_CALIB_WINDOW * float(eeg["srate"])))
+            if selected < needed:
+                detail += f"; channel-axis reference has {selected} samples and one RMS window needs {needed}"
+            else:
+                detail += f"; channel-axis reference has {selected} samples ({python.error_message})"
         outcome = _remember_oracle(
             _outcome(case, False, True, "match", 0.0, 0.0, detail, digest),
             oracle,
         )
-        if not python.ok:
-            outcome.reference_samples = selected
+        outcome.reference_samples = selected
         return outcome
     if _wrapper_returned_unchanged(case, eeg, python, oracle):
         return _remember_oracle(

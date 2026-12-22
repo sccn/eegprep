@@ -9,10 +9,19 @@ import numpy as np
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
 from matplotlib.patches import ConnectionPatch
+from matplotlib.ticker import MaxNLocator
 
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list, channel_has_coordinates
+from eegprep.functions.sigprocfunc.icadefs import icadefs
+from eegprep.functions.sigprocfunc.sbplot import DEFAULT_AXES_POSITION, sbplot
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
 from eegprep.functions.sigprocfunc.topoplot import topoplot
+
+_SPECTOPO_FIGSIZE = (10.3, 6.2)
+_AXES_FONTSIZE_L = 12.5
+_CBAR_FONTSIZE = 12.0
+_COMP_TITLE_FONTSIZE = 16.0
+_TICK_LENGTH_FRAC = 0.02
 
 # Lowest frequency plotted on the spectra axis, matching EEGLAB ``spectopo`` LOPLOTHZ.
 LOPLOTHZ = 1.0
@@ -141,12 +150,7 @@ def plot_spectra(
     locs = chanlocs_as_list(chanlocs)
     draw_maps = bool(scalp_values) and _locations_usable(locs)
 
-    if draw_maps:
-        fig = plt.figure(figsize=(7.6, 6.2))
-        spec_ax = fig.add_axes([0.13, 0.10, 0.80, 0.52])
-    else:
-        fig, spec_ax = plt.subplots(figsize=(7, 4))
-
+    fig, spec_ax = _spectrum_figure(draw_maps)
     trace_labels = {}
     plot_mean = _flag_is_on(plotmean, "plotmean")
     traces = np.nanmean(spectra, axis=0, keepdims=True) if plot_mean else spectra
@@ -156,9 +160,6 @@ def plot_spectra(
         )
         trace_labels[line] = "Mean" if plot_mean else f"Channel {index + 1}"
     _enable_trace_identification(fig, trace_labels)
-    spec_ax.set_xlabel("Frequency (Hz)")
-    spec_ax.set_ylabel(r"Log Power Spectral Density 10*log$_{10}$($\mu$V$^2$/Hz)")
-    spec_ax.spines[["top", "right"]].set_visible(False)
 
     effective_freqrange = _effective_freqrange(freqrange, x_lim)
     low, high, min_idx, max_idx = frequency_window(
@@ -192,8 +193,6 @@ def plot_spectra(
 
     if title:
         fig.suptitle(title, fontsize=12)
-    if not draw_maps:
-        fig.tight_layout()
     return fig
 
 
@@ -331,6 +330,69 @@ def spectra_ylim(spectra: np.ndarray, min_idx: int, max_idx: int) -> tuple[float
     return y_low - span / 7.0, y_high + span / 7.0
 
 
+def _spectrum_figure(draw_maps):
+    fig = plt.figure(figsize=_SPECTOPO_FIGSIZE, facecolor=icadefs().BACKCOLOR)
+    if draw_maps:
+        spec_ax = sbplot(3, 4, (5, 12), facecolor="white")
+    else:
+        spec_ax = fig.add_axes(DEFAULT_AXES_POSITION, facecolor="white")
+
+    # MATLAB scales TickLength by the longer side of the axes.
+    width, height = spec_ax.get_position().size * fig.get_size_inches()
+    tick_length = _TICK_LENGTH_FRAC * max(width, height) * 72
+    spec_ax.tick_params(direction="in", length=tick_length, labelsize=_AXES_FONTSIZE_L)
+    spec_ax.xaxis.set_major_locator(MaxNLocator(nbins=12, steps=[1, 5, 10]))
+    spec_ax.set_xlabel("Frequency (Hz)", fontsize=_AXES_FONTSIZE_L)
+    spec_ax.set_ylabel(r"Log Power Spectral Density 10*log$_{10}$($\mu$V$^2$/Hz)", fontsize=_AXES_FONTSIZE_L)
+    spec_ax.spines[["top", "right"]].set_visible(False)
+    return fig, spec_ax
+
+
+def _map_cells(count):
+    axes = [sbplot(3, count, slot + 1) for slot in range(count)]
+    # Save the grid cells before topoplot shrinks the axes to preserve equal aspect.
+    return axes, [ax.get_position().bounds for ax in axes]
+
+
+def _draw_map(ax, values, locs, options, label, fontsize):
+    _, _, plotrad, _, _ = topoplot(values, locs, axes=ax, **options)
+    if plotrad < 0.55:
+        ax.set_xlim(-0.55, 0.55)
+        ax.set_ylim(-plotrad, 0.58)
+    else:
+        ax.set_xlim(-plotrad, plotrad)
+        ax.set_ylim(-plotrad, plotrad)
+    ax.set_zorder(2)
+    ax.set_title(label, fontweight="bold", fontsize=fontsize)
+
+
+def _connect_map(fig, spec_ax, start, cell, color, linewidth):
+    x, y, width, height = cell
+    # spectopo.m offsets the endpoint in an overlay spanning the default axes height.
+    offset = DEFAULT_AXES_POSITION[3] * min(width, height) / 2.5
+    fig.add_artist(
+        ConnectionPatch(
+            xyA=start,
+            coordsA=spec_ax.transData,
+            xyB=(x + width / 2, y + height / 2 - offset),
+            coordsB=fig.transFigure,
+            color=color,
+            linewidth=linewidth,
+            zorder=1,
+        )
+    )
+
+
+def _polarity_colorbar(fig, cell, options):
+    x, y, width, height = cell
+    cbar_ax = fig.add_axes([x + width + 0.02, y, 0.03, height])
+    cmap = plt.get_cmap(options.get("colormap") or "turbo")
+    colorbar = fig.colorbar(ScalarMappable(cmap=cmap, norm=Normalize(vmin=-1, vmax=1)), cax=cbar_ax)
+    colorbar.set_ticks([-0.8, 0, 0.8])
+    colorbar.set_ticklabels(["-", "", "+"])
+    colorbar.ax.tick_params(length=0, labelsize=_CBAR_FONTSIZE)
+
+
 def _draw_maps_row(
     fig: Any,
     spec_ax: Any,
@@ -347,46 +409,18 @@ def _draw_maps_row(
 
     Each map is scaled independently (``maplimits='absmax'``), so the shared
     colorbar is polarity-only (``+``/``-``), not a common data scale."""
-    count = len(scalp_values)
-    top_y, top_h = 0.66, 0.26
-    left, right = 0.10, 0.88
-    slot = (right - left) / count
-    map_w = min(slot * 0.92, 0.24)
+    map_axes, cells = _map_cells(len(scalp_values))
     plot_options = {"electrodes": "off", "maplimits": "absmax", **(topoplot_options or {})}
+    for ax, values, label in zip(map_axes, scalp_values, scalp_labels):
+        _draw_map(ax, values, locs, plot_options, label, _AXES_FONTSIZE_L)
+    _polarity_colorbar(fig, cells[-1], plot_options)
 
-    map_axes = []
-    for index, (values, label) in enumerate(zip(scalp_values, scalp_labels)):
-        center = left + slot * (index + 0.5)
-        topo_ax = fig.add_axes([center - map_w / 2, top_y, map_w, top_h])
-        topoplot(values, locs, axes=topo_ax, **plot_options)
-        topo_ax.set_title(label, fontweight="bold", fontsize=11)
-        map_axes.append(topo_ax)
-
-    cbar_ax = fig.add_axes([0.92, top_y + 0.02, 0.02, top_h - 0.06])
-    cmap = plt.get_cmap((topoplot_options or {}).get("colormap") or "turbo")
-    colorbar = fig.colorbar(ScalarMappable(cmap=cmap, norm=Normalize(vmin=-1, vmax=1)), cax=cbar_ax)
-    # Inset the +/- labels from the bar ends (EEGLAB places them at the outermost
-    # ticks, not flush with the extremes). Purely cosmetic; the bar still spans the
-    # full gradient and does not drive the per-map scalp colors.
-    colorbar.set_ticks([-0.8, 0, 0.8])
-    colorbar.set_ticklabels(["-", "", "+"])
-    colorbar.ax.tick_params(length=0)
-
-    for topo_ax, freq in zip(map_axes, requested_freqs):
+    for cell, freq in zip(cells, requested_freqs):
         freq_index = int(np.argmin(np.abs(frequency_values - freq)))
         column = spectra[:, freq_index]
         y_low, y_high = float(np.nanmin(column)), float(np.nanmax(column))
         spec_ax.plot([freq, freq], [y_low, y_high], color="k", linewidth=2.0, zorder=5)
-        fig.add_artist(
-            ConnectionPatch(
-                xyA=(freq, y_high),
-                coordsA=spec_ax.transData,
-                xyB=(0.5, 0.05),
-                coordsB=topo_ax.transAxes,
-                color="k",
-                linewidth=0.5,
-            )
-        )
+        _connect_map(fig, spec_ax, (freq, y_high), cell, "k", 0.5)
 
 
 def _scalp_maps(
@@ -507,8 +541,8 @@ def plot_component_spectra(
     comp_locs = chanlocs_as_list(chanlocs)
     composite_locs = chanlocs_as_list(channel_chanlocs) if channel_chanlocs is not None else comp_locs
 
-    fig = plt.figure(figsize=(8.6, 6.4))
-    spec_ax = fig.add_axes([0.12, 0.10, 0.78, 0.52])
+    draw_maps = _locations_usable(comp_locs)
+    fig, spec_ax = _spectrum_figure(draw_maps)
     trace_labels = {}
     selected = {int(row) for row in sel}
     for row in range(ncomp):
@@ -526,9 +560,6 @@ def plot_component_spectra(
     spec_ax.plot(frequency_values, data_rms, color="k", linewidth=2.5, zorder=6)
     _enable_trace_identification(fig, trace_labels)
 
-    spec_ax.set_xlabel("Frequency (Hz)")
-    spec_ax.set_ylabel(r"Log Power Spectral Density 10*log$_{10}$($\mu$V$^2$/Hz)")
-    spec_ax.spines[["top", "right"]].set_visible(False)
     effective_freqrange = _effective_freqrange(freqrange, x_lim)
     low, high, min_idx, max_idx = frequency_window(frequency_values, freqs_req, effective_freqrange)
     if _numeric_values(effective_freqrange).size < 2:
@@ -567,42 +598,24 @@ def plot_component_spectra(
             )
         )
 
-    draw_maps = _locations_usable(comp_locs)
     if draw_maps:
-        count = len(map_specs)
-        top_y, top_h = 0.68, 0.24
-        left, right = 0.07, 0.86
-        slot = (right - left) / count
-        map_w = min(slot * 0.9, 0.16)
-        slot_lefts = [left + slot * i for i in range(count)]
+        head_axes, cells = _map_cells(len(map_specs))
         spec_pos = spec_ax.get_position()
         marker_x = spec_pos.x0 + spec_pos.width * (f0 - low) / (high - low)
-        realpos = _closestplot_slots(marker_x, slot_lefts)
+        realpos = _closestplot_slots(marker_x, [cell[0] for cell in cells])
+        # EEGLAB raises the composite map above the component projections.
+        slot = realpos[0]
+        x, y, width, height = cells[slot]
+        cells[slot] = (x, y + 0.04, width, height)
+        head_axes[slot].set_position(cells[slot])
         map_options = _merge_clim_options(topoplot_options, c_lim)
         plot_options = {"electrodes": "off", "maplimits": "absmax", **(map_options or {})}
         for index, (values, label, colr, yval, lw, map_locs) in enumerate(map_specs):
-            center = slot_lefts[realpos[index]] + slot / 2
-            # Raise the composite map (index 0) so it stands out above the component row (EEGLAB spectopo).
-            map_y = top_y + 0.04 if index == 0 else top_y
-            topo_ax = fig.add_axes([center - map_w / 2, map_y, map_w, top_h])
-            topoplot(values, map_locs, axes=topo_ax, **plot_options)
-            topo_ax.set_title(label, fontweight="bold", fontsize=11)
-            fig.add_artist(
-                ConnectionPatch(
-                    xyA=(f0, yval),
-                    coordsA=spec_ax.transData,
-                    xyB=(0.5, 0.0),
-                    coordsB=topo_ax.transAxes,
-                    color=colr,
-                    linewidth=lw,
-                )
-            )
-        cbar_ax = fig.add_axes([0.90, top_y + 0.02, 0.02, top_h - 0.06])
-        cmap = plt.get_cmap((topoplot_options or {}).get("colormap") or "turbo")
-        colorbar = fig.colorbar(ScalarMappable(cmap=cmap, norm=Normalize(vmin=-1, vmax=1)), cax=cbar_ax)
-        colorbar.set_ticks([-0.8, 0, 0.8])
-        colorbar.set_ticklabels(["-", "", "+"])
-        colorbar.ax.tick_params(length=0)
+            slot = realpos[index]
+            fontsize = _AXES_FONTSIZE_L if index == 0 else _COMP_TITLE_FONTSIZE
+            _draw_map(head_axes[slot], values, map_locs, plot_options, label, fontsize)
+            _connect_map(fig, spec_ax, (f0, yval), cells[slot], colr, lw)
+        _polarity_colorbar(fig, cells[-1], plot_options)
 
     if title:
         fig.suptitle(title, fontsize=12)
