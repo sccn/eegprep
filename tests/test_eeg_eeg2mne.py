@@ -106,8 +106,52 @@ class TestEEGEEG2MNE(unittest.TestCase):
 SAMPLES = Path(__file__).resolve().parents[1] / 'sample_data'
 
 
+def _assert_same_recording(actual, expected):
+    np.testing.assert_array_equal(actual.get_data(), expected.get_data())
+    assert actual.ch_names == expected.ch_names
+    assert actual.get_channel_types() == expected.get_channel_types()
+    np.testing.assert_array_equal(
+        [ch['loc'][:3] for ch in actual.info['chs']], [ch['loc'][:3] for ch in expected.info['chs']]
+    )
+    np.testing.assert_array_equal(actual.times, expected.times)
+
+
 @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
 class TestInMemoryConversion(unittest.TestCase):
+    def test_continuous_matches_saved_set(self):
+        eeg = pop_loadset(SAMPLES / 'eeglab_data.set')
+        raw = eeg_eeg2mne(eeg)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'saved.set'
+            pop_saveset(eeg, str(path))
+            expected = mne.io.read_raw_eeglab(path, preload=True)
+            _assert_same_recording(raw, expected)
+            self.assertEqual(len(raw.annotations), 154)
+            self.assertEqual(list(raw.annotations.description), list(expected.annotations.description))
+            np.testing.assert_array_equal(raw.annotations.onset, expected.annotations.onset)
+            np.testing.assert_array_equal(raw.annotations.duration, expected.annotations.duration)
+
+    def test_epochs_match_saved_set(self):
+        eeg = pop_loadset(SAMPLES / 'eeglab_data_epochs_ica.set')
+        epochs = eeg_eeg2mne(eeg)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'saved.set'
+            pop_saveset(eeg, str(path))
+            expected = mne.read_epochs_eeglab(path)
+            _assert_same_recording(epochs, expected)
+
+            # MNE joins each epoch's event types and keeps only the first event sample.
+            names = {code: name for name, code in expected.event_id.items()}
+            groups = [[] for _ in range(len(epochs))]
+            for annotation in epochs.annotations:
+                groups[int(annotation['extras']['epoch']) - 1].append(annotation)
+            self.assertEqual(
+                [[str(a['description']) for a in group] for group in groups],
+                [names[code].split('/') for code in expected.events[:, 2]],
+            )
+            first = [(min(a['onset'] for a in group) - epochs.tmin) * epochs.info['sfreq'] for group in groups]
+            np.testing.assert_allclose(first, expected.events[:, 0], rtol=0, atol=1e-6)
+
     def test_no_file_bridge_or_path_mutation(self):
         eeg = pop_loadset(SAMPLES / 'eeglab_data.set')
         paths = {key: eeg[key] for key in ('filename', 'filepath', 'datfile', 'saved')}
