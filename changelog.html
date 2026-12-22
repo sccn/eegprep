@@ -505,6 +505,11 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_eegrej</span></code> now adds the duration of each boundary inside a removed
+region to the new boundary without dropping other events that shift to
+the same latency. It handles boundaries shifted to latency zero as EEGLAB
+does, keeps a boundary on the last sample and preserves both final events
+when they share a type and latency. (#1353)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_mne2eeg_epochs(epochs,</span> <span class="pre">ica)</span></code> now returns exactly what
 <code class="docutils literal notranslate"><span class="pre">eeg_mne2eeg(epochs,</span> <span class="pre">ica=ica)</span></code> returns. With default settings, EEG data
 and <code class="docutils literal notranslate"><span class="pre">icaact</span></code> are in microvolts, 1,000,000 times the earlier values in volts.
