@@ -513,6 +513,18 @@ in memory (#23). They preserve channel types and units, electrode positions,
 fiducials, fractional event latencies, scalar event fields, recording metadata
 and ICA decompositions. Use <code class="docutils literal notranslate"><span class="pre">return_ica=True</span></code> to get an MNE ICA object and
 <code class="docutils literal notranslate"><span class="pre">ica=</span></code> to import a fitted decomposition. (#1330)</p></li>
+<li><p>Before ICA training, <code class="docutils literal notranslate"><span class="pre">runica</span></code> now orients every PCA axis so its first
+entry of largest magnitude is positive. With default starting weights,
+<code class="docutils literal notranslate"><span class="pre">weights</span></code>, <code class="docutils literal notranslate"><span class="pre">bias</span></code> and <code class="docutils literal notranslate"><span class="pre">activations</span></code> can change sign, as can <code class="docutils literal notranslate"><span class="pre">icaweights</span></code>,
+<code class="docutils literal notranslate"><span class="pre">icawinv</span></code>, <code class="docutils literal notranslate"><span class="pre">icaact</span></code> and <code class="docutils literal notranslate"><span class="pre">etc.icaweights_beforerms</span></code> in <code class="docutils literal notranslate"><span class="pre">eeg_runica</span></code> and
+<code class="docutils literal notranslate"><span class="pre">pop_runica</span></code>. These sign changes preserve channel projections.
+<code class="docutils literal notranslate"><span class="pre">posact='on'</span></code> still orients maps, weights and activations by peak
+activation. The bias and results with custom starting weights are now
+independent of eigenvector signs in both modes. With <code class="docutils literal notranslate"><span class="pre">posact='off'</span></code> and
+PCA, each final map with an absolute channel sum above 0.3 times
+<code class="docutils literal notranslate"><span class="pre">sum(abs(w))</span></code> gets a positive sum, and any other map a positive first
+entry of largest magnitude, as in sccn/eeglab#1072. Runs without PCA are
+unchanged. (#1326)</p></li>
 <li><p>Calling <code class="docutils literal notranslate"><span class="pre">pop_readlocs()</span></code> now opens a file chooser and an import window.
 Check the format, skip header rows, assign custom columns and preview the
 electrode map before importing. Use <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code> to save the choices

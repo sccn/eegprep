@@ -674,6 +674,16 @@ average-reference direction, where the gain comes from rounding in
 estimate is below the channel count. Compare spheres on the signal
 subspace, or compare the <code class="docutils literal notranslate"><span class="pre">pop_runica</span></code> decomposition to the rank-reduced
 PCA projection.</p>
+<p>Before training with PCA, each principal axis is oriented so its first
+entry of largest magnitude is positive. This makes the training bias
+and the interpretation of starting weights independent of eigenvector
+signs. <code class="docutils literal notranslate"><span class="pre">posact='on'</span></code> still orients the final component maps, weights
+and activations so each peak activation is positive. With
+<code class="docutils literal notranslate"><span class="pre">posact='off'</span></code>, a component map <code class="docutils literal notranslate"><span class="pre">w</span></code> whose channel sum exceeds 0.3
+times <code class="docutils literal notranslate"><span class="pre">sum(abs(w))</span></code> in absolute value is oriented to a positive sum,
+and any other map so its first entry of largest magnitude is positive.
+The component’s weights row, activation and nonzero bias follow the
+map. Both steps match sccn/eeglab#1072.</p>
 <p>On the average-referenced tutorial recording, the rank-31 PCA projectors
 from <code class="docutils literal notranslate"><span class="pre">eig</span></code> agree between EEGLAB d0963be9 (MATLAB R2025b) and EEGPrep to
 2.3e-13, and the <code class="docutils literal notranslate"><span class="pre">runica</span></code> projectors agree to 1.7e-13. EEGPrep’s

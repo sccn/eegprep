@@ -633,6 +633,35 @@ stage, so that stage reduces rank the same way. A direct <code class="docutils l
 call does not reduce rank. Its sphering matrix is
 <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">inv(sqrtm(cov(data)))</span></code>, which is not meaningful along the
 average-reference direction.</p>
+<p>For both explicit and automatic PCA, <code class="docutils literal notranslate"><span class="pre">runica</span></code> orients each principal
+axis before training so its first entry of largest magnitude is positive.
+This makes the training bias and the interpretation of starting weights
+independent of the signs chosen by the eigensolver. With <code class="docutils literal notranslate"><span class="pre">posact='on'</span></code>,
+<code class="docutils literal notranslate"><span class="pre">runica</span></code> still orients the final maps, weights and activations so each
+component’s largest absolute activation is positive. This last step leaves
+the training bias unchanged.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">posact='off'</span></code>, the default, <code class="docutils literal notranslate"><span class="pre">runica</span></code> then orients each component
+map <code class="docutils literal notranslate"><span class="pre">w</span></code> after training. When the absolute channel sum exceeds 0.3 times
+<code class="docutils literal notranslate"><span class="pre">sum(abs(w))</span></code>, the map is mostly one sign and is flipped if needed so its
+sum is positive. Any other map gets a positive first entry of largest
+magnitude. This is a display convention that favors positive maps for
+mostly one-signed components. It does not establish the direction of a
+dipole, because the channel sum depends on the EEG reference. When ICA
+uses all the channels of an average reference and PCA removes the null
+direction, each map sums to about zero, so its largest entry decides. With
+a subset of those channels (<code class="docutils literal notranslate"><span class="pre">chanind</span></code>), the sum rule can still apply.
+The component’s weights row, activation and nonzero bias change sign with
+its map, so channel projections do not change.</p>
+<p>On the double precision tutorial recording with <code class="docutils literal notranslate"><span class="pre">pca=16</span></code>, EEGPrep and
+the <code class="docutils literal notranslate"><span class="pre">runica</span></code> of sccn/eeglab#1072 with <code class="docutils literal notranslate"><span class="pre">'pythoncompat',</span> <span class="pre">'on'</span></code> give all
+16 components the same sign. After matching component order,
+<code class="docutils literal notranslate"><span class="pre">weights</span> <span class="pre">*</span> <span class="pre">sphere</span></code> agrees to 1e-15 and the maps, its pseudo-inverse, to
+3.3e-13.</p>
+<p>EEGLAB versions before sccn/eeglab#1072 keep the eigenvector signs chosen
+by the eigensolver. With the default starting weights, a map and its
+activity can both have the opposite sign there while projecting back to the
+same channel signals. With custom starting weights, different PCA signs can
+change the ICA solution.</p>
 <p>The rank-31 reconstruction is the PCA projection of the recording. On the
 average-referenced tutorial data, EEGPrep stays on that projection to
 5.4e-13. EEGLAB’s projectors agree with EEGPrep’s to 2.3e-13 before scaling.
