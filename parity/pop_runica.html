@@ -547,8 +547,9 @@ comparison is made and what its bound means is explained in <a class="reference 
 list of algorithms and the size of the window on macOS differ.</p></td>
 </tr>
 <tr class="row-even"><th class="stub"><p>Output</p></th>
-<td><p>The 32 scalp maps show the same components with the same polarity. The
-layout of the figure differs.</p></td>
+<td><p>The 32 scalp maps show the same components with the same polarity, and
+the small colour bar is beside the last map in both programs. The EEGPrep
+figure and its maps are larger, on a white background.</p></td>
 </tr>
 <tr class="row-odd"><th class="stub"><p>Numbers</p></th>
 <td><p>6 of 7 test cases are within the bound on macOS and on Linux. <strong>1 fails:</strong>
@@ -775,9 +776,9 @@ test machine, and most of it was off the screen.</p></td>
 <section id="how-it-was-made">
 <h2>How it was made<a class="headerlink" href="#how-it-was-made" title="Link to this heading">#</a></h2>
 <ul class="simple">
-<li><p><strong>Date:</strong> 2026-12-19 (UTC).</p></li>
-<li><p><strong>EEGLAB:</strong> commit <a class="reference external" href="https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f">7620314bc</a> of the default branch, a clean clone on each system.</p></li>
-<li><p><strong>EEGPrep:</strong> commit <a class="reference external" href="https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7">e7558a9a6</a> of the default branch, a clean clone on each system.</p></li>
+<li><p><strong>Date:</strong> 2026-12-21 (UTC).</p></li>
+<li><p><strong>EEGLAB:</strong> commit <a class="reference external" href="https://github.com/sccn/eeglab/commit/5fde9dc0c0e4a71f92414eb0d4133da561a6eb22">5fde9dc0c</a> of the default branch, a clean clone on each system.</p></li>
+<li><p><strong>EEGPrep:</strong> commit <a class="reference external" href="https://github.com/sccn/eegprep/commit/7f7e403c783f3d2a154fdbb1b7192370ca7584a0">7f7e403c7</a> of the default branch, a clean clone on each system.</p></li>
 <li><p><strong>Input files:</strong> <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data.set</span></code> and <code class="docutils literal notranslate"><span class="pre">sample_data/eeglab_data_epochs_ica.set</span></code> of that EEGLAB commit, with their <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> files. Their SHA-256 digests are the same on every system.</p></li>
 <li><p><strong>Threads:</strong> one computing thread in both programs.</p></li>
 <li><p><strong>EEGLAB options:</strong> <code class="docutils literal notranslate"><span class="pre">option_single</span></code> is 1 (1 is the default of EEGLAB: data in single precision).</p></li>
@@ -881,16 +882,16 @@ test machine, and most of it was off the screen.</p></td>
 </thead>
 <tbody>
 <tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eeglab_mac.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">741e14b4092826fbac7f660e1970ad08df90e7790f086092bbc6ef58136f7880</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">92b0a9e0f4f057242289cbfd5748254e02df3655a6845d694a8451d5922f2ac8</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eeglab_mac.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">13a16656948dbe6c64ae8430d24c13f9e200ae54bdf60b03abe18754d3e57b42</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">ff7175e8bda52351c3b5a2976d489be90a23d0efaadd10e90f8b3f1b8f249830</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eegprep_mac.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">b07e7d8f614de87e2ddd2904fa64e0b795a061b3a76a6597612ddd47fde7d264</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">2523a6130127faab97cbd3b4f27e787d9b9315a25bd3f3640f3b76a76de6da06</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eegprep_mac.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">d30325206dd9696baa09a736ae0a8b9551a67e68edba8ad8d33f533fcb186488</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">6ac35f6be9c182a2b9a4155eb6d051642e7698f72f18b9a8c1b2ab9461dff83b</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">window_eeglab_linux.png</span></code></p></td>
 <td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">2ccef8aa6b4615384678486096d90381ce238d1c28c0739b94d2d67c44e7fd23</span></code></p></td>
@@ -902,7 +903,7 @@ test machine, and most of it was off the screen.</p></td>
 <td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">38f382dac5421e70bbcd9fb67b4e0e1ff6306c18568e243da56f0d3ccb8ece01</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">output_eegprep_linux.png</span></code></p></td>
-<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">12a1b013da235286d1a6f4f2d300f43e0e9e262a6db107bc42b49d3228f9c2b3</span></code></p></td>
+<td><p class="sd-card-text"><code class="docutils literal notranslate"><span class="pre">18998e9d5d732c016a9a4a43e14a16d2f9d01bda58b92ca527183ae977424d32</span></code></p></td>
 </tr>
 </tbody>
 </table>
@@ -955,21 +956,27 @@ EEGLAB, and its check box is smaller.</p></li>
 <p>The window differences are followed in issue
 <a class="reference external" href="https://github.com/sccn/eegprep/issues/1213">#1213</a>.</p>
 <p><strong>Output</strong></p>
-<p>The figure is drawn by <code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code>.</p>
+<p>The figure is drawn by <code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code>. Since pull request
+<a class="reference external" href="https://github.com/sccn/eegprep/pull/1341">#1341</a> (issue
+<a class="reference external" href="https://github.com/sccn/eegprep/issues/1338">#1338</a>) EEGPrep keeps its own
+figure layout and draws a small colour bar beside the last map, as EEGLAB does.</p>
 <ul class="simple">
 <li><p><strong>The EEGPrep figure is larger:</strong> 1260 × 1079 points against 900 × 956 on
 macOS, and 1270 × 1273 pixels against 910 × 962 on Linux. Its maps are larger
-too.</p></li>
-<li><p><strong>The colour bar is not at the same place.</strong> EEGLAB draws a small one after the
-last map. EEGPrep draws a tall one at the right of the figure.</p></li>
+too, about 98 points across against 62 on macOS, and 117 pixels against 64 on
+Linux.</p></li>
 <li><p><strong>The background is white in EEGPrep</strong> and light blue in EEGLAB. The titles
-(<code class="docutils literal notranslate"><span class="pre">IC</span> <span class="pre">1</span></code>, …) are bold in EEGLAB and regular in EEGPrep. The electrode
-markers are smaller in EEGPrep.</p></li>
+(<code class="docutils literal notranslate"><span class="pre">IC</span> <span class="pre">1</span></code>, …) are bold in EEGLAB and regular in EEGPrep.</p></li>
+<li><p><strong>The electrode markers have the same size on screen in both programs</strong>, about
+3.5 points across on macOS and 3 pixels on Linux, so they look finer on the
+larger EEGPrep maps. The head outline is about as thick in both, 3.5 points
+on macOS, and 4 pixels against 3 on Linux.</p></li>
 <li><p>The EEGLAB figure has the MATLAB figure toolstrip and the EEGPrep figure has
-the Matplotlib toolbar. This difference is intended.</p></li>
+the Matplotlib toolbar, and the fonts differ. This difference is intended.</p></li>
 </ul>
-<p>The figure differences are followed in issue
-<a class="reference external" href="https://github.com/sccn/eegprep/issues/1215">#1215</a>.</p>
+<p>The larger figure, the white background and the regular titles are intended:
+the EEGPrep layout was kept by decision in issue
+<a class="reference external" href="https://github.com/sccn/eegprep/issues/1338">#1338</a>.</p>
 </section>
 </section>
 
