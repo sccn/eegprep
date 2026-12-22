@@ -39,6 +39,7 @@ from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.timefreqfunc.newtimef import newtimef
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbaseln
+from eegprep.functions.timefreqfunc.timefreq import _padratio
 
 
 MEASURE_NAMES = ("erp", "spec", "ersp", "itc")
@@ -953,7 +954,7 @@ def _fill_missing_component_rows(values: list[list[np.ndarray | None]], shape: i
 
 def _ersp_freqs(freqs: Any, cycles: Any, padratio: float, srate: float, limits: list[float]) -> np.ndarray:
     """Apply the 3 Hz lower limit of std_ersp.m when the window fits."""
-    freqs = np.array([0, srate / 2] if freqs is None else freqs, dtype=float).reshape(-1)
+    freqs = np.array([0, srate / 2]) if freqs is None else numeric_vector(freqs)
     cycles = numeric_vector(cycles)
     # In compute_ersp_times.m, MATLAB's `if cycles == 0` requires all elements to be zero.
     window = 1 / (_ERSP_LOWFREQ * padratio) if np.all(cycles == 0) else cycles[0] / _ERSP_LOWFREQ
@@ -967,7 +968,7 @@ def _newtimef(data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]):
     limits = [float(eeg.get("xmin", 0) or 0) * 1000.0, float(eeg.get("xmax", 0) or 0) * 1000.0]
     srate = float(eeg.get("srate", 1.0) or 1.0)
     cycles = _ERSP_CYCLES if params.get("cycles") is None else params["cycles"]
-    padratio = _ERSP_PADRATIO if params.get("padratio") is None else params["padratio"]
+    padratio = _padratio(_ERSP_PADRATIO if params.get("padratio") is None else params["padratio"])
     return newtimef(
         data,
         int(eeg.get("pnts", data.shape[0]) or data.shape[0]),

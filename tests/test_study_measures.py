@@ -367,6 +367,26 @@ def test_matlab_std_ersp_matches_std_precomp(eeglab_matlab_engine, params):
     _check_ersp_group(_sample_ersp_group(params), np.ravel(freqs), np.ravel(times), ersp, itc)
 
 
+@pytest.mark.parametrize(
+    ("written", "equivalent"),
+    [
+        ({"freqs": "5:5:40"}, {"freqs": [5, 10, 15, 20, 25, 30, 35, 40]}),
+        ({"cycles": 0, "padratio": [2.0]}, {"cycles": 0, "padratio": 2}),
+    ],
+)
+def test_std_precomp_ersp_accepts_the_forms_written_in_the_dialog(written, equivalent):
+    """pop_precomp.m evaluates the parameter text: a colon range and a one element vector are valid."""
+    actual, expected = _sample_ersp_group(written), _sample_ersp_group(equivalent)
+    for field in ("erspfreqs", "ersptimes", "erspdata", "itcdata"):
+        np.testing.assert_array_equal(np.asarray(actual[field]), np.asarray(expected[field]))
+
+
+def test_std_precomp_ersp_rejects_a_zero_padratio():
+    """newtimef.m lines 699 to 702."""
+    with pytest.raises(ValueError, match="padratio must be an integer power of two"):
+        _sample_ersp_group({"cycles": 0, "padratio": 0})
+
+
 # MATLAB R2025b, EEGLAB 7620314bc: eegprep_test_std_ersp on _SAMPLE_EPOCHS cut to `pnts` samples from
 # -156.25 ms. The 3 Hz window of std_ersp.m fits from 44 samples on; below that the lower limit stays at
 # 0 Hz. Every case returns the 16 Hz bin for all rows but the last, which is 64 Hz.
