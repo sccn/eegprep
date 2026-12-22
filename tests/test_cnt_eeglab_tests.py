@@ -1,12 +1,9 @@
-"""Executable ports of the current EEGLAB CNT loader wrappers.
+"""CNT loader tests.
 
-Upstream suite: sccn/eeglab_tests@fec88f9ffe7c225eb1de8924db8b6a3e0d53a4d9
-EEGLAB tree: sccn/eeglab@d0963be9d81acc5b66e84f8d3d7c89e3ce127cc4
+The test_upstream_* cases use eeglab_backend on the original recordings.
+Default Python tests write small CNT files to exercise format and option handling.
+See tests/eeglab_tests/__init__.py for the EEGLAB and suite pins.
 CNT implementation: sccn/neuroscanio@5915f10abac2db12f07876b9cf994371973f6c49
-
-The two upstream recordings are 14 MB and 27 MB Git LFS objects. These tests
-generate specification-level CNT files so ordinary CI executes every option
-path without copying those binary recordings into EEGPrep.
 """
 
 from __future__ import annotations

@@ -10,6 +10,10 @@ the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 Unreleased
 ==========
 
+- Package help now describes overloaded functions. The API guide clarifies
+  LIMO limits and binary reader validation. Import ``ICADefaults`` from
+  ``eegprep.functions.sigprocfunc.icadefs`` instead of ``eegprep`` (#393).
+
 - ``eeg_eeg2mne`` and ``eeg_mne2eeg`` now convert continuous and epoched data
   in memory (#23). They preserve channel types and units, electrode positions,
   fiducials, fractional event latencies, scalar event fields, recording metadata

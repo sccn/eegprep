@@ -1,3 +1,10 @@
+"""BDF records and trigger decoding.
+
+The test_upstream_* cases use eeglab_backend for the suite's BDF contracts.
+The Python tests write local BDF fixtures for header, record and event checks.
+See tests/eeglab_tests/__init__.py for the EEGLAB and suite pins.
+"""
+
 from __future__ import annotations
 
 from pathlib import Path
