@@ -513,6 +513,11 @@ Channel positions are in metres, 1/1000 of the earlier values in millimetres.
 and <code class="docutils literal notranslate"><span class="pre">ref</span></code> is now <code class="docutils literal notranslate"><span class="pre">'common'</span></code> for plain MNE epochs where it was <code class="docutils literal notranslate"><span class="pre">'average'</span></code>.
 With default ICA scaling, <code class="docutils literal notranslate"><span class="pre">icaweights</span></code> and <code class="docutils literal notranslate"><span class="pre">icawinv</span></code> are unchanged apart
 from rounding. Remove any scaling your code applied to the earlier output. (#1350)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_eegrej</span></code> now removes ordinary events within either the original or the
+rounded and clamped limits, including the endpoints, matching EEGLAB since
+sccn/eeglab#1088. This also applies to time ranges in <code class="docutils literal notranslate"><span class="pre">pop_select</span></code>.
+Boundaries one sample apart now keep their separate durations even in long
+recordings. (#1349)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code> keeps the earlier EEGPrep figure layout and places a compact
 color bar beside the last plotted scalp map on each page. Signed component
 maps use <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">+</span></code> labels. (#1215, #1338)</p></li>
