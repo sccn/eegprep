@@ -11,13 +11,16 @@ Readers and writers for EEG datasets, channel locations, and MNE interchange.
 Real recording checks
 ---------------------
 
-The MATLAB comparisons in `#484 <https://github.com/sccn/eegprep/pull/484>`_
-covered real recordings for ``pop_loadbv``, ``readegi``, ``pop_readegi``,
-``pop_readsegegi``, ``pop_importegimat`` and BDF through ``pop_biosig``.
-Default Python tests use generated files for ``loadcnt``, ``pop_loadcnt``,
-``read_erpss``, ``pop_read_erpss``, ``openbdf``, ``readbdf`` and ``writegdf``.
-`Issue #391 <https://github.com/sccn/eegprep/issues/391>`_ tracks separate
-MATLAB checks for those functions, including GDF readback.
+The MATLAB comparisons in ``tests/test_binary_recording_reference.py``
+(`#484 <https://github.com/sccn/eegprep/pull/484>`_ and
+`#1324 <https://github.com/sccn/eegprep/pull/1324>`_) cover real recordings
+for ``pop_loadbv``, ``readegi``, ``pop_readegi``, ``pop_readsegegi``,
+``pop_importegimat``, BDF through ``pop_biosig``, ``loadcnt``,
+``pop_loadcnt``, ``read_erpss``, ``pop_read_erpss``, ``openbdf`` and
+``readbdf``. They also write GDF files with ``pop_writeeeg`` and ``writegdf``
+and read them back in both directions. Default Python tests use generated
+files, so an ordinary test run needs neither MATLAB nor the Git LFS
+recordings.
 
 Functions
 ---------

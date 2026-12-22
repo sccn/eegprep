@@ -1115,8 +1115,9 @@ Use ``tests/test_*_eeglab_tests.py`` for modules with upstream contracts.
 Name new contracts ``test_reference_*`` or ``test_upstream_*`` and request
 ``eeglab_backend``. In mixed modules, describe which checks use that fixture
 and which run only in Python. Refer to ``tests/eeglab_tests/__init__.py``
-for the EEGLAB and eeglab_tests pins. Keep commit hashes out of module
-docstrings. Put new Python-only tests in ``tests/test_<module>.py``.
+for the EEGLAB and eeglab_tests pins. Keep EEGLAB and eeglab_tests commit
+hashes out of module docstrings. Put new Python-only tests in
+``tests/test_<module>.py``.
 
 Use ``stale_skip`` only when every stale-policy field in the matrix is false:
 the function is not menu-reachable, not a documented user API, not called by an
