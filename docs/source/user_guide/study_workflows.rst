@@ -212,7 +212,9 @@ The default 3 Hz wavelet spans about 1.11 s, more than the 1 s that selects
 it. On epochs between these two lengths ``std_precomp`` and the **Test**
 button stop with an error that names both lengths. EEGLAB stops there too.
 Set a higher lower limit, such as ``erspparams={"freqs": [4, 50]}``, or use
-longer epochs.
+longer epochs. Times requested with ``timesout`` must lie at least half a
+wavelet (about 0.56 s at 3 Hz) from each end of the epoch. When none does,
+the error gives the interval that can be computed.
 
 Channel and component precomputation open separate dialogs. Select a measure
 to edit its parameters. Component precomputation can include all components or

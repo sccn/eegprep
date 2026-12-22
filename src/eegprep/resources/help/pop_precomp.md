@@ -67,6 +67,10 @@ three cycles). On epochs between these two lengths the computation stops with
 a "Not enough data points" error, as in EEGLAB. Raise the lower limit, for
 example `'freqs', [4 50]`, or use longer epochs.
 
+Times requested with `timesout` must lie at least half a wavelet (about
+0.56 s at 3 Hz) from each end of the epoch. When none does, the error gives
+the interval that can be computed.
+
 Ok keeps the dialog open and says why when EEGPrep cannot do what is checked:
 
 - no measure is checked
