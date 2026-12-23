@@ -1053,6 +1053,22 @@ def test_chanedit_bem_lookup_aliases_turn_the_nose_to_plus_x(alias):
     assert out["chaninfo"]["originalnosedir"] == "+Y"
 
 
+def test_chanedit_bem_lookup_puts_o9_left_and_o10_right():
+    def lookup_xyz(labels):
+        eeg = _eeg()
+        for chan, label in zip(eeg["chanlocs"], labels, strict=True):
+            chan["labels"] = label
+        out = pop_chanedit(eeg, lookup="standard_1005.elc")
+        assert out["chaninfo"]["nosedir"] == "+X"
+        return np.array([[chan[axis] for axis in "XYZ"] for chan in out["chanlocs"]])
+
+    occipital = lookup_xyz(["O9", "O10"])
+    # O9 and O10 are other names for I1 and I2 in this template (DIPFIT a16281cb).
+    np.testing.assert_array_equal(occipital, lookup_xyz(["I1", "I2"]))
+    # With the nose at +X, +Y is the left ear.
+    assert occipital[0, 1] > 0 > occipital[1, 1]
+
+
 # MATLAB R2025b, both aliases: max absolute difference 7.11e-14, max relative difference 2.35e-13.
 @pytest.mark.parametrize("alias", ["standard_1005.elc", "standard_1005.ced"])
 def test_matlab_chanedit_bem_lookup_matches_eeglab(eeglab_matlab_engine, alias):
