@@ -687,6 +687,9 @@ A missing requested channel also raises an error unless interpolation is on. A s
 an earlier version of EEGPrep whose datasets do not share the same channel order
 must be recomputed with <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>, because <code class="docutils literal notranslate"><span class="pre">recompute='off'</span></code> keeps
 the cached values.</p>
+<p>If you change the component selection with <code class="docutils literal notranslate"><span class="pre">allcomps='on'</span></code> or by editing
+<code class="docutils literal notranslate"><span class="pre">STUDY['datasetinfo'][n]['comps']</span></code>, <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> recomputes the requested
+measures and removes all stored measures from the previous selection.</p>
 <p>For channel measures, <code class="docutils literal notranslate"><span class="pre">rmicacomps='on'</span></code> removes flagged ICA components and
 <code class="docutils literal notranslate"><span class="pre">rmicacomps='processica'</span></code> removes unflagged ones. Use <code class="docutils literal notranslate"><span class="pre">rmclust=[2,</span> <span class="pre">3]</span></code> to
 also remove components from clusters 2 and 3, counting each component once.
