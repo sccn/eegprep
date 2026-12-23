@@ -1,0 +1,1 @@
+``std_precomp`` no longer returns measures from an earlier component selection, and it computes component ERSP and ITC when subjects select different components.
