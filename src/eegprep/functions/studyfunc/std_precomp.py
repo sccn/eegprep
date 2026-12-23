@@ -861,7 +861,7 @@ def _component_time_frequency(
     output = {
         "erspdata": _fill_missing_component_rows(values, tf_shape).tolist(),
         "itcdata": _fill_missing_component_rows(itc_values, tf_shape).tolist(),
-        "powbase": _fill_missing_component_rows(powbase_values, len(freqs)).tolist(),
+        "powbase": _fill_missing_component_rows(powbase_values, (1, len(freqs))).tolist(),
         "times": np.asarray(times, dtype=float).tolist(),
         "freqs": np.asarray(freqs, dtype=float).tolist(),
     }

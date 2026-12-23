@@ -875,6 +875,33 @@ def test_std_precomp_components_follow_a_new_selection(measure, field):
     np.testing.assert_array_equal(study["cluster"][0][field], expected)
 
 
+@pytest.mark.parametrize(("measure", "field"), [("ersp", "erspdata"), ("itc", "itcdata")])
+def test_std_precomp_components_follow_new_pairs_across_subjects(measure, field):
+    first = pop_loadset(str(_SAMPLE_EPOCHS))
+    first["subject"] = "S01"
+    second = deepcopy(first)
+    second["subject"] = "S02"
+    options = {measure: "on", "erspparams": {"cycles": [3, 0.5], "nfreqs": 4, "timesout": 20}}
+    reference, alleeg = pop_study(None, [first], name="One subject")
+    reference["datasetinfo"][0]["comps"] = [1, 2]
+    reference, _ = std_precomp(reference, alleeg, "components", **options)
+    expected = np.asarray(reference["cluster"][0][field])
+
+    study, alleeg = pop_study(None, [first, second], name="Two subjects")
+    study["datasetinfo"][0]["comps"] = [1, 2]
+    study["datasetinfo"][1]["comps"] = [1, 2]
+    study, alleeg = std_precomp(study, alleeg, "components", **options)
+    study["datasetinfo"][0]["comps"] = [1]
+    study["datasetinfo"][1]["comps"] = [2]
+    study, _ = std_precomp(study, alleeg, "components", **options)
+
+    values = np.asarray(study["cluster"][0][field])
+    np.testing.assert_array_equal(values[0, 0], expected[0, 0])
+    np.testing.assert_array_equal(values[1, 1], expected[0, 1])
+    assert np.isnan(values[0, 1]).all()
+    assert np.isnan(values[1, 0]).all()
+
+
 def test_std_precomp_components_drop_measures_of_another_selection():
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Component subset")
     study["datasetinfo"][0]["comps"] = [2, 4]
