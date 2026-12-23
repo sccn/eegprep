@@ -59,6 +59,7 @@ _TRIAL_FIELDS = {
     "spec": ("specdatatrials", "spectrialinfo"),
     "ersp": ("erspdatatrials", "erspsubjinds", "ersptrialinfo"),
     "itc": ("itcdatatrials", "itcsubjinds", "itctrialinfo"),
+    "erpim": (),
 }
 
 # std_spec.m defaults of 'epochrecur' and 'epochlim', in seconds.

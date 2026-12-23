@@ -531,6 +531,22 @@ def test_std_precomp_drops_erpim_of_another_component_selection():
     np.testing.assert_array_equal(image[0], _sample_component_image()[0, [0, 2]])
 
 
+@pytest.mark.parametrize("other", ["erp", "spec"])
+def test_std_precomp_erpim_and_other_channel_measures_keep_each_other(other):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    image_call = {"erpim": "on", "erpimparams": _ERPIM_PARAMS}
+    images, _ = std_precomp(study, alleeg, [1, 2], **image_call)
+    measures, _ = std_precomp(study, alleeg, [1, 2], **{other: "on"})
+    for first, call in ((images, {other: "on"}), (measures, image_call)):
+        second, _ = std_precomp(first, alleeg, [1], **call)
+        selected, untouched = second["changrp"]
+        assert untouched == first["changrp"][1]
+        for field in ("erpimdata", "erpimtimes", "erpimtrials", "erpimevents"):
+            np.testing.assert_array_equal(selected[field], images["changrp"][0][field])
+        np.testing.assert_array_equal(selected[f"{other}data"], measures["changrp"][0][f"{other}data"])
+        assert set(selected["measureinfo"]["computed"]) == {"erpim", other}
+
+
 @pytest.mark.parametrize("kind", ["channels", "components"])
 def test_std_precomp_erpim_sorts_by_event_code_zero(kind):
     """std_erpimage.m lines 243 to 248 sort whenever sorttype is not empty."""
