@@ -162,6 +162,11 @@ def test_recording_import_channel_sample_and_trial_ranges():
     assert selected["trials"] == 49
 
 
+def test_recording_import_rejects_samples_beyond_epoch():
+    with pytest.raises(ValueError, match="Choose sample indices from 1 to 384"):
+        _read_recording(Path("sample_data/eeglab_data_epochs_ica.set"), samples=[1, 385])
+
+
 def test_pop_select_keeps_named_sample_channels(sample_eeg):
     original_data = sample_eeg["data"].copy()
     selected, command = pop_select(sample_eeg, channel=["FPz", "F3"], return_com=True)

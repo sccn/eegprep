@@ -222,7 +222,9 @@ def _select_imported_data(EEG: dict[str, Any], *, channels: Any, samples: Any, t
 def _crop_imported_epochs(EEG: dict[str, Any], start: int, stop: int) -> dict[str, Any]:
     """Import both endpoints, including the final sample that pop_select excludes."""
     if stop > EEG["pnts"]:
-        raise ValueError(f"samples exceed the epoch length of {EEG['pnts']} points")
+        raise ValueError(
+            f"samples exceed the epoch length of {EEG['pnts']} points. Choose sample indices from 1 to {EEG['pnts']}."
+        )
     out = EEG.copy()
     out["data"] = EEG["data"][:, start - 1 : stop, :]
     if not is_empty_value(EEG.get("icaact")):
