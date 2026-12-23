@@ -505,6 +505,12 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> now keeps stored measures on other channels and measures
+omitted from a later call. Recomputing a measure still removes its old
+single trials. Reads and plots of all channels include only channels
+with the requested measure. <code class="docutils literal notranslate"><span class="pre">std_readdata</span></code> reports which channels have
+different time or frequency axes instead of using the first channel’s axes
+for all of them. (#1363)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_eegrej</span></code> now adds the duration of each boundary inside a removed
 region to the new boundary without dropping other events that shift to
 the same latency. It handles boundaries shifted to latency zero as EEGLAB
@@ -551,8 +557,6 @@ points. On Fp1 in the first 20 trials of the first dataset in
 3 to 100 Hz and 200 times from −1540 to 1440 ms. Previously the frequencies
 were linear from 4.69 to 50 Hz and times ran from −1740 to 1640 ms.
 Recompute ERSP and ITC stored by earlier versions with <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>.
-For channels, name in that call every channel and measure to keep: a channel
-call keeps only what it names.
 Recomputing a component measure without <code class="docutils literal notranslate"><span class="pre">savetrials='on'</span></code> now removes the
 single trials stored for it. They were kept under the new frequencies and
 times, and plots of designs that group trials within a dataset drew them.

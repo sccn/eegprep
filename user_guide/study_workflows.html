@@ -719,13 +719,20 @@ measures stored by earlier versions, rerun <code class="docutils literal notrans
 Recomputing a measure removes the single trials stored for it. Add
 <code class="docutils literal notranslate"><span class="pre">savetrials='on'</span></code> when a design variable changes within a dataset: the
 plots of such a design need the trials and ask for them when they are missing.</p>
-<p>A channel call rebuilds <code class="docutils literal notranslate"><span class="pre">STUDY.changrp</span></code> from its own arguments. It keeps
-only the channels and the measures named in that call, so ERP and spectrum
-plots report a missing measure after a refresh that names only ERSP and ITC.
-List every channel and every channel measure to keep, each with the options
-it was first computed with, for example <code class="docutils literal notranslate"><span class="pre">erp='on',</span> <span class="pre">spec='on'</span></code> and the
-original <code class="docutils literal notranslate"><span class="pre">specparams</span></code>. Component measures left out of a call stay in the
-parent cluster.</p>
+<p>A channel call updates only the requested measures on the selected channels.
+For example, recomputing ERSP on Ch1 keeps its ERP and spectrum, all measures
+on Ch2 and the single trials of each measure you kept. Existing channel groups
+keep their positions in <code class="docutils literal notranslate"><span class="pre">STUDY.changrp</span></code>. New channels appear at the end.
+Component measures left out of a call stay in the parent cluster.</p>
+<p>When you request all channels, readers and plots use only those with the
+requested measure. If you name a channel that lacks it, the error identifies
+that channel. Channels computed with different options can have different
+time or frequency axes. If the axes differ over the requested range, read
+the channels separately or recompute them together in one call.</p>
+<p>EEGLAB lists only the channels of the latest call in <code class="docutils literal notranslate"><span class="pre">STUDY.changrp</span></code>.
+Forcing it to recompute ERSP or ITC on a subset also replaces the shared
+file for these measures. EEGPrep keeps the other channels and their stored
+ERSP and ITC.</p>
 <p>ERSP and ITC plots (<code class="docutils literal notranslate"><span class="pre">std_erspplot</span></code>, <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code>, the channel plot
 dialog and the <strong>Test</strong> button) draw each row at its own frequency. When the
 frequencies are logarithmically spaced, the frequency axis is logarithmic
