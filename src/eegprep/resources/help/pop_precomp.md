@@ -14,7 +14,8 @@ STUDY, ALLEEG, com = pop_precomp(
 )
 ```
 
-Channel measures are stored in `STUDY.changrp`. Component measures are stored
+Channel measures are stored in `STUDY.changrp`. A later call updates only
+the requested measures on the selected channels. Component measures are stored
 on the parent `STUDY.cluster[0]` entry until clustering support lands. Cached
 fields include `erpdata`, `specdata`, `erspdata`, `itcdata`, and their matching
 time/frequency axis fields.

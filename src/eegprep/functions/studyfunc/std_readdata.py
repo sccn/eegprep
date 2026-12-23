@@ -12,7 +12,9 @@ from eegprep.functions.studyfunc._study_utils import (
     MEASURE_DATA_FIELDS,
     MEASURE_X_AXIS_FIELDS,
     MEASURE_Y_AXIS_FIELDS,
+    all_channels_requested,
     axis_position,
+    channel_groups_holding,
     component_dataset_axis as _shared_component_dataset_axis,
     component_measure_axis as _shared_component_measure_axis,
     ensure_study,
@@ -44,19 +46,34 @@ def std_readdata(
     _ = design, ALLEEG, kwargs
     measure = _datatype(infotype or datatype)
     if channels is not None:
-        groups = _channel_groups(study, channels)
+        field = MEASURE_DATA_FIELDS[measure]
+        if all_channels_requested(channels):
+            groups = channel_groups_holding(study, field)
+            if not groups:
+                if not study.get("changrp"):
+                    raise ValueError("No channel measures are stored in STUDY.changrp")
+                raise ValueError(f"{measure.upper()} measures have not been precomputed")
+        else:
+            groups = _channel_groups(study, channels)
+            missing = [group["name"] for group in groups if field not in group]
+            if missing:
+                raise ValueError(
+                    f"{measure.upper()} measures have not been precomputed for channel(s): {', '.join(missing)}"
+                )
         data = [
             _slice_measure_data(
                 _subject_filter(_data_array(group, measure), study, subject), group, measure, timerange, freqrange
             )
             for group in groups
         ]
-        return (
-            study,
-            [item[0] for item in data],
-            data[0][1],
-            data[0][2],
-        )
+        _, x_axis, y_axis = data[0]
+        for group, (_, x, y) in zip(groups[1:], data[1:], strict=True):
+            if not np.array_equal(x, x_axis) or not np.array_equal(y, y_axis):
+                raise ValueError(
+                    f"{measure.upper()} axes differ for channels {groups[0]['name']} and {group['name']}. "
+                    "Recompute them in one call or read them separately."
+                )
+        return study, [item[0] for item in data], x_axis, y_axis
     if clusters is not None or components is not None:
         cluster_index = _component_cluster_index(study, clusters)
         clusters_list = cluster_list(study)
@@ -198,7 +215,7 @@ def _channel_groups(study: dict[str, Any], channels: Any) -> list[dict[str, Any]
     groups = [group for group in study.get("changrp") or [] if isinstance(group, dict)]
     if not groups:
         raise ValueError("No channel measures are stored in STUDY.changrp")
-    if _all_channels_requested(channels):
+    if all_channels_requested(channels):
         return groups
     if isinstance(channels, str):
         requested = [channels]
@@ -295,18 +312,6 @@ def _cluster_component_data(
 
 def _axis_position(axis: np.ndarray, value: int, label: str) -> int:
     return axis_position(axis, value, label)
-
-
-def _all_channels_requested(channels: Any) -> bool:
-    if channels is None:
-        return True
-    if isinstance(channels, str):
-        return channels in {"", "channels"}
-    if isinstance(channels, np.ndarray):
-        return channels.size == 0
-    if isinstance(channels, (list, tuple)):
-        return len(channels) == 0
-    return False
 
 
 def _parent_cluster_requested(clusters: Any) -> bool:

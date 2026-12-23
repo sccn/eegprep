@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ast
+from copy import deepcopy
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +13,7 @@ from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.miscfunc.kmeans_st import kmeans_st
 from eegprep.functions.sigprocfunc.kmeanscluster import kmeanscluster
-from eegprep.functions.studyfunc._cluster_utils import ensure_parent_cluster
+from eegprep.functions.studyfunc._cluster_utils import ensure_parent_cluster, shared_cluster_components
 from eegprep.functions.studyfunc import pop_clustedit as clustedit_module
 from eegprep.functions.studyfunc.pop_clust import pop_clust, pop_clust_dialog_spec
 from eegprep.functions.studyfunc.pop_clustedit import pop_clustedit, pop_clustedit_dialog_spec
@@ -21,6 +23,7 @@ from eegprep.functions.studyfunc.optimal_kmeans import optimal_kmeans
 from eegprep.functions.studyfunc.robust_kmeans import robust_kmeans
 from eegprep.functions.studyfunc.std_apcluster import std_apcluster
 from eegprep.functions.studyfunc.std_centroid import std_centroid
+from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_createclust import std_createclust
 from eegprep.functions.studyfunc.std_findoutlierclust import std_findoutlierclust
 from eegprep.functions.studyfunc.std_mergeclust import std_mergeclust
@@ -831,3 +834,107 @@ def test_clustedit_dipparams_preserves_mode_and_has_dipoles_uses_localized_compo
     assert enabled_controls["plot_clus_dip"].enabled
     assert enabled_controls["dip_params"].enabled
     assert enabled_controls["plot_comp_dip"].enabled
+
+
+def _base_clustered_study() -> tuple[dict, list[dict]]:
+    study, alleeg = _preclustered_study()
+    return std_createclust(study, alleeg, clusterind=[0, 1, 1, 2, 2, 2]), alleeg
+
+
+def _subclustered_study(clean: dict, alleeg: list[dict]) -> dict:
+    sub = deepcopy(clean)
+    sub["etc"]["preclust"]["clustlevel"] = 4
+    sub["etc"]["preclust"]["preclustdata"] = deepcopy(sub["cluster"][3]["preclust"]["preclustdata"])
+    return std_createclust(sub, alleeg, clusterind=[0, 1, 2], name="Sub")
+
+
+def _append_cluster_column(study: dict, *, from_cluster: int, to_cluster: int, col: int = 0) -> dict:
+    updated = deepcopy(study)
+    source = updated["cluster"][from_cluster - 1]
+    target = updated["cluster"][to_cluster - 1]
+    for target_row, source_row in zip(target["sets"], source["sets"], strict=True):
+        target_row.append(source_row[col])
+    target["comps"].append(source["comps"][col])
+    return updated
+
+
+def _check_cluster_warnings(study: dict, alleeg: list[dict], caplog: pytest.LogCaptureFixture) -> list[str]:
+    before = deepcopy(study)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        checked, _datasets = std_checkset(study, alleeg)
+    np.testing.assert_equal(study, before)
+    np.testing.assert_equal(checked["cluster"], before["cluster"])
+    return [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]
+
+
+@pytest.mark.parametrize("kind", ["clean", "merged", "subclustered", "two_levels"])
+def test_std_checkset_does_not_warn_on_valid_cluster_hierarchies(kind, caplog):
+    clean, alleeg = _base_clustered_study()
+    if kind == "clean":
+        study = clean
+    elif kind == "merged":
+        study = std_mergeclust(clean, alleeg, [3, 4], "Merged")
+    elif kind == "subclustered":
+        study = _subclustered_study(clean, alleeg)
+    else:
+        study = std_mergeclust(_subclustered_study(clean, alleeg), alleeg, [6, 7], "Merged")
+
+    assert _check_cluster_warnings(study, alleeg, caplog) == []
+
+
+def test_std_checkset_warns_when_unrelated_clusters_share_a_component(caplog):
+    clean, alleeg = _base_clustered_study()
+    duplicated = _append_cluster_column(clean, from_cluster=3, to_cluster=4)
+
+    assert _check_cluster_warnings(duplicated, alleeg, caplog) == [
+        "clusters 3 (Cls 1) and 4 (Cls 2) share 1 component(s), for example component 2 of dataset 1"
+    ]
+
+
+def test_std_checkset_warns_when_sibling_or_merged_source_clusters_share_a_component(caplog):
+    clean, alleeg = _base_clustered_study()
+    sub_siblings = _append_cluster_column(_subclustered_study(clean, alleeg), from_cluster=6, to_cluster=7)
+    assert _check_cluster_warnings(sub_siblings, alleeg, caplog) == [
+        "clusters 6 (Sub 1) and 7 (Sub 2) share 1 component(s), for example component 2 of dataset 2"
+    ]
+
+    merged = std_mergeclust(clean, alleeg, [3, 4], "Merged")
+    merge_sources = _append_cluster_column(merged, from_cluster=3, to_cluster=4)
+    assert _check_cluster_warnings(merge_sources, alleeg, caplog) == [
+        "clusters 3 (Cls 1) and 4 (Cls 2) share 1 component(s), for example component 2 of dataset 1"
+    ]
+
+
+def test_std_checkset_warns_when_outlier_cluster_shares_a_component(caplog):
+    clean, alleeg = _base_clustered_study()
+    outlier_shared = _append_cluster_column(clean, from_cluster=2, to_cluster=3)
+
+    assert _check_cluster_warnings(outlier_shared, alleeg, caplog) == [
+        "clusters 2 (outlier 1) and 3 (Cls 1) share 1 component(s), for example component 1 of dataset 1"
+    ]
+
+
+def test_shared_cluster_components_handles_missing_fields_numpy_arrays_and_nans():
+    assert shared_cluster_components({}) == []
+    assert shared_cluster_components({"cluster": []}) == []
+    assert shared_cluster_components({"cluster": {"name": "ParentCluster", "sets": [[1]], "comps": [1]}}) == []
+    assert shared_cluster_components({"cluster": [{"name": "ParentCluster", "sets": [[1]], "comps": [1]}]}) == []
+
+    nan_only = {
+        "cluster": [
+            {"name": "ParentCluster"},
+            {"name": "Cls 1", "sets": np.array([[1.0, 2.0], [np.nan, 3.0]]), "comps": np.array([4, 5])},
+            {"name": "Cls 2", "sets": np.array([[2.0, np.nan], [np.nan, 4.0]]), "comps": np.array([4, 5])},
+        ]
+    }
+    assert shared_cluster_components(nan_only) == []
+
+    two_row_shared = {
+        "cluster": [
+            {"name": "ParentCluster"},
+            {"name": "Cls 1", "sets": np.array([[2.0, 4.0], [1.0, np.nan]]), "comps": np.array([3, 5])},
+            {"name": "Cls 2", "sets": np.array([[2.0], [1.0]]), "comps": np.array([3])},
+        ]
+    }
+    assert shared_cluster_components(two_row_shared) == [(2, "Cls 1", 3, "Cls 2", [(1, 3), (2, 3)])]

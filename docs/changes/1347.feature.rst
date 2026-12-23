@@ -1,0 +1,4 @@
+``std_checkset`` now logs a warning for each pair of unrelated STUDY clusters
+beyond cluster 1 that share an ICA component, while leaving ancestor and
+descendant clusters from subclustering or ``std_mergeclust`` quiet and
+returning ``STUDY`` unchanged.

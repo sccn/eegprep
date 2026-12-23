@@ -32,6 +32,7 @@ from eegprep.functions.sigprocfunc.erpimage_engine import compute_erpimage
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
 from eegprep.functions.studyfunc._cluster_utils import cluster_at, sets_array
 from eegprep.functions.studyfunc._study_utils import (
+    STUDY_DATA_FIELDS,
     as_alleeg_list,
     build_python_call,
     ensure_study,
@@ -96,9 +97,10 @@ def std_precomp(
     """Precompute ERP, ERP image, spectrum, ERSP, and ITC measures for a STUDY.
 
     Measures are stored directly in ``STUDY.changrp`` for channels and in the
-    parent ``STUDY.cluster`` entry for components. Channels are matched across
-    datasets by label in the merged montage order from ``eeg_mergelocs``, and
-    numeric channel selections use positions starting at 1 in that merged list.
+    parent ``STUDY.cluster`` entry for components. A channel call keeps stored
+    measures on other channels and unrequested measures on selected channels.
+    Channels are matched across datasets by label in the merged montage order
+    from ``eeg_mergelocs``. Numeric selections start at 1 in that merged list.
     ``erpim="on"`` computes one image per dataset. Set ``nlines`` and
     ``smoothing`` (both default to 10) in ``erpimparams``. Use ``sorttype``
     to sort trials by event latency or a numeric ``sortfield`` within ``sortwin``.
@@ -170,14 +172,15 @@ def std_precomp(
     force = is_on(recompute)
     image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
     if kind == "channels":
-        study["changrp"] = _precompute_channels(
+        cached = _cached_by_name(study.get("changrp"))
+        groups = _precompute_channels(
             datasets,
             chanorcomp,
             computed,
             int(design),
             interp=interp,
             rmcomps=_removed_components(study, datasets, rmicacomps, rmclust),
-            cached=_cached_by_name(study.get("changrp")),
+            cached=cached,
             force=force,
             erpparams=_params_dict(erpparams),
             erpimparams=image_params,
@@ -185,6 +188,7 @@ def std_precomp(
             erspparams=_params_dict(erspparams),
             savetrials=is_on(savetrials),
         )
+        study["changrp"] = _merge_channel_groups(cached, groups, computed)
     else:
         cluster = _precompute_components(
             study,
@@ -207,9 +211,8 @@ def std_precomp(
             clusters = [{"name": "ParentCluster", "sets": [], "comps": [], "child": []}]
         # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
         stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
-        # std_erpimage.m lines 231 to 237 store each image under its component number.
         if not _has_component_pairs(clusters[0], cluster["sets"][0], cluster["comps"]):
-            stale.update(ERPIMAGE_FIELDS)
+            stale.update(STUDY_DATA_FIELDS)
         kept = {key: value for key, value in clusters[0].items() if key not in stale}
         clusters[0] = {**kept, **cluster}
         study["cluster"] = clusters
@@ -262,6 +265,36 @@ def _removed_components(
                 flags = component_rejection_flags(eeg, weights.shape[0])
                 components.update((np.flatnonzero(flags if rmicacomps == "on" else ~flags) + 1).tolist())
     return [sorted(components) for components in removed]
+
+
+def _merge_channel_groups(
+    cached: dict[str, dict[str, Any]], groups: list[dict[str, Any]], computed: list[str]
+) -> list[dict[str, Any]]:
+    if not cached:
+        return groups
+    # Keep stored positions, ignoring empty groups from EEGLAB.
+    merged = {
+        name: group
+        for name, group in cached.items()
+        if "pacdata" in group or not group.keys().isdisjoint(STUDY_DATA_FIELDS)
+    }
+    stale = {field for measure in computed for field in _TRIAL_FIELDS[measure]}
+    for group in groups:
+        name = group["name"]
+        old = cached.get(name, {})
+        kept = {key: value for key, value in old.items() if key not in stale}
+        entry = {**kept, **group}
+        prior = old.get("measureinfo", {})
+        current = group["measureinfo"]
+        info = {**prior, **current}
+        info["computed"] = _unique_preserving_order([*prior.get("computed", []), *computed])
+        trials = {**prior.get("trial_cache", {}), **current.get("trial_cache", {})}
+        info["trial_cache"] = {key: value for key, value in trials.items() if key in entry}
+        if not info["trial_cache"]:
+            del info["trial_cache"]
+        entry["measureinfo"] = info
+        merged[name] = entry
+    return list(merged.values())
 
 
 def _precompute_channels(
@@ -505,15 +538,18 @@ def _precompute_components(
         len(selected),
         len(datasets),
     )
+    same_components = _has_component_pairs(cached, pair_sets, pair_comps)
     if scalp:
         cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
     if "erpim" in computed:
-        if _keep_cached(cached, "erpimdata", force) and _has_component_pairs(cached, pair_sets, pair_comps):
+        if same_components and _keep_cached(cached, "erpimdata", force):
             _carry(cluster, cached, ERPIMAGE_FIELDS)
         else:
             cluster.update(_component_erpimage(datasets, activations, selected, selection_mask, erpimparams))
     if "erp" in computed:
-        erp_cached = _keep_cached(cached, "erpdata", force) and (not savetrials or "erpdatatrials" in cached)
+        erp_cached = (
+            same_components and _keep_cached(cached, "erpdata", force) and (not savetrials or "erpdatatrials" in cached)
+        )
         if erp_cached:
             _carry(cluster, cached, ("erpdata", "erptimes", "erpdatatrials", "erptrialinfo"))
         else:
@@ -523,7 +559,11 @@ def _precompute_components(
                 cluster["erpdatatrials"] = erptrials
                 cluster["erptrialinfo"] = _component_trialinfo_metadata(datasets, erptrials)
     if "spec" in computed:
-        spec_cached = _keep_cached(cached, "specdata", force) and (not savetrials or "specdatatrials" in cached)
+        spec_cached = (
+            same_components
+            and _keep_cached(cached, "specdata", force)
+            and (not savetrials or "specdatatrials" in cached)
+        )
         if spec_cached:
             _carry(cluster, cached, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
         else:
@@ -535,12 +575,12 @@ def _precompute_components(
                 cluster["specdatatrials"] = spectrials
                 cluster["spectrialinfo"] = _component_trialinfo_metadata(datasets, spectrials)
     ersp_cached = (
-        _keep_cached(cached, "erspdata", force) and (not savetrials or "erspdatatrials" in cached)
+        same_components and _keep_cached(cached, "erspdata", force) and (not savetrials or "erspdatatrials" in cached)
         if "ersp" in computed
         else True
     )
     itc_cached = (
-        _keep_cached(cached, "itcdata", force) and (not savetrials or "itcdatatrials" in cached)
+        same_components and _keep_cached(cached, "itcdata", force) and (not savetrials or "itcdatatrials" in cached)
         if "itc" in computed
         else True
     )
@@ -965,7 +1005,7 @@ def _component_time_frequency(
     output = {
         "erspdata": _fill_missing_component_rows(values, tf_shape).tolist(),
         "itcdata": _fill_missing_component_rows(itc_values, tf_shape).tolist(),
-        "powbase": _fill_missing_component_rows(powbase_values, len(freqs)).tolist(),
+        "powbase": _fill_missing_component_rows(powbase_values, (1, len(freqs))).tolist(),
         "times": np.asarray(times, dtype=float).tolist(),
         "freqs": np.asarray(freqs, dtype=float).tolist(),
     }
@@ -1283,7 +1323,7 @@ def _datasetinfo_components(study: dict[str, Any], count: int) -> np.ndarray:
     return np.asarray(values, dtype=int)
 
 
-def _unique_preserving_order(values: list[int]) -> list[int]:
+def _unique_preserving_order[T](values: list[T]) -> list[T]:
     output = []
     for value in values:
         if value not in output:

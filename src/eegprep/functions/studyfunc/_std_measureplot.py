@@ -20,7 +20,9 @@ from eegprep.functions.studyfunc._study_measure_cells import (
 )
 from eegprep.functions.studyfunc._study_utils import (
     MEASURE_DATA_FIELDS,
+    all_channels_requested,
     build_python_call,
+    channel_groups_holding,
     range_mask,
     within_bounds,
 )
@@ -66,7 +68,7 @@ def default_measure_target(study: dict[str, Any], field: str, channels: Any, clu
     """Choose channels-vs-parent-cluster default target by cached measure field."""
     if channels is not None or clusters is not None or components is not None:
         return channels, clusters
-    if any(isinstance(group, dict) and field in group for group in study.get("changrp") or []):
+    if channel_groups_holding(study, field):
         return "channels", clusters
     return channels, 1
 
@@ -126,7 +128,7 @@ def std_measureplot(
         design=design,
         subject=subject,
     )
-    channel_names = _channel_names(study, channels) if channels is not None else None
+    channel_names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype]) if channels is not None else None
     grouped = [_apply_group_ranges(item, datatype, x_axis, y_axis, timerange, freqrange) for item in grouped]
     x_axis = _axis_subset(x_axis, timerange if datatype != "spec" else freqrange)
     if datatype not in LINE_MEASURES:
@@ -241,7 +243,7 @@ def _read_grouped(
 ) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str]]:
     if channels is not None:
         study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels)
-        names = _channel_names(study, channels)
+        names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype])
         cache_lookup = {
             str(group.get("name") or "").lower(): group
             for group in study.get("changrp") or []
@@ -748,17 +750,15 @@ def _has_values(value: Any) -> bool:
     return bool(array.size and not np.isnan(np.asarray(array, dtype=float)[0]))
 
 
-def _channel_names(study: dict[str, Any], channels: Any) -> list[str]:
-    groups = [group for group in study.get("changrp") or [] if isinstance(group, dict)]
-    if isinstance(channels, str) and channels == "channels":
-        return [str(group.get("name") or "channel") for group in groups]
+def _channel_names(study: dict[str, Any], channels: Any, field: str) -> list[str]:
+    if all_channels_requested(channels):
+        return [str(group.get("name") or "channel") for group in channel_groups_holding(study, field)]
     if isinstance(channels, str):
         return [channels]
     if isinstance(channels, (list, tuple)) and channels and isinstance(channels[0], str):
         return [str(value) for value in channels]
-    indices = np.asarray(channels if channels is not None else [], dtype=int).ravel()
-    if indices.size == 0:
-        return [str(group.get("name") or "channel") for group in groups]
+    groups = [group for group in study.get("changrp") or [] if isinstance(group, dict)]
+    indices = np.asarray(channels, dtype=int).ravel()
     return [str(groups[int(index) - 1].get("name") or index) for index in indices]
 
 
