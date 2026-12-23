@@ -38,6 +38,7 @@ from eegprep.functions.studyfunc.std_erspplot import std_erspplot
 from eegprep.functions.studyfunc.std_interp import std_interp
 from eegprep.functions.studyfunc.std_itcplot import std_itcplot
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
+from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_stat import StudyStatistics
 from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes
@@ -109,6 +110,124 @@ def test_std_precomp_recompute_off_preserves_cached_channel_measures():
 
     study, alleeg = std_precomp(study, alleeg, [1], erp="on", spec="on", recompute="on")
     np.testing.assert_allclose(np.asarray(study["changrp"][0]["erpdata"]), np.asarray(original_erp))
+
+
+_SMALL_GRID = {"freqs": [8.0, 30.0], "nfreqs": 4.0, "timesout": 5.0, "cycles": 0.0}
+
+
+def test_std_precomp_keeps_other_channel_measures():
+    study, alleeg = _study_pair()
+    first, alleeg = std_precomp(study, alleeg, [1, 2], erp="on", spec="on")
+    before = deepcopy(first["changrp"])
+    second, _ = std_precomp(first, alleeg, [1], ersp="on", itc="on", erspparams=_SMALL_GRID)
+    assert [group["name"] for group in second["changrp"]] == ["Ch1", "Ch2"]
+    ch1, ch2 = second["changrp"]
+    assert ch2 == before[1]
+    assert "erspdata" not in ch2 and "itcdata" not in ch2
+    for field in ("erpdata", "erptimes", "specdata", "specfreqs"):
+        np.testing.assert_array_equal(ch1[field], before[0][field])
+    assert ch1["measureinfo"]["computed"] == ["erp", "spec", "ersp", "itc"]
+
+    combined, _ = std_precomp(study, alleeg, [1], erp="on", spec="on", ersp="on", itc="on", erspparams=_SMALL_GRID)
+    for field in ("erpdata", "specdata", "erspdata", "itcdata"):
+        np.testing.assert_array_equal(ch1[field], combined["changrp"][0][field])
+
+
+def test_std_precomp_spectrum_keeps_both_erps():
+    study, alleeg = _study_pair()
+    first, alleeg = std_precomp(study, alleeg, [1, 2], erp="on")
+    second, _ = std_precomp(first, alleeg, [1, 2], spec="on")
+    for old, new in zip(first["changrp"], second["changrp"], strict=True):
+        np.testing.assert_array_equal(new["erpdata"], old["erpdata"])
+
+
+def test_std_precomp_removes_only_recomputed_trials():
+    study, alleeg = _study_pair()
+    first, alleeg = std_precomp(
+        study, alleeg, [1], erp="on", ersp="on", itc="on", savetrials="on", erspparams=_SMALL_GRID
+    )
+    second, _ = std_precomp(first, alleeg, [1], ersp="on", recompute="on", erspparams={**_SMALL_GRID, "timesout": 7})
+    group = second["changrp"][0]
+    assert group.keys().isdisjoint({"erspdatatrials", "erspsubjinds", "ersptrialinfo"})
+    for field in ("erpdatatrials", "itcdatatrials"):
+        np.testing.assert_array_equal(group[field], first["changrp"][0][field])
+    assert set(group["measureinfo"]["trial_cache"]) == {"erpdatatrials", "itcdatatrials"}
+
+
+def test_std_precomp_keeps_stored_channel_positions():
+    study, alleeg = _study_pair()
+    study["changrp"] = [{"name": label} for label in ("Ch1", "Ch2", "Ch3")]
+    study, alleeg = std_precomp(study, alleeg, [2], erp="on")
+    assert [group["name"] for group in study["changrp"]] == ["Ch2"]
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on")
+    assert [group["name"] for group in study["changrp"]] == ["Ch2", "Ch1"]
+    study, alleeg = std_precomp(study, alleeg, [2], spec="on")
+    assert [group["name"] for group in study["changrp"]] == ["Ch2", "Ch1"]
+    _, data, _, _ = std_readdata(study, alleeg, channels=[1], datatype="spec")
+    np.testing.assert_array_equal(data[0], study["changrp"][0]["specdata"])
+
+
+def test_std_precomp_keeps_pac():
+    study, alleeg = _study_pair()
+    first, alleeg = std_pac(
+        study, alleeg, channels1=[1], channels2=[1], freqs=[20, 40], freqphase=[10], nfreqs=4, ntimesout=8
+    )
+    second, _ = std_precomp(first, alleeg, [1], erp="on")
+    group = second["changrp"][0]
+    np.testing.assert_array_equal(group["pacdata"], first["changrp"][0]["pacdata"])
+    assert group["measureinfo"]["computed"] == ["pac", "erp"]
+
+
+def test_channel_reads_and_plots_use_channels_holding_measure():
+    study, alleeg = _study_pair()
+    study, alleeg = std_precomp(study, alleeg, [1, 2], erp="on", spec="on")
+    study, alleeg = std_precomp(study, alleeg, [1], ersp="on", itc="on", erspparams=_SMALL_GRID)
+    _, data, _, _ = std_readdata(study, alleeg, datatype="ersp", channels="channels")
+    _, named, _, _ = std_readdata(study, alleeg, datatype="ersp", channels=["Ch1"])
+    assert len(data) == 1
+    np.testing.assert_array_equal(data[0], named[0])
+    with pytest.raises(ValueError, match="ERSP measures have not been precomputed.*Ch2"):
+        std_readdata(study, alleeg, datatype="ersp", channels=["Ch2"])
+    assert len(std_readdata(study, alleeg, datatype="erp", channels="channels")[1]) == 2
+    *_, figure = std_erspplot(study, alleeg)
+    plt.close(figure)
+
+    study, alleeg = std_precomp(study, alleeg, [3], spec="on")
+    plotted, _, figure = pop_chanplot(study, alleeg, measure="erp", plot="off", return_com=True)
+    plt.close(figure)
+    assert plotted["etc"]["last_chanplot"]["channels"] == [1, 2]
+
+
+def test_channel_reads_reject_mixed_axes():
+    study, alleeg = _study_pair()
+    study, alleeg = std_precomp(study, alleeg, [1, 2], ersp="on", erspparams=_SMALL_GRID)
+    study, alleeg = std_precomp(
+        study, alleeg, [1], ersp="on", recompute="on", erspparams={**_SMALL_GRID, "timesout": 7}
+    )
+    with pytest.raises(ValueError, match="Ch1.*Ch2"):
+        std_readdata(study, alleeg, datatype="ersp", channels="channels")
+    for label, count in (("Ch1", 7), ("Ch2", 5)):
+        _, data, times, _ = std_readdata(study, alleeg, datatype="ersp", channels=label)
+        assert data[0].shape[-1] == times.size == count
+
+
+def test_matlab_std_precomp_two_channel_calls(eeglab_matlab_engine):
+    params = _SMALL_GRID
+    erp, spectra, specfreqs, ersp, itc, times, freqs = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_precomp_two_calls", str(_SAMPLE_EPOCHS), nargout=7, **params
+    )
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    labels = [channel["labels"] for channel in eeg["chanlocs"][:2]]
+    study, alleeg = pop_study(None, [eeg], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, labels, erp="on", spec="on", recompute="on")
+    study, _ = std_precomp(study, alleeg, labels[:1], ersp="on", itc="on", erspparams=params, recompute="on")
+    groups = study["changrp"]
+    _check_ersp_group(groups[0], np.ravel(freqs), np.ravel(times), ersp, itc)
+    np.testing.assert_allclose(groups[0]["specfreqs"], np.ravel(specfreqs), rtol=1e-15, atol=0)
+    for field, reference in (("erpdata", erp), ("specdata", spectra)):
+        actual = np.stack([group[field][0] for group in groups], axis=1)
+        step = np.spacing(np.float32(np.abs(reference).max()))
+        np.testing.assert_allclose(actual, reference, rtol=0, atol=step)
 
 
 def test_std_precomp_baseline_and_design_contract(caplog):

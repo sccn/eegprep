@@ -22,7 +22,7 @@ from eegprep.functions.popfunc.plot_utils import (
     show_figures,
 )
 from eegprep.functions.studyfunc._std_measureplot import plot_measure_data
-from eegprep.functions.studyfunc._study_utils import MEASURE_DATA_FIELDS
+from eegprep.functions.studyfunc._study_utils import MEASURE_DATA_FIELDS, all_channels_requested, channel_groups_holding
 from eegprep.functions.studyfunc.std_readdata import component_measure_axis, component_measure_selection, std_readdata
 
 
@@ -224,8 +224,12 @@ def pop_chanplot_dialog_spec(
 def _plot_channel_measure(
     study: dict[str, Any], datasets: list[dict[str, Any]], channels: Any, measure: str
 ) -> tuple[Any, list[int]]:
-    if _has_cached_channels(study, measure):
-        groups = _cached_channel_groups(study, channels)
+    groups = channel_groups_holding(study, MEASURE_DATA_FIELDS[measure])
+    if groups:
+        if all_channels_requested(channels):
+            channels = "channels"
+        else:
+            groups = _cached_channel_groups(study, channels)
         _study, data, x_axis, y_axis = std_readdata(study, datasets, datatype=measure, channels=channels)
         labels = [str(group.get("name") or "channel") for group in groups]
         fig = plot_measure_data(
@@ -314,9 +318,7 @@ def _plot_loaded_erp(study: dict[str, Any], datasets: list[dict[str, Any]], chan
 
 
 def _has_cached_channels(study: dict[str, Any], measure: str) -> bool:
-    return any(
-        isinstance(group, dict) and MEASURE_DATA_FIELDS[measure] in group for group in study.get("changrp") or []
-    )
+    return bool(channel_groups_holding(study, MEASURE_DATA_FIELDS[measure]))
 
 
 def _has_cached_components(study: dict[str, Any], measure: str) -> bool:
@@ -329,8 +331,6 @@ def _cached_channel_groups(study: dict[str, Any], channels: Any) -> list[dict[st
     groups = [group for group in study.get("changrp") or [] if isinstance(group, dict)]
     if not groups:
         raise ValueError("No channel measures are stored in STUDY.changrp")
-    if _all_cached_channels_requested(channels):
-        return groups
     if isinstance(channels, str):
         try:
             vector = numeric_vector(channels, dtype=int)
@@ -353,10 +353,6 @@ def _cached_channel_groups_by_name(groups: list[dict[str, Any]], channels: list[
     if missing:
         raise ValueError(f"Unknown precomputed channel group(s): {', '.join(missing)}")
     return [lookup[label.lower()] for label in channels]
-
-
-def _all_cached_channels_requested(channels: Any) -> bool:
-    return channels is None or (isinstance(channels, str) and channels in {"", "channels"})
 
 
 def _first_group_index(value: Any) -> int | None:

@@ -6,8 +6,6 @@ points. On Fp1 in the first 20 trials of the first dataset in
 3 to 100 Hz and 200 times from −1540 to 1440 ms. Previously the frequencies
 were linear from 4.69 to 50 Hz and times ran from −1740 to 1640 ms.
 Recompute ERSP and ITC stored by earlier versions with ``recompute='on'``.
-For channels, name in that call every channel and measure to keep: a channel
-call keeps only what it names.
 Recomputing a component measure without ``savetrials='on'`` now removes the
 single trials stored for it. They were kept under the new frequencies and
 times, and plots of designs that group trials within a dataset drew them.

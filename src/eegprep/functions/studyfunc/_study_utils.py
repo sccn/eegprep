@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
+from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell, is_matlab_empty
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._file_io import channel_labels, json_safe
 from eegprep.functions.popfunc.plot_utils import python_literal
@@ -67,6 +67,16 @@ STUDY_DATA_FIELDS = (
 MEASURE_DATA_FIELDS = {"erp": "erpdata", "spec": "specdata", "ersp": "erspdata", "itc": "itcdata"}
 MEASURE_X_AXIS_FIELDS = {"erp": "erptimes", "spec": "specfreqs", "ersp": "ersptimes", "itc": "itctimes"}
 MEASURE_Y_AXIS_FIELDS = {"ersp": "erspfreqs", "itc": "itcfreqs"}
+
+
+def all_channels_requested(channels: Any) -> bool:
+    """Recognize empty selections and the all channels keyword."""
+    return is_matlab_empty(channels) or (isinstance(channels, str) and channels == "channels")
+
+
+def channel_groups_holding(study: dict[str, Any], field: str) -> list[dict[str, Any]]:
+    """Return groups with this measure in their stored order."""
+    return [group for group in study.get("changrp") or [] if isinstance(group, dict) and field in group]
 
 
 def _alleeg_slots(ALLEEG: Any) -> list[dict[str, Any]]:
