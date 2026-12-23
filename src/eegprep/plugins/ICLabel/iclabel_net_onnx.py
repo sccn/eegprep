@@ -11,7 +11,6 @@ imported, and inference goes through the host's ONNX Runtime Web bridge in
 """
 
 import functools
-import numbers
 import os
 import sys
 
@@ -46,60 +45,20 @@ def require_onnxruntime(feature='iclabel'):
     return onnxruntime
 
 
-def check_num_threads(num_threads):
-    """Raise ``ValueError`` unless ``num_threads`` is ``None`` or a positive integer."""
-    if num_threads is not None and (
-        isinstance(num_threads, bool) or not isinstance(num_threads, numbers.Integral) or num_threads < 1
-    ):
-        raise ValueError(
-            f"ICLabel: num_threads must be a positive integer, or None for onnxruntime's default; got {num_threads!r}."
-        )
-
-
-def get_session(num_threads=None):
-    """Return the onnxruntime session that runs the packaged ICLabel network.
-
-    onnxruntime starts its own thread pools, which ``OMP_NUM_THREADS`` and
-    ``threadpoolctl`` do not reach. Each thread count has its own session,
-    built on first use and then reused.
-
-    Args:
-        num_threads: ``None`` lets onnxruntime choose its thread pools, which
-            can start one thread per core. A positive integer sets both the
-            intra-op and the inter-op thread count.
-
-    Returns:
-        onnxruntime.InferenceSession: Its ``get_session_options()`` report the
-        thread counts it was built with; 0 means onnxruntime's default.
-
-    Raises:
-        ValueError: If ``num_threads`` is not ``None`` or a positive integer.
-        ImportError: If onnxruntime is not installed; the message names the
-            ``eegprep[iclabel]`` extra.
-    """
-    check_num_threads(num_threads)
-    return _cached_session(None if num_threads is None else int(num_threads))
-
-
 @functools.cache
-def _cached_session(num_threads):
+def _get_session():
     ort = require_onnxruntime()
-    options = ort.SessionOptions()
-    if num_threads is not None:
-        options.intra_op_num_threads = num_threads
-        options.inter_op_num_threads = num_threads
     model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), MODEL_FILE)
-    return ort.InferenceSession(model_path, sess_options=options, providers=['CPUExecutionProvider'])
+    return ort.InferenceSession(model_path, providers=['CPUExecutionProvider'])
 
 
-def run_iclabel_net(image, psdmed, autocorr, *, num_threads=None):
+def run_iclabel_net(image, psdmed, autocorr):
     """Run the packaged ICLabel network through onnxruntime.
 
     Args:
         image: NCHW float32 topography array, ``(N, 1, 32, 32)``.
         psdmed: NCHW float32 spectrum array, ``(N, 1, 1, 100)``.
         autocorr: NCHW float32 autocorrelation array, ``(N, 1, 1, 100)``.
-        num_threads: onnxruntime thread count; see :func:`get_session`.
 
     Returns:
         numpy.ndarray: Network output ``(N, 7, 1, 1)``, shaped like the torch
@@ -107,7 +66,6 @@ def run_iclabel_net(image, psdmed, autocorr, *, num_threads=None):
 
     Raises:
         RuntimeError: Under Emscripten, where only the asynchronous backend exists.
-        ValueError: If ``num_threads`` is not ``None`` or a positive integer.
         ImportError: If onnxruntime is not installed; the message names the
             ``eegprep[iclabel]`` extra.
     """
@@ -115,7 +73,7 @@ def run_iclabel_net(image, psdmed, autocorr, *, num_threads=None):
         raise RuntimeError(
             "ICLabel synchronous ONNX execution is unavailable under Emscripten; use await run_iclabel_net_async(...)."
         )
-    session = get_session(num_threads)
+    session = _get_session()
     inputs = {
         INPUT_NAMES[0]: np.asarray(image, dtype=np.float32),
         INPUT_NAMES[1]: np.asarray(psdmed, dtype=np.float32),

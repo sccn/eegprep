@@ -261,17 +261,19 @@ jobs:
             echo "::warning title=EEGLAB plugin unavailable::Could not fetch mind-inria/picard; Picard parity tests will skip"
             rm -rf "$picard_dest"
           fi
-          # bva-io is a git repo, not one of the extension zips. pop_loadbv.m is at the root.
-          bva="$plugin_dir/bva-io"
-          if git init "$bva" \
-            && git -C "$bva" remote add origin https://github.com/sccn/bva-io.git \
-            && git -C "$bva" fetch --depth 1 origin d5fe22f69aadc40139e916067ca63cb52f79978a \
-            && git -C "$bva" checkout --detach FETCH_HEAD; then
-            :
-          else
-            echo "::warning title=EEGLAB plugin unavailable::Could not fetch bva-io; pop_loadbv tests will skip"
-            rm -rf "$bva"
-          fi
+          install_plugin() {
+            local dest="$plugin_dir/$1"
+            if ! (git init "$dest" \
+              && git -C "$dest" remote add origin "https://github.com/sccn/$1.git" \
+              && git -C "$dest" fetch --depth 1 origin "$2" \
+              && git -C "$dest" checkout --detach FETCH_HEAD); then
+              echo "::warning title=EEGLAB plugin unavailable::Could not fetch $1; tests that need it will skip"
+              rm -rf "$dest"
+            fi
+          }
+          install_plugin bva-io d5fe22f69aadc40139e916067ca63cb52f79978a
+          install_plugin neuroscanio 5915f10abac2db12f07876b9cf994371973f6c49
+          install_plugin erpssimport 0d92fbf7fe8d28975bdb681514b82b1d729d00a3
           # Fileio 20260210 calls ft_deleteopt, which FieldTrip-lite 20250523 does not ship yet.
           ft_util=$(echo plugins/fieldtrip-*/utilities)
           if [[ -d "$ft_util" ]]; then

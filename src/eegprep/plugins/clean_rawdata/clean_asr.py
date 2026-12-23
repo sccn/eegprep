@@ -24,6 +24,16 @@ from ...functions.miscfunc.misc import round_mat
 logger = logging.getLogger(__name__)
 
 
+ASR_REPAIR_THRESHOLD = 1e-8
+
+_ASRResult = Union[
+    Dict[str, Any],
+    Tuple[Dict[str, Any], Dict[str, Any]],
+    Tuple[Dict[str, Any], np.ndarray],
+    Tuple[Dict[str, Any], Dict[str, Any], np.ndarray],
+]
+
+
 @overload
 def clean_asr(
     EEG: Dict[str, Any],
@@ -39,6 +49,7 @@ def clean_asr(
     maxmem: Optional[int] = 64,
     *,
     return_state: Literal[False] = False,
+    return_mask: Literal[False] = False,
     state: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]: ...
 
@@ -58,8 +69,69 @@ def clean_asr(
     maxmem: Optional[int] = 64,
     *,
     return_state: Literal[True],
+    return_mask: Literal[False] = False,
     state: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]: ...
+
+
+@overload
+def clean_asr(
+    EEG: Dict[str, Any],
+    cutoff: float = 5.0,
+    window_len: Optional[float] = None,
+    step_size: Optional[int] = None,
+    max_dims: float = 0.66,
+    ref_maxbadchannels: Union[float, str, None, np.ndarray] = 0.075,
+    ref_tolerances: Union[Tuple[float, float], str, None] = (-3.5, 5.5),
+    ref_wndlen: Union[float, str, None] = 1.0,
+    use_gpu: bool = False,
+    useriemannian: Optional[str] = None,
+    maxmem: Optional[int] = 64,
+    *,
+    return_state: Literal[False] = False,
+    return_mask: Literal[True],
+    state: Optional[Dict[str, Any]] = None,
+) -> Tuple[Dict[str, Any], np.ndarray]: ...
+
+
+@overload
+def clean_asr(
+    EEG: Dict[str, Any],
+    cutoff: float = 5.0,
+    window_len: Optional[float] = None,
+    step_size: Optional[int] = None,
+    max_dims: float = 0.66,
+    ref_maxbadchannels: Union[float, str, None, np.ndarray] = 0.075,
+    ref_tolerances: Union[Tuple[float, float], str, None] = (-3.5, 5.5),
+    ref_wndlen: Union[float, str, None] = 1.0,
+    use_gpu: bool = False,
+    useriemannian: Optional[str] = None,
+    maxmem: Optional[int] = 64,
+    *,
+    return_state: Literal[True],
+    return_mask: Literal[True],
+    state: Optional[Dict[str, Any]] = None,
+) -> Tuple[Dict[str, Any], Dict[str, Any], np.ndarray]: ...
+
+
+@overload
+def clean_asr(
+    EEG: Dict[str, Any],
+    cutoff: float = 5.0,
+    window_len: Optional[float] = None,
+    step_size: Optional[int] = None,
+    max_dims: float = 0.66,
+    ref_maxbadchannels: Union[float, str, None, np.ndarray] = 0.075,
+    ref_tolerances: Union[Tuple[float, float], str, None] = (-3.5, 5.5),
+    ref_wndlen: Union[float, str, None] = 1.0,
+    use_gpu: bool = False,
+    useriemannian: Optional[str] = None,
+    maxmem: Optional[int] = 64,
+    *,
+    return_state: bool = False,
+    return_mask: bool = False,
+    state: Optional[Dict[str, Any]] = None,
+) -> _ASRResult: ...
 
 
 def clean_asr(
@@ -76,8 +148,9 @@ def clean_asr(
     maxmem: Optional[int] = 64,
     *,
     return_state: bool = False,
+    return_mask: bool = False,
     state: Optional[Dict[str, Any]] = None,
-) -> Union[Dict[str, Any], Tuple[Dict[str, Any], Dict[str, Any]]]:
+) -> _ASRResult:
     """Run the Artifact Subspace Reconstruction (ASR) method on EEG data.
 
     This is an automated artifact rejection function that ensures that the data
@@ -135,6 +208,7 @@ def clean_asr(
             64 MB does not for 128 channels at 1 kHz, when the cleaned data must be reproduced.
         return_state (bool, optional): Also return the calibration state. The state is checked as
             ``asr_state.check_state`` does. Keyword only. Default: False.
+        return_mask (bool, optional): Also return a mask of repaired samples. Keyword only. Default: False.
         state (dict, optional): A state returned earlier by ``return_state=True``, or read back with
             ``eegprep.plugins.clean_rawdata.asr_state.state_from_json``. It is checked as ``check_state`` does.
             Reference selection and calibration are skipped, and the data is processed with that state and the
@@ -152,6 +226,11 @@ def clean_asr(
     ``asr_calibrate_r`` for full Riemannian ASR) returned it, before processing, plus ``srate``, ``channels`` (the
     channel labels in data order, ``None`` when the EEG has no ``chanlocs``), the processing arguments, and
     ``format``. ``asr_state.state_to_json`` writes it as plain JSON.
+
+    With ``return_mask=True``, return ``(EEG, mask)`` or ``(EEG, state, mask)`` if both flags are set.
+    The boolean array has shape ``(pnts,)``. A sample is True if the sum of absolute changes across channels
+    is at least 1e-8 in float64 before output rounding, or ASR replaced a nonfinite value.
+    ``mask.mean()`` gives the fraction of samples repaired.
 
     Raises
     ------
@@ -250,10 +329,14 @@ def clean_asr(
     # --- Finalize ---
     # shift signal content back (to compensate for processing delay)
     outdata = outdata[:, :S]
+    # Invert the clean_artifacts.m keep test so that replaced NaNs count as repairs.
+    mask = ~(np.sum(np.abs(data - outdata), axis=0) < ASR_REPAIR_THRESHOLD) if return_mask else None
     EEG = deepcopy(EEG)
     EEG['data'] = outdata.astype(np.float32) if np.asarray(EEG['data']).dtype == np.float32 else outdata
     logger.info('ASR cleaning finished.')
 
+    if mask is not None:
+        return (EEG, state, mask) if return_state else (EEG, mask)
     return (EEG, state) if return_state else EEG
 
 

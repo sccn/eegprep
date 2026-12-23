@@ -22,9 +22,8 @@ bound means is explained in :doc:`index`.
      - The same 30 channels are at the same places on the head. The size of the
        head, the text below it and the two axes differ.
    * - Numbers
-     - **3 of 11 test cases fail**, on macOS, on Linux and on Windows: the two programs give
-       no comparable result for these calls. The 8 others are within the bound,
-       at 3.9e-16 at most.
+     - All 11 test cases are within the bound on macOS, on Linux and on Windows.
+       One is identical to EEGLAB, and the largest distance is 3.9e-16.
    * - Windows
      - Captured in a Windows 11 virtual machine on an ARM processor. MATLAB is
        release R2024b there, where macOS and Linux have R2025b, and MATLAB and
@@ -110,7 +109,7 @@ One distance per test case, computed on the channel locations after the call: X,
 macOS
 ~~~~~
 
-Largest distance 3.9e-16, bound 1.0e-09: **fails for 3 of 11 test cases**.
+Largest distance 3.9e-16, bound 1.0e-09: **passes**.
 
 .. list-table::
    :header-rows: 1
@@ -141,15 +140,15 @@ Largest distance 3.9e-16, bound 1.0e-09: **fails for 3 of 11 test cases**.
      - 1.6e-16
      - yes
    * - ``convert_topo2all``
-     -
-     -
-     - shapes differ: EEGLAB (32, 4), EEGPrep (32, 8)
-     - no
+     - 7.1e-14
+     - 180.000
+     - 3.9e-16
+     - yes
    * - ``transform_rotate``
-     -
-     -
-     - missing in EEGPrep
-     - no
+     - 2.8e-14
+     - 180.000
+     - 1.6e-16
+     - yes
    * - ``cart2all_then_transform``
      - 2.8e-14
      - 180.000
@@ -161,10 +160,10 @@ Largest distance 3.9e-16, bound 1.0e-09: **fails for 3 of 11 test cases**.
      - 2.0e-16
      - yes
    * - ``delete_channel_3``
-     -
-     -
-     - missing in EEGPrep
-     - no
+     - 0
+     - 180.000
+     - identical
+     - yes
    * - ``cart2all_changefield_topo2all``
      - 2.8e-14
      - 180.000
@@ -183,7 +182,7 @@ Largest distance 3.9e-16, bound 1.0e-09: **fails for 3 of 11 test cases**.
 Linux
 ~~~~~
 
-Largest distance 3.9e-16, bound 1.0e-09: **fails for 3 of 11 test cases**.
+Largest distance 3.9e-16, bound 1.0e-09: **passes**.
 
 .. list-table::
    :header-rows: 1
@@ -214,15 +213,15 @@ Largest distance 3.9e-16, bound 1.0e-09: **fails for 3 of 11 test cases**.
      - 1.6e-16
      - yes
    * - ``convert_topo2all``
-     -
-     -
-     - shapes differ: EEGLAB (32, 4), EEGPrep (32, 8)
-     - no
+     - 7.1e-14
+     - 180.000
+     - 3.9e-16
+     - yes
    * - ``transform_rotate``
-     -
-     -
-     - missing in EEGPrep
-     - no
+     - 2.8e-14
+     - 180.000
+     - 1.6e-16
+     - yes
    * - ``cart2all_then_transform``
      - 2.8e-14
      - 180.000
@@ -234,10 +233,10 @@ Largest distance 3.9e-16, bound 1.0e-09: **fails for 3 of 11 test cases**.
      - 2.0e-16
      - yes
    * - ``delete_channel_3``
-     -
-     -
-     - missing in EEGPrep
-     - no
+     - 0
+     - 180.000
+     - identical
+     - yes
    * - ``cart2all_changefield_topo2all``
      - 2.8e-14
      - 180.000
@@ -256,7 +255,7 @@ Largest distance 3.9e-16, bound 1.0e-09: **fails for 3 of 11 test cases**.
 Windows
 ~~~~~~~
 
-Largest distance 3.9e-16, bound 1.0e-09: **fails for 3 of 11 test cases**.
+Largest distance 3.9e-16, bound 1.0e-09: **passes**.
 
 .. list-table::
    :header-rows: 1
@@ -287,15 +286,15 @@ Largest distance 3.9e-16, bound 1.0e-09: **fails for 3 of 11 test cases**.
      - 1.6e-16
      - yes
    * - ``convert_topo2all``
-     -
-     -
-     - shapes differ: EEGLAB (32, 4), EEGPrep (32, 8)
-     - no
+     - 7.1e-14
+     - 180.000
+     - 3.9e-16
+     - yes
    * - ``transform_rotate``
-     -
-     -
-     - missing in EEGPrep
-     - no
+     - 2.8e-14
+     - 180.000
+     - 1.6e-16
+     - yes
    * - ``cart2all_then_transform``
      - 2.8e-14
      - 180.000
@@ -307,10 +306,10 @@ Largest distance 3.9e-16, bound 1.0e-09: **fails for 3 of 11 test cases**.
      - 2.0e-16
      - yes
    * - ``delete_channel_3``
-     -
-     -
-     - missing in EEGPrep
-     - no
+     - 0
+     - 180.000
+     - identical
+     - yes
    * - ``cart2all_changefield_topo2all``
      - 2.8e-14
      - 180.000
@@ -329,9 +328,9 @@ Largest distance 3.9e-16, bound 1.0e-09: **fails for 3 of 11 test cases**.
 How it was made
 ---------------
 
-- **Date:** 2026-12-19 (UTC).
-- **EEGLAB:** commit `7620314bc <https://github.com/sccn/eeglab/commit/7620314bc9d44ae56881d2ab2fcc0485b10bb24f>`__ of the default branch, a clean clone on each system.
-- **EEGPrep:** commit `e7558a9a6 <https://github.com/sccn/eegprep/commit/e7558a9a63811e27ce5891bb1055d0c231d548c7>`__ on macOS and Linux, commit `a5e57027f <https://github.com/sccn/eegprep/commit/a5e57027f3abc11a673ebab3138d43dfe6fea2b2>`__ on Windows, each of the default branch, a clean clone on each system.
+- **Date:** 2026-12-21 (UTC).
+- **EEGLAB:** commit `c801707b8 <https://github.com/sccn/eeglab/commit/c801707b805991d5ed2f8c2dc94b72bdc2c02551>`__ of the default branch, a clean clone on each system.
+- **EEGPrep:** commit `02d9003ab <https://github.com/sccn/eegprep/commit/02d9003ab003ec7682e433aeccb555170b880bb3>`__ of the default branch, a clean clone on each system.
 - **Input files:** ``sample_data/eeglab_data.set`` and ``sample_data/eeglab_chan32.locs`` of that EEGLAB commit, with the ``.fdt`` data file of each dataset. Their SHA-256 digests are the same on every system.
 - **Threads:** one computing thread in both programs.
 - **EEGLAB options:** ``option_single`` is 1 (1 is the default of EEGLAB: data in single precision).
@@ -427,57 +426,68 @@ The same calls in EEGPrep:
    # lookup_standard_1005
    EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_chanedit(EEG, 'lookup', 'standard_1005.elc')
-   value = np.array([[chan[f] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')] for chan in EEG['chanlocs'] if np.size(chan.get('X', []))])
+   columns = [[chan[f] for chan in EEG['chanlocs'] if np.size(chan.get(f, []))] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')]
+   value = np.column_stack([column for column in columns if column])
 
    # lookup_besa
    EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_chanedit(EEG, 'lookup', 'standard-10-5-cap385.elp')
-   value = np.array([[chan[f] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')] for chan in EEG['chanlocs'] if np.size(chan.get('X', []))])
+   columns = [[chan[f] for chan in EEG['chanlocs'] if np.size(chan.get(f, []))] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')]
+   value = np.column_stack([column for column in columns if column])
 
    # load_locs_file
    EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_chanedit(EEG, 'load', [str(fixtures / 'eeglab_chan32.locs'), 'filetype', 'autodetect'])
-   value = np.array([[chan[f] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')] for chan in EEG['chanlocs'] if np.size(chan.get('X', []))])
+   columns = [[chan[f] for chan in EEG['chanlocs'] if np.size(chan.get(f, []))] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')]
+   value = np.column_stack([column for column in columns if column])
 
    # convert_cart2all
    EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_chanedit(EEG, 'convert', ['cart2all'])
-   value = np.array([[chan[f] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')] for chan in EEG['chanlocs'] if np.size(chan.get('X', []))])
+   columns = [[chan[f] for chan in EEG['chanlocs'] if np.size(chan.get(f, []))] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')]
+   value = np.column_stack([column for column in columns if column])
 
    # convert_topo2all
    EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_chanedit(EEG, 'convert', ['topo2all'])
-   value = np.array([[chan[f] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')] for chan in EEG['chanlocs'] if np.size(chan.get('X', []))])
+   columns = [[chan[f] for chan in EEG['chanlocs'] if np.size(chan.get(f, []))] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')]
+   value = np.column_stack([column for column in columns if column])
 
    # transform_rotate
    EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_chanedit(EEG, 'transform', 'TMP = X; X = -Y; Y = TMP')
-   value = np.array([[chan[f] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')] for chan in EEG['chanlocs'] if np.size(chan.get('X', []))])
+   columns = [[chan[f] for chan in EEG['chanlocs'] if np.size(chan.get(f, []))] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')]
+   value = np.column_stack([column for column in columns if column])
 
    # cart2all_then_transform
    EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_chanedit(EEG, 'convert', ['cart2all'], 'transform', 'TMP = X; X = -Y; Y = TMP')
-   value = np.array([[chan[f] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')] for chan in EEG['chanlocs'] if np.size(chan.get('X', []))])
+   columns = [[chan[f] for chan in EEG['chanlocs'] if np.size(chan.get(f, []))] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')]
+   value = np.column_stack([column for column in columns if column])
 
    # headrad_85
    EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_chanedit(EEG, 'headrad', 85)
-   value = np.array([[chan[f] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')] for chan in EEG['chanlocs'] if np.size(chan.get('X', []))])
+   columns = [[chan[f] for chan in EEG['chanlocs'] if np.size(chan.get(f, []))] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')]
+   value = np.column_stack([column for column in columns if column])
 
    # delete_channel_3
    EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_chanedit(EEG, 'delete', 3)
-   value = np.array([[chan[f] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')] for chan in EEG['chanlocs'] if np.size(chan.get('X', []))])
+   columns = [[chan[f] for chan in EEG['chanlocs'] if np.size(chan.get(f, []))] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')]
+   value = np.column_stack([column for column in columns if column])
 
    # cart2all_changefield_topo2all
    EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_chanedit(EEG, 'convert', ['cart2all'], 'changefield', [2, 'theta', 20], 'convert', ['topo2all'])
-   value = np.array([[chan[f] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')] for chan in EEG['chanlocs'] if np.size(chan.get('X', []))])
+   columns = [[chan[f] for chan in EEG['chanlocs'] if np.size(chan.get(f, []))] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')]
+   value = np.column_stack([column for column in columns if column])
 
    # forcelocs_cz
    EEG = pop_loadset(fixtures / 'eeglab_data.set')
    EEG = pop_chanedit(EEG, 'forcelocs', [0, 'X', 'Cz'])
-   value = np.array([[chan[f] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')] for chan in EEG['chanlocs'] if np.size(chan.get('X', []))])
+   columns = [[chan[f] for chan in EEG['chanlocs'] if np.size(chan.get(f, []))] for f in ('X', 'Y', 'Z', 'theta', 'radius', 'sph_theta', 'sph_phi', 'sph_radius')]
+   value = np.column_stack([column for column in columns if column])
 
    # output figure
    EEG = pop_loadset(fixtures / 'eeglab_data.set')
@@ -494,13 +504,13 @@ The same calls in EEGPrep:
       * - File
         - SHA-256
       * - ``window_eeglab_mac.png``
-        - ``ccafb54186e98dadbd01d670b4a3214bda39da47737aa944bb1cd26c1e0b15fe``
+        - ``4c441653541c009f3e5b76e9453c9094bf7b19c1e9c66e6d772005460c816e92``
       * - ``output_eeglab_mac.png``
-        - ``3470f9bfa4d1fe581c0b2cc3397ca90e8287dd963af4fe3f45a76ec29a1eee95``
+        - ``8184f77337b9589554d1ed7c0cb4f05fc376a98b5ca88764ae079018b688f01d``
       * - ``window_eegprep_mac.png``
         - ``6fb7fb75bbdee3d7a5701efc99e5348af4a55136031be8d61711efcfe3ef8a7a``
       * - ``output_eegprep_mac.png``
-        - ``bd32b801b33297d5c7cd055ee22f3ea70f67bedb67e5a7853593d57d628042c4``
+        - ``df76c3bc6146051dec0abfee957edd6e173c7697959f7747aac16592b6713fe1``
       * - ``window_eeglab_linux.png``
         - ``8cb5c47c169b219954a8ccf4a5ecc729f0a9ee310556fb68284d44a4cacda97a``
       * - ``output_eeglab_linux.png``
@@ -514,7 +524,7 @@ The same calls in EEGPrep:
       * - ``output_eeglab_windows.png``
         - ``e660b650614f33e5122ae0a71e0ec2719ffbd9d5ef377944c4a8d374a21e5a8e``
       * - ``window_eegprep_windows.png``
-        - ``b6fc7406289596bf63edd2635ce784e0a21d89b06238560f5f3687058201a50d``
+        - ``402de4cfd2cffcf896e911e054b0a129e72f2d26c26d5740312203cacc2aabe8``
       * - ``output_eegprep_windows.png``
         - ``30b38043907152d0cf014380aa4193b08e617a15df00d46ddf06bb0977a2a3ff``
 
@@ -529,35 +539,20 @@ here.
 The bound of this page is 1e-09. It is stricter than for the data of a dataset,
 because channel locations are computed in double precision in both programs.
 
-- ``convert_topo2all`` **fails: EEGLAB leaves the Cartesian coordinates empty.**
-  The sample dataset ``eeglab_data.set`` stores no spherical radius. Called on
-  it, ``pop_chanedit(EEG, 'convert', {'topo2all'})`` leaves ``X``, ``Y`` and
-  ``Z`` empty for every channel in EEGLAB. EEGPrep computes them on a sphere of
-  radius 85. The two results do not have the same number of values, so no
-  distance is computed. Once the radius is filled by ``'convert',
-  {'cart2all'}``, the same conversion agrees in the two programs (test case
-  ``cart2all_changefield_topo2all``, 1.6e-16).
-- ``transform_rotate`` **fails: neither program applies the transform.** On the
-  same dataset, EEGLAB prints ``Unknown error when applying transform``, changes
-  values of the first channel only and returns. EEGPrep raises an error. Its
-  message says that the transform is invalid, where the cause is the missing
-  spherical radius. Once the radius is filled, both programs apply the same
-  transform and agree (test case ``cart2all_then_transform``, 1.6e-16).
-- ``delete_channel_3`` **fails: the two programs do not refuse the call the same
-  way.** Neither program removes the location of a channel that has data. EEGLAB
-  prints ``Channel structure size not consistent with the data so changes will be
-  ignored`` and returns the dataset unchanged. EEGPrep raises an error, so there
-  is no result to compare. Since pull request
-  `#1260 <https://github.com/sccn/eegprep/pull/1260>`__ EEGPrep prints the same
-  lines and returns the dataset unchanged: measured on macOS on December 19,
-  2026, the distance is 0. The tables of this page date from the commits named
-  above and still count this test case as failing until the page is measured
-  again on the three systems.
-- The eight other test cases are at 3.9e-16 at most, the rounding of double
-  precision numbers, with the same distances on the three systems.
-
-The three failing test cases are followed in issue
-`#1252 <https://github.com/sccn/eegprep/issues/1252>`__.
+All eleven test cases are within the bound on macOS, on Linux and on Windows.
+Three cases that failed in the earlier comparison now pass: EEGLAB pull request
+`sccn/eeglab#1049 <https://github.com/sccn/eeglab/pull/1049>`__ fixed
+``convert_topo2all`` when ``sph_radius`` is empty, EEGLAB pull request
+`sccn/eeglab#1048 <https://github.com/sccn/eeglab/pull/1048>`__ and EEGPrep pull
+request `#1262 <https://github.com/sccn/eegprep/pull/1262>`__ fixed
+``transform_rotate`` without ``sph_radius``, and pull request
+`#1260 <https://github.com/sccn/eegprep/pull/1260>`__ fixed ``delete_channel_3``
+so EEGPrep warns and returns the dataset unchanged as EEGLAB does. For
+``delete_channel_3`` the comparison checks 7 columns and the two outputs are
+identical, because the dataset is returned unchanged and stores no spherical
+radius in either program. The ten other test cases are at 3.9e-16 at most, the
+rounding of double precision numbers, with the same distances on the three
+systems.
 
 **Window**
 

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import ast
 from copy import deepcopy
-import importlib
 import os
 from pathlib import Path
 import shutil
@@ -16,12 +15,14 @@ import matplotlib.pyplot as plt
 from matplotlib.backend_bases import MouseEvent
 from matplotlib.collections import PathCollection
 from matplotlib.figure import Figure
+from matplotlib.patches import ConnectionPatch
 from mpl_toolkits.mplot3d import proj3d
 import numpy as np
 import pytest
 import scipy.io
 
 from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.adminfunc.eeglabcompat import start_matlab_engine
 from eegprep.functions.guifunc.qt import QtDialogRenderer
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_comperp import pop_comperp
@@ -49,7 +50,9 @@ from eegprep.functions.popfunc.pop_timtopo import pop_timtopo
 from eegprep.functions.popfunc.pop_topoplot import pop_topoplot
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.axcopy import axcopy
+from eegprep.functions.sigprocfunc.icadefs import icadefs
 from eegprep.functions.sigprocfunc.plottopo import plottopo
+from eegprep.functions.sigprocfunc.timtopo import timtopo
 from eegprep.functions.sigprocfunc.topoplot import plot_channel_location, topoplot
 from eegprep.functions.sigprocfunc.coregister import (
     ElectrodeSet,
@@ -65,7 +68,7 @@ from eegprep.functions.sigprocfunc.headplot import (
     load_headplot_spline,
     _interpolate_values,
 )
-from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg_with_ica
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg_with_ica, matlab_engine_available
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.gui import close_reference_gui
 
@@ -558,12 +561,8 @@ def test_pop_headplot_gui_setup_result_is_replayable(sample_eeg, tmp_path):
 
 @pytest.mark.matlab
 def test_headplot_setup_spline_metadata_matches_eeglab(sample_eeg, tmp_path):
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if not eeglab_root.exists():
         pytest.skip("EEGLAB reference checkout not available")
@@ -574,7 +573,7 @@ def test_headplot_setup_spline_metadata_matches_eeglab(sample_eeg, tmp_path):
     matlab_output = tmp_path / "headplot_setup.mat"
     headplot_setup(sample_eeg["chanlocs"], python_spline, chaninfo=sample_eeg["chaninfo"], transform=transform)
 
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         for relative in (
             "functions/guifunc",
@@ -616,12 +615,8 @@ def test_headplot_setup_spline_metadata_matches_eeglab(sample_eeg, tmp_path):
 
 @pytest.mark.matlab
 def test_headplot_interpolated_values_match_eeglab(sample_eeg, tmp_path):
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if not eeglab_root.exists():
         pytest.skip("EEGLAB reference checkout not available")
@@ -633,7 +628,7 @@ def test_headplot_interpolated_values_match_eeglab(sample_eeg, tmp_path):
     matlab_output = tmp_path / "headplot_interp.mat"
     headplot_setup(sample_eeg["chanlocs"], python_spline, chaninfo=sample_eeg["chaninfo"], transform=transform)
 
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         for relative in (
             "functions/guifunc",
@@ -673,12 +668,8 @@ def test_headplot_interpolated_values_match_eeglab(sample_eeg, tmp_path):
 
 @pytest.mark.matlab
 def test_headplot_setup_ica_metadata_matches_eeglab(tmp_path):
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if not eeglab_root.exists():
         pytest.skip("EEGLAB reference checkout not available")
@@ -691,7 +682,7 @@ def test_headplot_setup_ica_metadata_matches_eeglab(tmp_path):
     matlab_output = tmp_path / "headplot_ica.mat"
     headplot_setup(eeg["chanlocs"], python_spline, chaninfo=eeg["chaninfo"], transform=transform, ica="on")
 
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         for relative in (
             "functions/guifunc",
@@ -729,19 +720,15 @@ def test_headplot_setup_ica_metadata_matches_eeglab(tmp_path):
 
 @pytest.mark.matlab
 def test_traditional_transform_matrix_matches_eeglab(tmp_path):
-    if os.environ.get("EEGPREP_SKIP_MATLAB") == "1":
-        pytest.skip("MATLAB tests disabled via EEGPREP_SKIP_MATLAB")
-    try:
-        matlab_engine = importlib.import_module("matlab.engine")
-    except ImportError as exc:
-        pytest.skip(f"MATLAB not available: {exc}")
+    if not matlab_engine_available():
+        pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if not eeglab_root.exists():
         pytest.skip("EEGLAB reference checkout not available")
 
     transform = [5, -3, 2, 0.05, -0.04, 0.03, 2, 1.5, 1.2]
     matlab_output = tmp_path / "traditionaldipfit.mat"
-    engine = matlab_engine.start_matlab()
+    engine = start_matlab_engine()
     try:
         engine.addpath(str(eeglab_root / "plugins" / "dipfit"), nargout=0)
         engine.eval(
@@ -1170,6 +1157,76 @@ def test_plot_history_preserves_effective_options(sample_epoch, ica_epoch):
     plt.close(timtopo_fig)
     plt.close(plottopo_fig)
     plt.close(envtopo_fig)
+
+
+def test_pop_timtopo_matches_eeglab_figure_layout_and_style(sample_eeg):
+    """Check the rendered figure against EEGLAB 7620314bc in MATLAB R2025b."""
+    eeg, _ = pop_epoch(deepcopy(sample_eeg), ["square"], [-1, 2])
+    unicode_minus = plt.rcParams["axes.unicode_minus"]
+    fig = pop_timtopo(eeg, [-1000, eeg["xmax"] * 1000], np.nan, "ERP")
+    try:
+        fig.canvas.draw()
+        trace, topo, bar = fig.axes
+        np.testing.assert_allclose(fig.get_size_inches(), [11.11, 6.69])
+        assert fig.get_facecolor() == (*icadefs().BACKCOLOR, 1)
+        assert trace.get_facecolor() == (1, 1, 1, 1)
+        np.testing.assert_allclose(trace.get_position().bounds, [0.13, 0.11, 0.775, 0.489])
+        if fig.canvas.manager is not None:
+            assert fig.canvas.manager.get_window_title() == f"Figure {fig.number}: timtopo()"
+        texts = {text.get_text(): text.get_position() for text in fig.texts}
+        assert texts["ERP"][0] == 0.5 and texts["ERP"][1] > 0.95
+        assert [ax for ax in fig.axes if ax.images] == [topo]
+        np.testing.assert_allclose(bar.get_position().bounds, [0.901125, 0.6153, 0.0155, 0.07335])
+        assert max(texts["+"][0], texts["-"][0]) < bar.get_position().x0
+        assert texts["+"][1] > texts["-"][1]
+
+        colors = [
+            (0.066, 0.443, 0.745),
+            (0.866, 0.329, 0.000),
+            (0.929, 0.694, 0.125),
+            (0.521, 0.086, 0.819),
+            (0.231, 0.666, 0.196),
+            (0.184, 0.745, 0.937),
+            (0.819, 0.015, 0.545),
+        ]
+        for i, line in enumerate(trace.lines[: eeg["nbchan"]]):
+            assert matplotlib.colors.to_rgb(line.get_color()) == colors[i % 7]
+            assert line.get_linewidth() == 0.5
+        assert not any(line.get_visible() for line in trace.get_ygridlines())
+        for axis in (trace.xaxis, trace.yaxis):
+            tick = axis.get_major_ticks()[0]
+            assert tick.tick1line.get_visible() and tick.tick2line.get_visible()
+            assert tick.get_tickdir() == "in"
+            assert all("−" not in label.get_text() for label in axis.get_ticklabels())
+        assert "-1000" in [label.get_text() for label in trace.get_xticklabels()]
+        assert plt.rcParams["axes.unicode_minus"] == unicode_minus
+        for low, high, expected in [(-14.726, 49.272, range(-10, 41, 10)), (-16.325, 35.678, range(-15, 36, 5))]:
+            trace.set_ylim(low, high)
+            fig.canvas.draw()
+            np.testing.assert_array_equal([y for y in trace.get_yticks() if low <= y <= high], expected)
+
+        assert topo.get_title() == "430"
+        assert topo.title.get_fontweight() == "normal" and topo.title.get_fontsize() == 13
+        ring = next(line for line in topo.lines if line.get_linewidth() == 2.5)
+        assert matplotlib.colors.to_rgba(ring.get_color()) == fig.get_facecolor()
+        assert all(line.get_linewidth() == 0.5 for line in trace.lines[-2:])
+        (leader,) = [artist for artist in fig.artists if isinstance(artist, ConnectionPatch)]
+        assert leader.get_linewidth() == 1.5
+        box = topo.get_position(original=True)
+        endpoint = leader.get_transform().transform(leader.get_path().vertices[-1])
+        np.testing.assert_allclose(
+            fig.transFigure.inverted().transform(endpoint), [box.x0 + 0.5 * box.width, box.y0 + 0.13 * box.height]
+        )
+    finally:
+        plt.close(fig)
+
+    direct = timtopo(eeg["data"], eeg["chanlocs"], title="sub")
+    try:
+        direct.canvas.draw()
+        subtitle = next(text for text in direct.texts if text.get_text() == "sub")
+        assert subtitle.get_ha() == "left" and 0.60 < subtitle.get_position()[1] < 0.66
+    finally:
+        plt.close(direct)
 
 
 def test_timtopo_auto_latency_uses_peak_global_power(sample_epoch):

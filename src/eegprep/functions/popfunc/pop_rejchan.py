@@ -13,6 +13,7 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc._rejection import copy_eeg, jointprob, one_based_indices, parse_numeric_sequence, rejkurt
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.popfunc.pop_spectopo import continuous_portion_limits
 from eegprep.functions.sigprocfunc.spectopo import spectopo
 
 
@@ -196,7 +197,7 @@ def _spectrum_measure(
         # The spectrum of pop_spectopo(EEG, 1, [], 'EEG', 'plot', 'off'), on every channel and epoch.
         data = np.asarray(EEG["data"], dtype=float)
         srate = float(EEG["srate"])
-        spectra, freqs, *_ = spectopo(data, data.shape[1], srate, plot="off")
+        spectra, freqs, *_ = spectopo(data, data.shape[1], srate, plot="off", boundaries=continuous_portion_limits(EEG))
         spectrum = spectra[selected]
         freqrange = parse_numeric_sequence(options.get("freqrange", [1, srate / 2]), dtype=float)
         if freqrange:

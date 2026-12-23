@@ -29,6 +29,7 @@ PUBLIC_EXTRAS: dict[str, tuple[str, str]] = {
     "eeg2mne": ("mne", "converting to an MNE object"),
     "eeg_eeg2mne": ("mne", "converting to an MNE object"),
     "eeg_mne2eeg": ("mne", "converting from an MNE object"),
+    "eeg_mne2eeg_epochs": ("mne", "converting from an MNE object"),
     "eeg_picard": ("picard", "Picard ICA"),
     "eeglab_clean_artifacts": ("eeglab", "the Octave runtime"),
     "iclabel": ("eeglab", "the Octave runtime"),

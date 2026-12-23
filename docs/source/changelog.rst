@@ -7,21 +7,12 @@ Changelog
 Notable changes to EEGPrep, newest first. Full release notes and downloads are on
 the `GitHub Releases <https://github.com/sccn/eegprep/releases>`_ page.
 
-Unreleased
-==========
+.. towncrier-draft-entries
 
-- ``pop_rejspec`` now uses symmetric Slepian tapers in the multitaper method,
-  maps FFT frequency limits to spectrum positions with EEGLAB's ``eegthresh`` rule,
-  and computes both FFT and multitaper spectra in double precision, matching EEGLAB
-  after sccn/eeglab#1052 (sccn/eeglab#1062). On ``eeglab_data_epochs_ica.set``,
-  multitaper spectra move by up to 1.85 dB while rejection flags stay unchanged in
-  the tested calls, and a 0.5 to 4 Hz FFT band at ±30 dB now also tests the 0.333 Hz
-  position (17 epochs marked, 16 before), while the upper limit can likewise include
-  the position just above it (by up to ``srate / (2 * pnts)``). An FFT band below
-  ``srate / (2 * pnts)``, above ``srate / 2``, or with ``high < low`` now raises
-  ``ValueError`` instead of marking nothing. For odd ``pnts``, the FFT spectrum keeps
-  ``(pnts - 1) // 2`` positive frequency positions, whereas EEGLAB errors on a
-  fractional index. (#1286)
+.. towncrier release notes start
+
+Version 0.6.0
+=============
 
 - ``pop_chanedit`` no longer raises ``ValueError`` when an edit leaves a number of
   data-channel locations that differs from the number of data channels, for example
@@ -40,25 +31,8 @@ Unreleased
   on SciPy 1.18.1. The fix leaves results unchanged on SciPy 1.15.3 and
   1.16.3. (#1263)
 
-- After ``pop_loadset(..., loadmode="info")``, sample data now stays on disk as
-  a filename or ``"in set file"`` through ``eeg_checkset(EEG)`` and
-  ``eeg_store``, matching EEGLAB, instead of being loaded on the first
-  ``eeg_checkset`` call. Pass ``eeg_checkset(EEG, "loaddata")`` to load the
-  samples, and ``icaact`` and ICA RMS weight scaling wait until the data is
-  loaded. ``pop_select``, ``pop_epoch``, ``pop_reref``, ``pop_mergeset``,
-  ``pop_chanevent``, ``eeg_getica``, and ``eeg_retrieve`` load the samples on a
-  working copy when given a header only dataset. (#1285)
-
 - The **Merge datasets** (``pop_mergeset``) and **ERP data and scalp maps**
   (``pop_timtopo``) windows now have a title, as in EEGLAB. (#1265)
-
-- ``pop_loadset()`` called without a file name opens the file chooser, as in EEGLAB,
-  instead of raising ``ValueError``. ``pop_loadset`` accepts ``return_com=True``, so
-  ``EEG = pop_loadset()`` in ``eegprep-console`` stores the dataset and records the same
-  history command as File > Load existing dataset; Cancel leaves ``EEG`` as it was. The
-  menu now opens the same chooser, with EEGLAB's title
-  ``Load dataset(s) -- pop_loadset()``. Without a display, the call raises an error that
-  asks for a file name instead of stopping Python. (#1234)
 
 - Modal dialogs opened from a menu in ``eegprep-console`` now respond at normal
   speed when typing, selecting text, or pressing buttons. Before, IPython's Qt
@@ -77,12 +51,6 @@ Unreleased
   position (within MATLAB ``griddata`` merge tolerance) now raise ``ValueError``
   instead of falling back to another interpolator, whereas EEGLAB averages them.
   (#1287)
-
-- ``iclabel`` and ``pop_iclabel`` accept ``num_threads``, the number of threads ONNX Runtime
-  runs the ICLabel network on. Before, ONNX Runtime always chose its own thread pools, which
-  ``OMP_NUM_THREADS`` and ``threadpoolctl`` do not reach. ``get_session(num_threads)`` in
-  ``eegprep.plugins.ICLabel.iclabel_net_onnx`` returns the session, whose options report the
-  thread counts a run used. The probabilities do not change. (#763)
 
 - ``pop_chanedit(EEG, "transform", ...)`` now works on channel locations that store no
   ``sph_radius``, such as those of ``sample_data/eeglab_data.set``. It raised
@@ -117,12 +85,7 @@ Unreleased
   gives -0.9 to 3.0, so other channels could pass a threshold. With two thresholds a
   channel is now rejected when its lowest value is below the first or its highest
   value above the second, as in EEGLAB. ``'measure', 'std'`` uses N-1. Both measures
-  now agree with EEGLAB to 1e-7 or better on the sample datasets. One difference
-  remains for continuous data with boundary events: EEGLAB computes the spectrum of
-  each continuous portion on its own, and EEGPrep still computes one spectrum across
-  the boundaries. With two portions removed from ``eeglab_data.set``, the normalized
-  measure differs from EEGLAB's by up to 0.33. This waits for the boundary support
-  of ``pop_spectopo`` (#1271). (#1268)
+  now agree with EEGLAB to 1e-7 or better on the sample datasets. (#1268)
 
 - EEGPrep dialogs have the same height on macOS, Linux and Windows again. Since
   #878, a dialog drawn with ``layout="supergui"`` took the height factor that EEGLAB's
@@ -137,42 +100,12 @@ Unreleased
   EEGLAB's own windows there. Widths still follow the font of the system: 2 %
   narrower on macOS (median). (#1221)
 
-- ``pop_jointprob`` now gives EEGLAB's joint probability of the channels to 1.1e-13
-  on ``eeglab_data_epochs_ica.set``, where it differed in the fourth digit. The values
-  are sorted into their 1000 bins in the precision of the data (single precision
-  for a dataset loaded from EEGLAB), and the component activations used by the
-  rejection functions are computed as EEGLAB's ``eeg_getica`` does, in single
-  precision when the data are single. The joint probability of the components then
-  equals EEGLAB's to 1.5e-13 on macOS. On Linux and Windows it differs by up to
-  0.009, with the same marked epochs: the linear algebra library of NumPy there
-  rounds the last bit of the single precision activations differently from MATLAB.
-  In component mode ``pop_eegthresh``, ``pop_rejtrend``, ``pop_rejspec`` and
-  ``pop_rejkurt`` mark the same epochs as EEGLAB on that dataset, before and after
-  this change. With a subset of channels or components,
-  ``EEG.stats.jp`` and ``icajp`` now come from every channel or component of the
-  dataset, and ``EEG.stats.jpE`` and ``icajpE`` keep one row per channel or
-  component, as in EEGLAB. The subset still selects the rows whose single-channel
-  measure can mark an epoch. (#1266)
-
 - ``eegprep.utils.testing.use_64bit_eeg_options`` and the packaged template
   ``resources/eeg_options_64bit.m`` are removed. The helper wrote
   ``option_single = 0`` into ``~/eeg_options.m`` and left it there when the test
   process was killed, so later EEGLAB sessions ran in double precision. The tests
   now compare with EEGLAB at its default ``option_single = 1``, never write that
   option, and stop when the MATLAB session has it off. (#1209)
-
-- ``pop_spectopo`` follows EEGLAB in four more places. For components
-  (``dataflag=0``) the result now holds the spectra of the channels of the
-  decomposition in ``spectra``, the
-  component spectra in ``speccomp`` (one row per component, zeros for those left out)
-  and their percent relative variance in ``contrib``. Before, ``spectra`` held the
-  component spectra and ``speccomp`` was empty: read ``speccomp`` instead. With
-  ``'ERP'`` the epochs are averaged in the precision of the data in memory, and the
-  component spectra are those of the averaged epochs. On
-  continuous data with boundary events the spectrum of each continuous portion is
-  computed on its own, where it was computed across the boundaries. The samples of
-  a time range are counted from ``xmin`` at the sampling rate, so a limit between two
-  samples goes to the nearest one. (#1271)
 
 - With ``BurstRejection`` on, ``clean_artifacts`` and ``pop_clean_rawdata`` keep the
   samples from before ASR, as EEGLAB does (``clean_artifacts.m`` line 296). Before, the
@@ -229,6 +162,9 @@ Unreleased
   (``7620314b``). EEGLAB changed one line of ``std_spec.m``: the ``'psd'`` spectrum of a
   continuous recording that holds a boundary event is now computed, where EEGLAB stopped
   with an error. EEGPrep already computed it, and no EEGPrep result changes. (#1245)
+
+- Tests now compare the ``'psd'`` spectrum of a continuous recording containing a boundary
+  event with the spectrum from EEGLAB. No EEGPrep result changes. (#1249)
 
 - ``pop_chanedit(EEG, "lookup", ...)`` accepts the template names
   ``standard-10-5-cap385.elp``, ``standard_1005.elc``, and ``standard_1005.ced``

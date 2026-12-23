@@ -7,7 +7,6 @@ import numpy as np
 from eegprep.plugins.ICLabel.iclabel_net_onnx import (
     IS_EMSCRIPTEN,
     NETWORK_FILE,
-    check_num_threads,
     require_onnxruntime,
     run_iclabel_net,
     run_iclabel_net_async,
@@ -27,7 +26,7 @@ _ENGINE_UNAVAILABLE_MESSAGE = (
 )
 
 
-def iclabel(EEG, algorithm='default', engine=None, *, num_threads=None, feature='iclabel'):
+def iclabel(EEG, algorithm='default', engine=None, *, feature='iclabel'):
     """Classify independent components with ICLabel.
 
     With ``engine=None`` this runs the packaged full-precision ICLabel network
@@ -43,10 +42,6 @@ def iclabel(EEG, algorithm='default', engine=None, *, num_threads=None, feature=
             MATLAB or Octave engine.
         engine: ``None`` for the packaged network, or ``'matlab'`` or
             ``'octave'``.
-        num_threads: Number of threads onnxruntime runs the packaged network
-            on. ``None`` keeps onnxruntime's default, which can start one
-            thread per core. It does not change the probabilities. See
-            :func:`eegprep.plugins.ICLabel.iclabel_net_onnx.get_session`.
         feature: Name of the calling function, used in the message of a
             missing-extra ``ImportError``.
 
@@ -63,21 +58,13 @@ def iclabel(EEG, algorithm='default', engine=None, *, num_threads=None, feature=
     Raises:
         RuntimeError: Under Emscripten (Pyodide), where ICLabel runs only
             through :func:`iclabel_async`.
-        ValueError: If ``engine`` or ``algorithm`` is not supported, or
-            ``num_threads`` is not a positive integer or is given with
-            ``engine='matlab'`` or ``'octave'``.
+        ValueError: If ``engine`` or ``algorithm`` is not supported.
         NotImplementedError: If ``algorithm`` is ``'lite'`` or ``'beta'`` with
             ``engine=None``.
         ImportError: If ``engine=None`` and onnxruntime is not installed.
     """
     require_sync_backend(engine)
     algorithm = _validate_request(algorithm, engine)
-    if num_threads is not None and engine is not None:
-        raise ValueError(
-            f"iclabel: num_threads applies only to engine=None, the packaged network; "
-            f"the {engine} engine sets its own threads. Leave num_threads out."
-        )
-    check_num_threads(num_threads)
     if engine is None:
         require_onnxruntime(feature)
     EEG = deepcopy(EEG)
@@ -85,7 +72,7 @@ def iclabel(EEG, algorithm='default', engine=None, *, num_threads=None, feature=
         from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 
         return _run_eeglab_engine(get_eeglab(runtime=_EEGLAB_RUNTIMES[engine], feature=feature), EEG, algorithm)
-    return _attach_classification(EEG, run_iclabel_net(*_prepare_features(EEG), num_threads=num_threads), algorithm)
+    return _attach_classification(EEG, run_iclabel_net(*_prepare_features(EEG)), algorithm)
 
 
 async def iclabel_async(EEG, algorithm='default', engine=None, *, feature='iclabel_async'):

@@ -9,7 +9,11 @@ from typing import Any
 import numpy as np
 from scipy.signal import detrend
 
+from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.miscfunc.event_utils import boundary_event_indices
+from eegprep.functions.miscfunc.value_parsing import is_empty_value
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc._rejection import component_rejection_flags
 from eegprep.functions.popfunc._event_utils import events_as_list
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.eeg_mergelocs import eeg_mergelocs
@@ -24,6 +28,7 @@ from eegprep.functions.popfunc.plot_utils import (
 )
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_text_tokens
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
+from eegprep.functions.studyfunc._cluster_utils import cluster_at, sets_array
 from eegprep.functions.studyfunc._study_utils import (
     as_alleeg_list,
     build_python_call,
@@ -34,10 +39,23 @@ from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.timefreqfunc.newtimef import newtimef
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbaseln
+from eegprep.functions.timefreqfunc.timefreq import _padratio
 
 
 MEASURE_NAMES = ("erp", "spec", "ersp", "itc")
 logger = logging.getLogger(__name__)
+
+# std_ersp.m lines 186-194 and 255, applied before calling newtimef.
+_ERSP_CYCLES = [3, 0.5]
+_ERSP_PADRATIO = 1
+_ERSP_FREQSCALE = "log"
+_ERSP_LOWFREQ = 3.0
+_TRIAL_FIELDS = {
+    "erp": ("erpdatatrials", "erptrialinfo"),
+    "spec": ("specdatatrials", "spectrialinfo"),
+    "ersp": ("erspdatatrials", "erspsubjinds", "ersptrialinfo"),
+    "itc": ("itcdatatrials", "itcsubjinds", "itctrialinfo"),
+}
 
 # std_spec.m defaults of 'epochrecur' and 'epochlim', in seconds.
 _SPEC_EPOCH_RECURRENCE = 0.5
@@ -60,6 +78,9 @@ def std_precomp(
     savetrials: str | bool = "off",
     allcomps: str | bool = "off",
     recompute: str | bool = "off",
+    interp: str | bool = "off",
+    rmicacomps: str = "off",
+    rmclust: Any = None,
     design: int | None = None,
     erpparams: Any = None,
     specparams: Any = None,
@@ -73,6 +94,12 @@ def std_precomp(
     parent ``STUDY.cluster`` entry for components. Channels are matched across
     datasets by label in the merged montage order from ``eeg_mergelocs``, and
     numeric channel selections use positions starting at 1 in that merged list.
+    ``rmicacomps='on'`` removes flagged ICA components and ``'processica'``
+    removes the unflagged ones. ``rmclust`` also removes components from the
+    listed 1-based STUDY clusters, counting each component once.
+    ``interp='on'`` fills missing selected channels by spherical interpolation
+    after removal. These options have no effect on component measures.
+
     In ``specparams``, ``specmode`` selects the spectrum: ``'psd'`` (default,
     Welch) or ``'fft'`` (the Hamming-tapered FFT of each detrended epoch).
     ``logtrials`` averages the decibels of the trials (``'on'``, default for
@@ -82,6 +109,14 @@ def std_precomp(
     retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
     and ITC phase. Field names follow EEGLAB's cached-measure names without
     runtime sidecar dependencies.
+
+    Omitted ``erspparams`` keys default to ``cycles=[3, 0.5]``, ``padratio=1``,
+    logarithmic spacing from 3 Hz to Nyquist and 200 time points. On epochs
+    shorter than the nominal 3 Hz window (``cycles[0] / 3`` s), ``newtimef``
+    chooses the lower limit. The wavelet is about 11% longer than that window:
+    epochs between the two lengths raise ``ValueError`` until ``freqs`` sets a
+    higher lower limit. ``newtimef`` also chooses the frequency count unless
+    ``nfreqs`` is set.
     """
     datasets = as_alleeg_list(ALLEEG)
     if not datasets:
@@ -100,7 +135,15 @@ def std_precomp(
     erpparams = options.pop("erpparams", erpparams)
     specparams = options.pop("specparams", specparams)
     erspparams = options.pop("erspparams", erspparams)
-    ignored = {"interp", "rmicacomps", "rmclust", "cell", "erpim", "erpimparams"}
+    interp = is_on(options.pop("interp", interp))
+    rmicacomps = str(options.pop("rmicacomps", rmicacomps)).lower()
+    if rmicacomps not in {"on", "off", "processica"}:
+        raise ValueError("rmicacomps must be 'on', 'off' or 'processica'")
+    indices = numeric_vector(options.pop("rmclust", rmclust))
+    if not all(i.is_integer() and 1 <= i <= len(study["cluster"]) for i in indices):
+        raise ValueError(f"rmclust indices must be 1-based and within 1..{len(study['cluster'])}")
+    rmclust = indices.astype(int).tolist()
+    ignored = {"cell", "erpim", "erpimparams"}
     ignored_present = sorted(key for key in options if key in ignored)
     if ignored_present:
         logger.warning("std_precomp: ignoring EEGLAB-only option(s): %s", ", ".join(ignored_present))
@@ -121,6 +164,8 @@ def std_precomp(
             chanorcomp,
             computed,
             int(design),
+            interp=interp,
+            rmcomps=_removed_components(study, datasets, rmicacomps, rmclust),
             cached=_cached_by_name(study.get("changrp")),
             force=force,
             erpparams=_params_dict(erpparams),
@@ -147,13 +192,19 @@ def std_precomp(
         clusters = list(study.get("cluster") or [])
         if not clusters:
             clusters = [{"name": "ParentCluster", "sets": [], "comps": [], "child": []}]
-        clusters[0] = {**clusters[0], **cluster}
+        # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
+        stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
+        kept = {key: value for key, value in clusters[0].items() if key not in stale}
+        clusters[0] = {**kept, **cluster}
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
         "kind": kind,
         "design": int(design),
         "computed": computed,
         "storage": "STUDY in-memory JSON-safe arrays",
+        "interp": "on" if interp else "off",
+        "rmicacomps": rmicacomps,
+        "rmclust": rmclust,
         "recompute": "on" if is_on(recompute) else "off",
     }
     study["saved"] = "no"
@@ -161,6 +212,9 @@ def std_precomp(
     command = _history_command(
         chanorcomp,
         computed,
+        interp=interp,
+        rmicacomps=rmicacomps,
+        rmclust=rmclust,
         allcomps=allcomps,
         scalp=scalp,
         recompute=recompute,
@@ -173,12 +227,34 @@ def std_precomp(
     return (study, datasets, command) if return_com else (study, datasets)
 
 
+def _removed_components(
+    study: dict[str, Any], datasets: list[dict[str, Any]], rmicacomps: str, rmclust: list[int]
+) -> list[list[int]]:
+    removed: list[set[int]] = [set() for _ in datasets]
+    for index in rmclust:
+        cluster = cluster_at(study, index)
+        sets = sets_array(cluster["sets"])
+        for dataset, components in enumerate(removed, start=1):
+            # A column can link a component to multiple conditions of one subject.
+            for column in np.flatnonzero(np.any(sets == dataset, axis=0)):
+                components.add(cluster["comps"][column])
+    if rmicacomps != "off":
+        for eeg, components in zip(datasets, removed):
+            weights = np.asarray(eeg.get("icaweights", []))
+            if weights.ndim == 2 and weights.size:
+                flags = component_rejection_flags(eeg, weights.shape[0])
+                components.update((np.flatnonzero(flags if rmicacomps == "on" else ~flags) + 1).tolist())
+    return [sorted(components) for components in removed]
+
+
 def _precompute_channels(
     datasets: list[dict[str, Any]],
     chanorcomp: Any,
     computed: list[str],
     design: int,
     *,
+    interp: bool,
+    rmcomps: list[list[int]],
     cached: dict[str, dict[str, Any]],
     force: bool,
     erpparams: dict[str, Any],
@@ -207,9 +283,40 @@ def _precompute_channels(
             for label, sets in duplicates.values()
         ]
         raise ValueError(f"Duplicate channel label(s) in STUDY datasets: {', '.join(duplicate_items)}.")
-    merged_locs, _ = eeg_mergelocs(*([{"labels": label} for label in ds_labels] for ds_labels in dataset_labels))
+    montages = []
+    for eeg, ds_labels in zip(datasets, dataset_labels):
+        locs = chanlocs_as_list(eeg.get("chanlocs")) if interp else []
+        montages.append([{**(locs[i] if i < len(locs) else {}), "labels": label} for i, label in enumerate(ds_labels)])
+    merged_locs, _ = eeg_mergelocs(*montages)
     labels = [str(loc["labels"]) for loc in merged_locs]
     selected = _channel_indices(chanorcomp, labels)
+    requested = {labels[i].lower() for i in selected}
+    datasets = datasets.copy()
+    for index, (eeg, lookup, components) in enumerate(zip(datasets, lookups, rmcomps)):
+        target = None
+        if interp and not requested.issubset(lookup):
+            target = []
+            for loc in merged_locs:
+                key = loc["labels"].lower()
+                if key in requested:
+                    if key not in lookup and any(
+                        is_empty_value(loc.get(axis)) or not np.isfinite(np.asarray(loc[axis], dtype=float)).all()
+                        for axis in ("X", "Y", "Z")
+                    ):
+                        raise RuntimeError("Channel locations required for interpolation")
+                    # eeg_interp matches case exactly. Keep the spelling of existing channels.
+                    label = dataset_labels[index][lookup[key]] if key in lookup else loc["labels"]
+                    target.append({**loc, "labels": label})
+                elif key in lookup:
+                    target.append(montages[index][lookup[key]])
+        if target is None and not components:
+            continue
+        data = eeg_getdatact(eeg, rmcomps=components or None, interp=target)
+        datasets[index] = {**eeg, "data": data, "nbchan": data.shape[0]}
+        if target is not None:
+            datasets[index]["chanlocs"] = target
+            lookups[index] = {loc["labels"].lower(): row for row, loc in enumerate(target)}
+
     rows_by_channel: list[list[int]] = []
     missing: list[str] = []
     for channel_index in selected:
@@ -592,12 +699,12 @@ def _single_trial_spectra(
 
 
 def _one_second_epochs(data: np.ndarray, eeg: dict[str, Any]) -> np.ndarray:
-    """Cut a dataset with one trial into the 1 s epochs of std_spec.m (lines 265 to 303).
+    """Cut a dataset with one trial into the 1 s epochs of std_spec.m (lines 265 to 304).
 
     One epoch starts every 0.5 s. As in EEGLAB, only the boundary events are kept
     for the epoching, which drops the epochs that contain one or run past the end.
     When no epoch is left, EEGLAB stops with an error that depends on the recording
-    (eeg_regepochs.m line 106, pop_select.m line 278, std_spec.m lines 443 and 485).
+    (eeg_regepochs.m line 106, pop_select.m line 278, std_spec.m lines 444 and 486).
     """
     events = events_as_list(eeg.get("event"))
     continuous = eeg_emptyset()
@@ -629,7 +736,7 @@ def _spec_trial_unit(params: dict[str, Any]) -> str:
 
 
 def _fft_trial_power(data: np.ndarray, srate: float, nfft: int | None) -> tuple[np.ndarray, np.ndarray]:
-    """Return the single-trial power of the 'fft' mode of std_spec.m (lines 435 to 466).
+    """Return the single-trial power of the 'fft' mode of std_spec.m (lines 436 to 467).
 
     Each epoch is detrended, tapered with a Hamming window over its whole length
     and transformed. The power is the squared magnitude, without normalization,
@@ -645,7 +752,7 @@ def _fft_trial_power(data: np.ndarray, srate: float, nfft: int | None) -> tuple[
 def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
     """Average single-trial power into decibels as std_readdata.m (lines 277 to 283) does.
 
-    With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 307),
+    With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 308),
     the decibels of each trial are averaged. Otherwise the power is averaged first.
     """
     logtrials = params.get("logtrials", "notset")
@@ -857,20 +964,36 @@ def _fill_missing_component_rows(values: list[list[np.ndarray | None]], shape: i
     )
 
 
+def _ersp_freqs(freqs: Any, cycles: Any, padratio: float, srate: float, limits: list[float]) -> np.ndarray:
+    """Apply the 3 Hz lower limit of std_ersp.m when the nominal window of compute_ersp_times.m fits."""
+    freqs = np.array([0, srate / 2]) if freqs is None else numeric_vector(freqs)
+    cycles = numeric_vector(cycles)
+    # In compute_ersp_times.m, MATLAB's `if cycles == 0` requires all elements to be zero.
+    window = 1 / (_ERSP_LOWFREQ * padratio) if np.all(cycles == 0) else cycles[0] / _ERSP_LOWFREQ
+    half_window_ms = 500 * window
+    if freqs.size and freqs[0] == 0 and limits[0] + half_window_ms < limits[1] - half_window_ms:
+        freqs[0] = _ERSP_LOWFREQ
+    return freqs
+
+
 def _newtimef(data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]):
+    limits = [float(eeg.get("xmin", 0) or 0) * 1000.0, float(eeg.get("xmax", 0) or 0) * 1000.0]
+    srate = float(eeg.get("srate", 1.0) or 1.0)
+    cycles = _ERSP_CYCLES if params.get("cycles") is None else params["cycles"]
+    padratio = _padratio(_ERSP_PADRATIO if params.get("padratio") is None else params["padratio"])
     return newtimef(
         data,
         int(eeg.get("pnts", data.shape[0]) or data.shape[0]),
-        [float(eeg.get("xmin", 0) or 0) * 1000.0, float(eeg.get("xmax", 0) or 0) * 1000.0],
-        float(eeg.get("srate", 1.0) or 1.0),
-        params.get("cycles", [3, 0.8]),
+        limits,
+        srate,
+        cycles,
         winsize=params.get("winsize"),
-        freqs=params.get("freqs"),
-        nfreqs=params.get("nfreqs", 40),
-        freqscale=params.get("freqscale"),
-        timesout=params.get("timesout", 80),
+        freqs=_ersp_freqs(params.get("freqs"), cycles, padratio, srate, limits),
+        nfreqs=params.get("nfreqs"),
+        freqscale=_ERSP_FREQSCALE if params.get("freqscale") is None else params["freqscale"],
+        timesout=params.get("timesout"),
         ntimesout=params.get("ntimesout"),
-        padratio=params.get("padratio"),
+        padratio=padratio,
         baseline=params.get("baseline", 0),
         plot="off",
     )
@@ -1103,6 +1226,9 @@ def _history_command(
     chanorcomp: Any,
     computed: list[str],
     *,
+    interp: bool,
+    rmicacomps: str,
+    rmclust: list[int],
     allcomps: Any,
     scalp: Any,
     recompute: Any,
@@ -1114,6 +1240,12 @@ def _history_command(
 ) -> str:
     kwargs: dict[str, Any] = {name: "on" if name in computed else "off" for name in MEASURE_NAMES}
     kwargs["design"] = design
+    if interp:
+        kwargs["interp"] = "on"
+    if rmicacomps != "off":
+        kwargs["rmicacomps"] = rmicacomps
+    if rmclust:
+        kwargs["rmclust"] = rmclust
     if is_on(allcomps):
         kwargs["allcomps"] = "on"
     if is_on(scalp):

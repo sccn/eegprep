@@ -21,6 +21,7 @@ from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.popfunc.pop_chansel import pop_chansel
 from eegprep.functions.sigprocfunc.coregister import (
     ElectrodeSet,
+    _helpmsg_enabled,
     apply_coregistration_transform,
     electrode_subset_indices,
     estimate_coregistration_transform,
@@ -108,6 +109,30 @@ def _coloured_button_style(background: str, color: str) -> str:
     return f"QPushButton {{ background: {background}; color: {color}; }}" + eeglab_button_state_style()
 
 
+def coregister_help_text(reference: Any) -> str:
+    """Return the manual alignment instructions for the selected montage."""
+    lines = [
+        "User channels (sometimes hidden in the 3-D mesh) are in green, reference channels in brown.",
+        'Press "Warp" to automatically warp user channels to corresponding reference channels.',
+        "Then, if desired, further edit the transformation manually using the coregister gui buttons.",
+        "",
+        "To use locations of corresponding reference channels (and discard current locations),",
+        'select "Edit > Channel locations" in the EEGLAB menu and press "Look up locs". Select a',
+        "head model.",
+    ]
+    name = str(reference).lower() if isinstance(reference, (str, Path)) else ""
+    if "standard-10-5-cap385" in name or "standard_1005" in name:
+        lines.extend(
+            [
+                'Then re-open "Tools > Source localization using DIPFIT > Head model and settings"',
+                'in the EEGLAB menu and select the "No Co-Reg." option.',
+            ]
+        )
+    else:
+        lines.append("Then re-open the graphic interface function you were using.")
+    return "\n".join(lines)
+
+
 def run_coregister_dialog(
     chanlocs: Any,
     reference: Any,
@@ -117,6 +142,7 @@ def run_coregister_dialog(
     transform: Any = None,
     parent: Any = None,
     title: str = "Co-registration plot for headplot mesh",
+    helpmsg: str = "off",
 ) -> list[float] | None:
     """Open the manual coregistration editor and return the chosen transform."""
     if QtWidgets is None or QDialog is None or FigureCanvas is None:
@@ -132,11 +158,15 @@ def run_coregister_dialog(
         transform=transform,
         parent=parent,
         title=title,
+        helpmsg=helpmsg,
     )
     app.processEvents()
-    if int(dialog.exec()) != 1:
-        return None
-    return dialog.transform.tolist()
+    try:
+        if int(dialog.exec()) != 1:
+            return None
+        return dialog.transform.tolist()
+    finally:
+        dialog.close()
 
 
 def build_coregister_dialog(
@@ -148,6 +178,7 @@ def build_coregister_dialog(
     transform: Any = None,
     parent: Any = None,
     title: str = "Co-registration plot for headplot mesh",
+    helpmsg: str = "off",
 ) -> tuple[Any, "CoregisterDialog"]:
     """Build the manual coregistration dialog without executing it."""
     if QtWidgets is None or QDialog is None or FigureCanvas is None:
@@ -164,6 +195,7 @@ def build_coregister_dialog(
         transform=transform,
         parent=parent,
         title=title,
+        helpmsg=helpmsg,
     )
     return app, dialog
 
@@ -181,10 +213,14 @@ class CoregisterDialog(_BaseDialog):
         transform: Any,
         parent: Any,
         title: str,
+        helpmsg: str = "off",
     ) -> None:
         if QtWidgets is None or QtCore is None or FigureCanvas is None:
             raise RuntimeError("PySide6 is required for manual coregistration")
         super().__init__(parent)
+        self._show_startup_help = _helpmsg_enabled(helpmsg)
+        self._help_text = coregister_help_text(reference)
+        self._startup_help_dialog: Any = None
         self.setObjectName("coregister")
         self.setWindowTitle("coregister()")
         self.source = load_coregistration_electrodes(chanlocs, chaninfo=chaninfo)
@@ -419,16 +455,25 @@ class CoregisterDialog(_BaseDialog):
         self._redraw()
 
     def _show_help_message(self) -> None:
-        if QtWidgets is None:
-            return
-        warndlg2(
-            "User channels are shown in green and reference channels in brown.\n\n"
-            "Use Align montages to fit a shared-scale transform to common labels, "
-            "or Warp montage to fit the EEGLAB traditional 9-parameter transform. "
-            "You can then fine-tune the values in the transform boxes and press Ok.",
-            "Warning",
-            parent=self,
-        )
+        warndlg2(self._help_text, "Warning", parent=self)
+
+    def showEvent(self, event: Any) -> None:
+        super().showEvent(event)
+        if self._show_startup_help:
+            self._show_startup_help = False
+            self._startup_help_dialog = warndlg2(
+                self._help_text, "Co-register channel locations", "non-modal", parent=self
+            )
+
+    def done(self, result: int) -> None:
+        if self._startup_help_dialog is not None:
+            self._startup_help_dialog.close()
+        super().done(result)
+
+    def closeEvent(self, event: Any) -> None:
+        if self._startup_help_dialog is not None:
+            self._startup_help_dialog.close()
+        super().closeEvent(event)
 
     def _redraw(self) -> None:
         self.axes.clear()

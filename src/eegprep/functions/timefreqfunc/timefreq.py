@@ -226,6 +226,10 @@ def _requested_freqs(
             count = 1
     count = max(1, count)
     if freqscale == "log":
+        if cycles[0] == 0 and low == 0 and high > 0:
+            # MATLAB's linspace from log(0) gives -Inf, then NaN up to log(high) (timefreq.m lines 256-257).
+            # min() maps each of them to the first FFT bin (lines 565-568).
+            return np.r_[np.full(count - 1, fft_freqs[0]), high], fft_freqs
         if low <= 0 or high <= 0:
             raise ValueError("log frequency scale requires positive frequency limits")
         return np.exp(linspace(np.log(low), np.log(high), count)), fft_freqs
@@ -312,12 +316,16 @@ def _output_times(
     explicit_times = _numeric_vector(timesout)
     ntimes = int(_first_numeric(ntimesout, 200))
     wintime = 500.0 * int(winsize) / srate
+    # timefreq.m lines 612 and 645 advise a lower frequency, which lengthens the wavelet.
+    if winsize >= frames:
+        raise ValueError(
+            f"Not enough data points: the {winsize} sample window does not fit in the {frames} sample "
+            "epoch. Raise the lowest frequency, reduce the window size or use longer epochs"
+        )
     if explicit_times.size == 0:
         if ntimes > 0:
             if ntimes > frames - winsize:
                 ntimes = frames - winsize
-            if ntimes <= 0:
-                raise ValueError("Not enough data points, reduce the window size or lowest frequency")
             if causal == "on":
                 wanted = linspace(float(tlimits[0]) + 2.0 * wintime, float(tlimits[1]), ntimes)
             else:
@@ -342,7 +350,12 @@ def _output_times(
             )
         wanted = explicit_times[mask]
         if wanted.size == 0:
-            raise ValueError("No time points. Reduce time window or minimum frequency.")
+            first = float(tlimits[0]) + (2.0 * wintime if causal == "on" else wintime)
+            last = float(tlimits[1]) - (0.0 if causal == "on" else wintime)
+            raise ValueError(
+                f"No time points: with the {winsize} sample window, output times must lie between {first:g} and "
+                f"{last:g} ms. Move the requested times inward, raise the lowest frequency or reduce the window size"
+            )
         indices = _nearest_time_indices(wanted, srate, tlimits)
     indices = indices[(indices >= 0) & (indices < frames)]
     if indices.size == 0:

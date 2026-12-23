@@ -6,6 +6,25 @@ Data Loading and Saving
 Readers and writers for EEG datasets, channel locations, and MNE interchange.
 ``getchanlist`` returns 1-based channel numbers.
 
+.. _binary_recording_validation:
+
+Real recording checks
+---------------------
+
+The MATLAB comparisons in ``tests/test_binary_recording_reference.py``
+(`#484 <https://github.com/sccn/eegprep/pull/484>`_ and
+`#1324 <https://github.com/sccn/eegprep/pull/1324>`_) cover real recordings
+for ``pop_loadbv``, ``readegi``, ``pop_readegi``, ``pop_readsegegi``,
+``pop_importegimat``, BDF through ``pop_biosig``, ``loadcnt``,
+``pop_loadcnt``, ``read_erpss``, ``pop_read_erpss``, ``openbdf`` and
+``readbdf``. They also write GDF files with ``pop_writeeeg`` and ``writegdf``
+and read them back in both directions. Default Python tests use generated
+files, so an ordinary test run needs neither MATLAB nor the Git LFS
+recordings.
+
+Functions
+---------
+
 .. autosummary::
    :toctree: generated/
 

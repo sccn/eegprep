@@ -65,7 +65,7 @@ class TestEEGMNE2EEGEpochs(unittest.TestCase):
 
         self.assertEqual(stream.getvalue(), "")
         self.assertEqual(result['data'].shape, (n_channels, n_times, n_epochs))
-        np.testing.assert_allclose(result['data'], np.transpose(data, (1, 2, 0)))
+        np.testing.assert_allclose(result['data'], np.transpose(data, (1, 2, 0)) * 1e6)
 
     @pytest.mark.usefixtures("double_precision")
     @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
@@ -146,33 +146,27 @@ class TestEEGMNE2EEGEpochs(unittest.TestCase):
         ica = ICA(n_components=4, random_state=42)
         ica.fit(epochs)
 
-        try:
-            result = eeg_mne2eeg_epochs(epochs, ica)
+        result = eeg_mne2eeg_epochs(epochs, ica)
 
-            self.assertIn('chanlocs', result)
-            self.assertIsInstance(result['chanlocs'], np.ndarray)
-            self.assertEqual(len(result['chanlocs']), n_channels)
+        self.assertIn('chanlocs', result)
+        self.assertIsInstance(result['chanlocs'], np.ndarray)
+        self.assertEqual(len(result['chanlocs']), n_channels)
 
-            for i, chan in enumerate(result['chanlocs']):
-                self.assertIn('labels', chan)
-                self.assertIn('X', chan)
-                self.assertIn('Y', chan)
-                self.assertIn('Z', chan)
-                self.assertIn('type', chan)
-                self.assertEqual(chan['labels'], f'EEG{i:03d}')
-                self.assertEqual(chan['type'], 'EEG')
+        for i, chan in enumerate(result['chanlocs']):
+            self.assertIn('labels', chan)
+            self.assertIn('X', chan)
+            self.assertIn('Y', chan)
+            self.assertIn('Z', chan)
+            self.assertIn('type', chan)
+            self.assertEqual(chan['labels'], f'EEG{i:03d}')
+            self.assertEqual(chan['type'], 'EEG')
 
-                # Check coordinate conversion (MNE y → EEGLAB X, -MNE x → EEGLAB Y)
-                # MNE loc[0] = cos(...) * 0.1, loc[1] = sin(...) * 0.1
-                # EEGLAB X = loc[1] * 1000, Y = -loc[0] * 1000
-                expected_x = np.sin(i * np.pi / 4) * 100  # MNE y * 1000
-                expected_y = -np.cos(i * np.pi / 4) * 100  # -MNE x * 1000
-                self.assertAlmostEqual(chan['X'], expected_x, places=1)
-                self.assertAlmostEqual(chan['Y'], expected_y, places=1)
-                self.assertAlmostEqual(chan['Z'], 0.0, places=1)
-
-        except Exception as e:
-            self.skipTest(f"eeg_mne2eeg_epochs channel locations not available: {e}")
+            # EEGLAB X is MNE y and EEGLAB Y is negative MNE x, both in metres.
+            expected_x = np.sin(i * np.pi / 4) * 0.1
+            expected_y = -np.cos(i * np.pi / 4) * 0.1
+            self.assertAlmostEqual(chan['X'], expected_x, places=12)
+            self.assertAlmostEqual(chan['Y'], expected_y, places=12)
+            self.assertAlmostEqual(chan['Z'], 0.0, places=12)
 
     @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
     def test_eeg_mne2eeg_epochs_keeps_in_window_events_and_subject(self):

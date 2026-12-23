@@ -173,6 +173,11 @@ filters in float64 and restores float32 when the input samples were float32.
 float32 samples when the input samples were float32. ``etc`` must already be a
 dict; ``eeg_checkset`` provides one.
 
+Pass ``return_mask=True`` to ``clean_asr`` to get a boolean array of shape
+``(pnts,)`` after the cleaned dataset and optional state. Here ``True``
+marks a repaired sample. In ``clean_artifacts`` with burst rejection,
+``etc['clean_sample_mask']`` marks samples kept after short runs are removed.
+
 ``clean_channel_mask`` records original channels that remain in the dataset.
 Pass ``return_diagnostics=True`` to ``clean_channels``,
 ``clean_channels_nolocs``, ``clean_flatlines``, or ``clean_windows`` for the

@@ -1,4 +1,4 @@
-"""Compare binary readers with EEGLAB on the pinned suite's real recordings.
+"""Compare binary readers and writers with EEGLAB on the pinned suite's real recordings.
 
 These tests use ``eeglab_backend``, so default CI does not collect them.
 Run them on MATLAB with the pinned checkouts::
@@ -26,20 +26,25 @@ from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from eegprep.functions.popfunc.pop_importegimat import pop_importegimat
 from eegprep.functions.popfunc.pop_loadbv import pop_loadbv
 from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_read_erpss import pop_read_erpss
 from eegprep.functions.popfunc.pop_readegi import pop_readegi
 from eegprep.functions.popfunc.pop_readsegegi import pop_readsegegi
+from eegprep.functions.popfunc.pop_writeeeg import pop_writeeeg
 from eegprep.functions.sigprocfunc.loadcnt import loadcnt
 from eegprep.functions.sigprocfunc.openbdf import openbdf
-from eegprep.functions.sigprocfunc.writegdf import writegdf
+from eegprep.functions.sigprocfunc.read_erpss import read_erpss
 from eegprep.functions.sigprocfunc.readbdf import readbdf
 from eegprep.functions.sigprocfunc.readegi import readegi
+from eegprep.functions.sigprocfunc.writegdf import writegdf
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 from tests.eeglab_tests.recordings import (
+    _cnt_events,
     _events,
     _labels,
     _number,
+    _records,
     assert_same_bdf_header,
     assert_same_cnt,
     assert_same_eeg,
@@ -163,22 +168,33 @@ def test_reference_cnt_original_recordings(eeglab_backend, eeglab_suite_root, re
     int32 = str(_recording(eeglab_suite_root, "neuroscan/TEST32BIT_WITHEVENT.CNT"))
     int16 = str(_recording(eeglab_suite_root, "neuroscan/TEST.CNT"))
     cases = (
-        ("int32", int32, {"dataformat": "int32"}),
-        ("int32-crop", int32, {"dataformat": "int32", "t1": 0.0, "lddur": 301.0}),
-        ("int16", int16, {"dataformat": "int16"}),
+        ("int32", int32, {"dataformat": "int32"}, [(0, 184045)]),
+        ("int32-crop", int32, {"dataformat": "int32", "t1": 0.0, "lddur": 301.0}, [(2, 160625), (0, 184045)]),
+        ("int16", int16, {"dataformat": "int16"}, [(0, 227240)]),
     )
-    for label, filename, options in cases:
+    for label, filename, options, outside in cases:
         arguments = _number_options(options)
         matlab = eeglab_backend("loadcnt", filename, *arguments)
         python = loadcnt(filename, **options)
-        assert_same_cnt(python, matlab, label=f"loadcnt {label}")
+        # loadcnt.m returns the entire event table, including the boundary just past EOF.
+        events = _records(matlab["event"])
+        count = len(python["event"])
+        assert _cnt_events(events[count:]) == outside
+        assert all(offset >= python["ldnsamples"] for _, offset in outside)
+        assert_same_cnt(python, {**matlab, "event": events[:count]}, label=f"loadcnt {label}")
         matlab_eeg = eeglab_backend("pop_loadcnt", filename, *arguments)
         python_eeg = pop_loadcnt(filename, **options)
-        assert_same_eeg(python_eeg, matlab_eeg, label=f"pop_loadcnt {label}")
+        _assert_cnt_eeg(python_eeg, matlab_eeg, label=f"pop_loadcnt {label}")
 
     matlab_keys = eeglab_backend("pop_loadcnt", int32, "keystroke", "on", "dataformat", "int32")
     python_keys = pop_loadcnt(int32, keystroke="on", dataformat="int32")
-    assert_same_eeg(python_keys, matlab_keys, label="pop_loadcnt keystroke")
+    _assert_cnt_eeg(python_keys, matlab_keys, label="pop_loadcnt keystroke")
+
+
+def _assert_cnt_eeg(python, matlab, *, label):
+    # MATLAB converts numeric codes to text before dropping out-of-range boundaries.
+    events = [dict(event, type=str(event["type"])) for event in python["event"]]
+    assert_same_eeg({**python, "event": events}, matlab, label=label)
 
 
 @eeglab_test("unittesting_binary/readegi/binary_readegi_wrapperTest.m", "test_test_readegi")
@@ -230,11 +246,29 @@ def test_reference_pop_importegimat_original_export(eeglab_backend, eeglab_suite
 @eeglab_test("unittesting_binary/pop_read_erpss/binary_pop_read_erpss_wrapperTest.m", "test_test_pop_read_erpss")
 def test_reference_pop_read_erpss_original_recordings(eeglab_backend, eeglab_suite_root, request):
     _skip_plugin(request, "pop_read_erpss", "ERPSS")
-    for name in ("ERPSSTESTCOMP.RAW", "ERPSSCOMPRESSED.RAW"):
+    for name, event_count, first_labels in (
+        ("ERPSSTESTCOMP.RAW", 101, ["HEOG", "VEOG", "F3", "F4"]),
+        ("ERPSSCOMPRESSED.RAW", 964, ["FP1", "FPZ", "FP2", "AF7"]),
+    ):
         filename = str(_recording(eeglab_suite_root, f"ERPSS/{name}"))
+        data, events, header = read_erpss(filename)
+        mat_data, mat_events, mat_header = eeglab_backend("read_erpss", filename, nargout=3)
+        assert_same_samples(data, mat_data, label=f"read_erpss {name}")
+        for field in ("nchans", "nframes"):
+            assert header[field] == _number(mat_header[field])
+        assert len(events) == event_count
+        for field in ("sample_offset", "event_code"):
+            assert [event[field] for event in events] == [_number(event[field]) for event in _records(mat_events)]
+
         matlab = eeglab_backend("pop_read_erpss", filename, 500.0)
         python = pop_read_erpss(filename, 500)
-        assert_same_eeg(python, matlab, label=name)
+        # Only EEGPrep reads the channel names at header byte offset 580.
+        assert _labels(matlab.get("chanlocs")) == []
+        labels = _labels(python["chanlocs"])
+        assert labels == header["chanlabels"]
+        assert len(labels) == 64 and all(labels)
+        assert labels[:4] == first_labels
+        assert_same_eeg({**python, "chanlocs": []}, matlab, label=name)
 
 
 @eeglab_test("unittesting_binary/pop_biosig/binary_pop_biosig_wrapperTest.m", "test_test_pop_biosig")
@@ -309,22 +343,84 @@ def test_reference_pop_biosig_short_edf_and_gdf(eeglab_backend, tmp_path: Path, 
 
 
 def test_reference_readbdf_original_bdf_recording(eeglab_backend, eeglab_suite_root, request):
-    require_matlab_reference(request)
-    found = request.getfixturevalue("eeglab_matlab_engine").which("openbdf")
-    if not (isinstance(found, str) and found.strip()):
-        pytest.skip("openbdf is not on the MATLAB path")
+    _skip_plugin(request, "openbdf", "Fileio or FieldTrip")
     filename = str(_recording(eeglab_suite_root, "BDF/jo1_3.bdf"))
+    records = np.array([[1.0, 2.0, 3.0]])
     python_opened = openbdf(filename)
     matlab_opened = eeglab_backend("openbdf", filename)
-    assert_same_bdf_header(python_opened["Head"], matlab_opened["Head"], label="openbdf")
-    record_count = min(3, int(np.asarray(python_opened["Head"]["NRec"]).reshape(-1)[0]))
-    records = np.arange(1, record_count + 1, dtype=float)[None, :]
-    python_data, python_signal = readbdf(python_opened, records.reshape(-1).astype(int))
-    matlab_data, matlab_signal = eeglab_backend("readbdf", matlab_opened, records, nargout=2)
-    assert_same_samples(python_data["Record"], matlab_data["Record"], label="readbdf Record")
-    assert_same_samples(np.ravel(python_data["Valid"]), np.ravel(matlab_data["Valid"]), label="readbdf Valid")
-    assert_same_samples(np.ravel(python_data["Idx"]), np.ravel(matlab_data["Idx"]), label="readbdf Idx")
-    assert_same_samples(python_signal, matlab_signal, label="readbdf signal")
+    try:
+        assert_same_bdf_header(python_opened["Head"], matlab_opened["Head"], label="openbdf")
+        python_data, python_signal = readbdf(python_opened, records.ravel())
+        matlab_data, matlab_signal = eeglab_backend("readbdf", matlab_opened, records, nargout=2)
+        # MATLAB multiplies by the calibration matrix. Rounding can differ by one float64 ULP.
+        assert python_data["Record"].shape == matlab_data["Record"].shape
+        np.testing.assert_allclose(python_data["Record"], matlab_data["Record"], rtol=0, atol=1e-12)
+        for field in ("Valid", "Idx"):
+            assert_same_samples(np.ravel(python_data[field]), np.ravel(matlab_data[field]), label=f"readbdf {field}")
+        assert_same_samples(python_signal, matlab_signal, label="readbdf signal")
+        python_raw, _ = readbdf(python_opened, records.ravel(), 1)
+        matlab_raw = eeglab_backend("readbdf", matlab_opened, records, 1.0)
+        assert_same_samples(python_raw["Record"], matlab_raw["Record"], label="readbdf uncalibrated")
+    finally:
+        eeglab_backend("fclose", float(_number(matlab_opened["Head"]["FILE"]["FID"])), nargout=0)
+
+
+@eeglab_test("unittesting_popfunc/pop_writeeeg/popfunc_pop_writeeeg_wrapperTest.m", "test_test_pop_writeeeg")
+def test_reference_pop_writeeeg_gdf_bidirectional(eeglab_backend, tmp_path: Path, request):
+    _skip_plugin(request, "sopen", "Biosig")
+    source = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set"
+    eeg = pop_loadset(source)
+    labels = _labels(eeg["chanlocs"])
+    events = _events(eeg["event"])
+    assert len(labels) == 32 and len(events) == 154
+
+    text_path = tmp_path / "text.gdf"
+    with pytest.warns(RuntimeWarning, match="GDF stores uint16 event codes"):
+        pop_writeeeg(eeg, text_path, "TYPE", "GDF")
+    numeric_path = tmp_path / "numeric.gdf"
+    numeric_codes = {"square": 1, "rt": 2}
+    numeric_events = [dict(event, type=numeric_codes[event["type"]]) for event in eeg["event"]]
+    pop_writeeeg({**eeg, "event": numeric_events}, numeric_path, "TYPE", "GDF")
+    for path, codes in ((text_path, {"square": 32768, "rt": 32769}), (numeric_path, numeric_codes)):
+        matlab = eeglab_backend("pop_biosig", str(path))
+        assert_same_eeg(pop_biosig(path), matlab, label=path.name)
+        assert_same_samples(matlab["data"], eeg["data"], label=path.name)
+        assert _number(matlab["srate"]) == 128.0
+        assert _labels(matlab["chanlocs"]) == labels
+        assert _events(matlab["event"]) == [(codes[kind], np.floor(latency + 0.5)) for kind, latency in events]
+
+    mat_path = tmp_path / "matlab.gdf"
+    matlab_eeg = eeglab_backend("pop_loadset", str(source))
+    eeglab_backend("pop_writeeeg", matlab_eeg, str(mat_path), "TYPE", "GDF", nargout=0)
+    matlab = eeglab_backend("pop_biosig", str(mat_path), "overflow", "on")
+    python = pop_biosig(mat_path)
+    _assert_same_biosig_metadata(python, matlab, label=mat_path.name)
+    assert python["srate"] == 128.0
+    assert _labels(python["chanlocs"]) == labels
+    matlab_codes = {"rt": 1, "square": 2}
+    assert (
+        _events(python["event"])
+        == _events(matlab["event"])
+        == [(matlab_codes[kind], np.floor(latency + 0.5)) for kind, latency in events]
+    )
+
+    data, reference = python["data"], matlab["data"]
+    assert data.shape == reference.shape == (32, 30592)
+    np.testing.assert_array_equal(np.isnan(data), np.isnan(reference))
+    # Fused calibration in libbiosig can round one float32 step differently.
+    # At digital value 50 the scale and offset cancel to within double precision.
+    zero = (data == 0) | (reference == 0)
+    np.testing.assert_allclose(data[zero], reference[zero], rtol=0, atol=np.spacing(float(eeg["data"].max())))
+    finite = ~np.isnan(reference) & ~zero
+    np.testing.assert_array_max_ulp(data[finite], reference[finite], maxulp=1)
+
+    # writeeeg pads the last second and maps the maximum to the digital overflow limit.
+    assert np.isnan(data[:, eeg["pnts"] :]).all()
+    original = data[:, : eeg["pnts"]]
+    maximum = eeg["data"] == eeg["data"].max()
+    assert maximum.sum() == 1
+    np.testing.assert_array_equal(np.isnan(original), maximum)
+    np.testing.assert_allclose(original[~maximum], eeg["data"][~maximum], rtol=0, atol=1e-4)
 
 
 def _same_values(actual, expected) -> bool:

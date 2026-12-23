@@ -2,8 +2,8 @@ import os
 import tempfile
 import unittest
 import numpy as np
+import pytest
 
-# Assume eeg_eegrej is defined as in your module that imports: from eegrej import eegrej
 from eegprep import eeg_eegrej
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
@@ -99,6 +99,77 @@ class TestEEGEegrej(unittest.TestCase):
         np.testing.assert_array_equal(EEG_py["data"], EEG_mat["data"])
 
 
+@pytest.fixture(
+    params=[
+        (
+            [[101, 150]],
+            [("boundary", 98.5, 3), ("boundary", 148.5, 9)],
+            350,
+            [("boundary", 98.5, 3), ("boundary", 100.5, 59)],
+        ),
+        (
+            [[9, 48], [50, 77]],
+            [("boundary", 47.5, 8), ("boundary", 75.5, 6)],
+            332,
+            [("boundary", 8.5, 48), ("boundary", 9.5, 34)],
+        ),
+        ([[1, 10]], [("boundary", 10, 3), ("boundary", 10.25, 5)], 390, [("boundary", 0.5, 10)]),
+        ([[101, 150]], [("boundary", 400, 3)], 350, [("boundary", 100.5, 50), ("boundary", 350, 3)]),
+        (
+            [[101, 150]],
+            [("a", 50, 0), ("x", 300, 0), ("x", 300, 0)],
+            350,
+            [("a", 50, 0), ("boundary", 100.5, 50), ("x", 250, 0), ("x", 250, 0)],
+        ),
+    ],
+    ids=["retained-boundary", "two-nested", "zero", "last-sample", "duplicate-stim"],
+)
+def rejection_case(request):
+    regions, events, pnts, expected = request.param
+    eeg = _make_continuous_eeg()
+    eeg.update(
+        data=np.arange(1, 401, dtype=float)[None, :],
+        pnts=400.0,
+        nbchan=1.0,
+        srate=100.0,
+        trials=1.0,
+        xmin=0.0,
+        xmax=3.99,
+    )
+    eeg["event"] = np.array([events], dtype=[("type", object), ("latency", "f8"), ("duration", "f8")])
+    return eeg, np.array(regions, dtype=float), pnts, expected
+
+
+def _assert_rejection_events(result, pnts, expected):
+    assert result["pnts"] == pnts
+    events = result["event"]
+    if isinstance(events, dict):
+        events = [events]
+    elif isinstance(events, np.ndarray):
+        events = events.flat
+    assert [(e["type"], e["latency"], e["duration"]) for e in events] == expected
+
+
+def test_rejection_events(rejection_case):
+    """EEGLAB 27c1af4c returns the events from eeg_insertbound after eventconsistency."""
+    eeg, regions, pnts, expected = rejection_case
+    _assert_rejection_events(eeg_eegrej(eeg, regions), pnts, expected)
+
+
+def test_nested_numeric_boundary_sets_replacement_type(monkeypatch):
+    monkeypatch.setitem(EEG_OPTIONS, "option_boundary99", 1)
+    eeg = _make_continuous_eeg()
+    eeg["event"] = [{"type": -99, "latency": 11, "duration": 4}]
+    result = eeg_eegrej(eeg, np.array([[10, 12]]))
+    _assert_rejection_events(result, 17, [(-99, 9.5, 7)])
+
+
+def test_reference_rejection_events(rejection_case, eeglab_backend):
+    eeg, regions, pnts, expected = rejection_case
+    eeg = {**eeglab_backend("eeg_emptyset"), **eeg}
+    _assert_rejection_events(eeglab_backend("eeg_eegrej", eeg, regions), pnts, expected)
+
+
 class TestEEGEegrejExtended(unittest.TestCase):
     """Extended tests for eeg_eegrej functionality."""
 
@@ -189,24 +260,15 @@ class TestEEGEegrejExtended(unittest.TestCase):
         self.assertAlmostEqual(result['xmax'], 0.14, places=10)
 
     def test_eeg_eegrej_event_cleanup(self):
-        """Test eeg_eegrej event cleanup logic."""
+        """eventconsistency removes latency zero and keeps the boundary on the last sample."""
         EEG = self.base_eeg.copy()
-
-        # Add problematic events that should be cleaned up
         EEG['event'] = [
-            {"type": "boundary", "latency": 0.0},  # Should be removed (latency 0)
+            {"type": "boundary", "latency": 0.0},
             {"type": "stim", "latency": 5.0},
-            {"type": "boundary", "latency": 20.0},  # Should be removed (latency == pnts)
+            {"type": "boundary", "latency": 20.0},
         ]
-
-        regions = np.array([[10, 12]])
-        result = eeg_eegrej(EEG, regions)
-
-        latencies = [e.get('latency') for e in result['event']]
-
-        # Should not have events at latency 0 or at pnts
-        self.assertNotIn(0.0, latencies)
-        self.assertNotIn(float(result['pnts']), latencies)
+        result = eeg_eegrej(EEG, np.array([[10, 12]]))
+        _assert_rejection_events(result, 17, [("stim", 5, 0), ("boundary", 9.5, 3), ("boundary", 17, 0)])
 
     def test_eeg_eegrej_drops_events_before_half_a_sample(self):
         """eventconsistency removes latency < 0.5 and keeps a stim on the last sample."""
@@ -264,6 +326,95 @@ class TestEEGEegrejExtended(unittest.TestCase):
         stims = [event["latency"] for event in result["event"] if event.get("type") == "stim"]
         self.assertEqual(stims, [45.0])
         self.assertEqual(result["pnts"], 105)
+
+    def test_eeg_eegrej_edge_events_follow_rounded_bounds(self):
+        """EEGLAB 27c1af4c includes endpoints of raw or rounded, clamped bounds."""
+        latencies = [52.8, 53, 53.1, 100, 288.9, 289, 289.1, 300]
+        edge_latencies = [0.5, 1, 60, 60.2, 60.4, 61, 350, 350.3, 351, 400, 400.5]
+        samples = [1, 53, 100, 200, 289, 300]
+        fractional = [[53.25, 288.75]]
+        cases = [
+            ([[52.75, 289.25]], latencies, [], 163, ["boundary", "h"], [52.5, 63], [237]),
+            (fractional, latencies, [], 163, ["g", "boundary", "a", "h"], [52.1, 52.5, 52.8, 63], [237]),
+            ([[52.5, 289.5]], latencies, [], 162, ["boundary", "h"], [52.5, 62], [238]),
+            (
+                [[-3, 60.2]],
+                edge_latencies,
+                [],
+                340,
+                ["boundary", "f", "g", "h", "i", "j", "k"],
+                [0.5, 1, 290, 290.3, 291, 340, 340.5],
+                [60],
+            ),
+            (fractional, samples, [], 163, ["a", "boundary", "f"], [1, 52.5, 63], [237]),
+            ([[53, 289]], samples, [], 163, ["a", "boundary", "f"], [1, 52.5, 63], [237]),
+            (fractional, samples, [(150.5, 40)], 163, ["a", "boundary", "f"], [1, 52.5, 63], [277]),
+            ([[350.5, 400.5]], [340, 350, 351, 399, 400], [], 350, ["a", "b", "boundary"], [340, 350, 350.5], [50]),
+            ([[52.5, 288.5]], [1, 53, 289, 300], [], 163, ["a", "boundary", "d"], [1, 52.5, 63], [237]),
+            (
+                fractional,
+                [1, 300],
+                [(53, 5), (289, 7)],
+                163,
+                ["a", "boundary", "boundary", "boundary", "b"],
+                [1, 52, 52.5, 53, 63],
+                [7, 237, 5],
+            ),
+            (
+                [[53.25, 100.75], [200.25, 288.75]],
+                [1, 53, 101, 200, 289, 300],
+                [],
+                261,
+                ["a", "boundary", "boundary", "f"],
+                [1, 52.5, 150.5, 161],
+                [49, 90],
+            ),
+            ([[-10, -5]], [1, 2, 400], [], 399, ["boundary", "b", "c"], [0.5, 1, 399], [1]),
+            (
+                [[10, 53], [53.25, 70]],
+                [5, 53, 53.125, 54, 80],
+                [],
+                339,
+                ["a", "boundary", "e"],
+                [5, 9.5, 19],
+                [61],
+            ),
+            ([[10, 53], [53.75, 70]], [53.125], [], 339, ["a", "boundary"], [9.125, 9.5], [61]),
+        ]
+        for regions, original, boundaries, pnts, types, expected, durations in cases:
+            with self.subTest(regions=regions, original=original, boundaries=boundaries):
+                EEG = self.base_eeg.copy()
+                EEG.update(data=np.zeros((2, 400)), pnts=400, nbchan=2, xmax=3.99)
+                EEG["event"] = [{"type": t, "latency": lat} for t, lat in zip("abcdefghijk", original)]
+                EEG["event"].extend({"type": "boundary", "latency": lat, "duration": dur} for lat, dur in boundaries)
+                EEG["event"].sort(key=lambda event: event["latency"])
+                result = eeg_eegrej(EEG, np.array(regions))
+                events = result["event"]
+                self.assertEqual(result["pnts"], pnts)
+                self.assertEqual([event["type"] for event in events], types)
+                np.testing.assert_allclose([event["latency"] for event in events], expected, atol=1e-9, rtol=0)
+                self.assertEqual([event["duration"] for event in events if event["type"] == "boundary"], durations)
+
+    def test_eeg_eegrej_preserves_boundaries_one_sample_apart(self):
+        """EEGLAB 27c1af4c keeps distinct boundaries even at large latencies."""
+        cases = [
+            (
+                [[120003.25, 120051.75]],
+                [{"type": "stim", "latency": 120003}, {"type": "boundary", "latency": 120053.5, "duration": 7}],
+                120950,
+            ),
+            ([[120003, 120052], [120054, 120060]], [], 120943),
+        ]
+        for regions, events, pnts in cases:
+            with self.subTest(regions=regions):
+                EEG = self.base_eeg.copy()
+                EEG.update(data=np.zeros((2, 121000)), pnts=121000, nbchan=2, xmax=1209.99, event=events)
+                result = eeg_eegrej(EEG, np.array(regions))
+                self.assertEqual(result["pnts"], pnts)
+                self.assertEqual(
+                    [(e["type"], e["latency"], e["duration"]) for e in result["event"]],
+                    [("boundary", 120002.5, 50), ("boundary", 120003.5, 7)],
+                )
 
     def test_eeg_eegrej_empty_result_xmax_is_minus_one_sample(self):
         EEG = self.base_eeg.copy()

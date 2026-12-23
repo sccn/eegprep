@@ -222,22 +222,6 @@ The same rule applies to ICA, ICLabel, and BIDS preprocessing. ICLabel needs the
        NumJobs=1,
    )
 
-ONNX Runtime, which runs the ICLabel network, starts its own threads, up to one
-per core. ``OMP_NUM_THREADS`` and ``threadpoolctl`` do not limit them. On a
-shared machine, or when several jobs run at once, pass ``num_threads``. It does
-not change the probabilities. To record the thread counts of a run, read them
-from the session that ran the network:
-
-.. code-block:: python
-
-   from eegprep.plugins.ICLabel.iclabel_net_onnx import get_session
-
-   EEG = pop_iclabel(EEG, "default", num_threads=1)
-   options = get_session(1).get_session_options()
-   print(options.intra_op_num_threads, options.inter_op_num_threads)
-
-A count of 0 means that ONNX Runtime chose the number of threads itself.
-
 Reusable Presets
 ================
 

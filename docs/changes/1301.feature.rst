@@ -1,0 +1,4 @@
+Calling ``pop_readlocs()`` now opens a file chooser and an import window.
+Check the format, skip header rows, assign custom columns and preview the
+electrode map before importing. Use ``return_com=True`` to save the choices
+as a replayable command. Without a display, pass a file name.

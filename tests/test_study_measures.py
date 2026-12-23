@@ -18,18 +18,31 @@ import numpy as np
 import pytest
 
 import eegprep
+from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.studyfunc._std_measureplot import (
+    _nearest_or_range_mask,
+    _plot_grouped_images,
+    plot_measure_data,
+)
+from eegprep.functions.studyfunc._study_measure_cells import GroupedMeasure
 from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
 from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_erspplot import std_erspplot
 from eegprep.functions.studyfunc.std_interp import std_interp
+from eegprep.functions.studyfunc.std_itcplot import std_itcplot
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
 from eegprep.functions.studyfunc.std_precomp import std_precomp
+from eegprep.functions.studyfunc.std_stat import StudyStatistics
+from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes
 from eegprep.functions.studyfunc.std_readdata import (
+    std_readdata,
     std_readerp,
 )
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
@@ -126,7 +139,361 @@ def test_std_precomp_baseline_and_design_contract(caplog):
     assert study["changrp"][0]["measureinfo"]["design"] == 2
     assert study["etc"]["eegprep"]["study_measures"]["design"] == 2
     np.testing.assert_allclose(np.mean(erpdata[:, :2], axis=1), 0.0)
-    assert "ignoring EEGLAB-only option(s): interp" in caplog.text
+    assert "ignoring EEGLAB-only option(s): interp" not in caplog.text
+
+
+def _removal_study(interpolate=False):
+    first = pop_loadset(str(_SAMPLE_EPOCHS))
+    first["subject"] = "S01"
+    second = pop_select(first, nochannel=["FPz"]) if interpolate else deepcopy(first)
+    # MATLAB pop_select keeps the activations of the original 32-channel decomposition.
+    second["icaact"] = first["icaact"]
+    for eeg in (first, second):
+        eeg["reject"]["gcompreject"] = np.isin(np.arange(1, 33), [1, 3])
+    second["subject"] = "S02"
+    study, datasets = pop_study(None, [first, second], name="Removal")
+    study["cluster"].append({"name": "Artifacts", "sets": [[1, 1, 2]], "comps": [2, 5, 4]})
+    return study, datasets
+
+
+def _removal_measures(options, channels):
+    study, datasets = _removal_study("interp" in options)
+    original = [eeg["data"].copy() for eeg in datasets]
+    study, returned, command = std_precomp(study, datasets, channels, erp="on", spec="on", return_com=True, **options)
+    for eeg, data in zip(returned, original, strict=True):
+        np.testing.assert_array_equal(eeg["data"], data)
+    for key, value in options.items():
+        assert study["etc"]["eegprep"]["study_measures"][key] == value
+        assert f"{key}={value!r}" in command
+    return tuple(np.stack([g[key] for g in study["changrp"]]).transpose(2, 0, 1) for key in ("erpdata", "specdata"))
+
+
+# MATLAB R2025b, EEGLAB 7620314bc, eegprep_test_std_precomp_rmcomps_interp.
+# Samples/bins 1 and 11, FPz and F3, both subjects. std_readdata packs doubles into single cells.
+_REMOVAL_CASES = [
+    (
+        {"rmicacomps": "on"},
+        [1.9994456, 1.9994456, 1.3238025, 1.3238025, 0.23222545, 0.23222545, 1.5031765, 1.5031765],
+        [21.620787, 21.620787, 20.123251, 20.123251, 10.701349, 10.701349, 12.707369, 12.707369],
+    ),
+    (
+        {"rmicacomps": "processica"},
+        [1.4463843, 1.4463843, 1.3744028, 1.3744028, 0.67758566, 0.67758566, -0.842746, -0.842746],
+        [26.023354, 26.023354, 20.234272, 20.234272, 5.2191114, 5.2191114, 7.521403, 7.521403],
+    ),
+    (
+        {"rmclust": [2]},
+        [3.721231, 3.145184, 2.9121494, 2.3655877, 0.6217645, 0.79736024, 0.31888705, 0.5360211],
+        [27.053417, 26.871153, 22.972174, 22.846031, 10.902639, 11.74008, 13.219279, 14.199977],
+    ),
+    (
+        {"interp": "on"},
+        [3.4458299, 1.4490873, 2.6982052, 2.6982052, 0.9098111, -0.5262637, 0.6604304, 0.6604304],
+        [26.911438, 21.721777, 22.789032, 22.789032, 12.317652, 13.519819, 14.50482, 14.50482],
+    ),
+    (
+        {"rmicacomps": "on", "interp": "on"},
+        [1.9994456, 0.16923918, 1.3238025, 1.3238025, 0.23222545, 0.44683608, 1.5031765, 1.5031765],
+        [21.620787, 18.341066, 20.123251, 20.123251, 10.701349, 11.01156, 12.707369, 12.707369],
+    ),
+]
+
+
+@pytest.mark.parametrize(("options", "erp", "spec"), _REMOVAL_CASES)
+def test_std_precomp_removal_interpolation(double_precision, options, erp, spec):
+    actual = _removal_measures(options, ["FPz", "F3"])
+    for data, expected in zip(actual, (erp, spec), strict=True):
+        np.testing.assert_array_equal(data[[0, 10]].ravel().astype(np.float32), np.float32(expected))
+
+
+@pytest.mark.parametrize("options", [case[0] for case in _REMOVAL_CASES])
+def test_matlab_std_precomp_removal_interpolation(
+    eeglab_matlab_engine, eeglab_options_directory, double_precision, options
+):
+    call_matlab(eeglab_matlab_engine, "pop_editoptions", option_single=0.0, nargout=0)
+    matlab_options = {key: np.array([value], float) if key == "rmclust" else value for key, value in options.items()}
+    expected = call_matlab(
+        eeglab_matlab_engine,
+        "eegprep_test_std_precomp_rmcomps_interp",
+        str(_SAMPLE_EPOCHS),
+        "double",
+        nargout=2,
+        **matlab_options,
+    )
+    for data, reference in zip(_removal_measures(options, "channels"), expected, strict=True):
+        assert data.shape == reference.shape
+        assert np.all(np.abs(data - reference) <= np.spacing(np.abs(reference).astype(np.float32)))
+
+
+@pytest.mark.parametrize(
+    "coordinates",
+    [
+        {},
+        {"X": np.nan, "Y": 2.0, "Z": 3.0},
+        {"X": 1.0, "Y": np.array([np.nan]), "Z": 3.0},
+        {"X": 1.0, "Y": 2.0, "Z": np.inf},
+    ],
+    ids=["empty", "nan-x", "nan-array-y", "infinite-z"],
+)
+def test_std_precomp_missing_channel_needs_coordinates(coordinates):
+    study, datasets = _removal_study()
+    eog = next(loc for loc in datasets[0]["chanlocs"] if loc["labels"] == "EOG1")
+    eog.update(coordinates)
+    datasets[1] = pop_select(datasets[1], nochannel=["EOG1"])
+    with pytest.raises(RuntimeError, match="Channel locations required for interpolation"):
+        std_precomp(study, datasets, ["EOG1"], erp="on", spec="on", interp="on")
+
+
+def test_std_precomp_removal_time_frequency():
+    study, datasets = _removal_study()
+    cleaned = [{**eeg, "data": eeg_getdatact(eeg, rmcomps=[1, 3])} for eeg in datasets]
+    params = {"ersp": "on", "itc": "on", "erspparams": {"nfreqs": 5, "ntimesout": 12}}
+    actual, _ = std_precomp(study, datasets, [1], rmicacomps="on", **params)
+    expected, _ = std_precomp(study, cleaned, [1], **params)
+    for field in ("erspdata", "itcdata"):
+        np.testing.assert_allclose(actual["changrp"][0][field], expected["changrp"][0][field], rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("options", [{"rmicacomps": "yes"}, {"rmclust": [0]}, {"rmclust": [1.5]}, {"rmclust": [3]}])
+def test_std_precomp_invalid_removal(options):
+    study, datasets = _removal_study()
+    with pytest.raises(ValueError, match="rmicacomps|rmclust"):
+        std_precomp(study, datasets, [1], erp="on", **options)
+
+
+def test_precomp_dialog_removal_interpolation():
+    study, datasets = _removal_study(interpolate=True)
+    study["cluster"].append({"name": "Overlap", "sets": [[1, 2]], "comps": [2, 3]})
+    spec = pop_precomp_dialog_spec(study, datasets, "channels")
+    values = _precomp_values(spec, erp_on=True, rmica1_on=True, rmica2_on=True, rmica2_val=[2, 3])
+    spec.validate(values)
+    actual, _, command = pop_precomp(study, datasets, gui=True, renderer=_Renderer(values), return_com=True)
+    for option in ("interp='on'", "rmicacomps='on'", "rmclust=[2, 3]"):
+        assert option in command
+    for index, components in enumerate(([1, 2, 3, 5], [1, 3, 4])):
+        cleaned = eeg_getdatact(datasets[index], rmcomps=components, interp=datasets[0]["chanlocs"] if index else None)
+        np.testing.assert_array_equal(actual["changrp"][0]["erpdata"][index], cleaned[0].astype(float).mean(axis=1))
+
+
+# MATLAB R2025b, EEGLAB f958b876e: eegprep_test_std_ersp(_SAMPLE_EPOCHS, params{:}).
+# Samples from the first, middle and last frequency and time, paired along the diagonal.
+_ERSP_CASES = [
+    (
+        {},
+        [3, 3.322180402675707, 64],
+        [-437.5, 1437.5],
+        31,
+        [1.0325171322, 0.5749362382, 0.3179449162],
+        [0.0926714911, 0.1062289128, 0.05],
+    ),
+    (
+        {"cycles": [3, 0.8], "nfreqs": 100.0, "ntimesout": 200.0},
+        [3, 3.094183673726622, 64],
+        [-437.5, 1437.5],
+        100,
+        [1.0325171322, 0.8354541811, -0.0013941056],
+        [0.0926714911, 0.1101950952, 0.05],
+    ),
+    (
+        {"cycles": 0.0},
+        [2, 4, 64],
+        [-750, 1742.1875],
+        31,
+        [3.9678421874, 0.1872830527, 0.0846842574],
+        [0.0233490144, 0.1156539154, 0.025],
+    ),
+    (
+        {"cycles": [9, 0.5]},
+        [18, 19.02063465289526, 64],
+        [-718.75, 1718.75],
+        24,
+        [1.0555343083, -0.7456518904, 0.4916371597],
+        [0.2202158994, 0.0658729039, 0.1],
+    ),
+    (
+        {"freqs": [0.0, 40.0], "freqscale": "linear", "padratio": 2.0},
+        [3, 4, 40],
+        [-437.5, 1437.5],
+        38,
+        [1.0325171322, -1.1749037088, 0.0269917257],
+        [0.0926714911, 0.1972186207, 0.0966427977],
+    ),
+]
+
+
+def _sample_ersp_group(params, filename=_SAMPLE_EPOCHS):
+    study, alleeg = pop_study(None, [pop_loadset(str(filename))], name="Sample study")
+    study, _ = std_precomp(study, alleeg, [1], ersp="on", itc="on", erspparams=params)
+    return study["changrp"][0]
+
+
+def _check_ersp_group(group, freqs, times, ersp, itc, *, samples=False):
+    actual_freqs = np.asarray(group["erspfreqs"])
+    actual_times = np.asarray(group["ersptimes"])
+    if samples:
+        actual_freqs = actual_freqs[[0, 1, -1]]
+        actual_times = actual_times[[0, -1]]
+    np.testing.assert_allclose(actual_times, times, rtol=1e-12)
+    # At the FFT midpoint, exp(log(3)) can round toward either the 2 or 4 Hz bin (#1311).
+    fft_midpoint = freqs[0] == 2 and actual_freqs[0] == 4
+    start = 1 if fft_midpoint else 0
+    np.testing.assert_allclose(actual_freqs[start:], freqs[start:], rtol=1e-12)
+    for field, expected in (("erspdata", ersp), ("itcdata", itc)):
+        values = np.asarray(group[field][0])
+        # std_ersp stores complex trials in single precision. Allow one step at the peak of the measure.
+        step = np.spacing(np.float32(np.abs(values).max()))
+        if fft_midpoint:
+            np.testing.assert_array_equal(values[0], values[1])
+        if samples:
+            values = values[[0, len(values) // 2, -1], [0, 100, -1]]
+        np.testing.assert_allclose(values[start:], expected[start:], rtol=0, atol=step)
+    if fft_midpoint:
+        pytest.xfail("#1311: the first FFT bin is 4 Hz in EEGPrep and 2 Hz in EEGLAB")
+
+
+@pytest.mark.parametrize(("params", "freqs", "times", "count", "ersp", "itc"), _ERSP_CASES)
+def test_std_precomp_ersp_itc_match_eeglab_std_ersp(params, freqs, times, count, ersp, itc):
+    group = _sample_ersp_group(params)
+    assert len(group["erspfreqs"]) == count
+    assert len(group["ersptimes"]) == 200
+    _check_ersp_group(group, freqs, times, ersp, itc, samples=True)
+
+
+@pytest.mark.parametrize("params", [case[0] for case in _ERSP_CASES])
+def test_matlab_std_ersp_matches_std_precomp(eeglab_matlab_engine, params):
+    ersp, itc, times, freqs = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_ersp", str(_SAMPLE_EPOCHS), nargout=4, **params
+    )
+    _check_ersp_group(_sample_ersp_group(params), np.ravel(freqs), np.ravel(times), ersp, itc)
+
+
+@pytest.mark.parametrize(
+    ("written", "equivalent"),
+    [
+        ({"freqs": "5:5:40"}, {"freqs": [5, 10, 15, 20, 25, 30, 35, 40]}),
+        ({"cycles": 0, "padratio": [2.0]}, {"cycles": 0, "padratio": 2}),
+    ],
+)
+def test_std_precomp_ersp_accepts_the_forms_written_in_the_dialog(written, equivalent):
+    """pop_precomp.m evaluates the parameter text: a colon range and a one element vector are valid."""
+    actual, expected = _sample_ersp_group(written), _sample_ersp_group(equivalent)
+    for field in ("erspfreqs", "ersptimes", "erspdata", "itcdata"):
+        np.testing.assert_array_equal(np.asarray(actual[field]), np.asarray(expected[field]))
+
+
+def test_std_precomp_ersp_rejects_a_zero_padratio():
+    """newtimef.m lines 699 to 702."""
+    with pytest.raises(ValueError, match="padratio must be an integer power of two"):
+        _sample_ersp_group({"cycles": 0, "padratio": 0})
+
+
+# MATLAB R2025b, EEGLAB 7620314bc: eegprep_test_std_ersp on _SAMPLE_EPOCHS cut to `pnts` samples from
+# -156.25 ms. The 3 Hz window of std_ersp.m fits from 44 samples on; below that the lower limit stays at
+# 0 Hz. Every case returns the 16 Hz bin for all rows but the last, which is 64 Hz.
+# Samples are the first and last frequency at the first and last time.
+_SHORT_FFT_CASES = [
+    (
+        43,
+        {"cycles": 0.0},
+        [-125, 140.625],
+        [[0.347714315217, 0.496881871036], [-0.0192907241512, -0.203940576164]],
+        [[0.221557109599, 0.111676720569], [0, 0.125]],
+    ),
+    (
+        43,
+        {"cycles": 0.0, "nfreqs": 100.0},
+        [-125, 140.625],
+        [[0.347714315217, 0.496881871036], [-0.0192907241512, -0.203940576164]],
+        [[0.221557109599, 0.111676720569], [0, 0.125]],
+    ),
+    (
+        44,
+        {"cycles": 0.0},
+        [-125, 148.4375],
+        [[0.347714315217, 0.528251463278], [-0.0192907241512, -0.192749116314]],
+        [[0.221557109599, 0.108392809408], [0, 0.125]],
+    ),
+]
+
+
+def _short_sample_epochs(tmp_path, pnts):
+    filename = tmp_path / "short_epochs.set"
+    pop_saveset(pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), point=[109, 108 + pnts]), str(filename))
+    return filename
+
+
+@pytest.mark.parametrize(("pnts", "params", "times", "ersp", "itc"), _SHORT_FFT_CASES)
+def test_std_precomp_fft_on_short_epochs_matches_eeglab_std_ersp(tmp_path, pnts, params, times, ersp, itc):
+    """timefreq.m lines 256 to 257 and 565 to 568 when the lower frequency limit is 0 Hz."""
+    group = _sample_ersp_group(params, _short_sample_epochs(tmp_path, pnts))
+    count = int(params.get("nfreqs", 4))
+    np.testing.assert_array_equal(group["erspfreqs"], [16.0] * (count - 1) + [64.0])
+    np.testing.assert_allclose(np.asarray(group["ersptimes"])[[0, -1]], times, rtol=1e-12)
+    for field, expected in (("erspdata", ersp), ("itcdata", itc)):
+        values = np.asarray(group[field][0])
+        step = np.spacing(np.float32(np.abs(values).max()))
+        np.testing.assert_allclose(values[np.ix_([0, -1], [0, -1])], expected, rtol=0, atol=step)
+
+
+@pytest.mark.parametrize(("pnts", "params"), [case[:2] for case in _SHORT_FFT_CASES])
+def test_matlab_std_ersp_matches_std_precomp_on_short_epochs(eeglab_matlab_engine, tmp_path, pnts, params):
+    filename = _short_sample_epochs(tmp_path, pnts)
+    ersp, itc, times, freqs = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_ersp", str(filename), nargout=4, **params
+    )
+    _check_ersp_group(_sample_ersp_group(params, filename), np.ravel(freqs), np.ravel(times), ersp, itc)
+
+
+def test_std_precomp_ersp_names_the_wavelet_that_does_not_fit_and_runs_from_4hz(tmp_path):
+    """std_ersp.m lines 256 to 261 size the 3 Hz window at 128 samples; dftfilt3.m line 173 builds 143."""
+    filename = _short_sample_epochs(tmp_path, 136)
+    message = "143 sample window does not fit in the 136 sample epoch. Raise the lowest frequency"
+    with pytest.raises(ValueError, match=message):
+        _sample_ersp_group({}, filename)
+    study, datasets = pop_study(None, [pop_loadset(str(filename))], name="Short epochs")
+    test = _precomp_action(pop_precomp_dialog_spec(study, datasets, "channels"), "ersp_test")
+    with pytest.raises(ValueError, match=message):
+        test({"ersp_params": "'cycles', [3 0.8], 'nfreqs', 100, 'ntimesout', 200"}, {}.update)
+
+    # MATLAB R2025b, EEGLAB 7620314bc: eegprep_test_std_ersp(filename, 'freqs', [4 64]).
+    group = _sample_ersp_group({"freqs": [4.0, 64.0]}, filename)
+    assert len(group["erspfreqs"]) == 16
+    np.testing.assert_allclose(np.asarray(group["erspfreqs"])[[0, -1]], [4, 64], rtol=1e-12)
+    np.testing.assert_array_equal(np.asarray(group["ersptimes"])[[0, 28]], [265.625, 484.375])
+    itc = np.asarray(group["itcdata"][0])
+    expected = [[0.368996347872, 0.445675134774], [0.075, 0.1]]
+    np.testing.assert_allclose(itc[np.ix_([0, -1], [0, -1])], expected, rtol=0, atol=np.spacing(np.float32(1)))
+
+
+# MATLAB R2025b, EEGLAB 7620314bc: eegprep_test_std_ersp fails for the first parameters of each case
+# (timefreq.m line 645) and returns these times and ITC corners with 'freqs', [4 64] added.
+@pytest.mark.parametrize(
+    ("pnts", "timesout", "message", "times", "itc"),
+    [
+        (
+            136,
+            [300.0, 400.0],
+            "143 sample window does not fit in the 136 sample epoch. Raise the lowest frequency",
+            [296.875, 398.4375],
+            [[0.348304190656, 0.4392985025], [0.05, 0.15]],
+        ),
+        (
+            None,
+            [1500.0, 1550.0],
+            "143 sample window, output times must lie between -441.406 and 1433.59 ms. Move the requested times",
+            [1500, 1546.875],
+            [[0.106734249403, 0.13686747038], [0.025, 0.125]],
+        ),
+    ],
+)
+def test_std_precomp_ersp_says_why_requested_times_cannot_be_computed(tmp_path, pnts, timesout, message, times, itc):
+    filename = _short_sample_epochs(tmp_path, pnts) if pnts else _SAMPLE_EPOCHS
+    with pytest.raises(ValueError, match=message):
+        _sample_ersp_group({"timesout": timesout}, filename)
+    group = _sample_ersp_group({"timesout": timesout, "freqs": [4.0, 64.0]}, filename)
+    np.testing.assert_array_equal(group["ersptimes"], times)
+    values = np.asarray(group["itcdata"][0])[np.ix_([0, -1], [0, -1])]
+    np.testing.assert_allclose(values, itc, rtol=0, atol=np.spacing(np.float32(1)))
 
 
 def _sample_fft_groups(channels, **specparams):
@@ -153,7 +520,7 @@ def test_std_precomp_fft_spectrum_matches_eeglab_std_spec(specparams, expected):
     group = _sample_fft_groups([1], **specparams)[0]
 
     assert group["name"] == "FPz"
-    # std_spec.m line 451: (1:floor(nfft/2)-1) * srate / nfft, 384 points at 128 Hz.
+    # std_spec.m line 454: (1:floor(nfft/2)-1) * srate / nfft, 384 points at 128 Hz.
     np.testing.assert_allclose(group["specfreqs"], np.arange(1, 192) * 128 / 384, rtol=1e-15, atol=0)
     # 1/3 Hz, 10 Hz and the last frequency (63.67 Hz).
     np.testing.assert_allclose(np.asarray(group["specdata"])[0, [0, 29, 190]], expected, rtol=1e-12, atol=0)
@@ -239,6 +606,15 @@ def test_matlab_std_readdata_psd_matches_std_precomp_on_continuous_data(eeglab_m
     _assert_psd_spectrum_matches_matlab_std_readdata(eeglab_matlab_engine, _SAMPLE_CONTINUOUS, specparams)
 
 
+@pytest.mark.parametrize("specparams", _PSD_SPECPARAMS)
+def test_matlab_std_readdata_psd_matches_std_precomp_on_continuous_data_with_a_boundary_event(
+    eeglab_matlab_engine, tmp_path, specparams
+):
+    dataset = tmp_path / "boundary.set"
+    pop_saveset(pop_select(pop_loadset(str(_SAMPLE_CONTINUOUS)), rmtime=[100, 110.25]), str(dataset))
+    _assert_psd_spectrum_matches_matlab_std_readdata(eeglab_matlab_engine, dataset, specparams)
+
+
 @pytest.mark.parametrize(
     ("specparams", "bins", "expected"),
     [
@@ -278,9 +654,14 @@ def test_std_precomp_cuts_continuous_data_into_one_second_epochs_as_eeglab_std_s
             [0, 9, 62],
             [55.741584777832031, 47.595394134521484, 22.533012390136719],
         ),
-        # EEGLAB stops in 'psd' mode on such a recording (spectcomp, spectopo.m line 960),
-        # so the 'psd' spectrum of these epochs has no EEGLAB value.
-        (None, [], []),
+        # EEGLAB 7620314bc, MATLAB R2025b: the same recording in 'psd' mode.
+        # std_spec.m line 303 clears the boundaries after epoching (sccn/eeglab#1036).
+        (None, [0, 10, 64], [28.256410598754883, 12.487186431884766, -15.830850601196289]),
+        (
+            {"specmode": "psd", "logtrials": "on"},
+            [0, 10, 64],
+            [18.337873458862305, 8.2494449615478516, -28.055877685546875],
+        ),
     ],
 )
 def test_std_precomp_leaves_out_the_one_second_epochs_that_hold_a_boundary_event(specparams, bins, expected):
@@ -308,9 +689,10 @@ def _continuous_study(points, boundaries=()):
     [
         # EEGLAB f958b876e, MATLAB R2025b, double precision: std_spec(EEG, ..., 'savetrials', 'on') on
         # the first points of sample_data/eeglab_data.set (128 Hz), power of channel FPz in the only
-        # 1 s epoch that is left. With the boundary event EEGLAB stops in 'psd' mode, as above.
+        # 1 s epoch that is left. At 7620314bc the boundary leaves the same epoch in both modes.
         (160, [], None, [0, 10, 64], [964.3383694740481, 4.3158511143984235, 0.00214517476829597]),
         (160, [], {"specmode": "fft"}, [0, 9, 62], [16535.273873611946, 13971.158095725219, 7.363456321694171]),
+        (256, [150.5], None, [0, 10, 64], [964.3383694740481, 4.3158511143984235, 0.00214517476829597]),
         (256, [150.5], {"specmode": "fft"}, [0, 9, 62], [16535.273873611946, 13971.158095725219, 7.363456321694171]),
     ],
 )
@@ -763,13 +1145,10 @@ def _precomp_values(spec, **checked):
     ("checked", "change", "message"),
     [
         ({}, None, "No measure selected: aborting."),
-        ({"erp_on": True, "rmica1_on": True}, None, "Removing ICA components"),
-        ({"erp_on": True, "rmica2_on": True}, None, "Removing ICA components"),
         (
-            {"erp_on": True},
+            {"erp_on": True, "interpolate_on": False},
             "different_channels",
-            "The datasets do not all have the same channels. "
-            "EEGPrep cannot interpolate channels while precomputing yet.",
+            "The datasets do not all have the same channels. Check the spherical interpolation box.",
         ),
         ({"spectra_on": True, "spec_params": "'specmode', 'pburg'"}, None, "'pburg' is not available yet"),
         ({"erp_on": True, "erp_params": "-200 0"}, None, "Plot options must be key/value pairs"),
@@ -933,7 +1312,7 @@ def test_precomp_ersp_test_button_plots_an_image_and_refuses_continuous_data():
     action = _precomp_action(spec, "ersp_test")
 
     figure = action({"ersp_params": "'cycles', [3 0.8], 'nfreqs', 10, 'ntimesout', 12"}, {}.update)
-    assert figure.axes[0].images[0].get_array().shape == (10, 12)
+    assert figure.axes[0].collections[0].get_array().shape == (10, 12)
     plt.close(figure)
 
     with pytest.raises(ValueError, match="Error while calling function, check syntax"):
@@ -943,6 +1322,171 @@ def test_precomp_ersp_test_button_plots_an_image_and_refuses_continuous_data():
     datasets[0]["trials"] = 1
     with pytest.raises(ValueError, match="Cannot calculate ERSP/ITC on continuous data"):
         action({"ersp_params": ""}, {}.update)
+
+
+def _assert_color_shown(figure, time, frequency, value):
+    axis = figure.axes[0]
+    figure.canvas.draw()
+    pixels = np.asarray(figure.canvas.buffer_rgba()).astype(int)
+    x, y = axis.transData.transform((time, frequency))
+    shown = pixels[pixels.shape[0] - 1 - int(y), int(x)]
+    np.testing.assert_allclose(shown, axis.collections[0].to_rgba(value, bytes=True), atol=1, err_msg=str(frequency))
+
+
+def _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs):
+    axis = figure.axes[0]
+    artist = axis.collections[0]
+    values = np.asarray(artist.get_array()).reshape(len(freqs), len(times))
+    # tftopo.m lines 475 and 501: the axes end at the first and last time and frequency.
+    np.testing.assert_allclose(axis.get_xlim(), (times[0], times[-1]))
+    np.testing.assert_allclose(axis.get_ylim(), (freqs[0], freqs[-1]))
+    assert np.sum((axis.get_yticks() > min(freqs)) & (axis.get_yticks() < max(freqs))) >= 2
+    column = len(times) // 2
+    for row in range(1, len(freqs) - 1):
+        _assert_color_shown(figure, times[column], freqs[row], values[row, column])
+
+
+@pytest.mark.parametrize(
+    ("freqs", "scale"),
+    [
+        (np.geomspace(3.0, 100.0, 8), "log"),
+        (np.geomspace(3.0, 100.0, 4), "log"),
+        (np.geomspace(21.0, 45.0, 8), "log"),
+        (np.geomspace(8.0, 9.0, 5), "log"),
+        (np.linspace(4.0, 50.0, 8), "linear"),
+        (np.geomspace(100.0, 3.0, 8), "log"),
+        (np.linspace(40.0, 5.0, 8), "linear"),
+    ],
+    ids=["log", "sparse log", "narrow log", "log within 1 Hz", "linear", "descending log", "descending linear"],
+)
+def test_time_frequency_image_draws_each_row_at_its_frequency(freqs, scale):
+    """std_plottf.m lines 148 to 152 and tftopo.m 'logfreq', 'native'."""
+    times = np.linspace(-200.0, 600.0, 5)
+    data = np.tile(np.arange(freqs.size, dtype=float)[:, None], (2, 1, times.size))
+
+    figure = plot_measure_data([data], "ersp", times, freqs)
+    assert figure.axes[0].get_yscale() == scale
+    _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs)
+    plt.close(figure)
+
+
+@pytest.mark.parametrize("plotter", [std_erspplot, std_itcplot])
+@pytest.mark.parametrize(
+    "grid", [{"freqs": [8, 40], "nfreqs": 6}, {"freqs": [40, 32, 24, 16, 8]}], ids=["ascending", "descending"]
+)
+def test_study_time_frequency_plot_draws_each_row_at_its_frequency(plotter, grid):
+    study, datasets = _study_pair()
+    erspparams = {"cycles": [3, 0.5], "timesout": 5, "baseline": np.nan, **grid}
+    study, datasets = std_precomp(study, datasets, [1], ersp="on", itc="on", erspparams=erspparams)
+
+    _study, _cells, times, freqs, figure = plotter(study, datasets, channels=[1])
+    _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs)
+    plt.close(figure)
+
+
+@pytest.mark.parametrize("plotter", [std_erspplot, std_itcplot])
+def test_study_time_frequency_plot_draws_a_repeated_fft_bin_once(plotter):
+    """timefreq.m lines 563 to 572: a log grid can select the same FFT bin several times."""
+    study, datasets = _study_pair()
+    erspparams = {"cycles": 0, "baseline": np.nan}
+    study, datasets = std_precomp(study, datasets, [1], ersp="on", itc="on", erspparams=erspparams)
+
+    _study, cells, times, freqs, figure = plotter(study, datasets, channels=[1], freqrange=[10, 20])
+    np.testing.assert_array_equal(freqs, [16.0, 16.0, 16.0])
+    assert cells[0].shape[0] == 3
+    column = len(times) // 2
+    _assert_color_shown(figure, times[column], 16.0, np.mean(cells[0], axis=-1)[0, column])
+    plt.close(figure)
+
+
+@pytest.mark.parametrize("plotter", [std_erspplot, std_itcplot])
+def test_study_time_frequency_plot_draws_a_repeated_time_once(plotter):
+    """timefreq.m lines 657 to 669: output times are rounded to samples, and two can land on the same one."""
+    study, datasets = _study_pair()
+    erspparams = {
+        "cycles": [3, 0.5],
+        "freqs": [8, 40],
+        "nfreqs": 6,
+        "timesout": [220, 240, 241, 270],
+        "baseline": np.nan,
+    }
+    study, datasets = std_precomp(study, datasets, [1], ersp="on", itc="on", erspparams=erspparams)
+
+    _study, cells, times, freqs, figure = plotter(study, datasets, channels=[1], timerange=[240, 245])
+    np.testing.assert_array_equal(times, [242.1875, 242.1875])
+    assert cells[0].shape[1] == 2
+    _assert_color_shown(figure, 242.1875, freqs[2], np.mean(cells[0], axis=-1)[2, 0])
+    plt.close(figure)
+
+
+@pytest.mark.parametrize(("plotter", "datatype"), [(std_erspplot, "ersp"), (std_itcplot, "itc")])
+def test_study_frequency_range_keeps_rows_within_rounding_of_its_bounds(plotter, datatype):
+    """A log grid is exp(log(x)): its ends land a few floating point steps from the requested limits."""
+    study, datasets = _study_pair()
+    erspparams = {"cycles": [3, 0.5], "freqs": [8, 40], "nfreqs": 4, "timesout": 5, "baseline": np.nan}
+    study, datasets = std_precomp(study, datasets, [1], ersp="on", itc="on", erspparams=erspparams)
+    cached = np.asarray(study["changrp"][0][f"{datatype}freqs"])
+
+    for inward, expected in ((np.spacing(cached[[0, -1]]), cached), (np.full(2, 1e-4), cached[1:-1])):
+        freqrange = [cached[0] + inward[0], cached[-1] - inward[1]]
+        _study, data, _times, freqs = std_readdata(
+            study, datasets, datatype=datatype, channels=[1], freqrange=freqrange
+        )
+        np.testing.assert_array_equal(freqs, expected)
+        assert data[0].shape[1] == expected.size
+        _study, _cells, _times, freqs, figure = plotter(study, datasets, channels=[1], freqrange=freqrange)
+        np.testing.assert_array_equal(freqs, expected)
+        assert figure.axes[0].collections[0].get_array().shape[0] == expected.size
+        plt.close(figure)
+
+
+def test_preclust_and_scalp_map_ranges_keep_rows_within_rounding_of_their_bounds():
+    freqs = np.geomspace(5.0, 48.0, 4)
+    freqrange = [freqs[0] + np.spacing(freqs[0]), freqs[-1] - np.spacing(freqs[-1])]
+    values = np.ones((freqs.size, 3))
+    source = {"freqs": freqs.tolist(), "times": [0.0, 1.0, 2.0]}
+
+    assert _slice_measure_axes(values, source, "ersp", {"freqrange": freqrange}).size == values.size
+    assert _nearest_or_range_mask(freqs, freqrange).all()
+
+
+def test_significance_outline_follows_the_plotted_rows():
+    times = np.linspace(-200.0, 600.0, 5)
+    freqs = np.geomspace(3.0, 100.0, 4)
+    mask = np.zeros((freqs.size, times.size), dtype=bool)
+    mask[1] = True
+    cells = [[np.zeros((freqs.size, times.size, 2))], [np.ones((freqs.size, times.size, 2))]]
+    grouped = GroupedMeasure(cells, ["standard", "target"], ["All"], [[["S01", "S02"]], [["S01", "S02"]]])
+    statistics = StudyStatistics([], [], [], [mask], [], [], 0.05, "param", "none")
+
+    figure = _plot_grouped_images(
+        grouped, "ersp", times, freqs, statistics, title="Fp1", caxis=None, plotsubjects=False
+    )
+    mesh, outline = figure.axes[0].collections[:2]
+    row_edges = np.asarray(mesh.get_coordinates())[:, 0, 1]
+    outline_freqs = np.unique(np.concatenate([path.vertices[:, 1] for path in outline.get_paths()]))
+    np.testing.assert_allclose(outline_freqs, row_edges[1:3])
+    assert row_edges[2] < 20.0
+    plt.close(figure)
+
+
+def test_significance_outline_follows_the_plotted_columns():
+    times = np.array([-200.0, 0.0, 0.0, 200.0, 400.0])
+    freqs = np.geomspace(3.0, 100.0, 4)
+    mask = np.zeros((freqs.size, times.size), dtype=bool)
+    mask[:, 3] = True
+    cells = [[np.zeros((freqs.size, times.size, 2))], [np.ones((freqs.size, times.size, 2))]]
+    grouped = GroupedMeasure(cells, ["standard", "target"], ["All"], [[["S01", "S02"]], [["S01", "S02"]]])
+    statistics = StudyStatistics([], [], [], [mask], [], [], 0.05, "param", "none")
+
+    figure = _plot_grouped_images(
+        grouped, "ersp", times, freqs, statistics, title="Fp1", caxis=None, plotsubjects=False
+    )
+    mesh, outline = figure.axes[0].collections[:2]
+    assert mesh.get_array().shape == (freqs.size, 4)
+    outline_times = np.unique(np.concatenate([path.vertices[:, 0] for path in outline.get_paths()]))
+    np.testing.assert_allclose(outline_times, [100.0, 300.0])
+    plt.close(figure)
 
 
 @pytest.mark.parametrize(("chanorcomp", "ending"), [("channels", "...'"), ("components", "...")])

@@ -212,7 +212,6 @@ _LAZY_EXPORTS = {
     "hist2": ("eegprep.functions.miscfunc.hist2", "hist2"),
     "hungarian": ("eegprep.functions.miscfunc.hungarian", "hungarian"),
     "icaact": ("eegprep.functions.sigprocfunc.ica_helpers", "icaact"),
-    "ICADefaults": ("eegprep.functions.sigprocfunc.icadefs", "ICADefaults"),
     "icadefs": ("eegprep.functions.sigprocfunc.icadefs", "icadefs"),
     "icaproj": ("eegprep.functions.sigprocfunc.ica_helpers", "icaproj"),
     "icavar": ("eegprep.functions.sigprocfunc.ica_helpers", "icavar"),

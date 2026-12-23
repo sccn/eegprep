@@ -27,6 +27,9 @@ out = struct();
 precomp = reshape(mod((1:32*20)*7, 13), 32, 20);
 precomp(:, 5) = 3;
 [out.spec_precomp_constant_bin, out.spec_precomp_constant_bin_rejected] = run(cont, 'measure', 'spec', 'norm', 'on', 'threshold', [-1.65 1.6], 'precomp', precomp);
+cut = pop_select(cont, 'notime', [10.3 20.55; 100.1 101.7]);
+[out.spec_norm_boundaries, out.spec_norm_boundaries_rejected] = run(cut, 'measure', 'spec', 'norm', 'on', 'threshold', 5, 'freqrange', [1 50]);
+[out.spec_raw_boundaries, out.spec_raw_boundaries_rejected] = run(cut, 'measure', 'spec', 'norm', 'off', 'threshold', [-7 19.5], 'freqrange', [2.4 40.6]);
 save(output_file, '-struct', 'out', '-v6');
 end
 

@@ -71,7 +71,7 @@ def pop_spectopo(
     data, times = eeg_epoch_data(EEG), eeg_times_ms(EEG)
     if points is not None:
         data, times = data[:, points, :], times[points]
-    boundaries = _continuous_portion_limits(EEG, points)
+    boundaries = continuous_portion_limits(EEG, points)
     history_options = {key: value for key, value in options.items() if key not in {"plotchan", "icamode"}}
     srate = float(EEG.get("srate", 1) or 1)
     freqs = numeric_vector(options.pop("freqs", options.pop("freq", []))).tolist()
@@ -308,7 +308,7 @@ def _point_range(EEG: dict[str, Any], timerange: Any) -> slice | None:
     return slice(first, stop)
 
 
-def _continuous_portion_limits(EEG: dict[str, Any], points: slice | None) -> list[float] | None:
+def continuous_portion_limits(EEG: dict[str, Any], points: slice | None = None) -> list[float] | None:
     """Return the limits of the continuous portions in samples, as pop_spectopo.m lines 304-316."""
     events = events_as_list(EEG.get("event"))
     if int(EEG.get("trials", 1) or 1) != 1 or not events:
