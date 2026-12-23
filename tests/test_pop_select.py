@@ -974,6 +974,30 @@ def test_epoched_point_range_excludes_upper_limit(point, first, last, xmin, xmax
     np.testing.assert_array_equal([ev["epoch"] for ev in out["event"]], np.repeat([1, 2, 3], count))
 
 
+@pytest.mark.usefixtures("double_precision")
+@pytest.mark.parametrize("window", [{"point": [29, 37]}, {"time": [-0.01, 0.07]}])
+def test_epoch_crop_uses_each_trials_time_zero(window):
+    data = np.zeros((2, 128, 3))
+    data[0] = np.arange(1, 129)[:, None]
+    data[1, 29] = 1
+    eeg = eeg_from_data(data, srate=100, xmin=-0.29)
+    eeg.update(
+        icaweights=np.eye(2),
+        icasphere=np.eye(2),
+        icawinv=np.eye(2),
+        icachansind=np.arange(2),
+        icaact=data.copy(),
+        event=[{"type": "pulse", "latency": 30 + 128 * trial, "epoch": trial + 1} for trial in range(3)],
+    )
+
+    out = pop_select(eeg, **window)
+
+    # EEGLAB issue 1107 tracks the one-sample shift in trial 1.
+    np.testing.assert_array_equal(out["data"][:, :, 1:], data[:, 28:36, 1:])
+    np.testing.assert_array_equal(out["icaact"][:, :, 1:], data[:, 28:36, 1:])
+    assert [(ev["epoch"], ev["latency"]) for ev in out["event"][1:]] == [(2, 10), (3, 18)]
+
+
 def test_continuous_point_range_includes_upper_limit():
     data = np.arange(1, 11, dtype=float)[None, :]
     out = pop_select(eeg_from_data(data, srate=100), point=[2, 9])

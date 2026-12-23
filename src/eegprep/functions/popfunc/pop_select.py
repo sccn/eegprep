@@ -459,7 +459,6 @@ def _pop_select_apply(EEG, **kwargs):
 
     if time_mat.size or notime_mat.size or point_mat.size or nopoint_mat.size:
         if epoched:
-            # epoched: crop epoch time window uniformly across epochs
             if time_mat.size == 0:
                 # convert notime → keep time (already validated above)
                 # if both edges present, nothing to crop
@@ -477,18 +476,27 @@ def _pop_select_apply(EEG, **kwargs):
             time0 = 1.0 - xmin * srate
             reallim1 = _matlab_round(tmin * srate)
             reallim2 = _matlab_round(tmax * srate - 1.0)
-            start = int(math.floor(time0) + reallim1 - 1)
-            stop = int(math.floor(time0) + reallim2)
-            if start < 0 or stop > pnts or stop < start:
+            # epoch.m floors the absolute time zero before converting to a trial offset.
+            # Adding a trial length can round a value just below an integer up to it.
+            offsets = np.arange(trials) * pnts
+            starts = np.floor(time0 + offsets).astype(int) - offsets + reallim1 - 1
+            if notime_mat.size:
+                # Removal ranges retain the same relative slice in every trial.
+                starts = starts[:1]
+            length = reallim2 - reallim1 + 1
+            invalid = np.flatnonzero((starts < 0) | (starts + length > pnts) | (length < 0))
+            if invalid.size:
+                start = starts[invalid[0]]
                 raise ValueError(
-                    f"pop_select: time range [{tmin:g} {tmax:g}] s maps to samples {start + 1}:{stop} "
+                    f"pop_select: time range [{tmin:g} {tmax:g}] s maps to samples {start + 1}:{start + length} "
                     f"which is outside this epoch of {pnts} points ({xmin:g} to {xmax:g} s). "
                     "Enter a range inside that interval."
                 )
-            if data.ndim == 3:
-                data = data[:, start:stop, :]
+            if np.all(starts == starts[0]):
+                crop = (slice(None), slice(starts[0], starts[0] + length))
             else:
-                data = data[:, start:stop]
+                crop = (slice(None), starts + np.arange(length)[:, None], np.arange(trials))
+            data = data[crop]
             EEG['data'] = data
             EEG['xmin'] = reallim1 / srate
             EEG['xmax'] = reallim2 / srate
@@ -496,7 +504,7 @@ def _pop_select_apply(EEG, **kwargs):
             EEG['pnts'] = data.shape[1]
             pnts = EEG['pnts']
             if _has_content(EEG.get('icaact')):
-                EEG['icaact'] = EEG['icaact'][:, start:stop, :]
+                EEG['icaact'] = EEG['icaact'][crop]
 
             if _has_content(EEG.get('event')):
                 lim1 = tmin * srate
