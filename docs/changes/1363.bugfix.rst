@@ -1,0 +1,6 @@
+``std_precomp`` now keeps stored measures on other channels and measures
+omitted from a later call. Recomputing a measure still removes its old
+single trials. Reads and plots of all channels include only channels
+with the requested measure. ``std_readdata`` reports which channels have
+different time or frequency axes instead of using the first channel's axes
+for all of them.

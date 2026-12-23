@@ -203,13 +203,22 @@ Recomputing a measure removes the single trials stored for it. Add
 ``savetrials='on'`` when a design variable changes within a dataset: the
 plots of such a design need the trials and ask for them when they are missing.
 
-A channel call rebuilds ``STUDY.changrp`` from its own arguments. It keeps
-only the channels and the measures named in that call, so ERP and spectrum
-plots report a missing measure after a refresh that names only ERSP and ITC.
-List every channel and every channel measure to keep, each with the options
-it was first computed with, for example ``erp='on', spec='on'`` and the
-original ``specparams``. Component measures left out of a call stay in the
-parent cluster.
+A channel call updates only the requested measures on the selected channels.
+For example, recomputing ERSP on Ch1 keeps its ERP and spectrum, all measures
+on Ch2 and the single trials of each measure you kept. Existing channel groups
+keep their positions in ``STUDY.changrp``. New channels appear at the end.
+Component measures left out of a call stay in the parent cluster.
+
+When you request all channels, readers and plots use only those with the
+requested measure. If you name a channel that lacks it, the error identifies
+that channel. Channels computed with different options can have different
+time or frequency axes. If the axes differ over the requested range, read
+the channels separately or recompute them together in one call.
+
+EEGLAB lists only the channels of the latest call in ``STUDY.changrp``.
+Forcing it to recompute ERSP or ITC on a subset also replaces the shared
+file for these measures. EEGPrep keeps the other channels and their stored
+ERSP and ITC.
 
 ERSP and ITC plots (``std_erspplot``, ``std_itcplot``, the channel plot
 dialog and the **Test** button) draw each row at its own frequency. When the

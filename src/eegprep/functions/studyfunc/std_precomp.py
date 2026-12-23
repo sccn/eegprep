@@ -30,6 +30,7 @@ from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, pa
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
 from eegprep.functions.studyfunc._cluster_utils import cluster_at, sets_array
 from eegprep.functions.studyfunc._study_utils import (
+    STUDY_DATA_FIELDS,
     as_alleeg_list,
     build_python_call,
     ensure_study,
@@ -91,9 +92,10 @@ def std_precomp(
     """Precompute ERP, spectrum, ERSP, and ITC measures for a STUDY.
 
     Measures are stored directly in ``STUDY.changrp`` for channels and in the
-    parent ``STUDY.cluster`` entry for components. Channels are matched across
-    datasets by label in the merged montage order from ``eeg_mergelocs``, and
-    numeric channel selections use positions starting at 1 in that merged list.
+    parent ``STUDY.cluster`` entry for components. A channel call keeps stored
+    measures on other channels and unrequested measures on selected channels.
+    Channels are matched across datasets by label in the merged montage order
+    from ``eeg_mergelocs``. Numeric selections start at 1 in that merged list.
     ``rmicacomps='on'`` removes flagged ICA components and ``'processica'``
     removes the unflagged ones. ``rmclust`` also removes components from the
     listed 1-based STUDY clusters, counting each component once.
@@ -159,20 +161,22 @@ def std_precomp(
         raise ValueError("std_precomp requires at least one measure enabled")
     force = is_on(recompute)
     if kind == "channels":
-        study["changrp"] = _precompute_channels(
+        cached = _cached_by_name(study.get("changrp"))
+        groups = _precompute_channels(
             datasets,
             chanorcomp,
             computed,
             int(design),
             interp=interp,
             rmcomps=_removed_components(study, datasets, rmicacomps, rmclust),
-            cached=_cached_by_name(study.get("changrp")),
+            cached=cached,
             force=force,
             erpparams=_params_dict(erpparams),
             specparams=_params_dict(specparams),
             erspparams=_params_dict(erspparams),
             savetrials=is_on(savetrials),
         )
+        study["changrp"] = _merge_channel_groups(cached, groups, computed)
     else:
         cluster = _precompute_components(
             study,
@@ -245,6 +249,36 @@ def _removed_components(
                 flags = component_rejection_flags(eeg, weights.shape[0])
                 components.update((np.flatnonzero(flags if rmicacomps == "on" else ~flags) + 1).tolist())
     return [sorted(components) for components in removed]
+
+
+def _merge_channel_groups(
+    cached: dict[str, dict[str, Any]], groups: list[dict[str, Any]], computed: list[str]
+) -> list[dict[str, Any]]:
+    if not cached:
+        return groups
+    # Keep stored positions, ignoring empty groups from EEGLAB.
+    merged = {
+        name: group
+        for name, group in cached.items()
+        if "pacdata" in group or not group.keys().isdisjoint(STUDY_DATA_FIELDS)
+    }
+    stale = {field for measure in computed for field in _TRIAL_FIELDS[measure]}
+    for group in groups:
+        name = group["name"]
+        old = cached.get(name, {})
+        kept = {key: value for key, value in old.items() if key not in stale}
+        entry = {**kept, **group}
+        prior = old.get("measureinfo", {})
+        current = group["measureinfo"]
+        info = {**prior, **current}
+        info["computed"] = _unique_preserving_order([*prior.get("computed", []), *computed])
+        trials = {**prior.get("trial_cache", {}), **current.get("trial_cache", {})}
+        info["trial_cache"] = {key: value for key, value in trials.items() if key in entry}
+        if not info["trial_cache"]:
+            del info["trial_cache"]
+        entry["measureinfo"] = info
+        merged[name] = entry
+    return list(merged.values())
 
 
 def _precompute_channels(
@@ -1163,7 +1197,7 @@ def _datasetinfo_components(study: dict[str, Any], count: int) -> np.ndarray:
     return np.asarray(values, dtype=int)
 
 
-def _unique_preserving_order(values: list[int]) -> list[int]:
+def _unique_preserving_order[T](values: list[T]) -> list[T]:
     output = []
     for value in values:
         if value not in output:
