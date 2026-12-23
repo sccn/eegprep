@@ -162,6 +162,78 @@ def sets_array(value: Any) -> np.ndarray:
     return array
 
 
+def shared_cluster_components(
+    study: dict[str, Any],
+) -> list[tuple[int, str, int, str, list[tuple[int, int]]]]:
+    """Return unrelated STUDY cluster pairs beyond cluster 1 that share ICA components."""
+    raw = study.get("cluster")
+    if not isinstance(raw, list):
+        return []
+    clusters = [item for item in raw if isinstance(item, dict)]
+    if len(clusters) <= 1:
+        return []
+
+    names: list[str] = []
+    by_name: dict[str, list[int]] = {}
+    members: list[set[tuple[int, int]]] = []
+    for idx, cluster in enumerate(clusters):
+        raw_name = cluster.get("name")
+        name = "" if is_matlab_empty(raw_name) else str(raw_name)
+        names.append(name)
+        if name:
+            by_name.setdefault(name, []).append(idx)
+
+        raw_sets = cluster.get("sets")
+        raw_comps = cluster.get("comps")
+        if is_matlab_empty(raw_sets) or is_matlab_empty(raw_comps):
+            members.append(set())
+            continue
+        sets = sets_array(raw_sets)
+        comps = np.asarray(raw_comps, dtype=float).ravel()
+        pairs: set[tuple[int, int]] = set()
+        for col in range(min(sets.shape[1], comps.size)):
+            comp = comps[col]
+            if np.isnan(comp):
+                continue
+            for dataset in sets[:, col]:
+                if not np.isnan(dataset):
+                    pairs.add((int(dataset), int(comp)))
+        members.append(pairs)
+
+    direct_parents: list[set[int]] = [set() for _ in clusters]
+    for idx, cluster in enumerate(clusters):
+        for parent_name in _string_list(cluster.get("parent")):
+            for parent_idx in by_name.get(parent_name, ()):
+                if parent_idx != idx:
+                    direct_parents[idx].add(parent_idx)
+        for child_name in _string_list(cluster.get("child")):
+            for child_idx in by_name.get(child_name, ()):
+                if child_idx != idx:
+                    direct_parents[child_idx].add(idx)
+
+    ancestors: list[set[int]] = []
+    for idx in range(len(clusters)):
+        seen: set[int] = set()
+        stack = list(direct_parents[idx])
+        while stack:
+            parent_idx = stack.pop()
+            if parent_idx == idx or parent_idx in seen:
+                continue
+            seen.add(parent_idx)
+            stack.extend(direct_parents[parent_idx])
+        ancestors.append(seen)
+
+    overlaps: list[tuple[int, str, int, str, list[tuple[int, int]]]] = []
+    for idx_i in range(1, len(clusters)):
+        for idx_j in range(idx_i + 1, len(clusters)):
+            if idx_j in ancestors[idx_i] or idx_i in ancestors[idx_j]:
+                continue
+            shared = sorted(members[idx_i] & members[idx_j])
+            if shared:
+                overlaps.append((idx_i + 1, names[idx_i], idx_j + 1, names[idx_j], shared))
+    return overlaps
+
+
 def dataset_for_study_set(study: dict[str, Any], datasets: list[dict[str, Any]], study_set: int) -> dict[str, Any]:
     """Return the ALLEEG dataset for a 1-based STUDY datasetinfo index."""
     infos = study.get("datasetinfo") or []
@@ -288,5 +360,6 @@ __all__ = [
     "remove_child_clusters",
     "rows_for_cluster",
     "sets_array",
+    "shared_cluster_components",
     "trailing_cluster_number",
 ]

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
+from eegprep.functions.studyfunc._cluster_utils import shared_cluster_components
 from eegprep.functions.studyfunc._study_utils import store_consistency, sync_study_datasets
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+
+logger = logging.getLogger(__name__)
 
 
 def std_checkset(
@@ -14,13 +18,28 @@ def std_checkset(
     *,
     return_com: bool = False,
 ) -> Any:
-    """Normalize a STUDY dict and refresh dataset/design consistency metadata."""
+    """Normalize a STUDY dict and refresh dataset/design consistency metadata.
+
+    Logs a warning for each pair of unrelated clusters that share an ICA component.
+    """
     study, datasets = sync_study_datasets(STUDY, ALLEEG)
     if not study.get("design") and study.get("datasetinfo"):
         study, _command = std_makedesign(study, datasets, 1, return_com=True)
     elif study.get("design") and not study.get("currentdesign"):
         study["currentdesign"] = 1
     study = store_consistency(study, datasets)
+    for i, name_i, j, name_j, shared in shared_cluster_components(study):
+        dataset, component = shared[0]
+        logger.warning(
+            "clusters %d (%s) and %d (%s) share %d component(s), for example component %d of dataset %d",
+            i,
+            name_i,
+            j,
+            name_j,
+            len(shared),
+            component,
+            dataset,
+        )
     command = "STUDY, ALLEEG = std_checkset(STUDY, ALLEEG)" if return_com else ""
     return (study, datasets, command) if return_com else (study, datasets)
 
