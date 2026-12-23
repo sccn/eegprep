@@ -30,6 +30,7 @@ from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, pa
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
 from eegprep.functions.studyfunc._cluster_utils import cluster_at, sets_array
 from eegprep.functions.studyfunc._study_utils import (
+    STUDY_DATA_FIELDS,
     as_alleeg_list,
     build_python_call,
     ensure_study,
@@ -194,6 +195,8 @@ def std_precomp(
             clusters = [{"name": "ParentCluster", "sets": [], "comps": [], "child": []}]
         # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
         stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
+        if not _has_component_pairs(clusters[0], cluster["sets"][0], cluster["comps"]):
+            stale.update(STUDY_DATA_FIELDS)
         kept = {key: value for key, value in clusters[0].items() if key not in stale}
         clusters[0] = {**kept, **cluster}
         study["cluster"] = clusters
@@ -481,10 +484,13 @@ def _precompute_components(
         len(selected),
         len(datasets),
     )
+    same_components = _has_component_pairs(cached, pair_sets, pair_comps)
     if scalp:
         cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
     if "erp" in computed:
-        erp_cached = _keep_cached(cached, "erpdata", force) and (not savetrials or "erpdatatrials" in cached)
+        erp_cached = (
+            same_components and _keep_cached(cached, "erpdata", force) and (not savetrials or "erpdatatrials" in cached)
+        )
         if erp_cached:
             _carry(cluster, cached, ("erpdata", "erptimes", "erpdatatrials", "erptrialinfo"))
         else:
@@ -494,7 +500,11 @@ def _precompute_components(
                 cluster["erpdatatrials"] = erptrials
                 cluster["erptrialinfo"] = _component_trialinfo_metadata(datasets, erptrials)
     if "spec" in computed:
-        spec_cached = _keep_cached(cached, "specdata", force) and (not savetrials or "specdatatrials" in cached)
+        spec_cached = (
+            same_components
+            and _keep_cached(cached, "specdata", force)
+            and (not savetrials or "specdatatrials" in cached)
+        )
         if spec_cached:
             _carry(cluster, cached, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
         else:
@@ -506,12 +516,12 @@ def _precompute_components(
                 cluster["specdatatrials"] = spectrials
                 cluster["spectrialinfo"] = _component_trialinfo_metadata(datasets, spectrials)
     ersp_cached = (
-        _keep_cached(cached, "erspdata", force) and (not savetrials or "erspdatatrials" in cached)
+        same_components and _keep_cached(cached, "erspdata", force) and (not savetrials or "erspdatatrials" in cached)
         if "ersp" in computed
         else True
     )
     itc_cached = (
-        _keep_cached(cached, "itcdata", force) and (not savetrials or "itcdatatrials" in cached)
+        same_components and _keep_cached(cached, "itcdata", force) and (not savetrials or "itcdatatrials" in cached)
         if "itc" in computed
         else True
     )
@@ -1044,6 +1054,12 @@ def _cached_by_name(changrp: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(changrp, list):
         return {}
     return {entry["name"]: entry for entry in changrp if isinstance(entry, dict) and entry.get("name")}
+
+
+def _has_component_pairs(cluster: dict[str, Any], pair_sets: list[int], pair_comps: list[int]) -> bool:
+    return np.array_equal(sets_array(cluster.get("sets")), [pair_sets]) and np.array_equal(
+        sets_array(cluster.get("comps")), [pair_comps]
+    )
 
 
 def _first_cluster(cluster: Any) -> dict[str, Any]:

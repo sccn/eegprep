@@ -854,6 +854,54 @@ def test_component_precompute_preserves_per_dataset_component_pairs():
     ]
 
 
+@pytest.mark.parametrize(
+    ("measure", "field"),
+    [("erp", "erpdata"), ("spec", "specdata"), ("ersp", "erspdata"), ("itc", "itcdata")],
+)
+def test_std_precomp_components_follow_a_new_selection(measure, field):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    options = {measure: "on", "erspparams": {"cycles": [3, 0.5], "nfreqs": 4, "timesout": 20}}
+    reference, alleeg = pop_study(None, [eeg], name="All components")
+    reference, _ = std_precomp(reference, alleeg, "components", allcomps="on", **options)
+    expected = np.asarray(reference["cluster"][0][field])
+    assert expected.shape[1] == 32
+
+    study, alleeg = pop_study(None, [eeg], name="Component subset")
+    study["datasetinfo"][0]["comps"] = [2, 4]
+    study, alleeg = std_precomp(study, alleeg, "components", **options)
+    np.testing.assert_array_equal(study["cluster"][0][field], expected[:, [1, 3]])
+
+    study, _ = std_precomp(study, alleeg, "components", allcomps="on", **options)
+    np.testing.assert_array_equal(study["cluster"][0][field], expected)
+
+
+def test_std_precomp_components_drop_measures_of_another_selection():
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Component subset")
+    study["datasetinfo"][0]["comps"] = [2, 4]
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on", scalp="on")
+    study, alleeg = std_precomp(study, alleeg, "components", spec="on", allcomps="on")
+
+    assert {"erpdata", "erptimes", "topo"}.isdisjoint(study["cluster"][0])
+    with pytest.raises(ValueError, match="have not been precomputed"):
+        std_readerp(study, alleeg, clusters=1, components=[1])
+
+
+def test_std_precomp_components_reuse_the_same_selection():
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Component subset")
+    study["datasetinfo"][0]["comps"] = [2, 4]
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on", spec="on")
+    original = np.asarray(study["cluster"][0]["erpdata"])
+    sentinel = (original + 1000.0).tolist()
+    study["cluster"][0]["erpdata"] = sentinel
+
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on")
+    np.testing.assert_array_equal(study["cluster"][0]["erpdata"], sentinel)
+    assert "specdata" in study["cluster"][0]
+
+    study, _ = std_precomp(study, alleeg, "components", erp="on", recompute="on")
+    np.testing.assert_array_equal(study["cluster"][0]["erpdata"], original)
+
+
 def test_std_uniformsetinds_treats_nan_as_matching_missing_dataset() -> None:
     study = {"changrp": [{"sets": [1, np.nan]}, {"sets": [1, np.nan]}]}
     assert std_uniformsetinds(study) == 1

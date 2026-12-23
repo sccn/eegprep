@@ -167,6 +167,10 @@ an earlier version of EEGPrep whose datasets do not share the same channel order
 must be recomputed with ``recompute='on'``, because ``recompute='off'`` keeps
 the cached values.
 
+If you change the component selection with ``allcomps='on'`` or by editing
+``STUDY['datasetinfo'][n]['comps']``, ``std_precomp`` recomputes the requested
+measures and removes all stored measures from the previous selection.
+
 For channel measures, ``rmicacomps='on'`` removes flagged ICA components and
 ``rmicacomps='processica'`` removes unflagged ones. Use ``rmclust=[2, 3]`` to
 also remove components from clusters 2 and 3, counting each component once.
