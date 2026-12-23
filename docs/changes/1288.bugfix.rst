@@ -1,0 +1,3 @@
+ICLabel now runs its network on one thread. Before, ONNX Runtime started up to
+one thread per core, even when ``OMP_NUM_THREADS`` or ``threadpoolctl`` limited
+the threads of a run. The probabilities do not change.

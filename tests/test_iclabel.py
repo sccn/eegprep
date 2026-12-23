@@ -167,6 +167,12 @@ def test_native_iclabel_records_the_float32_network_that_ran(sample_ica_eeg):
         assert _icl(labeled)['network'] == _FLOAT32_NETWORK
 
 
+@pytest.mark.skipif(not has_optional_dependency('onnxruntime'), reason='install eegprep[iclabel] to run ICLabel')
+def test_native_iclabel_session_runs_on_one_thread():
+    options = iclabel_onnx_module._get_session().get_session_options()
+    assert (options.intra_op_num_threads, options.inter_op_num_threads) == (1, 1)
+
+
 class _Buffer:
     """Stands in for the JsBuffer Pyodide makes of the bridge's ``modelBytes``."""
 

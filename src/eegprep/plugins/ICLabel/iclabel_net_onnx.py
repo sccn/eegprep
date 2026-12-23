@@ -48,8 +48,12 @@ def require_onnxruntime(feature='iclabel'):
 @functools.cache
 def _get_session():
     ort = require_onnxruntime()
+    options = ort.SessionOptions()
+    # onnxruntime ignores OMP_NUM_THREADS and threadpoolctl, and would otherwise start a thread per core.
+    options.intra_op_num_threads = 1
+    options.inter_op_num_threads = 1
     model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), MODEL_FILE)
-    return ort.InferenceSession(model_path, providers=['CPUExecutionProvider'])
+    return ort.InferenceSession(model_path, sess_options=options, providers=['CPUExecutionProvider'])
 
 
 def run_iclabel_net(image, psdmed, autocorr):
