@@ -331,7 +331,8 @@ def _slice_measure_data(
     x_axis = _x_axis(group, measure)
     y_axis = _y_axis(group, measure)
     values = np.asarray(data, dtype=float)
-    if measure == "erp":
+    # std_readfile.m lines 406 and 417 cut the ERP image and the ERP in time only.
+    if measure in ("erp", "erpim"):
         mask = _range_mask(x_axis, timerange)
         return values[..., mask], x_axis[mask], y_axis
     if measure == "spec":

@@ -302,7 +302,8 @@ Use ``sortwin`` to restrict events to a time interval in milliseconds and
 Only ``concatenate="on"`` is supported. Set ``recompute="on"`` on
 ``std_precomp`` to replace a cached image after changing parameters.
 Component images are recomputed without it when the selected components
-change.
+change. ``timerange`` cuts an image in time. ``freqrange`` has no effect on
+it, so every line is returned.
 
 Each ``changrp`` entry stores ``erpimdata`` by dataset, line and time.
 For components, pass ``"components"`` and ``allcomps="on"`` to ``std_precomp``

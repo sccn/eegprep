@@ -547,6 +547,28 @@ def test_std_precomp_erpim_and_other_channel_measures_keep_each_other(other):
         assert set(selected["measureinfo"]["computed"]) == {"erpim", other}
 
 
+@pytest.mark.parametrize(
+    ("target", "options", "selection"),
+    [([1], {}, {"channels": ["FPz"]}), ("components", {"allcomps": "on"}, {"clusters": 1})],
+)
+def test_std_readdata_erpim_keeps_all_lines_with_freqrange(target, options, selection):
+    """std_readfile.m line 406 cuts an ERP image in time only."""
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, _ = std_precomp(study, alleeg, target, erpim="on", erpimparams=_ERPIM_PARAMS, **options)
+    _, [full], times, _ = std_readdata(study, datatype="erpim", **selection)
+    _, [image], _, lines = std_readdata(study, datatype="erpim", freqrange=[4, 8], **selection)
+    np.testing.assert_array_equal(image, full)
+    np.testing.assert_array_equal(lines, np.arange(1, 11))
+    _, [image], window, lines = std_readdata(
+        study, datatype="erpim", timerange=[-200, 800], freqrange=[4, 8], **selection
+    )
+    kept = (times >= -200) & (times <= 800)
+    assert kept.sum() == 128
+    np.testing.assert_array_equal(window, times[kept])
+    np.testing.assert_array_equal(image, full[..., kept])
+    np.testing.assert_array_equal(lines, np.arange(1, 11))
+
+
 @pytest.mark.parametrize("kind", ["channels", "components"])
 def test_std_precomp_erpim_sorts_by_event_code_zero(kind):
     """std_erpimage.m lines 243 to 248 sort whenever sorttype is not empty."""
