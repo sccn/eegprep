@@ -104,6 +104,9 @@ def pop_select(EEG, *args, gui=None, renderer=None, return_com=False, **kwargs):
     The input dataset is deep-copied and is not modified. The returned
     dataset keeps the input sample dtype.
 
+    On epoched data, ``point`` excludes the last sample of the range, as in
+    EEGLAB. On continuous data, ``point`` includes both endpoints.
+
     Numeric ``channel``, ``nochannel``, and ``rmchannel`` arguments use
     zero-based Python indices. The GUI uses one-based channel numbers.
     Channel labels can be used in either interface.
@@ -472,18 +475,10 @@ def _pop_select_apply(EEG, **kwargs):
                 raise ValueError('Epoched data requires a single [tmin tmax] window')
             tmin, tmax = float(time_mat[0, 0]), float(time_mat[0, 1])
             time0 = 1.0 - xmin * srate
-            if point_mat.size:
-                first = int(round(float(point_mat[0, 0])))
-                last = int(round(float(point_mat[0, 1])))
-                start = first - 1
-                stop = last
-                reallim1 = start - int(math.floor(time0)) + 1
-                reallim2 = stop - int(math.floor(time0))
-            else:
-                reallim1 = _matlab_round(tmin * srate)
-                reallim2 = _matlab_round(tmax * srate - 1.0)
-                start = int(math.floor(time0) + reallim1 - 1)
-                stop = int(math.floor(time0) + reallim2)
+            reallim1 = _matlab_round(tmin * srate)
+            reallim2 = _matlab_round(tmax * srate - 1.0)
+            start = int(math.floor(time0) + reallim1 - 1)
+            stop = int(math.floor(time0) + reallim2)
             if start < 0 or stop > pnts or stop < start:
                 raise ValueError(
                     f"pop_select: time range [{tmin:g} {tmax:g}] s maps to samples {start + 1}:{stop} "
@@ -504,12 +499,8 @@ def _pop_select_apply(EEG, **kwargs):
                 EEG['icaact'] = EEG['icaact'][:, start:stop, :]
 
             if _has_content(EEG.get('event')):
-                if point_mat.size:
-                    lim1 = float(reallim1)
-                    lim2 = float(reallim2) + 1.0
-                else:
-                    lim1 = tmin * srate
-                    lim2 = tmax * srate
+                lim1 = tmin * srate
+                lim2 = tmax * srate
                 newevents = []
                 for ev in EEG['event']:
                     if 'epoch' not in ev or 'latency' not in ev:

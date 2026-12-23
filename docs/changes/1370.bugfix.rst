@@ -1,0 +1,3 @@
+On epoched data, ``pop_select`` now excludes the last sample of a ``point``
+range, as in EEGLAB. For example, ``point=[2, 9]`` keeps samples 2 through 8.
+Continuous data and the ``samples`` import option still include both endpoints.

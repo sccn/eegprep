@@ -537,7 +537,7 @@ _SHORT_FFT_CASES = [
 
 def _short_sample_epochs(tmp_path, pnts):
     filename = tmp_path / "short_epochs.set"
-    pop_saveset(pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), point=[109, 108 + pnts]), str(filename))
+    pop_saveset(pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), point=[109, 109 + pnts]), str(filename))
     return filename
 
 
