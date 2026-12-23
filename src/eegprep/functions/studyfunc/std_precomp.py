@@ -11,7 +11,6 @@ from scipy.signal import detrend
 
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.miscfunc.event_utils import boundary_event_indices
-from eegprep.functions.miscfunc.misc import matlab_mtimes
 from eegprep.functions.miscfunc.value_parsing import is_empty_value
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._rejection import component_rejection_flags
@@ -23,7 +22,6 @@ from eegprep.functions.popfunc.eeg_regepochs import eeg_regepochs
 from eegprep.functions.popfunc.plot_utils import (
     channel_labels,
     component_activations,
-    component_channel_indices,
     eeg_epoch_data,
     eeg_times_ms,
     numeric_vector,
@@ -655,24 +653,6 @@ def _channel_erpimage(
     }
 
 
-def _erpimage_projection(weights: np.ndarray, data: np.ndarray) -> np.ndarray:
-    """Project one ICA row using the float32 sum order measured with Apple Accelerate."""
-    if weights.size == 1:
-        return (weights[0] * data[0].astype(float)).astype(np.float32)
-    width = 64
-    weights = weights.astype(np.float32)[:, None, None]
-    sums = weights[:width] * data[:width]
-    for start in range(width, len(weights), width):
-        block = data[start : start + width]
-        sums[: len(block)] += weights[start : start + width].astype(float) * block
-    while width > 4:
-        width //= 2
-        if len(sums) > width:
-            sums[: len(sums) - width] += sums[width:]
-            sums = sums[:width]
-    return sums.sum(axis=0)
-
-
 def _component_erpimage(
     datasets: list[dict[str, Any]],
     activations: list[np.ndarray],
@@ -685,16 +665,8 @@ def _component_erpimage(
     events = np.full((len(datasets), nlines), np.nan)
     for index, acts in enumerate(activations):
         _log_component_dataset("erpim", index, datasets)
-        eeg = datasets[index]
-        data = np.asarray(eeg["data"])
-        unmixing = None
-        if data.dtype == np.float32 and np.size(eeg.get("icaweights", [])) and np.size(eeg.get("icasphere", [])):
-            data = data[component_channel_indices(eeg, data.shape[0])]
-            unmixing = matlab_mtimes(eeg["icaweights"], eeg["icasphere"])
         for position in np.flatnonzero(selection_mask[index]):
-            component = selected[position]
-            signal = acts[component] if unmixing is None else _erpimage_projection(unmixing[component], data)
-            images[index, position], events[index] = _erpimage(signal, index, params)
+            images[index, position], events[index] = _erpimage(acts[selected[position]], index, params)
     return {
         "erpimdata": images.tolist(),
         "erpimtimes": params["times"].tolist(),

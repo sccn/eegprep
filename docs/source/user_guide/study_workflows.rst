@@ -297,19 +297,18 @@ adds a component axis after dataset, with NaN for unselected components.
 ``erpimevents`` holds smoothed sort values by dataset and line, or an empty
 list for unsorted trials.
 
-For single precision (``float32``) channel data with both ``icaweights`` and
-``icasphere``, ERP images recompute each component from the channel data,
-even if ``icaact`` is populated. The sums follow the order measured with
-MATLAB R2025b on Apple Accelerate. Other BLAS libraries can round the ICA
-projection differently before trial averaging. For example, on
-``eeglab_data_epochs_ica.set``, switching from MATLAB activations computed
-with Apple Accelerate to those computed with Intel MKL changed component
-image values by up to 5.72e-6 at a peak magnitude of 18.97 (10 lines,
-smoothing over 10 trials).
-
-For double precision data, ERP images use stored ``icaact`` when available
-and otherwise compute activations in double precision. If the ICA matrices
-are missing, stored activations are required for either data type.
+Component ERP images use the same activations as the other component
+measures: ``icaact`` when the dataset holds it, otherwise the product of
+``icaweights``, ``icasphere`` and the data in double precision.
+``pop_loadset`` fills ``icaact`` in the precision of the data. For single
+precision (``float32``) data, the last digits of that product depend on the
+matrix library, in EEGPrep as in EEGLAB. With OpenBLAS they also changed
+with the number of threads. On
+``eeglab_data_epochs_ica.set`` (10 lines, smoothing over 10 trials, peak
+magnitude 18.97), EEGLAB component images differ by up to 5.72e-6 between
+MATLAB with Apple Accelerate and MATLAB with Intel MKL. That is 3 single
+precision steps at the peak. EEGPrep images stayed within 2.4 to 3.7 steps
+of both, and within one step when given the activations EEGLAB computed.
 
 EEGLAB builds images per subject and design cell when reading. These results
 are comparable when each subject contributes one dataset per cell, as in
