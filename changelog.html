@@ -512,6 +512,9 @@ single trials. Reads and plots of all channels include only channels
 with the requested measure. <code class="docutils literal notranslate"><span class="pre">std_readdata</span></code> reports which channels have
 different time or frequency axes instead of using the first channel’s axes
 for all of them. (#1363)</p></li>
+<li><p>The development guide now lists the Python package versions used to validate
+the 12-recording parity test and explains how to check them before investigating
+an ICA mismatch. (#1361)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_eegrej</span></code> now adds the duration of each boundary inside a removed
 region to the new boundary without dropping other events that shift to
 the same latency. It handles boundaries shifted to latency zero as EEGLAB

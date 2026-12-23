@@ -1434,29 +1434,64 @@ minutes.</p></li>
 Engine for Python, with the interpreter architecture matching MATLAB’s, and an
 EEGLAB checkout pointed to by <code class="docutils literal notranslate"><span class="pre">EEGPREP_EEGLAB_ROOT</span></code>.</p></li>
 </ul>
-<p>Bit-level agreement also depends on the NumPy and MATLAB stacks sharing a BLAS
-accumulation order, so results are reproducible per platform pair rather than
-universally. The harness documents the validated combinations.</p>
 <p>Folding a reduced version into <code class="docutils literal notranslate"><span class="pre">tests/</span></code> — one subject, a few steps, behind the
 existing <code class="docutils literal notranslate"><span class="pre">matlab</span></code> and <code class="docutils literal notranslate"><span class="pre">slow</span></code> markers — would be a worthwhile future
 improvement. It is not wired up today.</p>
+<p>Bit-level agreement also depends on the NumPy and MATLAB stacks sharing a BLAS
+accumulation order, so results are reproducible per platform pair rather than
+universally. The harness documents the validated combinations.</p>
+</section>
+<section id="python-stack-of-the-run">
+<h4>Python stack of the run<a class="headerlink" href="#python-stack-of-the-run" title="Link to this heading">#</a></h4>
+<p>The 12-recording reference results for Apple silicon and MATLAB R2025b were
+validated in a separate harness environment with Python 3.12, NumPy 2.5.5,
+SciPy 1.18.1 and python-picard 0.8.3. If one recording first fails at ICA,
+check these versions before looking for a regression in EEGPrep.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import numpy, scipy, picard; print(numpy.__version__, scipy.__version__, picard.__version__)&quot;</span>
+</pre></div>
+</div>
+<p>In the EEGPrep checkout, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> applies the <code class="docutils literal notranslate"><span class="pre">constraint-dependencies</span></code>
+in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> (NumPy &lt; 2.3 and SciPy &lt; 1.17). We compared this
+environment (NumPy 2.2.6, SciPy 1.16.3 and python-picard 0.8.2) with the
+harness environment on <code class="docutils literal notranslate"><span class="pre">sub-013</span></code>. The first difference appeared in
+<code class="docutils literal notranslate"><span class="pre">clean_drifts</span></code> (maximum absolute difference of 1.28 × 10⁻¹⁰ µV in double
+precision). Both runs kept the same channels and samples. After saving in
+single precision, 94 of 9,875,100 values differed between the two Python
+environments. The largest difference was 9.54 × 10⁻⁷ µV. Of the 94 values,
+89 differed by one single precision step.</p>
+<p>Compared with MATLAB at step 3, the harness environment differed in 122
+values and the checkout environment in 96. Despite the smaller count, the
+checkout environment had a larger relative ICA error against MATLAB
+(0.47 versus 1.93 × 10⁻⁵). When we swapped the cleaned inputs, both
+environments passed the ICA check with the harness input and
+failed with the checkout input. In the checkout environment, the maximum
+difference from MATLAB at steps 5 to 7 reached 1.23 µV. The other 11
+recordings passed.</p>
 </section>
 <section id="running-it">
 <h4>Running it<a class="headerlink" href="#running-it" title="Link to this heading">#</a></h4>
+<p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">pip</span> <span class="pre">install</span></code> from the harness directory <strong>outside the EEGPrep
+checkout</strong> so that uv does not apply EEGPrep’s development constraints.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/sccn/eegprep_parity_test
 <span class="nb">cd</span><span class="w"> </span>eegprep_parity_test
 uv<span class="w"> </span>venv<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.12<span class="w"> </span>.venv<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">source</span><span class="w"> </span>.venv/bin/activate
-pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt
-pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$MATLABROOT</span><span class="s2">/extern/engines/python&quot;</span>
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt<span class="w"> </span><span class="nv">numpy</span><span class="o">==</span><span class="m">2</span>.5.5<span class="w"> </span><span class="nv">scipy</span><span class="o">==</span><span class="m">1</span>.18.1<span class="w"> </span>python-picard<span class="o">==</span><span class="m">0</span>.8.3
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$MATLABROOT</span><span class="s2">/extern/engines/python&quot;</span>
 <span class="nb">export</span><span class="w"> </span><span class="nv">EEGPREP_EEGLAB_ROOT</span><span class="o">=</span>/path/to/eeglab
 
 python<span class="w"> </span>run_parity.py<span class="w">                 </span><span class="c1"># all subjects, all steps</span>
-python<span class="w"> </span>run_parity.py<span class="w"> </span>sub-005<span class="w"> </span>--steps<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="m">3</span>
-python<span class="w"> </span>verify.py<span class="w"> </span>summary_new.md<span class="w"> </span>expected_results/summary_arm_R2025a.md
+python<span class="w"> </span>verify.py<span class="w"> </span>summary_new.md<span class="w"> </span>expected_results/summary_arm_R2025b.md
+</pre></div>
+</div>
+<p>To rerun part of the test, name a recording and its steps. This rebuilds
+<code class="docutils literal notranslate"><span class="pre">summary_new.md</span></code> with only those steps for that recording, and <code class="docutils literal notranslate"><span class="pre">verify.py</span></code>
+then fails on the missing ones. Run the check only after all steps of every
+recording have run.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>run_parity.py<span class="w"> </span>sub-005<span class="w"> </span>--steps<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="m">3</span>
 </pre></div>
 </div>
 <p>Point the harness at the EEGPrep you want to test by installing it into that
-environment, for example <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-e</span> <span class="pre">/path/to/eegprep</span></code> for a working tree.
+environment, for example <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-e</span> <span class="pre">/path/to/eegprep</span></code> for a working tree.
 See the harness’s own <code class="docutils literal notranslate"><span class="pre">README.md</span></code> and <code class="docutils literal notranslate"><span class="pre">docs/SETUP.md</span></code> for the validated
 platform combinations and the required EEGLAB patches.</p>
 </section>
@@ -1870,6 +1905,7 @@ uv<span class="w"> </span>sync<span class="w"> </span>--group<span class="w"> </
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#full-pipeline-parity-harness">Full-Pipeline Parity Harness</a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#why-it-is-not-part-of-tests">Why it is not part of <code class="docutils literal notranslate"><span class="pre">tests/</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#python-stack-of-the-run">Python stack of the run</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#running-it">Running it</a></li>
 </ul>
 </li>

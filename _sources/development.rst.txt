@@ -1041,32 +1041,74 @@ Why it is not part of ``tests/``
   Engine for Python, with the interpreter architecture matching MATLAB's, and an
   EEGLAB checkout pointed to by ``EEGPREP_EEGLAB_ROOT``.
 
-Bit-level agreement also depends on the NumPy and MATLAB stacks sharing a BLAS
-accumulation order, so results are reproducible per platform pair rather than
-universally. The harness documents the validated combinations.
-
 Folding a reduced version into ``tests/`` — one subject, a few steps, behind the
 existing ``matlab`` and ``slow`` markers — would be a worthwhile future
 improvement. It is not wired up today.
 
+Bit-level agreement also depends on the NumPy and MATLAB stacks sharing a BLAS
+accumulation order, so results are reproducible per platform pair rather than
+universally. The harness documents the validated combinations.
+
+Python stack of the run
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The 12-recording reference results for Apple silicon and MATLAB R2025b were
+validated in a separate harness environment with Python 3.12, NumPy 2.5.5,
+SciPy 1.18.1 and python-picard 0.8.3. If one recording first fails at ICA,
+check these versions before looking for a regression in EEGPrep.
+
+.. code-block:: bash
+
+    python -c "import numpy, scipy, picard; print(numpy.__version__, scipy.__version__, picard.__version__)"
+
+In the EEGPrep checkout, ``uv sync`` applies the ``constraint-dependencies``
+in ``pyproject.toml`` (NumPy < 2.3 and SciPy < 1.17). We compared this
+environment (NumPy 2.2.6, SciPy 1.16.3 and python-picard 0.8.2) with the
+harness environment on ``sub-013``. The first difference appeared in
+``clean_drifts`` (maximum absolute difference of 1.28 × 10⁻¹⁰ µV in double
+precision). Both runs kept the same channels and samples. After saving in
+single precision, 94 of 9,875,100 values differed between the two Python
+environments. The largest difference was 9.54 × 10⁻⁷ µV. Of the 94 values,
+89 differed by one single precision step.
+
+Compared with MATLAB at step 3, the harness environment differed in 122
+values and the checkout environment in 96. Despite the smaller count, the
+checkout environment had a larger relative ICA error against MATLAB
+(0.47 versus 1.93 × 10⁻⁵). When we swapped the cleaned inputs, both
+environments passed the ICA check with the harness input and
+failed with the checkout input. In the checkout environment, the maximum
+difference from MATLAB at steps 5 to 7 reached 1.23 µV. The other 11
+recordings passed.
+
 Running it
 ~~~~~~~~~~
+
+Run ``uv pip install`` from the harness directory **outside the EEGPrep
+checkout** so that uv does not apply EEGPrep's development constraints.
 
 .. code-block:: bash
 
     git clone https://github.com/sccn/eegprep_parity_test
     cd eegprep_parity_test
     uv venv --python 3.12 .venv && source .venv/bin/activate
-    pip install -r requirements.txt
-    pip install "$MATLABROOT/extern/engines/python"
+    uv pip install -r requirements.txt numpy==2.5.5 scipy==1.18.1 python-picard==0.8.3
+    uv pip install "$MATLABROOT/extern/engines/python"
     export EEGPREP_EEGLAB_ROOT=/path/to/eeglab
 
     python run_parity.py                 # all subjects, all steps
+    python verify.py summary_new.md expected_results/summary_arm_R2025b.md
+
+To rerun part of the test, name a recording and its steps. This rebuilds
+``summary_new.md`` with only those steps for that recording, and ``verify.py``
+then fails on the missing ones. Run the check only after all steps of every
+recording have run.
+
+.. code-block:: bash
+
     python run_parity.py sub-005 --steps 1 2 3
-    python verify.py summary_new.md expected_results/summary_arm_R2025a.md
 
 Point the harness at the EEGPrep you want to test by installing it into that
-environment, for example ``pip install -e /path/to/eegprep`` for a working tree.
+environment, for example ``uv pip install -e /path/to/eegprep`` for a working tree.
 See the harness's own ``README.md`` and ``docs/SETUP.md`` for the validated
 platform combinations and the required EEGLAB patches.
 
