@@ -530,6 +530,10 @@ rounded and clamped limits, including the endpoints, matching EEGLAB since
 sccn/eeglab#1088. This also applies to time ranges in <code class="docutils literal notranslate"><span class="pre">pop_select</span></code>.
 Boundaries one sample apart now keep their separate durations even in long
 recordings. (#1349)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_checkset</span></code> now logs a warning for each pair of unrelated STUDY clusters
+beyond cluster 1 that share an ICA component, while leaving ancestor and
+descendant clusters from subclustering or <code class="docutils literal notranslate"><span class="pre">std_mergeclust</span></code> quiet and
+returning <code class="docutils literal notranslate"><span class="pre">STUDY</span></code> unchanged. (#1347)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_topoplot</span></code> keeps the earlier EEGPrep figure layout and places a compact
 color bar beside the last plotted scalp map on each page. Signed component
 maps use <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">+</span></code> labels. (#1215, #1338)</p></li>
