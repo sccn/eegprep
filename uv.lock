@@ -603,16 +603,16 @@ wheels = [
 
 [[package]]
 name = "eeglabio"
-version = "0.1.3"
+version = "0.1.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'darwin'" },
     { name = "scipy", version = "1.16.3", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ef/f9/071281281e7ce4cde8f65ba7b919feef3b10fd9739b53369edb13489e5ea/eeglabio-0.1.3.tar.gz", hash = "sha256:0dbb48ba5a5bc1ebe156acf1b1cc793575928f9a6f73457a05eef567967f9bf3", size = 10113, upload-time = "2026-01-20T18:07:18.901Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/32/25/17ddde4a8c10d0293ad0dff949061fadd103ebb830522adea95733775931/eeglabio-0.1.4.tar.gz", hash = "sha256:8e772570bb2a8fb13286fa2dd321e831686c097b34409c97679fb8c84b46e7a2", size = 7173096, upload-time = "2026-09-25T15:17:42.85Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a7/ef/f9f8c900f4b635ae7a2ea9e3e5adca8eb98a079a6965d36f59ed38c0d029/eeglabio-0.1.3-py3-none-any.whl", hash = "sha256:ad979ee0b6a919be90326741bb98597140b908ee60a49abcf096cb42ac685c71", size = 10915, upload-time = "2026-01-20T18:07:17.065Z" },
+    { url = "https://files.pythonhosted.org/packages/53/c4/8e29e3d3d7270e8545da6e616506a94d17f3aab44a42390977763a1f2363/eeglabio-0.1.4-py3-none-any.whl", hash = "sha256:eae45ee0b722ddd1ad36fd151e41d7730229799fd600b2cea61c1308407837b8", size = 11776, upload-time = "2026-09-25T15:17:41.39Z" },
 ]
 
 [[package]]
