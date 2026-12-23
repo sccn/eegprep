@@ -601,6 +601,9 @@ if none hold a full window. With two cuts between window edges in
 normalization, 0.40 dB at 1 to 50 Hz and 0.49 dB at 2.4 to 40.6 Hz.
 The largest relative error is now 3.1e-7 against EEGLAB 7620314bc and
 about 1e-15 with double precision input (as in sccn/eeglab#1061). (#1296)</p></li>
+<li><p>ICLabel now runs its network on one thread. Before, ONNX Runtime started up to
+one thread per core, even when <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code> or <code class="docutils literal notranslate"><span class="pre">threadpoolctl</span></code> limited
+the threads of a run. The probabilities do not change. (#1288)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_rejspec</span></code> now uses symmetric Slepian tapers in the multitaper method,
 maps FFT frequency limits to spectrum positions with EEGLAB’s <code class="docutils literal notranslate"><span class="pre">eegthresh</span></code> rule,
 and computes both FFT and multitaper spectra in double precision, matching EEGLAB
