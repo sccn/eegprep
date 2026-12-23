@@ -288,6 +288,8 @@ Use ``sortwin`` to restrict events to a time interval in milliseconds and
 ``sortfield`` to choose a numeric field (default ``"latency"``).
 Only ``concatenate="on"`` is supported. Set ``recompute="on"`` on
 ``std_precomp`` to replace a cached image after changing parameters.
+Component images are recomputed without it when the selected components
+change.
 
 Each ``changrp`` entry stores ``erpimdata`` by dataset, line and time.
 For components, pass ``"components"`` and ``allcomps="on"`` to ``std_precomp``

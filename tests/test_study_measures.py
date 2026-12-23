@@ -382,6 +382,59 @@ def test_std_precomp_erpim_components():
     )
 
 
+def _selected_component_study(comps):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study["datasetinfo"][0]["comps"] = comps
+    study, _ = std_precomp(study, alleeg, "components", erpim="on", erpimparams=_ERPIM_PARAMS)
+    return study, alleeg
+
+
+@pytest.mark.parametrize("comps", [[2, 4], [1, 3]])
+def test_std_precomp_erpim_follows_a_new_component_selection(comps):
+    """std_erpimage.m lines 231 to 237 store each image under its component number."""
+    fresh = _sample_component_image()
+    study, alleeg = _selected_component_study(comps)
+    _, [selected], _, _ = std_readdata(study, datatype="erpim", clusters=1)
+    np.testing.assert_array_equal(selected[0], fresh[0, np.array(comps) - 1])
+    study, _ = std_precomp(study, alleeg, "components", erpim="on", allcomps="on", erpimparams=_ERPIM_PARAMS)
+    _, [image], _, _ = std_readdata(study, datatype="erpim", clusters=1)
+    np.testing.assert_array_equal(image, fresh)
+
+
+def test_std_precomp_drops_erpim_of_another_component_selection():
+    study, alleeg = _selected_component_study([2, 4])
+    study["datasetinfo"][0]["comps"] = [1, 3]
+    study, _ = std_precomp(study, alleeg, "components", erp="on")
+    assert study["cluster"][0]["comps"] == [1, 3]
+    assert "erpimdata" not in study["cluster"][0]
+    study, _ = std_precomp(study, alleeg, "components", erp="on", erpim="on", erpimparams=_ERPIM_PARAMS)
+    _, [image], _, _ = std_readdata(study, datatype="erpim", clusters=1)
+    np.testing.assert_array_equal(image[0], _sample_component_image()[0, [0, 2]])
+
+
+@pytest.mark.parametrize("kind", ["channels", "components"])
+def test_std_precomp_erpim_sorts_by_event_code_zero(kind):
+    """std_erpimage.m lines 243 to 248 sort whenever sorttype is not empty."""
+    codes = {"rt": 0, "square": 1}
+    images = {}
+    for name, sorttype in (("text", "rt"), ("zero", 0), ("list", [0]), ("array", np.array([0, 1])), ("both", [0, 1])):
+        eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+        if name != "text":
+            for event in eeg["event"]:
+                event["type"] = codes[event["type"]]
+        study, alleeg = pop_study(None, [eeg], name="Sample study")
+        chanorcomp = [1] if kind == "channels" else "components"
+        study, _ = std_precomp(
+            study, alleeg, chanorcomp, erpim="on", allcomps="on", erpimparams={**_ERPIM_PARAMS, "sorttype": sorttype}
+        )
+        group = study["changrp"][0] if kind == "channels" else study["cluster"][0]
+        images[name] = np.asarray(group["erpimdata"]), np.asarray(group["erpimevents"])
+    for name, same in (("zero", "text"), ("list", "text"), ("array", "both")):
+        np.testing.assert_array_equal(images[name][0], images[same][0])
+        np.testing.assert_array_equal(images[name][1], images[same][1])
+    assert images["zero"][1].size == 10
+
+
 @pytest.mark.parametrize(
     ("dataset", "params", "error"),
     [

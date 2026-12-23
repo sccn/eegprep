@@ -207,6 +207,9 @@ def std_precomp(
             clusters = [{"name": "ParentCluster", "sets": [], "comps": [], "child": []}]
         # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
         stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
+        # std_erpimage.m lines 231 to 237 store each image under its component number.
+        if not _has_component_pairs(clusters[0], cluster["sets"][0], cluster["comps"]):
+            stale.update(ERPIMAGE_FIELDS)
         kept = {key: value for key, value in clusters[0].items() if key not in stale}
         clusters[0] = {**kept, **cluster}
         study["cluster"] = clusters
@@ -505,7 +508,7 @@ def _precompute_components(
     if scalp:
         cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
     if "erpim" in computed:
-        if _keep_cached(cached, "erpimdata", force):
+        if _keep_cached(cached, "erpimdata", force) and _has_component_pairs(cached, pair_sets, pair_comps):
             _carry(cluster, cached, ERPIMAGE_FIELDS)
         else:
             cluster.update(_component_erpimage(datasets, activations, selected, selection_mask, erpimparams))
@@ -606,12 +609,14 @@ def _erpimage_params(datasets: list[dict[str, Any]], value: Any) -> dict[str, An
         if not number.is_integer() or number < 1:
             raise ValueError(f"erpimparams {name} must be a positive integer")
         params[name] = int(number)
+    # std_erpimage.m lines 243 to 248 sort whenever sorttype is not empty, event code 0 included.
+    params["sorted"] = not is_empty_value(params["sorttype"])
     sortvars = []
     for index, eeg in enumerate(datasets, start=1):
         if eeg["trials"] == 1:
             raise ValueError(f"dataset {index} has only one trial, cannot compute ERPimages")
         sortvar = None
-        if params["sorttype"]:
+        if params["sorted"]:
             sortvar, _ = eeg_getepochevent(
                 eeg, type=params["sorttype"], timewin=params["sortwin"], fieldname=params["sortfield"]
             )
@@ -643,7 +648,7 @@ def _channel_erpimage(
         # Select first so the engine only converts this channel to double.
         image, values = _erpimage(np.asarray(eeg["data"])[row], index, params)
         images.append(image.tolist())
-        if params["sorttype"]:
+        if params["sorted"]:
             events.append(values.tolist())
     return {
         "erpimdata": images,
@@ -671,7 +676,7 @@ def _component_erpimage(
         "erpimdata": images.tolist(),
         "erpimtimes": params["times"].tolist(),
         "erpimtrials": list(range(1, nlines + 1)),
-        "erpimevents": events.tolist() if params["sorttype"] else [],
+        "erpimevents": events.tolist() if params["sorted"] else [],
     }
 
 
@@ -1153,6 +1158,12 @@ def _cached_by_name(changrp: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(changrp, list):
         return {}
     return {entry["name"]: entry for entry in changrp if isinstance(entry, dict) and entry.get("name")}
+
+
+def _has_component_pairs(cluster: dict[str, Any], pair_sets: list[int], pair_comps: list[int]) -> bool:
+    return np.array_equal(sets_array(cluster.get("sets")), [pair_sets]) and np.array_equal(
+        sets_array(cluster.get("comps")), [pair_comps]
+    )
 
 
 def _first_cluster(cluster: Any) -> dict[str, Any]:
