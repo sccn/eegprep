@@ -1096,8 +1096,16 @@ checkout** so that uv does not apply EEGPrep's development constraints.
     export EEGPREP_EEGLAB_ROOT=/path/to/eeglab
 
     python run_parity.py                 # all subjects, all steps
-    python run_parity.py sub-005 --steps 1 2 3
     python verify.py summary_new.md expected_results/summary_arm_R2025b.md
+
+To rerun part of the test, name a recording and its steps. This rebuilds
+``summary_new.md`` with only those steps for that recording, and ``verify.py``
+then fails on the missing ones. Run the check only after all steps of every
+recording have run.
+
+.. code-block:: bash
+
+    python run_parity.py sub-005 --steps 1 2 3
 
 Point the harness at the EEGPrep you want to test by installing it into that
 environment, for example ``uv pip install -e /path/to/eegprep`` for a working tree.
