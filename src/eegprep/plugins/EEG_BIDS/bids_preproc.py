@@ -28,7 +28,7 @@ from ...functions.miscfunc.misc import (
     num_cpus_from_reservation,
     num_jobs_from_reservation,
 )
-from .bids import layout_for_fpath, root_for_fpath
+from .bids import layout_for_fpath, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
 
@@ -52,6 +52,17 @@ all_stages = [
     'Epoching',
     'CommonAverageReference',
 ]
+
+
+def _checked_outputdir(outputdir: str, root: str) -> str:
+    # An absolute path keeps gen_derived_fpath from treating './eegprep' as a bare name.
+    destination = os.path.abspath(resolve_outputdir(outputdir, root))
+    if os.path.isdir(destination) and os.path.samefile(destination, root):
+        raise ValueError(
+            f"bids_preproc: OutputDir resolves to the input dataset root ({destination}). "
+            "Pass OutputDir='eegprep' or another separate folder."
+        )
+    return destination
 
 
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
@@ -131,6 +142,17 @@ def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str
     if new is None:
         new = default
     return new
+
+
+def _json_safe(obj):
+    """Replace non-finite floats with strings for JSON compliance."""
+    if isinstance(obj, float) and not np.isfinite(obj):
+        return str(obj)  # "-inf" / "inf" / "nan"
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_safe(v) for v in obj]
+    return obj
 
 
 def bids_preproc(
@@ -248,9 +270,12 @@ def bids_preproc(
         A sequence of task names or single task to filter the files by. If empty, all
         tasks are included (default is an empty sequence).
     OutputDir : str
-        The name of the subdirectory where cleaned files will be saved. This can start
-        with the placeholder '{root}' which will be replaced with the root path of
-        the BIDS dataset. Defaults to '{root}/derivatives/eegprep' if not specified.
+        Destination for derivative files. The default is '{root}/derivatives/eegprep',
+        where '{root}' is the dataset root. A single folder name with or without
+        a trailing separator goes under '{root}/derivatives/'. Paths starting with
+        'derivatives/' start at the dataset root. Other relative paths, including
+        '.' and '..', start in the current working directory. Absolute paths are
+        used as given. The destination must differ from the dataset root.
 
     SkipIfPresent : bool
         Skip recordings when all required outputs exist. With ReturnData=True, a
@@ -529,6 +554,7 @@ def bids_preproc(
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = root  # process a single file
+        OutputDir = _checked_outputdir(OutputDir, root_for_fpath(os.path.abspath(fn)))
         if _n_skipped is None:
             _n_skipped = multiprocessing.Value('i', 0)
 
@@ -552,8 +578,7 @@ def bids_preproc(
         if ReportDir is not None:
             # redirect report to a separate directory (e.g., 'code/reports')
             report_base = os.path.basename(fpath_report)
-            resolved_output = OutputDir.format(root=root_for_fpath(fn)) if '{root}' in OutputDir else OutputDir
-            fpath_report = os.path.join(resolved_output, ReportDir, report_base)
+            fpath_report = os.path.join(OutputDir, ReportDir, report_base)
 
         # JSON report file
         if os.path.exists(fpath_report):
@@ -735,8 +760,8 @@ def bids_preproc(
                         # file-write error
                         logger.error(f"Failed to load existing cleaned file {fpath_cln}: {e}. Recomputing.")
                 if EEG is not None:
-                    StagesToGo.remove('Import')
-                    StagesToGo.remove('CleanArtifacts')
+                    # The cached file already went through every stage up to CleanArtifacts.
+                    del StagesToGo[: StagesToGo.index('CleanArtifacts') + 1]
                 else:
                     EEG, import_report = pop_load_frombids(
                         fn,
@@ -875,8 +900,8 @@ def bids_preproc(
                             "Type": ICAAlgorithm.upper(),
                             "Applied": True,
                         }
-                        StagesToGo.remove('ICA')
                         save_stage(EEG, 9, 'ica')
+                    StagesToGo.remove('ICA')
                 else:
                     report["ICA"] = {
                         "Applied": False,
@@ -914,7 +939,7 @@ def bids_preproc(
                         report["ICLabel"] = {
                             "Applied": True,
                         }
-                        StagesToGo.remove('ICLabel')
+                    StagesToGo.remove('ICLabel')
                 else:
                     report["ICLabel"] = {
                         "Applied": False,
@@ -971,8 +996,8 @@ def bids_preproc(
                                 }
                             else:
                                 raise
-                        StagesToGo.remove('ChannelInterp')
                         save_stage(EEG, 11, 'interp')
+                    StagesToGo.remove('ChannelInterp')
                 else:
                     report["ChannelInterp"] = {
                         "Applied": False,
@@ -1154,19 +1179,8 @@ def bids_preproc(
                     if (flt := filter_report.get(in_report, {'Applied': False})).pop('Applied'):
                         sw_filts[in_filters] = flt
 
-                # write the updated content back (ensure JSON-safe values)
-                def _json_safe(obj):
-                    """Replace non-finite floats with strings for JSON compliance."""
-                    if isinstance(obj, float) and not np.isfinite(obj):
-                        return str(obj)  # "-inf" / "inf" / "nan"
-                    if isinstance(obj, dict):
-                        return {k: _json_safe(v) for k, v in obj.items()}
-                    if isinstance(obj, (list, tuple)):
-                        return [_json_safe(v) for v in obj]
-                    return obj
-
                 with open(fpath_eeg, 'w', newline='\n') as fp:
-                    json.dump(_json_safe(content), fp, indent=4)
+                    json.dump(_json_safe(content), fp, indent=4, allow_nan=False)
 
             return EEG if ReturnData else None
         except ExceptionUnlessDebug as e:
@@ -1198,18 +1212,17 @@ def bids_preproc(
                 try:
                     os.makedirs(os.path.dirname(fpath_report), exist_ok=True)
                     with open(fpath_report, 'w', newline='\n') as f:
-                        json.dump(report, f, indent=4)
+                        json.dump(_json_safe(report), f, indent=4, allow_nan=False)
                 except OSError as e:
                     logger.error(f"Failed to write report file {fpath_report}: {e}")
 
     elif os.path.isdir(root):
+        OutputDir = _checked_outputdir(OutputDir, root)
         all_files = bids_list_eeg_files(root, subjects=Subjects, sessions=Sessions, runs=Runs, tasks=Tasks)
         n_jobs = 1 if is_debug() else num_jobs_from_reservation(ReservePerJob)
         n_total = len(all_files)
         t0 = now()
 
-        if '{root}' in OutputDir:
-            OutputDir = OutputDir.replace('{root}', root)
         _copy_misc_root_files(root, OutputDir, exclude=all_files)
 
         # rewrite the dataset_description.json file
@@ -1275,6 +1288,7 @@ def bids_preproc(
         # event markers in any study file, which we can't determine at this point
         desc['IsEpoched'] = EpochEvents is not None
         fpath_dataset_desc = gen_derived_fpath(dataset_desc_path, outputdir=OutputDir, keyword='', extension='.json')
+        os.makedirs(os.path.dirname(fpath_dataset_desc), exist_ok=True)
         with open(fpath_dataset_desc, 'w', newline='\n') as f:
             json.dump(desc, f, indent=4)
 

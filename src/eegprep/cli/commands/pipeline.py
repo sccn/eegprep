@@ -288,7 +288,7 @@ def _normalize_config(raw: Any, *, config_path: Path) -> tuple[dict[str, Any], l
             steps.append(_normalize_step(step_raw, index=index, errors=errors, warnings=warnings))
 
     output = _normalize_output(
-        output_config, output_dir=output_dir, input_path=input_path, steps=steps, base_dir=base_dir
+        output_config, output_dir=output_dir, input_path=input_path, steps=steps, base_dir=base_dir, errors=errors
     )
     warnings.extend(_dependency_warnings(steps))
     if errors:
@@ -307,6 +307,14 @@ def _normalize_config(raw: Any, *, config_path: Path) -> tuple[dict[str, Any], l
     )
 
 
+def _on_off(value: Any, path: str, errors: list[dict[str, Any]], *, default: bool = False) -> bool:
+    try:
+        return transform_commands.on_off_parameter(value, path, default)
+    except transform_commands.CliTransformError as exc:
+        _add_error(errors, path, exc.message)
+        return default
+
+
 def _normalize_output(
     raw: dict[str, Any],
     *,
@@ -314,6 +322,7 @@ def _normalize_output(
     input_path: Path,
     steps: list[dict[str, Any]],
     base_dir: Path,
+    errors: list[dict[str, Any]],
 ) -> dict[str, Any]:
     dataset_path = _output_path(raw.get("dataset"), output_dir / f"{input_path.stem}_eegprep.set", base_dir)
     manifest_path = _output_path(raw.get("manifest"), output_dir / "eegprep_manifest.json", base_dir)
@@ -327,7 +336,7 @@ def _normalize_output(
         "manifest_path": str(manifest_path),
         "qc_path": str(qc_path) if qc_path else None,
         "report_path": str(report_path) if report_path else None,
-        "overwrite": bool(raw.get("overwrite", False)),
+        "overwrite": _on_off(raw.get("overwrite"), "output.overwrite", errors),
     }
 
 
@@ -359,6 +368,10 @@ def _validate_step_parameters(
     errors: list[dict[str, Any]],
     warnings: list[dict[str, Any]],
 ) -> None:
+    for key in transform_commands.ON_OFF_PARAMETERS.get(name, ()):
+        if key in parameters:
+            _on_off(parameters[key], f"{path}.{key}", errors, default=name == "ica")
+
     if name == "resample":
         _positive_number(parameters.get("freq"), f"{path}.freq", errors, required=True)
     elif name == "filter":
@@ -381,6 +394,15 @@ def _validate_step_parameters(
             _add_error(errors, f"{path}.method", "rereference method must be 'average' or 'channels'.")
         if method == "channels" and not (parameters.get("channels") or parameters.get("ref")):
             _add_error(errors, f"{path}.channels", "channels rereference requires channels or ref.")
+        refica = parameters.get("refica")
+        if (
+            refica is not None
+            and not isinstance(refica, bool)
+            and not (isinstance(refica, str) and refica.lower() in ("on", "off", "backwardcomp", "remove"))
+        ):
+            _add_error(
+                errors, f"{path}.refica", "refica must be true, false, 'on', 'off', 'backwardcomp', 'remove' or null."
+            )
     elif name == "clean":
         method = str(parameters.get("method") or "asr").lower()
         if method != "asr":

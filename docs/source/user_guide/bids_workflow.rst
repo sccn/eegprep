@@ -239,8 +239,13 @@ Important processing options:
    * - Option
      - Use
    * - ``OutputDir``
-     - Destination for derivative files. The default is
-       ``{root}/derivatives/eegprep``.
+     - Destination for derivative files. The default is ``{root}/derivatives/eegprep``,
+       where ``{root}`` is the dataset root. A single folder name, with or without a
+       trailing separator, goes under ``{root}/derivatives/``. Paths starting with
+       ``derivatives/`` start at the dataset root. Other relative paths, including
+       ``.``, ``..`` and ``./eegprep``, start in the current working directory.
+       Windows accepts both slash styles. Absolute paths are used as given.
+       To protect raw files, EEGPrep rejects the dataset root as a destination.
    * - ``Subjects`` / ``Sessions`` / ``Runs`` / ``Tasks``
      - Filter which BIDS files are processed.
    * - ``SamplingRate``
@@ -361,6 +366,14 @@ Start with ``NumJobs=1`` and ``ReturnData=False``. Add ``ReservePerJob`` only
 after a serial run shows the peak RAM needed for one dataset. Avoid enabling ICA
 or ICLabel until the cleaning-only derivative workflow is correct.
 
+Damaged Final Files
+-------------------
+
+With ``ReturnData=True``, if ``bids_preproc`` cannot read a ``desc-final`` file
+after an interrupted write, it rebuilds the file from earlier results and
+continues with the next recording. With ``ReturnData=False``, it skips matching
+outputs without reading them, so it cannot detect a damaged file.
+
 Stale Derivative Results
 ------------------------
 
@@ -368,8 +381,3 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
-
-With ``ReturnData=True``, if ``bids_preproc`` cannot read a ``desc-final`` file
-after an interrupted write, it rebuilds the file from earlier results and
-continues with the next recording. With ``ReturnData=False``, it skips matching
-outputs without reading them, so it cannot detect a damaged file.
