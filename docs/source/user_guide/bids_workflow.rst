@@ -251,8 +251,9 @@ Important processing options:
        ``derivatives/`` start at the dataset root. Other relative paths, including
        ``.``, ``..`` and ``./eegprep``, start in the current working directory.
        Windows accepts both slash styles. Absolute paths are used as given.
-       To protect raw files, EEGPrep rejects the input dataset root and the
-       root of any dataset that contains it as output destinations.
+       To protect raw files, EEGPrep rejects the input dataset root as a
+       destination. It also rejects a folder if its ``derivatives/`` directory
+       contains the input dataset, even without a ``dataset_description.json``.
    * - ``Subjects`` / ``Sessions`` / ``Runs`` / ``Tasks``
      - Filter which BIDS files are processed.
    * - ``SamplingRate``

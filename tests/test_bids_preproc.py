@@ -370,8 +370,25 @@ def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, 
     assert {p: p.read_bytes() for p in ds.rglob("*") if p.is_file()} == before
 
 
+def test_output_in_working_directory_above_dataset(tmp_path, bids_recording, monkeypatch):
+    ds, _ = bids_recording
+    monkeypatch.chdir(tmp_path)
+    for _ in range(2):
+        bids_preproc(
+            ds.name,
+            OutputDir=".",
+            NumJobs=1,
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+        assert (tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_desc-final_eeg.set").is_file()
+
+
+@pytest.mark.parametrize("parent_description", [False, True])
 @pytest.mark.parametrize("single_file", [False, True])
-def test_rejects_output_at_parent_dataset_root(tmp_path, bids_recording, monkeypatch, single_file):
+def test_rejects_output_at_parent_dataset_root(tmp_path, bids_recording, monkeypatch, single_file, parent_description):
     ds, recording = bids_recording
     (recording.parent / "sub-01_task-rest_events.tsv").write_text("onset\tduration\ttrial_type\n1\t0\tA\n2\t0\tB\n")
     (recording.parent / "sub-01_task-rest_channels.tsv").write_text("name\ttype\tunits\nFPz\tEEG\tuV\n")
@@ -379,6 +396,8 @@ def test_rejects_output_at_parent_dataset_root(tmp_path, bids_recording, monkeyp
     dataset = study / "derivatives" / "prev"
     shutil.copytree(ds, study)
     shutil.copytree(ds, dataset)
+    if not parent_description:
+        (study / "dataset_description.json").unlink()
     monkeypatch.chdir(study)
     before = {p: p.read_bytes() for p in study.rglob("*") if p.is_file()}
 
