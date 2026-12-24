@@ -439,7 +439,7 @@ def bids_preproc(
     if isinstance(EpochEvents, np.ndarray):
         EpochEvents = EpochEvents.tolist()
     if isinstance(OnlyModalities, np.ndarray):
-        OnlyModalities = OnlyModalities.tolist()
+        OnlyModalities = np.atleast_1d(OnlyModalities).tolist()
     kwargs = {k: v for k, v in locals().items() if not k.startswith('_')}
     del kwargs['root']  # we don't need the root here, only in the function body
     from eegprep import (

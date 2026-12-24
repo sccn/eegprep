@@ -77,7 +77,15 @@ def test_report_names_failed_stage_after_cached_stages(tmp_path):
         assert second[stage] == first[stage]
 
 
-def test_numpy_name_options_match_lists(tmp_path):
+@pytest.mark.parametrize(
+    ("events", "modalities", "numpy_events", "numpy_modalities", "retained"),
+    [
+        (["square", "rt"], ["EEG", "EOG"], np.array(["square", "rt"]), np.array(["EEG", "EOG"]), 31),
+        ("rt", ["EEG"], np.array("rt"), np.array("EEG"), 30),
+    ],
+    ids=["arrays", "zero_dimensional_arrays"],
+)
+def test_numpy_name_options_match_lists(tmp_path, events, modalities, numpy_events, numpy_modalities, retained):
     pytest.importorskip("bids")
     plain = tmp_path / "plain"
     numpy_options = tmp_path / "numpy_options"
@@ -115,14 +123,12 @@ def test_numpy_name_options_match_lists(tmp_path):
         del report["LastUpdated"]
         return report, sorted(path.name for path in results.iterdir())
 
-    events = ["square", "rt"]
-    modalities = ["EEG", "EOG"]
     report, filenames = run(plain, events, modalities)
     assert report["Errors"] == []
     assert report["Epoching"]["Applied"] is True
     assert report["ChannelSelection"]["Applied"] is True
-    assert len(report["ChannelSelection"]["Retain"]) == 31
-    assert run(numpy_options, np.array(events), np.array(modalities)) == (report, filenames)
+    assert len(report["ChannelSelection"]["Retain"]) == retained
+    assert run(numpy_options, numpy_events, numpy_modalities) == (report, filenames)
 
 
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")
