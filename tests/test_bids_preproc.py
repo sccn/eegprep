@@ -12,6 +12,7 @@ import unittest
 
 import numpy as np
 import pytest
+from scipy.io import loadmat, savemat
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -56,6 +57,27 @@ def test_stage_file_complete(tmp_path):
     with stage.open("r+b") as stream:
         stream.truncate(stage.stat().st_size // 2)
     assert not _stage_file_complete(str(stage))
+    with stage.open("r+b") as stream:
+        stream.truncate(127)
+    assert not _stage_file_complete(str(stage))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize("suffix", [".set", ".fdt"])
+def test_truncated_stage_preserves_protected_files(tmp_path, suffix):
+    stage = tmp_path / "stage.set"
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(stage), savemode="twofiles")
+    with stage.open("r+b") as stream:
+        stream.truncate(100)
+    protected = stage.with_suffix(suffix)
+    protected.chmod(0)
+    try:
+        if os.access(protected, os.R_OK):
+            pytest.skip("Process can still read protected files")
+        with pytest.raises(PermissionError):
+            _stage_file_complete(str(stage))
+    finally:
+        protected.chmod(0o600)
 
 
 def _run_ica(root, common_average_reference):
@@ -73,7 +95,7 @@ def _run_ica(root, common_average_reference):
         WindowCriterion="off",
         ReturnData=True,
     )
-    (eeg,) = bids_preproc(str(root), **options)
+    (eeg,) = bids_preproc(str(root), Subjects="01", **options)
     assert eeg is not None
     ica = next((root / "derivatives").rglob("*desc-picard*.set"))
     return ica, options
@@ -132,6 +154,45 @@ def test_rerun_reuses_ica_with_embedded_samples(tmp_path):
     assert not samples.exists()
     assert ica.stat().st_mtime_ns == ica_time
     assert eeg["icaweights"].shape == (30, 30)
+
+
+@pytest.mark.slow
+def test_rerun_preserves_embedded_ica_with_stale_datfile(tmp_path):
+    ica, options = _run_ica(tmp_path, False)
+    # EEGLAB can retain datfile when resaving the same dataset with embedded samples.
+    header = {k: v for k, v in loadmat(ica).items() if not k.startswith("__")}
+    header["data"] = pop_loadset(str(ica))["data"]
+    savemat(ica, header)
+    samples = ica.with_suffix(".fdt")
+    samples.unlink()
+    original = ica.read_bytes()
+
+    (eeg,) = bids_preproc(str(tmp_path), **options)
+
+    assert not samples.exists()
+    assert ica.read_bytes() == original
+    np.testing.assert_array_equal(eeg["data"], header["data"])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("short_header", [False, True])
+def test_rerun_rebuilds_truncated_cleaned_file_with_intact_final(tmp_path, short_header):
+    if short_header:
+        second = tmp_path / "sub-02/eeg/sub-02_task-rest_eeg.set"
+        second.parent.mkdir(parents=True)
+        pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(second))
+    ica, options = _run_ica(tmp_path, True)
+    cleaned = next(ica.parent.glob("*desc-cleaned*.set"))
+    with cleaned.open("r+b") as stream:
+        stream.truncate(100 if short_header else cleaned.stat().st_size // 2)
+
+    results = bids_preproc(str(tmp_path), **options)
+
+    assert len(results) == (2 if short_header else 1)
+    assert all(eeg is not None for eeg in results)
+    assert pop_loadset(str(cleaned))["data"].shape == results[0]["data"].shape
+    if short_header:
+        assert next((tmp_path / "derivatives").rglob("sub-02*desc-final*.set")).is_file()
 
 
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")

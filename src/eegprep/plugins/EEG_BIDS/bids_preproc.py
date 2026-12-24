@@ -29,7 +29,7 @@ from ...functions.miscfunc.misc import (
     num_cpus_from_reservation,
     num_jobs_from_reservation,
 )
-from ...functions.popfunc.pop_loadset import pop_loadset
+from ...functions.popfunc.pop_loadset import _is_numeric_data, pop_loadset
 from .bids import layout_for_fpath, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
@@ -38,6 +38,8 @@ from .coords import chanloc_has_coords
 pop_rmbase_in_ms = True
 
 logger = logging.getLogger(__name__)
+
+_MAT_HEADER_BYTES = 128
 
 # list of valid file extensions for raw EEG data files in BIDS format
 eeg_extensions = ('.vhdr', '.edf', '.bdf', '.set')
@@ -57,20 +59,33 @@ all_stages = [
 
 
 def _stage_file_complete(fpath: str) -> bool:
-    """Check that a stage dataset exists along with any sample file it names."""
-    if not os.path.exists(fpath):
-        return False
+    """Check that a stage has embedded samples or an available sample file."""
     try:
+        # SciPy can raise IndexError or TypeError on a partial MAT header.
+        if os.path.getsize(fpath) < _MAT_HEADER_BYTES:
+            raise ValueError("Incomplete MAT header")
         with strict_mode(False):
-            datfile = pop_loadset(fpath, loadmode="info").get("datfile")
+            info = pop_loadset(fpath, loadmode="info")
+    except FileNotFoundError:
+        return False
     except ValueError as e:
+        # Rebuilding a damaged header would also replace its companion samples.
+        samples = os.path.splitext(fpath)[0] + ".fdt"
+        for path in (fpath, samples):
+            if os.path.isfile(path) and not os.access(path, os.R_OK):
+                raise PermissionError(f"Cannot read {path}") from e
         logger.warning(f"Cannot read {fpath}: {e}. Recomputing.")
         return False
 
     # Embedded samples can leave datfile as an empty MATLAB array.
+    datfile = info.get("datfile")
     if not isinstance(datfile, str) or not datfile:
         return True
     if os.path.isfile(os.path.join(os.path.dirname(fpath), datfile)):
+        return True
+    # EEGLAB can leave the old datfile name when resaving with embedded samples.
+    data = info["data"]
+    if _is_numeric_data(data) and data.size:
         return True
     logger.warning(f"{fpath} names the sample file {datfile}, which is missing. Recomputing.")
     return False
@@ -655,15 +670,17 @@ def bids_preproc(
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
-        if SkipIfPresent and all(_stage_file_complete(fn) for fn in needed_files):
-            logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
-            with eeg_checkset_strict_mode(False):
-                EEG = pop_loadset(needed_files[-1]) if ReturnData else None
-            with _lock:
-                _n_skipped.value += 1
-                return EEG
-
         try:
+            reuse_cleaned = SkipIfPresent and _stage_file_complete(fpath_cln)
+            if reuse_cleaned and all(_stage_file_complete(fn) for fn in needed_files if fn != fpath_cln):
+                logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
+                with eeg_checkset_strict_mode(False):
+                    EEG = pop_loadset(needed_files[-1]) if ReturnData else None
+                WithReport = False  # Keep the original report when skipping the recording.
+                with _lock:
+                    _n_skipped.value += 1
+                    return EEG
+
             # if we get here we need to process at least one stage
             EEG = None
 
@@ -750,7 +767,7 @@ def bids_preproc(
                         report["ChannelSelection"] = {"Applied": False}
                     return EEG
 
-                if os.path.exists(fpath_cln) and SkipIfPresent:
+                if reuse_cleaned:
                     logger.info(f"Found {fpath_cln}, skipping clean_artifacts stage.")
                     try:
                         with eeg_checkset_strict_mode(False):
@@ -823,7 +840,7 @@ def bids_preproc(
                     old_chanlocs = EEG['chanlocs']
 
                     needs_recalc = True
-                    if os.path.exists(fpath_cln) and SkipIfPresent:
+                    if reuse_cleaned:
                         logger.info(f"Found {fpath_cln}, skipping cleaning stage.")
                         try:
                             EEG = pop_loadset(fpath_cln)

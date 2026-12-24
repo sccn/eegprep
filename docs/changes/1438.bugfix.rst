@@ -1,2 +1,3 @@
-``bids_preproc`` now rebuilds a saved ICA dataset on rerun if the
-``.fdt`` sample file named by its ``.set`` file is missing.
+``bids_preproc`` now rebuilds a saved ICA dataset when its external samples
+are missing and preserves embedded samples even if the header still names
+an old ``.fdt`` file.
