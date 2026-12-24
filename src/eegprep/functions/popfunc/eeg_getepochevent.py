@@ -151,7 +151,7 @@ def _is_numeric_pair(value: Any) -> bool:
 
 
 def _matches_type(value: Any, requested: Any) -> bool:
-    # eeg_getepochevent.m:171,190 skips type filtering when isempty('') is true.
+    # eeg_getepochevent.m:171,191 skips type filtering when isempty('') is true.
     if requested is None or (isinstance(requested, (str, list, tuple, np.ndarray)) and len(requested) == 0):
         return True
     requested_values = [requested] if isinstance(requested, (str, int, float, np.number)) else list(requested)
