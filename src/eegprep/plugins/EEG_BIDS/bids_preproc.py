@@ -245,8 +245,8 @@ def bids_preproc(
         the BIDS dataset. Defaults to '{root}/derivatives/eegprep' if not specified.
 
     SkipIfPresent : bool
-        Skip recordings when all required outputs exist. With ReturnData=True, an
-        unreadable final output triggers reprocessing. With ReturnData=False,
+        Skip recordings when all required outputs exist. With ReturnData=True, a
+        damaged final output triggers reprocessing. With ReturnData=False,
         skipped outputs are not read or checked for damage.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
@@ -617,6 +617,9 @@ def bids_preproc(
                 try:
                     with eeg_checkset_strict_mode(False):
                         EEG = pop_loadset(needed_files[-1])
+                except PermissionError:
+                    # the file may be intact, so do not overwrite it
+                    raise
                 except (OSError, ValueError) as e:
                     logger.error(f"Failed to load existing file {needed_files[-1]}: {e}. Recomputing.")
                     last_file_readable = False
