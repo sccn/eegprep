@@ -31,7 +31,7 @@ class TestGenDerivedFpath(unittest.TestCase):
             'eeg',
             'sub-01_task-rest_desc-cleaned_eeg.set',
         )
-        self.assertEqual(out, expected)
+        self.assertEqual(out, os.path.abspath(expected))
         self.assertNotIn('{root}', out)
         self.assertNotIn('$', out)
 
