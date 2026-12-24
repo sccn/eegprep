@@ -1,0 +1,3 @@
+``bids_preproc`` now keeps the recording continuous when no epoch window
+fits and explains why in the report. Run again with ``SkipIfPresent=False``
+to remove an empty ``desc-epoch`` file saved by an earlier version.

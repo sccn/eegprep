@@ -259,6 +259,9 @@ Important processing options:
    * - ``WithICLabel``
      - Classify components after ICA. Needs the ``iclabel`` extra
        (``uv add "eegprep[iclabel]"``).
+   * - ``EpochEvents`` / ``EpochLimits``
+     - Choose event types and a time window in seconds around each event.
+       If no window fits, the recording stays continuous and the report explains why.
    * - ``ReturnData``
      - Return final EEG dictionaries instead of only writing derivatives. This
        can use substantial memory for large studies.

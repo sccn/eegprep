@@ -363,6 +363,8 @@ def bids_preproc(
         if epochs overlap!)
     EpochLimits : Sequence[float]
         The time limits in seconds relative to the event markers for epoching. Default (-1, 2).
+        If no window with these limits fits inside the recording, the data stay
+        continuous and the report explains why epoching was skipped.
     EpochBaseline : Sequence[float] or None
         Optionally a time range in seconds relative to the event markers for baseline
         correction. If None (default), no baseline correction is applied. The special
@@ -972,34 +974,52 @@ def bids_preproc(
                     else:
                         try:
                             with eeg_checkset_strict_mode(False):
-                                EEG, *_ = pop_epoch(EEG, types=EpochEvents, lim=EpochLimits)
-                                if EpochBaseline is not None:
-                                    from eegprep.functions.popfunc.pop_rmbase import pop_rmbase
+                                epoched, *_ = pop_epoch(EEG, types=EpochEvents, lim=EpochLimits)
+                            if epoched['trials'] == 0:
+                                logger.warning(
+                                    f"No epoch window with limits {EpochLimits} fits inside {fn!r}. "
+                                    "The recording stays continuous."
+                                )
+                                # FinalDesc can point the epoch output at the input or an earlier stage.
+                                continuous_files = (fn, fpath_cln, fpath_picard, fpath_iclabel)
+                                if os.path.realpath(fpath_epoch) not in map(os.path.realpath, continuous_files):
+                                    for stale in (fpath_epoch, os.path.splitext(fpath_epoch)[0] + '.fdt'):
+                                        if os.path.exists(stale):
+                                            os.remove(stale)
+                                report["Epoching"] = {
+                                    "Applied": False,
+                                    "Reason": "No epoch window fits inside the recording",
+                                }
+                            else:
+                                EEG = epoched
+                                with eeg_checkset_strict_mode(False):
+                                    if EpochBaseline is not None:
+                                        from eegprep.functions.popfunc.pop_rmbase import pop_rmbase
 
-                                    assert len(EpochBaseline) == 2, (
-                                        "EpochBaseline must be a tuple of (min, max) times in seconds or None."
-                                    )
-                                    timerange = EpochBaseline
-                                    if timerange[0] is None:
-                                        timerange = (EEG['times'][0] / 1000, timerange[1])
-                                    if timerange[1] is None:
-                                        timerange = (timerange[0], EEG['times'][-1] / 1000)
-                                    if pop_rmbase_in_ms:
-                                        timerange = [timerange[0] * 1000, timerange[1] * 1000]
-                                    EEG = pop_rmbase(EEG, timerange=timerange)
+                                        assert len(EpochBaseline) == 2, (
+                                            "EpochBaseline must be a tuple of (min, max) times in seconds or None."
+                                        )
+                                        timerange = EpochBaseline
+                                        if timerange[0] is None:
+                                            timerange = (EEG['times'][0] / 1000, timerange[1])
+                                        if timerange[1] is None:
+                                            timerange = (timerange[0], EEG['times'][-1] / 1000)
+                                        if pop_rmbase_in_ms:
+                                            timerange = [timerange[0] * 1000, timerange[1] * 1000]
+                                        EEG = pop_rmbase(EEG, timerange=timerange)
 
-                                pop_saveset(EEG, fpath_epoch)
-                                if EpochBaseline is None:
-                                    save_stage(EEG, 12, 'epoch')
-                                else:
-                                    save_stage(EEG, 13, 'baseline')
+                                    pop_saveset(EEG, fpath_epoch)
+                                    if EpochBaseline is None:
+                                        save_stage(EEG, 12, 'epoch')
+                                    else:
+                                        save_stage(EEG, 13, 'baseline')
 
-                            report["Epoching"] = {
-                                "Applied": True,
-                                "TimeLimits": EpochLimits,
-                                "EventTypes": EpochEvents,
-                                "Baseline": EpochBaseline,
-                            }
+                                report["Epoching"] = {
+                                    "Applied": True,
+                                    "TimeLimits": EpochLimits,
+                                    "EventTypes": EpochEvents,
+                                    "Baseline": EpochBaseline,
+                                }
                         except ValueError as e:
                             if 'is empty' in str(e) or 'of an empty dataset' in str(e):
                                 report["Epoching"] = {
