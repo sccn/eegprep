@@ -141,6 +141,12 @@ high-pass cleaning criteria off unless the YAML config sets them explicitly.
 Set ``highpass`` as a two-value transition band, for example
 ``highpass: [0.25, 0.75]``.
 
+For ``minphase``, ``usefftfilt``, ``keep_ref`` (or ``keepref``), ``refica``,
+``deterministic``, ``reorder``, and ``output.overwrite``, use ``true``, ``false``,
+``'on'``, ``'off'`` (any case), or ``null`` to use the default. The default is
+on for ``refica``, ``deterministic``, and ``reorder`` and off for the others.
+``refica`` also accepts ``'backwardcomp'`` and ``'remove'``.
+
 Manifest Portability And Migration
 ==================================
 

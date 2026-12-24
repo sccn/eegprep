@@ -18,7 +18,7 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
-from eegprep.utils.testing import DebuggableTestCase
+from eegprep.utils.testing import DebuggableTestCase, is_debug
 from tests.fixtures import SAMPLE_DATASET_PATH
 
 logger = logging.getLogger(__name__)
@@ -40,6 +40,42 @@ if curhost in ['ck-carbon', 'MacBook-Pro-10.local', 'MacBook-Pro-10.lan', 'jammi
     reservation = '8GB'
 else:
     reservation = ''
+
+
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_report_names_failed_stage_after_cached_stages(tmp_path):
+    pytest.importorskip("bids")
+    pytest.importorskip("picard")
+    (tmp_path / "dataset_description.json").write_text(
+        json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}), encoding="utf-8"
+    )
+    src = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    src.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(src))
+    deriv = tmp_path / "derivatives" / "eegprep"
+    deriv.mkdir(parents=True)
+    report_path = deriv / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
+    early = dict(
+        SamplingRate=100,
+        WithICA=True,
+        ICAAlgorithm="picard",
+        WithInterp=True,
+        NumJobs=1,
+        SkipIfPresent=True,
+    )
+
+    bids_preproc(str(tmp_path), **early)
+    first = json.loads(report_path.read_text(encoding="utf-8"))
+    assert first["Errors"] == []
+
+    bids_preproc(str(tmp_path), EpochEvents=[], EpochLimits=(-0.2, 0.5, 1.0), **early)
+    second = json.loads(report_path.read_text(encoding="utf-8"))
+
+    assert second["Epoching"]["Applied"] == "Error"
+    assert "EpochLimits" in second["Epoching"]["Error"]["Message"]
+    assert second["CommonAverageReference"] == {"Applied": "Skipped", "Reason": "Previous stage failed"}
+    for stage in ("Import", "ChannelSelection", "Resample", "CleanArtifacts", "ICA"):
+        assert second[stage] == first[stage]
 
 
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")
@@ -224,6 +260,180 @@ class TestBidsPreproc(DebuggableTestCase):
             )
 
 
+def test_creates_missing_output_folder(tmp_path):
+    pytest.importorskip("bids")
+    (tmp_path / "dataset_description.json").write_text(
+        json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}), encoding="utf-8"
+    )
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(eeg_dir / "sub-01_task-rest_eeg.set"))
+
+    bids_preproc(
+        str(tmp_path),
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    derivatives = tmp_path / "derivatives" / "eegprep"
+    desc = json.loads((derivatives / "dataset_description.json").read_text(encoding="utf-8"))
+    assert desc["DatasetType"] == "derivative"
+    report_path = derivatives / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
+    assert json.loads(report_path.read_text(encoding="utf-8"))["Errors"] == []
+
+
+class TestWriteEventsTsv(unittest.TestCase):
+    """events.tsv onsets use 1-based, possibly fractional, sample latencies."""
+
+    def setUp(self):
+        self.EEG = pop_loadset(str(SAMPLE_DATASET_PATH))
+        self.tmpdir = tempfile.mkdtemp()
+        self.fpath = os.path.join(self.tmpdir, 'events.tsv')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir)
+
+    def _read_rows(self):
+        with open(self.fpath) as fp:
+            header = fp.readline().rstrip('\n').split('\t')
+            rows = [line.rstrip('\n').split('\t') for line in fp]
+        return header, rows
+
+    def test_fractional_latencies_written_without_drops(self):
+        events, srate = self.EEG['event'], self.EEG['srate']
+        # sample data has fractional latencies, which previously raised IndexError
+        self.assertNotEqual(events[0]['latency'], int(events[0]['latency']))
+
+        _write_events_tsv(self.EEG, self.fpath)
+
+        header, rows = self._read_rows()
+        self.assertEqual(header, ['onset', 'duration', 'trial_type'])
+        self.assertEqual(len(rows), len(events))
+        for row, e in zip(rows, events):
+            self.assertAlmostEqual(float(row[0]), (e['latency'] - 1) / srate, places=12)
+            self.assertEqual(float(row[1]), 0.0)
+            self.assertEqual(row[2], e['type'])
+
+    def test_first_and_last_sample_onsets(self):
+        srate, pnts = self.EEG['srate'], self.EEG['pnts']
+        first, last = dict(self.EEG['event'][0]), dict(self.EEG['event'][1])
+        first['latency'], last['latency'] = 1.0, float(pnts)
+        self.EEG['event'] = [first, last]
+
+        _write_events_tsv(self.EEG, self.fpath)
+
+        _, rows = self._read_rows()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(float(rows[0][0]), 0.0)
+        self.assertAlmostEqual(float(rows[1][0]), (pnts - 1) / srate, places=12)
+
+
+@pytest.fixture
+def bids_recording(tmp_path):
+    pytest.importorskip("bids")
+    ds = tmp_path / "ds"
+    eeg_dir = ds / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (ds / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}), encoding="utf-8")
+    (ds / "README").write_text("Test dataset", encoding="utf-8")
+    recording = eeg_dir / "sub-01_task-rest_eeg.set"
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(recording))
+    return ds, recording
+
+
+@pytest.mark.parametrize("outputdir", ["..", "derivatives/..", "{root}"])
+@pytest.mark.parametrize("single_file", [False, True])
+def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, single_file):
+    ds, recording = bids_recording
+    cwd = ds / "work"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    before = {p: p.read_bytes() for p in ds.rglob("*") if p.is_file()}
+
+    with pytest.raises(ValueError, match="bids_preproc.*OutputDir") as exc:
+        bids_preproc(
+            str(recording if single_file else ds),
+            OutputDir=outputdir,
+            NumJobs=1,
+            FinalDesc="",
+            SkipIfPresent=False,
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+
+    assert str(ds) in str(exc.value)
+    assert {p: p.read_bytes() for p in ds.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.parametrize(("outputdir", "reportdir"), [("eegprep", None), ("derivatives/eegprep", "reports")])
+def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, bids_recording, outputdir, reportdir):
+    ds, recording = bids_recording
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+
+    bids_preproc(
+        str(ds),
+        NumJobs=1,
+        OutputDir=outputdir,
+        ReportDir=reportdir,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    assert list(cwd.iterdir()) == []
+    derivatives = ds / "derivatives" / "eegprep"
+    assert (derivatives / "dataset_description.json").is_file()
+    assert (derivatives / "README").is_file()
+    output_eeg = derivatives / "sub-01" / "eeg"
+    assert (output_eeg / "sub-01_task-rest_desc-final_eeg.set").is_file()
+    report_dir = derivatives / reportdir if reportdir else output_eeg
+    report = report_dir / "sub-01_task-rest_desc-report_eeg.json"
+    assert json.loads(report.read_text(encoding="utf-8"))["Errors"] == []
+    assert not (recording.parent / "derivatives").exists()
+
+
+class TestCoordsToMm(unittest.TestCase):
+    """Regression tests that coords_to_mm never mutates the caller's array."""
+
+    def test_does_not_mutate_input(self):
+        for unit, factor in (('mm', 1.0), ('cm', 10.0), ('m', 1000.0)):
+            with self.subTest(unit=unit):
+                coords = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+                original = coords.copy()
+
+                out = coords_to_mm(coords, unit)
+
+                # Caller's array is unchanged and the result is a distinct array.
+                self.assertTrue(np.array_equal(original, coords))
+                self.assertIsNot(out, coords)
+                np.testing.assert_array_equal(out, original * factor)
+
+
+def _strict_json(path):
+    def reject(token):
+        raise ValueError(f"Invalid JSON number {token}")
+
+    return json.loads(path.read_text(encoding="utf-8"), parse_constant=reject)
+
+
+def _prepare_bids_dataset(root):
+    (root / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}), encoding="utf-8")
+    eeg_dir = root / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(eeg_dir / "sub-01_task-rest_eeg.set"))
+    output = root / "derivatives" / "eegprep"
+    output.mkdir(parents=True)
+    return output / "sub-01" / "eeg"
+
+
 def test_numpy_options_write_same_json_as_plain_values(tmp_path):
     pytest.importorskip("bids")
     plain = tmp_path / "plain"
@@ -274,67 +484,42 @@ def test_numpy_options_write_same_json_as_plain_values(tmp_path):
     assert actual == expected
 
 
-class TestWriteEventsTsv(unittest.TestCase):
-    """events.tsv onsets use 1-based, possibly fractional, sample latencies."""
+def test_report_strict_json_default_cleaning(tmp_path):
+    pytest.importorskip("bids")
+    output = _prepare_bids_dataset(tmp_path)
 
-    def setUp(self):
-        self.EEG = pop_loadset(str(SAMPLE_DATASET_PATH))
-        self.tmpdir = tempfile.mkdtemp()
-        self.fpath = os.path.join(self.tmpdir, 'events.tsv')
+    bids_preproc(str(tmp_path), NumJobs=1)
 
-    def tearDown(self):
-        shutil.rmtree(self.tmpdir)
-
-    def _read_rows(self):
-        with open(self.fpath) as fp:
-            header = fp.readline().rstrip('\n').split('\t')
-            rows = [line.rstrip('\n').split('\t') for line in fp]
-        return header, rows
-
-    def test_fractional_latencies_written_without_drops(self):
-        events, srate = self.EEG['event'], self.EEG['srate']
-        # sample data has fractional latencies, which previously raised IndexError
-        self.assertNotEqual(events[0]['latency'], int(events[0]['latency']))
-
-        _write_events_tsv(self.EEG, self.fpath)
-
-        header, rows = self._read_rows()
-        self.assertEqual(header, ['onset', 'duration', 'trial_type'])
-        self.assertEqual(len(rows), len(events))
-        for row, e in zip(rows, events):
-            self.assertAlmostEqual(float(row[0]), (e['latency'] - 1) / srate, places=12)
-            self.assertEqual(float(row[1]), 0.0)
-            self.assertEqual(row[2], e['type'])
-
-    def test_first_and_last_sample_onsets(self):
-        srate, pnts = self.EEG['srate'], self.EEG['pnts']
-        first, last = dict(self.EEG['event'][0]), dict(self.EEG['event'][1])
-        first['latency'], last['latency'] = 1.0, float(pnts)
-        self.EEG['event'] = [first, last]
-
-        _write_events_tsv(self.EEG, self.fpath)
-
-        _, rows = self._read_rows()
-        self.assertEqual(len(rows), 2)
-        self.assertEqual(float(rows[0][0]), 0.0)
-        self.assertAlmostEqual(float(rows[1][0]), (pnts - 1) / srate, places=12)
+    report = _strict_json(output / "sub-01_task-rest_desc-report_eeg.json")
+    sidecar = _strict_json(output / "sub-01_task-rest_eeg.json")
+    assert report["Errors"] == []
+    cleaning = report["CleanArtifacts"]
+    filters = sidecar["SoftwareFilters"]["clean_artifacts"]
+    assert cleaning["BurstCriterionRefTolerances"] == filters["BurstCriterionRefTolerances"] == ["-inf", 5.5]
+    assert cleaning["WindowCriterionTolerances"] == filters["WindowCriterionTolerances"] == ["-inf", 7]
 
 
-class TestCoordsToMm(unittest.TestCase):
-    """Regression tests that coords_to_mm never mutates the caller's array."""
+def test_report_strict_json_after_epoching_error(tmp_path):
+    pytest.importorskip("bids")
+    output = _prepare_bids_dataset(tmp_path)
 
-    def test_does_not_mutate_input(self):
-        for unit, factor in (('mm', 1.0), ('cm', 10.0), ('m', 1000.0)):
-            with self.subTest(unit=unit):
-                coords = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-                original = coords.copy()
+    bids_preproc(
+        str(tmp_path),
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        EpochEvents=["square"],
+        EpochLimits=(-1, 2, 3),
+    )
 
-                out = coords_to_mm(coords, unit)
-
-                # Caller's array is unchanged and the result is a distinct array.
-                self.assertTrue(np.array_equal(original, coords))
-                self.assertIsNot(out, coords)
-                np.testing.assert_array_equal(out, original * factor)
+    assert not (output / "sub-01_task-rest_eeg.json").exists()
+    report = _strict_json(output / "sub-01_task-rest_desc-report_eeg.json")
+    assert report["Epoching"]["Applied"] == "Error"
+    assert len(report["Errors"]) == 1
+    assert report["CleanArtifacts"]["BurstCriterionRefTolerances"] == ["-inf", 5.5]
+    assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
 
 
 if __name__ == '__main__':

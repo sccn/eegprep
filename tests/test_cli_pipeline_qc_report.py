@@ -1,10 +1,13 @@
+import copy
 import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 import yaml
 
 from eegprep.cli.core import read_manifest
+from eegprep.cli.dataset import load_dataset
 from eegprep.cli.commands import transforms as transforms_cli
 from eegprep.cli.commands.pipeline import (
     _channel_indices,
@@ -81,10 +84,12 @@ def test_pipeline_run_resample_writes_dataset_manifest_and_history(tmp_path):
     assert any("pop_resample" in item for item in result["history"])
 
 
-def test_pipeline_refuses_existing_outputs_without_overwrite(tmp_path):
+@pytest.mark.parametrize("output", [{}, {"overwrite": "off"}, {"overwrite": "OFF"}])
+def test_pipeline_refuses_existing_outputs_without_overwrite(tmp_path, output):
     config_path = _write_pipeline_config(
         tmp_path,
         steps=[{"name": "qc"}],
+        output=output,
     )
     output_dir = tmp_path / "out"
     output_dir.mkdir()
@@ -139,6 +144,87 @@ def test_pipeline_filter_history_uses_modern_eegfiltnew(monkeypatch, tmp_path):
     assert "pop_eegfiltnew" in result["history"][0]
 
 
+PIPELINE_FLAGS = [
+    ({"name": "filter", "highpass": 1}, "minphase"),
+    ({"name": "filter", "highpass": 1}, "usefftfilt"),
+    ({"name": "rereference", "method": "channels", "channels": ["Cz"]}, "keep_ref"),
+    ({"name": "rereference", "method": "channels", "channels": ["Cz"]}, "keepref"),
+    ({"name": "ica", "maxsteps": 2}, "deterministic"),
+    ({"name": "ica", "maxsteps": 2}, "reorder"),
+]
+
+
+def _apply_pipeline_step(tmp_path, eeg, step, input_path=SAMPLE_SET):
+    config_path = _write_pipeline_config(tmp_path, steps=[step], input_path=input_path)
+    result = validate_pipeline_config(config_path)
+    assert result["status"] == "ok"
+    normalized = result["validation"]["normalized_steps"][0]
+    return transforms_cli.apply_transform(copy.deepcopy(eeg), normalized["name"], normalized["parameters"])
+
+
+@pytest.mark.parametrize(("step", "key"), PIPELINE_FLAGS)
+def test_pipeline_on_off_matches_boolean(tmp_path, step, key):
+    eeg = load_dataset(SAMPLE_SET)
+
+    def run(value):
+        return _apply_pipeline_step(tmp_path, eeg, {**step, key: value})
+
+    off = run(False)
+    on = run(True)
+    assert off.history != on.history
+    default = on if step["name"] == "ica" else off
+    for value, expected in [("off", off), ("OFF", off), ("on", on), ("On", on), (None, default)]:
+        actual = run(value)
+        np.testing.assert_array_equal(actual.eeg["data"], expected.eeg["data"])
+        assert actual.history == expected.history
+
+
+@pytest.mark.parametrize(("step", "key"), [*PIPELINE_FLAGS, ({"name": "rereference"}, "refica")])
+@pytest.mark.parametrize("value", ["no", "false", "true", "", 0, 1])
+def test_pipeline_rejects_invalid_flags(tmp_path, step, key, value):
+    config_path = _write_pipeline_config(tmp_path, steps=[{**step, key: value}])
+    result = validate_pipeline_config(config_path)
+    assert result["code"] == "CONFIG_SCHEMA_ERROR"
+    assert [error["path"] for error in result["error"]["details"]["errors"]] == [f"steps[0].{key}"]
+
+
+def test_pipeline_refica_boolean_matches_string(tmp_path):
+    input_path = SAMPLE_SET.with_name("eeglab_data_epochs_ica.set")
+    eeg = load_dataset(input_path)
+
+    def run(value):
+        step = {"name": "rereference", "method": "average", "refica": value}
+        return _apply_pipeline_step(tmp_path, eeg, step, input_path)
+
+    off = run("off")
+    on = run("on")
+    assert not np.array_equal(off.eeg["icawinv"], on.eeg["icawinv"])
+    for value, expected in [(False, off), (True, on)]:
+        actual = run(value)
+        assert actual.history == expected.history
+        np.testing.assert_array_equal(actual.eeg["icawinv"], expected.eeg["icawinv"])
+
+
+def test_pipeline_overwrite_on_replaces_existing_output(tmp_path):
+    config_path = _write_pipeline_config(tmp_path, steps=[{"name": "qc"}], output={"overwrite": "on"})
+    existing_qc = tmp_path / "out" / "qc.json"
+    existing_qc.parent.mkdir()
+    existing_qc.write_text("existing", encoding="utf-8")
+
+    result = run_pipeline_config(config_path)
+
+    assert result["status"] == "ok"
+    assert json.loads(existing_qc.read_text(encoding="utf-8")) == result["qc"]
+
+
+@pytest.mark.parametrize("value", ["no", 1, ""])
+def test_pipeline_rejects_invalid_overwrite(tmp_path, value):
+    config_path = _write_pipeline_config(tmp_path, steps=[{"name": "qc"}], output={"overwrite": value})
+    result = validate_pipeline_config(config_path)
+    assert result["code"] == "CONFIG_SCHEMA_ERROR"
+    assert [error["path"] for error in result["error"]["details"]["errors"]] == ["output.overwrite"]
+
+
 def test_qc_metrics_include_agent_recommendation_codes_for_bad_events():
     eeg = {
         "data": np.zeros((2, 10)),
@@ -189,12 +275,12 @@ def test_report_and_qc_report_write_html_and_manifests(tmp_path):
     assert read_manifest(tmp_path / "qc_report.manifest.json")["command"] == "qc report"
 
 
-def _write_pipeline_config(tmp_path, *, steps, input_path=SAMPLE_SET):
+def _write_pipeline_config(tmp_path, *, steps, input_path=SAMPLE_SET, output=None):
     config_path = tmp_path / "pipeline.yaml"
     config = {
         "schema_version": "eegprep.pipeline.v1",
         "input": {"path": str(input_path), "format": "eeglab"},
-        "output": {"directory": str(tmp_path / "out")},
+        "output": {"directory": str(tmp_path / "out"), **(output or {})},
         "steps": steps,
     }
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
