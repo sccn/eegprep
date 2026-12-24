@@ -278,8 +278,10 @@ appends the stage label to it. For example, ``desc-preproc`` becomes
 
 If two recordings would share an output path, ``bids_preproc`` raises a
 ``ValueError`` naming both inputs and the path before processing them.
-The check includes disabled stages because earlier runs may have saved
-their outputs.
+For a single file, the check compares its output paths with those of
+every other EEG recording in the same folder, even when stage names use
+another key such as ``acq-``. It includes disabled stages because earlier
+runs may have saved their outputs.
 
 For example, the report for ``desc-preproc`` can have the same name as the
 EEG sidecar for ``desc-preprocreport``. Set ``ReportDir="reports"`` to keep

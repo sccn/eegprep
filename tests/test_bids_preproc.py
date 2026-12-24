@@ -344,30 +344,37 @@ def bids_recording(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("sibling_label", "final_desc", "shared_name"),
+    ("entity", "sibling_entity", "options", "shared_name"),
     [
-        ("preprocraw", "desc-rawfinal", "sub-01_task-rest_desc-preprocrawfinal_eeg.set"),
-        ("preprocreport", None, "sub-01_task-rest_desc-preprocreport_eeg.json"),
+        ("desc-preproc", "desc-preprocraw", {"FinalDesc": "desc-rawfinal"}, "desc-preprocrawfinal_eeg.set"),
+        ("desc-preproc", "desc-preprocreport", {}, "desc-preprocreport_eeg.json"),
+        (
+            "acq-a",
+            "acq-araw",
+            {"StageNames": ["acq-rawcleaned", "acq-cleaned", "desc-iclabel", "desc-epoch"]},
+            "acq-arawcleaned_eeg.set",
+        ),
     ],
 )
-@pytest.mark.parametrize("first", ["preproc", "sibling", "folder"])
-def test_rejects_shared_output_before_processing(tmp_path, sibling_label, final_desc, shared_name, first):
+@pytest.mark.parametrize("layout", ["sub-01/eeg", "."])
+@pytest.mark.parametrize("first", ["recording", "sibling", "folder"])
+def test_rejects_shared_output_before_processing(tmp_path, entity, sibling_entity, options, shared_name, layout, first):
     pytest.importorskip("bids")
-    eeg_dir = tmp_path / "sub-01" / "eeg"
-    eeg_dir.mkdir(parents=True)
+    eeg_dir = tmp_path / layout
+    eeg_dir.mkdir(parents=True, exist_ok=True)
     (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
-    preproc = eeg_dir / "sub-01_task-rest_desc-preproc_eeg.set"
-    sibling = eeg_dir / f"sub-01_task-rest_desc-{sibling_label}_eeg.set"
-    for recording in (preproc, sibling):
-        shutil.copyfile(SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), recording)
+    recording = eeg_dir / f"sub-01_task-rest_{entity}_eeg.set"
+    sibling = eeg_dir / f"sub-01_task-rest_{sibling_entity}_eeg.set"
+    for path in (recording, sibling):
+        shutil.copyfile(SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), path)
 
-    source = {"preproc": preproc, "sibling": sibling, "folder": tmp_path}[first]
+    source = {"recording": recording, "sibling": sibling, "folder": tmp_path}[first]
     with pytest.raises(ValueError) as exc:
-        bids_preproc(str(source), NumJobs=1, FinalDesc=final_desc)
+        bids_preproc(str(source), NumJobs=1, **options)
 
-    assert preproc.name in str(exc.value)
+    assert recording.name in str(exc.value)
     assert sibling.name in str(exc.value)
-    assert shared_name in str(exc.value)
+    assert f"sub-01_task-rest_{shared_name}" in str(exc.value)
     assert not (tmp_path / "derivatives").exists()
 
 

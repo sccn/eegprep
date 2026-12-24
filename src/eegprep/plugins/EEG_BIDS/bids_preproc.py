@@ -65,20 +65,13 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
     return destination
 
 
-def _desc_siblings(fn: str) -> list[str]:
-    def without_desc(name):
-        return [part for part in os.path.splitext(name)[0].split('_') if not part.startswith('desc-')]
-
+def _eeg_siblings(fn: str) -> list[str]:
     basename = os.path.basename(fn)
-    key = without_desc(basename)
     with os.scandir(os.path.dirname(fn) or '.') as entries:
         return [
             entry.path
             for entry in entries
-            if entry.name != basename
-            and entry.name.endswith(eeg_extensions)
-            and without_desc(entry.name) == key
-            and entry.is_file()
+            if entry.name != basename and entry.name.endswith(eeg_extensions) and entry.is_file()
         ]
 
 
@@ -579,11 +572,11 @@ def bids_preproc(
         report = gen_derived_fpath(recording, outputdir=destination, keyword=report_keyword, extension='.json')
         if ReportDir is not None:
             report = os.path.join(destination, ReportDir, os.path.basename(report))
-        paths['report'] = os.path.normpath(report)
+        paths['report'] = report
         for suffix in ('events', 'channels', 'electrodes', 'coordsystem', 'eeg'):
             extension = '.json' if suffix in ('coordsystem', 'eeg') else '.tsv'
             paths[suffix] = gen_derived_fpath(recording, outputdir=destination, suffix=suffix, extension=extension)
-        return paths
+        return {name: os.path.normpath(path) for name, path in paths.items()}
 
     def check_collisions(recordings, destination):
         # A disabled stage can still have cached files from a previous run.
@@ -599,7 +592,7 @@ def bids_preproc(
         OutputDir = _checked_outputdir(OutputDir, root_for_fpath(os.path.abspath(fn)))
         if _n_skipped is None:
             # Folder calls already checked every selected recording before starting workers.
-            for sibling in _desc_siblings(fn):
+            for sibling in _eeg_siblings(fn):
                 check_collisions((fn, sibling), OutputDir)
             _n_skipped = multiprocessing.Value('i', 0)
 
