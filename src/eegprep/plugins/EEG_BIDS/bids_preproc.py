@@ -695,13 +695,11 @@ def bids_preproc(
 
                 def drop_stale(*fpaths):
                     for fpath in fpaths:
-                        if not os.path.exists(fpath):
-                            continue
-                        logger.info(f"Removing {fpath} because an earlier stage was recomputed.")
-                        os.remove(fpath)
-                        fdt = os.path.splitext(fpath)[0] + '.fdt'
-                        if os.path.exists(fdt):
-                            os.remove(fdt)
+                        # The .fdt can be left alone if an earlier removal failed halfway.
+                        for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
+                            if os.path.exists(path):
+                                logger.info(f"Removing {path} because an earlier stage was recomputed.")
+                                os.remove(path)
 
                 def select_channels(EEG, report=None):
                     """Apply channel selection, optionally update the provided report in-place."""
@@ -865,11 +863,11 @@ def bids_preproc(
                             "MaxMem": MaxMem,
                             "Distance": Distance,
                         }
-                        StagesToGo.remove('CleanArtifacts')
 
                         # Remove stale outputs before saving so an interrupted run can resume safely.
                         drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
                         pop_saveset(EEG, fpath_cln)
+                        StagesToGo.remove('CleanArtifacts')
                         save_stage(EEG, 8, 'window')
 
                 if WithICA:
