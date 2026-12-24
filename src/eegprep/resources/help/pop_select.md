@@ -8,7 +8,9 @@ Common options:
   'rmtime'     - time range to remove, in seconds. On continuous data, a
                  range that starts after the last sample removes nothing and
                  prints a warning, as in EEGLAB after sccn/eeglab issue 1012.
-  'point'      - sample range to retain.
+  'point'      - sample range to retain. On epoched data, 'point' excludes
+                 the last sample of the range, as in EEGLAB. On continuous
+                 data, 'point' includes both endpoints.
   'rmpoint'    - sample range to remove. On continuous data, a range that
                  starts after the last sample removes nothing and prints a
                  warning, as in EEGLAB after sccn/eeglab issue 1012.

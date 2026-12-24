@@ -142,12 +142,28 @@ def test_recording_import_channel_sample_and_trial_ranges():
         "trials",
         np.array([[2.0, 50.0]]),
     )
+    for stop in (384, 100):
+        cropped = _read_recording(path, samples=[10, stop])
+        np.testing.assert_array_equal(cropped["data"], full["data"][:, 9:stop, :])
+        np.testing.assert_array_equal(cropped["times"], full["times"][9:stop])
+        expected = [ev for ev in full["event"] if 10 <= ev["latency"] - (ev["epoch"] - 1) * 384 < stop + 1]
+        assert len(cropped["event"]) == len(expected)
+        np.testing.assert_array_equal(
+            [ev["latency"] for ev in cropped["event"]],
+            [ev["latency"] - 9 - (ev["epoch"] - 1) * (384 - cropped["pnts"]) for ev in expected],
+        )
+
     np.testing.assert_array_equal(all_selected["data"], full["data"])
     np.testing.assert_array_equal(selected["data"], full["data"][:16, :, 1:50])
     np.testing.assert_array_equal(positional["data"], selected["data"])
     assert selected["data"].shape == (16, 384, 49)
     assert selected["nbchan"] == 16
     assert selected["trials"] == 49
+
+
+def test_recording_import_rejects_samples_beyond_epoch():
+    with pytest.raises(ValueError, match="Choose sample indices from 1 to 384"):
+        _read_recording(Path("sample_data/eeglab_data_epochs_ica.set"), samples=[1, 385])
 
 
 def test_pop_select_keeps_named_sample_channels(sample_eeg):

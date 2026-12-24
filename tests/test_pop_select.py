@@ -944,19 +944,74 @@ def test_tutorial_epoch_crop_matches_epoch_half_open_window():
     assert [len(epoch["event"]) for epoch in out["epoch"]] == [1, 2, 1, 2, 2]
 
 
-def test_epoched_point_range_keeps_the_event_on_the_last_sample():
-    eeg = create_test_eeg(n_channels=1, n_samples=128, n_trials=2, srate=128.0)
-    eeg["xmin"] = -0.5
-    eeg["xmax"] = -0.5 + 127 / 128
+@pytest.mark.parametrize(
+    "point, first, last, xmin, xmax",
+    [
+        ([2, 9], 2, 8, -0.01, 0.05),
+        ([1, 10], 1, 9, -0.02, 0.06),
+        ([1, 12], 1, 9, -0.02, 0.06),
+        ([0, 5], 1, 4, -0.02, 0.01),
+        ([1, 2, 3, 4, 5, 6], 1, 5, -0.02, 0.02),
+    ],
+)
+def test_epoched_point_range_excludes_upper_limit(point, first, last, xmin, xmax):
+    samples = np.arange(1, 11)[:, None] + 100 * np.arange(1, 4)
+    data = np.stack([samples, samples + 1000]).astype(float)
+    eeg = eeg_from_data(data, srate=100, xmin=-0.02)
     eeg["event"] = [
-        {"type": "end", "latency": 64.0, "epoch": 1},
-        {"type": "past", "latency": 65.0, "epoch": 1},
+        {"type": f"s{k}", "latency": k + 10 * trial, "epoch": trial + 1} for trial in range(3) for k in range(1, 11)
     ]
 
-    out = pop_select(eeg, point=[1, 64])
+    out = pop_select(eeg, point=point)
 
-    assert out["pnts"] == 64
-    assert [event["type"] for event in out["event"]] == ["end"]
+    count = last - first + 1
+    np.testing.assert_array_equal(out["data"], data[:, first - 1 : last, :])
+    assert out["pnts"] == count
+    assert out["xmin"] == xmin
+    assert out["xmax"] == xmax
+    assert [ev["type"] for ev in out["event"]] == [f"s{k}" for k in range(first, last + 1)] * 3
+    assert [ev["latency"] for ev in out["event"]] == list(range(1, 3 * count + 1))
+    np.testing.assert_array_equal([ev["epoch"] for ev in out["event"]], np.repeat([1, 2, 3], count))
+
+
+@pytest.mark.usefixtures("double_precision")
+@pytest.mark.parametrize(
+    "window, first, last, latencies",
+    [
+        ({"point": [29, 37]}, 29, 36, [10, 18]),
+        ({"time": [-0.01, 0.07]}, 29, 36, [10, 18]),
+        ({"nopoint": [1, 28]}, 28, 127, [103, 203]),
+        ({"notime": [-0.29, -0.02]}, 28, 127, [103, 203]),
+    ],
+)
+def test_epoch_crop_uses_each_trials_time_zero(window, first, last, latencies):
+    data = np.zeros((2, 128, 3))
+    data[0] = np.arange(1, 129)[:, None]
+    data[1, 29] = 1
+    eeg = eeg_from_data(data, srate=100, xmin=-0.29)
+    eeg.update(
+        icaweights=np.eye(2),
+        icasphere=np.eye(2),
+        icawinv=np.eye(2),
+        icachansind=np.arange(2),
+        icaact=data.copy(),
+        event=[{"type": "pulse", "latency": 30 + 128 * trial, "epoch": trial + 1} for trial in range(3)],
+    )
+
+    out = pop_select(eeg, **window)
+
+    # EEGLAB issue 1107 tracks the one-sample shift in trial 1.
+    expected = data[:, first - 1 : last, 1:]
+    np.testing.assert_array_equal(out["data"][:, :, 1:], expected)
+    np.testing.assert_array_equal(out["icaact"][:, :, 1:], expected)
+    assert [ev["epoch"] for ev in out["event"][1:]] == [2, 3]
+    assert [ev["latency"] for ev in out["event"][1:]] == latencies
+
+
+def test_continuous_point_range_includes_upper_limit():
+    data = np.arange(1, 11, dtype=float)[None, :]
+    out = pop_select(eeg_from_data(data, srate=100), point=[2, 9])
+    np.testing.assert_array_equal(out["data"], data[:, 1:9])
 
 
 def test_time_range_outside_the_data_raises_and_keeps_the_dataset():
