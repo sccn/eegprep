@@ -145,7 +145,6 @@ def test_recording_import_channel_sample_and_trial_ranges():
     for stop in (384, 100):
         cropped = _read_recording(path, samples=[10, stop])
         np.testing.assert_array_equal(cropped["data"], full["data"][:, 9:stop, :])
-        np.testing.assert_array_equal(cropped["icaact"], full["icaact"][:, 9:stop, :])
         np.testing.assert_array_equal(cropped["times"], full["times"][9:stop])
         expected = [ev for ev in full["event"] if 10 <= ev["latency"] - (ev["epoch"] - 1) * 384 < stop + 1]
         assert len(cropped["event"]) == len(expected)

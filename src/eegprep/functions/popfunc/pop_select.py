@@ -480,9 +480,6 @@ def _pop_select_apply(EEG, **kwargs):
             # Adding a trial length can round a value just below an integer up to it.
             offsets = np.arange(trials) * pnts
             starts = np.floor(time0 + offsets).astype(int) - offsets + reallim1 - 1
-            if notime_mat.size:
-                # Removal ranges retain the same relative slice in every trial.
-                starts = starts[:1]
             length = reallim2 - reallim1 + 1
             invalid = np.flatnonzero((starts < 0) | (starts + length > pnts) | (length < 0))
             if invalid.size:

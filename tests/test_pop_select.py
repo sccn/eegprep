@@ -975,8 +975,16 @@ def test_epoched_point_range_excludes_upper_limit(point, first, last, xmin, xmax
 
 
 @pytest.mark.usefixtures("double_precision")
-@pytest.mark.parametrize("window", [{"point": [29, 37]}, {"time": [-0.01, 0.07]}])
-def test_epoch_crop_uses_each_trials_time_zero(window):
+@pytest.mark.parametrize(
+    "window, first, last, latencies",
+    [
+        ({"point": [29, 37]}, 29, 36, [10, 18]),
+        ({"time": [-0.01, 0.07]}, 29, 36, [10, 18]),
+        ({"nopoint": [1, 28]}, 28, 127, [103, 203]),
+        ({"notime": [-0.29, -0.02]}, 28, 127, [103, 203]),
+    ],
+)
+def test_epoch_crop_uses_each_trials_time_zero(window, first, last, latencies):
     data = np.zeros((2, 128, 3))
     data[0] = np.arange(1, 129)[:, None]
     data[1, 29] = 1
@@ -993,9 +1001,11 @@ def test_epoch_crop_uses_each_trials_time_zero(window):
     out = pop_select(eeg, **window)
 
     # EEGLAB issue 1107 tracks the one-sample shift in trial 1.
-    np.testing.assert_array_equal(out["data"][:, :, 1:], data[:, 28:36, 1:])
-    np.testing.assert_array_equal(out["icaact"][:, :, 1:], data[:, 28:36, 1:])
-    assert [(ev["epoch"], ev["latency"]) for ev in out["event"][1:]] == [(2, 10), (3, 18)]
+    expected = data[:, first - 1 : last, 1:]
+    np.testing.assert_array_equal(out["data"][:, :, 1:], expected)
+    np.testing.assert_array_equal(out["icaact"][:, :, 1:], expected)
+    assert [ev["epoch"] for ev in out["event"][1:]] == [2, 3]
+    assert [ev["latency"] for ev in out["event"][1:]] == latencies
 
 
 def test_continuous_point_range_includes_upper_limit():

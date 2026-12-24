@@ -2,6 +2,8 @@ On epoched data, ``pop_select`` now excludes the last sample of a ``point``
 range, as in EEGLAB. For example, ``point=[2, 9]`` keeps samples 2 through 8.
 Continuous data and the ``samples`` import option still include both endpoints.
 
-For both ``point`` and ``time`` ranges, ``pop_select`` now locates time zero
-separately in each trial. This corrects a one-sample shift in later trials
-when rounding places the first trial's time zero just below a whole sample.
+``pop_select`` now locates time zero separately in each trial when keeping
+ranges with ``point`` or ``time`` and when removing ranges with ``nopoint``,
+``rmpoint``, ``notime`` or ``rmtime``. This corrects a one-sample shift in later
+trials when rounding places the first trial's time zero just below a whole
+sample.
