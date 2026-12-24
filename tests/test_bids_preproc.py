@@ -13,7 +13,6 @@ import unittest
 import numpy as np
 import pytest
 
-from eegprep import bids_preproc, pop_saveset
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
@@ -500,7 +499,7 @@ def _run_cue_baseline(root, count, baseline):
     return result, report
 
 
-@pytest.mark.parametrize("baseline", [(-0.2, 0), (None, 0.1), (0.1, 0.3)])
+@pytest.mark.parametrize("baseline", [(-0.2, 0), (None, 0), (None, 0.1), (0.1, 0.3), (-0.1, None), (None, None)])
 def test_single_epoch_baseline_matches_first_of_two(tmp_path, baseline):
     two, _ = _run_cue_baseline(tmp_path / "two", 2, baseline)
     one = tmp_path / "one"
@@ -510,11 +509,13 @@ def test_single_epoch_baseline_matches_first_of_two(tmp_path, baseline):
     assert report["Epoching"]["Applied"] is True
     assert result["trials"] == 1
     assert result["data"].shape == (32, 96)
+    assert "oneepoch" in result["etc"]
     expected = two["data"][:, :, 0]
     np.testing.assert_array_equal(result["data"], expected)
     saved = pop_loadset(str(next(one.rglob("*desc-epoch*_eeg.set"))))
     assert saved["trials"] == 1
     assert saved["xmin"] == 0
+    assert "oneepoch" in saved["etc"]
     np.testing.assert_array_equal(saved["data"], expected)
 
 

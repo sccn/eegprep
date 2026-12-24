@@ -3,15 +3,25 @@ from __future__ import annotations
 import copy
 import logging
 import os
+import tempfile
+import types
 import unittest
 
 import numpy as np
 import pytest
 
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.popfunc.eeg_eegrej import eeg_eegrej
+from eegprep.functions.popfunc.eeg_epochtimes import eeg_epochtimes
+from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
+from eegprep.functions.popfunc.pop_resample import pop_resample
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase, pop_rmbase_dialog_spec
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.sigprocfunc.rmbase import rmbase
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
 
@@ -369,6 +379,177 @@ def test_pop_rmbase_current_suite_time_point_and_whole_epoch_baselines():
     assert whole_command == "EEG = pop_rmbase( EEG, [],[]);"
 
 
+def _recording_at_rate(srate: float) -> dict:
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    if float(eeg["srate"]) == srate:
+        return eeg
+    relabeled = copy.deepcopy(eeg)
+    relabeled["srate"] = float(srate)
+    relabeled["xmax"] = (int(relabeled["pnts"]) - 1) / float(srate)
+    relabeled["times"] = np.array([])
+    return eeg_checkset(relabeled)
+
+
+@pytest.mark.parametrize("srate", [128.0, 160.0])
+@pytest.mark.parametrize("producer", ["pop_epoch", "pop_select", "saved_file"])
+@pytest.mark.parametrize("window", [[-200, 0], [100, 300], []])
+def test_single_epoch_baseline_matches_first_of_two_across_producers(tmp_path, srate, producer, window):
+    raw = _recording_at_rate(srate)
+    two, _ = pop_epoch(raw, ["square"], [-0.25, 0.5], eventindices=[1, 4])
+    if producer == "pop_epoch":
+        one, _ = pop_epoch(raw, ["square"], [-0.25, 0.5], eventindices=[1])
+    elif producer == "pop_select":
+        one = pop_select(two, trial=[1])
+    else:
+        extracted, _ = pop_epoch(raw, ["square"], [-0.25, 0.5], eventindices=[1])
+        path = tmp_path / "one_epoch.set"
+        pop_saveset(extracted, str(path))
+        one = pop_loadset(str(path))
+
+    assert one["trials"] == 1
+    assert one["xmin"] == 0.0
+    assert one["times"][0] == 0.0
+    assert one["data"].ndim == 2
+    np.testing.assert_array_equal(eeg_epochtimes(one), two["times"])
+
+    ref = pop_rmbase(two, timerange=window)
+    actual = pop_rmbase(one, timerange=window)
+    np.testing.assert_array_equal(actual["data"], ref["data"][:, :, 0])
+
+
+def test_single_epoch_post_event_start_and_combined_select_crop():
+    raw = pop_loadset(str(SAMPLE_DATASET_PATH))
+    two_post, _ = pop_epoch(raw, ["square"], [0.0625, 0.5], eventindices=[1, 4])
+    one_post, _ = pop_epoch(raw, ["square"], [0.0625, 0.5], eventindices=[1])
+    np.testing.assert_array_equal(
+        pop_rmbase(one_post, [100, 300])["data"],
+        pop_rmbase(two_post, [100, 300])["data"][:, :, 0],
+    )
+
+    two_full, _ = pop_epoch(raw, ["square"], [-0.25, 0.5], eventindices=[1, 4])
+    two_cropped = pop_select(two_full, time=[-0.125, 0.375])
+    one_cropped = pop_select(two_full, time=[-0.125, 0.375], trial=[1])
+    np.testing.assert_array_equal(eeg_epochtimes(one_cropped), two_cropped["times"])
+    np.testing.assert_array_equal(
+        pop_rmbase(one_cropped, [-100, 0])["data"],
+        pop_rmbase(two_cropped, [-100, 0])["data"][:, :, 0],
+    )
+
+
+def test_single_epoch_errors_pointrange_and_logged_messages(caplog):
+    raw = pop_loadset(str(SAMPLE_DATASET_PATH))
+    assert "oneepoch" not in raw.get("etc", {})
+    assert eeg_epochtimes(raw).size == 0
+
+    two, _ = pop_epoch(raw, ["square"], [-0.25, 0.5], eventindices=[1, 4])
+    assert "oneepoch" not in two.get("etc", {})
+    np.testing.assert_array_equal(eeg_epochtimes(two), two["times"])
+
+    one, _ = pop_epoch(raw, ["square"], [-0.25, 0.5], eventindices=[1])
+    for bad_window in ([-300, 0], [100, 600], [1, 5]):
+        with pytest.raises(ValueError, match="Bad time range"):
+            pop_rmbase(one, bad_window)
+
+    by_points = pop_rmbase(one, pointrange=range(10, 21))
+    ref_points = pop_rmbase(two, pointrange=range(10, 21))
+    np.testing.assert_array_equal(by_points["data"], ref_points["data"][:, :, 0])
+
+    with caplog.at_level(logging.INFO, logger="eegprep.functions.popfunc.pop_rmbase"):
+        pop_rmbase(one, [-200, 0])
+    assert "one epoch, baseline -200 to 0 ms relative to the event (points 8 to 33)" in caplog.text
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep.functions.popfunc.pop_rmbase"):
+        pop_rmbase(raw, [100, 300])
+    assert "continuous data, baseline 100 to 300 ms counted from the first sample (points 14 to 39)" in caplog.text
+
+
+def test_single_epoch_invalidation_and_survival_cases():
+    raw = pop_loadset(str(SAMPLE_DATASET_PATH))
+    one, _ = pop_epoch(raw, ["square"], [-0.25, 0.5], eventindices=[1])
+    pnts = int(one["pnts"])
+
+    # Survives channel removal and is overwritten by a new pop_epoch
+    fewer_chans = pop_select(one, nochannel=["FPz"])
+    np.testing.assert_array_equal(eeg_epochtimes(fewer_chans), eeg_epochtimes(one))
+    re_epoched, _ = pop_epoch(raw, ["square"], [-0.125, 0.5], eventindices=[1])
+    assert re_epoched["etc"]["oneepoch"]["xmin"] == -0.125
+
+    # Resample with and without events
+    no_events = copy.deepcopy(one)
+    no_events["event"] = []
+    resampled_back = pop_resample(pop_resample(one, 64), 128)
+    resampled_no_events = pop_resample(pop_resample(no_events, 64), 128)
+
+    # Manual crop and return to multiple epochs
+    manual_crop = copy.deepcopy(one)
+    manual_crop["data"] = manual_crop["data"][:, :64]
+    manual_crop = eeg_checkset(manual_crop)
+
+    restacked = copy.deepcopy(one)
+    restacked["data"] = np.stack([one["data"], one["data"]], axis=2)
+    restacked["trials"] = 2
+    restacked = eeg_checkset(restacked)
+    assert "oneepoch" not in restacked["etc"]
+
+    added_boundary = copy.deepcopy(one)
+    added_boundary["event"] = [{"type": "boundary", "latency": 10.5, "duration": 1.0}]
+    assert eeg_epochtimes(added_boundary).size == 0
+    added_boundary = eeg_checkset(added_boundary)
+
+    merged = pop_mergeset([one, one], [1, 2], gui=False)
+    merged_cut_select = pop_select(merged, point=[1, pnts])
+    merged_cut_eegrej = eeg_eegrej(merged, [[pnts + 1, 2 * pnts]])
+
+    invalidated = [
+        pop_select(one, point=[1, 64]),
+        resampled_back,
+        resampled_no_events,
+        merged,
+        merged_cut_select,
+        merged_cut_eegrej,
+        eeg_eegrej(one, [[10, 20]]),
+        added_boundary,
+        manual_crop,
+    ]
+    for dataset in invalidated:
+        assert "oneepoch" not in dataset.get("etc", {})
+        assert eeg_epochtimes(dataset).size == 0
+        plain = copy.deepcopy(dataset)
+        plain["etc"] = {}
+        np.testing.assert_array_equal(
+            pop_rmbase(dataset, [100, 300])["data"],
+            pop_rmbase(plain, [100, 300])["data"],
+        )
+
+
+def test_single_epoch_dialog_spec_and_gui_execution():
+    raw = pop_loadset(str(SAMPLE_DATASET_PATH))
+    one, _ = pop_epoch(raw, ["square"], [-0.25, 0.5], eventindices=[1])
+    post, _ = pop_epoch(raw, ["square"], [0.0625, 0.5], eventindices=[1])
+
+    spec_one = pop_rmbase_dialog_spec(one)
+    tags_one = {c.tag: c for c in spec_one.controls if c.tag}
+    assert tags_one["timerange"].value == "-250 0"
+    assert "pointrange" in tags_one
+
+    spec_post = pop_rmbase_dialog_spec(post)
+    tags_post = {c.tag: c for c in spec_post.controls if c.tag}
+    assert tags_post["timerange"].value == "[ ]"
+
+    spec_cont = pop_rmbase_dialog_spec(raw)
+    assert all(c.tag not in {"timerange", "pointrange"} for c in spec_cont.controls)
+    assert any("Removing the mean of each data channel" in c.string for c in spec_cont.controls)
+
+    renderer = types.SimpleNamespace(
+        run=lambda _spec, initial_values=None: {"timerange": "", "pointrange": "", "chantypes": "", "channels": ""}
+    )
+    out_gui, com_gui = pop_rmbase(one, gui=True, renderer=renderer, return_com=True)
+    out_whole = pop_rmbase(one, [])
+    np.testing.assert_array_equal(out_gui["data"], out_whole["data"])
+    assert com_gui == "EEG = pop_rmbase( EEG, [-250 492.1875] ,[]);"
+
+
 @unittest.skipIf(os.getenv("EEGPREP_SKIP_MATLAB") == "1", "MATLAB not available")
 class TestPopRmbaseParity(unittest.TestCase):
     def setUp(self):
@@ -399,6 +580,26 @@ class TestPopRmbaseParity(unittest.TestCase):
 
         self.assertEqual(py_eeg["data"].shape, ml_eeg["data"].shape)
         np.testing.assert_allclose(py_eeg["data"], ml_eeg["data"], atol=1e-6, rtol=1e-6)
+
+    def test_parity_single_epoch_file_roundtrip_with_matlab(self):
+        two, _ = pop_epoch(self.eeg, ["square"], [-0.25, 0.5], eventindices=[1, 4])
+        one, _ = pop_epoch(self.eeg, ["square"], [-0.25, 0.5], eventindices=[1])
+        ml_two = self.eeglab.pop_rmbase(copy.deepcopy(two), [-200, 0])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            py_saved = os.path.join(tmpdir, "py_one.set")
+            ml_saved = os.path.join(tmpdir, "ml_one.set")
+            pop_saveset(one, py_saved)
+            ml_loaded = self.eeglab.pop_loadset("filename", "py_one.set", "filepath", tmpdir)
+            self.eeglab.pop_saveset(ml_loaded, "filename", "ml_one.set", "filepath", tmpdir)
+            py_reloaded = pop_loadset(ml_saved)
+
+        self.assertEqual(int(ml_loaded["trials"]), 1)
+        self.assertEqual(float(ml_loaded["xmin"]), 0.0)
+        self.assertIn("oneepoch", ml_loaded["etc"])
+        np.testing.assert_array_equal(eeg_epochtimes(py_reloaded), two["times"])
+        py_rmbase = pop_rmbase(py_reloaded, [-200, 0])
+        np.testing.assert_array_equal(py_rmbase["data"], ml_two["data"][:, :, 0])
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
-``bids_preproc`` now measures the baseline window relative to the event even
-when only one epoch remains. Previously, it could reject a valid window or
-subtract the mean of the wrong samples.
+``pop_rmbase`` and ``bids_preproc`` now select baseline samples relative to the
+time-locking event when a single epoch remains, using ``eeg_epochtimes`` and
+``EEG["etc"]["oneepoch"]`` written by ``pop_epoch`` and ``pop_select`` and
+cleared by ``eeg_checkset`` and ``pop_resample`` when the data changes.

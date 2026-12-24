@@ -22,6 +22,7 @@ from eegprep.functions.popfunc.eeg_lat2point import eeg_lat2point
 from eegprep.functions.popfunc.eeg_point2lat import eeg_point2lat
 from eegprep.functions.popfunc.eeg_decodechan import eeg_decodechan
 from eegprep.functions.popfunc.eeg_eegrej import eeg_eegrej
+from eegprep.functions.popfunc.eeg_epochtimes import _set_oneepoch
 
 
 logger = logging.getLogger(__name__)
@@ -649,6 +650,8 @@ def _pop_select_apply(EEG, **kwargs):
     # pnts already updated if time selection on epoched; keep consistent otherwise
     EEG['pnts'] = EEG['data'].shape[1]
     EEG['nbchan'] = len(chan_idx)
+    if trials > 1 and EEG['trials'] == 1:
+        _set_oneepoch(EEG)
 
     # epoch metadata
     epoch = EEG.get('epoch')

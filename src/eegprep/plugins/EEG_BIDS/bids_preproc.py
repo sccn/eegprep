@@ -21,15 +21,14 @@ if TYPE_CHECKING:
     from bids import BIDSLayout
 
 from ...functions.adminfunc.git import get_git_commit_id
-from ...functions.miscfunc.linspace import linspace
 from ...functions.miscfunc.misc import (
     ExceptionUnlessDebug,
     humanize_seconds,
     is_debug,
     num_cpus_from_reservation,
     num_jobs_from_reservation,
-    round_mat,
 )
+from ...functions.popfunc.eeg_epochtimes import eeg_epochtimes
 from .bids import layout_for_fpath, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
@@ -101,26 +100,6 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
                 logger.info(f"Copied {srcpath} to {dstpath}")
         except OSError as e:
             logger.error(f"Failed to copy {srcpath} to {dstpath}: {e}")
-
-
-def _single_epoch_times(EEG, epoch_limits):
-    # eeg_checkset.m:854 resets one trial to zero. Rebuild pop_epoch's time axis
-    # from the same rounded first sample as reallim[0] in epoch.py.
-    srate = float(EEG['srate'])
-    pnts = int(EEG['pnts'])
-    first = int(round_mat(epoch_limits[0] * srate))
-    last = first + pnts - 1
-    return linspace(first / srate * 1000, last / srate * 1000, pnts)
-
-
-def _baseline_points(times, timerange):
-    # Match pop_rmbase's range checks before passing 1-based points. An empty list selects the whole epoch.
-    if timerange[0] < times[0] or timerange[1] > times[-1]:
-        raise ValueError("pop_rmbase(): Bad time range")
-    points = np.flatnonzero((times >= timerange[0]) & (times <= timerange[1])) + 1
-    if points.size == 0:
-        raise ValueError("pop_rmbase(): time range does not contain samples")
-    return points.tolist()
 
 
 def _write_events_tsv(EEG: dict, fpath: str) -> None:
@@ -1027,19 +1006,17 @@ def bids_preproc(
                                     assert len(EpochBaseline) == 2, (
                                         "EpochBaseline must be a tuple of (min, max) times in seconds or None."
                                     )
-                                    single_epoch = int(EEG['trials']) == 1
-                                    times = _single_epoch_times(EEG, EpochLimits) if single_epoch else EEG['times']
+                                    times = eeg_epochtimes(EEG)
+                                    if times.size == 0:
+                                        times = np.asarray(EEG.get('times', []), dtype=float).ravel()
                                     timerange = EpochBaseline
                                     if timerange[0] is None:
-                                        timerange = (times[0] / 1000, timerange[1])
+                                        timerange = (times[0] / 1000 if times.size else 0.0, timerange[1])
                                     if timerange[1] is None:
-                                        timerange = (timerange[0], times[-1] / 1000)
+                                        timerange = (timerange[0], times[-1] / 1000 if times.size else 0.0)
                                     if pop_rmbase_in_ms:
                                         timerange = [timerange[0] * 1000, timerange[1] * 1000]
-                                    if single_epoch:
-                                        EEG = pop_rmbase(EEG, pointrange=_baseline_points(times, timerange))
-                                    else:
-                                        EEG = pop_rmbase(EEG, timerange=timerange)
+                                    EEG = pop_rmbase(EEG, timerange=timerange)
 
                                 pop_saveset(EEG, fpath_epoch)
                                 if EpochBaseline is None:
