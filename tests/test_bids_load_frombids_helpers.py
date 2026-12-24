@@ -225,6 +225,29 @@ def test_pop_load_frombids_keeps_embedded_events_without_usable_onsets(
     assert "no usable onset" in caplog.text
 
 
+def test_pop_load_frombids_merge_matches_rounded_onsets_at_512_hz(tmp_path: Path) -> None:
+    srate = 512
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    rng = np.random.default_rng(srate)
+    latencies = np.sort(rng.choice(np.arange(10, eeg["pnts"] + 1), 200, replace=False))
+    kinds = ("A", "B", "C", "D")
+    embedded = [(kinds[i % len(kinds)], int(lat)) for i, lat in enumerate(latencies)]
+    eeg["event"] = np.array([{"type": kind, "latency": lat} for kind, lat in embedded], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, srate)
+
+    lines = ["onset\tduration\ttrial_type"] + [f"{(lat - 1) / srate:.6f}\t0\t{kind}" for kind, lat in embedded]
+    events.write_text("\n".join(lines) + "\n")
+    merged, report = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+    assert report["NumEventsFromBids"] == 0
+    assert [(e["type"], int(e["latency"])) for e in merged["event"]] == embedded
+
+    events.write_text("\n".join([*lines, "0.001953\t0\tA"]) + "\n")
+    merged_extra, report_extra = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+    assert report_extra["NumEventsFromBids"] == 1
+    assert len(merged_extra["event"]) == len(embedded) + 1
+    assert (merged_extra["event"][0]["type"], merged_extra["event"][0]["latency"]) == ("A", 0.001953 * srate + 1)
+
+
 @pytest.mark.parametrize("with_later_event", [False, True])
 def test_pop_load_frombids_merge_matches_set_events_with_roundoff(tmp_path: Path, with_later_event: bool) -> None:
     eeg = pop_loadset(SAMPLE_DATASET_PATH)

@@ -52,7 +52,7 @@ def _event_type_text(value: Any) -> Any:
 # a list of column names that we interpret to contain event timing information
 event_timing_columns = ['onset', 'duration', 'sample']
 
-_MERGE_TOLERANCE_SAMPLES = 1e-6
+_MERGE_TOLERANCE_SAMPLES = 0.5
 _MISSING_COORD_FIELDS = ('theta', 'radius', 'X', 'Y', 'Z', 'sph_theta', 'sph_phi', 'sph_radius')
 
 
@@ -112,7 +112,7 @@ def pop_load_frombids(
         * ``"replace"``/``True``: replace events from EEG file with those from
           the BIDS event file.
         * ``"merge"``: keep file events and add BIDS events that do not
-          match an existing event by type and latency within 1e-6 sample.
+          match an existing event by type and latency within 0.5 sample.
         * ``"append"``: append events from the BIDS event file to those from
           the EEG file. This mode can result in duplicate events; use with
           caution.

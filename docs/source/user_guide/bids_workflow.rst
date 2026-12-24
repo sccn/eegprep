@@ -208,8 +208,9 @@ and keeps the recording's events if no usable onset remains.
 
 With ``bidsevent="merge"``, the loader keeps the recording's events. It adds
 a table event unless an existing event has the same type and a latency
-within 0.000001 sample. This allows for rounding when converting seconds
-to samples without rounding the stored latencies.
+within 0.5 sample. This absorbs rounded ``onset`` values in seconds without
+rounding the stored latencies, though millisecond onsets above 1000 Hz can
+exceed 0.5 sample and still be doubled.
 
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
