@@ -1,0 +1,3 @@
+``pop_subcomp(EEG, [])`` now rebuilds the data from all ICA components when
+every rejection flag is false, matching EEGLAB. A missing or empty flag
+vector still leaves the dataset unchanged.
