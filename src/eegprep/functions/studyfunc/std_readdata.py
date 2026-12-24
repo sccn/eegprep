@@ -19,6 +19,7 @@ from eegprep.functions.studyfunc._study_utils import (
     component_measure_axis as _shared_component_measure_axis,
     ensure_study,
     range_mask,
+    require_current_measures,
 )
 
 
@@ -41,6 +42,7 @@ def std_readdata(
 
     For ``datatype='erpim'``, the axes are times in ms and image line numbers.
     Smoothed sort values remain in the channel or cluster's ``erpimevents``.
+    Measures stored for another list of datasets raise until ``std_precomp`` runs again.
     """
     study = ensure_study(STUDY)
     _ = design, ALLEEG, kwargs
@@ -60,6 +62,7 @@ def std_readdata(
                 raise ValueError(
                     f"{measure.upper()} measures have not been precomputed for channel(s): {', '.join(missing)}"
                 )
+        require_current_measures(study, groups, measure.upper())
         data = [
             _slice_measure_data(
                 _subject_filter(_data_array(group, measure), study, subject), group, measure, timerange, freqrange
@@ -80,6 +83,7 @@ def std_readdata(
         cluster = clusters_list[cluster_index - 1]
         source = clusters_list[0] if cluster_index > 1 else cluster
         data = _data_array(source, measure)
+        require_current_measures(study, [source], measure.upper())
         if cluster_index > 1 and _subject_values(subject):
             raise ValueError("subject filter requires a parent component cache with a dataset axis")
         if cluster_index > 1:
@@ -132,6 +136,7 @@ def std_readtopo(
     source = clusters_list[0] if cluster_index > 1 else cluster
     if "topo" not in source:
         raise ValueError("component scalp topographies have not been precomputed")
+    require_current_measures(study, [source], "scalp topography")
     data = np.asarray(source["topo"], dtype=float)
     if cluster_index > 1:
         data = _cluster_component_data(source, cluster, data, components)

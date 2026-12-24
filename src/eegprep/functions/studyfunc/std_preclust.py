@@ -13,6 +13,7 @@ from eegprep.functions.studyfunc._study_utils import (
     component_dataset_axis,
     component_measure_axis,
     range_mask,
+    require_current_measures,
     within_bounds,
 )
 from eegprep.functions.studyfunc._cluster_utils import (
@@ -150,6 +151,14 @@ def _measure_matrix(
     measure: str,
     spec: dict[str, Any],
 ) -> np.ndarray:
+    if measure in COMPONENT_MEASURE_FIELDS:
+        parent = (study.get("cluster") or [{}])[0]
+        if COMPONENT_MEASURE_FIELDS[measure][0] not in parent:
+            raise ValueError(
+                f"Precomputed component measure '{measure}' is missing; "
+                f"run pop_precomp(STUDY, ALLEEG, 'components', {measure}='on') before std_preclust"
+            )
+        require_current_measures(study, [parent], f"component {measure.upper()}")
     rows = []
     for row, comp in enumerate(comps):
         study_set = int(sets[0, row])
@@ -182,11 +191,6 @@ def _component_measure_values(
         raise ValueError(f"Unsupported preclustering measure '{measure}'")
     parent = (study.get("cluster") or [{}])[0]
     data_field, time_field, freq_field = fields
-    if data_field not in parent:
-        raise ValueError(
-            f"Precomputed component measure '{measure}' is missing; "
-            f"run pop_precomp(STUDY, ALLEEG, 'components', {measure}='on') before std_preclust"
-        )
     data = np.asarray(parent[data_field], dtype=float)
     if data.ndim < 3:
         raise ValueError(f"Component measure '{measure}' requires dataset x component data")
