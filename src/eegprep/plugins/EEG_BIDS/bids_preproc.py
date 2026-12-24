@@ -9,11 +9,15 @@ from copy import deepcopy
 import contextlib
 import multiprocessing
 import time
+import uuid
 from time import time as now
 import logging
 from typing import TYPE_CHECKING, Union, Tuple, Optional, Sequence, List, Dict, Any
 
+import h5py
 import numpy as np
+import scipy.io
+from scipy.io.matlab import MatReadError
 
 from eegprep.extras import import_optional_dependency
 
@@ -28,6 +32,9 @@ from ...functions.miscfunc.misc import (
     num_cpus_from_reservation,
     num_jobs_from_reservation,
 )
+from ...functions.popfunc._matlab_fields import dataset_from_mat
+from ...functions.popfunc.pop_loadset import _is_hdf5_file
+from ...functions.popfunc.pop_loadset_h5 import _read_value
 from .bids import layout_for_fpath, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
@@ -36,6 +43,8 @@ from .coords import chanloc_has_coords
 pop_rmbase_in_ms = True
 
 logger = logging.getLogger(__name__)
+
+_CLEAN_ID_FIELD = 'eegprep_clean_id'
 
 # list of valid file extensions for raw EEG data files in BIDS format
 eeg_extensions = ('.vhdr', '.edf', '.bdf', '.set')
@@ -111,6 +120,31 @@ def _write_events_tsv(EEG: dict, fpath: str) -> None:
                 ev_dur = 0.0
             row = [ev_time, ev_dur, ev_type] + ([ev_type] if have_hed_column else [])
             print('\t'.join(str(r) for r in row), file=fp)
+
+
+def _stored_clean_id(fpath: str) -> str | None:
+    """Read the cleaning ID from a stage file without loading EEG samples."""
+    if _is_hdf5_file(fpath):
+        with h5py.File(fpath, 'r') as file:
+            node = file.get('EEG', file).get('etc')
+            etc = {} if node is None else _read_value(node, 'etc')
+    else:
+        loaded = scipy.io.loadmat(
+            fpath, variable_names=['etc'], struct_as_record=False, squeeze_me=False, appendmat=False, mat_dtype=True
+        )
+        etc = dataset_from_mat(loaded).get('etc')
+    return etc.get(_CLEAN_ID_FIELD) if isinstance(etc, dict) else None
+
+
+def _same_cleaning(fpaths: Sequence[str]) -> bool:
+    """Reuse a set of existing files if their cleaning IDs match or all predate IDs."""
+    if not all(os.path.exists(fpath) for fpath in fpaths):
+        return False
+    try:
+        return len({_stored_clean_id(fpath) for fpath in fpaths}) == 1
+    except (OSError, MatReadError, ValueError) as e:
+        logger.warning(f"Cannot read the cleaning ID of {fpaths}: {e}. Recomputing.")
+        return False
 
 
 def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str], default: Any):
@@ -245,7 +279,8 @@ def bids_preproc(
         the BIDS dataset. Defaults to '{root}/derivatives/eegprep' if not specified.
 
     SkipIfPresent : bool
-        skip processing files that already have a cleaned version present.
+        Reuse existing results. Later stages must match the cleaning ID of the
+        cleaned file on disk. Older files that all lack an ID are reused together.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -608,7 +643,7 @@ def bids_preproc(
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
-        if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
+        if SkipIfPresent and _same_cleaning(needed_files):
             logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
             with eeg_checkset_strict_mode(False):
                 EEG = pop_loadset(needed_files[-1]) if ReturnData else None
@@ -830,12 +865,12 @@ def bids_preproc(
                         }
                         StagesToGo.remove('CleanArtifacts')
 
-                        # we always save out the cleaned EEG data
+                        EEG['etc'][_CLEAN_ID_FIELD] = uuid.uuid4().hex
                         pop_saveset(EEG, fpath_cln)
                         save_stage(EEG, 8, 'window')
 
                 if WithICA:
-                    if os.path.exists(fpath_picard) and SkipIfPresent:
+                    if SkipIfPresent and _same_cleaning([fpath_cln, fpath_picard]):
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         EEG = pop_loadset(fpath_picard)
                     else:
@@ -861,7 +896,7 @@ def bids_preproc(
                     }
 
                 if WithICLabel:
-                    if os.path.exists(fpath_iclabel) and SkipIfPresent:
+                    if SkipIfPresent and _same_cleaning([fpath_cln, fpath_iclabel]):
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         EEG = pop_loadset(fpath_iclabel)
                     else:

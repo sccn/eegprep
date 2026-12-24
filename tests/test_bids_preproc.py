@@ -10,9 +10,12 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -36,6 +39,44 @@ if curhost in ['ck-carbon', 'MacBook-Pro-10.local', 'MacBook-Pro-10.lan', 'jammi
     reservation = '8GB'
 else:
     reservation = ''
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("remove_final", [False, True], ids=["early_skip", "ica_skip"])
+def test_hashed_derivatives_follow_new_cleaning(tmp_path, remove_final):
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("Sample EEG recording")
+    raw = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+    derivatives = tmp_path / "derivatives"
+    root = str(tmp_path)
+
+    bids_preproc(root, NumJobs=1, WithICA=True, UseHashes=True)
+    (picard,) = derivatives.rglob("*desc-picard#*.set")
+    (final,) = derivatives.rglob("*desc-final#*.set")
+    original_pnts = pop_loadset(str(picard))["pnts"]
+
+    pop_saveset(pop_select(pop_loadset(str(raw)), time=[0, 100]), str(raw))
+    for path in derivatives.rglob("*desc-cleaned*"):
+        path.unlink()
+    bids_preproc(root, NumJobs=1, WithICA=False, UseHashes=True)
+    (cleaned,) = derivatives.rglob("*desc-cleaned#*.set")
+    cleaned_pnts = pop_loadset(str(cleaned))["pnts"]
+    assert cleaned_pnts != original_pnts
+
+    if remove_final:
+        for path in derivatives.rglob("*desc-final*"):
+            path.unlink()
+
+    (EEG,) = bids_preproc(root, NumJobs=1, WithICA=True, UseHashes=True, ReturnData=True)
+    assert EEG["pnts"] == cleaned_pnts
+    assert pop_loadset(str(picard))["pnts"] == cleaned_pnts
+    assert pop_loadset(str(final))["pnts"] == cleaned_pnts
+
+    mtimes = picard.stat().st_mtime_ns, final.stat().st_mtime_ns
+    bids_preproc(root, NumJobs=1, WithICA=True, UseHashes=True, ReturnData=True)
+    assert (picard.stat().st_mtime_ns, final.stat().st_mtime_ns) == mtimes
 
 
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")

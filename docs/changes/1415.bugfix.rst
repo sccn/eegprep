@@ -1,0 +1,3 @@
+With ``UseHashes=True``, ``bids_preproc`` now checks that ICA, ICLabel, epoch
+and final files match the current cleaned recording. Repeating the cleaning
+without ICA no longer lets a later run reuse an outdated ICA result.

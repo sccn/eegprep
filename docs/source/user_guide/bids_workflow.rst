@@ -368,3 +368,10 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+Each new cleaning gets a unique ID in ``EEG.etc.eegprep_clean_id``. ICA,
+ICLabel, epoch and final files keep the ID of the cleaned file they came from.
+With ``SkipIfPresent=True``, ``bids_preproc`` rebuilds a file if its ID differs
+from that of the current cleaned file. With ``UseHashes=True``, files made
+with other options stay on disk until you run those options again. Older
+files are still reused together if none of them has an ID.
