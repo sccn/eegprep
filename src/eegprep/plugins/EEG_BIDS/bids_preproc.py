@@ -466,7 +466,7 @@ def bids_preproc(
         """
         if not UseHashes:
             return ''
-        # set of options in kwargs that do NOT influence the processing result; all others
+        # set of options in hash_options that do NOT influence the processing result; all others
         # are used to calc an options hash
         non_proc_options = {
             'root',
@@ -486,11 +486,16 @@ def bids_preproc(
             'runs',
             'tasks',
             'outputdir',
+            'bidschanloc',
+            'bidsevent',
+            'bidsmetadata',
+            'eventtype',
+            'WithPicard',
         }
         if ignore is not None:
             non_proc_options = non_proc_options | ignore
         # and collection of options that DO influence results
-        proc_options = {k: kwargs[k] for k in sorted(kwargs) if k not in non_proc_options}
+        proc_options = {k: hash_options[k] for k in sorted(hash_options) if k not in non_proc_options}
         options_str = ','.join([f'{k}:{v!r}' for k, v in proc_options.items()])
         # get an abbreviated options hash (note: this is only used to uniquely identify
         # the final result, but we're not currently using that for preproc options)
@@ -541,6 +546,16 @@ def bids_preproc(
     if WithICLabel and not WithICA:
         logger.warning("WithICLabel=True implies WithICA=True; setting WithICA=True.")
         WithICA = True
+    # the hash reads the options as resolved above; kwargs stays as typed for the folder run
+    hash_options = {
+        **kwargs,
+        'ApplyChanlocs': ApplyChanlocs,
+        'ApplyEvents': ApplyEvents,
+        'ApplyMetadata': ApplyMetadata,
+        'EventColumn': EventColumn,
+        'WithICA': WithICA,
+        'ICAAlgorithm': ICAAlgorithm,
+    }
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = root  # process a single file
