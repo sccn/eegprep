@@ -1,0 +1,4 @@
+``bids_preproc`` now lists cached resampling, cleaning and ICA steps when it
+rewrites the BIDS sidecar and report. New cache files store these steps in
+``EEG.etc.bids_preproc_steps``. To refresh files cached by older versions,
+delete them or run once with ``SkipIfPresent=False``.
