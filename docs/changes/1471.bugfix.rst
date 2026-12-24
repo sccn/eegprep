@@ -1,2 +1,4 @@
 ``pop_load_frombids`` now preserves fractional event latencies and avoids
 shifting events by one sample when importing BIDS onsets in seconds.
+It skips missing onsets and accounts for rounding when matching duplicate
+events in merge mode.

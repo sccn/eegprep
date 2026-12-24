@@ -203,6 +203,12 @@ with ``infer_locations=None``, locations are then inferred from the channel labe
 of ``onset × sampling rate + 1``. An onset between samples keeps its fractional
 latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
 If the events file provides a ``sample`` column, the loader uses it instead.
+When timing comes from ``onset``, the loader skips rows with a missing onset.
+
+With ``bidsevent="merge"``, the loader keeps the recording's events. It adds
+a table event unless an existing event has the same type and a latency
+within 0.000001 sample. This allows for rounding when converting seconds
+to samples without rounding the stored latencies.
 
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
