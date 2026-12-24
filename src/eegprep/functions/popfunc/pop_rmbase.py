@@ -228,6 +228,13 @@ def _remove_continuous_baseline(
 ) -> np.ndarray:
     boundaries = _continuous_boundary_starts(EEG, data.shape[1])
     if not boundaries:
+        if baseline_indices.size == 1 and not _first_event_type_is_text(EEG):
+            # pop_rmbase.m:176-178 calls rmbase() only when the first event
+            # type is text. Lines 201-204 take the mean otherwise, so one
+            # baseline sample is subtracted from the whole recording.
+            block = data[channel_indices, :]
+            data[channel_indices, :] = block - block[:, baseline_indices]
+            return data
         data[channel_indices, :] = rmbase(data[channel_indices, :], data.shape[1], baseline_indices + 1)
         return data
     segment_bounds = [0, *boundaries, data.shape[1]]
@@ -283,11 +290,23 @@ def _point_indices_from_values(values: list[float], pnts: int) -> np.ndarray:
     return np.unique(indices - 1)
 
 
-def _continuous_boundary_starts(EEG: dict[str, Any], pnts: int) -> list[int]:
+def _event_list(EEG: dict[str, Any]) -> list[Any]:
     events = EEG.get("event", [])
     if isinstance(events, np.ndarray):
         events = events.tolist()
-    if not isinstance(events, list) or not events:
+    return events if isinstance(events, list) else []
+
+
+def _first_event_type_is_text(EEG: dict[str, Any]) -> bool:
+    events = _event_list(EEG)
+    if not events or not isinstance(events[0], dict):
+        return False
+    return isinstance(events[0].get("type"), (str, bytes))
+
+
+def _continuous_boundary_starts(EEG: dict[str, Any], pnts: int) -> list[int]:
+    events = _event_list(EEG)
+    if not events:
         return []
     boundary_indices = list(eeg_findboundaries(EEG=EEG))
     found = set(boundary_indices)
