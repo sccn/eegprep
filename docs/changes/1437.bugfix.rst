@@ -1,0 +1,3 @@
+``bids_preproc`` now repeats cleaning when it cannot read a saved cleaned file,
+for example after an interrupted write. Previously, the recording failed on
+every run until the user deleted the damaged file.

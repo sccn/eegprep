@@ -10,9 +10,12 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -281,6 +284,28 @@ class TestCoordsToMm(unittest.TestCase):
                 self.assertTrue(np.array_equal(original, coords))
                 self.assertIsNot(out, coords)
                 np.testing.assert_array_equal(out, original * factor)
+
+
+def test_truncated_cleaned_file_is_recomputed(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "ds"
+    (root / "sub-01" / "eeg").mkdir(parents=True)
+    (root / "README").write_text("Sample EEG recording")
+    EEG = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60])
+    pop_saveset(EEG, str(root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"))
+
+    bids_preproc(str(root), NumJobs=1)
+    (cleaned,) = (root / "derivatives").rglob("*desc-cleaned*.set")
+    intact = cleaned.read_bytes()
+    cleaned.write_bytes(intact[: len(intact) // 2])
+    for final in (root / "derivatives").rglob("*desc-final*.set"):
+        final.unlink()
+
+    (result,) = bids_preproc(str(root), NumJobs=1, SkipIfPresent=True, ReturnData=True)
+
+    assert result is not None
+    assert pop_loadset(str(cleaned))["data"].shape[0] > 0
+    assert list((root / "derivatives").rglob("*desc-final*.set"))
 
 
 if __name__ == '__main__':
