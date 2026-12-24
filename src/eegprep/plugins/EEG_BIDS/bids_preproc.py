@@ -28,7 +28,7 @@ from ...functions.miscfunc.misc import (
     num_cpus_from_reservation,
     num_jobs_from_reservation,
 )
-from .bids import layout_for_fpath, root_for_fpath
+from .bids import layout_for_fpath, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
 
@@ -52,6 +52,17 @@ all_stages = [
     'Epoching',
     'CommonAverageReference',
 ]
+
+
+def _checked_outputdir(outputdir: str, root: str) -> str:
+    # An absolute path keeps gen_derived_fpath from treating './eegprep' as a bare name.
+    destination = os.path.abspath(resolve_outputdir(outputdir, root))
+    if os.path.isdir(destination) and os.path.samefile(destination, root):
+        raise ValueError(
+            f"bids_preproc: OutputDir resolves to the input dataset root ({destination}). "
+            "Pass OutputDir='eegprep' or another separate folder."
+        )
+    return destination
 
 
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
@@ -240,9 +251,12 @@ def bids_preproc(
         A sequence of task names or single task to filter the files by. If empty, all
         tasks are included (default is an empty sequence).
     OutputDir : str
-        The name of the subdirectory where cleaned files will be saved. This can start
-        with the placeholder '{root}' which will be replaced with the root path of
-        the BIDS dataset. Defaults to '{root}/derivatives/eegprep' if not specified.
+        Destination for derivative files. The default is '{root}/derivatives/eegprep',
+        where '{root}' is the dataset root. A single folder name with or without
+        a trailing separator goes under '{root}/derivatives/'. Paths starting with
+        'derivatives/' start at the dataset root. Other relative paths, including
+        '.' and '..', start in the current working directory. Absolute paths are
+        used as given. The destination must differ from the dataset root.
 
     SkipIfPresent : bool
         skip processing files that already have a cleaned version present.
@@ -519,6 +533,7 @@ def bids_preproc(
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = root  # process a single file
+        OutputDir = _checked_outputdir(OutputDir, root_for_fpath(os.path.abspath(fn)))
         if _n_skipped is None:
             _n_skipped = multiprocessing.Value('i', 0)
 
@@ -542,8 +557,7 @@ def bids_preproc(
         if ReportDir is not None:
             # redirect report to a separate directory (e.g., 'code/reports')
             report_base = os.path.basename(fpath_report)
-            resolved_output = OutputDir.format(root=root_for_fpath(fn)) if '{root}' in OutputDir else OutputDir
-            fpath_report = os.path.join(resolved_output, ReportDir, report_base)
+            fpath_report = os.path.join(OutputDir, ReportDir, report_base)
 
         # JSON report file
         if os.path.exists(fpath_report):
@@ -1181,13 +1195,12 @@ def bids_preproc(
                     logger.error(f"Failed to write report file {fpath_report}: {e}")
 
     elif os.path.isdir(root):
+        OutputDir = _checked_outputdir(OutputDir, root)
         all_files = bids_list_eeg_files(root, subjects=Subjects, sessions=Sessions, runs=Runs, tasks=Tasks)
         n_jobs = 1 if is_debug() else num_jobs_from_reservation(ReservePerJob)
         n_total = len(all_files)
         t0 = now()
 
-        if '{root}' in OutputDir:
-            OutputDir = OutputDir.replace('{root}', root)
         _copy_misc_root_files(root, OutputDir, exclude=all_files)
 
         # rewrite the dataset_description.json file
