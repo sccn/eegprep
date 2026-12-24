@@ -375,5 +375,7 @@ changing preprocessing parameters, either remove the old derivative folder, set
 reflected in intermediate file names.
 
 With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
-hash. Changing them does not repeat the earlier stages, and the renamed stage is
-still written under its new label.
+hash. A new label for a later stage reuses the saved files of the earlier
+stages, and the renamed stage is written under its new label. With ICLabel, the
+ICA file is saved only when ``MinimizeDiskUsage=False``. Without it, the ICA can
+run again.

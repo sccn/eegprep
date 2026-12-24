@@ -1,5 +1,7 @@
 With ``UseHashes=True``, a change of ``FinalDesc`` or ``StageNames`` in
-``bids_preproc`` no longer changes the hash and no longer repeats the earlier
-stages. The renamed stage is still written under its new label. All hashes
+``bids_preproc`` no longer changes the hash. A new label for a later stage
+reuses the saved files of the earlier stages, and the renamed stage is written
+under its new label. With ICLabel, the ICA file is saved only when
+``MinimizeDiskUsage=False``. Without it, the ICA can run again. All hashes
 change once, so stored hashed files are computed again at the next run, after
 which the old files can be deleted.
