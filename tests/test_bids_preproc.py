@@ -2,6 +2,7 @@
 Test suite for bids_preproc.py
 """
 
+import json
 import logging
 import os
 import shutil
@@ -10,9 +11,12 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -218,6 +222,56 @@ class TestBidsPreproc(DebuggableTestCase):
                 EpochBaseline=[None, 0],
                 MinimizeDiskUsage=False,
             )
+
+
+def test_numpy_options_write_same_json_as_plain_values(tmp_path):
+    pytest.importorskip("bids")
+    plain = tmp_path / "plain"
+    numpy_options = tmp_path / "numpy"
+    recording = "sub-01/eeg/sub-01_task-rest_eeg.set"
+    (plain / recording).parent.mkdir(parents=True)
+    (plain / "dataset_description.json").write_text(json.dumps({"Name": "Test", "BIDSVersion": "1.9.0"}))
+    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), point=[1, 2305])
+    pop_saveset(eeg, str(plain / recording))
+    shutil.copytree(plain, numpy_options)
+
+    def run(folder, **options):
+        out = folder / "derivatives" / "eegprep"
+        bids_preproc(
+            str(folder / recording),
+            OutputDir=str(out),
+            NumJobs=1,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            **options,
+        )
+        results = out / "sub-01" / "eeg"
+        report = json.loads((results / "sub-01_task-rest_desc-report_eeg.json").read_text())
+        assert report["Errors"] == []
+        del report["LastUpdated"]
+        return (results / "sub-01_task-rest_eeg.json").read_text(), report
+
+    expected = run(
+        plain,
+        SamplingRate=100,
+        NumSamples=50,
+        ChannelCriterionMaxBadTime=0.5,
+        WindowCriterionTolerances=(-np.inf, 7.0),
+        BurstCriterionRefTolerances=(-np.inf, 5.5),
+    )
+    actual = run(
+        numpy_options,
+        SamplingRate=np.int64(100),
+        NumSamples=np.int32(50),
+        ChannelCriterionMaxBadTime=np.float32(0.5),
+        WindowCriterionTolerances=np.array([-np.inf, 7.0]),
+        BurstCriterionRefTolerances=np.array([-np.inf, 5.5]),
+    )
+    assert actual == expected
 
 
 class TestWriteEventsTsv(unittest.TestCase):

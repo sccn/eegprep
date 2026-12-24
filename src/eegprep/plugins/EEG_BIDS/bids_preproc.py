@@ -28,6 +28,7 @@ from ...functions.miscfunc.misc import (
     num_cpus_from_reservation,
     num_jobs_from_reservation,
 )
+from ...functions.popfunc._file_io import json_safe
 from .bids import layout_for_fpath, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
@@ -1144,7 +1145,7 @@ def bids_preproc(
                     return obj
 
                 with open(fpath_eeg, 'w', newline='\n') as fp:
-                    json.dump(_json_safe(content), fp, indent=4)
+                    json.dump(_json_safe(json_safe(content)), fp, indent=4)
 
             return EEG if ReturnData else None
         except ExceptionUnlessDebug as e:
@@ -1176,7 +1177,7 @@ def bids_preproc(
                 try:
                     os.makedirs(os.path.dirname(fpath_report), exist_ok=True)
                     with open(fpath_report, 'w', newline='\n') as f:
-                        json.dump(report, f, indent=4)
+                        json.dump(json_safe(report), f, indent=4)
                 except OSError as e:
                     logger.error(f"Failed to write report file {fpath_report}: {e}")
 
