@@ -40,9 +40,10 @@ pop_erpimage(EEG, typeplot, channel, projchan, titleplot, smooth, decimate,
   within a time window `[start end]` in milliseconds
   (EEGLAB's help says seconds, but its event lookup uses milliseconds).
   Text values sort alphabetically.
-  When an epoch has several matching events,
-  the first latency or the last value of another field is used,
-  and several latencies in one epoch are reported in a warning.
+  When an epoch has several matching events, EEGPrep checks types in the order
+  you list them and keeps recording order within each type.
+  It uses the first matching latency or the last matching value of another field.
+  Listing a type twice repeats its matches. Multiple latencies in one epoch trigger a warning.
   Epochs without a matching event are left out with a warning that lists them;
   when no epoch matches, `pop_erpimage` raises an error naming the types and the window.
   Without a field the trials keep their order,

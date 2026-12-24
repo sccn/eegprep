@@ -307,6 +307,20 @@ def test_parity_getepochevent_empty_text_type_selects_all_events(eeglab_backend)
         )
 
 
+def test_parity_getepochevent_follows_requested_type_order(eeglab_backend):
+    eeg = _reference_epoched_events(eeglab_backend, duration=True)
+    rt_first = np.array([["rt", "square"]], dtype=object)
+    square_first = np.array([["square", "rt"]], dtype=object)
+    for types, field, expected, all_expected in (
+        (rt_first, "latency", [1000, 1300, 1400], [1000, 1300, 1000, 1400, 1000]),
+        (square_first, "latency", [1000, 1000, 1000], [1000, 1000, 1300, 1000, 1400]),
+        (rt_first, "duration", [100, 200, 400], [100, 300, 200, 500, 400]),
+        (square_first, "duration", [100, 300, 500], [100, 200, 300, 400, 500]),
+    ):
+        arguments = ("type", types, "fieldname", field)
+        _assert_reference_epoch_values(eeglab_backend, eeg, arguments, expected, all_expected)
+
+
 @eeglab_test("unittesting_popfunc/eeg_insertbound/popfunc_eeg_insertbound_wrapperTest.m", "test_pass_general")
 def test_reference_insertbound_original_epoched_events(eeglab_backend):
     eeg = _reference_epoched_events(eeglab_backend)
@@ -820,6 +834,28 @@ def test_eeg_getepochevent_nonempty_type_filters_still_match_exactly(requested):
     values, all_values = eeg_getepochevent(_epoched_event_eeg(), type=requested, fieldname="latency")
     assert np.isnan(values).all()
     assert all_values == [[], [], []]
+
+
+@pytest.mark.parametrize(
+    "types, field, expected, matches",
+    [
+        (["rt", "square"], "latency", [1000, 1300, 1400], [[1000], [1300, 1000], [1400, 1000]]),
+        (["square", "rt"], "latency", [1000, 1000, 1000], [[1000], [1000, 1300], [1000, 1400]]),
+        (["rt", "rt"], "latency", [np.nan, 1300, 1400], [[], [1300, 1300], [1400, 1400]]),
+        (["rt", "square"], "urevent", [0, 1, 3], [[0], [2, 1], [4, 3]]),
+        (["square", "rt"], "urevent", [0, 2, 4], [[0], [1, 2], [3, 4]]),
+        (
+            np.array([["rt", "square"]], dtype=object),
+            "latency",
+            [1000, 1300, 1400],
+            [[1000], [1300, 1000], [1400, 1000]],
+        ),
+    ],
+)
+def test_eeg_getepochevent_follows_requested_type_order(types, field, expected, matches):
+    values, all_values = eeg_getepochevent(_epoched_event_eeg(), type=types, fieldname=field)
+    np.testing.assert_equal(values, expected)
+    assert all_values == matches
 
 
 def test_eeg_insertbound_current_suite_general_case():

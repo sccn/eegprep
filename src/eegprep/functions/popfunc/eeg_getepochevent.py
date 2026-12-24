@@ -24,6 +24,9 @@ def eeg_getepochevent(
     As in EEGLAB, numeric event types match by value (``2``, ``2.0`` and
     ``"2"``) and text types match exactly.
     An empty ``type`` (``None``, ``[]`` or ``""``) selects all events.
+    Matches follow the requested type order, then recording order within each
+    type. Repeated types repeat their matches. Each epoch returns the first
+    matching latency or the last matching value of any other field.
     Events of continuous data, where no event has an ``epoch`` field, belong to epoch 1.
 
     Raises:
@@ -42,8 +45,8 @@ def eeg_getepochevent(
     epoch_values: list[Any] = [np.nan] * trial_count
     all_epoch_values: list[list[Any]] = [[] for _ in range(trial_count)]
 
-    for number, event in enumerate(events, start=1):
-        if not _matches_type(event.get("type"), event_types) or field_name not in event:
+    for number, event in _events_in_request_order(events, event_types):
+        if field_name not in event:
             continue
         epoch = _event_epoch(event, number, trial_count) if has_epochs else 1
         latency_ms = float(
@@ -150,12 +153,23 @@ def _is_numeric_pair(value: Any) -> bool:
     return array.size == 2 and np.issubdtype(array.dtype, np.number)
 
 
-def _matches_type(value: Any, requested: Any) -> bool:
-    # eeg_getepochevent.m:171,191 skips type filtering when isempty('') is true.
-    if requested is None or (isinstance(requested, (str, list, tuple, np.ndarray)) and len(requested) == 0):
-        return True
-    requested_values = [requested] if isinstance(requested, (str, int, float, np.number)) else list(requested)
-    return any(_same_type(value, candidate) for candidate in requested_values)
+def _events_in_request_order(events: list[dict[str, Any]], requested: Any) -> list[tuple[int, dict[str, Any]]]:
+    numbered = list(enumerate(events, start=1))
+    # eeg_getepochevent.m lines 171 and 191 skip the type filter when isempty('') is true.
+    if requested is None or (isinstance(requested, str) and not requested):
+        return numbered
+    if not np.isscalar(requested) and not isinstance(requested, np.ndarray):
+        requested = list(requested)
+    candidates = np.asarray(requested, dtype=object).ravel()
+    if not candidates.size:
+        return numbered
+    # eeg_getepochevent.m lines 191 to 204 concatenate matches once per requested type.
+    return [
+        (number, event)
+        for candidate in candidates
+        for number, event in numbered
+        if _same_type(event.get("type"), candidate)
+    ]
 
 
 def _same_type(event_type: Any, candidate: Any) -> bool:
