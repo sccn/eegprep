@@ -15,6 +15,7 @@ import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase, is_debug
@@ -414,6 +415,61 @@ class TestCoordsToMm(unittest.TestCase):
                 self.assertTrue(np.array_equal(original, coords))
                 self.assertIsNot(out, coords)
                 np.testing.assert_array_equal(out, original * factor)
+
+
+def _dataset_with_cleaned_file(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "ds"
+    (root / "sub-01" / "eeg").mkdir(parents=True)
+    (root / "README").write_text("Sample EEG recording")
+    EEG = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60])
+    pop_saveset(EEG, str(root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"))
+
+    bids_preproc(str(root), NumJobs=1)
+    (cleaned,) = (root / "derivatives").rglob("*desc-cleaned*.set")
+    for final in (root / "derivatives").rglob("*desc-final*.set"):
+        final.unlink()
+    return root, cleaned
+
+
+def _mark_fdt_and_remove_set(cleaned):
+    samples = cleaned.with_suffix(".fdt")
+    cleaned.unlink()
+    original = samples.read_bytes()
+    marked = bytes([original[0] ^ 0xFF]) + original[1:]
+    samples.write_bytes(marked)
+    return samples, marked
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+def test_protected_fdt_is_kept_when_cleaned_set_is_missing(tmp_path):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+    samples, marked = _mark_fdt_and_remove_set(cleaned)
+    inode = samples.stat().st_ino
+    samples.chmod(0)
+    try:
+        if os.access(samples, os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (result,) = bids_preproc(str(root), NumJobs=1, SkipIfPresent=True, ReturnData=True)
+        assert result is None
+        assert samples.stat().st_mode & 0o777 == 0
+        assert samples.stat().st_ino == inode
+    finally:
+        samples.chmod(0o600)
+    assert samples.read_bytes() == marked
+    (report,) = (root / "derivatives").rglob("*desc-report*.json")
+    assert samples.name in json.loads(report.read_text())["Errors"][0]["Message"]
+
+
+def test_readable_fdt_without_cleaned_set_is_recomputed(tmp_path):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+    samples, marked = _mark_fdt_and_remove_set(cleaned)
+
+    (result,) = bids_preproc(str(root), NumJobs=1, SkipIfPresent=True, ReturnData=True)
+
+    assert result is not None
+    assert cleaned.exists()
+    assert samples.read_bytes() != marked
 
 
 def _strict_json(path):
