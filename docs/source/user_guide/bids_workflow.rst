@@ -368,3 +368,9 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+With ``UseHashes=True``, each option set writes its own metadata files. Their
+names carry the same ``desc`` label as the final recording. Earlier stages of
+the same run have no metadata files of their own. Older versions left shared
+metadata files in the derivatives folder. Remove those files by hand or
+delete the old derivatives folder before running preprocessing again.

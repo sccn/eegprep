@@ -1,0 +1,4 @@
+With ``UseHashes=True``, ``bids_preproc`` now gives the events, channels,
+electrodes, coordinate system and EEG metadata files the same label as the
+final recording so different option sets no longer overwrite each other's
+metadata. The default filenames are unchanged.

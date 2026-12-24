@@ -271,6 +271,8 @@ def bids_preproc(
         Whether to bake hashes into intermediate file names; if you experiment
         with alternative preprocessing settings, it is recommended to enable this or disable
         the SkipIfPresent option since otherwise the routine may pick up a stale result.
+        With hashes enabled, the events, channels, electrodes, coordsystem and
+        _eeg.json files carry the label of the final recording.
     ReturnData : bool
         Whether to return the final EEG data objects as a list. Note that this can use
         quite a lot of memory for large studies and it may be better to iterate over
@@ -523,19 +525,16 @@ def bids_preproc(
             _n_skipped = multiprocessing.Value('i', 0)
 
         late_opts = {'WithInterp', 'EpochLimits', 'EpochEvents', 'EpochBaseline', 'CommonAverageReference'}
-        fpath_cln = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[0] + hash_suffix(ignore={'WithICA', 'WithICLabel'} | late_opts)
-        )
-        fpath_picard = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[1] + hash_suffix(ignore={'WithICLabel'} | late_opts)
-        )
-        fpath_iclabel = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[2] + hash_suffix(ignore=late_opts)
-        )
-        fpath_epoch = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[3] + hash_suffix(ignore={'CommonAverageReference'})
-        )
-        fpath_final = gen_derived_fpath(fn, outputdir=OutputDir, keyword='desc-final' + hash_suffix())
+        kw_cln = StageNames[0] + hash_suffix(ignore={'WithICA', 'WithICLabel'} | late_opts)
+        kw_picard = StageNames[1] + hash_suffix(ignore={'WithICLabel'} | late_opts)
+        kw_iclabel = StageNames[2] + hash_suffix(ignore=late_opts)
+        kw_epoch = StageNames[3] + hash_suffix(ignore={'CommonAverageReference'})
+        kw_final = 'desc-final' + hash_suffix()
+        fpath_cln = gen_derived_fpath(fn, outputdir=OutputDir, keyword=kw_cln)
+        fpath_picard = gen_derived_fpath(fn, outputdir=OutputDir, keyword=kw_picard)
+        fpath_iclabel = gen_derived_fpath(fn, outputdir=OutputDir, keyword=kw_iclabel)
+        fpath_epoch = gen_derived_fpath(fn, outputdir=OutputDir, keyword=kw_epoch)
+        fpath_final = gen_derived_fpath(fn, outputdir=OutputDir, keyword=kw_final)
         fpath_report = gen_derived_fpath(
             fn, outputdir=OutputDir, keyword='desc-report' + hash_suffix(), extension='.json'
         )
@@ -606,6 +605,14 @@ def bids_preproc(
 
         if need_final:
             needed_files += [fpath_final]
+        stage_keywords = {
+            fpath_cln: kw_cln,
+            fpath_picard: kw_picard,
+            fpath_iclabel: kw_iclabel,
+            fpath_epoch: kw_epoch,
+            fpath_final: kw_final,
+        }
+        sidecar_keyword = stage_keywords[needed_files[-1]] if UseHashes else ''
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
         if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
@@ -1027,11 +1034,15 @@ def bids_preproc(
 
                 # rewrite the events file
                 if len(EEG['event']):
-                    fpath_events = gen_derived_fpath(fn, outputdir=OutputDir, suffix='events', extension='.tsv')
+                    fpath_events = gen_derived_fpath(
+                        fn, outputdir=OutputDir, keyword=sidecar_keyword, suffix='events', extension='.tsv'
+                    )
                     _write_events_tsv(EEG, fpath_events)
 
                 # rewrite the channels file
-                fpath_channels = gen_derived_fpath(fn, outputdir=OutputDir, suffix='channels', extension='.tsv')
+                fpath_channels = gen_derived_fpath(
+                    fn, outputdir=OutputDir, keyword=sidecar_keyword, suffix='channels', extension='.tsv'
+                )
                 with open(fpath_channels, 'w', newline='\n') as fp:
                     print('name\ttype\tunits', file=fp)
                     for ch in EEG['chanlocs']:
@@ -1040,7 +1051,9 @@ def bids_preproc(
                         print(f"{ch['labels']}\t{ch_type}\t{ch_unit}", file=fp)
 
                 # rewrite the electrodes file
-                fpath_elecs = gen_derived_fpath(fn, outputdir=OutputDir, suffix='electrodes', extension='.tsv')
+                fpath_elecs = gen_derived_fpath(
+                    fn, outputdir=OutputDir, keyword=sidecar_keyword, suffix='electrodes', extension='.tsv'
+                )
                 with open(fpath_elecs, 'w', newline='\n') as fp:
                     print('name\tx\ty\tz', file=fp)
                     for ch in EEG['chanlocs']:
@@ -1048,7 +1061,9 @@ def bids_preproc(
                             print(f"{ch['labels']}\t{ch['X']}\t{ch['Y']}\t{ch['Z']}", file=fp)
 
                 # rewrite/update the coordsystem file
-                fpath_coordsystem = gen_derived_fpath(fn, outputdir=OutputDir, suffix='coordsystem', extension='.json')
+                fpath_coordsystem = gen_derived_fpath(
+                    fn, outputdir=OutputDir, keyword=sidecar_keyword, suffix='coordsystem', extension='.json'
+                )
                 coordsystem = EEG['etc'].get('BIDSCoordsystem', {})
                 coordsystem.update(
                     {
@@ -1061,7 +1076,9 @@ def bids_preproc(
                     json.dump(coordsystem, fp, indent=4)
 
                 # rewrite/update the _eeg.json file
-                fpath_eeg = gen_derived_fpath(fn, outputdir=OutputDir, suffix='eeg', extension='.json')
+                fpath_eeg = gen_derived_fpath(
+                    fn, outputdir=OutputDir, keyword=sidecar_keyword, suffix='eeg', extension='.json'
+                )
                 if os.path.exists(fpath_eeg):
                     content = read_bids_json(fpath_eeg)
                 else:

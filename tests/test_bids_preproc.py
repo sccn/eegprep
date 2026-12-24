@@ -2,6 +2,8 @@
 Test suite for bids_preproc.py
 """
 
+import csv
+import json
 import logging
 import os
 import shutil
@@ -12,7 +14,7 @@ import unittest
 import numpy as np
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -36,6 +38,83 @@ if curhost in ['ck-carbon', 'MacBook-Pro-10.local', 'MacBook-Pro-10.lan', 'jammi
     reservation = '8GB'
 else:
     reservation = ''
+
+
+METADATA_SUFFIXES = ('eeg.json', 'events.tsv', 'channels.tsv', 'electrodes.tsv', 'coordsystem.json')
+
+
+def _preproc_dataset(tmp_path):
+    root = tmp_path / 'ds'
+    recording = root / 'sub-01' / 'eeg' / 'sub-01_task-rest_eeg.set'
+    recording.parent.mkdir(parents=True)
+    (root / 'dataset_description.json').write_text(json.dumps({'Name': 'test', 'BIDSVersion': '1.9.0'}))
+    shutil.copy(SAMPLE_DATASET_PATH.with_name('eeglab_data_hdf5.set'), recording)
+    options = dict(
+        Highpass='off',
+        FlatlineCriterion='off',
+        ChannelCriterion='off',
+        LineNoiseCriterion='off',
+        BurstCriterion='off',
+        WindowCriterion='off',
+        WithInterp=False,
+        WithICA=False,
+        WithICLabel=False,
+        CommonAverageReference=False,
+        NumJobs=1,
+        ReturnData=False,
+    )
+    return str(recording), root / 'derivatives' / 'eegprep' / 'sub-01' / 'eeg', options
+
+
+def test_hashed_metadata_matches_each_final_recording(tmp_path):
+    recording, out, options = _preproc_dataset(tmp_path)
+    labels = [ch['labels'] for ch in pop_loadset(recording)['chanlocs'][:8]]
+    bids_preproc(
+        recording,
+        UseHashes=True,
+        SamplingRate=100,
+        Channels=labels,
+        EpochEvents=['square'],
+        EpochLimits=(-0.2, 0.5),
+        **options,
+    )
+    (epoch_file,) = out.glob('*desc-epoch*_eeg.set')
+    first_run = set(out.glob('*.set'))
+    bids_preproc(recording, UseHashes=True, **options)
+    (continuous_file,) = set(out.glob('*.set')) - first_run
+
+    epoched = pop_loadset(str(epoch_file))
+    continuous = pop_loadset(str(continuous_file))
+    assert epoched['srate'] != continuous['srate']
+    assert epoched['nbchan'] != continuous['nbchan']
+    assert len(epoched['event']) != len(continuous['event'])
+
+    for path, eeg, kind in [(epoch_file, epoched, 'epoched'), (continuous_file, continuous, 'continuous')]:
+        stem = path.name.removesuffix('_eeg.set')
+        metadata = json.loads((out / f'{stem}_eeg.json').read_text())
+        assert metadata['SamplingFrequency'] == eeg['srate']
+        assert metadata['RecordingType'] == kind
+        if kind == 'continuous':
+            assert 'pop_resample' not in metadata['SoftwareFilters']
+            assert 'pop_epoch' not in metadata['SoftwareFilters']
+        with (out / f'{stem}_channels.tsv').open() as fp:
+            assert [row['name'] for row in csv.DictReader(fp, delimiter='\t')] == [
+                ch['labels'] for ch in eeg['chanlocs']
+            ]
+        with (out / f'{stem}_events.tsv').open() as fp:
+            assert len(list(csv.DictReader(fp, delimiter='\t'))) == len(eeg['event'])
+        assert (out / f'{stem}_electrodes.tsv').is_file()
+        assert (out / f'{stem}_coordsystem.json').is_file()
+
+    for suffix in METADATA_SUFFIXES:
+        assert not (out / f'sub-01_task-rest_{suffix}').exists()
+
+
+def test_unhashed_metadata_keeps_plain_names(tmp_path):
+    recording, out, options = _preproc_dataset(tmp_path)
+    bids_preproc(recording, UseHashes=False, **options)
+    for suffix in METADATA_SUFFIXES:
+        assert (out / f'sub-01_task-rest_{suffix}').is_file()
 
 
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")
