@@ -469,7 +469,7 @@ def pop_load_frombids(
                     durations = events['duration'].to_numpy(dtype=float)
                 except KeyError:
                     # fall back to zero duration
-                    durations = np.zeros_like(onsets, dtype=float)
+                    durations = np.zeros(len(ev_lats), dtype=float)
                 # bids_importeventfile.m:68 stores duration*srate, including 0 and NaN.
                 ev_durs = Fs * durations
 
