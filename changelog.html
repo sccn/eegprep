@@ -505,6 +505,14 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p>Pipeline files now honor quoted <code class="docutils literal notranslate"><span class="pre">'off'</span></code> and <code class="docutils literal notranslate"><span class="pre">'on'</span></code> for <code class="docutils literal notranslate"><span class="pre">minphase</span></code>,
+<code class="docutils literal notranslate"><span class="pre">usefftfilt</span></code>, <code class="docutils literal notranslate"><span class="pre">keep_ref</span></code> (or <code class="docutils literal notranslate"><span class="pre">keepref</span></code>), <code class="docutils literal notranslate"><span class="pre">deterministic</span></code>, <code class="docutils literal notranslate"><span class="pre">reorder</span></code>,
+and <code class="docutils literal notranslate"><span class="pre">output.overwrite</span></code>. Unquoted <code class="docutils literal notranslate"><span class="pre">refica:</span> <span class="pre">off</span></code> now skips rereferencing
+the ICA decomposition, and <code class="docutils literal notranslate"><span class="pre">refica:</span> <span class="pre">on</span></code> rereferences it.
+<code class="docutils literal notranslate"><span class="pre">pipeline</span> <span class="pre">validate</span></code> now rejects values such as <code class="docutils literal notranslate"><span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">'yes'</span></code>,
+<code class="docutils literal notranslate"><span class="pre">'no'</span></code>, <code class="docutils literal notranslate"><span class="pre">'true'</span></code>, <code class="docutils literal notranslate"><span class="pre">'false'</span></code>, and <code class="docutils literal notranslate"><span class="pre">''</span></code> for these options.
+<code class="docutils literal notranslate"><span class="pre">deterministic:</span> <span class="pre">null</span></code> and <code class="docutils literal notranslate"><span class="pre">reorder:</span> <span class="pre">null</span></code> now use the default (on).
+Previously, both switched the option off. (#1416)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now writes the recording report
 (<code class="docutils literal notranslate"><span class="pre">*_desc-report_eeg.json</span></code>) as strict JSON. Infinite and NaN values, such as
 the default lower bounds of <code class="docutils literal notranslate"><span class="pre">BurstCriterionRefTolerances</span></code> and
