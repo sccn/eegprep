@@ -133,14 +133,19 @@ def _write_events_tsv(EEG: dict, fpath: str) -> None:
 
 
 def _stored_clean_id(fpath: str) -> str | None:
-    """Read the cleaning ID from a stage file without loading EEG samples."""
+    """Read the cleaning ID from top-level fields or a nested EEG structure."""
     if _is_hdf5_file(fpath):
         with h5py.File(fpath, 'r') as file:
             node = file.get('EEG', file).get('etc')
             etc = {} if node is None else _read_value(node, 'etc')
     else:
         loaded = scipy.io.loadmat(
-            fpath, variable_names=['etc'], struct_as_record=False, squeeze_me=False, appendmat=False, mat_dtype=True
+            fpath,
+            variable_names=['etc', 'EEG'],
+            struct_as_record=False,
+            squeeze_me=False,
+            appendmat=False,
+            mat_dtype=True,
         )
         etc = dataset_from_mat(loaded).get('etc')
     return etc.get(_CLEAN_ID_FIELD) if isinstance(etc, dict) else None

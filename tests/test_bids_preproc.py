@@ -12,6 +12,7 @@ import unittest
 
 import numpy as np
 import pytest
+import scipy.io
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -43,7 +44,7 @@ else:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("final_state", ["present", "missing", "annex_pointer"])
+@pytest.mark.parametrize("final_state", ["present", "missing", "annex_pointer", "nested"])
 def test_hashed_derivatives_follow_new_cleaning(tmp_path, final_state):
     pytest.importorskip("bids")
     (tmp_path / "README").write_text("Sample EEG recording")
@@ -71,6 +72,11 @@ def test_hashed_derivatives_follow_new_cleaning(tmp_path, final_state):
             path.unlink()
     elif final_state == "annex_pointer":
         final.write_bytes(b"/annex/objects/SHA256E-s4788508--" + b"a" * 64 + b".set\n")
+    elif final_state == "nested":
+        # EEGLAB can save one EEG structure in compressed (v7) or uncompressed (v6) form.
+        for path in (cleaned, picard, final):
+            fields = {k: v for k, v in scipy.io.loadmat(path).items() if not k.startswith("__")}
+            scipy.io.savemat(path, {"EEG": fields}, do_compression=path == cleaned, long_field_names=True)
 
     (EEG,) = bids_preproc(root, NumJobs=1, WithICA=True, UseHashes=True, ReturnData=True)
     assert EEG["pnts"] == cleaned_pnts
