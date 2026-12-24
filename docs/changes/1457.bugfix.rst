@@ -1,0 +1,4 @@
+``bids_preproc`` now repeats the ICA or the ICLabel step when it cannot read
+the saved file of that step, for example after an interrupted write.
+Previously, the recording failed on every run until the user deleted the
+damaged file.

@@ -835,10 +835,15 @@ def bids_preproc(
                         save_stage(EEG, 8, 'window')
 
                 if WithICA:
+                    ica_loaded = False
                     if os.path.exists(fpath_picard) and SkipIfPresent:
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
-                        EEG = pop_loadset(fpath_picard)
-                    else:
+                        try:
+                            EEG = pop_loadset(fpath_picard)
+                            ica_loaded = True
+                        except (OSError, ValueError) as e:
+                            logger.warning(f"Failed to load existing ICA file {fpath_picard}: {e}. Recomputing.")
+                    if not ica_loaded:
                         if ICAAlgorithm == 'picard':
                             EEG = eeg_picard(EEG)
                         elif ICAAlgorithm == 'amica':
@@ -861,10 +866,15 @@ def bids_preproc(
                     }
 
                 if WithICLabel:
+                    iclabel_loaded = False
                     if os.path.exists(fpath_iclabel) and SkipIfPresent:
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
-                        EEG = pop_loadset(fpath_iclabel)
-                    else:
+                        try:
+                            EEG = pop_loadset(fpath_iclabel)
+                            iclabel_loaded = True
+                        except (OSError, ValueError) as e:
+                            logger.warning(f"Failed to load existing ICLabel file {fpath_iclabel}: {e}. Recomputing.")
+                    if not iclabel_loaded:
                         EEG = iclabel(EEG)
 
                         # Flag components based on ICLabel classifications
