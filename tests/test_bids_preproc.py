@@ -224,6 +224,13 @@ class TestBidsPreproc(DebuggableTestCase):
             )
 
 
+def _strict_loads(text):
+    def reject(token):
+        raise ValueError(f"Invalid JSON number {token}")
+
+    return json.loads(text, parse_constant=reject)
+
+
 @pytest.fixture
 def sidecar_recording(tmp_path):
     pytest.importorskip("bids")
@@ -276,6 +283,10 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
         assert eeg["srate"] == 100
     else:
         assert eeg["icaweights"].size > 0
+    report = max(reused.rglob("*_desc-report*_eeg.json"), key=lambda path: path.stat().st_mtime_ns)
+    for steps in (_strict_loads(eeg["etc"]["bids_preproc_steps"]), _strict_loads(report.read_text())):
+        assert steps["CleanArtifacts"]["BurstCriterionRefTolerances"] == ["-inf", 5.5]
+        assert steps["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
     filters = json.loads((reused / sidecar).read_text())["SoftwareFilters"]
     assert step in filters
     assert filters == json.loads((fresh / sidecar).read_text())["SoftwareFilters"]

@@ -123,7 +123,7 @@ def _record_steps(EEG: dict, report: dict, stages: tuple[str, ...]) -> None:
     # A JSON string preserves nulls and numeric types through the .set round trip.
     steps = _recorded_steps(EEG)
     steps.update({stage: report[stage] for stage in stages})
-    EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(steps)
+    EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(steps), allow_nan=False)
 
 
 def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str], default: Any):
@@ -136,6 +136,17 @@ def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str
     if new is None:
         new = default
     return new
+
+
+def _json_safe(obj):
+    """Replace non-finite floats with strings for JSON compliance."""
+    if isinstance(obj, float) and not np.isfinite(obj):
+        return str(obj)  # "-inf" / "inf" / "nan"
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_safe(v) for v in obj]
+    return obj
 
 
 def bids_preproc(
@@ -1150,19 +1161,8 @@ def bids_preproc(
                     if (flt := filter_report.get(in_report, {'Applied': False})).pop('Applied'):
                         sw_filts[in_filters] = flt
 
-                # write the updated content back (ensure JSON-safe values)
-                def _json_safe(obj):
-                    """Replace non-finite floats with strings for JSON compliance."""
-                    if isinstance(obj, float) and not np.isfinite(obj):
-                        return str(obj)  # "-inf" / "inf" / "nan"
-                    if isinstance(obj, dict):
-                        return {k: _json_safe(v) for k, v in obj.items()}
-                    if isinstance(obj, (list, tuple)):
-                        return [_json_safe(v) for v in obj]
-                    return obj
-
                 with open(fpath_eeg, 'w', newline='\n') as fp:
-                    json.dump(_json_safe(content), fp, indent=4)
+                    json.dump(_json_safe(content), fp, indent=4, allow_nan=False)
 
             return EEG if ReturnData else None
         except ExceptionUnlessDebug as e:
