@@ -384,6 +384,13 @@ def bids_preproc(
     MinimizeDiskUsage : bool
         whether to minimize disk usage by not saving some intermediate files (specifically
         the PICARD output if WithICLabel=False). Default True.
+    SaveIntermediateStages : bool
+        Also save the data after each stage computed in this call as
+        <recording>_stage<NN>_<name>_py.set in IntermediateDir. Default False.
+        Stages loaded from existing files are not saved again. Set SkipIfPresent=False
+        to save all stages.
+    IntermediateDir : str or None
+        Directory for the extra stage files. If None (default), no extra files are saved.
 
     bidsmetadata : bool
         alias for ApplyMetadata
@@ -455,6 +462,10 @@ def bids_preproc(
             'ReturnData',
             'OutputDir',
             'MinimizeDiskUsage',
+            'WithReport',
+            'ReportDir',
+            'SaveIntermediateStages',
+            'IntermediateDir',
             'UseHashes',
             'subjects',
             'sessions',

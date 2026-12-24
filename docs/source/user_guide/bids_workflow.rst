@@ -368,3 +368,11 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+With ``UseHashes=True``, the hash covers processing options. It ignores recording
+selection (``Subjects``, ``Sessions``, ``Runs``, ``Tasks``), file locations
+(``OutputDir``, ``ReportDir``, ``IntermediateDir``), extra file settings
+(``WithReport``, ``SaveIntermediateStages``, ``MinimizeDiskUsage``) and run settings
+(``NumJobs``, ``ReservePerJob``, ``SkipIfPresent``, ``ReturnData``). By default,
+``bids_preproc`` skips completed recordings without writing new reports or stage
+files. Set ``SkipIfPresent=False`` to recompute them and write the requested files.
