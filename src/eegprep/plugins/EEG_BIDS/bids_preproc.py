@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING, Union, Tuple, Optional, Sequence, List, Dict, 
 import h5py
 import numpy as np
 import scipy.io
-from scipy.io.matlab import MatReadError
 
 from eegprep.extras import import_optional_dependency
 
@@ -142,7 +141,7 @@ def _same_cleaning(fpaths: Sequence[str]) -> bool:
         return False
     try:
         return len({_stored_clean_id(fpath) for fpath in fpaths}) == 1
-    except (OSError, MatReadError, ValueError) as e:
+    except ExceptionUnlessDebug as e:
         logger.warning(f"Cannot read the cleaning ID of {fpaths}: {e}. Recomputing.")
         return False
 

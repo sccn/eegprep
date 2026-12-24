@@ -42,8 +42,8 @@ else:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("remove_final", [False, True], ids=["early_skip", "ica_skip"])
-def test_hashed_derivatives_follow_new_cleaning(tmp_path, remove_final):
+@pytest.mark.parametrize("final_state", ["present", "missing", "annex_pointer"])
+def test_hashed_derivatives_follow_new_cleaning(tmp_path, final_state):
     pytest.importorskip("bids")
     (tmp_path / "README").write_text("Sample EEG recording")
     raw = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
@@ -65,9 +65,11 @@ def test_hashed_derivatives_follow_new_cleaning(tmp_path, remove_final):
     cleaned_pnts = pop_loadset(str(cleaned))["pnts"]
     assert cleaned_pnts != original_pnts
 
-    if remove_final:
+    if final_state == "missing":
         for path in derivatives.rglob("*desc-final*"):
             path.unlink()
+    elif final_state == "annex_pointer":
+        final.write_bytes(b"/annex/objects/SHA256E-s4788508--" + b"a" * 64 + b".set\n")
 
     (EEG,) = bids_preproc(root, NumJobs=1, WithICA=True, UseHashes=True, ReturnData=True)
     assert EEG["pnts"] == cleaned_pnts
