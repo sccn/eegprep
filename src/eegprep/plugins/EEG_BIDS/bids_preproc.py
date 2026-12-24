@@ -1253,6 +1253,7 @@ def bids_preproc(
         # event markers in any study file, which we can't determine at this point
         desc['IsEpoched'] = EpochEvents is not None
         fpath_dataset_desc = gen_derived_fpath(dataset_desc_path, outputdir=OutputDir, keyword='', extension='.json')
+        os.makedirs(os.path.dirname(fpath_dataset_desc), exist_ok=True)
         with open(fpath_dataset_desc, 'w', newline='\n') as f:
             json.dump(desc, f, indent=4)
 

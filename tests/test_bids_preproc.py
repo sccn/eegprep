@@ -259,6 +259,31 @@ class TestBidsPreproc(DebuggableTestCase):
             )
 
 
+def test_creates_missing_output_folder(tmp_path):
+    pytest.importorskip("bids")
+    (tmp_path / "dataset_description.json").write_text(
+        json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}), encoding="utf-8"
+    )
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(eeg_dir / "sub-01_task-rest_eeg.set"))
+
+    bids_preproc(
+        str(tmp_path),
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    derivatives = tmp_path / "derivatives" / "eegprep"
+    desc = json.loads((derivatives / "dataset_description.json").read_text(encoding="utf-8"))
+    assert desc["DatasetType"] == "derivative"
+    report_path = derivatives / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
+    assert json.loads(report_path.read_text(encoding="utf-8"))["Errors"] == []
+
+
 class TestWriteEventsTsv(unittest.TestCase):
     """events.tsv onsets use 1-based, possibly fractional, sample latencies."""
 
