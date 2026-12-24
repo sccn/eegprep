@@ -672,6 +672,8 @@
 <dd><p>Select EEG data using EEGLAB <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> semantics.</p>
 <p>The input dataset is deep-copied and is not modified. The returned
 dataset keeps the input sample dtype.</p>
+<p>On epoched data, <code class="docutils literal notranslate"><span class="pre">point</span></code> excludes the last sample of the range, as in
+EEGLAB. On continuous data, <code class="docutils literal notranslate"><span class="pre">point</span></code> includes both endpoints.</p>
 <p>Numeric <code class="docutils literal notranslate"><span class="pre">channel</span></code>, <code class="docutils literal notranslate"><span class="pre">nochannel</span></code>, and <code class="docutils literal notranslate"><span class="pre">rmchannel</span></code> arguments use
 zero-based Python indices. The GUI uses one-based channel numbers.
 Channel labels can be used in either interface.</p>
