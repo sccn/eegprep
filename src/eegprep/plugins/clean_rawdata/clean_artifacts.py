@@ -16,6 +16,7 @@ from .asr_calibrate import ASRCalibrationError
 from .clean_asr import clean_asr
 from .clean_windows import clean_windows
 from .private.masks import mask_to_intervals
+from .private.options import burst_rejection_is_on
 from ...functions.adminfunc.eeg_options import apply_option_single, double_precision_inside
 from ...functions.miscfunc.misc import round_mat
 from ...functions.popfunc.eeg_eegrej import eeg_eegrej
@@ -30,17 +31,6 @@ def _is_off(value: Any) -> bool:
     if isinstance(value, str):
         return value.lower() == "off"
     return isinstance(value, np.ndarray) and value.size == 0
-
-
-def burst_rejection_is_on(value: Any) -> bool:
-    """Return whether to reject bursts instead of repairing them with ASR."""
-    if value is None:
-        return False
-    if isinstance(value, (bool, np.bool_)):
-        return bool(value)
-    if isinstance(value, str) and value.lower() in ("on", "off"):
-        return value.lower() == "on"
-    raise ValueError(f"BurstRejection must be 'on', 'off', True, False or None, got {value!r}.")
 
 
 def _numeric_pair(value: Any, name: str) -> tuple[float, float]:

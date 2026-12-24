@@ -16,7 +16,8 @@ from eegprep.functions.popfunc._pop_utils import (
     parse_key_value_args,
     parse_text_tokens,
 )
-from eegprep.plugins.clean_rawdata.clean_artifacts import burst_rejection_is_on, clean_artifacts
+from eegprep.plugins.clean_rawdata.clean_artifacts import clean_artifacts
+from eegprep.plugins.clean_rawdata.private.options import burst_rejection_is_on
 from eegprep.plugins.clean_rawdata.vis_artifacts import vis_artifacts
 
 logger = logging.getLogger(__name__)
