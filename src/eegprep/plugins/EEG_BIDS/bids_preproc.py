@@ -90,6 +90,14 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
             logger.error(f"Failed to copy {srcpath} to {dstpath}: {e}")
 
 
+def _check_read_access(fpath: str) -> None:
+    """Raise PermissionError if a stored .set file or its .fdt file cannot be opened."""
+    for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
+        if os.path.exists(path):
+            with open(path, 'rb'):
+                pass
+
+
 def _write_events_tsv(EEG: dict, fpath: str) -> None:
     """Write EEG['event'] to a BIDS events.tsv (onset/duration in seconds).
 
@@ -706,8 +714,12 @@ def bids_preproc(
                 if os.path.exists(fpath_cln) and SkipIfPresent:
                     logger.info(f"Found {fpath_cln}, skipping clean_artifacts stage.")
                     try:
+                        _check_read_access(fpath_cln)
                         with eeg_checkset_strict_mode(False):
                             EEG = pop_loadset(fpath_cln)
+                    except PermissionError:
+                        # the files may be intact, so do not overwrite them
+                        raise
                     except (OSError, ValueError) as e:
                         # this can happen if a previous export was truncated eg due to
                         # file-write error

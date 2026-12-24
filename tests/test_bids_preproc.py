@@ -286,7 +286,7 @@ class TestCoordsToMm(unittest.TestCase):
                 np.testing.assert_array_equal(out, original * factor)
 
 
-def test_truncated_cleaned_file_is_recomputed(tmp_path):
+def _dataset_with_cleaned_file(tmp_path):
     pytest.importorskip("bids")
     root = tmp_path / "ds"
     (root / "sub-01" / "eeg").mkdir(parents=True)
@@ -296,16 +296,39 @@ def test_truncated_cleaned_file_is_recomputed(tmp_path):
 
     bids_preproc(str(root), NumJobs=1)
     (cleaned,) = (root / "derivatives").rglob("*desc-cleaned*.set")
-    intact = cleaned.read_bytes()
-    cleaned.write_bytes(intact[: len(intact) // 2])
     for final in (root / "derivatives").rglob("*desc-final*.set"):
         final.unlink()
+    return root, cleaned
+
+
+def test_truncated_cleaned_file_is_recomputed(tmp_path):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+    intact = cleaned.read_bytes()
+    cleaned.write_bytes(intact[: len(intact) // 2])
 
     (result,) = bids_preproc(str(root), NumJobs=1, SkipIfPresent=True, ReturnData=True)
 
     assert result is not None
     assert pop_loadset(str(cleaned))["data"].shape[0] > 0
     assert list((root / "derivatives").rglob("*desc-final*.set"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", False), (".fdt", True)])
+def test_cleaned_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+    protected = cleaned.with_suffix(suffix)
+    if halve_set:
+        cleaned.write_bytes(cleaned.read_bytes()[: cleaned.stat().st_size // 2])
+    contents = {path: path.read_bytes() for path in (cleaned, cleaned.with_suffix(".fdt"))}
+    protected.chmod(0)
+
+    (result,) = bids_preproc(str(root), NumJobs=1, SkipIfPresent=True, ReturnData=True)
+
+    assert result is None
+    assert protected.stat().st_mode & 0o777 == 0
+    protected.chmod(0o600)
+    assert {path: path.read_bytes() for path in contents} == contents
 
 
 if __name__ == '__main__':
