@@ -52,7 +52,7 @@ bids_suffixes = (
 
 def root_for_fpath(fn: str) -> str:
     """Get the root directory of a BIDS dataset from a file path within it."""
-    normpath = os.path.normpath(fn)
+    normpath = os.path.abspath(fn)
     pathparts = normpath.split(os.sep)
     # strip off the filename portion, if any
     if not os.path.isdir(normpath):
@@ -77,7 +77,7 @@ def root_for_fpath(fn: str) -> str:
 def query_for_adjacent_fpath(fn: str, **overrides) -> Dict[str, Any]:
     """Generate a query dictionary (of entities) for a given file path in a BIDS dataset."""
     layout = layout_for_fpath(fn, feature="query_for_adjacent_fpath")
-    query_entities = layout.parse_file_entities(fn).copy()
+    query_entities = layout.parse_file_entities(os.path.abspath(fn)).copy()
     query_entities.update(overrides)
     return query_entities
 
@@ -107,8 +107,13 @@ def gen_derived_fpath(
         if any and if it's recognized as such).
     extension : str
         File extension for the newly generated file.
+
+    Returns
+    -------
+    str
+        Absolute path to the derived file when using the default output directory.
     """
-    fn = raw_fn
+    fn = os.path.abspath(raw_fn)
     root = root_for_fpath(fn)
     basedir = os.path.dirname(fn)
     root_relative = os.path.relpath(basedir, root)
@@ -181,7 +186,7 @@ def metadata_for_bids_file(
     a more general one. With ``include_entities``,
     :meth:`parse_file_entities` is merged in as well.
     """
-    data_entities = layout.parse_file_entities(filename)
+    data_entities = layout.parse_file_entities(os.path.abspath(filename))
     metadata: Dict[str, Any] = {}
     suffix = data_entities.get('suffix')
     if suffix:
