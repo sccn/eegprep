@@ -5,7 +5,7 @@ import unittest
 
 import pytest
 
-from eegprep.plugins.EEG_BIDS.bids import gen_derived_fpath, root_for_fpath
+from eegprep.plugins.EEG_BIDS.bids import gen_derived_fpath, resolve_outputdir, root_for_fpath
 
 
 def _raw_fpath():
@@ -39,6 +39,30 @@ def test_relative_derivatives_path_uses_dataset_root(tmp_path, monkeypatch):
 
 
 class TestGenDerivedFpath(unittest.TestCase):
+    def test_relative_outputdir_under_dataset_root(self):
+        expected = os.path.join(
+            os.sep, 'data', 'ds001', 'derivatives', 'eegprep', 'sub-01', 'eeg', 'sub-01_task-rest_desc-cleaned_eeg.set'
+        )
+        for outputdir in ('eegprep', 'derivatives/eegprep'):
+            with self.subTest(outputdir=outputdir):
+                out = gen_derived_fpath(_raw_fpath(), outputdir=outputdir, keyword='desc-cleaned')
+                self.assertEqual(out, os.path.abspath(expected))
+
+    def test_outputdir_separators_and_dot_paths(self):
+        root = os.path.join(os.sep, 'data', 'ds001')
+        derivatives = os.path.join(root, 'derivatives', 'eegprep')
+        for sep in {'/', os.sep}:
+            for path, expected in (
+                (f'eegprep{sep}', derivatives),
+                (f'derivatives{sep}eegprep', derivatives),
+                (f'out{sep}eegprep', os.path.join('out', 'eegprep')),
+                (f'.{sep}eegprep', 'eegprep'),
+                ('.', '.'),
+                ('..', '..'),
+            ):
+                with self.subTest(outputdir=path):
+                    self.assertEqual(resolve_outputdir(path, root), expected)
+
     def test_default_root_placeholder_substituted(self):
         """The default outputdir's {root} placeholder is replaced with the dataset root.
 
