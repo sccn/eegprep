@@ -216,6 +216,7 @@ def pop_load_frombids(
                 f"{', '.join([fo.filename for fo in channel_file_list])}. "
                 f"Using the first one only."
             )
+        orig_labels = [cl['labels'] for cl in EEG['chanlocs']]
         for fo in channel_file_list:
             if verbose:
                 logger.info(f"  applying BIDS channel locations from {fo.filename}...")
@@ -226,7 +227,6 @@ def pop_load_frombids(
             notfound = []
             notype = False
             has_ref = 'reference' in chans.columns
-            orig_labels = [cl['labels'] for cl in EEG['chanlocs']]
             for ch in chans.iloc:
                 lab = ch['name']
                 if lab not in orig_labels:
@@ -279,7 +279,7 @@ def pop_load_frombids(
             elec_file_list = elec_file_list[:1]
         for elec_fo in elec_file_list:
             if verbose:
-                logger.info(f"  applying BIDS electrode locations from {fo.filename}...")
+                logger.info(f"  applying BIDS electrode locations from {elec_fo.filename}...")
             report['ElectrodesFrom'] = os.path.relpath(elec_fo.path, root)
             elecs = read_bids_table(elec_fo.path)
 
@@ -303,7 +303,7 @@ def pop_load_frombids(
                 coord_system = 'ALS' if ext == '.set' else 'RAS'
                 coord_units = 'guess'
                 warning(
-                    f"Found no BIDS coordsystem files for {fo.filename}; your "
+                    f"Found no BIDS coordsystem files for {elec_fo.filename}; your "
                     f"dataset is not fully BIDS-compliant. Assuming coordinate "
                     f"system {coord_system!r} and guessing units from the data."
                 )
@@ -351,7 +351,7 @@ def pop_load_frombids(
 
             if coord_units == '':
                 warning(
-                    f"Coordinate units for {fo.filename} could not be inferred "
+                    f"Coordinate units for {elec_fo.filename} could not be inferred "
                     f"or were invalid; not overriding channel locations."
                 )
             elif coord_system is None:
@@ -411,12 +411,12 @@ def pop_load_frombids(
                     rec['radius'] = polar_radius[k]
                 if notfound:
                     warning(
-                        f"Electrodes {','.join(notfound)} from BIDS file {fo.filename} "
+                        f"Electrodes {','.join(notfound)} from BIDS file {elec_fo.filename} "
                         f"not found in EEG data structure; skipping."
                     )
                 if num_updated:
                     logger.info(
-                        f"Updated {num_updated} channel locations from BIDS file {fo.filename} "
+                        f"Updated {num_updated} channel locations from BIDS file {elec_fo.filename} "
                         f"into the EEG data structure."
                     )
                     report['NumUpdatedChanlocs'] = num_updated
