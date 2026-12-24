@@ -13,6 +13,8 @@ import scipy.io
 from eegprep.extras import import_optional_dependency
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.miscfunc.value_parsing import is_empty_value
+from eegprep.functions.popfunc._event_utils import events_as_list
 from eegprep.functions.popfunc._file_io import eeg_from_data, mne_raw_to_eeg
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_importdata import pop_importdata
@@ -204,13 +206,43 @@ def _select_imported_data(EEG: dict[str, Any], *, channels: Any, samples: Any, t
             raise ValueError("channels must contain positive 1-based indices")
         options["channel"] = [index - 1 for index in selected]
     if samples is not None:
-        options["point"] = _inclusive_bounds(samples, "samples")
+        bounds = _inclusive_bounds(samples, "samples")
+        if EEG["trials"] > 1:
+            EEG = _crop_imported_epochs(EEG, *bounds)
+        else:
+            options["point"] = bounds
     if trials is not None:
         start, stop = _inclusive_bounds(trials, "trials")
         options["trial"] = list(range(start, stop + 1))
-    if not options:
+    if not options and samples is None:
         return EEG
     return pop_select(EEG, gui=False, **options)
+
+
+def _crop_imported_epochs(EEG: dict[str, Any], start: int, stop: int) -> dict[str, Any]:
+    """Import both endpoints, including the final sample that pop_select excludes."""
+    if stop > EEG["pnts"]:
+        raise ValueError(
+            f"samples exceed the epoch length of {EEG['pnts']} points. Choose sample indices from 1 to {EEG['pnts']}."
+        )
+    out = EEG.copy()
+    out["data"] = EEG["data"][:, start - 1 : stop, :]
+    if not is_empty_value(EEG.get("icaact")):
+        out["icaact"] = EEG["icaact"][:, start - 1 : stop, :]
+    out["pnts"] = stop - start + 1
+    out["xmin"] = EEG["xmin"] + (start - 1) / EEG["srate"]
+    out["xmax"] = EEG["xmin"] + (stop - 1) / EEG["srate"]
+    out["event"] = []
+    for event in events_as_list(EEG.get("event")):
+        if "epoch" not in event or "latency" not in event:
+            continue
+        trial = int(event["epoch"]) - 1
+        point = event["latency"] - trial * EEG["pnts"]
+        if start <= point < stop + 1:
+            event["latency"] = point - start + 1 + trial * out["pnts"]
+            out["event"].append(event)
+    out["epoch"] = [{k: v for k, v in ep.items() if not k.startswith("event")} for ep in EEG["epoch"]]
+    return out
 
 
 def _inclusive_bounds(value: Any, name: str) -> list[int]:

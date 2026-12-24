@@ -1,7 +1,7 @@
 # ASA electrode file
 ReferenceLabel	avg
 UnitPosition	mm
-NumberPositions=	346
+NumberPositions=	348
 Positions
 -86.0761 -19.9897 -47.9860
 85.7939 -20.0093 -48.0310
@@ -349,8 +349,8 @@ Positions
  85.7939 -45.0093 -68.0310
 -86.0761 -24.9897 -67.9860
  85.7939 -25.0093 -68.0310
-29.7416 -114.2600 -29.2560
 -29.8184 -114.5700 -29.2160
+29.7416 -114.2600 -29.2560
 Labels
 LPA
 RPA

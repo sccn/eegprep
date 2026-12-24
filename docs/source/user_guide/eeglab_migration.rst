@@ -61,10 +61,12 @@ still clipped to the data. On continuous data, a removal range (``nopoint``,
 the dataset unchanged and logs a warning. This matches EEGLAB after sccn/eeglab issue 1012,
 which removed the whole-second check that raised ``Time/point range exceed upper
 data limits`` only when the range started in a later whole second than
-``xmax``. A ``point`` range includes both
-named samples. ``pop_select`` with ``point=[1, 384]`` on the tutorial epochs file
-therefore keeps all 384 points. Passing those same points through ``epoch.m``
-would drop the last one.
+``xmax``.
+
+On epoched data, ``pop_select`` excludes the last sample of a ``point`` range,
+as in EEGLAB. For example, ``point=[2, 9]`` keeps samples 2 through 8, and
+``point=[1, 384]`` keeps 383 samples on the tutorial epochs. On continuous
+data, ``pop_select`` keeps both endpoints.
 
 ``pop_runica`` lists Extended Infomax, Robust Extended Infomax, AMICA, Infomax
 picard, FastICA picard, SOBI, and Jade. binica is not in that list. The SOBI
@@ -349,6 +351,12 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        the sampling rate, and still run the final window stage.
        ``clean_artifacts.m`` lines 270-275 ``return`` before the sampling-rate
        restore (line 311) and before window removal (line 318) (#651).
+   * - ASR flags the whole recording with burst rejection on
+     - EEGPrep warns and returns zero samples. Through clean_rawdata 2.13,
+       EEGLAB keeps the unrepaired recording under an all-false sample mask
+       before window rejection. See
+       `sccn/clean_rawdata#64 <https://github.com/sccn/clean_rawdata/issues/64>`_
+       for the change to match EEGPrep.
    * - All-zero channel after ASR
      - EEGPrep returns exactly zero. MATLAB's ``sqrtm`` leaves a roundoff
        residual on that channel (#643).

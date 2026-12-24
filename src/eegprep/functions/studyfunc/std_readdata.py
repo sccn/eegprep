@@ -37,7 +37,11 @@ def std_readdata(
     infotype: str | None = None,
     **kwargs: Any,
 ) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray]:
-    """Read precomputed STUDY measures from EEGPrep's in-memory cache."""
+    """Read precomputed STUDY measures from EEGPrep's in-memory cache.
+
+    For ``datatype='erpim'``, the axes are times in ms and image line numbers.
+    Smoothed sort values remain in the channel or cluster's ``erpimevents``.
+    """
     study = ensure_study(STUDY)
     _ = design, ALLEEG, kwargs
     measure = _datatype(infotype or datatype)
@@ -202,10 +206,8 @@ def _datatype(value: str) -> str:
     text = str(value or "erp").lower()
     if text == "timef":
         text = "ersp"
-    if text == "itc":
-        return "itc"
-    if text not in {"erp", "spec", "ersp", "itc"}:
-        raise ValueError("datatype must be 'erp', 'spec', 'ersp', or 'itc'")
+    if text not in MEASURE_DATA_FIELDS:
+        raise ValueError("datatype must be 'erp', 'spec', 'ersp', 'itc', or 'erpim'")
     return text
 
 
@@ -329,7 +331,8 @@ def _slice_measure_data(
     x_axis = _x_axis(group, measure)
     y_axis = _y_axis(group, measure)
     values = np.asarray(data, dtype=float)
-    if measure == "erp":
+    # std_readfile.m lines 406 and 417 cut the ERP image and the ERP in time only.
+    if measure in ("erp", "erpim"):
         mask = _range_mask(x_axis, timerange)
         return values[..., mask], x_axis[mask], y_axis
     if measure == "spec":

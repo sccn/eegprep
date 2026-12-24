@@ -121,7 +121,8 @@ def erpimage(
     one channel (or a (1, frames*trials) concatenation), ``sortvar`` holds one
     value per trial (trials with NaN are dropped), ``times`` is latencies in ms
     or ``[start_ms, frames, srate]``, ``avewidth`` is the moving-average width
-    in trials and ``decimate`` the window advance. EEGLAB options follow either
+    in trials and ``decimate`` the window advance. A complex ``decimate`` uses
+    its imaginary part as the exact advance. EEGLAB options follow either
     as ``'key', value`` tokens (``erpimage(data, rt, times, '', 5, 1, 'erp',
     'cbar')``) or as keywords (``erp=True, cbar=True``). Supported options:
     ``align``, ``timewarp``, ``renorm``, ``noplot``, ``NoShow``, ``nosort``,

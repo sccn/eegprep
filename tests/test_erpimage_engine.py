@@ -1110,3 +1110,20 @@ def test_private_helpers_match_the_package_versions() -> None:
     np.add.at(matrix, (rows, left), weight_left)
     np.add.at(matrix, (rows, np.minimum(left + 1, 63)), weight_right)
     np.testing.assert_allclose(matrix, timewarp(old, new), atol=1e-12)
+
+
+def test_erpimage_imaginary_decimate_uses_exact_advance():
+    # EEGLAB f958b876e, MATLAB R2025b, double input, noplot on.
+    eeg = pop_loadset(str(SAMPLE_SET))
+    result = engine.compute_erpimage(eeg["data"][0], [], eeg["times"], 10, 1j * 70 / 4.5, plotted=False)
+    assert result.outdata.shape == (384, 5)
+    np.testing.assert_allclose(result.outtrials, 6 + np.arange(5) * 70 / 4.5, rtol=RTOL)
+    np.testing.assert_allclose(
+        result.outdata[[0, 128, 383]][:, [0, 4]],
+        [
+            [1.788865944743157, 4.231137990951539],
+            [-7.863712739944458, 6.922061181068423],
+            [0.8056004524230947, 11.998763918876652],
+        ],
+        rtol=RTOL,
+    )

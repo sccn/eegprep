@@ -2003,6 +2003,25 @@ def _one_channel_time_sorted_asr_is_known(
     return not oracle_gap
 
 
+def _whole_recording_rejection_is_known(
+    case: FuzzCase, eeg: dict, python: SideResult, oracle: SideResult, tolerance: Tolerance
+) -> bool:
+    """Remove this exception when the EEGLAB pin includes sccn/clean_rawdata#64."""
+    params = _clean_rawdata_params(case)
+    if params is None or params.get("BurstRejection") != "on" or not python.ok or not oracle.ok:
+        return False
+    if python.data is None or oracle.data is None or not oracle.data.size:
+        return False
+    if python.data.shape != (oracle.data.shape[0], 0):
+        return False
+    try:
+        skipped = _burst_stage_skipped(eeg, params)
+    except Exception:
+        return False
+    gap, *_rest = compare_data(skipped, oracle.data, float(python.srate), float(oracle.srate), tolerance)
+    return not gap
+
+
 def _wrapper_returned_unchanged(case: FuzzCase, eeg: dict, python: SideResult, oracle: SideResult) -> bool:
     """True when ``pop_clean_rawdata`` gave back the input and EEGPrep did not."""
     if case.function != "clean_asr" or not python.ok or not oracle.ok:
@@ -2269,6 +2288,12 @@ def evaluate_case(case, materialize, python_backend, oracle_backend, tolerances)
         )
         outcome.reference_samples = selected
         return outcome
+    if _whole_recording_rejection_is_known(case, eeg, python, oracle, tolerance):
+        detail = (
+            "known EEGLAB difference: clean_artifacts keeps the unrepaired recording "
+            "when ASR flags every sample (sccn/clean_rawdata#64)"
+        )
+        return _remember_oracle(_outcome(case, False, True, "match", 0.0, 0.0, detail, digest), oracle)
     if _wrapper_returned_unchanged(case, eeg, python, oracle):
         return _remember_oracle(
             _attach_outputs(

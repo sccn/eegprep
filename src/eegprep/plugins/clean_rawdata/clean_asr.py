@@ -382,7 +382,7 @@ def _calibrate_state(
             ref_section_data = np.asarray(cleaned_EEG['data'], dtype=np.float64)
         except ValueError as e:
             # clean_windows raises ValueError for expected calibration-data problems
-            # (empty data, window too small, not enough data for one window, or too
+            # (window too small, not enough data for one window, or too
             # few windows for the distribution fit). Only those warrant the all-data
             # fallback; unexpected exceptions propagate so genuine bugs are not
             # masked as silently weaker ASR calibration.

@@ -9,6 +9,7 @@ import matplotlib.figure
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from mpl_toolkits.mplot3d import Axes3D
 
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.guifunc import coregister as coregister_gui
@@ -694,6 +695,14 @@ def test_leadfield_preview_applies_traditionaldipfit_radian_rotation(qt_dialogs,
 
 def test_leadfield_preview_draws_the_bem_brain_surface(qt_dialogs, monkeypatch, close_figures):
     shown = []
+    drawn = []
+    plot_trisurf = Axes3D.plot_trisurf
+
+    def record_trisurf(self, *args, **kwargs):
+        drawn.append((self, args, kwargs))
+        return plot_trisurf(self, *args, **kwargs)
+
+    monkeypatch.setattr(Axes3D, "plot_trisurf", record_trisurf)
     monkeypatch.setattr(matplotlib.figure.Figure, "show", lambda self: shown.append(self))
     monkeypatch.setattr("eegprep.functions.popfunc.plot_utils.backend_can_display", lambda: True)
     eeg = pop_dipfit_settings(
@@ -709,8 +718,10 @@ def test_leadfield_preview_draws_the_bem_brain_surface(qt_dialogs, monkeypatch, 
     widgets["transform_browse"].click()
 
     assert len(shown) == 1
-    plotted = shown[0].axes[0].collections[0]._vec[:3].T.reshape(-1, 3, 3)
-    np.testing.assert_allclose(plotted, brain["pos"][brain["tri"]])
+    assert len(drawn) == 1
+    axes, (x, y, z), kwargs = drawn[0]
+    assert axes is shown[0].axes[0]
+    np.testing.assert_allclose(np.column_stack([x, y, z])[kwargs["triangles"]], brain["pos"][brain["tri"]])
 
 
 def test_leadfield_preview_reports_unbundled_colin27_choice(qt_dialogs, close_figures):

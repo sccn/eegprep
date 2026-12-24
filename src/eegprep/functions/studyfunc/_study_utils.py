@@ -64,9 +64,15 @@ STUDY_DATA_FIELDS = (
     "topopol",
     "dipoles",
 )
-MEASURE_DATA_FIELDS = {"erp": "erpdata", "spec": "specdata", "ersp": "erspdata", "itc": "itcdata"}
-MEASURE_X_AXIS_FIELDS = {"erp": "erptimes", "spec": "specfreqs", "ersp": "ersptimes", "itc": "itctimes"}
-MEASURE_Y_AXIS_FIELDS = {"ersp": "erspfreqs", "itc": "itcfreqs"}
+MEASURE_DATA_FIELDS = {"erp": "erpdata", "spec": "specdata", "ersp": "erspdata", "itc": "itcdata", "erpim": "erpimdata"}
+MEASURE_X_AXIS_FIELDS = {
+    "erp": "erptimes",
+    "spec": "specfreqs",
+    "ersp": "ersptimes",
+    "itc": "itctimes",
+    "erpim": "erpimtimes",
+}
+MEASURE_Y_AXIS_FIELDS = {"ersp": "erspfreqs", "itc": "itcfreqs", "erpim": "erpimtrials"}
 
 
 def all_channels_requested(channels: Any) -> bool:
