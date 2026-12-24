@@ -45,10 +45,11 @@ from eegprep.functions.studyfunc.std_limodesign import std_limodesign
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_stat import StudyStatistics
-from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes
+from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes, std_preclust
 from eegprep.functions.studyfunc.std_readdata import (
     std_readdata,
     std_readerp,
+    std_readtopo,
 )
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
 from tests.eeglab_tests.backend import call_matlab
@@ -151,6 +152,48 @@ def test_std_precomp_removed_or_replaced_dataset(study_subjects, measure, target
     data = f"{measure}data"
     assert len(result[field][0][data]) == len(alleeg)
     np.testing.assert_array_equal(result[field][0][data], expected[field][0][data])
+
+
+@pytest.mark.parametrize(("target", "selection"), [([1], {"channels": [1]}), ("components", {"clusters": 1})])
+@pytest.mark.parametrize("removed", [True, False])
+def test_std_readerp_refuses_measures_of_other_datasets(study_subjects, target, selection, removed):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_precomp(study, alleeg, target, erp="on", allcomps="on")
+    if removed:
+        alleeg, _ = pop_delset(alleeg, 1)
+    else:
+        alleeg = [alleeg[0], study_subjects[2]]
+    study, alleeg = std_checkset(study, alleeg)
+
+    with pytest.raises(ValueError, match="std_precomp"):
+        std_readerp(study, alleeg, **selection)
+
+    study, alleeg = std_precomp(study, alleeg, target, erp="on", allcomps="on")
+    result = std_readerp(study, alleeg, **selection)[1][0]
+    fresh, datasets = pop_study(None, alleeg, name="Fresh")
+    fresh, datasets = std_precomp(fresh, datasets, target, erp="on", allcomps="on", recompute="on")
+    assert result.shape[0] == len(alleeg)
+    np.testing.assert_array_equal(result, std_readerp(fresh, datasets, **selection)[1][0])
+
+
+def test_std_readtopo_refuses_removed_dataset(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    alleeg, _ = pop_delset(alleeg, 1)
+    study, alleeg = std_checkset(study, alleeg)
+
+    with pytest.raises(ValueError, match="std_precomp"):
+        std_readtopo(study, alleeg, clusters=1)
+
+
+def test_std_preclust_refuses_removed_dataset(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on", allcomps="on")
+    alleeg, _ = pop_delset(alleeg, 1)
+    study, alleeg = std_checkset(study, alleeg)
+
+    with pytest.raises(ValueError, match="std_precomp"):
+        std_preclust(study, alleeg, 1, {"measure": "erp", "npca": 2, "norm": 0})
 
 
 @pytest.mark.parametrize(("target", "field"), [([1], "changrp"), ("components", "cluster")])

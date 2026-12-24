@@ -37,6 +37,7 @@ from eegprep.functions.studyfunc._study_utils import (
     build_python_call,
     dataset_identities,
     ensure_study,
+    same_datasets,
     trialinfo_from_eeg,
 )
 from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
@@ -1194,13 +1195,8 @@ def _log_component_dataset(measure: str, dataset_index: int, datasets: list[dict
     )
 
 
-def _same_datasets(entry: dict[str, Any], dataset_ids: list[str]) -> bool:
-    info = entry.get("measureinfo")
-    return isinstance(info, dict) and info.get("dataset_ids") == dataset_ids
-
-
 def _current_measures(entry: dict[str, Any], dataset_ids: list[str]) -> dict[str, Any]:
-    if _same_datasets(entry, dataset_ids):
+    if same_datasets(entry, dataset_ids):
         return entry
     # A partial update must not label an old, unrequested measure with the new dataset IDs.
     kept = {key: value for key, value in entry.items() if key not in STUDY_DATA_FIELDS}

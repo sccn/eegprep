@@ -19,6 +19,7 @@ from eegprep.functions.studyfunc._study_utils import (
     component_measure_axis as _shared_component_measure_axis,
     ensure_study,
     range_mask,
+    require_current_measures,
 )
 
 
@@ -39,6 +40,7 @@ def std_readdata(
 ) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray]:
     """Read precomputed STUDY measures from EEGPrep's in-memory cache.
 
+    Stored measures are read only for the datasets in ``STUDY.datasetinfo`` in their original order.
     For ``datatype='erpim'``, the axes are times in ms and image line numbers.
     Smoothed sort values remain in the channel or cluster's ``erpimevents``.
     """
@@ -60,6 +62,8 @@ def std_readdata(
                 raise ValueError(
                     f"{measure.upper()} measures have not been precomputed for channel(s): {', '.join(missing)}"
                 )
+        for group in groups:
+            require_current_measures(group, study, f"{measure.upper()} measures")
         data = [
             _slice_measure_data(
                 _subject_filter(_data_array(group, measure), study, subject), group, measure, timerange, freqrange
@@ -80,6 +84,7 @@ def std_readdata(
         cluster = clusters_list[cluster_index - 1]
         source = clusters_list[0] if cluster_index > 1 else cluster
         data = _data_array(source, measure)
+        require_current_measures(source, study, f"{measure.upper()} measures")
         if cluster_index > 1 and _subject_values(subject):
             raise ValueError("subject filter requires a parent component cache with a dataset axis")
         if cluster_index > 1:
@@ -132,6 +137,7 @@ def std_readtopo(
     source = clusters_list[0] if cluster_index > 1 else cluster
     if "topo" not in source:
         raise ValueError("component scalp topographies have not been precomputed")
+    require_current_measures(source, study, "Component scalp topographies")
     data = np.asarray(source["topo"], dtype=float)
     if cluster_index > 1:
         data = _cluster_component_data(source, cluster, data, components)

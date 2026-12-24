@@ -175,6 +175,11 @@ other stored measures for that target. Changing a subject, condition, group,
 session or run in ``STUDY.datasetinfo`` has the same effect. A STUDY from an
 earlier version without dataset identities needs this update once.
 
+After these changes, reading or plotting stored measures raises an error
+until you run ``std_precomp`` again. Readers check ``STUDY.datasetinfo``.
+If you edit ``ALLEEG`` by hand, first run
+``STUDY, ALLEEG = std_checkset(STUDY, ALLEEG)`` to update the dataset list.
+
 EEGPrep checks the set name, file name, folder and dataset metadata. If you
 change data in memory without changing these values, use ``recompute='on'``
 for each measure you need.

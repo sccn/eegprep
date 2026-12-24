@@ -1,0 +1,3 @@
+STUDY readers and preclustering now reject stored measures from a different
+set or order of datasets. Run ``std_precomp`` again before reading or plotting
+these measures.

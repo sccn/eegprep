@@ -323,6 +323,18 @@ def dataset_identities(study: dict[str, Any]) -> list[str]:
     return identities
 
 
+def same_datasets(entry: dict[str, Any], dataset_ids: list[str]) -> bool:
+    """Check whether the stored measures belong to these datasets in this order."""
+    info = entry.get("measureinfo")
+    return isinstance(info, dict) and info.get("dataset_ids") == dataset_ids
+
+
+def require_current_measures(entry: dict[str, Any], study: dict[str, Any], label: str) -> None:
+    """Raise when stored measures were not computed for the datasets in ``STUDY.datasetinfo``."""
+    if not same_datasets(entry, dataset_identities(study)):
+        raise ValueError(f"{label} were computed for a different set of datasets. Run std_precomp again.")
+
+
 def trialinfo_from_eeg(eeg: dict[str, Any]) -> list[dict[str, Any]]:
     """Extract simple trial metadata from an epoched EEG dict."""
     trials = int(eeg.get("trials", 1) or 1)

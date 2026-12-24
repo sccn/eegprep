@@ -13,6 +13,7 @@ from eegprep.functions.studyfunc._study_utils import (
     component_dataset_axis,
     component_measure_axis,
     range_mask,
+    require_current_measures,
     within_bounds,
 )
 from eegprep.functions.studyfunc._cluster_utils import (
@@ -48,9 +49,17 @@ def std_preclust(
     """
     study, datasets = checked_study_and_datasets(STUDY, ALLEEG)
     cluster_index = int(cluster_ind or 1)
+    specs = normalize_preclust_specs(preproc)
+    # Check the stored parent before rebuilding it or following obsolete dataset numbers.
+    clusters = study.get("cluster") or [{}]
+    parent = clusters if isinstance(clusters, dict) else clusters[0]
+    for spec in specs:
+        fields = COMPONENT_MEASURE_FIELDS.get(spec["measure"])
+        if fields and fields[0] in parent:
+            require_current_measures(parent, study, "Component measures")
+            break
     study = ensure_parent_cluster(study, datasets)
     sets, comps = rows_for_cluster(study, datasets, cluster_index)
-    specs = normalize_preclust_specs(preproc)
     clustdata = np.empty((comps.size, 0), dtype=float)
     stored_specs: list[dict[str, Any]] = []
     finaldim: int | None = None
