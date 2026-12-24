@@ -741,7 +741,11 @@ def bids_preproc(
                     try:
                         with eeg_checkset_strict_mode(False):
                             EEG = pop_loadset(fpath_cln)
-                    except OSError as e:
+                    except PermissionError:
+                        # the files may be intact, so do not overwrite them
+                        raise
+                    except (OSError, ValueError) as e:
+                        _check_read_access(fpath_cln)
                         # this can happen if a previous export was truncated eg due to
                         # file-write error
                         logger.error(f"Failed to load existing cleaned file {fpath_cln}: {e}. Recomputing.")
@@ -814,7 +818,7 @@ def bids_preproc(
                         try:
                             EEG = pop_loadset(fpath_cln)
                             needs_recalc = False
-                        except OSError:
+                        except (OSError, ValueError):
                             logger.warning(
                                 f"Encountered read error trying to look up "
                                 f"cached derivative data {fpath_cln}. Recomputing."

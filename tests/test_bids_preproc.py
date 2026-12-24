@@ -10,6 +10,7 @@ import socket
 import tempfile
 import unittest
 
+import h5py
 import numpy as np
 import pytest
 
@@ -19,7 +20,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase, is_debug
-from tests.fixtures import SAMPLE_DATASET_PATH
+from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process
 
 logger = logging.getLogger(__name__)
 
@@ -432,6 +433,26 @@ def test_unused_fdt_without_read_access_does_not_block_the_ica_stage_file(tmp_pa
 
     assert result is not None
     assert unused.stat().st_mode & 0o777 == 0
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.parametrize("stage", ["desc-cleaned", "desc-picard", "desc-iclabel"])
+def test_stage_file_open_in_another_process_is_kept(tmp_path, stage):
+    root, options, stored = _dataset_with_stored_ica(tmp_path)
+    options["WithICLabel"] = stage == "desc-iclabel"
+    in_use = stored.with_name(stored.name.replace("desc-picard", stage))
+    pop_saveset(pop_loadset(str(stored)), str(in_use), version="7.3")
+    samples = in_use.with_suffix(".fdt")
+    samples_id = samples.stat().st_ino
+
+    with dataset_open_in_another_process(in_use):
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **options)
+
+    assert result is None
+    with h5py.File(in_use) as file:
+        assert file.attrs["edited"] == 1
+    assert samples.stat().st_ino == samples_id
 
 
 @pytest.mark.parametrize(("outputdir", "reportdir"), [("eegprep", None), ("derivatives/eegprep", "reports")])

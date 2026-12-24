@@ -1,4 +1,6 @@
 ``bids_preproc`` now repeats the ICA or the ICLabel step when the saved file of
 that step is damaged or incomplete, for example after an interrupted write.
 Previously, the recording failed on every run until the user deleted the
-damaged file.
+damaged file. A stage file that cannot be read for lack of permission, or a
+MATLAB v7.3 stage file that another program is writing, is not replaced, and
+the recording is reported as failed.
