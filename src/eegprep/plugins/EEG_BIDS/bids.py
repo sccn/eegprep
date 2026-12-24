@@ -86,12 +86,17 @@ def resolve_outputdir(outputdir: str, root: str) -> str:
     """Resolve an output directory against the BIDS dataset root."""
     if os.path.isabs(outputdir):
         return os.path.normpath(outputdir)
+    # Classify before normpath removes an explicit current directory prefix.
+    if os.altsep:
+        outputdir = outputdir.replace(os.altsep, os.sep)
     if '{root}' in outputdir:
         outputdir = outputdir.replace('{root}', root)
-    elif outputdir.startswith('derivatives/'):
+    elif outputdir.startswith('derivatives' + os.sep):
         outputdir = os.path.join(root, outputdir)
-    elif len(outputdir.split(os.sep)) == 1:
-        outputdir = os.path.join(root, 'derivatives', outputdir)
+    else:
+        name = outputdir.rstrip(os.sep)
+        if os.sep not in name and name not in ('.', '..'):
+            outputdir = os.path.join(root, 'derivatives', name)
     return os.path.normpath(outputdir)
 
 

@@ -269,15 +269,48 @@ class TestWriteEventsTsv(unittest.TestCase):
         self.assertAlmostEqual(float(rows[1][0]), (pnts - 1) / srate, places=12)
 
 
-@pytest.mark.parametrize(("outputdir", "reportdir"), [("eegprep", None), ("derivatives/eegprep", "reports")])
-def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, outputdir, reportdir):
+@pytest.fixture
+def bids_recording(tmp_path):
     pytest.importorskip("bids")
     ds = tmp_path / "ds"
     eeg_dir = ds / "sub-01" / "eeg"
     eeg_dir.mkdir(parents=True)
     (ds / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}), encoding="utf-8")
     (ds / "README").write_text("Test dataset", encoding="utf-8")
-    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(eeg_dir / "sub-01_task-rest_eeg.set"))
+    recording = eeg_dir / "sub-01_task-rest_eeg.set"
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(recording))
+    return ds, recording
+
+
+@pytest.mark.parametrize("outputdir", ["..", "derivatives/..", "{root}"])
+@pytest.mark.parametrize("single_file", [False, True])
+def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, single_file):
+    ds, recording = bids_recording
+    cwd = ds / "work"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    before = {p: p.read_bytes() for p in ds.rglob("*") if p.is_file()}
+
+    with pytest.raises(ValueError, match="bids_preproc.*OutputDir") as exc:
+        bids_preproc(
+            str(recording if single_file else ds),
+            OutputDir=outputdir,
+            NumJobs=1,
+            FinalDesc="",
+            SkipIfPresent=False,
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+
+    assert str(ds) in str(exc.value)
+    assert {p: p.read_bytes() for p in ds.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.parametrize(("outputdir", "reportdir"), [("eegprep", None), ("derivatives/eegprep", "reports")])
+def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, bids_recording, outputdir, reportdir):
+    ds, recording = bids_recording
     cwd = tmp_path / "cwd"
     cwd.mkdir()
     monkeypatch.chdir(cwd)
@@ -302,7 +335,7 @@ def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, outputdir,
     report_dir = derivatives / reportdir if reportdir else output_eeg
     report = report_dir / "sub-01_task-rest_desc-report_eeg.json"
     assert json.loads(report.read_text(encoding="utf-8"))["Errors"] == []
-    assert not (eeg_dir / "derivatives").exists()
+    assert not (recording.parent / "derivatives").exists()
 
 
 class TestCoordsToMm(unittest.TestCase):

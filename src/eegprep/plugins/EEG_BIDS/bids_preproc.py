@@ -54,6 +54,17 @@ all_stages = [
 ]
 
 
+def _checked_outputdir(outputdir: str, root: str) -> str:
+    # An absolute path keeps gen_derived_fpath from treating './eegprep' as a bare name.
+    destination = os.path.abspath(resolve_outputdir(outputdir, root))
+    if os.path.isdir(destination) and os.path.samefile(destination, root):
+        raise ValueError(
+            f"bids_preproc: OutputDir resolves to the input dataset root ({destination}). "
+            "Pass OutputDir='eegprep' or another separate folder."
+        )
+    return destination
+
+
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     """Move miscellaneous description files from the study root to the target directory."""
     from bids.layout.models import BIDSJSONFile
@@ -240,11 +251,12 @@ def bids_preproc(
         A sequence of task names or single task to filter the files by. If empty, all
         tasks are included (default is an empty sequence).
     OutputDir : str
-        A single name goes under '{root}/derivatives/', and paths starting with
-        'derivatives/' are relative to the dataset root. The default is
-        '{root}/derivatives/eegprep', where '{root}' denotes the dataset root.
-        Absolute paths are used as given. Other relative paths start in the
-        current working directory.
+        Destination for derivative files. The default is '{root}/derivatives/eegprep',
+        where '{root}' is the dataset root. A single folder name with or without
+        a trailing separator goes under '{root}/derivatives/'. Paths starting with
+        'derivatives/' start at the dataset root. Other relative paths, including
+        '.' and '..', start in the current working directory. Absolute paths are
+        used as given. The destination must differ from the dataset root.
 
     SkipIfPresent : bool
         skip processing files that already have a cleaned version present.
@@ -521,6 +533,7 @@ def bids_preproc(
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = root  # process a single file
+        OutputDir = _checked_outputdir(OutputDir, root_for_fpath(os.path.abspath(fn)))
         if _n_skipped is None:
             _n_skipped = multiprocessing.Value('i', 0)
 
@@ -544,8 +557,7 @@ def bids_preproc(
         if ReportDir is not None:
             # redirect report to a separate directory (e.g., 'code/reports')
             report_base = os.path.basename(fpath_report)
-            resolved_output = resolve_outputdir(OutputDir, root_for_fpath(fn))
-            fpath_report = os.path.join(resolved_output, ReportDir, report_base)
+            fpath_report = os.path.join(OutputDir, ReportDir, report_base)
 
         # JSON report file
         if os.path.exists(fpath_report):
@@ -1183,13 +1195,12 @@ def bids_preproc(
                     logger.error(f"Failed to write report file {fpath_report}: {e}")
 
     elif os.path.isdir(root):
+        OutputDir = _checked_outputdir(OutputDir, root)
         all_files = bids_list_eeg_files(root, subjects=Subjects, sessions=Sessions, runs=Runs, tasks=Tasks)
         n_jobs = 1 if is_debug() else num_jobs_from_reservation(ReservePerJob)
         n_total = len(all_files)
         t0 = now()
 
-        # Keep gen_derived_fpath from interpreting a normalized './eegprep' as a single name.
-        OutputDir = os.path.abspath(resolve_outputdir(OutputDir, root))
         _copy_misc_root_files(root, OutputDir, exclude=all_files)
 
         # rewrite the dataset_description.json file

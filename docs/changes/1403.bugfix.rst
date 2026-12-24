@@ -1,5 +1,4 @@
-``bids_preproc`` now saves all outputs under the dataset's
-``derivatives/eegprep/`` folder when ``OutputDir`` is ``"eegprep"`` or
-``"derivatives/eegprep"``. Previously, files could land in the current
-working directory with the subject folder repeated, or writing the
-dataset description could fail.
+``bids_preproc`` now saves outputs under the dataset's ``derivatives/eegprep/``
+folder for ``OutputDir="eegprep"``, ``"eegprep/"`` or ``"derivatives/eegprep"``.
+Windows accepts both slash styles. To prevent overwriting raw data,
+``bids_preproc`` raises ``ValueError`` if the destination is the dataset root.
