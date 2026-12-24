@@ -512,7 +512,6 @@ GUI_NODEID_PARTS = ("::test_gui_",)
 
 MATLAB_FILE_SUFFIXES = (
     "tests/test_ICL_feature_extractor_parity.py",
-    "tests/test_bids_preproc.py",
     "tests/test_clean_rawdata.py",
     "tests/test_eeg_compare.py",
     "tests/test_eeg_eegrej.py",
@@ -579,6 +578,7 @@ HEAVY_REFERENCE_NODEIDS = (
 )
 
 MATLAB_NODEID_PARTS = (
+    "tests/test_bids_preproc.py::TestBidsPreproc::",
     "tests/test_eeg_autocorr.py::TestEegAutocorr::test_parity_",
     "tests/test_eeg_interp.py::TestComputeGParity::",
     "tests/test_eeg_interp.py::TestEegInterpParity::",
