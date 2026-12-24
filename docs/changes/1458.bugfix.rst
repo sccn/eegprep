@@ -1,0 +1,3 @@
+With ``ReturnData=True``, ``bids_preproc`` now rebuilds a truncated
+``desc-final`` file and returns the remaining recordings instead of
+stopping the run.

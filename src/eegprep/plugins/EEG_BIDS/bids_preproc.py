@@ -245,7 +245,9 @@ def bids_preproc(
         the BIDS dataset. Defaults to '{root}/derivatives/eegprep' if not specified.
 
     SkipIfPresent : bool
-        skip processing files that already have a cleaned version present.
+        Skip recordings when all required outputs exist. With ReturnData=True, an
+        unreadable final output triggers reprocessing. With ReturnData=False,
+        skipped outputs are not read or checked for damage.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -609,11 +611,19 @@ def bids_preproc(
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
         if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
-            logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
-            with eeg_checkset_strict_mode(False):
-                EEG = pop_loadset(needed_files[-1]) if ReturnData else None
-            with _lock:
-                _n_skipped.value += 1
+            EEG = None
+            last_file_readable = True
+            if ReturnData:
+                try:
+                    with eeg_checkset_strict_mode(False):
+                        EEG = pop_loadset(needed_files[-1])
+                except (OSError, ValueError) as e:
+                    logger.error(f"Failed to load existing file {needed_files[-1]}: {e}. Recomputing.")
+                    last_file_readable = False
+            if last_file_readable:
+                logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
+                with _lock:
+                    _n_skipped.value += 1
                 return EEG
 
         try:

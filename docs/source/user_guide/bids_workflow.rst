@@ -368,3 +368,8 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+With ``ReturnData=True``, if ``bids_preproc`` cannot read a ``desc-final`` file
+after an interrupted write, it rebuilds the file from earlier results and
+continues with the next recording. With ``ReturnData=False``, it skips matching
+outputs without reading them, so it cannot detect a damaged file.
