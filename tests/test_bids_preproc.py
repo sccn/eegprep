@@ -2,6 +2,7 @@
 Test suite for bids_preproc.py
 """
 
+import json
 import logging
 import os
 import shutil
@@ -10,9 +11,11 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -264,6 +267,40 @@ class TestWriteEventsTsv(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(float(rows[0][0]), 0.0)
         self.assertAlmostEqual(float(rows[1][0]), (pnts - 1) / srate, places=12)
+
+
+@pytest.fixture
+def bids_recording(tmp_path):
+    pytest.importorskip("bids")
+    ds = tmp_path / "ds"
+    eeg_dir = ds / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (ds / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}), encoding="utf-8")
+    (ds / "README").write_text("Test dataset", encoding="utf-8")
+    recording = eeg_dir / "sub-01_task-rest_eeg.set"
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(recording))
+    return ds, recording
+
+
+@pytest.mark.parametrize("cwd", ["sub-01/eeg", "sub-01", "."])
+def test_single_recording_given_by_relative_path(bids_recording, monkeypatch, cwd):
+    ds, recording = bids_recording
+    monkeypatch.chdir(ds / cwd)
+    bids_preproc(
+        os.path.relpath(recording),
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    output = ds / "derivatives" / "eegprep" / "sub-01" / "eeg"
+    assert (output / "sub-01_task-rest_desc-final_eeg.set").is_file()
+    report = output / "sub-01_task-rest_desc-report_eeg.json"
+    assert json.loads(report.read_text(encoding="utf-8"))["Errors"] == []
+    assert not (ds / "sub-01" / "derivatives").exists()
+    assert not (ds / "sub-01" / "eeg" / "derivatives").exists()
 
 
 class TestCoordsToMm(unittest.TestCase):
