@@ -286,9 +286,7 @@ class TestCoordsToMm(unittest.TestCase):
                 np.testing.assert_array_equal(out, original * factor)
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("suffix", [".set", ".fdt"])
-def test_truncated_ica_stage_file_is_recomputed(tmp_path, suffix):
+def _dataset_with_stored_ica(tmp_path):
     pytest.importorskip("bids")
     root = tmp_path / "ds"
     (root / "sub-01" / "eeg").mkdir(parents=True)
@@ -299,17 +297,41 @@ def test_truncated_ica_stage_file_is_recomputed(tmp_path, suffix):
 
     bids_preproc(str(root), **options)
     (stored,) = (root / "derivatives").rglob("*desc-picard*.set")
+    for final in (root / "derivatives").rglob("*desc-final*.set"):
+        final.unlink()
+    return root, options, stored
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("suffix", [".set", ".fdt"])
+def test_truncated_ica_stage_file_is_recomputed(tmp_path, suffix):
+    root, options, stored = _dataset_with_stored_ica(tmp_path)
     damaged = stored.with_suffix(suffix)
     intact = damaged.read_bytes()
     damaged.write_bytes(intact[: len(intact) // 2])
-    for final in (root / "derivatives").rglob("*desc-final*.set"):
-        final.unlink()
 
     (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **options)
 
     assert result is not None
     assert pop_loadset(str(stored))["icaweights"].size > 0
     assert list((root / "derivatives").rglob("*desc-final*.set"))
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize("suffix", [".set", ".fdt"])
+def test_ica_stage_file_without_read_access_is_kept(tmp_path, suffix):
+    root, options, stored = _dataset_with_stored_ica(tmp_path)
+    protected = stored.with_suffix(suffix)
+    contents = {path: path.read_bytes() for path in (stored, stored.with_suffix(".fdt"))}
+    protected.chmod(0)
+
+    (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **options)
+
+    assert result is None
+    assert protected.stat().st_mode & 0o777 == 0
+    protected.chmod(0o600)
+    assert {path: path.read_bytes() for path in contents} == contents
 
 
 if __name__ == '__main__':

@@ -841,6 +841,9 @@ def bids_preproc(
                         try:
                             EEG = pop_loadset(fpath_picard)
                             ica_loaded = True
+                        except PermissionError:
+                            # the file may be intact, so do not overwrite it
+                            raise
                         except (OSError, ValueError) as e:
                             logger.warning(f"Failed to load existing ICA file {fpath_picard}: {e}. Recomputing.")
                     if not ica_loaded:
@@ -872,6 +875,9 @@ def bids_preproc(
                         try:
                             EEG = pop_loadset(fpath_iclabel)
                             iclabel_loaded = True
+                        except PermissionError:
+                            # the file may be intact, so do not overwrite it
+                            raise
                         except (OSError, ValueError) as e:
                             logger.warning(f"Failed to load existing ICLabel file {fpath_iclabel}: {e}. Recomputing.")
                     if not iclabel_loaded:
