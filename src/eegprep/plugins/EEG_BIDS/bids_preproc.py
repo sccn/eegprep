@@ -714,13 +714,13 @@ def bids_preproc(
                 if os.path.exists(fpath_cln) and SkipIfPresent:
                     logger.info(f"Found {fpath_cln}, skipping clean_artifacts stage.")
                     try:
-                        _check_read_access(fpath_cln)
                         with eeg_checkset_strict_mode(False):
                             EEG = pop_loadset(fpath_cln)
                     except PermissionError:
                         # the files may be intact, so do not overwrite them
                         raise
                     except (OSError, ValueError) as e:
+                        _check_read_access(fpath_cln)
                         # this can happen if a previous export was truncated eg due to
                         # file-write error
                         logger.error(f"Failed to load existing cleaned file {fpath_cln}: {e}. Recomputing.")

@@ -331,5 +331,18 @@ def test_cleaned_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
     assert {path: path.read_bytes() for path in contents} == contents
 
 
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+def test_unused_fdt_without_read_access_does_not_block_the_cleaned_file(tmp_path):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+    pop_saveset(pop_loadset(str(cleaned)), str(cleaned), savemode="onefile")
+    unused = cleaned.with_suffix(".fdt")
+    unused.chmod(0)
+
+    (result,) = bids_preproc(str(root), NumJobs=1, SkipIfPresent=True, ReturnData=True)
+
+    assert result is not None
+    assert unused.stat().st_mode & 0o777 == 0
+
+
 if __name__ == '__main__':
     unittest.main()
