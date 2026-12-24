@@ -1,0 +1,3 @@
+``bids_preproc`` now measures the baseline window relative to the event even
+when only one epoch remains. Previously, it could reject a valid window or
+subtract the mean of the wrong samples.
