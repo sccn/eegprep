@@ -713,8 +713,8 @@ def bids_preproc(
                         # file-write error
                         logger.error(f"Failed to load existing cleaned file {fpath_cln}: {e}. Recomputing.")
                 if EEG is not None:
-                    StagesToGo.remove('Import')
-                    StagesToGo.remove('CleanArtifacts')
+                    # The cached file already went through every stage up to CleanArtifacts.
+                    del StagesToGo[: StagesToGo.index('CleanArtifacts') + 1]
                 else:
                     EEG, import_report = pop_load_frombids(
                         fn,
@@ -853,8 +853,8 @@ def bids_preproc(
                             "Type": ICAAlgorithm.upper(),
                             "Applied": True,
                         }
-                        StagesToGo.remove('ICA')
                         save_stage(EEG, 9, 'ica')
+                    StagesToGo.remove('ICA')
                 else:
                     report["ICA"] = {
                         "Applied": False,
@@ -892,7 +892,7 @@ def bids_preproc(
                         report["ICLabel"] = {
                             "Applied": True,
                         }
-                        StagesToGo.remove('ICLabel')
+                    StagesToGo.remove('ICLabel')
                 else:
                     report["ICLabel"] = {
                         "Applied": False,
@@ -949,8 +949,8 @@ def bids_preproc(
                                 }
                             else:
                                 raise
-                        StagesToGo.remove('ChannelInterp')
                         save_stage(EEG, 11, 'interp')
+                    StagesToGo.remove('ChannelInterp')
                 else:
                     report["ChannelInterp"] = {
                         "Applied": False,

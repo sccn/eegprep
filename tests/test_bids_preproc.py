@@ -2,6 +2,7 @@
 Test suite for bids_preproc.py
 """
 
+import json
 import logging
 import os
 import shutil
@@ -10,11 +11,13 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
-from eegprep.utils.testing import DebuggableTestCase
+from eegprep.utils.testing import DebuggableTestCase, is_debug
 from tests.fixtures import SAMPLE_DATASET_PATH
 
 logger = logging.getLogger(__name__)
@@ -36,6 +39,42 @@ if curhost in ['ck-carbon', 'MacBook-Pro-10.local', 'MacBook-Pro-10.lan', 'jammi
     reservation = '8GB'
 else:
     reservation = ''
+
+
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_report_names_failed_stage_after_cached_stages(tmp_path):
+    pytest.importorskip("bids")
+    pytest.importorskip("picard")
+    (tmp_path / "dataset_description.json").write_text(
+        json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}), encoding="utf-8"
+    )
+    src = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    src.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(src))
+    deriv = tmp_path / "derivatives" / "eegprep"
+    deriv.mkdir(parents=True)
+    report_path = deriv / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
+    early = dict(
+        SamplingRate=100,
+        WithICA=True,
+        ICAAlgorithm="picard",
+        WithInterp=True,
+        NumJobs=1,
+        SkipIfPresent=True,
+    )
+
+    bids_preproc(str(tmp_path), **early)
+    first = json.loads(report_path.read_text(encoding="utf-8"))
+    assert first["Errors"] == []
+
+    bids_preproc(str(tmp_path), EpochEvents=[], EpochLimits=(-0.2, 0.5, 1.0), **early)
+    second = json.loads(report_path.read_text(encoding="utf-8"))
+
+    assert second["Epoching"]["Applied"] == "Error"
+    assert "EpochLimits" in second["Epoching"]["Error"]["Message"]
+    assert second["CommonAverageReference"] == {"Applied": "Skipped", "Reason": "Previous stage failed"}
+    for stage in ("Import", "ChannelSelection", "Resample", "CleanArtifacts", "ICA"):
+        assert second[stage] == first[stage]
 
 
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")
