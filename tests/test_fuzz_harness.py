@@ -51,6 +51,7 @@ from tests.fuzz.harness import (
     tolerance_for,
     _InputObserver,
     _caught_evidence,
+    _clean_options,
     _seen_input,
 )
 from tests.fuzz.issues import (
@@ -2478,6 +2479,22 @@ def test_channel_cleaned_short_calibration_return_is_not_a_divergence():
     missed = evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(original), load_tolerances())
     assert missed.diverged is True
     assert missed.error_class == "shape"
+
+
+def test_whole_recording_rejection_only_accepts_the_unrepaired_oracle():
+    case = _gui_clean_case(1994)
+    eeg = materialize_eeg(case)
+    options = _clean_options(_GUI_CLEAN)
+    skipped = pop_clean_rawdata(eeg, gui=False, **{**options, "BurstCriterion": "off"})["data"]
+    assert skipped.shape == (28, 420)
+
+    def evaluate(data):
+        return evaluate_case(case, lambda _case: eeg, PythonBackend(), _Backend(lambda *_: data), load_tolerances())
+
+    outcome = evaluate(skipped)
+    assert outcome.diverged is False
+    assert "sccn/clean_rawdata#64" in outcome.detail
+    assert evaluate(skipped[:, :100]).diverged is True
 
 
 def test_final_window_row_histogram_is_not_a_divergence():

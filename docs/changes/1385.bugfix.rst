@@ -1,3 +1,2 @@
 When interpolation is requested and all channels survive, ``bids_preproc``
 now reports that ``ChannelInterp`` was unnecessary and explains why.
-On a fresh run, the report now lists epoching errors under ``Epoching``.
