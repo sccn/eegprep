@@ -368,3 +368,10 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+When ``bids_preproc`` skips epoching because there is nothing to epoch, the
+recording stays continuous. It removes the old ``desc-epoch`` file and its
+``.fdt`` companion for that recording. With ``WithInterp=True``, it saves the
+continuous result as ``desc-final``. With ``UseHashes=True``, the next run can
+use the matching report to skip reprocessing. After editing the source
+events, run once with ``SkipIfPresent=False`` to pick up the changes.
