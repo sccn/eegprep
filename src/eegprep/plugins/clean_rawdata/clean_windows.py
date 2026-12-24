@@ -62,7 +62,7 @@ def clean_windows(
     shape_range: Union[np.ndarray, Sequence[float]] = np.arange(1.7, 3.6, 0.15),
     *,
     return_diagnostics: bool = False,
-) -> Tuple[Dict[str, Any], np.ndarray] | Tuple[Dict[str, Any], np.ndarray, Dict[str, Any]]:
+) -> Tuple[Dict[str, Any], np.ndarray] | Tuple[Dict[str, Any], np.ndarray, Dict[str, Any] | None]:
     """Remove periods with abnormally high-power content from continuous data.
 
     This function cuts segments from the data which contain high-power artifacts.
@@ -139,8 +139,10 @@ def clean_windows(
     sample_mask : np.ndarray[bool]
         Boolean mask (length == original ``pnts``) indicating which samples are
         retained (``True``) or removed (``False``).
-    diagnostics : dict
+    diagnostics : dict or None
         Included only when ``return_diagnostics`` is true.
+        Empty data is returned unchanged with an empty sample mask and
+        ``None`` diagnostics.
     """
     #                           Input handling
     # Operate on a deep copy so the caller's dataset is never mutated.
@@ -152,7 +154,10 @@ def clean_windows(
     Fs = EEG['srate']
 
     if C == 0 or S == 0:
-        raise ValueError('Empty data array encountered.')
+        logger.info('No data left for time window rejection.')
+        EEG['data'] = EEG['data'].astype(output_dtype)
+        empty_mask = np.ones(0, dtype=bool)
+        return (EEG, empty_mask, None) if return_diagnostics else (EEG, empty_mask)
 
     requested_max_bad_channels = max_bad_channels
     if max_bad_channels is not None and 0 < max_bad_channels < 1:

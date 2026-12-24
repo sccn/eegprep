@@ -16,10 +16,13 @@ import pytest
 
 # Add src to path for imports
 sys.path.insert(0, 'src')
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.plugins.clean_rawdata.asr_calibrate import ASRCalibrationError
 from eegprep.plugins.clean_rawdata.clean_artifacts import clean_artifacts
 from eegprep.plugins.clean_rawdata.clean_asr import clean_asr
+from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
 from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
 from eegprep.utils.testing import DebuggableTestCase
 
@@ -421,14 +424,11 @@ def test_short_calibration_still_runs_window_removal():
 _ISSUE_890_SHA256 = "a274f58cd36c5938ff6b3180de937187c46cf27c6991b65e4b66716d3ebb3470"
 
 
-def test_burst_rejection_that_flags_every_sample_rejects_nothing():
-    """ASR changes every sample of this crop, so no stretch is left to keep.
+@pytest.mark.parametrize("window_criterion", [0.25, "off"])
+def test_burst_rejection_that_flags_every_sample_returns_an_empty_dataset(window_criterion, caplog, tmp_path):
+    """EEGLAB through clean_rawdata 2.13 keeps 28 x 420 samples with window rejection (#1086).
 
-    ``clean_artifacts.m`` line 296 then gives ``pop_select`` an empty
-    ``'point'`` list, which applies no restriction. The channel-cleaned recording
-    stays whole and unrepaired under an all-false ``clean_sample_mask``, and
-    the window stage runs on it. EEGLAB 3dd650cc with clean_rawdata 2.12
-    returns 28 channels and 420 samples (#890).
+    This crop differs until EEGLAB_TESTS_EEGLAB_COMMIT includes sccn/clean_rawdata#64.
     """
     spec = EEGSpec(tuple(range(32)), 1994, 1024, 1, -1, 0, 0)
     eeg = materialize_eeg(FuzzCase("clean_asr", spec, freeze_params({})))
@@ -442,16 +442,39 @@ def test_burst_rejection_that_flags_every_sample_rejects_nothing():
         "BurstCriterion": 20.0,
         "BurstRejection": "on",
         "Distance": "euclidian",
-        "WindowCriterion": 0.25,
+        "WindowCriterion": window_criterion,
         "WindowCriterionTolerances": (-np.inf, 7.0),
     }
-    cleaned = pop_clean_rawdata(eeg, gui=False, **options)
-    skipped = pop_clean_rawdata(eeg, gui=False, **{**options, "BurstCriterion": "off"})
-    assert cleaned["data"].shape == (28, 420)
-    np.testing.assert_array_equal(cleaned["data"], skipped["data"])
+    with caplog.at_level(logging.WARNING):
+        cleaned = pop_clean_rawdata(eeg, gui=False, **options)
+    assert cleaned["data"].shape == (28, 0)
+    assert cleaned["pnts"] == 0
+    assert cleaned["nbchan"] == 28
+    assert cleaned["xmin"] == 0
+    assert cleaned["xmax"] == -1 / cleaned["srate"]
+    assert cleaned["times"].shape == (0,)
     mask = np.asarray(cleaned["etc"]["clean_sample_mask"])
     assert mask.shape == (1024,)
     assert not mask.any()
+    (event,) = cleaned["event"]
+    assert event["type"] == "boundary"
+    assert event["latency"] == 0.5
+    assert event["duration"] == 1024
+    assert "ASR flagged the whole recording" in caplog.text
+
+    assert eeg_checkset(cleaned)["data"].shape == (28, 0)
+    path = tmp_path / "empty.set"
+    pop_saveset(cleaned, path)
+    loaded = pop_loadset(path)
+    assert loaded["data"].shape == (28, 0)
+    assert loaded["pnts"] == 0
+
+    windowed, empty_mask = clean_windows(cleaned)
+    assert windowed["data"].shape == (28, 0)
+    assert empty_mask.shape == (0,)
+    np.testing.assert_array_equal(windowed["etc"]["clean_sample_mask"], mask)
+    _, _, diagnostics = clean_windows(cleaned, return_diagnostics=True)
+    assert diagnostics is None
 
 
 def test_burst_rejection_uses_clean_asr_mask_and_skips_cleanly_on_calibration_error():

@@ -245,8 +245,13 @@ Important processing options:
    * - Option
      - Use
    * - ``OutputDir``
-     - Destination for derivative files. The default is
-       ``{root}/derivatives/eegprep``.
+     - Destination for derivative files. The default is ``{root}/derivatives/eegprep``,
+       where ``{root}`` is the dataset root. A single folder name, with or without a
+       trailing separator, goes under ``{root}/derivatives/``. Paths starting with
+       ``derivatives/`` start at the dataset root. Other relative paths, including
+       ``.``, ``..`` and ``./eegprep``, start in the current working directory.
+       Windows accepts both slash styles. Absolute paths are used as given.
+       To protect raw files, EEGPrep rejects the dataset root as a destination.
    * - ``Subjects`` / ``Sessions`` / ``Runs`` / ``Tasks``
      - Filter which BIDS files are processed.
    * - ``SamplingRate``
