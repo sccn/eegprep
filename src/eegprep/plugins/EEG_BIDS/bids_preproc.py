@@ -245,8 +245,9 @@ def bids_preproc(
         the BIDS dataset. Defaults to '{root}/derivatives/eegprep' if not specified.
 
     SkipIfPresent : bool
-        Reuse existing stage files. Recomputing a stage removes the matching
-        later files for that recording and rebuilds them when requested.
+        Reuse existing stage files. When cleaning, ICA or ICLabel runs again for
+        a recording, its matching later files are removed and the requested
+        stages are rebuilt.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
