@@ -48,11 +48,11 @@ def pop_loadstudy(
 ) -> Any:
     """Load a STUDY saved by EEGPrep or by EEGLAB.
 
-    EEGPrep writes a JSON ``.study`` file. EEGLAB writes a MATLAB file whose
-    variable is ``STUDY``. MATLAB ``char`` arrays are ``uint16`` code points
-    and are decoded as Latin-1, so bytes ``0x80``–``0xFF`` stay the characters
-    EEGLAB stored. UTF-8 and UTF-16 text stored with MATLAB's Unicode types
-    keeps that encoding.
+    EEGPrep and EEGLAB both write a MATLAB file whose variable is ``STUDY``.
+    EEGPrep can also write JSON, which this function reads. MATLAB ``char``
+    arrays are ``uint16`` code points and are decoded as Latin-1, so bytes
+    ``0x80``–``0xFF`` stay the characters EEGLAB stored. UTF-8 and UTF-16 text
+    stored with MATLAB's Unicode types keeps that encoding.
 
     When the STUDY directory has moved, a dataset path inside the saved study
     directory is rebased onto the new directory. Other dataset locations are
