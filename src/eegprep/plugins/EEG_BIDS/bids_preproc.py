@@ -951,6 +951,9 @@ def bids_preproc(
                                 raise
                         StagesToGo.remove('ChannelInterp')
                         save_stage(EEG, 11, 'interp')
+                    else:
+                        report["ChannelInterp"] = {"Applied": False, "Reason": "No channels were removed"}
+                        StagesToGo.remove('ChannelInterp')
                 else:
                     report["ChannelInterp"] = {
                         "Applied": False,
