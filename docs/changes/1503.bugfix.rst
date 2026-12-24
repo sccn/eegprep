@@ -1,0 +1,5 @@
+``bids_preproc`` now writes reports as ``*_desc-report_report.json`` instead
+of ``*_desc-report_eeg.json``. The old name could match the EEG sidecar of
+another recording with ``desc-report`` in its name, mixing the report and
+sidecar in one file. EEGPrep leaves earlier reports in place and no longer
+reads or extends them as reports.

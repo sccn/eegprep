@@ -405,7 +405,9 @@ def bids_preproc(
     ReportDir : str or None
         Optional directory for report JSON files. If None (default), reports are saved
         alongside the data files. If set (e.g., 'code/reports'), reports are saved there
-        relative to the output directory.
+        relative to the output directory. Each recording gets a report named
+        with the desc-report label and report suffix, for example
+        sub-01_task-rest_desc-report_report.json.
     MinimizeDiskUsage : bool
         whether to minimize disk usage by not saving some intermediate files (specifically
         the PICARD output if WithICLabel=False). Default True.
@@ -563,7 +565,7 @@ def bids_preproc(
         )
         fpath_final = gen_derived_fpath(fn, outputdir=OutputDir, keyword='desc-final' + hash_suffix())
         fpath_report = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword='desc-report' + hash_suffix(), extension='.json'
+            fn, outputdir=OutputDir, keyword='desc-report' + hash_suffix(), suffix='report', extension='.json'
         )
         if ReportDir is not None:
             # redirect report to a separate directory (e.g., 'code/reports')
