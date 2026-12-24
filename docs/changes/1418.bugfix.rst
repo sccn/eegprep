@@ -1,5 +1,6 @@
 ``bids_preproc``, ``bids_list_eeg_files`` and ``pop_load_frombids`` now treat a
-folder with its own ``dataset_description.json`` as the dataset root even
-under ``derivatives/``. By default, ``bids_preproc`` writes results to
-``<dataset>/derivatives/eegprep/``. Listing a derivative folder with
-``bids_list_eeg_files`` now returns that folder's recordings.
+folder with its own ``dataset_description.json`` as the dataset root, even
+under ``derivatives/`` or when the folder is named ``eeg``. By default,
+``bids_preproc`` writes results to ``<dataset>/derivatives/eegprep/``. Listing a
+derivative folder with ``bids_list_eeg_files`` now returns that folder's
+recordings.

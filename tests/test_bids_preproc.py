@@ -15,6 +15,7 @@ import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
@@ -287,15 +288,18 @@ class TestCoordsToMm(unittest.TestCase):
 
 
 @pytest.mark.parametrize("single_file", [False, True])
-def test_preproc_nested_dataset(tmp_path, single_file):
+@pytest.mark.parametrize("folder", ["prev", "eeg"])
+def test_preproc_nested_dataset(tmp_path, folder, single_file):
     pytest.importorskip("bids")
     study = tmp_path / "study"
-    dataset = study / "derivatives" / "prev"
+    dataset = study / "derivatives" / folder
     recording = dataset / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
-    recording.parent.mkdir(parents=True)
-    (dataset / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
-    (dataset / "README").write_text("Test dataset")
-    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(recording))
+    for root, path in ((study, study / "sub-02" / "eeg" / "sub-02_task-rest_eeg.set"), (dataset, recording)):
+        path.parent.mkdir(parents=True)
+        (root / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+        (root / "README").write_text("Test dataset")
+        pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(path))
+    assert bids_list_eeg_files(str(dataset)) == [str(recording)]
 
     def input_files():
         return {

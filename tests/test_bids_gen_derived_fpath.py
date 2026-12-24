@@ -36,9 +36,9 @@ class TestGenDerivedFpath(unittest.TestCase):
         self.assertNotIn('$', out)
 
 
-@pytest.fixture
-def nested_dataset(tmp_path):
-    dataset = tmp_path / "study" / "derivatives" / "prev"
+@pytest.fixture(params=["prev", "eeg", "ses-01", "sub-pilot"])
+def nested_dataset(tmp_path, request):
+    dataset = tmp_path / "study" / "derivatives" / request.param
     dataset.mkdir(parents=True)
     (dataset / "dataset_description.json").write_text("{}")
     return dataset

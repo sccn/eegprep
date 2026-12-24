@@ -60,6 +60,7 @@ def root_for_fpath(fn: str) -> str:
     # strip off the filename portion, if any
     if not os.path.isdir(normpath):
         pathparts = pathparts[:-1]
+    folder = os.sep.join(pathparts)
     # strip modality
     if pathparts[-1] == 'eeg':
         pathparts = pathparts[:-1]
@@ -70,8 +71,10 @@ def root_for_fpath(fn: str) -> str:
     if pathparts[-1].startswith('sub-'):
         pathparts = pathparts[:-1]
     candidate = os.sep.join(pathparts)
-    if os.path.isfile(os.path.join(candidate, 'dataset_description.json')):
-        return candidate
+    # the folder comes first: a dataset can itself be named like a modality, session or subject
+    for root in (folder, candidate):
+        if os.path.isfile(os.path.join(root, 'dataset_description.json')):
+            return root
     if 'derivatives' in pathparts:
         return normpath[: normpath.rfind('derivatives') - 1]
     return candidate
