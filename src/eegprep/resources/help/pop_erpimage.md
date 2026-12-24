@@ -48,6 +48,7 @@ pop_erpimage(EEG, typeplot, channel, projchan, titleplot, smooth, decimate,
   Without a field the trials keep their order,
   and `sortingtype` or `sortingwin` alone are ignored with a warning.
   A string `sortingtype` is one event type, even with spaces (`"S  1"`).
+  An empty `sortingtype` (`None`, `[]` or `""`) uses all event types.
   Numeric event types match by value, so `2`, `2.0` and `"2"` all select events of type 2.
   Sorting by `urevent` uses EEGPrep's 0-based `urevent` values,
   one less than the numbers EEGLAB shows.

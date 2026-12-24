@@ -23,6 +23,7 @@ def eeg_getepochevent(
     fields such as ``urevent`` are returned in EEGPrep's 0-based form.
     As in EEGLAB, numeric event types match by value (``2``, ``2.0`` and
     ``"2"``) and text types match exactly.
+    An empty ``type`` (``None``, ``[]`` or ``""``) selects all events.
     Events of continuous data, where no event has an ``epoch`` field, belong to epoch 1.
 
     Raises:
@@ -150,7 +151,8 @@ def _is_numeric_pair(value: Any) -> bool:
 
 
 def _matches_type(value: Any, requested: Any) -> bool:
-    if requested is None or (isinstance(requested, (list, tuple, np.ndarray)) and len(requested) == 0):
+    # eeg_getepochevent.m:171,190 skips type filtering when isempty('') is true.
+    if requested is None or (isinstance(requested, (str, list, tuple, np.ndarray)) and len(requested) == 0):
         return True
     requested_values = [requested] if isinstance(requested, (str, int, float, np.number)) else list(requested)
     return any(_same_type(value, candidate) for candidate in requested_values)
