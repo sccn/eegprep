@@ -371,6 +371,10 @@ reflected in intermediate file names.
 
 With ``UseHashes=True``, each option set writes its own metadata files. Their
 names carry the same ``desc`` label as the final recording. Earlier stages of
-the same run have no metadata files of their own. Older versions left shared
-metadata files in the derivatives folder. Remove those files by hand or
-delete the old derivatives folder before running preprocessing again.
+the same run have no metadata files of their own.
+
+For both file and folder inputs, a new labelled EEG JSON file starts with
+the metadata beside the raw recording, if present. Folder processing skips
+plain copies of that recording's EEG and coordinate system JSON files.
+Shared files from older versions or runs with ``UseHashes=False`` stay in
+place. Remove obsolete copies by hand or use a fresh derivatives folder.

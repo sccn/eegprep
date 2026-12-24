@@ -54,15 +54,22 @@ all_stages = [
 ]
 
 
-def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
+def _copy_misc_root_files(root: str, dst: str, exclude: List[str], *, use_hashes: bool) -> None:
     """Move miscellaneous description files from the study root to the target directory."""
     from bids.layout.models import BIDSJSONFile
 
     layout: BIDSLayout = layout_for_fpath(root)
     files = layout.get()
-    # 1. none of the excluded files
-    exclude = set(exclude)
-    files = [f for f in files if f.path not in exclude]
+    # 1. Exclude recordings and any raw sidecars replaced by labelled files.
+    excluded_paths = set(exclude)
+    if use_hashes:
+        # A later run can select different recordings from the same dataset.
+        for f in files:
+            if f.path.endswith(eeg_extensions) and f.entities.get('suffix') == 'eeg':
+                stem = os.path.splitext(f.path)[0]
+                excluded_paths.add(stem + '.json')
+                excluded_paths.add(stem.removesuffix('_eeg') + '_coordsystem.json')
+    files = [f for f in files if f.path not in excluded_paths]
     # 2. no files that are in a disallowed path relative to root
     no_files = {
         os.path.join(root, 'derivatives'),
@@ -1079,8 +1086,11 @@ def bids_preproc(
                 fpath_eeg = gen_derived_fpath(
                     fn, outputdir=OutputDir, keyword=sidecar_keyword, suffix='eeg', extension='.json'
                 )
+                raw_sidecar = os.path.splitext(fn)[0] + '.json'
                 if os.path.exists(fpath_eeg):
                     content = read_bids_json(fpath_eeg)
+                elif UseHashes and os.path.isfile(raw_sidecar):
+                    content = read_bids_json(raw_sidecar)
                 else:
                     content = {}
 
@@ -1205,7 +1215,7 @@ def bids_preproc(
 
         if '{root}' in OutputDir:
             OutputDir = OutputDir.replace('{root}', root)
-        _copy_misc_root_files(root, OutputDir, exclude=all_files)
+        _copy_misc_root_files(root, OutputDir, exclude=all_files, use_hashes=UseHashes)
 
         # rewrite the dataset_description.json file
         dataset_desc_path = os.path.join(root, 'dataset_description.json')
@@ -1270,6 +1280,7 @@ def bids_preproc(
         # event markers in any study file, which we can't determine at this point
         desc['IsEpoched'] = EpochEvents is not None
         fpath_dataset_desc = gen_derived_fpath(dataset_desc_path, outputdir=OutputDir, keyword='', extension='.json')
+        os.makedirs(os.path.dirname(fpath_dataset_desc), exist_ok=True)
         with open(fpath_dataset_desc, 'w', newline='\n') as f:
             json.dump(desc, f, indent=4)
 

@@ -10,6 +10,7 @@ import shutil
 import socket
 import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 
@@ -108,6 +109,32 @@ def test_hashed_metadata_matches_each_final_recording(tmp_path):
 
     for suffix in METADATA_SUFFIXES:
         assert not (out / f'sub-01_task-rest_{suffix}').exists()
+
+
+def test_hashed_folder_preserves_raw_metadata_without_plain_copies(tmp_path):
+    recording, out, options = _preproc_dataset(tmp_path)
+    raw = Path(recording)
+    metadata = {
+        'TaskName': 'rest',
+        'Manufacturer': 'Acme',
+        'PowerLineFrequency': 60,
+        'SamplingFrequency': 128,
+        'SoftwareFilters': 'n/a',
+    }
+    raw.with_suffix('.json').write_text(json.dumps(metadata))
+    coords = raw.with_name('sub-01_task-rest_coordsystem.json')
+    coords.write_text(json.dumps({'EEGCoordinateSystem': 'CapTrak', 'EEGCoordinateUnits': 'm'}))
+
+    bids_preproc(str(tmp_path / 'ds'), UseHashes=True, SamplingRate=100, **options)
+
+    (result,) = out.glob('*desc-cleaned*_eeg.set')
+    sidecar = json.loads(result.with_suffix('.json').read_text())
+    assert sidecar['TaskName'] == 'rest'
+    assert sidecar['Manufacturer'] == 'Acme'
+    assert sidecar['PowerLineFrequency'] == 60
+    assert sidecar['SamplingFrequency'] == 100
+    assert not (out / raw.with_suffix('.json').name).exists()
+    assert not (out / coords.name).exists()
 
 
 def test_unhashed_metadata_keeps_plain_names(tmp_path):
