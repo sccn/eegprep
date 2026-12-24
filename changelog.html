@@ -505,6 +505,10 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now saves outputs under the dataset’s <code class="docutils literal notranslate"><span class="pre">derivatives/eegprep/</span></code>
+folder for <code class="docutils literal notranslate"><span class="pre">OutputDir=&quot;eegprep&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;eegprep/&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;derivatives/eegprep&quot;</span></code>.
+Windows accepts both slash styles. To prevent overwriting raw data,
+<code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if the destination is the dataset root. (#1403)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now creates the output folder before writing the dataset
 description. Previously, it raised <code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code> before processing
 any recording if the folder was missing and the dataset root had no extra

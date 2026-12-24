@@ -765,8 +765,13 @@ root. Use capitalized option names for the current EEGPrep API:</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">OutputDir</span></code></p></td>
-<td><p>Destination for derivative files. The default is
-<code class="docutils literal notranslate"><span class="pre">{root}/derivatives/eegprep</span></code>.</p></td>
+<td><p>Destination for derivative files. The default is <code class="docutils literal notranslate"><span class="pre">{root}/derivatives/eegprep</span></code>,
+where <code class="docutils literal notranslate"><span class="pre">{root}</span></code> is the dataset root. A single folder name, with or without a
+trailing separator, goes under <code class="docutils literal notranslate"><span class="pre">{root}/derivatives/</span></code>. Paths starting with
+<code class="docutils literal notranslate"><span class="pre">derivatives/</span></code> start at the dataset root. Other relative paths, including
+<code class="docutils literal notranslate"><span class="pre">.</span></code>, <code class="docutils literal notranslate"><span class="pre">..</span></code> and <code class="docutils literal notranslate"><span class="pre">./eegprep</span></code>, start in the current working directory.
+Windows accepts both slash styles. Absolute paths are used as given.
+To protect raw files, EEGPrep rejects the dataset root as a destination.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Subjects</span></code> / <code class="docutils literal notranslate"><span class="pre">Sessions</span></code> / <code class="docutils literal notranslate"><span class="pre">Runs</span></code> / <code class="docutils literal notranslate"><span class="pre">Tasks</span></code></p></td>
 <td><p>Filter which BIDS files are processed.</p></td>
