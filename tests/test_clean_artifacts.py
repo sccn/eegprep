@@ -477,12 +477,37 @@ def test_burst_rejection_uses_clean_asr_mask_and_skips_cleanly_on_calibration_er
     np.testing.assert_array_equal(skipped["etc"]["clean_sample_mask"], np.ones(44, dtype=bool))
 
 
+def test_burst_rejection_returns_the_burst_stage_dataset_as_bur():
+    """EEGLAB 7620314b keeps 30,314 samples in BUR and 29,714 after window removal."""
+    eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    options = _artifact_options(
+        FlatlineCriterion=5.0,
+        ChannelCriterion=0.8,
+        LineNoiseCriterion=4.0,
+        Highpass=(0.25, 0.75),
+        BurstCriterion=20.0,
+        BurstRejection=True,
+        Distance="euclidian",
+        WindowCriterionTolerances=(-np.inf, 5.0),
+    )
+    rejected, _, _, _ = clean_artifacts(eeg, **(options | {"WindowCriterion": "off"}))
+    cleaned, _, burst, _ = clean_artifacts(eeg, **options)
+
+    assert burst["data"].shape == (30, 30314)
+    assert burst["pnts"] == 30314
+    np.testing.assert_array_equal(burst["data"], rejected["data"])
+    mask = burst["etc"]["clean_sample_mask"]
+    assert mask.shape == (30504,)
+    assert mask.sum() == 30314
+    assert cleaned["pnts"] < burst["pnts"]
+
+
 @pytest.mark.usefixtures("double_precision")
 def test_burst_rejection_keeps_the_samples_from_before_asr():
     """Burst rejection returns the samples from before ASR, not the ASR output.
 
-    ``clean_artifacts.m`` line 296 runs ``pop_select`` on ``EEG``, and ``BUR``
-    only decides which samples stay: those where the sum over channels of
+    ``clean_artifacts.m`` line 296 runs ``pop_select`` on ``EEG``, and the temporary
+    ASR result only decides which samples stay: those where the sum over channels of
     ``|EEG - BUR|`` is under 1e-8. At an amplitude near 1e-11 ASR repairs the
     burst by less than that, so every sample is kept, and the two datasets
     differ on the kept samples (#1206).
@@ -503,12 +528,14 @@ def test_burst_rejection_keeps_the_samples_from_before_asr():
     }
     options = _artifact_options(BurstRejection="on", WindowCriterion="off")
     cleaned, _hp, burst, _removed = clean_artifacts(eeg, **options)
-    change = np.sum(np.abs(data - np.asarray(burst["data"])), axis=0)
+    repaired = clean_asr(eeg, cutoff=5.0, ref_maxbadchannels=0.075, ref_tolerances=(-np.inf, 5.5))
+    change = np.sum(np.abs(data - repaired["data"]), axis=0)
     assert 0 < change.max() < 1e-8
     mask = np.asarray(cleaned["etc"]["clean_sample_mask"])
     assert mask.shape == (samples,)
     assert mask.all()
     np.testing.assert_array_equal(cleaned["data"], data)
+    np.testing.assert_array_equal(burst["data"], data)
     np.testing.assert_array_equal(eeg["data"], data)
 
 

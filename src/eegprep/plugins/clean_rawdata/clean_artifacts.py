@@ -181,7 +181,10 @@ def clean_artifacts(
     HP : dict
         EEG dataset after initial high-pass (drift removal).
     BUR : dict
-        EEG dataset after ASR burst repair (before final window removal).
+        EEG dataset after the burst stage, before final window removal.
+        With BurstRejection off it holds the ASR-repaired data. With
+        BurstRejection on it holds the kept samples from before ASR.
+        It is the same object as EEG when the window stage is off.
     removed_channels : ndarray of bool
         Mask indicating which channels were removed during cleaning.
     """
@@ -285,7 +288,6 @@ def clean_artifacts(
             )
 
     #                     4) Burst repair via ASR
-    BUR = EEG  # default in case ASR is skipped
     if not _is_off(BurstCriterion):
         logger.info('Applying ASR burst repair...')
         asr_options: dict[str, Any] = dict(
@@ -297,12 +299,12 @@ def clean_artifacts(
         )
         try:
             if BurstRejection:
-                BUR, repaired_mask = clean_asr(EEG, return_mask=True, **asr_options)
+                asr_eeg, repaired_mask = clean_asr(EEG, return_mask=True, **asr_options)
             else:
-                BUR = clean_asr(EEG, **asr_options)
+                asr_eeg = clean_asr(EEG, **asr_options)
         except ASRCalibrationError as exc:
             logger.warning("ASR calibration failed and the recording was left unchanged. %s", exc)
-            BUR = EEG
+            asr_eeg = EEG
             if BurstRejection:
                 repaired_mask = np.zeros(EEG['data'].shape[1], dtype=bool)
 
@@ -335,7 +337,10 @@ def clean_artifacts(
 
             EEG['etc']['clean_sample_mask'] = sample_mask
         else:
-            EEG = BUR
+            EEG = asr_eeg
+
+    # clean_artifacts.m lines 313-315: BUR is EEG after the burst stage.
+    BUR = EEG
 
     #                     5) Post‑clean windows stage
     if not _is_off(WindowCriterion) and not _is_off(WindowCriterionTolerances):
