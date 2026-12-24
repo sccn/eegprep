@@ -1,0 +1,4 @@
+``eeg_getepochevent`` now checks event types in the order you list them.
+This can change how ``pop_erpimage`` sorts trials when several types match
+in the same epoch. For example, listing ``rt`` before ``square`` selects the
+response latency even when the stimulus came first.
