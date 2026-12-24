@@ -878,7 +878,6 @@ def bids_preproc(
                         EEG = pop_loadset(fpath_picard)
                     elif WithICLabel and MinimizeDiskUsage and SkipIfPresent and os.path.exists(fpath_iclabel):
                         logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
-                        StagesToGo.remove('ICA')
                     else:
                         if ICAAlgorithm == 'picard':
                             EEG = eeg_picard(EEG)
