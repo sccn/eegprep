@@ -1128,8 +1128,11 @@ def bids_preproc(
                     'Epoching': 'pop_epoch+pop_rmbase' if EpochBaseline is not None else 'pop_epoch',
                     'CommonAverageReference': 'pop_reref',
                 }
+                for managed in (*filter_names.values(), 'pop_epoch', 'pop_epoch+pop_rmbase'):
+                    sw_filts.pop(managed, None)
                 for in_report, in_filters in filter_names.items():
-                    if (flt := filter_report.get(in_report, {'Applied': False})).pop('Applied'):
+                    flt = filter_report.get(in_report, {})
+                    if in_report not in SkippedStages and flt.pop('Applied', False) is True:
                         sw_filts[in_filters] = flt
 
                 # write the updated content back (ensure JSON-safe values)
