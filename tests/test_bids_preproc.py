@@ -2,6 +2,7 @@
 Test suite for bids_preproc.py
 """
 
+import json
 import logging
 import os
 import shutil
@@ -10,9 +11,12 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -218,6 +222,63 @@ class TestBidsPreproc(DebuggableTestCase):
                 EpochBaseline=[None, 0],
                 MinimizeDiskUsage=False,
             )
+
+
+@pytest.fixture
+def sidecar_recording(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "bids"
+    src = root / "sub-01/eeg/sub-01_task-rest_eeg.set"
+    src.parent.mkdir(parents=True)
+    (root / "dataset_description.json").write_text('{"Name":"test","BIDSVersion":"1.9.0"}')
+    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), point=[1, 2305])
+    pop_saveset(eeg, str(src))
+
+    common = dict(
+        NumJobs=1,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        ReturnData=True,
+    )
+    return root, src, common
+
+
+@pytest.mark.parametrize(
+    "step, use_hashes",
+    [("pop_resample", True), ("eeg_runica", True), ("eeg_runica", False)],
+)
+def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hashes):
+    root, src, common = sidecar_recording
+    reused = root / "derivatives" / "reused"
+    fresh = root / "derivatives" / "fresh"
+    sidecar = src.relative_to(root).with_suffix(".json")
+    enabled = dict(SamplingRate=100) if step == "pop_resample" else dict(WithICA=True)
+    epoch = dict(EpochEvents=["square"], EpochLimits=[-0.2, 0.5])
+    if use_hashes:
+        common["UseHashes"] = True
+        first, second, last = enabled, {}, enabled | epoch
+    else:
+        # Leave the final referenced file for the last run so it rewrites the sidecar.
+        no_reference = dict(CommonAverageReference=False)
+        first, second, last = enabled | no_reference, epoch | no_reference, enabled
+
+    assert bids_preproc(str(src), OutputDir=str(reused), **common, **first) is not None
+    assert bids_preproc(str(src), OutputDir=str(reused), **common, **second) is not None
+    (reused / sidecar).unlink()
+    eeg = bids_preproc(str(src), OutputDir=str(reused), **common, **last)
+    assert bids_preproc(str(src), OutputDir=str(fresh), **common, **last) is not None
+
+    if step == "pop_resample":
+        assert eeg["srate"] == 100
+    else:
+        assert eeg["icaweights"].size > 0
+    filters = json.loads((reused / sidecar).read_text())["SoftwareFilters"]
+    assert step in filters
+    assert filters == json.loads((fresh / sidecar).read_text())["SoftwareFilters"]
 
 
 class TestWriteEventsTsv(unittest.TestCase):
