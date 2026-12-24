@@ -245,7 +245,8 @@ def bids_preproc(
         the BIDS dataset. Defaults to '{root}/derivatives/eegprep' if not specified.
 
     SkipIfPresent : bool
-        skip processing files that already have a cleaned version present.
+        Reuse existing stage files. Recomputing a stage removes the matching
+        later files for that recording and rebuilds them when requested.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -666,6 +667,16 @@ def bids_preproc(
                         except Exception as e:
                             logger.error(f"Failed to save stage {stage_num} ({stage_name}): {e}")
 
+                def drop_stale(*fpaths):
+                    for fpath in fpaths:
+                        if not os.path.exists(fpath):
+                            continue
+                        logger.info(f"Removing {fpath} because an earlier stage was recomputed.")
+                        os.remove(fpath)
+                        fdt = os.path.splitext(fpath)[0] + '.fdt'
+                        if os.path.exists(fdt):
+                            os.remove(fdt)
+
                 def select_channels(EEG, report=None):
                     """Apply channel selection, optionally update the provided report in-place."""
                     if report is None:
@@ -830,7 +841,8 @@ def bids_preproc(
                         }
                         StagesToGo.remove('CleanArtifacts')
 
-                        # we always save out the cleaned EEG data
+                        # Remove stale outputs before saving so an interrupted run can resume safely.
+                        drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
                         pop_saveset(EEG, fpath_cln)
                         save_stage(EEG, 8, 'window')
 
@@ -838,6 +850,9 @@ def bids_preproc(
                     if os.path.exists(fpath_picard) and SkipIfPresent:
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         EEG = pop_loadset(fpath_picard)
+                    elif WithICLabel and MinimizeDiskUsage and SkipIfPresent and os.path.exists(fpath_iclabel):
+                        logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
+                        StagesToGo.remove('ICA')
                     else:
                         if ICAAlgorithm == 'picard':
                             EEG = eeg_picard(EEG)
@@ -846,6 +861,7 @@ def bids_preproc(
                         else:
                             EEG = eeg_runica(EEG, posact=True, sortcomps=True, rndreset='off')
                         EEG = eeg_checkset(EEG)
+                        drop_stale(fpath_iclabel, fpath_epoch, fpath_final)
                         if not WithICLabel or not MinimizeDiskUsage:
                             # only save the PICARD output if we don't do ICLabel (to save disk space)
                             pop_saveset(EEG, fpath_picard)
@@ -888,6 +904,7 @@ def bids_preproc(
 
                         EEG = pop_subcomp(EEG)
 
+                        drop_stale(fpath_epoch, fpath_final)
                         pop_saveset(EEG, fpath_iclabel)
                         report["ICLabel"] = {
                             "Applied": True,

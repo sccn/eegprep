@@ -10,9 +10,11 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -36,6 +38,36 @@ if curhost in ['ck-carbon', 'MacBook-Pro-10.local', 'MacBook-Pro-10.lan', 'jammi
     reservation = '8GB'
 else:
     reservation = ''
+
+
+@pytest.mark.slow
+def test_recleaning_recomputes_ica_and_removes_unused_iclabel(tmp_path):
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("BIDS preprocessing test")
+    raw = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+
+    root = str(tmp_path)
+    bids_preproc(root, NumJobs=1, WithICA=True, BurstRejection="on")
+    derivatives = tmp_path / "derivatives"
+    picard = next(derivatives.rglob("*desc-picard*.set"))
+    iclabel = picard.with_name(picard.name.replace("desc-picard", "desc-iclabel"))
+    first = pop_loadset(str(picard))
+    pop_saveset(first, str(iclabel), savemode="twofiles")
+    for path in derivatives.rglob("*desc-cleaned*"):
+        path.unlink()
+
+    (result,) = bids_preproc(
+        root, NumJobs=1, WithICA=True, BurstCriterion="off", WindowCriterion="off", ReturnData=True
+    )
+    cleaned = next(derivatives.rglob("*desc-cleaned*.set"))
+    final = next(derivatives.rglob("*desc-final*.set"))
+    pnts = pop_loadset(str(cleaned))["pnts"]
+    assert pnts != first["pnts"]
+    assert pnts == pop_loadset(str(picard))["pnts"] == pop_loadset(str(final))["pnts"] == result["pnts"]
+    assert not iclabel.exists()
+    assert not iclabel.with_suffix(".fdt").exists()
 
 
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")

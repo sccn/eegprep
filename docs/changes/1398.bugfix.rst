@@ -1,0 +1,3 @@
+``bids_preproc`` now removes matching files for later stages when it recomputes
+a stage. Repeating cleaning removes the recording's old ICA and ICLabel files
+even if you skip those stages, so future runs use the new cleaned data.

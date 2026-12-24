@@ -368,3 +368,7 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+If you delete a stage file such as ``desc-cleaned``, the next run recomputes
+that stage and all requested later stages for that recording. It also removes
+matching files for later stages you did not request, including ICA and ICLabel.
