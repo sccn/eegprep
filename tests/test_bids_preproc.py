@@ -319,10 +319,12 @@ def test_truncated_ica_stage_file_is_recomputed(tmp_path, suffix):
 
 @pytest.mark.slow
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
-@pytest.mark.parametrize("suffix", [".set", ".fdt"])
-def test_ica_stage_file_without_read_access_is_kept(tmp_path, suffix):
+@pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", False), (".fdt", True)])
+def test_ica_stage_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
     root, options, stored = _dataset_with_stored_ica(tmp_path)
     protected = stored.with_suffix(suffix)
+    if halve_set:
+        stored.write_bytes(stored.read_bytes()[: stored.stat().st_size // 2])
     contents = {path: path.read_bytes() for path in (stored, stored.with_suffix(".fdt"))}
     protected.chmod(0)
 

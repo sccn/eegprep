@@ -90,6 +90,14 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
             logger.error(f"Failed to copy {srcpath} to {dstpath}: {e}")
 
 
+def _check_read_access(fpath: str) -> None:
+    """Raise PermissionError if a stored .set file or its .fdt file cannot be opened."""
+    for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
+        if os.path.exists(path):
+            with open(path, 'rb'):
+                pass
+
+
 def _write_events_tsv(EEG: dict, fpath: str) -> None:
     """Write EEG['event'] to a BIDS events.tsv (onset/duration in seconds).
 
@@ -839,10 +847,11 @@ def bids_preproc(
                     if os.path.exists(fpath_picard) and SkipIfPresent:
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         try:
+                            _check_read_access(fpath_picard)
                             EEG = pop_loadset(fpath_picard)
                             ica_loaded = True
                         except PermissionError:
-                            # the file may be intact, so do not overwrite it
+                            # the files may be intact, so do not overwrite them
                             raise
                         except (OSError, ValueError) as e:
                             logger.warning(f"Failed to load existing ICA file {fpath_picard}: {e}. Recomputing.")
@@ -873,10 +882,11 @@ def bids_preproc(
                     if os.path.exists(fpath_iclabel) and SkipIfPresent:
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         try:
+                            _check_read_access(fpath_iclabel)
                             EEG = pop_loadset(fpath_iclabel)
                             iclabel_loaded = True
                         except PermissionError:
-                            # the file may be intact, so do not overwrite it
+                            # the files may be intact, so do not overwrite them
                             raise
                         except (OSError, ValueError) as e:
                             logger.warning(f"Failed to load existing ICLabel file {fpath_iclabel}: {e}. Recomputing.")
