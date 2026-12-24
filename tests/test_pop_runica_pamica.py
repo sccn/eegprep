@@ -35,9 +35,13 @@ from eegprep.functions.sigprocfunc.runamica import is_amica_available
 from tests.fixtures import create_test_eeg
 from tests.test_ds003061_stage_parity import amari_distance
 
-PAMICA_EXTRA = "needs the pamica extra: uv sync --group dev --extra pamica"
-pamica = pytest.importorskip("pamica", reason=PAMICA_EXTRA, exc_type=ModuleNotFoundError)
-torch = pytest.importorskip("torch", reason=PAMICA_EXTRA, exc_type=ModuleNotFoundError)
+try:
+    import pamica
+    import torch
+except ModuleNotFoundError as error:
+    if error.name not in {"pamica", "torch"}:
+        raise
+    pytest.skip("needs the pamica extra: uv sync --group dev --extra pamica", allow_module_level=True)
 
 SAMPLE = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set"
 RESULT_KEYS = {
