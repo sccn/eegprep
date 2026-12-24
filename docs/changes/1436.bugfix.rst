@@ -1,0 +1,4 @@
+``bids_preproc`` now appends the stage label to an existing ``desc-`` entity
+instead of adding a second one. For example, ``desc-preproc`` becomes
+``desc-preprocfinal``. Even with ``SkipIfPresent=True``, the pipeline recomputes
+outputs previously saved with two ``desc-`` entities.

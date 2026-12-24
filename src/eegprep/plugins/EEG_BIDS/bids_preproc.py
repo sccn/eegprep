@@ -375,8 +375,10 @@ def bids_preproc(
         different parameters for cleaning). It is recommended that these start with 'desc-'.
     FinalDesc : str or None
         Optional desc- label for the final output file. If None (default), uses the last
-        stage name from StageNames. If empty string '', the output file has no desc- label
+        stage name from StageNames. An empty string '' adds no desc- label
         (e.g., sub-01_task-rest_eeg.set instead of sub-01_task-rest_desc-cleaned_eeg.set).
+        If the input already has a desc- entity, the new label is appended to it
+        (e.g., desc-preproc and desc-final give desc-preprocfinal).
     ReportDir : str or None
         Optional directory for report JSON files. If None (default), reports are saved
         alongside the data files. If set (e.g., 'code/reports'), reports are saved there

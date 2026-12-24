@@ -266,6 +266,11 @@ Important processing options:
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
 
+By default, each stage uses one ``desc-`` entity, such as ``desc-cleaned`` or
+``desc-final``. If the input already has a ``desc-`` entity, ``bids_preproc``
+appends the stage label to it. For example, ``desc-preproc`` becomes
+``desc-preprocfinal`` in the final output.
+
 For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.
