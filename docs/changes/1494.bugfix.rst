@@ -1,3 +1,5 @@
 ``pop_load_frombids`` now places an event whose ``sample`` value is ``n/a``
-from its onset, as EEG-BIDS does, instead of moving it to the first sample.
-Latencies read from the ``sample`` column are no longer cut to whole numbers.
+from its onset instead of moving it to the first sample, skips rows missing
+both ``sample`` and ``onset``, and matches merged event latencies within
+0.000001 sample. Latencies read from the ``sample`` column are no longer cut
+to whole numbers.

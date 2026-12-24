@@ -34,14 +34,14 @@ def read_bids_text(path: str | Path) -> str:
     return decode_bids_text(file_path.read_bytes(), suffix=suffix)
 
 
-def read_bids_table(path: str | Path) -> pd.DataFrame:
+def read_bids_table(path: str | Path, *, dtype: dict[str, type] | None = None) -> pd.DataFrame:
     """Return a BIDS TSV as a table.
 
     ``n/a`` is missing data. The file is decoded with :func:`decode_bids_text`.
     """
     import pandas as pd
 
-    return pd.read_csv(StringIO(read_bids_text(path)), sep="\t", na_values="n/a")
+    return pd.read_csv(StringIO(read_bids_text(path)), sep="\t", na_values="n/a", dtype=dtype)
 
 
 def read_bids_json(path: str | Path) -> dict[str, Any]:
