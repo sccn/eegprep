@@ -62,6 +62,21 @@ def _has_no_data(EEG: dict) -> bool:
     return EEG['pnts'] == 0 or np.size(EEG['data']) == 0
 
 
+def _clear_exclusion(report: dict) -> None:
+    """Drop the ``Excluded`` entry of an earlier run and the stage entries written with it."""
+    report.pop("Excluded", None)
+    for stage in _POST_CLEAN_STAGES:
+        if report.get(stage, {}).get("Reason") == EXCLUDED_REASON:
+            del report[stage]
+
+
+def _remove_replaced_file(fpath: str, source: str) -> None:
+    """Remove the derivative that this run would have overwritten, but never the source recording."""
+    if os.path.exists(fpath) and not os.path.samefile(fpath, source):
+        Path(fpath).unlink()
+        Path(fpath).with_suffix('.fdt').unlink(missing_ok=True)
+
+
 def _relpath_posix(fpath: str, root: str) -> str:
     resolved_file = os.path.join(os.path.realpath(os.path.dirname(fpath)), os.path.basename(fpath))
     return Path(os.path.relpath(resolved_file, os.path.realpath(root))).as_posix()
@@ -456,7 +471,9 @@ def bids_preproc(
         excluded recordings are written to ``excluded_recordings.json`` in OutputDir
         (or ``os.path.join(OutputDir, ReportDir)`` when ReportDir is set). An existing
         recording report with ``Excluded`` keeps that recording out while
-        ``SkipIfPresent=True``.
+        ``SkipIfPresent=True``, unless a later run saved a cleaned file with data.
+        When a run with ``SkipIfPresent=False`` leaves a recording out, the cleaned file
+        of an earlier run is removed. Its other derivative files stay.
     """
     import_optional_dependency("bids", feature="bids_preproc")
     kwargs = {k: v for k, v in locals().items() if not k.startswith('_')}
@@ -665,17 +682,41 @@ def bids_preproc(
             if _excluded is not None:
                 _excluded.append(fn)
 
-        if SkipIfPresent and "Excluded" in report:
-            excluded_info = report["Excluded"]
-            reason = (
-                excluded_info.get("Reason", EXCLUDED_REASON) if isinstance(excluded_info, dict) else EXCLUDED_REASON
-            )
-            logger.warning(f"Leaving out {fn}: {reason}")
-            if _excluded is not None:
-                _excluded.append(fn)
-            with _lock:
-                _n_skipped.value += 1
-            return None
+        def write_report() -> None:
+            logger.info(f"Writing report to {fpath_report}")
+            try:
+                os.makedirs(os.path.dirname(fpath_report), exist_ok=True)
+                with open(fpath_report, 'w', newline='\n') as f:
+                    json.dump(report, f, indent=4)
+            except OSError as e:
+                logger.error(f"Failed to write report file {fpath_report}: {e}")
+
+        def kept_since_exclusion() -> bool:
+            """Whether a later run, possibly one without a report, saved a cleaned file with data."""
+            if not os.path.exists(fpath_cln):
+                return False
+            try:
+                with eeg_checkset_strict_mode(False):
+                    return not _has_no_data(pop_loadset(fpath_cln))
+            except (OSError, ValueError):
+                # an unreadable file gets the usual handling below
+                return True
+
+        if "Excluded" in report:
+            if SkipIfPresent and not kept_since_exclusion():
+                excluded_info = report["Excluded"]
+                reason = (
+                    excluded_info.get("Reason", EXCLUDED_REASON) if isinstance(excluded_info, dict) else EXCLUDED_REASON
+                )
+                logger.warning(f"Leaving out {fn}: {reason}")
+                if _excluded is not None:
+                    _excluded.append(fn)
+                with _lock:
+                    _n_skipped.value += 1
+                return None
+            _clear_exclusion(report)
+            if WithReport:
+                write_report()
 
         if SkipIfPresent and all(os.path.exists(f) for f in needed_files):
             logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
@@ -690,7 +731,6 @@ def bids_preproc(
                 _n_skipped.value += 1
                 return EEG
 
-        report.pop("Excluded", None)
         try:
             # if we get here we need to process at least one stage
             EEG = None
@@ -905,7 +945,10 @@ def bids_preproc(
                         }
                         StagesToGo.remove('CleanArtifacts')
 
-                        if not _has_no_data(EEG):
+                        if _has_no_data(EEG):
+                            # left in place, the next cached run would return its rejected samples
+                            _remove_replaced_file(fpath_cln, fn)
+                        else:
                             pop_saveset(EEG, fpath_cln)
                             save_stage(EEG, 8, 'window')
 
@@ -1251,13 +1294,7 @@ def bids_preproc(
 
             # rewrite report
             if WithReport:
-                logger.info(f"Writing report to {fpath_report}")
-                try:
-                    os.makedirs(os.path.dirname(fpath_report), exist_ok=True)
-                    with open(fpath_report, 'w', newline='\n') as f:
-                        json.dump(report, f, indent=4)
-                except OSError as e:
-                    logger.error(f"Failed to write report file {fpath_report}: {e}")
+                write_report()
 
     elif os.path.isdir(root):
         all_files = bids_list_eeg_files(root, subjects=Subjects, sessions=Sessions, runs=Runs, tasks=Tasks)

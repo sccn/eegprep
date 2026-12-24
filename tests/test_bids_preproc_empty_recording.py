@@ -8,6 +8,44 @@ import pytest
 from eegprep import bids_preproc, pop_loadset, pop_saveset, pop_select
 from tests.fixtures import SAMPLE_DATASET_PATH
 
+REASON = "No data left after clean_artifacts"
+KEEP_ALL = dict(
+    NumJobs=1,
+    ReturnData=True,
+    CommonAverageReference=False,
+    Highpass="off",
+    FlatlineCriterion="off",
+    ChannelCriterion="off",
+    LineNoiseCriterion="off",
+    BurstCriterion="off",
+    WindowCriterion="off",
+)
+# window rejection with these limits flags every sample of the recording
+REJECT_ALL = {**KEEP_ALL, "WindowCriterion": 0.1, "WindowCriterionTolerances": (-1, 1)}
+N_SAMPLES = 2305
+
+
+@pytest.fixture
+def short_recording(tmp_path: Path) -> Path:
+    pytest.importorskip("bids")
+    (tmp_path / "dataset_description.json").write_text(
+        json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}),
+        encoding="utf-8",
+    )
+    source = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    source.parent.mkdir(parents=True)
+    pop_saveset(pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), point=[[1, N_SAMPLES]]), str(source))
+    return source
+
+
+def _returned_samples(source: Path, options: dict, **overrides) -> list[int]:
+    return [EEG["pnts"] for EEG in bids_preproc(str(source.parents[2]), **{**options, **overrides})]
+
+
+def _derived_json(source: Path, name: str) -> dict:
+    folder = source.parents[2] / "derivatives" / "eegprep" / "sub-01" / "eeg"
+    return json.loads((folder / name).read_text(encoding="utf-8"))
+
 
 def test_bids_preproc_leaves_out_emptied_cleaned_recording(tmp_path: Path) -> None:
     pytest.importorskip("bids")
@@ -61,15 +99,14 @@ def test_bids_preproc_leaves_out_emptied_cleaned_recording(tmp_path: Path) -> No
     assert results[0]["trials"] > 0
 
     run2_report = json.loads(sub02_report_path.read_text(encoding="utf-8"))
-    reason = "No data left after clean_artifacts"
-    assert run2_report.get("Excluded") == {"Reason": reason}
+    assert run2_report.get("Excluded") == {"Reason": REASON}
     for stage in ("ICA", "Epoching", "CommonAverageReference"):
-        assert run2_report[stage] == {"Applied": "Skipped", "Reason": reason}
+        assert run2_report[stage] == {"Applied": "Skipped", "Reason": REASON}
     assert len(run2_report["Errors"]) == run1_errors_len
 
     excluded_text_run2 = excluded_list_path.read_text(encoding="utf-8")
     assert json.loads(excluded_text_run2) == {
-        "Excluded": [{"File": "sub-02/eeg/sub-02_task-rest_eeg.set", "Reason": reason}]
+        "Excluded": [{"File": "sub-02/eeg/sub-02_task-rest_eeg.set", "Reason": REASON}]
     }
     assert list(sub02_deriv.glob("*desc-picard*")) == []
     assert list(sub02_deriv.glob("*desc-epoch*")) == []
@@ -88,3 +125,38 @@ def test_bids_preproc_leaves_out_emptied_cleaned_recording(tmp_path: Path) -> No
     assert isinstance(results_subset, list)
     assert len(results_subset) == 1
     assert excluded_list_path.read_text(encoding="utf-8") == excluded_text_run2
+
+
+@pytest.mark.parametrize("with_report", [False, True])
+def test_forced_exclusion_is_not_undone_by_the_earlier_cleaned_file(short_recording: Path, with_report: bool) -> None:
+    source_bytes = {p.name: p.read_bytes() for p in short_recording.parent.iterdir()}
+    assert _returned_samples(short_recording, KEEP_ALL, WithReport=with_report) == [N_SAMPLES]
+    assert _returned_samples(short_recording, REJECT_ALL, WithReport=with_report, SkipIfPresent=False) == []
+
+    # the next run has no report to read, so only the derivative files can mislead it
+    for report in short_recording.parents[2].glob("derivatives/**/*desc-report*.json"):
+        report.unlink()
+    assert _returned_samples(short_recording, REJECT_ALL, WithReport=with_report) == []
+    assert {p.name: p.read_bytes() for p in short_recording.parent.iterdir()} == source_bytes
+
+
+def test_retry_without_report_supersedes_the_exclusion(short_recording: Path) -> None:
+    assert _returned_samples(short_recording, REJECT_ALL) == []
+    assert _returned_samples(short_recording, KEEP_ALL, SkipIfPresent=False, WithReport=False) == [N_SAMPLES]
+
+    assert _returned_samples(short_recording, KEEP_ALL, WithReport=False) == [N_SAMPLES]
+    assert _returned_samples(short_recording, KEEP_ALL) == [N_SAMPLES]
+    assert "Excluded" not in _derived_json(short_recording, "sub-01_task-rest_desc-report_eeg.json")
+    excluded_list = short_recording.parents[2] / "derivatives" / "eegprep" / "excluded_recordings.json"
+    assert json.loads(excluded_list.read_text(encoding="utf-8")) == {"Excluded": []}
+
+
+def test_retry_drops_the_stage_entries_of_the_exclusion(short_recording: Path) -> None:
+    assert _returned_samples(short_recording, REJECT_ALL, WithInterp=True) == []
+    report = _derived_json(short_recording, "sub-01_task-rest_desc-report_eeg.json")
+    assert report["ChannelInterp"] == {"Applied": "Skipped", "Reason": REASON}
+
+    assert _returned_samples(short_recording, KEEP_ALL, WithInterp=True, SkipIfPresent=False) == [N_SAMPLES]
+    report = _derived_json(short_recording, "sub-01_task-rest_desc-report_eeg.json")
+    assert REASON not in json.dumps(report)
+    assert REASON not in json.dumps(_derived_json(short_recording, "sub-01_task-rest_eeg.json"))
