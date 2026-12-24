@@ -361,6 +361,8 @@ def bids_preproc(
         at which to time-lock epochs. If None (default), no epoching is done. If [],
         will time-lock to every event in the data (warning, this can amplify the data
         if epochs overlap!)
+        If no epoch is found for the requested event types, the recording stays
+        continuous and the report explains why epoching was not applied.
     EpochLimits : Sequence[float]
         The time limits in seconds relative to the event markers for epoching. Default (-1, 2).
     EpochBaseline : Sequence[float] or None
@@ -957,7 +959,7 @@ def bids_preproc(
                     }
 
                 if EpochEvents is not None:
-                    from eegprep.functions.popfunc.pop_epoch import pop_epoch
+                    from eegprep.functions.popfunc.pop_epoch import NoEpochsError, pop_epoch
 
                     assert len(EpochLimits) == 2, "EpochLimits must be a tuple of (min, max) times in seconds."
                     events = EpochEvents
@@ -999,6 +1001,14 @@ def bids_preproc(
                                 "TimeLimits": EpochLimits,
                                 "EventTypes": EpochEvents,
                                 "Baseline": EpochBaseline,
+                            }
+                        except NoEpochsError:
+                            logger.warning(
+                                f"No epochs found in {fn!r} for event types {EpochEvents!r}, keeping the continuous recording"
+                            )
+                            report["Epoching"] = {
+                                "Applied": False,
+                                "Reason": "No epochs found for the requested event types",
                             }
                         except ValueError as e:
                             if 'is empty' in str(e) or 'of an empty dataset' in str(e):
