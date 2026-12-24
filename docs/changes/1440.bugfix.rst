@@ -1,3 +1,3 @@
-``bids_preproc`` now keeps a recording continuous when it finds no epochs
-for the requested event types. The report explains why epoching was skipped,
+``bids_preproc`` now keeps a recording continuous when no event matches
+the requested types. The report explains why epoching was skipped,
 and later preprocessing steps still run.

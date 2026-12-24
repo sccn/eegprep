@@ -361,7 +361,7 @@ def bids_preproc(
         at which to time-lock epochs. If None (default), no epoching is done. If [],
         will time-lock to every event in the data (warning, this can amplify the data
         if epochs overlap!)
-        If no epoch is found for the requested event types, the recording stays
+        If no event matches the requested types, the recording stays
         continuous and the report explains why epoching was not applied.
     EpochLimits : Sequence[float]
         The time limits in seconds relative to the event markers for epoching. Default (-1, 2).
@@ -1019,6 +1019,8 @@ def bids_preproc(
                             else:
                                 raise
 
+                    if WithInterp and not report["Epoching"]["Applied"]:
+                        need_final = True
                     StagesToGo.remove('Epoching')
                 else:
                     report["Epoching"] = {
