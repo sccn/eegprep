@@ -1128,11 +1128,16 @@ def bids_preproc(
                     'Epoching': 'pop_epoch+pop_rmbase' if EpochBaseline is not None else 'pop_epoch',
                     'CommonAverageReference': 'pop_reref',
                 }
-                for managed in (*filter_names.values(), 'pop_epoch', 'pop_epoch+pop_rmbase'):
-                    sw_filts.pop(managed, None)
+                # Interpolation and epoching are never loaded from cache when this writer runs.
+                for name in ('eeg_interp', 'pop_epoch', 'pop_epoch+pop_rmbase'):
+                    sw_filts.pop(name, None)
                 for in_report, in_filters in filter_names.items():
-                    flt = filter_report.get(in_report, {})
-                    if in_report not in SkippedStages and flt.pop('Applied', False) is True:
+                    flt = filter_report.get(in_report)
+                    # Cached steps may have no usable report. Keep their existing sidecar entries.
+                    applied = flt.pop('Applied', None) if isinstance(flt, dict) else None
+                    if in_report in SkippedStages or applied is False:
+                        sw_filts.pop(in_filters, None)
+                    elif applied is True:
                         sw_filts[in_filters] = flt
 
                 # write the updated content back (ensure JSON-safe values)

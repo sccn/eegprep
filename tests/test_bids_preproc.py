@@ -225,12 +225,9 @@ class TestBidsPreproc(DebuggableTestCase):
             )
 
 
-@pytest.mark.parametrize("prior", ["failed", "applied"])
-def test_rerun_sidecar_filters_match_fresh_run(tmp_path, prior):
+@pytest.fixture
+def sidecar_recording(tmp_path):
     pytest.importorskip("bids")
-    if is_debug():
-        pytest.skip("bids_preproc propagates errors under a debugger")
-
     root = tmp_path / "bids"
     src = root / "sub-01/eeg/sub-01_task-rest_eeg.set"
     src.parent.mkdir(parents=True)
@@ -240,7 +237,6 @@ def test_rerun_sidecar_filters_match_fresh_run(tmp_path, prior):
 
     common = dict(
         NumJobs=1,
-        SkipIfPresent=False,
         Highpass="off",
         FlatlineCriterion="off",
         ChannelCriterion="off",
@@ -249,6 +245,16 @@ def test_rerun_sidecar_filters_match_fresh_run(tmp_path, prior):
         WindowCriterion="off",
         ReturnData=True,
     )
+    return root, src, common
+
+
+@pytest.mark.parametrize("prior", ["failed", "applied"])
+def test_rerun_sidecar_filters_match_fresh_run(sidecar_recording, prior):
+    if is_debug():
+        pytest.skip("bids_preproc propagates errors under a debugger")
+
+    root, src, common = sidecar_recording
+    common["SkipIfPresent"] = False
     epoch = dict(EpochEvents=["square"], EpochLimits=[-0.2, 0.5])
     out = root / "derivatives" / prior
     sidecar = src.relative_to(root).with_suffix(".json")
@@ -272,6 +278,21 @@ def test_rerun_sidecar_filters_match_fresh_run(tmp_path, prior):
     rerun = json.loads((out / sidecar).read_text())["SoftwareFilters"]
     assert set(fresh) == {"clean_artifacts", "pop_epoch"}
     assert rerun == fresh | extra
+
+
+def test_rerun_sidecar_keeps_cached_filters_without_report(sidecar_recording):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "cached"
+    sidecar = out / src.relative_to(root).with_suffix(".json")
+    options = dict(OutputDir=str(out), WithReport=False, SamplingRate=100, **common)
+    assert bids_preproc(str(src), **options) is not None
+    first = json.loads(sidecar.read_text())["SoftwareFilters"]
+
+    assert bids_preproc(str(src), EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **options) is not None
+    rerun = json.loads(sidecar.read_text())["SoftwareFilters"]
+    assert "pop_epoch" in rerun
+    for name in ("clean_artifacts", "pop_resample"):
+        assert rerun[name] == first[name]
 
 
 class TestWriteEventsTsv(unittest.TestCase):
