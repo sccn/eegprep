@@ -2,6 +2,7 @@
 Test suite for bids_preproc.py
 """
 
+import json
 import logging
 import os
 import shutil
@@ -10,9 +11,12 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -36,6 +40,54 @@ if curhost in ['ck-carbon', 'MacBook-Pro-10.local', 'MacBook-Pro-10.lan', 'jammi
     reservation = '8GB'
 else:
     reservation = ''
+
+
+def test_numpy_name_options_match_lists(tmp_path):
+    pytest.importorskip("bids")
+    plain = tmp_path / "plain"
+    numpy_options = tmp_path / "numpy_options"
+    recording = "sub-01/eeg/sub-01_task-rest_eeg.set"
+    (plain / recording).parent.mkdir(parents=True)
+    (plain / "dataset_description.json").write_text(json.dumps({"Name": "Test", "BIDSVersion": "1.9.0"}))
+    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), point=[1, 2305])
+    for channel in eeg["chanlocs"]:
+        channel["type"] = "EEG"
+    eeg["chanlocs"][-2]["type"] = "EOG"
+    eeg["chanlocs"][-1]["type"] = "MISC"
+    pop_saveset(eeg, str(plain / recording))
+    shutil.copytree(plain, numpy_options)
+
+    def run(folder, events, modalities):
+        out = folder / "derivatives" / "eegprep"
+        bids_preproc(
+            str(folder / recording),
+            OutputDir=str(out),
+            NumJobs=1,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            SamplingRate=100,
+            EpochLimits=(-0.2, 0.5),
+            UseHashes=True,
+            EpochEvents=events,
+            OnlyModalities=modalities,
+        )
+        results = out / "sub-01" / "eeg"
+        report = json.loads(next(results.glob("*desc-report*.json")).read_text())
+        del report["LastUpdated"]
+        return report, sorted(path.name for path in results.iterdir())
+
+    events = ["square", "rt"]
+    modalities = ["EEG", "EOG"]
+    report, filenames = run(plain, events, modalities)
+    assert report["Errors"] == []
+    assert report["Epoching"]["Applied"] is True
+    assert report["ChannelSelection"]["Applied"] is True
+    assert len(report["ChannelSelection"]["Retain"]) == 31
+    assert run(numpy_options, np.array(events), np.array(modalities)) == (report, filenames)
 
 
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")

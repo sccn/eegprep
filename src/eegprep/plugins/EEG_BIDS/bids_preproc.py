@@ -411,6 +411,10 @@ def bids_preproc(
         specified) or a single EEG object (if a single file was specified), otherwise None.
     """
     import_optional_dependency("bids", feature="bids_preproc")
+    if isinstance(EpochEvents, np.ndarray):
+        EpochEvents = EpochEvents.tolist()
+    if isinstance(OnlyModalities, np.ndarray):
+        OnlyModalities = OnlyModalities.tolist()
     kwargs = {k: v for k, v in locals().items() if not k.startswith('_')}
     del kwargs['root']  # we don't need the root here, only in the function body
     from eegprep import (
