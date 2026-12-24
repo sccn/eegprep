@@ -10,6 +10,7 @@ import pytest
 
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase, pop_rmbase_dialog_spec
 from eegprep.functions.sigprocfunc.rmbase import rmbase
@@ -369,6 +370,24 @@ def test_pop_rmbase_current_suite_time_point_and_whole_epoch_baselines():
     assert whole_command == "EEG = pop_rmbase( EEG, [],[]);"
 
 
+def _two_cue_epochs(eeg):
+    eeg = copy.deepcopy(eeg)
+    eeg["event"] = [dict(type="cue", latency=t, duration=0.0) for t in (257.0, 769.0)]
+    eeg["urevent"] = []
+    two, _ = pop_epoch(eeg, ["cue"], [-0.25, 0.5])
+    return two
+
+
+def test_pop_rmbase_one_sample_baseline_across_epochs():
+    two = _two_cue_epochs(pop_loadset(str(SAMPLE_DATASET_PATH)))
+    expected = two["data"] - two["data"][:, 32:33, :]
+
+    for arguments in (dict(timerange=[-3, 3]), dict(pointrange=[33])):
+        out = pop_rmbase(two, **arguments)
+        np.testing.assert_array_equal(out["data"], expected)
+        assert not out["data"][:, 32, :].any()
+
+
 @unittest.skipIf(os.getenv("EEGPREP_SKIP_MATLAB") == "1", "MATLAB not available")
 class TestPopRmbaseParity(unittest.TestCase):
     def setUp(self):
@@ -399,6 +418,16 @@ class TestPopRmbaseParity(unittest.TestCase):
 
         self.assertEqual(py_eeg["data"].shape, ml_eeg["data"].shape)
         np.testing.assert_allclose(py_eeg["data"], ml_eeg["data"], atol=1e-6, rtol=1e-6)
+
+    def test_parity_one_sample_baseline_across_epochs(self):
+        two = _two_cue_epochs(self.eeg)
+
+        for arguments in (([-3, 3],), ([], [33])):
+            py_eeg = pop_rmbase(copy.deepcopy(two), *arguments)
+            ml_eeg = self.eeglab.pop_rmbase(copy.deepcopy(two), *arguments)
+
+            self.assertEqual(py_eeg["data"].shape, ml_eeg["data"].shape)
+            np.testing.assert_allclose(py_eeg["data"], ml_eeg["data"], atol=1e-6, rtol=1e-6)
 
 
 if __name__ == "__main__":
