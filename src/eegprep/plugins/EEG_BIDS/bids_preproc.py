@@ -28,7 +28,7 @@ from ...functions.miscfunc.misc import (
     num_cpus_from_reservation,
     num_jobs_from_reservation,
 )
-from .bids import layout_for_fpath, root_for_fpath
+from .bids import layout_for_fpath, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
 
@@ -240,9 +240,11 @@ def bids_preproc(
         A sequence of task names or single task to filter the files by. If empty, all
         tasks are included (default is an empty sequence).
     OutputDir : str
-        The name of the subdirectory where cleaned files will be saved. This can start
-        with the placeholder '{root}' which will be replaced with the root path of
-        the BIDS dataset. Defaults to '{root}/derivatives/eegprep' if not specified.
+        A single name goes under '{root}/derivatives/', and paths starting with
+        'derivatives/' are relative to the dataset root. The default is
+        '{root}/derivatives/eegprep', where '{root}' denotes the dataset root.
+        Absolute paths are used as given. Other relative paths start in the
+        current working directory.
 
     SkipIfPresent : bool
         skip processing files that already have a cleaned version present.
@@ -542,7 +544,7 @@ def bids_preproc(
         if ReportDir is not None:
             # redirect report to a separate directory (e.g., 'code/reports')
             report_base = os.path.basename(fpath_report)
-            resolved_output = OutputDir.format(root=root_for_fpath(fn)) if '{root}' in OutputDir else OutputDir
+            resolved_output = resolve_outputdir(OutputDir, root_for_fpath(fn))
             fpath_report = os.path.join(resolved_output, ReportDir, report_base)
 
         # JSON report file
@@ -1186,8 +1188,8 @@ def bids_preproc(
         n_total = len(all_files)
         t0 = now()
 
-        if '{root}' in OutputDir:
-            OutputDir = OutputDir.replace('{root}', root)
+        # Keep gen_derived_fpath from interpreting a normalized './eegprep' as a single name.
+        OutputDir = os.path.abspath(resolve_outputdir(OutputDir, root))
         _copy_misc_root_files(root, OutputDir, exclude=all_files)
 
         # rewrite the dataset_description.json file

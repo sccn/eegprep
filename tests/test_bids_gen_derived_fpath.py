@@ -12,6 +12,15 @@ def _raw_fpath():
 
 
 class TestGenDerivedFpath(unittest.TestCase):
+    def test_relative_outputdir_under_dataset_root(self):
+        expected = os.path.join(
+            os.sep, 'data', 'ds001', 'derivatives', 'eegprep', 'sub-01', 'eeg', 'sub-01_task-rest_desc-cleaned_eeg.set'
+        )
+        for outputdir in ('eegprep', 'derivatives/eegprep'):
+            with self.subTest(outputdir=outputdir):
+                out = gen_derived_fpath(_raw_fpath(), outputdir=outputdir, keyword='desc-cleaned')
+                self.assertEqual(out, expected)
+
     def test_default_root_placeholder_substituted(self):
         """The default outputdir's {root} placeholder is replaced with the dataset root.
 

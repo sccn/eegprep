@@ -1,0 +1,5 @@
+``bids_preproc`` now saves all outputs under the dataset's
+``derivatives/eegprep/`` folder when ``OutputDir`` is ``"eegprep"`` or
+``"derivatives/eegprep"``. Previously, files could land in the current
+working directory with the subject folder repeated, or writing the
+dataset description could fail.

@@ -2,6 +2,7 @@
 Test suite for bids_preproc.py
 """
 
+import json
 import logging
 import os
 import shutil
@@ -10,9 +11,11 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -264,6 +267,42 @@ class TestWriteEventsTsv(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(float(rows[0][0]), 0.0)
         self.assertAlmostEqual(float(rows[1][0]), (pnts - 1) / srate, places=12)
+
+
+@pytest.mark.parametrize(("outputdir", "reportdir"), [("eegprep", None), ("derivatives/eegprep", "reports")])
+def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, outputdir, reportdir):
+    pytest.importorskip("bids")
+    ds = tmp_path / "ds"
+    eeg_dir = ds / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (ds / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}), encoding="utf-8")
+    (ds / "README").write_text("Test dataset", encoding="utf-8")
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(eeg_dir / "sub-01_task-rest_eeg.set"))
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+
+    bids_preproc(
+        str(ds),
+        NumJobs=1,
+        OutputDir=outputdir,
+        ReportDir=reportdir,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    assert list(cwd.iterdir()) == []
+    derivatives = ds / "derivatives" / "eegprep"
+    assert (derivatives / "dataset_description.json").is_file()
+    assert (derivatives / "README").is_file()
+    output_eeg = derivatives / "sub-01" / "eeg"
+    assert (output_eeg / "sub-01_task-rest_desc-final_eeg.set").is_file()
+    report_dir = derivatives / reportdir if reportdir else output_eeg
+    report = report_dir / "sub-01_task-rest_desc-report_eeg.json"
+    assert json.loads(report.read_text(encoding="utf-8"))["Errors"] == []
+    assert not (eeg_dir / "derivatives").exists()
 
 
 class TestCoordsToMm(unittest.TestCase):

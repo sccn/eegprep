@@ -239,8 +239,11 @@ Important processing options:
    * - Option
      - Use
    * - ``OutputDir``
-     - Destination for derivative files. The default is
+     - A single name goes under ``{root}/derivatives/``, and paths starting with
+       ``derivatives/`` start at the dataset root (``{root}``), as in the default
        ``{root}/derivatives/eegprep``.
+       Absolute paths are used as given, and other relative paths start in the
+       current working directory.
    * - ``Subjects`` / ``Sessions`` / ``Runs`` / ``Tasks``
      - Filter which BIDS files are processed.
    * - ``SamplingRate``
