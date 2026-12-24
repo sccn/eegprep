@@ -21,7 +21,8 @@ rebuild it. Triangle indices in the NPZ are the original one-based MATLAB
 indices. `elec/standard_1005.elc` is the DIPFIT template electrode file for
 this model (ASA, millimetres, no separate copyright header).
 
-Provenance: MRI converted from `sccn/dipfit` commit `b0b660e`. The volume and
-electrode file are the copies shipped by that plugin. The volume is derived
-from the same MNI anatomy as the MRI. The accompanying `standard_mri_license.txt`
-preserves the MNI permission notice used for these packaged resources.
+The MRI and volume come from `sccn/dipfit` commit `b0b660e`. The volume is derived
+from the same MNI anatomy as the MRI. The electrode file is an exact copy from
+commit `a16281c`, which places O9 on the left and O10 on the right and sets the
+position count to 348. The accompanying `standard_mri_license.txt` preserves
+the MNI permission notice used for these packaged resources.

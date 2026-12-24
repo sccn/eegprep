@@ -1,0 +1,4 @@
+The packaged DIPFIT template ``standard_1005.elc`` had the positions of ``O9``
+and ``O10`` reversed. The corrected template places ``O9`` with ``I1`` on the left
+and ``O10`` with ``I2`` on the right. If you used the old template for a dataset
+with either channel, look up the channel locations again.
