@@ -175,7 +175,7 @@ def pop_load_frombids(
     if verbose:
         logger.info(f"Loading EEG data from {filename}...")
     basename = os.path.basename(filename)
-    EEG, Fs, times_sec, raw_report = load_raw_eeg_file(filename, dtype=dtype)
+    EEG, Fs, raw_report = load_raw_eeg_file(filename, dtype=dtype)
     if not isinstance(EEG.get("etc"), dict):
         EEG["etc"] = {}
     report.update(raw_report)
@@ -451,7 +451,8 @@ def pop_load_frombids(
                         if np.all(np.isnan(onsets)):
                             raise ValueError(f"onset column in {fo.filename} is all NaN; cannot proceed.")
                         report['EventTimingSource'] = 'onset'
-                        ev_lats = np.searchsorted(times_sec, onsets)
+                        # bids_importeventfile.m:64 keeps fractional samples before the shared +1.
+                        ev_lats = onsets * Fs
                     except (KeyError, ValueError):
                         raise ValueError(
                             f"Your BIDS file {fo.filename} does not contain "

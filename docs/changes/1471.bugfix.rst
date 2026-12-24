@@ -1,0 +1,2 @@
+``pop_load_frombids`` now preserves fractional event latencies and avoids
+shifting events by one sample when importing BIDS onsets in seconds.
