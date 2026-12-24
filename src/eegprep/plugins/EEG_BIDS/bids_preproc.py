@@ -584,7 +584,7 @@ def bids_preproc(
         for recording in recordings:
             for path in output_paths(recording, destination).values():
                 owner = owners.setdefault(path, recording)
-                if owner != recording:
+                if os.path.splitext(os.path.abspath(owner))[0] != os.path.splitext(os.path.abspath(recording))[0]:
                     raise ValueError(f"bids_preproc: {owner} and {recording} share output path {path}")
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):

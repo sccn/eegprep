@@ -5,6 +5,7 @@ Test suite for bids_preproc.py
 import json
 import logging
 import os
+from pathlib import Path
 import shutil
 import socket
 import tempfile
@@ -376,6 +377,34 @@ def test_rejects_shared_output_before_processing(tmp_path, entity, sibling_entit
     assert sibling.name in str(exc.value)
     assert f"sub-01_task-rest_{shared_name}" in str(exc.value)
     assert not (tmp_path / "derivatives").exists()
+
+
+def test_processes_set_recording_beside_same_stem_edf(tmp_path):
+    pytest.importorskip("bids")
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    set_recording = eeg_dir / "sub-01_task-rest_eeg.set"
+    edf_recording = eeg_dir / "sub-01_task-rest_eeg.edf"
+    shutil.copyfile(SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), set_recording)
+    shutil.copyfile(Path(__file__).resolve().parent / "fixtures" / "edf" / "test_edf_stim_channel.edf", edf_recording)
+
+    eeg = bids_preproc(
+        str(set_recording),
+        NumJobs=1,
+        ReturnData=True,
+        CommonAverageReference=True,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    assert eeg["data"].shape == (32, 30504)
+    final_set = tmp_path / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-final_eeg.set"
+    assert pop_loadset(str(final_set))["data"].shape == (32, 30504)
 
 
 @pytest.mark.parametrize("outputdir", ["..", "derivatives/..", "{root}"])
