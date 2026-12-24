@@ -1,2 +1,3 @@
 With ``allcomps='on'``, ``std_precomp`` now keeps every component of each
-dataset even when other datasets have fewer components.
+dataset even when other datasets have fewer components, filling missing
+positions with ``NaN``.
