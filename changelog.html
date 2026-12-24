@@ -505,6 +505,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p>When ASR burst rejection leaves no clean stretch, <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> and
+<code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> now warn and return zero samples. <code class="docutils literal notranslate"><span class="pre">clean_windows</span></code>
+accepts the empty dataset and preserves the original sample mask. (#1375)</p></li>
 <li><p>The packaged DIPFIT template <code class="docutils literal notranslate"><span class="pre">standard_1005.elc</span></code> had the positions of <code class="docutils literal notranslate"><span class="pre">O9</span></code>
 and <code class="docutils literal notranslate"><span class="pre">O10</span></code> reversed. The corrected template places <code class="docutils literal notranslate"><span class="pre">O9</span></code> with <code class="docutils literal notranslate"><span class="pre">I1</span></code> on the left
 and <code class="docutils literal notranslate"><span class="pre">O10</span></code> with <code class="docutils literal notranslate"><span class="pre">I2</span></code> on the right. If you used the old template for a dataset

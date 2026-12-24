@@ -619,11 +619,10 @@ bad before being removed. Default 0.5.</p>
 all data. Default (-inf, 5.5).</p>
 </dd>
 <dt>BurstRejection<span class="classifier">bool</span></dt><dd><p>‘on’ to reject (drop) burst segments instead of reconstructing with ASR,
-‘off’ to apply ASR repair. Default ‘off’. When ASR leaves no
-unchanged stretch longer than five samples, there is no clean data to
-keep. As in EEGLAB, nothing is rejected then: the recording stays
-unrepaired, a warning is logged, and <code class="docutils literal notranslate"><span class="pre">etc['clean_sample_mask']</span></code> is
-all false.</p>
+‘off’ to apply ASR repair. Default ‘off’. If no unchanged stretch
+longer than five samples remains, burst rejection logs a warning and
+returns zero samples, one boundary event and an all-false
+<code class="docutils literal notranslate"><span class="pre">etc['clean_sample_mask']</span></code> of the original length.</p>
 </dd>
 <dt>WindowCriterionTolerances<span class="classifier">tuple(float, float) or ‘off’</span></dt><dd><p>Power Z-score bounds for final window removal. ‘off’ disables this stage.
 Default (-inf, 7).</p>
@@ -662,7 +661,10 @@ are dropped from the returned dataset and not re-inserted. Default None.</p>
 <section id="returns">
 <h2>Returns<a class="headerlink" href="#returns" title="Link to this heading">#</a></h2>
 <dl class="simple">
-<dt>EEG<span class="classifier">dict</span></dt><dd><p>Final cleaned EEG dataset.</p>
+<dt>EEG<span class="classifier">dict</span></dt><dd><p>Final cleaned EEG dataset. If burst rejection removes the whole
+recording, a warning is logged and the dataset has zero samples,
+one boundary event and an all-false <code class="docutils literal notranslate"><span class="pre">etc['clean_sample_mask']</span></code>
+of the original length.</p>
 </dd>
 <dt>HP<span class="classifier">dict</span></dt><dd><p>EEG dataset after initial high-pass (drift removal).</p>
 </dd>
