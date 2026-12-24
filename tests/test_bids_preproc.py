@@ -399,6 +399,66 @@ def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, bids_recor
     assert not (recording.parent / "derivatives").exists()
 
 
+_HASHED_RUN_OPTIONS = dict(
+    UseHashes=True,
+    NumJobs=1,
+    Highpass="off",
+    FlatlineCriterion="off",
+    ChannelCriterion="off",
+    LineNoiseCriterion="off",
+    BurstCriterion="off",
+    WindowCriterion="off",
+)
+
+
+def _derived_set_names(ds):
+    return sorted(p.name for p in (ds / "derivatives" / "eegprep" / "sub-01" / "eeg").glob("*.set"))
+
+
+def test_use_hashes_resolves_defaults_and_aliases(bids_recording):
+    ds, recording = bids_recording
+    bids_preproc(str(recording), **_HASHED_RUN_OPTIONS)
+    plain = _derived_set_names(ds)
+
+    for written_default in (
+        dict(ApplyEvents=False),
+        dict(ApplyChanlocs=True),
+        dict(ApplyMetadata=True),
+        dict(EventColumn=""),
+    ):
+        bids_preproc(str(recording), **written_default, **_HASHED_RUN_OPTIONS)
+        assert _derived_set_names(ds) == plain, written_default
+
+    bids_preproc(str(recording), ApplyEvents=True, **_HASHED_RUN_OPTIONS)
+    with_events = _derived_set_names(ds)
+    assert len(with_events) > len(plain)
+
+    bids_preproc(str(recording), bidsevent=True, **_HASHED_RUN_OPTIONS)
+    assert _derived_set_names(ds) == with_events
+    bids_preproc(
+        str(recording),
+        ApplyEvents=True,
+        bidschanloc=True,
+        bidsmetadata=True,
+        eventtype="",
+        **_HASHED_RUN_OPTIONS,
+    )
+    assert _derived_set_names(ds) == with_events
+
+    bids_preproc(str(ds), bidsevent=True, **_HASHED_RUN_OPTIONS)
+    assert _derived_set_names(ds) == with_events
+
+
+def test_use_hashes_resolves_with_picard(bids_recording):
+    pytest.importorskip("picard")
+    ds, recording = bids_recording
+    bids_preproc(str(recording), WithICA=True, ICAAlgorithm="picard", **_HASHED_RUN_OPTIONS)
+    explicit = _derived_set_names(ds)
+
+    bids_preproc(str(recording), WithPicard=True, **_HASHED_RUN_OPTIONS)
+    assert _derived_set_names(ds) == explicit
+
+
 class TestCoordsToMm(unittest.TestCase):
     """Regression tests that coords_to_mm never mutates the caller's array."""
 
