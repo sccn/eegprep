@@ -4,15 +4,17 @@ Test suite for bids_preproc.py
 
 import logging
 import os
+import re
 import shutil
 import socket
 import tempfile
 import unittest
 
 import numpy as np
+from bids.layout import parse_file_entities
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -281,6 +283,71 @@ class TestCoordsToMm(unittest.TestCase):
                 self.assertTrue(np.array_equal(original, coords))
                 self.assertIsNot(out, coords)
                 np.testing.assert_array_equal(out, original * factor)
+
+
+def _run_on_sample(tmp_path, **options):
+    ds = tmp_path / 'ds'
+    eeg = ds / 'sub-01' / 'eeg'
+    eeg.mkdir(parents=True)
+    (ds / 'dataset_description.json').write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
+    fn = eeg / 'sub-01_task-rest_eeg.set'
+    shutil.copy(SAMPLE_DATASET_PATH.parent / 'eeglab_data_hdf5.set', fn)
+    bids_preproc(
+        str(fn),
+        Highpass='off',
+        FlatlineCriterion='off',
+        ChannelCriterion='off',
+        LineNoiseCriterion='off',
+        BurstCriterion='off',
+        WindowCriterion='off',
+        WithInterp=False,
+        WithICA=False,
+        WithICLabel=False,
+        NumJobs=1,
+        ReturnData=False,
+        **options,
+    )
+    return sorted(os.listdir(ds / 'derivatives' / 'eegprep' / 'sub-01' / 'eeg'))
+
+
+def _check_bids_labels(names):
+    for name in names:
+        *entities, suffix = os.path.splitext(name)[0].split('_')
+        assert re.fullmatch('[A-Za-z0-9]+', suffix), name
+        for entity in entities:
+            assert re.fullmatch('[A-Za-z0-9]+-[A-Za-z0-9]+', entity), name
+
+
+def test_hashed_stage_labels_distinguish_settings(tmp_path):
+    original = _run_on_sample(tmp_path / 'original', UseHashes=True, CommonAverageReference=True)
+    resampled = _run_on_sample(tmp_path / 'resampled', UseHashes=True, CommonAverageReference=True, SamplingRate=100)
+    _check_bids_labels(original)
+    _check_bids_labels(resampled)
+    for stage, extension in [('cleaned', '.set'), ('final', '.set'), ('report', '.json')]:
+        labels = []
+        for names in (original, resampled):
+            (name,) = [n for n in names if f'desc-{stage}' in n and n.endswith(extension)]
+            desc = parse_file_entities(name, config=['bids', 'derivatives'])['desc']
+            assert re.fullmatch(stage + '[0-9a-f]{8}', desc)
+            labels.append(desc)
+        assert labels[0] != labels[1]
+
+
+def test_hashed_empty_final_desc(tmp_path):
+    names = _run_on_sample(tmp_path, UseHashes=True, FinalDesc='', CommonAverageReference=False)
+    _check_bids_labels(names)
+    (recording,) = [name for name in names if name.endswith('.set')]
+    assert re.fullmatch(r'sub-01_task-rest_desc-[0-9a-f]{8}_eeg\.set', recording)
+
+
+def test_names_without_hashes(tmp_path):
+    names = _run_on_sample(tmp_path / 'default', UseHashes=False, CommonAverageReference=True)
+    assert 'sub-01_task-rest_desc-cleaned_eeg.set' in names
+    assert 'sub-01_task-rest_desc-final_eeg.set' in names
+    assert 'sub-01_task-rest_desc-report_eeg.json' in names
+
+    names = _run_on_sample(tmp_path / 'empty', UseHashes=False, FinalDesc='')
+    assert 'sub-01_task-rest_eeg.set' in names
 
 
 if __name__ == '__main__':

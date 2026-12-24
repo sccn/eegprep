@@ -368,3 +368,8 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+With ``UseHashes=True``, each stage, final file and report includes eight
+hexadecimal digits at the end of its ``desc`` label, as in
+``sub-01_task-rest_desc-cleaned5d37ed2d_eeg.set``.
+With ``FinalDesc=''``, the hash alone forms the label, as in ``desc-190fff80``.
