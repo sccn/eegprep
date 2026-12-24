@@ -373,3 +373,7 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
+hash. Changing them does not repeat the earlier stages, and the renamed stage is
+still written under its new label.
