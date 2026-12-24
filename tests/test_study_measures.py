@@ -259,6 +259,16 @@ def test_std_erpplot_refuses_measures_of_other_datasets(study_subjects):
         std_erpplot(study, alleeg, channels=[1])
 
 
+def test_pop_chanplot_refuses_components_missing_from_measures_of_other_datasets(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    for row in study["datasetinfo"]:
+        row["comps"] = [1, 2, 3]
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on")
+    study, alleeg = _change_datasets(study, alleeg, study_subjects, "replaced")
+    with pytest.raises(ValueError, match="std_precomp"):
+        pop_chanplot(study, alleeg, components=[5], measure="erp", mode="components", plot="off")
+
+
 def test_std_readdata_refuses_measures_without_dataset_ids():
     study, alleeg = _study_pair()
     study, alleeg = std_precomp(study, alleeg, [1], erp="on")
