@@ -691,8 +691,7 @@ def bids_preproc(
             except OSError as e:
                 logger.error(f"Failed to write report file {fpath_report}: {e}")
 
-        def kept_since_exclusion() -> bool:
-            """Whether a later run, possibly one without a report, saved a cleaned file with data."""
+        def cleaned_file_has_data() -> bool:
             if not os.path.exists(fpath_cln):
                 return False
             try:
@@ -703,7 +702,8 @@ def bids_preproc(
                 return True
 
         if "Excluded" in report:
-            if SkipIfPresent and not kept_since_exclusion():
+            # a later run, possibly one without a report, may have saved a cleaned file with data
+            if SkipIfPresent and not cleaned_file_has_data():
                 excluded_info = report["Excluded"]
                 reason = (
                     excluded_info.get("Reason", EXCLUDED_REASON) if isinstance(excluded_info, dict) else EXCLUDED_REASON
@@ -722,7 +722,8 @@ def bids_preproc(
             logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
             with eeg_checkset_strict_mode(False):
                 EEG = pop_loadset(needed_files[-1]) if ReturnData else None
-            if EEG is not None and _has_no_data(EEG):
+            # an empty last file can also come from a later stage, such as epoching with no complete epoch
+            if EEG is not None and _has_no_data(EEG) and not cleaned_file_has_data():
                 logger.warning(f"Leaving out {fn}: {EXCLUDED_REASON}")
                 if _excluded is not None:
                     _excluded.append(fn)

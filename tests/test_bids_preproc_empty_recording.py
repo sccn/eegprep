@@ -160,3 +160,31 @@ def test_retry_drops_the_stage_entries_of_the_exclusion(short_recording: Path) -
     report = _derived_json(short_recording, "sub-01_task-rest_desc-report_eeg.json")
     assert REASON not in json.dumps(report)
     assert REASON not in json.dumps(_derived_json(short_recording, "sub-01_task-rest_eeg.json"))
+
+
+def test_cached_run_leaves_out_an_empty_cleaned_file(short_recording: Path) -> None:
+    derivatives = short_recording.parents[2] / "derivatives" / "eegprep"
+    assert _returned_samples(short_recording, KEEP_ALL) == [N_SAMPLES]
+    cleaned = derivatives / "sub-01" / "eeg" / "sub-01_task-rest_desc-cleaned_eeg.set"
+    pop_saveset(pop_select(pop_loadset(str(cleaned)), nopoint=[[1, N_SAMPLES]]), str(cleaned))
+
+    assert _returned_samples(short_recording, KEEP_ALL) == []
+    excluded = json.loads((derivatives / "excluded_recordings.json").read_text(encoding="utf-8"))
+    assert excluded == {"Excluded": [{"File": "sub-01/eeg/sub-01_task-rest_eeg.set", "Reason": REASON}]}
+
+
+def test_cached_run_does_not_blame_cleaning_for_zero_trials(short_recording: Path) -> None:
+    EEG = pop_loadset(str(short_recording))
+    event = next(event for event in EEG["event"] if event["type"] == "square")
+    # too early for a complete epoch
+    EEG["event"], EEG["urevent"] = [{"type": "square", "latency": 2.0, "duration": event["duration"]}], []
+    pop_saveset(EEG, str(short_recording))
+    derivatives = short_recording.parents[2] / "derivatives" / "eegprep"
+    options = {**KEEP_ALL, "EpochEvents": ["square"], "EpochLimits": (-0.2, 0.5)}
+
+    for skip in (True, True, False):
+        (epoched,) = bids_preproc(str(short_recording.parents[2]), **options, SkipIfPresent=skip)
+        assert epoched["data"].shape[2] == 0
+        assert not (derivatives / "excluded_recordings.json").exists()
+    cleaned = derivatives / "sub-01" / "eeg" / "sub-01_task-rest_desc-cleaned_eeg.set"
+    assert pop_loadset(str(cleaned))["pnts"] == N_SAMPLES
