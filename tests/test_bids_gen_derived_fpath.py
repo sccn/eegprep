@@ -54,6 +54,12 @@ def test_nested_dataset_root(nested_dataset, session):
     assert root_for_fpath(str(nested_dataset)) == str(nested_dataset)
 
 
+def test_nested_dataset_root_from_relative_path(nested_dataset, monkeypatch):
+    monkeypatch.chdir(nested_dataset.parent)
+    for path in (nested_dataset.name, os.path.join(nested_dataset.name, "dataset_description.json")):
+        assert os.path.samefile(root_for_fpath(path), nested_dataset)
+
+
 def test_nested_dataset_recording_path(nested_dataset):
     recording = nested_dataset / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
     recording.parent.mkdir(parents=True)

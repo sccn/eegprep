@@ -51,11 +51,11 @@ bids_suffixes = (
 
 
 def root_for_fpath(fn: str) -> str:
-    """Return the dataset folder containing dataset_description.json.
+    """Return the absolute path of the dataset folder containing dataset_description.json.
 
     Without that file, paths under derivatives/ resolve to the folder above the last derivatives/ directory.
     """
-    normpath = os.path.normpath(fn)
+    normpath = os.path.abspath(fn)
     pathparts = normpath.split(os.sep)
     # strip off the filename portion, if any
     if not os.path.isdir(normpath):

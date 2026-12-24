@@ -287,9 +287,9 @@ class TestCoordsToMm(unittest.TestCase):
                 np.testing.assert_array_equal(out, original * factor)
 
 
-@pytest.mark.parametrize("single_file", [False, True])
+@pytest.mark.parametrize("target", ["recording", "folder", "relative folder"])
 @pytest.mark.parametrize("folder", ["prev", "eeg"])
-def test_preproc_nested_dataset(tmp_path, folder, single_file):
+def test_preproc_nested_dataset(tmp_path, monkeypatch, folder, target):
     pytest.importorskip("bids")
     study = tmp_path / "study"
     dataset = study / "derivatives" / folder
@@ -299,7 +299,10 @@ def test_preproc_nested_dataset(tmp_path, folder, single_file):
         (root / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
         (root / "README").write_text("Test dataset")
         pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(path))
-    assert bids_list_eeg_files(str(dataset)) == [str(recording)]
+    monkeypatch.chdir(dataset.parent)
+    path = {"recording": str(recording), "folder": str(dataset), "relative folder": folder}[target]
+    if target != "recording":
+        assert bids_list_eeg_files(path) == [str(recording)]
 
     def input_files():
         return {
@@ -310,7 +313,7 @@ def test_preproc_nested_dataset(tmp_path, folder, single_file):
 
     before = input_files()
     bids_preproc(
-        str(recording if single_file else dataset),
+        path,
         NumJobs=1,
         ChannelCriterion="off",
         LineNoiseCriterion="off",
@@ -323,7 +326,7 @@ def test_preproc_nested_dataset(tmp_path, folder, single_file):
     assert (eeg / "sub-01_task-rest_desc-final_eeg.set").is_file()
     report = json.loads((eeg / "sub-01_task-rest_desc-report_eeg.json").read_text())
     assert report["Errors"] == []
-    if not single_file:
+    if target != "recording":
         assert (output / "dataset_description.json").is_file()
     assert not (study / "derivatives" / "eegprep").exists()
     assert not (output / "derivatives").exists()
