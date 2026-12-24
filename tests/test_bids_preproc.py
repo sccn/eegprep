@@ -353,6 +353,38 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
     assert filters == json.loads((fresh / sidecar).read_text())["SoftwareFilters"]
 
 
+@pytest.mark.parametrize("use_hashes", [False, True])
+def test_new_report_lists_import_loaded_from_cache(sidecar_recording, use_hashes):
+    root, src, common = sidecar_recording
+    eeg = pop_loadset(str(src))
+    for ch in eeg["chanlocs"]:
+        ch["type"] = "EOG" if ch["labels"].startswith("EOG") else "EEG"
+    pop_saveset(eeg, str(src))
+    out = root / "derivatives" / "eegprep"
+    opts = dict(OutputDir=str(out), SamplingRate=100, OnlyModalities=["EEG"], **common)
+    if use_hashes:
+        opts["UseHashes"] = True
+
+    assert bids_preproc(str(src), **opts) is not None
+    first_reports = set(out.rglob("*desc-report*_eeg.json"))
+    (first_path,) = first_reports
+    if use_hashes:
+        assert bids_preproc(str(src), **opts, CommonAverageReference=False, WithInterp=True) is not None
+        (new_path,) = set(out.rglob("*desc-report*_eeg.json")) - first_reports
+    else:
+        for path in (out / "sub-01" / "eeg").glob("*desc-final*"):
+            path.unlink()
+        assert bids_preproc(str(src), **opts, ReportDir="reports") is not None
+        (new_path,) = (out / "reports").iterdir()
+
+    first = json.loads(first_path.read_text())
+    new = json.loads(new_path.read_text())
+    assert first["ChannelSelection"]["Applied"] is True
+    assert len(first["ChannelSelection"]["Retain"]) == 30
+    for section in ("Import", "ChannelSelection", "Resample", "CleanArtifacts"):
+        assert new[section] == first[section]
+
+
 class TestWriteEventsTsv(unittest.TestCase):
     """events.tsv onsets use 1-based, possibly fractional, sample latencies."""
 

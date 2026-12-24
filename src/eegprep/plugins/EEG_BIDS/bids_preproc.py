@@ -798,6 +798,8 @@ def bids_preproc(
                         EEG = select_channels(EEG, report)
                         StagesToGo.remove('ChannelSelection')
                         save_stage(EEG, 2, 'chansel')
+                    else:
+                        report["ChannelSelection"] = {"Applied": False}
 
                     if SamplingRate:
                         EEG = pop_resample(EEG, SamplingRate)
@@ -871,7 +873,7 @@ def bids_preproc(
                         StagesToGo.remove('CleanArtifacts')
 
                         # we always save out the cleaned EEG data
-                        _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
+                        _record_steps(EEG, report, ('Import', 'ChannelSelection', 'Resample', 'CleanArtifacts'))
                         pop_saveset(EEG, fpath_cln)
                         save_stage(EEG, 8, 'window')
 
