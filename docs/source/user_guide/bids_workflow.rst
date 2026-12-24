@@ -276,6 +276,15 @@ By default, each stage uses one ``desc-`` entity, such as ``desc-cleaned`` or
 appends the stage label to it. For example, ``desc-preproc`` becomes
 ``desc-preprocfinal`` in the final output.
 
+If two recordings would share an output path, ``bids_preproc`` raises a
+``ValueError`` naming both inputs and the path before processing them.
+The check includes disabled stages because earlier runs may have saved
+their outputs.
+
+For example, the report for ``desc-preproc`` can have the same name as the
+EEG sidecar for ``desc-preprocreport``. Set ``ReportDir="reports"`` to keep
+reports separate. For a shared data filename, choose distinct stage labels.
+
 For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.

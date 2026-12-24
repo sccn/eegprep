@@ -65,6 +65,23 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
     return destination
 
 
+def _desc_siblings(fn: str) -> list[str]:
+    def without_desc(name):
+        return [part for part in os.path.splitext(name)[0].split('_') if not part.startswith('desc-')]
+
+    basename = os.path.basename(fn)
+    key = without_desc(basename)
+    with os.scandir(os.path.dirname(fn) or '.') as entries:
+        return [
+            entry.path
+            for entry in entries
+            if entry.name != basename
+            and entry.name.endswith(eeg_extensions)
+            and without_desc(entry.name) == key
+            and entry.is_file()
+        ]
+
+
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     """Move miscellaneous description files from the study root to the target directory."""
     from bids.layout.models import BIDSJSONFile
@@ -544,33 +561,55 @@ def bids_preproc(
         logger.warning("WithICLabel=True implies WithICA=True; setting WithICA=True.")
         WithICA = True
 
+    late_opts = {'WithInterp', 'EpochLimits', 'EpochEvents', 'EpochBaseline', 'CommonAverageReference'}
+    keywords = {
+        'cleaned': StageNames[0] + hash_suffix(ignore={'WithICA', 'WithICLabel'} | late_opts),
+        'ica': StageNames[1] + hash_suffix(ignore={'WithICLabel'} | late_opts),
+        'iclabel': StageNames[2] + hash_suffix(ignore=late_opts),
+        'epoch': StageNames[3] + hash_suffix(ignore={'CommonAverageReference'}),
+        'final': 'desc-final' + hash_suffix(),
+    }
+    report_keyword = 'desc-report' + hash_suffix()
+
+    def output_paths(recording, destination):
+        paths = {
+            stage: gen_derived_fpath(recording, outputdir=destination, keyword=keyword)
+            for stage, keyword in keywords.items()
+        }
+        report = gen_derived_fpath(recording, outputdir=destination, keyword=report_keyword, extension='.json')
+        if ReportDir is not None:
+            report = os.path.join(destination, ReportDir, os.path.basename(report))
+        paths['report'] = os.path.normpath(report)
+        for suffix in ('events', 'channels', 'electrodes', 'coordsystem', 'eeg'):
+            extension = '.json' if suffix in ('coordsystem', 'eeg') else '.tsv'
+            paths[suffix] = gen_derived_fpath(recording, outputdir=destination, suffix=suffix, extension=extension)
+        return paths
+
+    def check_collisions(recordings, destination):
+        # A disabled stage can still have cached files from a previous run.
+        owners = {}
+        for recording in recordings:
+            for path in output_paths(recording, destination).values():
+                owner = owners.setdefault(path, recording)
+                if owner != recording:
+                    raise ValueError(f"bids_preproc: {owner} and {recording} share output path {path}")
+
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = root  # process a single file
         OutputDir = _checked_outputdir(OutputDir, root_for_fpath(os.path.abspath(fn)))
         if _n_skipped is None:
+            # Folder calls already checked every selected recording before starting workers.
+            for sibling in _desc_siblings(fn):
+                check_collisions((fn, sibling), OutputDir)
             _n_skipped = multiprocessing.Value('i', 0)
 
-        late_opts = {'WithInterp', 'EpochLimits', 'EpochEvents', 'EpochBaseline', 'CommonAverageReference'}
-        fpath_cln = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[0] + hash_suffix(ignore={'WithICA', 'WithICLabel'} | late_opts)
-        )
-        fpath_picard = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[1] + hash_suffix(ignore={'WithICLabel'} | late_opts)
-        )
-        fpath_iclabel = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[2] + hash_suffix(ignore=late_opts)
-        )
-        fpath_epoch = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[3] + hash_suffix(ignore={'CommonAverageReference'})
-        )
-        fpath_final = gen_derived_fpath(fn, outputdir=OutputDir, keyword='desc-final' + hash_suffix())
-        fpath_report = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword='desc-report' + hash_suffix(), extension='.json'
-        )
-        if ReportDir is not None:
-            # redirect report to a separate directory (e.g., 'code/reports')
-            report_base = os.path.basename(fpath_report)
-            fpath_report = os.path.join(OutputDir, ReportDir, report_base)
+        paths = output_paths(fn, OutputDir)
+        fpath_cln = paths['cleaned']
+        fpath_picard = paths['ica']
+        fpath_iclabel = paths['iclabel']
+        fpath_epoch = paths['epoch']
+        fpath_final = paths['final']
+        fpath_report = paths['report']
 
         # JSON report file
         if os.path.exists(fpath_report):
@@ -1054,11 +1093,11 @@ def bids_preproc(
 
                 # rewrite the events file
                 if len(EEG['event']):
-                    fpath_events = gen_derived_fpath(fn, outputdir=OutputDir, suffix='events', extension='.tsv')
+                    fpath_events = paths['events']
                     _write_events_tsv(EEG, fpath_events)
 
                 # rewrite the channels file
-                fpath_channels = gen_derived_fpath(fn, outputdir=OutputDir, suffix='channels', extension='.tsv')
+                fpath_channels = paths['channels']
                 with open(fpath_channels, 'w', newline='\n') as fp:
                     print('name\ttype\tunits', file=fp)
                     for ch in EEG['chanlocs']:
@@ -1067,7 +1106,7 @@ def bids_preproc(
                         print(f"{ch['labels']}\t{ch_type}\t{ch_unit}", file=fp)
 
                 # rewrite the electrodes file
-                fpath_elecs = gen_derived_fpath(fn, outputdir=OutputDir, suffix='electrodes', extension='.tsv')
+                fpath_elecs = paths['electrodes']
                 with open(fpath_elecs, 'w', newline='\n') as fp:
                     print('name\tx\ty\tz', file=fp)
                     for ch in EEG['chanlocs']:
@@ -1075,7 +1114,7 @@ def bids_preproc(
                             print(f"{ch['labels']}\t{ch['X']}\t{ch['Y']}\t{ch['Z']}", file=fp)
 
                 # rewrite/update the coordsystem file
-                fpath_coordsystem = gen_derived_fpath(fn, outputdir=OutputDir, suffix='coordsystem', extension='.json')
+                fpath_coordsystem = paths['coordsystem']
                 coordsystem = EEG['etc'].get('BIDSCoordsystem', {})
                 coordsystem.update(
                     {
@@ -1088,7 +1127,7 @@ def bids_preproc(
                     json.dump(coordsystem, fp, indent=4)
 
                 # rewrite/update the _eeg.json file
-                fpath_eeg = gen_derived_fpath(fn, outputdir=OutputDir, suffix='eeg', extension='.json')
+                fpath_eeg = paths['eeg']
                 if os.path.exists(fpath_eeg):
                     content = read_bids_json(fpath_eeg)
                 else:
@@ -1199,6 +1238,7 @@ def bids_preproc(
     elif os.path.isdir(root):
         OutputDir = _checked_outputdir(OutputDir, root)
         all_files = bids_list_eeg_files(root, subjects=Subjects, sessions=Sessions, runs=Runs, tasks=Tasks)
+        check_collisions(all_files, OutputDir)
         n_jobs = 1 if is_debug() else num_jobs_from_reservation(ReservePerJob)
         n_total = len(all_files)
         t0 = now()

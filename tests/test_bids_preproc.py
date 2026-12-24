@@ -343,6 +343,34 @@ def bids_recording(tmp_path):
     return ds, recording
 
 
+@pytest.mark.parametrize(
+    ("sibling_label", "final_desc", "shared_name"),
+    [
+        ("preprocraw", "desc-rawfinal", "sub-01_task-rest_desc-preprocrawfinal_eeg.set"),
+        ("preprocreport", None, "sub-01_task-rest_desc-preprocreport_eeg.json"),
+    ],
+)
+@pytest.mark.parametrize("first", ["preproc", "sibling", "folder"])
+def test_rejects_shared_output_before_processing(tmp_path, sibling_label, final_desc, shared_name, first):
+    pytest.importorskip("bids")
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    preproc = eeg_dir / "sub-01_task-rest_desc-preproc_eeg.set"
+    sibling = eeg_dir / f"sub-01_task-rest_desc-{sibling_label}_eeg.set"
+    for recording in (preproc, sibling):
+        shutil.copyfile(SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), recording)
+
+    source = {"preproc": preproc, "sibling": sibling, "folder": tmp_path}[first]
+    with pytest.raises(ValueError) as exc:
+        bids_preproc(str(source), NumJobs=1, FinalDesc=final_desc)
+
+    assert preproc.name in str(exc.value)
+    assert sibling.name in str(exc.value)
+    assert shared_name in str(exc.value)
+    assert not (tmp_path / "derivatives").exists()
+
+
 @pytest.mark.parametrize("outputdir", ["..", "derivatives/..", "{root}"])
 @pytest.mark.parametrize("single_file", [False, True])
 def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, single_file):
