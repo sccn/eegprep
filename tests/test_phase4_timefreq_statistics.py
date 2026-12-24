@@ -1077,8 +1077,9 @@ def test_pop_signalstat_sample_and_component_paths(sample_eeg, ica_epoch):
     plt.close(component_result.figure)
 
 
-def test_pop_eventstat_counts_every_matching_continuous_event():
-    eeg = {
+@pytest.fixture
+def continuous_event_eeg():
+    return {
         "data": np.zeros((1, 1000)),
         "nbchan": 1,
         "pnts": 1000,
@@ -1094,9 +1095,18 @@ def test_pop_eventstat_counts_every_matching_continuous_event():
         ],
     }
 
-    values = event_values(eeg, "latency", type=["target"])
+
+def test_pop_eventstat_counts_every_matching_continuous_event(continuous_event_eeg):
+    values = event_values(continuous_event_eeg, "latency", type=["target"])
 
     assert values.size == 3
+
+
+def test_pop_eventstat_follows_requested_type_order(continuous_event_eeg):
+    other_first = event_values(continuous_event_eeg, "latency", type=["other", "target"])
+    target_first = event_values(continuous_event_eeg, "latency", type=["target", "other"])
+    np.testing.assert_equal(other_first, [1990, 990, 2990, 3990])
+    np.testing.assert_equal(target_first, [990, 2990, 3990, 1990])
 
 
 def test_pop_eventstat_extracts_sample_event_latencies(sample_eeg):
