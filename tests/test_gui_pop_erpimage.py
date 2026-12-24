@@ -292,23 +292,23 @@ def test_dialog_quotes_seeded_types_with_commas_or_apostrophes() -> None:
         event["type"] = "a,b" if event["type"] == "rt" else "it's"
     renderer = _Renderer({"smooth": "1"})
     _result, command = pop_erpimage(
-        eeg, 1, 1, sortingtype=["a,b", "it's"], sortingeventfield="rt", gui=True, renderer=renderer, return_com=True
+        eeg, 1, 1, sortingtype=["it's", "a,b"], sortingeventfield="rt", gui=True, renderer=renderer, return_com=True
     )
-    assert renderer.initial_values["type"] == "'a,b' \"it's\""
-    assert "sortingtype=['a,b', \"it's\"]" in command
+    assert renderer.initial_values["type"] == "\"it's\" 'a,b'"
+    assert "sortingtype=[\"it's\", 'a,b']" in command
 
 
 def test_dialog_keeps_quoted_event_types_with_spaces() -> None:
     eeg = create_erpimage_epochs()
     for event in eeg["event"]:
         event["type"] = "S  1" if event["type"] == "rt" else "Stimulus/S 2"
-    values = {"field": "rt", "type": "'S  1' 'Stimulus/S 2'", "smooth": "1"}
+    values = {"field": "rt", "type": "'Stimulus/S 2' 'S  1'", "smooth": "1"}
     result, command = pop_erpimage(eeg, 1, renderer=_Renderer(values), noshow=True, return_com=True)
-    assert "sortingtype=['S  1', 'Stimulus/S 2']" in command
+    assert "sortingtype=['Stimulus/S 2', 'S  1']" in command
     np.testing.assert_array_equal(result.sortidx, [3, 1, 5, 0, 4, 2])
     renderer = _Renderer({})
     reopened = pop_erpimage(eeg, 1, lastcom=command, renderer=renderer, return_com=True)[1]
-    assert renderer.initial_values["type"] == "'S  1' 'Stimulus/S 2'" and reopened == command
+    assert renderer.initial_values["type"] == "'Stimulus/S 2' 'S  1'" and reopened == command
 
 
 def test_dialog_lists_numeric_event_types_sorted_as_numbers() -> None:
