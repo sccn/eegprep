@@ -847,13 +847,13 @@ def bids_preproc(
                     if os.path.exists(fpath_picard) and SkipIfPresent:
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         try:
-                            _check_read_access(fpath_picard)
                             EEG = pop_loadset(fpath_picard)
                             ica_loaded = True
                         except PermissionError:
                             # the files may be intact, so do not overwrite them
                             raise
                         except (OSError, ValueError) as e:
+                            _check_read_access(fpath_picard)
                             logger.warning(f"Failed to load existing ICA file {fpath_picard}: {e}. Recomputing.")
                     if not ica_loaded:
                         if ICAAlgorithm == 'picard':
@@ -882,13 +882,13 @@ def bids_preproc(
                     if os.path.exists(fpath_iclabel) and SkipIfPresent:
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         try:
-                            _check_read_access(fpath_iclabel)
                             EEG = pop_loadset(fpath_iclabel)
                             iclabel_loaded = True
                         except PermissionError:
                             # the files may be intact, so do not overwrite them
                             raise
                         except (OSError, ValueError) as e:
+                            _check_read_access(fpath_iclabel)
                             logger.warning(f"Failed to load existing ICLabel file {fpath_iclabel}: {e}. Recomputing.")
                     if not iclabel_loaded:
                         EEG = iclabel(EEG)
