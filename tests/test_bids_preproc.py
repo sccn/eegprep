@@ -343,6 +343,50 @@ def bids_recording(tmp_path):
     return ds, recording
 
 
+@pytest.mark.parametrize(
+    "second_opts",
+    [
+        pytest.param({"AmicaArgs": {"max_iter": 10}}, id="amica_args"),
+        pytest.param({"ICAAlgorithm": "picard"}, id="picard"),
+    ],
+)
+def test_use_hashes_reuses_cleaned_file_across_ica_options(bids_recording, second_opts):
+    if second_opts.get("ICAAlgorithm") == "picard":
+        pytest.importorskip("picard")
+    ds, recording = bids_recording
+    output_eeg = ds / "derivatives" / "eegprep" / "sub-01" / "eeg"
+    base_opts = dict(
+        UseHashes=True,
+        NumJobs=1,
+        WithICA=True,
+        CommonAverageReference=False,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    bids_preproc(str(recording), **base_opts)
+    first_sets = {p.name for p in output_eeg.glob("*.set")}
+    cleaned = [name for name in first_sets if "desc-cleaned" in name]
+    picard = [name for name in first_sets if "desc-picard" in name]
+    assert len(first_sets) == 2
+    assert len(cleaned) == 1
+    assert len(picard) == 1
+    cleaned_path = output_eeg / cleaned[0]
+    cleaned_mtime_ns = cleaned_path.stat().st_mtime_ns
+
+    bids_preproc(str(recording), **base_opts, **second_opts)
+    second_sets = {p.name for p in output_eeg.glob("*.set")}
+    new_sets = second_sets - first_sets
+    assert len(new_sets) == 1
+    assert all("desc-picard" in name for name in new_sets)
+    assert [name for name in second_sets if "desc-cleaned" in name] == cleaned
+    assert cleaned_path.stat().st_mtime_ns == cleaned_mtime_ns
+
+
 @pytest.mark.parametrize("outputdir", ["..", "derivatives/..", "{root}"])
 @pytest.mark.parametrize("single_file", [False, True])
 def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, single_file):
