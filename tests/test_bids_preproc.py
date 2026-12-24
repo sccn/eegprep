@@ -310,16 +310,22 @@ def test_truncated_final_file_is_recomputed(tmp_path):
     np.testing.assert_array_equal(pop_loadset(str(final_1))["data"], expected)
 
 
+def _dataset_with_final_file(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "ds"
+    source = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    source.parent.mkdir(parents=True)
+    (root / "README").write_text("Sample EEG recording")
+    pop_saveset(pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60]), str(source))
+    bids_preproc(str(root), NumJobs=1)
+    (final,) = (root / "derivatives").rglob("*desc-final*.set")
+    return root, final
+
+
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
 @pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", False), (".fdt", True)])
 def test_final_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
-    pytest.importorskip("bids")
-    source = tmp_path / "ds" / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
-    source.parent.mkdir(parents=True)
-    (tmp_path / "ds" / "README").write_text("Sample EEG recording")
-    pop_saveset(pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60]), str(source))
-    bids_preproc(str(tmp_path / "ds"), NumJobs=1)
-    (final,) = (tmp_path / "ds" / "derivatives").rglob("*desc-final*.set")
+    root, final = _dataset_with_final_file(tmp_path)
     if halve_set:
         final.write_bytes(final.read_bytes()[: final.stat().st_size // 2])
     contents = {path: path.read_bytes() for path in (final, final.with_suffix(".fdt"))}
@@ -327,11 +333,24 @@ def test_final_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
     protected.chmod(0)
 
     with pytest.raises(PermissionError):
-        bids_preproc(str(tmp_path / "ds"), NumJobs=1, ReturnData=True)
+        bids_preproc(str(root), NumJobs=1, ReturnData=True)
 
     assert protected.stat().st_mode & 0o777 == 0
     protected.chmod(0o600)
     assert {path: path.read_bytes() for path in contents} == contents
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+def test_unused_fdt_without_read_access_does_not_block_the_final_file(tmp_path):
+    root, final = _dataset_with_final_file(tmp_path)
+    pop_saveset(pop_loadset(str(final)), str(final), savemode="onefile")
+    unused = final.with_suffix(".fdt")
+    unused.chmod(0)
+
+    (result,) = bids_preproc(str(root), NumJobs=1, ReturnData=True)
+
+    assert result is not None
+    assert unused.stat().st_mode & 0o777 == 0
 
 
 if __name__ == '__main__':

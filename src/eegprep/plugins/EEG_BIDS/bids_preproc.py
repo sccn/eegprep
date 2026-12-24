@@ -623,13 +623,13 @@ def bids_preproc(
             last_file_readable = True
             if ReturnData:
                 try:
-                    _check_read_access(needed_files[-1])
                     with eeg_checkset_strict_mode(False):
                         EEG = pop_loadset(needed_files[-1])
                 except PermissionError:
                     # the files may be intact, so do not overwrite them
                     raise
                 except (OSError, ValueError) as e:
+                    _check_read_access(needed_files[-1])
                     logger.error(f"Failed to load existing file {needed_files[-1]}: {e}. Recomputing.")
                     last_file_readable = False
             if last_file_readable:
