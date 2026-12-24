@@ -1,0 +1,8 @@
+Pipeline files now honor quoted ``'off'`` and ``'on'`` for ``minphase``,
+``usefftfilt``, ``keep_ref`` (or ``keepref``), ``deterministic``, ``reorder``,
+and ``output.overwrite``. Unquoted ``refica: off`` now skips rereferencing
+the ICA decomposition, and ``refica: on`` rereferences it.
+``pipeline validate`` now rejects values such as ``1``, ``0``, ``'yes'``,
+``'no'``, ``'true'``, ``'false'``, and ``''`` for these options.
+``deterministic: null`` and ``reorder: null`` now use the default (on).
+Previously, both switched the option off.

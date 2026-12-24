@@ -65,6 +65,32 @@ class CliTransformError(EEGPrepCLIError):
         super().__init__(code, message, path=path, suggestion=suggestion, exit_code=exit_code)
 
 
+ON_OFF_PARAMETERS = {
+    "rereference": ("keep_ref", "keepref"),
+    "filter": ("minphase", "usefftfilt"),
+    "ica": ("deterministic", "reorder"),
+}
+
+
+def on_off_parameter(value: Any, name: str, default: bool) -> bool:
+    """Read a pipeline boolean or on/off string, using the option default for null."""
+    if value is None:
+        return default
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, str) and value.lower() in ("on", "off"):
+        return value.lower() == "on"
+    raise CliTransformError(
+        "CONFIG_SCHEMA_ERROR", f"{name} must be true, false, 'on', 'off' or null, got {value!r}.", path=name
+    )
+
+
+def _refica_parameter(value: Any) -> str:
+    if isinstance(value, (bool, np.bool_)):
+        return "on" if value else "off"
+    return value or "on"
+
+
 def register_subcommands(subparsers: argparse._SubParsersAction, *, include_common_flags: bool = True) -> None:
     """Register transform commands on an argparse subparser collection."""
 
@@ -192,9 +218,9 @@ def transform_args(command: str, parameters: Mapping[str, Any]) -> argparse.Name
             method=str(params.get("method") or "average").lower(),
             channels=_list_or_none(params.get("channels", params.get("ref"))),
             exclude=_list_or_none(params.get("exclude")),
-            keep_ref=bool(params.get("keep_ref", params.get("keepref", False))),
+            keep_ref=on_off_parameter(params.get("keep_ref", params.get("keepref")), "keep_ref", False),
             huber=params.get("huber"),
-            refica=params.get("refica") or "on",
+            refica=_refica_parameter(params.get("refica")),
         )
     if normalized == "filter":
         return argparse.Namespace(
@@ -204,8 +230,8 @@ def transform_args(command: str, parameters: Mapping[str, Any]) -> argparse.Name
             notch=params.get("notch"),
             notch_width=params.get("notch_width", 2.0),
             order=params.get("order"),
-            minphase=bool(params.get("minphase", False)),
-            usefftfilt=bool(params.get("usefftfilt", False)),
+            minphase=on_off_parameter(params.get("minphase"), "minphase", False),
+            usefftfilt=on_off_parameter(params.get("usefftfilt"), "usefftfilt", False),
         )
     if normalized == "clean":
         return argparse.Namespace(
@@ -233,13 +259,13 @@ def transform_args(command: str, parameters: Mapping[str, Any]) -> argparse.Name
             **common,
             method=str(params.get("method") or "runica").lower(),
             seed=params.get("seed"),
-            deterministic=bool(params.get("deterministic", True)),
+            deterministic=on_off_parameter(params.get("deterministic"), "deterministic", True),
             maxsteps=params.get("maxsteps"),
             pca=params.get("pca"),
             extended=params.get("extended"),
             channels=_list_or_none(params.get("channels")),
             option=_ica_option_list(params),
-            reorder=bool(params.get("reorder", True)),
+            reorder=on_off_parameter(params.get("reorder"), "reorder", True),
         )
     raise CliTransformError("COMMAND_NOT_IMPLEMENTED", f"Transform command is not implemented: {command}")
 
