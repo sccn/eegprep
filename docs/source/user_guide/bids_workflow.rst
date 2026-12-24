@@ -207,7 +207,13 @@ Preprocess a BIDS Dataset
 =========================
 
 ``bids_preproc`` can process one EEG file or every supported file under a BIDS
-root. Use capitalized option names for the current EEGPrep API:
+root.
+
+The dataset root is the folder that holds ``dataset_description.json``.
+``bids_preproc`` treats a dataset stored under another dataset's ``derivatives/``
+folder as a separate dataset.
+
+Use capitalized option names for the current EEGPrep API:
 
 .. code-block:: python
 
@@ -302,8 +308,10 @@ Load Derivatives
 ================
 
 Derivative files written as EEGLAB ``.set`` files can be loaded directly with
-``pop_loadset``. When the derivative folder also contains BIDS sidecars, use
-``bids_list_eeg_files`` plus ``pop_load_frombids``:
+``pop_loadset``. To load the derivative folder's BIDS sidecars, the folder
+needs its own ``dataset_description.json``, which ``bids_preproc`` writes when
+you pass a dataset folder but omits when you pass a single recording.
+Use ``bids_list_eeg_files`` plus ``pop_load_frombids``:
 
 .. code-block:: python
 

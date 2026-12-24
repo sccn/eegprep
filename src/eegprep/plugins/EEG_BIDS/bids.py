@@ -51,7 +51,10 @@ bids_suffixes = (
 
 
 def root_for_fpath(fn: str) -> str:
-    """Get the root directory of a BIDS dataset from a file path within it."""
+    """Return the dataset folder containing dataset_description.json.
+
+    Without that file, paths under derivatives/ resolve to the folder above the last derivatives/ directory.
+    """
     normpath = os.path.normpath(fn)
     pathparts = normpath.split(os.sep)
     # strip off the filename portion, if any
@@ -66,12 +69,12 @@ def root_for_fpath(fn: str) -> str:
     # strip subject, if present
     if pathparts[-1].startswith('sub-'):
         pathparts = pathparts[:-1]
-    # check if we have a 'derivatives' folder still further upstream
+    candidate = os.sep.join(pathparts)
+    if os.path.isfile(os.path.join(candidate, 'dataset_description.json')):
+        return candidate
     if 'derivatives' in pathparts:
-        bids_root = normpath[: normpath.rfind('derivatives') - 1]
-    else:
-        bids_root = os.sep.join(pathparts)
-    return bids_root
+        return normpath[: normpath.rfind('derivatives') - 1]
+    return candidate
 
 
 def query_for_adjacent_fpath(fn: str, **overrides) -> Dict[str, Any]:

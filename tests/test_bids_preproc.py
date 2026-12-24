@@ -2,6 +2,7 @@
 Test suite for bids_preproc.py
 """
 
+import json
 import logging
 import os
 import shutil
@@ -10,9 +11,11 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -281,6 +284,46 @@ class TestCoordsToMm(unittest.TestCase):
                 self.assertTrue(np.array_equal(original, coords))
                 self.assertIsNot(out, coords)
                 np.testing.assert_array_equal(out, original * factor)
+
+
+@pytest.mark.parametrize("single_file", [False, True])
+def test_preproc_nested_dataset(tmp_path, single_file):
+    pytest.importorskip("bids")
+    study = tmp_path / "study"
+    dataset = study / "derivatives" / "prev"
+    recording = dataset / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    (dataset / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    (dataset / "README").write_text("Test dataset")
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(recording))
+
+    def input_files():
+        return {
+            path: path.read_bytes()
+            for path in dataset.rglob("*")
+            if path.is_file() and not path.is_relative_to(dataset / "derivatives")
+        }
+
+    before = input_files()
+    bids_preproc(
+        str(recording if single_file else dataset),
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    output = dataset / "derivatives" / "eegprep"
+    eeg = output / "sub-01" / "eeg"
+    assert (eeg / "sub-01_task-rest_desc-final_eeg.set").is_file()
+    report = json.loads((eeg / "sub-01_task-rest_desc-report_eeg.json").read_text())
+    assert report["Errors"] == []
+    if not single_file:
+        assert (output / "dataset_description.json").is_file()
+    assert not (study / "derivatives" / "eegprep").exists()
+    assert not (output / "derivatives").exists()
+    assert input_files() == before
 
 
 if __name__ == '__main__':

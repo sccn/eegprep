@@ -3,7 +3,9 @@
 import os
 import unittest
 
-from eegprep.plugins.EEG_BIDS.bids import gen_derived_fpath
+import pytest
+
+from eegprep.plugins.EEG_BIDS.bids import gen_derived_fpath, root_for_fpath
 
 
 def _raw_fpath():
@@ -32,6 +34,51 @@ class TestGenDerivedFpath(unittest.TestCase):
         self.assertEqual(out, expected)
         self.assertNotIn('{root}', out)
         self.assertNotIn('$', out)
+
+
+@pytest.fixture
+def nested_dataset(tmp_path):
+    dataset = tmp_path / "study" / "derivatives" / "prev"
+    dataset.mkdir(parents=True)
+    (dataset / "dataset_description.json").write_text("{}")
+    return dataset
+
+
+@pytest.mark.parametrize("session", ["", "ses-01"])
+def test_nested_dataset_root(nested_dataset, session):
+    recording = nested_dataset / "sub-01" / session / "eeg" / "sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    recording.touch()
+
+    assert root_for_fpath(str(recording)) == str(nested_dataset)
+    assert root_for_fpath(str(nested_dataset)) == str(nested_dataset)
+
+
+def test_nested_dataset_recording_path(nested_dataset):
+    recording = nested_dataset / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    recording.touch()
+
+    path = gen_derived_fpath(str(recording), outputdir="{root}/derivatives/eegprep", keyword="desc-cleaned")
+    expected = nested_dataset / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-cleaned_eeg.set"
+    assert path == str(expected)
+
+
+def test_nested_dataset_description_path(nested_dataset):
+    output = nested_dataset / "derivatives" / "eegprep"
+    path = gen_derived_fpath(
+        str(nested_dataset / "dataset_description.json"), outputdir=str(output), keyword="", extension=".json"
+    )
+    assert os.path.normpath(path) == str(output / "dataset_description.json")
+
+
+def test_derivative_without_description_uses_parent_dataset(tmp_path):
+    study = tmp_path / "study"
+    recording = study / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    recording.touch()
+
+    assert root_for_fpath(str(recording)) == str(study)
 
 
 if __name__ == '__main__':
