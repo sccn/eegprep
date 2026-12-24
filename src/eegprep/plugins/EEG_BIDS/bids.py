@@ -82,6 +82,24 @@ def query_for_adjacent_fpath(fn: str, **overrides) -> Dict[str, Any]:
     return query_entities
 
 
+def resolve_outputdir(outputdir: str, root: str) -> str:
+    """Resolve an output directory against the BIDS dataset root."""
+    if os.path.isabs(outputdir):
+        return os.path.normpath(outputdir)
+    # Classify before normpath removes an explicit current directory prefix.
+    if os.altsep:
+        outputdir = outputdir.replace(os.altsep, os.sep)
+    if '{root}' in outputdir:
+        outputdir = outputdir.replace('{root}', root)
+    elif outputdir.startswith('derivatives' + os.sep):
+        outputdir = os.path.join(root, outputdir)
+    else:
+        name = outputdir.rstrip(os.sep)
+        if os.sep not in name and name not in ('.', '..'):
+            outputdir = os.path.join(root, 'derivatives', name)
+    return os.path.normpath(outputdir)
+
+
 def gen_derived_fpath(
     raw_fn: str,
     *,
@@ -97,9 +115,8 @@ def gen_derived_fpath(
     raw_fn : str
         Original raw filename.
     outputdir : str
-        Output directory for derived files (e.g., 'derivatives/clean_artifacts').
-        The literal '{root}' placeholder, if present, is replaced with the BIDS
-        dataset root path.
+        A single name goes under '{root}/derivatives/'. Paths starting with
+        'derivatives/' are relative to the dataset root, which replaces '{root}'.
     keyword : str
         Optional keyword tag to splice into the filename (e.g., 'desc-cleaned').
         If the entity key is already present, append the new label to the existing one.
@@ -132,20 +149,7 @@ def gen_derived_fpath(
     if not extension.startswith('.'):
         extension = '.' + extension
     new_fext = extension  # derived data is always in .set format
-    if os.path.isabs(outputdir):
-        pass  # full abs path, no further change necessary
-    else:
-        # substitute {root} in outputdir with the relative root path
-        if '{root}' in outputdir:
-            outputdir = outputdir.format(root=root)
-        elif outputdir.startswith('derivatives/'):
-            # if outputdir starts with 'derivatives/', we need to prepend the relative root path
-            outputdir = os.path.join(root_relative, outputdir)
-        elif len(outputdir.split(os.sep)) == 1:
-            # single directory name, need to prepend everything else
-            outputdir = os.path.join(root_relative, 'derivatives', outputdir)
-
-    outputdir = os.path.normpath(outputdir)
+    outputdir = resolve_outputdir(outputdir, root)
     out_path = os.path.join(outputdir, root_relative, new_fprefix + new_fext)
     return out_path
 
