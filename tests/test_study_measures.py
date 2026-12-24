@@ -135,15 +135,24 @@ def study_subjects():
 
 @pytest.mark.parametrize("measure", ["erp", "spec", "ersp", "itc", "erpim"])
 @pytest.mark.parametrize(
-    ("target", "field", "removed"), [([1], "changrp", True), ([1], "changrp", False), ("components", "cluster", False)]
+    ("target", "field", "change"),
+    [
+        ([1], "changrp", "removed"),
+        ([1], "changrp", "replaced"),
+        ([1], "changrp", "reordered"),
+        ("components", "cluster", "replaced"),
+        ("components", "cluster", "reordered"),
+    ],
 )
-def test_std_precomp_removed_or_replaced_dataset(study_subjects, measure, target, field, removed):
+def test_std_precomp_removed_or_replaced_dataset(study_subjects, measure, target, field, change):
     options = {measure: "on", "erspparams": _SMALL_GRID, "allcomps": "on"}
     study, alleeg = pop_study(None, study_subjects[:2], name="Original")
     study, alleeg = std_precomp(study, alleeg, target, **options)
-    if removed:
+    if change == "removed":
         alleeg, _ = pop_delset(alleeg, 1)
         study, alleeg = std_checkset(study, alleeg)
+    elif change == "reordered":
+        alleeg = [alleeg[1], alleeg[0]]
     else:
         alleeg = [alleeg[0], study_subjects[2]]
 
