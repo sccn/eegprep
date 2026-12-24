@@ -311,8 +311,8 @@ def test_truncated_final_file_is_recomputed(tmp_path):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
-@pytest.mark.parametrize("suffix", [".set", ".fdt"])
-def test_final_file_without_read_access_is_kept(tmp_path, suffix):
+@pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", False), (".fdt", True)])
+def test_final_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
     pytest.importorskip("bids")
     source = tmp_path / "ds" / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
     source.parent.mkdir(parents=True)
@@ -320,6 +320,8 @@ def test_final_file_without_read_access_is_kept(tmp_path, suffix):
     pop_saveset(pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60]), str(source))
     bids_preproc(str(tmp_path / "ds"), NumJobs=1)
     (final,) = (tmp_path / "ds" / "derivatives").rglob("*desc-final*.set")
+    if halve_set:
+        final.write_bytes(final.read_bytes()[: final.stat().st_size // 2])
     contents = {path: path.read_bytes() for path in (final, final.with_suffix(".fdt"))}
     protected = final.with_suffix(suffix)
     protected.chmod(0)

@@ -90,6 +90,14 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
             logger.error(f"Failed to copy {srcpath} to {dstpath}: {e}")
 
 
+def _check_read_access(fpath: str) -> None:
+    """Raise PermissionError if a stored .set file or its .fdt file cannot be opened."""
+    for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
+        if os.path.exists(path):
+            with open(path, 'rb'):
+                pass
+
+
 def _write_events_tsv(EEG: dict, fpath: str) -> None:
     """Write EEG['event'] to a BIDS events.tsv (onset/duration in seconds).
 
@@ -615,10 +623,11 @@ def bids_preproc(
             last_file_readable = True
             if ReturnData:
                 try:
+                    _check_read_access(needed_files[-1])
                     with eeg_checkset_strict_mode(False):
                         EEG = pop_loadset(needed_files[-1])
                 except PermissionError:
-                    # the file may be intact, so do not overwrite it
+                    # the files may be intact, so do not overwrite them
                     raise
                 except (OSError, ValueError) as e:
                     logger.error(f"Failed to load existing file {needed_files[-1]}: {e}. Recomputing.")
