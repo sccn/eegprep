@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import hashlib
 import json
 from copy import deepcopy
@@ -52,6 +53,46 @@ all_stages = [
     'Epoching',
     'CommonAverageReference',
 ]
+
+EXCLUDED_REASON = "No data left after clean_artifacts"
+_POST_CLEAN_STAGES = tuple(all_stages[all_stages.index('CleanArtifacts') + 1 :])
+
+
+def _has_no_data(EEG: dict) -> bool:
+    return EEG['pnts'] == 0 or np.size(EEG['data']) == 0
+
+
+def _relpath_posix(fpath: str, root: str) -> str:
+    resolved_file = os.path.join(os.path.realpath(os.path.dirname(fpath)), os.path.basename(fpath))
+    return Path(os.path.relpath(resolved_file, os.path.realpath(root))).as_posix()
+
+
+def _update_excluded_recordings(
+    report_dir: str,
+    root: str,
+    all_files: Sequence[str],
+    excluded_files: Sequence[str],
+) -> None:
+    fpath = os.path.join(report_dir, 'excluded_recordings.json')
+    file_exists = os.path.exists(fpath)
+    existing: list[dict[str, str]] = []
+    if file_exists:
+        try:
+            with open(fpath, 'r') as f:
+                data = json.load(f)
+            if isinstance(data, dict) and isinstance(data.get("Excluded"), list):
+                existing = [e for e in data["Excluded"] if isinstance(e, dict) and "File" in e]
+        except (OSError, json.JSONDecodeError) as e:
+            logger.warning(f"Failed to parse existing excluded recordings file {fpath}: {e}; regenerating.")
+
+    called = {_relpath_posix(fn, root) for fn in all_files}
+    merged = [e for e in existing if e["File"] not in called]
+    merged.extend({"File": _relpath_posix(fn, root), "Reason": EXCLUDED_REASON} for fn in excluded_files)
+
+    if merged or file_exists:
+        os.makedirs(report_dir, exist_ok=True)
+        with open(fpath, 'w', newline='\n') as f:
+            json.dump({"Excluded": merged}, f, indent=4)
 
 
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
@@ -202,6 +243,7 @@ def bids_preproc(
     # Reserved parameters
     _lock: Optional[multiprocessing.Lock] = contextlib.nullcontext(),
     _n_skipped: Optional[multiprocessing.Value] = None,
+    _excluded: Optional[list] = None,
     _k: int = 0,
     _n_total: int = 1,
     _n_jobs: int = 1,
@@ -409,6 +451,12 @@ def bids_preproc(
     result : Dict[str,Any] | List[Dict[str, Any]] | None
         Depending on ReturnData, either a list of EEG objects (if BIDS root folder was
         specified) or a single EEG object (if a single file was specified), otherwise None.
+        A recording with no data left after cleaning is left out of the returned list
+        (a single file call returns None). When WithReport is True on a BIDS root folder,
+        excluded recordings are written to ``excluded_recordings.json`` in OutputDir
+        (or ``os.path.join(OutputDir, ReportDir)`` when ReportDir is set). An existing
+        recording report with ``Excluded`` keeps that recording out while
+        ``SkipIfPresent=True``.
     """
     import_optional_dependency("bids", feature="bids_preproc")
     kwargs = {k: v for k, v in locals().items() if not k.startswith('_')}
@@ -608,14 +656,41 @@ def bids_preproc(
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
-        if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
+        def exclude_recording() -> None:
+            logger.warning(f"Leaving out {fn}: {EXCLUDED_REASON}")
+            report["Excluded"] = {"Reason": EXCLUDED_REASON}
+            for stage in _POST_CLEAN_STAGES:
+                if stage in StagesToGo:
+                    report[stage] = {"Applied": "Skipped", "Reason": EXCLUDED_REASON}
+            if _excluded is not None:
+                _excluded.append(fn)
+
+        if SkipIfPresent and "Excluded" in report:
+            excluded_info = report["Excluded"]
+            reason = (
+                excluded_info.get("Reason", EXCLUDED_REASON) if isinstance(excluded_info, dict) else EXCLUDED_REASON
+            )
+            logger.warning(f"Leaving out {fn}: {reason}")
+            if _excluded is not None:
+                _excluded.append(fn)
+            with _lock:
+                _n_skipped.value += 1
+            return None
+
+        if SkipIfPresent and all(os.path.exists(f) for f in needed_files):
             logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
             with eeg_checkset_strict_mode(False):
                 EEG = pop_loadset(needed_files[-1]) if ReturnData else None
+            if EEG is not None and _has_no_data(EEG):
+                logger.warning(f"Leaving out {fn}: {EXCLUDED_REASON}")
+                if _excluded is not None:
+                    _excluded.append(fn)
+                EEG = None
             with _lock:
                 _n_skipped.value += 1
                 return EEG
 
+        report.pop("Excluded", None)
         try:
             # if we get here we need to process at least one stage
             EEG = None
@@ -830,9 +905,13 @@ def bids_preproc(
                         }
                         StagesToGo.remove('CleanArtifacts')
 
-                        # we always save out the cleaned EEG data
-                        pop_saveset(EEG, fpath_cln)
-                        save_stage(EEG, 8, 'window')
+                        if not _has_no_data(EEG):
+                            pop_saveset(EEG, fpath_cln)
+                            save_stage(EEG, 8, 'window')
+
+                if _has_no_data(EEG):
+                    exclude_recording()
+                    return None
 
                 if WithICA:
                     if os.path.exists(fpath_picard) and SkipIfPresent:
@@ -1253,12 +1332,14 @@ def bids_preproc(
         # event markers in any study file, which we can't determine at this point
         desc['IsEpoched'] = EpochEvents is not None
         fpath_dataset_desc = gen_derived_fpath(dataset_desc_path, outputdir=OutputDir, keyword='', extension='.json')
+        os.makedirs(os.path.dirname(fpath_dataset_desc), exist_ok=True)
         with open(fpath_dataset_desc, 'w', newline='\n') as f:
             json.dump(desc, f, indent=4)
 
         with multiprocessing.Manager() as manager:
             n_skipped = manager.Value('i', 0)
             lock = manager.Lock()
+            excluded = manager.list()
 
             if n_jobs == 1:
                 # run sequentially
@@ -1271,6 +1352,7 @@ def bids_preproc(
                             # reserved parameters
                             _lock=lock,
                             _n_skipped=n_skipped,
+                            _excluded=excluded,
                             _k=k,
                             _n_total=n_total,
                             _n_jobs=n_jobs,
@@ -1292,6 +1374,7 @@ def bids_preproc(
                                 **kwargs,
                                 '_lock': lock,
                                 '_n_skipped': n_skipped,
+                                '_excluded': excluded,
                                 '_k': k,
                                 '_n_total': n_total,
                                 '_n_jobs': n_jobs,
@@ -1303,9 +1386,25 @@ def bids_preproc(
                     # wait for all jobs to finish
                     results = [result.get() for result in results]
 
+            excluded_set = set(list(excluded))
+            excluded_files = [f for f in all_files if f in excluded_set]
+            if excluded_files:
+                rel_excluded = [_relpath_posix(f, root) for f in excluded_files]
+                logger.warning(
+                    f"Left out {len(excluded_files)} recording(s) with no data after cleaning: "
+                    f"{', '.join(rel_excluded)}"
+                )
+
+            results = [r for f, r in zip(all_files, results) if f not in excluded_set]
+
+            if WithReport:
+                report_dir = os.path.join(OutputDir, ReportDir) if ReportDir else OutputDir
+                _update_excluded_recordings(report_dir, root, all_files, excluded_files)
+
             logger.info(
                 f"Processed {n_total - n_skipped.value} files, "
-                f"skipped {n_skipped.value} files; total time: "
+                f"skipped {n_skipped.value} files, "
+                f"left out {len(excluded_files)} files; total time: "
                 f"{humanize_seconds(now() - t0)}."
             )
 

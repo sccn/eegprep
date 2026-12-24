@@ -270,6 +270,17 @@ For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.
 
+When cleaning leaves a recording with no samples, ``bids_preproc`` omits that
+recording from the derivative ``.set`` outputs and from the returned list
+instead of stopping in later stages such as ICA or epoching. Its report JSON
+records an ``Excluded`` entry with the reason and marks the remaining stages as
+``Skipped``. When ``WithReport=True`` on a BIDS root folder, ``bids_preproc``
+also writes the omitted relative paths to ``excluded_recordings.json`` inside
+``OutputDir`` (or ``OutputDir/ReportDir`` when ``ReportDir`` is set). Later
+runs with ``SkipIfPresent=True`` skip a recording whose report contains
+``Excluded``. Pass ``SkipIfPresent=False`` or delete that report file to force
+a new try.
+
 Batch Script Pattern
 ====================
 
