@@ -1,0 +1,3 @@
+When ASR burst rejection leaves no clean stretch, ``clean_artifacts`` and
+``pop_clean_rawdata`` now warn and return zero samples. ``clean_windows``
+accepts the empty dataset and preserves the original sample mask.
