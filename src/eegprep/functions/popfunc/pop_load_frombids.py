@@ -94,6 +94,12 @@ def pop_load_frombids(
     ``common``; a BIDS ``EEGReference`` value is stored with the rest of the
     sidecar in ``EEG["etc"]["BIDS"]``.
 
+    For events and channels, prefer a TSV with the recording's exact
+    ``desc-`` label, including any hash, then a shared TSV without a label.
+    Recordings without a label use only shared TSVs. Set ``bidsevent=False``
+    to keep the recording's events. Epoched recordings always keep their
+    events and the report warns when an events TSV is skipped.
+
     Parameters
     ----------
     filename : str
@@ -206,6 +212,7 @@ def pop_load_frombids(
         channel_file_list = layout_get_lenient(
             layout,
             **query_entities,
+            sidecar_for=filename,
             return_type='object',
             tolerate_missing=('task', 'run'),
             expect_one=True,
@@ -428,9 +435,13 @@ def pop_load_frombids(
 
         query_entities = query_for_adjacent_fpath(filename, suffix='events', extension='.tsv')
         try:
-            # retrieve the list of all such files
-            events_file_list = layout.get(**query_entities, return_type='object')
+            events_file_list = layout_get_lenient(
+                layout, **query_entities, sidecar_for=filename, return_type='object', tolerate_missing=()
+            )
             for fo in events_file_list:
+                if EEG['trials'] > 1:
+                    warning(f"Skipping {fo.filename}: events files are not applied to epoched recordings.")
+                    break
                 if verbose:
                     logger.info(f"  applying BIDS events from {fo.filename}...")
                 report['EventsFrom'] = os.path.relpath(fo.path, root)

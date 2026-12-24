@@ -1,0 +1,4 @@
+``pop_load_frombids`` now prefers events and channels files with the recording's
+exact ``desc-`` label, including any hash, then shared files without a label.
+Epoched recordings keep their stored events and the import report warns
+when an events file is skipped.
