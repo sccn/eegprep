@@ -10,6 +10,7 @@ import socket
 import tempfile
 import unittest
 
+import h5py
 import numpy as np
 import pytest
 
@@ -19,7 +20,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase, is_debug
-from tests.fixtures import SAMPLE_DATASET_PATH
+from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process
 
 logger = logging.getLogger(__name__)
 
@@ -448,14 +449,14 @@ def test_truncated_final_file_is_recomputed(tmp_path):
     np.testing.assert_array_equal(pop_loadset(str(final_1))["data"], expected)
 
 
-def _dataset_with_final_file(tmp_path):
+def _dataset_with_final_file(tmp_path, **options):
     pytest.importorskip("bids")
     root = tmp_path / "ds"
     source = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
     source.parent.mkdir(parents=True)
     (root / "README").write_text("Sample EEG recording")
     pop_saveset(pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60]), str(source))
-    bids_preproc(str(root), NumJobs=1)
+    bids_preproc(str(root), NumJobs=1, **options)
     (final,) = (root / "derivatives").rglob("*desc-final*.set")
     return root, final
 
@@ -489,6 +490,45 @@ def test_unused_fdt_without_read_access_does_not_block_the_final_file(tmp_path):
 
     assert result is not None
     assert unused.stat().st_mode & 0o777 == 0
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+def test_final_file_open_in_another_process_is_kept(tmp_path):
+    root, final = _dataset_with_final_file(tmp_path)
+    pop_saveset(pop_loadset(str(final)), str(final), version="7.3")
+    samples_id = final.with_suffix(".fdt").stat().st_ino
+
+    with dataset_open_in_another_process(final):
+        with pytest.raises(PermissionError):
+            bids_preproc(str(root), NumJobs=1, ReturnData=True)
+
+    with h5py.File(final) as file:
+        assert file.attrs["edited"] == 1
+    assert final.with_suffix(".fdt").stat().st_ino == samples_id
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize(("stage", "rebuilt"), [("desc-cleaned", False), ("desc-epoch", True)])
+def test_repair_of_the_final_file_keeps_protected_earlier_files(tmp_path, stage, rebuilt):
+    epochs = dict(EpochEvents=["square"], EpochLimits=(-0.2, 0.5))
+    root, final = _dataset_with_final_file(tmp_path, **epochs)
+    expected = pop_loadset(str(final))["data"]
+    final.write_bytes(final.read_bytes()[: final.stat().st_size // 2])
+    protected = final.with_name(final.name.replace("desc-final", stage)).with_suffix(".fdt")
+    samples = np.fromfile(protected, dtype="<f4")
+    samples[0] = 123.25
+    samples.tofile(protected)
+    protected.chmod(0)
+
+    (result,) = bids_preproc(str(root), NumJobs=1, ReturnData=True, **epochs)
+
+    assert protected.stat().st_mode & 0o777 == 0
+    protected.chmod(0o600)
+    np.testing.assert_array_equal(np.fromfile(protected, dtype="<f4"), samples)
+    assert (result is not None) == rebuilt
+    if rebuilt:
+        np.testing.assert_array_equal(result["data"], expected)
+        np.testing.assert_array_equal(pop_loadset(str(final))["data"], expected)
 
 
 def _prepare_bids_dataset(root):

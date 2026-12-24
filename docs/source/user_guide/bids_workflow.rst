@@ -371,8 +371,11 @@ Damaged Final Files
 
 With ``ReturnData=True``, if ``bids_preproc`` cannot read a ``desc-final`` file
 after an interrupted write, it rebuilds the file from earlier results and
-continues with the next recording. With ``ReturnData=False``, it skips matching
-outputs without reading them, so it cannot detect a damaged file.
+continues with the next recording. This repair keeps the existing
+``desc-epoch`` file. It does not replace a file that it has no permission to
+read, or a MATLAB v7.3 file that another program is writing. With
+``ReturnData=False``, ``bids_preproc`` skips matching outputs without reading
+them, so it cannot detect a damaged file.
 
 Stale Derivative Results
 ------------------------

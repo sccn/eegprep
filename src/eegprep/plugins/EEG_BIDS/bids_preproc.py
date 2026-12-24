@@ -643,6 +643,8 @@ def bids_preproc(
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
+        # whether only the _final.set file has to be written again
+        repair_final = False
         if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
             EEG = None
             last_file_readable = True
@@ -657,6 +659,7 @@ def bids_preproc(
                     _check_read_access(needed_files[-1])
                     logger.error(f"Failed to load existing file {needed_files[-1]}: {e}. Recomputing.")
                     last_file_readable = False
+                    repair_final = need_final
             if last_file_readable:
                 logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
                 with _lock:
@@ -755,7 +758,11 @@ def bids_preproc(
                     try:
                         with eeg_checkset_strict_mode(False):
                             EEG = pop_loadset(fpath_cln)
-                    except OSError as e:
+                    except PermissionError:
+                        # the files may be intact, so do not overwrite them
+                        raise
+                    except (OSError, ValueError) as e:
+                        _check_read_access(fpath_cln)
                         # this can happen if a previous export was truncated eg due to
                         # file-write error
                         logger.error(f"Failed to load existing cleaned file {fpath_cln}: {e}. Recomputing.")
@@ -828,7 +835,7 @@ def bids_preproc(
                         try:
                             EEG = pop_loadset(fpath_cln)
                             needs_recalc = False
-                        except OSError:
+                        except (OSError, ValueError):
                             logger.warning(
                                 f"Encountered read error trying to look up "
                                 f"cached derivative data {fpath_cln}. Recomputing."
@@ -1035,7 +1042,8 @@ def bids_preproc(
                                         timerange = [timerange[0] * 1000, timerange[1] * 1000]
                                     EEG = pop_rmbase(EEG, timerange=timerange)
 
-                                pop_saveset(EEG, fpath_epoch)
+                                if not repair_final:
+                                    pop_saveset(EEG, fpath_epoch)
                                 if EpochBaseline is None:
                                     save_stage(EEG, 12, 'epoch')
                                 else:
