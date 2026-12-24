@@ -125,6 +125,17 @@ def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str
     return new
 
 
+def _json_safe(obj):
+    """Replace non-finite floats with strings for JSON compliance."""
+    if isinstance(obj, float) and not np.isfinite(obj):
+        return str(obj)  # "-inf" / "inf" / "nan"
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_safe(v) for v in obj]
+    return obj
+
+
 def bids_preproc(
     root: str,
     *,
@@ -1132,19 +1143,8 @@ def bids_preproc(
                     if (flt := filter_report.get(in_report, {'Applied': False})).pop('Applied'):
                         sw_filts[in_filters] = flt
 
-                # write the updated content back (ensure JSON-safe values)
-                def _json_safe(obj):
-                    """Replace non-finite floats with strings for JSON compliance."""
-                    if isinstance(obj, float) and not np.isfinite(obj):
-                        return str(obj)  # "-inf" / "inf" / "nan"
-                    if isinstance(obj, dict):
-                        return {k: _json_safe(v) for k, v in obj.items()}
-                    if isinstance(obj, (list, tuple)):
-                        return [_json_safe(v) for v in obj]
-                    return obj
-
                 with open(fpath_eeg, 'w', newline='\n') as fp:
-                    json.dump(_json_safe(content), fp, indent=4)
+                    json.dump(_json_safe(content), fp, indent=4, allow_nan=False)
 
             return EEG if ReturnData else None
         except ExceptionUnlessDebug as e:
@@ -1176,7 +1176,7 @@ def bids_preproc(
                 try:
                     os.makedirs(os.path.dirname(fpath_report), exist_ok=True)
                     with open(fpath_report, 'w', newline='\n') as f:
-                        json.dump(report, f, indent=4)
+                        json.dump(_json_safe(report), f, indent=4, allow_nan=False)
                 except OSError as e:
                     logger.error(f"Failed to write report file {fpath_report}: {e}")
 
