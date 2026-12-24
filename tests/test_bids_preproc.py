@@ -289,6 +289,25 @@ def test_resume_after_skipped_epoching_keeps_continuous_data(tmp_path, epoch_rec
     assert not epoch_files()
 
 
+def test_resume_rechecks_skipped_epoching_after_shared_cleaned_file_changes(tmp_path, epoch_recording):
+    eeg, src, options = epoch_recording
+    options.update(OutputDir=str(tmp_path / "derivatives" / "eegprep"), UseHashes=True)
+    boundary = {"type": "boundary", "latency": 256.5, "duration": 30.0}
+    pop_saveset(dict(eeg, event=[boundary], urevent=[]), str(src))
+    skipped = bids_preproc(str(src), SkipIfPresent=False, **options)
+    assert skipped["data"].shape == (32, 30504)
+
+    # Different epoch limits share the cleaned recording but have separate reports.
+    pop_saveset(eeg, str(src))
+    other = bids_preproc(str(src), SkipIfPresent=False, **dict(options, EpochLimits=(-0.1, 0.4)))
+    assert other["data"].shape == (32, 64, 80)
+
+    resumed = bids_preproc(str(src), SkipIfPresent=True, **options)
+    assert resumed["data"].shape == (32, 90, 80)
+    forced = bids_preproc(str(src), SkipIfPresent=False, **options)
+    np.testing.assert_array_equal(resumed["data"], forced["data"])
+
+
 def test_skipped_epoching_preserves_input_with_empty_final_desc(epoch_recording):
     eeg, src, options = epoch_recording
     eeg["event"] = []

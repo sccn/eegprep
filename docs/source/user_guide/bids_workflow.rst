@@ -373,5 +373,7 @@ When ``bids_preproc`` skips epoching because there is nothing to epoch, the
 recording stays continuous. It removes the old ``desc-epoch`` file and its
 ``.fdt`` companion for that recording. With ``WithInterp=True``, it saves the
 continuous result as ``desc-final``. With ``UseHashes=True``, the next run can
-use the matching report to skip reprocessing. After editing the source
-events, run once with ``SkipIfPresent=False`` to pick up the changes.
+reuse the skip recorded in the matching report. If another run has written
+a newer cleaned, ICA, or ICLabel file, ``bids_preproc`` checks for events
+again. After editing the source events, run once with ``SkipIfPresent=False``
+to pick up the changes.

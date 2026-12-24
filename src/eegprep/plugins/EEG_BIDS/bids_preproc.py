@@ -602,9 +602,16 @@ def bids_preproc(
             need_final = True
 
         # Only a hashed report ties a skipped epoch stage to these processing options.
-        kept_continuous = UseHashes and EpochEvents is not None and _epoching_skipped(report)
+        skip_recorded = SkipIfPresent and UseHashes and EpochEvents is not None and _epoching_skipped(report)
         # Older runs could leave an epoch file beside a skip report. Repeat the stage to resolve it.
-        obsolete_epochs = kept_continuous and os.path.exists(fpath_epoch)
+        obsolete_epochs = skip_recorded and os.path.exists(fpath_epoch)
+        kept_continuous = False
+        if skip_recorded:
+            # A run with different epoch limits can rebuild the shared inputs without updating this report.
+            report_time = os.stat(fpath_report).st_mtime_ns
+            kept_continuous = all(
+                os.path.exists(path) and os.stat(path).st_mtime_ns <= report_time for path in needed_files
+            )
 
         if EpochEvents is not None:
             StagesToGo += ['Epoching']
