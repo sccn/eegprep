@@ -1047,6 +1047,9 @@ dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
 and then any <code class="docutils literal notranslate"><span class="pre">erpimage</span></code> option),
 sorts the trials by event values with <code class="docutils literal notranslate"><span class="pre">eeg_getepochevent</span></code>,
 and returns the <code class="docutils literal notranslate"><span class="pre">erpimage</span></code> result described under <a class="reference internal" href="plotting_and_topography.html#erpimage-api"><span class="std std-ref">ERP images</span></a>.
+Within each epoch, <code class="docutils literal notranslate"><span class="pre">eeg_getepochevent</span></code> checks types in the order you list them,
+keeps recording order within each type, and uses the first matching latency
+or the last matching value of another field.
 Unlike <code class="docutils literal notranslate"><span class="pre">erpimage</span></code>, it draws the ERP trace, a colorbar and a scalp map by default.
 Its <code class="docutils literal notranslate"><span class="pre">lastcom=</span></code> keyword reopens the dialog with an earlier history command,
 as the <code class="docutils literal notranslate"><span class="pre">Plot</span></code> menu does.</p>

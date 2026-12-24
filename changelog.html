@@ -506,6 +506,13 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now marks the step that failed as <code class="docutils literal notranslate"><span class="pre">Error</span></code> in the recording report when earlier steps were loaded from cached files or no channels needed interpolation. (#1382)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_getepochevent</span></code> now checks event types in the order you list them.
+This can change how <code class="docutils literal notranslate"><span class="pre">pop_erpimage</span></code> sorts trials when several types match
+in the same epoch. For example, listing <code class="docutils literal notranslate"><span class="pre">rt</span></code> before <code class="docutils literal notranslate"><span class="pre">square</span></code> selects the
+response latency even when the stimulus came first.
+In scripts, <code class="docutils literal notranslate"><span class="pre">pop_eventstat</span></code> ignores repeated types with the same spelling.
+For numeric event type 1, <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">1]</span></code> counts each event once, while
+<code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">1.0]</span></code> counts it twice. (#1378)</p></li>
 <li><p>When ASR burst rejection leaves no clean stretch, <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> and
 <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> now warn and return zero samples. <code class="docutils literal notranslate"><span class="pre">clean_windows</span></code>
 accepts the empty dataset and preserves the original sample mask. (#1375)</p></li>
