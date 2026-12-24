@@ -14,7 +14,7 @@ Inputs:
 - `ChannelCriterion`: minimum acceptable channel correlation with nearby channels, or `'off'`.
 - `LineNoiseCriterion`: maximum acceptable high-frequency noise standard deviation, or `'off'`.
 - `BurstCriterion`: ASR burst threshold in standard deviations, or `'off'`.
-- `BurstRejection`: `True` or `'on'` rejects burst periods. `False`, `'off'` or `None` repairs them with ASR.
+- `BurstRejection`: `True` or `'on'` rejects burst periods. `False`, `'off'` or `None` repairs them with ASR. If rejection leaves no clean stretch, EEGPrep warns and returns a dataset with zero samples.
 - `WindowCriterion`: maximum fraction of bad channels tolerated in a time window, or `'off'`.
 - `WindowCriterionTolerances`: accepted channel RMS range for bad-window detection.
 - `Channels`: optional channel labels or indices to include.
