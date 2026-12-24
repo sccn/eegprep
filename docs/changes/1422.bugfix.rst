@@ -1,0 +1,3 @@
+``bids_preproc`` now removes the matching ``desc-final`` file when it recomputes
+epochs. A later run with common average referencing rebuilds the file using
+the new epoch limits.

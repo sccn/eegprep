@@ -10,9 +10,11 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -281,6 +283,49 @@ class TestCoordsToMm(unittest.TestCase):
                 self.assertTrue(np.array_equal(original, coords))
                 self.assertIsNot(out, coords)
                 np.testing.assert_array_equal(out, original * factor)
+
+
+@pytest.mark.slow
+def test_shorter_epochs_rebuild_final_after_reference_off(tmp_path):
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("BIDS preprocessing test")
+    raw = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+
+    def run(limits, reference=True, reuse=True):
+        (eeg,) = bids_preproc(
+            str(tmp_path),
+            NumJobs=1,
+            EpochEvents=[],
+            EpochLimits=limits,
+            BurstCriterion="off",
+            WindowCriterion="off",
+            CommonAverageReference=reference,
+            SkipIfPresent=reuse,
+            ReturnData=True,
+        )
+        return eeg
+
+    assert run((-0.2, 0.5))["pnts"] == 90
+    derivatives = tmp_path / "derivatives"
+    cleaned = next(derivatives.rglob("*desc-cleaned*.set"))
+    epoch = next(derivatives.rglob("*desc-epoch*.set"))
+    final = next(derivatives.rglob("*desc-final*.set"))
+    cleaned_mtime = cleaned.stat().st_mtime_ns
+    epoch.unlink()
+    epoch.with_suffix(".fdt").unlink()
+
+    short = (-0.1, 0.2)
+    run(short, reference=False)
+    leftover = [path.name for path in (final, final.with_suffix(".fdt")) if path.exists()]
+
+    resumed = run(short)
+    assert cleaned.stat().st_mtime_ns == cleaned_mtime
+    fresh = run(short, reuse=False)
+    assert resumed["data"].shape == fresh["data"].shape == (30, 39, 154)
+    np.testing.assert_array_equal(resumed["data"], fresh["data"])
+    assert not leftover
 
 
 if __name__ == '__main__':

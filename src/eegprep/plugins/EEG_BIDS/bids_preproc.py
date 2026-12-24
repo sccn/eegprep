@@ -666,6 +666,16 @@ def bids_preproc(
                         except Exception as e:
                             logger.error(f"Failed to save stage {stage_num} ({stage_name}): {e}")
 
+                def drop_stale(*fpaths):
+                    for fpath in fpaths:
+                        if not os.path.exists(fpath):
+                            continue
+                        logger.info(f"Removing {fpath} because an earlier stage was recomputed.")
+                        os.remove(fpath)
+                        fdt = os.path.splitext(fpath)[0] + '.fdt'
+                        if os.path.exists(fdt):
+                            os.remove(fdt)
+
                 def select_channels(EEG, report=None):
                     """Apply channel selection, optionally update the provided report in-place."""
                     if report is None:
@@ -960,6 +970,8 @@ def bids_preproc(
                     from eegprep.functions.popfunc.pop_epoch import pop_epoch
 
                     assert len(EpochLimits) == 2, "EpochLimits must be a tuple of (min, max) times in seconds."
+                    # desc-final holds the previous epochs: remove it before they are recomputed.
+                    drop_stale(fpath_final)
                     events = EpochEvents
                     if (
                         EpochEvents == []

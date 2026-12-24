@@ -368,3 +368,8 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+When ``bids_preproc`` recomputes epochs, it removes the matching ``desc-final``
+file and its ``.fdt`` companion. If you shorten epochs with common average
+referencing off, the next run with referencing on rebuilds the final file
+using the shorter epochs.
