@@ -370,6 +370,33 @@ def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, 
     assert {p: p.read_bytes() for p in ds.rglob("*") if p.is_file()} == before
 
 
+@pytest.mark.parametrize("single_file", [False, True])
+def test_rejects_output_at_parent_dataset_root(tmp_path, bids_recording, monkeypatch, single_file):
+    ds, recording = bids_recording
+    (recording.parent / "sub-01_task-rest_events.tsv").write_text("onset\tduration\ttrial_type\n1\t0\tA\n2\t0\tB\n")
+    (recording.parent / "sub-01_task-rest_channels.tsv").write_text("name\ttype\tunits\nFPz\tEEG\tuV\n")
+    study = tmp_path / "study"
+    dataset = study / "derivatives" / "prev"
+    shutil.copytree(ds, study)
+    shutil.copytree(ds, dataset)
+    monkeypatch.chdir(study)
+    before = {p: p.read_bytes() for p in study.rglob("*") if p.is_file()}
+
+    with pytest.raises(ValueError, match="bids_preproc.*OutputDir") as exc:
+        bids_preproc(
+            str(dataset / recording.relative_to(ds) if single_file else dataset),
+            OutputDir=".",
+            NumJobs=1,
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+
+    assert str(study) in str(exc.value)
+    assert {p: p.read_bytes() for p in study.rglob("*") if p.is_file()} == before
+
+
 @pytest.mark.parametrize(("outputdir", "reportdir"), [("eegprep", None), ("derivatives/eegprep", "reports")])
 def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, bids_recording, outputdir, reportdir):
     ds, recording = bids_recording

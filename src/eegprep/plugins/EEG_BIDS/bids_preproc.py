@@ -8,6 +8,7 @@ import json
 from copy import deepcopy
 import contextlib
 import multiprocessing
+from pathlib import Path
 import time
 from time import time as now
 import logging
@@ -57,9 +58,16 @@ all_stages = [
 def _checked_outputdir(outputdir: str, root: str) -> str:
     # An absolute path keeps gen_derived_fpath from treating './eegprep' as a bare name.
     destination = os.path.abspath(resolve_outputdir(outputdir, root))
-    if os.path.isdir(destination) and os.path.samefile(destination, root):
+    if not os.path.isdir(destination):
+        return destination
+    dataset = Path(root)
+    # A symlink can place the input under a different study from its physical location.
+    parent_dataset = os.path.isfile(os.path.join(destination, 'dataset_description.json')) and any(
+        parent.samefile(destination) for parent in set(dataset.parents).union(dataset.resolve().parents)
+    )
+    if dataset.samefile(destination) or parent_dataset:
         raise ValueError(
-            f"bids_preproc: OutputDir resolves to the input dataset root ({destination}). "
+            f"bids_preproc: OutputDir resolves to the input or a parent dataset root ({destination}). "
             "Pass OutputDir='eegprep' or another separate folder."
         )
     return destination
@@ -267,7 +275,8 @@ def bids_preproc(
         a trailing separator goes under '{root}/derivatives/'. Paths starting with
         'derivatives/' start at the dataset root. Other relative paths, including
         '.' and '..', start in the current working directory. Absolute paths are
-        used as given. The destination must differ from the dataset root.
+        used as given. The destination cannot be the input dataset root or
+        the root of a dataset that contains it.
 
     SkipIfPresent : bool
         skip processing files that already have a cleaned version present.
