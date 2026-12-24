@@ -35,6 +35,7 @@ from eegprep.functions.studyfunc._study_utils import (
     STUDY_DATA_FIELDS,
     as_alleeg_list,
     build_python_call,
+    dataset_identities,
     ensure_study,
     trialinfo_from_eeg,
 )
@@ -98,8 +99,11 @@ def std_precomp(
     """Precompute ERP, ERP image, spectrum, ERSP, and ITC measures for a STUDY.
 
     Measures are stored directly in ``STUDY.changrp`` for channels and in the
-    parent ``STUDY.cluster`` entry for components. A channel call keeps stored
-    measures on other channels and unrequested measures on selected channels.
+    parent ``STUDY.cluster`` entry for components. Stored measures are reused
+    only for the same datasets in the same order. Use ``recompute="on"`` after
+    changing data in memory under the same names. For unchanged datasets,
+    a channel call keeps other channels and unrequested measures on selected
+    channels.
     Channels are matched across datasets by label in the merged montage order
     from ``eeg_mergelocs``. Numeric selections start at 1 in that merged list.
     ``erpim="on"`` computes one image per dataset. Set ``nlines`` and
@@ -133,6 +137,7 @@ def std_precomp(
     if not datasets:
         raise ValueError("std_precomp requires ALLEEG datasets")
     study, datasets = std_checkset(ensure_study(STUDY), ALLEEG)
+    dataset_ids = dataset_identities(study)
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     erp = options.pop("erp", erp)
     erpim = options.pop("erpim", erpim)
@@ -173,7 +178,9 @@ def std_precomp(
     force = is_on(recompute)
     image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
     if kind == "channels":
-        cached = _cached_by_name(study.get("changrp"))
+        cached = {
+            name: _current_measures(group, dataset_ids) for name, group in _cached_by_name(study.get("changrp")).items()
+        }
         groups = _precompute_channels(
             datasets,
             chanorcomp,
@@ -189,15 +196,18 @@ def std_precomp(
             erspparams=_params_dict(erspparams),
             savetrials=is_on(savetrials),
         )
+        for group in groups:
+            group["measureinfo"]["dataset_ids"] = list(dataset_ids)
         study["changrp"] = _merge_channel_groups(cached, groups, computed)
     else:
+        parent = _current_measures(_first_cluster(study.get("cluster")), dataset_ids)
         cluster = _precompute_components(
             study,
             datasets,
             chanorcomp,
             computed,
             int(design),
-            cached=_first_cluster(study.get("cluster")),
+            cached=parent,
             force=force,
             allcomps=is_on(allcomps),
             scalp=is_on(scalp),
@@ -207,14 +217,13 @@ def std_precomp(
             erspparams=_params_dict(erspparams),
             savetrials=is_on(savetrials),
         )
-        clusters = list(study.get("cluster") or [])
-        if not clusters:
-            clusters = [{"name": "ParentCluster", "sets": [], "comps": [], "child": []}]
+        cluster["measureinfo"]["dataset_ids"] = list(dataset_ids)
         # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
         stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
-        if not _has_component_pairs(clusters[0], cluster["sets"][0], cluster["comps"]):
+        if not _has_component_pairs(parent, cluster["sets"][0], cluster["comps"]):
             stale.update(STUDY_DATA_FIELDS)
-        kept = {key: value for key, value in clusters[0].items() if key not in stale}
+        kept = {key: value for key, value in parent.items() if key not in stale}
+        clusters = list(study.get("cluster") or [parent])
         clusters[0] = {**kept, **cluster}
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
@@ -1183,6 +1192,23 @@ def _log_component_dataset(measure: str, dataset_index: int, datasets: list[dict
         len(datasets),
         datasets[dataset_index].get("setname") or "",
     )
+
+
+def _same_datasets(entry: dict[str, Any], dataset_ids: list[str]) -> bool:
+    info = entry.get("measureinfo")
+    return isinstance(info, dict) and info.get("dataset_ids") == dataset_ids
+
+
+def _current_measures(entry: dict[str, Any], dataset_ids: list[str]) -> dict[str, Any]:
+    if _same_datasets(entry, dataset_ids):
+        return entry
+    # A partial update must not label an old, unrequested measure with the new dataset IDs.
+    kept = {key: value for key, value in entry.items() if key not in STUDY_DATA_FIELDS}
+    info = entry.get("measureinfo")
+    if isinstance(info, dict):
+        computed = [name for name in info.get("computed", []) if name not in MEASURE_NAMES]
+        kept["measureinfo"] = {**info, "computed": computed}
+    return kept
 
 
 def _keep_cached(prior: dict[str, Any], data_field: str, force: bool) -> bool:
