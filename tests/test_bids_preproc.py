@@ -10,9 +10,11 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.plugins.EEG_BIDS.bids_preproc import _stage_file_complete, _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -36,6 +38,99 @@ if curhost in ['ck-carbon', 'MacBook-Pro-10.local', 'MacBook-Pro-10.lan', 'jammi
     reservation = '8GB'
 else:
     reservation = ''
+
+
+def test_stage_file_complete(tmp_path):
+    stage = tmp_path / "stage.set"
+    assert not _stage_file_complete(str(stage))
+
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    pop_saveset(eeg, str(stage), savemode="twofiles")
+    assert _stage_file_complete(str(stage))
+    stage.with_suffix(".fdt").unlink()
+    assert not _stage_file_complete(str(stage))
+
+    pop_saveset(eeg, str(stage), savemode="onefile")
+    assert _stage_file_complete(str(stage))
+    with stage.open("r+b") as stream:
+        stream.truncate(stage.stat().st_size // 2)
+    assert not _stage_file_complete(str(stage))
+
+
+def _run_ica(root, common_average_reference):
+    pytest.importorskip("bids")
+    (root / "README").write_text("Sample EEG recording")
+    raw = root / "sub-01/eeg/sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+    options = dict(
+        NumJobs=1,
+        WithICA=True,
+        WithICLabel=False,
+        CommonAverageReference=common_average_reference,
+        BurstCriterion="off",
+        WindowCriterion="off",
+        ReturnData=True,
+    )
+    (eeg,) = bids_preproc(str(root), **options)
+    assert eeg is not None
+    ica = next((root / "derivatives").rglob("*desc-picard*.set"))
+    return ica, options
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("car", [True, False])
+def test_rerun_restores_missing_ica_samples(tmp_path, car):
+    ica, options = _run_ica(tmp_path, car)
+    if car:
+        final = next(ica.parent.glob("*desc-final*.set"))
+        final_time = final.stat().st_mtime_ns
+    samples = ica.with_suffix(".fdt")
+    samples.unlink()
+
+    (eeg,) = bids_preproc(str(tmp_path), **options)
+
+    assert eeg is not None
+    assert samples.is_file()
+    assert pop_loadset(str(ica))["icaweights"].shape == (30, 30)
+    if car:
+        assert final.stat().st_mtime_ns > final_time
+
+
+@pytest.mark.slow
+def test_rerun_restores_ica_and_final_without_recleaning(tmp_path):
+    ica, options = _run_ica(tmp_path, True)
+    cleaned = next(ica.parent.glob("*desc-cleaned*.set"))
+    cleaned_time = cleaned.stat().st_mtime_ns
+    final = next(ica.parent.glob("*desc-final*.set"))
+    final.unlink()
+    final.with_suffix(".fdt").unlink()
+    samples = ica.with_suffix(".fdt")
+    samples.unlink()
+
+    (eeg,) = bids_preproc(str(tmp_path), **options)
+
+    assert eeg is not None
+    assert samples.is_file()
+    assert pop_loadset(str(ica))["icaweights"].shape == (30, 30)
+    assert final.is_file()
+    assert final.with_suffix(".fdt").is_file()
+    assert cleaned.stat().st_mtime_ns == cleaned_time
+
+
+@pytest.mark.slow
+def test_rerun_reuses_ica_with_embedded_samples(tmp_path):
+    ica, options = _run_ica(tmp_path, False)
+    pop_saveset(pop_loadset(str(ica)), str(ica), savemode="onefile")
+    samples = ica.with_suffix(".fdt")
+    samples.unlink(missing_ok=True)
+    ica_time = ica.stat().st_mtime_ns
+
+    (eeg,) = bids_preproc(str(tmp_path), **options)
+
+    assert not samples.exists()
+    assert ica.stat().st_mtime_ns == ica_time
+    assert eeg["icaweights"].shape == (30, 30)
 
 
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")

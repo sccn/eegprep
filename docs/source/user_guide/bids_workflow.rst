@@ -368,3 +368,7 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+If a saved stage names an ``.fdt`` sample file that is missing, the next run
+rebuilds that stage. A ``.set`` file that stores its own samples can be reused
+without an ``.fdt`` file.

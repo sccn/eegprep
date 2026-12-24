@@ -1,0 +1,2 @@
+``bids_preproc`` now rebuilds a saved ICA dataset on rerun if the
+``.fdt`` sample file named by its ``.set`` file is missing.

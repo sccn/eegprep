@@ -20,6 +20,7 @@ from eegprep.extras import import_optional_dependency
 if TYPE_CHECKING:
     from bids import BIDSLayout
 
+from ...functions.adminfunc.eeg_checkset import strict_mode
 from ...functions.adminfunc.git import get_git_commit_id
 from ...functions.miscfunc.misc import (
     ExceptionUnlessDebug,
@@ -28,6 +29,7 @@ from ...functions.miscfunc.misc import (
     num_cpus_from_reservation,
     num_jobs_from_reservation,
 )
+from ...functions.popfunc.pop_loadset import pop_loadset
 from .bids import layout_for_fpath, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
@@ -52,6 +54,26 @@ all_stages = [
     'Epoching',
     'CommonAverageReference',
 ]
+
+
+def _stage_file_complete(fpath: str) -> bool:
+    """Check that a stage dataset exists along with any sample file it names."""
+    if not os.path.exists(fpath):
+        return False
+    try:
+        with strict_mode(False):
+            datfile = pop_loadset(fpath, loadmode="info").get("datfile")
+    except ValueError as e:
+        logger.warning(f"Cannot read {fpath}: {e}. Recomputing.")
+        return False
+
+    # Embedded samples can leave datfile as an empty MATLAB array.
+    if not isinstance(datfile, str) or not datfile:
+        return True
+    if os.path.isfile(os.path.join(os.path.dirname(fpath), datfile)):
+        return True
+    logger.warning(f"{fpath} names the sample file {datfile}, which is missing. Recomputing.")
+    return False
 
 
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
@@ -608,7 +630,7 @@ def bids_preproc(
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
-        if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
+        if SkipIfPresent and all(_stage_file_complete(fn) for fn in needed_files):
             logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
             with eeg_checkset_strict_mode(False):
                 EEG = pop_loadset(needed_files[-1]) if ReturnData else None
@@ -835,7 +857,7 @@ def bids_preproc(
                         save_stage(EEG, 8, 'window')
 
                 if WithICA:
-                    if os.path.exists(fpath_picard) and SkipIfPresent:
+                    if SkipIfPresent and _stage_file_complete(fpath_picard):
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         EEG = pop_loadset(fpath_picard)
                     else:
@@ -861,7 +883,7 @@ def bids_preproc(
                     }
 
                 if WithICLabel:
-                    if os.path.exists(fpath_iclabel) and SkipIfPresent:
+                    if SkipIfPresent and _stage_file_complete(fpath_iclabel):
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         EEG = pop_loadset(fpath_iclabel)
                     else:
