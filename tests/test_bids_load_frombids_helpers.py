@@ -202,6 +202,29 @@ def test_pop_load_frombids_skips_missing_onset_before_epoching(tmp_path: Path) -
     ]
 
 
+@pytest.mark.parametrize(
+    "rows",
+    [
+        "onset\tduration\ttrial_type\n",
+        "onset\tduration\ttrial_type\nn/a\t0.1\tX\nn/a\t0.2\tY\n",
+    ],
+)
+def test_pop_load_frombids_keeps_embedded_events_without_usable_onsets(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, rows: str
+) -> None:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    embedded = [("A", 1), ("B", 15)]
+    eeg["event"] = np.array([{"type": kind, "latency": lat} for kind, lat in embedded], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, 100)
+    events.write_text(rows)
+
+    with caplog.at_level("ERROR", logger="eegprep.functions.popfunc.pop_load_frombids"):
+        loaded = pop_load_frombids(str(recording), bidsevent="replace", verbose=False)
+
+    assert [(e["type"], e["latency"]) for e in loaded["event"]] == embedded
+    assert "no usable onset" in caplog.text
+
+
 @pytest.mark.parametrize("with_later_event", [False, True])
 def test_pop_load_frombids_merge_matches_set_events_with_roundoff(tmp_path: Path, with_later_event: bool) -> None:
     eeg = pop_loadset(SAMPLE_DATASET_PATH)

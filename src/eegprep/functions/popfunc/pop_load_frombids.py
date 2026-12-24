@@ -452,9 +452,6 @@ def pop_load_frombids(
                         # eeg_checkset.m eventconsistency removes events with missing latencies.
                         events = events.dropna(subset=['onset'])
                         onsets = events['onset'].to_numpy(dtype=float)
-                        report['EventTimingSource'] = 'onset'
-                        # bids_importeventfile.m:64 keeps fractional samples before the shared +1.
-                        ev_lats = onsets * Fs
                     except (KeyError, ValueError):
                         raise ValueError(
                             f"Your BIDS file {fo.filename} does not contain "
@@ -465,6 +462,11 @@ def pop_load_frombids(
                             f"when using pop_load_frombids, or equivalently "
                             f"ApplyEvents=False when using  bids_preproc()."
                         )
+                    if onsets.size == 0:
+                        raise ValueError(f"onset column in {fo.filename} has no usable onset; cannot proceed.")
+                    report['EventTimingSource'] = 'onset'
+                    # bids_importeventfile.m:64 keeps fractional samples before the shared +1.
+                    ev_lats = onsets * Fs
                 # convert to 1-based indexes for MATLAB compat
                 ev_lats = ev_lats + 1
 
