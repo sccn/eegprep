@@ -2,8 +2,10 @@
 
 `pop_loadstudy` loads a `.study` file saved by `pop_savestudy` or by EEGLAB.
 
-EEGPrep saves JSON. EEGLAB saves a MATLAB file with a `STUDY` variable.
-MATLAB character arrays are decoded as Latin-1, so characters such as `ä`
+EEGPrep and EEGLAB both save a MATLAB file with a `STUDY` variable.
+`pop_loadstudy` also reads the optional JSON file of EEGPrep. A loaded STUDY
+holds no precomputed measures, so run `pop_precomp` again before reading or
+plotting. MATLAB character arrays are decoded as Latin-1, so characters such as `ä`
 and `¸` survive. When the STUDY directory has moved, dataset paths that
 lived under the saved study directory are rebased onto the new directory.
 Other locations are tried beside the STUDY file and under the dataset's

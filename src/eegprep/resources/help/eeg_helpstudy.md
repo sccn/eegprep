@@ -9,7 +9,7 @@ Implemented STUDY actions:
 - `pop_study`: create a STUDY structure from loaded `ALLEEG` datasets.
 - `pop_studywizard`: browse for dataset files and create a STUDY.
 - `pop_studyerp`: create a simple ERP STUDY.
-- `pop_loadstudy`: load an EEGPrep `.study` JSON file.
+- `pop_loadstudy`: load a `.study` file saved by EEGPrep or EEGLAB.
 - `pop_savestudy`: save the current STUDY.
 - `pop_precomp`: precompute channel or component ERP, spectrum, ERSP, and ITC measures.
 - `pop_chanplot`: plot cached channel or parent-cluster component measures.
