@@ -519,6 +519,9 @@ for all of them. (#1363)</p></li>
 <li><p>The development guide now lists the Python package versions used to validate
 the 12-recording parity test and explains how to check them before investigating
 an ICA mismatch. (#1361)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_precomp</span></code> now compute ERP images for channels
+and components with <code class="docutils literal notranslate"><span class="pre">erpim=&quot;on&quot;</span></code>. Read one image per dataset with
+<code class="docutils literal notranslate"><span class="pre">std_readdata</span></code> and <code class="docutils literal notranslate"><span class="pre">datatype=&quot;erpim&quot;</span></code>. (#1359)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_eegrej</span></code> now adds the duration of each boundary inside a removed
 region to the new boundary without dropping other events that shift to
 the same latency. It handles boundaries shifted to latency zero as EEGLAB
