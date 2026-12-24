@@ -454,10 +454,15 @@ def test_burst_rejection_that_flags_every_sample_rejects_nothing():
     assert not mask.any()
 
 
-def test_burst_rejection_uses_clean_asr_mask_and_skips_cleanly_on_calibration_error():
+def _burst_recording():
     spec = EEGSpec(tuple(range(4)), 0, 3000, 1, -1, 0, 0)
     eeg = materialize_eeg(FuzzCase("clean_asr", spec, ()))
     eeg["data"][:, 1000:1100] *= 40
+    return eeg
+
+
+def test_burst_rejection_uses_clean_asr_mask_and_skips_cleanly_on_calibration_error():
+    eeg = _burst_recording()
     _, repaired = clean_asr(eeg, ref_tolerances=(-np.inf, 5.5), return_mask=True)
     kept = ~repaired
     edges = np.flatnonzero(np.diff(np.r_[False, kept, False]))
@@ -475,6 +480,25 @@ def test_burst_rejection_uses_clean_asr_mask_and_skips_cleanly_on_calibration_er
     skipped = pop_clean_rawdata(short, gui=False, **options)
     np.testing.assert_array_equal(skipped["data"], short["data"])
     np.testing.assert_array_equal(skipped["etc"]["clean_sample_mask"], np.ones(44, dtype=bool))
+
+
+@pytest.mark.parametrize("value", ["off", "OFF"])
+def test_burst_rejection_off_string_repairs_like_false(value):
+    eeg = _burst_recording()
+    expected, *_ = clean_artifacts(eeg, **_artifact_options(BurstRejection=False, WindowCriterion="off"))
+    cleaned, *_ = clean_artifacts(eeg, **_artifact_options(BurstRejection=value, WindowCriterion="off"))
+    assert expected["data"].shape == (4, 3000)
+    np.testing.assert_array_equal(cleaned["data"], expected["data"])
+    assert "clean_sample_mask" not in cleaned.get("etc", {})
+
+
+def test_unknown_burst_rejection_value_raises():
+    eeg = _burst_recording()
+    options = _artifact_options(BurstRejection="yes", WindowCriterion="off")
+    with pytest.raises(ValueError, match="BurstRejection"):
+        clean_artifacts(eeg, **options)
+    with pytest.raises(ValueError, match="BurstRejection"):
+        pop_clean_rawdata(eeg, gui=False, **options)
 
 
 @pytest.mark.usefixtures("double_precision")

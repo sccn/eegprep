@@ -16,7 +16,7 @@ from eegprep.functions.popfunc._pop_utils import (
     parse_key_value_args,
     parse_text_tokens,
 )
-from eegprep.plugins.clean_rawdata.clean_artifacts import clean_artifacts
+from eegprep.plugins.clean_rawdata.clean_artifacts import burst_rejection_is_on, clean_artifacts
 from eegprep.plugins.clean_rawdata.vis_artifacts import vis_artifacts
 
 logger = logging.getLogger(__name__)
@@ -383,15 +383,9 @@ def _normalise_options(options):
     for key, value in options.items():
         canonical = _OPTION_ALIASES.get(str(key).lower(), key)
         if canonical == "BurstRejection":
-            value = _as_bool(value)
+            value = burst_rejection_is_on(value)
         normalised[canonical] = value
     return normalised
-
-
-def _as_bool(value):
-    if isinstance(value, str):
-        return value.lower() == "on"
-    return bool(value)
 
 
 def _parse_numeric_text(text):
