@@ -140,7 +140,8 @@ Use ``bids_list_eeg_files`` to discover supported EEG recordings:
 
 The function returns file paths as strings. Query values use raw BIDS
 identifiers such as ``"01"`` and ``"rest"``, not prefixed values such as
-``"sub-01"`` or ``"task-rest"``.
+``"sub-01"`` or ``"task-rest"``. A NumPy array of labels or indices selects
+the same files as a list.
 
 Load One BIDS EEG File
 ======================
