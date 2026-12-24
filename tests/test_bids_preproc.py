@@ -330,6 +330,28 @@ def test_rerun_sidecar_keeps_cached_filters_without_report(sidecar_recording):
         assert rerun[name] == first[name]
 
 
+@pytest.mark.parametrize("prior_rate", [None, 80])
+def test_directory_sidecar_preserves_input_resampling(sidecar_recording, tmp_path, prior_rate):
+    root, src, common = sidecar_recording
+    source = tmp_path / "resampled"
+    out = tmp_path / "output"
+    sidecar = src.relative_to(root).with_suffix(".json")
+    options = dict(SkipIfPresent=False, CommonAverageReference=False, **common)
+    bids_preproc(str(root), OutputDir=str(source), SamplingRate=100, FinalDesc="", **options)
+    original = json.loads((source / sidecar).read_text())["SoftwareFilters"]["pop_resample"]
+    assert original == {"SamplingRate": 100}
+
+    if prior_rate is not None:
+        bids_preproc(str(source), OutputDir=str(out), SamplingRate=prior_rate, **options)
+        previous = json.loads((out / sidecar).read_text())["SoftwareFilters"]
+        assert previous["pop_resample"] == {"SamplingRate": prior_rate}
+
+    (result,) = bids_preproc(str(source), OutputDir=str(out), **options)
+    assert result["srate"] == 100
+    filters = json.loads((out / sidecar).read_text())["SoftwareFilters"]
+    assert filters["pop_resample"] == original
+
+
 def test_creates_missing_output_folder(tmp_path):
     pytest.importorskip("bids")
     (tmp_path / "dataset_description.json").write_text(
