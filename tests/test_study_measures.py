@@ -38,6 +38,7 @@ from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dia
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_erspplot import std_erspplot
 from eegprep.functions.studyfunc.std_interp import std_interp
 from eegprep.functions.studyfunc.std_itcplot import std_itcplot
@@ -45,10 +46,11 @@ from eegprep.functions.studyfunc.std_limodesign import std_limodesign
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_stat import StudyStatistics
-from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes
+from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes, std_preclust
 from eegprep.functions.studyfunc.std_readdata import (
     std_readdata,
     std_readerp,
+    std_readtopo,
 )
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
 from tests.eeglab_tests.backend import call_matlab
@@ -205,6 +207,64 @@ def test_std_precomp_discards_stale_measures_without_dataset_ids():
     expected, _ = std_precomp(fresh, datasets, [1], erp="on", recompute="on")
     np.testing.assert_array_equal(result["changrp"][0]["erpdata"], expected["changrp"][0]["erpdata"])
     assert "specdata" not in result["changrp"][0]
+
+
+def _change_datasets(study, alleeg, subjects, change):
+    if change == "removed":
+        alleeg, _ = pop_delset(alleeg, 1)
+    else:
+        alleeg = [alleeg[0], subjects[2]]
+    return std_checkset(study, alleeg)
+
+
+@pytest.mark.parametrize("change", ["removed", "replaced"])
+@pytest.mark.parametrize(("target", "read"), [([1], {"channels": [1]}), ("components", {"clusters": 1})])
+def test_std_readdata_refuses_measures_of_other_datasets(study_subjects, change, target, read):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_precomp(study, alleeg, target, erp="on", allcomps="on")
+    study, alleeg = _change_datasets(study, alleeg, study_subjects, change)
+    with pytest.raises(ValueError, match="std_precomp"):
+        std_readerp(study, alleeg, **read)
+
+    study, alleeg = std_precomp(study, alleeg, target, erp="on", allcomps="on")
+    _, data, _, _ = std_readerp(study, alleeg, **read)
+    fresh, datasets = pop_study(None, alleeg, name="Fresh")
+    fresh, datasets = std_precomp(fresh, datasets, target, erp="on", allcomps="on")
+    _, expected, _, _ = std_readerp(fresh, datasets, **read)
+    assert len(data[0]) == len(alleeg)
+    np.testing.assert_array_equal(data[0], expected[0])
+
+
+def test_std_readtopo_refuses_topographies_of_other_datasets(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    study, alleeg = _change_datasets(study, alleeg, study_subjects, "replaced")
+    with pytest.raises(ValueError, match="std_precomp"):
+        std_readtopo(study, alleeg, clusters=1)
+
+
+def test_std_preclust_refuses_measures_of_other_datasets(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on", allcomps="on")
+    study, alleeg = _change_datasets(study, alleeg, study_subjects, "replaced")
+    with pytest.raises(ValueError, match="std_precomp"):
+        std_preclust(study, alleeg, 1, {"measure": "erp", "npca": 3})
+
+
+def test_std_erpplot_refuses_measures_of_other_datasets(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on")
+    study, alleeg = _change_datasets(study, alleeg, study_subjects, "replaced")
+    with pytest.raises(ValueError, match="std_precomp"):
+        std_erpplot(study, alleeg, channels=[1])
+
+
+def test_std_readdata_refuses_measures_without_dataset_ids():
+    study, alleeg = _study_pair()
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on")
+    del study["changrp"][0]["measureinfo"]["dataset_ids"]
+    with pytest.raises(ValueError, match="std_precomp"):
+        std_readerp(study, alleeg, channels=[1])
 
 
 def test_std_precomp_keeps_other_channel_measures():
