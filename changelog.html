@@ -505,6 +505,13 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now writes the recording report
+(<code class="docutils literal notranslate"><span class="pre">*_desc-report_eeg.json</span></code>) as strict JSON. Infinite and NaN values, such as
+the default lower bounds of <code class="docutils literal notranslate"><span class="pre">BurstCriterionRefTolerances</span></code> and
+<code class="docutils literal notranslate"><span class="pre">WindowCriterionTolerances</span></code>, are written as the strings <code class="docutils literal notranslate"><span class="pre">&quot;-inf&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">&quot;inf&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;nan&quot;</span></code>, as in the EEG sidecar. Previously the report held
+bare <code class="docutils literal notranslate"><span class="pre">-Infinity</span></code>, which strict readers such as JavaScript’s <code class="docutils literal notranslate"><span class="pre">JSON.parse</span></code>
+reject. The values used for cleaning are unchanged. (#1411)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now saves outputs under the dataset’s <code class="docutils literal notranslate"><span class="pre">derivatives/eegprep/</span></code>
 folder for <code class="docutils literal notranslate"><span class="pre">OutputDir=&quot;eegprep&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;eegprep/&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;derivatives/eegprep&quot;</span></code>.
 Windows accepts both slash styles. To prevent overwriting raw data,
