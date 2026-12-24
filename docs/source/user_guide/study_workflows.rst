@@ -173,6 +173,9 @@ measures and removes all stored measures from the previous selection.
 With ``allcomps='on'``, each dataset contributes all of its components.
 If component counts differ, the component axis spans the largest count,
 with ``NaN`` where a dataset lacks a component.
+For example, two datasets with 32 and 31 components contribute 63 pairs.
+The component axis has 32 positions, and only the second dataset has
+``NaN`` in place of component 32.
 
 For channel measures, ``rmicacomps='on'`` removes flagged ICA components and
 ``rmicacomps='processica'`` removes unflagged ones. Use ``rmclust=[2, 3]`` to
