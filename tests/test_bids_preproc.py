@@ -13,7 +13,6 @@ import unittest
 
 import numpy as np
 import pytest
-from bids.layout import parse_file_entities
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -333,6 +332,7 @@ class TestWriteEventsTsv(unittest.TestCase):
 
 
 def _run_on_sample(tmp_path, **options):
+    pytest.importorskip("bids")
     ds = tmp_path / 'ds'
     eeg = ds / 'sub-01' / 'eeg'
     eeg.mkdir(parents=True)
@@ -370,6 +370,8 @@ def test_hashed_stage_labels_distinguish_settings(tmp_path):
     resampled = _run_on_sample(tmp_path / 'resampled', UseHashes=True, CommonAverageReference=True, SamplingRate=100)
     _check_bids_labels(original)
     _check_bids_labels(resampled)
+    from bids.layout import parse_file_entities
+
     for stage, extension in [('cleaned', '.set'), ('final', '.set'), ('report', '.json')]:
         labels = []
         for names in (original, resampled):
