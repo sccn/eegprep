@@ -442,7 +442,10 @@ def pop_load_frombids(
                     ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
                     if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
-                    ev_lats = ev_lats.astype(int)
+                    missing = np.isnan(ev_lats)
+                    if missing.any():
+                        # bids_importeventfile.m:64,71-73: a row without a sample keeps onset*srate.
+                        ev_lats = np.where(missing, events['onset'].to_numpy(dtype=float) * Fs, ev_lats)
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
                     # otherwise get it from the onsets, which is expected to be always present

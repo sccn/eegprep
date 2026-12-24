@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -140,6 +141,58 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
         ("D", 501),
         ("C", 1000),
     ]
+
+
+# (sample of event E, expected latency of E). D always has sample 3, so latency 4.
+MISSING_SAMPLE_CASES = [("n/a", 7.5), ("9", 10.0)]
+
+
+def _write_sample_events_dataset(root: Path, sample: str) -> Path:
+    edf_path = _write_edf_bids_dataset(root)
+    edf_path.with_name("sub-01_task-x_events.tsv").write_text(
+        f"onset\tduration\ttrial_type\tsample\n0.015\t0.015\tD\t3\n0.065\t0\tE\t{sample}\n"
+    )
+    return edf_path
+
+
+@pytest.mark.parametrize(("sample", "expected"), MISSING_SAMPLE_CASES)
+def test_pop_load_frombids_uses_onset_for_a_missing_sample(tmp_path: Path, sample: str, expected: float) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_sample_events_dataset(tmp_path, sample)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        imported = pop_load_frombids(str(edf_path), verbose=False)
+
+    assert [str(event["type"]) for event in imported["event"]] == ["D", "E"]
+    np.testing.assert_allclose([event["latency"] for event in imported["event"]], [4, expected], rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize(("sample", "expected"), MISSING_SAMPLE_CASES)
+def test_missing_sample_latencies_match_matlab_bids_importeventfile(
+    eeglab_matlab_engine, tmp_path: Path, sample: str, expected: float
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
+    edf_path = _write_sample_events_dataset(tmp_path, sample)
+    python_latency = [float(event["latency"]) for event in pop_load_frombids(str(edf_path), verbose=False)["event"]]
+
+    events = str(edf_path.with_name("sub-01_task-x_events.tsv")).replace("\\", "/").replace("'", "''")
+    mat_path = tmp_path / "matlab_latencies.mat"
+    mat = str(mat_path).replace("\\", "/").replace("'", "''")
+    eeglab_matlab_engine.eval(
+        "EEG = eeg_emptyset; EEG.srate = 100; EEG.data = zeros(1, 1000); EEG = eeg_checkset(EEG); "
+        f"EEG = bids_importeventfile(EEG, '{events}', 'eventtype', 'trial_type'); "
+        "latencies = double([EEG.event.latency]); "
+        f"save('{mat}', 'latencies', '-v7'); "
+        "clear EEG latencies;",
+        nargout=0,
+    )
+    matlab_latency = np.atleast_1d(scipy.io.loadmat(mat_path, squeeze_me=True)["latencies"]).astype(float)
+
+    np.testing.assert_allclose(matlab_latency, [4, expected], rtol=0, atol=1e-9)
+    np.testing.assert_allclose(python_latency, matlab_latency, rtol=0, atol=1e-9)
 
 
 def _write_brainvision_bids(root: Path, *, orientation: str) -> Path:

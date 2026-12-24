@@ -1,0 +1,3 @@
+``pop_load_frombids`` now places an event whose ``sample`` value is ``n/a``
+from its onset, as EEG-BIDS does, instead of moving it to the first sample.
+Latencies read from the ``sample`` column are no longer cut to whole numbers.
