@@ -179,6 +179,10 @@ EEGPrep checks the set name, file name, folder and dataset metadata. If you
 change data in memory without changing these values, use ``recompute='on'``
 for each measure you need.
 
+The readers such as ``std_readerp``, the STUDY plots and ``std_preclust`` use
+the same check. After the dataset list changes, they raise an error that asks
+you to run ``std_precomp`` again instead of returning rows of the old datasets.
+
 For channel measures, ``rmicacomps='on'`` removes flagged ICA components and
 ``rmicacomps='processica'`` removes unflagged ones. Use ``rmclust=[2, 3]`` to
 also remove components from clusters 2 and 3, counting each component once.
