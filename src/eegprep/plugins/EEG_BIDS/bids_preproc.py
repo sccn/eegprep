@@ -382,8 +382,9 @@ def bids_preproc(
         alongside the data files. If set (e.g., 'code/reports'), reports are saved there
         relative to the output directory.
     MinimizeDiskUsage : bool
-        whether to minimize disk usage by not saving some intermediate files (specifically
-        the PICARD output if WithICLabel=False). Default True.
+        When WithICLabel=True, the default (True) skips saving the separate
+        ICA file (desc-picard). Set MinimizeDiskUsage=False to keep that file
+        and rebuild it on reruns if it is missing.
 
     bidsmetadata : bool
         alias for ApplyMetadata
@@ -582,7 +583,10 @@ def bids_preproc(
         StagesToGo += ['CleanArtifacts']
 
         if WithICLabel:
-            needed_files += [fpath_cln, fpath_iclabel]
+            needed_files += [fpath_cln]
+            if not MinimizeDiskUsage:
+                needed_files += [fpath_picard]
+            needed_files += [fpath_iclabel]
             StagesToGo += ['ICA', 'ICLabel']
         elif WithICA:
             needed_files += [fpath_cln, fpath_picard]
