@@ -1,0 +1,4 @@
+``bids_preproc`` now creates the output folder before writing the dataset
+description. Previously, it raised ``FileNotFoundError`` before processing
+any recording if the folder was missing and the dataset root had no extra
+file to copy, such as a README or ``participants.tsv``.
