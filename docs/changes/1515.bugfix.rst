@@ -1,0 +1,5 @@
+``pop_load_frombids`` now runs the event consistency check after applying a
+BIDS events file, removing events before the first sample or after the end of
+the recording with a warning while keeping all rows in ``EEG["urevent"]``. In
+``merge`` and ``append`` modes, the check also covers the recording's own
+events.
