@@ -783,7 +783,7 @@ def bids_preproc(
                         "EventColumn": EventColumn,
                         "InputFile": {
                             "Filename": os.path.basename(fn),
-                            "Relpath": os.path.relpath(fn, root),
+                            "Relpath": os.path.relpath(fn, root_for_fpath(fn)).replace(os.sep, '/'),
                             "Filesize": os.path.getsize(fn),
                         },
                         # these are kept for back compat with previously generated reports
