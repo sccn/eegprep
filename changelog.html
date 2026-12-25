@@ -512,6 +512,9 @@ BIDS entity (<code class="docutils literal notranslate"><span class="pre">sub-*<
 <code class="docutils literal notranslate"><span class="pre">/data/sub-box/mydata</span></code> gave every recording the subject <code class="docutils literal notranslate"><span class="pre">box</span></code>, mixed the
 events and channel types of the recordings, and made a subject filter list
 nothing. (#1504)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now loads events from a BIDS table that has a <code class="docutils literal notranslate"><span class="pre">sample</span></code>
+column and no <code class="docutils literal notranslate"><span class="pre">duration</span></code> column, with zero durations, instead of keeping the
+events embedded in the data file. (#1496)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> now names the unreadable <code class="docutils literal notranslate"><span class="pre">.set</span></code> file and suggests how to recover
 when the MAT header is incomplete or the file is a git-annex pointer. (#1432)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now lists cached resampling, cleaning and ICA steps when it
