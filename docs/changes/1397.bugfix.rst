@@ -1,0 +1,3 @@
+When you rerun ``bids_preproc`` in the same output folder, failed, skipped,
+and disabled steps no longer show errors, skip reasons, or settings from
+earlier runs. The report still keeps the full error history in ``Errors``.

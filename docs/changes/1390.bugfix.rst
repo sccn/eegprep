@@ -1,0 +1,6 @@
+``clean_artifacts`` treated ``BurstRejection='off'`` as on. Because ``bids_preproc``
+passes ``'off'`` by default, it removed burst segments instead of repairing them
+with ASR. To recompute existing derivatives made with this default, rerun
+``bids_preproc`` with ``SkipIfPresent=False``. Both ``clean_artifacts`` and
+``pop_clean_rawdata`` now raise ``ValueError`` for unrecognized ``BurstRejection``
+values.
