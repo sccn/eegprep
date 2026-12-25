@@ -1,0 +1,2 @@
+``bids_preproc`` now records the input recording in each saved stage file and
+stops with an error when an existing stage file belongs to another recording.

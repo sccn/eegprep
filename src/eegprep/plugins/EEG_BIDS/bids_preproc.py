@@ -20,6 +20,7 @@ from eegprep.extras import import_optional_dependency
 if TYPE_CHECKING:
     from bids import BIDSLayout
 
+from ...functions.adminfunc.eeg_checkset import strict_mode as eeg_checkset_strict_mode
 from ...functions.adminfunc.git import get_git_commit_id
 from ...functions.miscfunc.misc import (
     ExceptionUnlessDebug,
@@ -29,6 +30,7 @@ from ...functions.miscfunc.misc import (
     num_jobs_from_reservation,
 )
 from ...functions.popfunc._file_io import json_safe
+from ...functions.popfunc.pop_loadset import pop_loadset
 from .bids import layout_for_fpath, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
@@ -39,6 +41,7 @@ pop_rmbase_in_ms = True
 logger = logging.getLogger(__name__)
 
 _CACHED_STEPS_KEY = 'bids_preproc_steps'
+_SOURCE_KEY = 'bids_preproc_source'
 
 # list of valid file extensions for raw EEG data files in BIDS format
 eeg_extensions = ('.vhdr', '.edf', '.bdf', '.set')
@@ -66,6 +69,24 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
             "Pass OutputDir='eegprep' or another separate folder."
         )
     return destination
+
+
+def _source_conflict(fpaths: Sequence[str], source: str) -> str | None:
+    """Describe the first stage file that was saved from another recording."""
+    for fpath in fpaths:
+        if not os.path.exists(fpath):
+            continue
+        try:
+            with eeg_checkset_strict_mode(False):
+                saved = pop_loadset(fpath, loadmode='info')['etc'].get(_SOURCE_KEY)
+        except (OSError, ValueError):
+            continue  # the stage that loads this file handles damaged or protected files
+        if isinstance(saved, str) and saved and os.path.splitext(saved)[0] != os.path.splitext(source)[0]:
+            return (
+                f"bids_preproc: {fpath} was saved from {saved}, cannot reuse or overwrite it for {source}. "
+                "Pass another OutputDir, distinct StageNames or FinalDesc, or UseHashes=True."
+            )
+    return None
 
 
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
@@ -292,9 +313,12 @@ def bids_preproc(
         used as given. The destination must differ from the dataset root.
 
     SkipIfPresent : bool
-        Reuse existing stage files. When cleaning, ICA or ICLabel runs again for
-        a recording, its matching later files are removed and the requested
-        stages are rebuilt.
+        Reuse existing stage files. Each saved file records its input recording,
+        and ``bids_preproc`` raises an error instead of reusing or overwriting a
+        file saved from another recording. Files saved by older versions hold no
+        source recording and are trusted by name, so delete them when in doubt.
+        When cleaning, ICA or ICLabel runs again for a recording, its matching
+        later files are removed and the requested stages are rebuilt.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -471,11 +495,9 @@ def bids_preproc(
         eeg_runica,
         eeg_picard,
         iclabel,
-        pop_loadset,
         pop_resample,
         eeg_interp,
         pop_select,
-        eeg_checkset_strict_mode,
         pop_reref,
         eeg_icflag,
         pop_subcomp,
@@ -568,7 +590,9 @@ def bids_preproc(
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = os.path.abspath(root)  # process a single file
+        source = os.path.relpath(fn, root_for_fpath(fn)).replace(os.sep, '/')
         OutputDir = _checked_outputdir(OutputDir, root_for_fpath(fn))
+        direct_call = _n_skipped is None
         if _n_skipped is None:
             _n_skipped = multiprocessing.Value('i', 0)
 
@@ -586,6 +610,9 @@ def bids_preproc(
             fn, outputdir=OutputDir, keyword=StageNames[3] + hash_suffix(ignore={'CommonAverageReference'})
         )
         fpath_final = gen_derived_fpath(fn, outputdir=OutputDir, keyword='desc-final' + hash_suffix())
+        conflict = _source_conflict((fpath_cln, fpath_picard, fpath_iclabel, fpath_epoch, fpath_final), source)
+        if direct_call and conflict:
+            raise ValueError(conflict)
         fpath_report = gen_derived_fpath(
             fn, outputdir=OutputDir, keyword='desc-report' + hash_suffix(), extension='.json'
         )
@@ -657,7 +684,7 @@ def bids_preproc(
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
-        if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
+        if not conflict and SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
             logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
             with eeg_checkset_strict_mode(False):
                 EEG = pop_loadset(needed_files[-1]) if ReturnData else None
@@ -666,6 +693,8 @@ def bids_preproc(
                 return EEG
 
         try:
+            if conflict:
+                raise ValueError(conflict)
             # if we get here we need to process at least one stage
             EEG = None
 
@@ -806,7 +835,7 @@ def bids_preproc(
                         "EventColumn": EventColumn,
                         "InputFile": {
                             "Filename": os.path.basename(fn),
-                            "Relpath": os.path.relpath(fn, root_for_fpath(fn)).replace(os.sep, '/'),
+                            "Relpath": source,
                             "Filesize": os.path.getsize(fn),
                         },
                         # these are kept for back compat with previously generated reports
@@ -893,6 +922,7 @@ def bids_preproc(
                         }
 
                         _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
+                        EEG['etc'][_SOURCE_KEY] = source
                         # Remove stale outputs before saving so an interrupted run can resume safely.
                         drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
                         pop_saveset(EEG, fpath_cln)

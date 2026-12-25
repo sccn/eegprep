@@ -381,3 +381,11 @@ requested. For example, if you delete the ``desc-cleaned`` files, the next run
 repeats cleaning and removes the old ICA and ICLabel files, even if you do not
 request those stages. Deleting other stage files does not always start a
 rebuild. To repeat everything, set ``SkipIfPresent=False``.
+
+Each saved stage file stores the relative path of its input recording. If a
+change in ``StageNames`` or ``FinalDesc`` causes two recordings to share a
+stage file name, ``bids_preproc`` stops with an error naming both recordings
+instead of reusing or overwriting the file. Pass another ``OutputDir``, choose
+distinct stage names, or set ``UseHashes=True`` to separate them. Files saved
+by older versions of EEGPrep hold no source recording and are still trusted by
+name, so delete old derivative files when in doubt.

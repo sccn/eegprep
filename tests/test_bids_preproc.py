@@ -17,6 +17,7 @@ import pytest
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase, is_debug
@@ -839,6 +840,100 @@ def test_report_strict_json_after_epoching_error(tmp_path):
     assert len(report["Errors"]) == 1
     assert report["CleanArtifacts"]["BurstCriterionRefTolerances"] == ["-inf", 5.5]
     assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
+
+
+@pytest.fixture
+def recording_pair(tmp_path):
+    pytest.importorskip("bids")
+    ds = tmp_path / "ds"
+    eeg_dir = ds / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (ds / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}), encoding="utf-8")
+    a = eeg_dir / "sub-01_task-rest_eeg.set"
+    b = eeg_dir / "sub-01_task-rest_run-1_eeg.set"
+    eeg_a = pop_loadset(str(SAMPLE_DATASET_PATH))
+    pop_saveset(eeg_a, str(a))
+    eeg_b = pop_loadset(str(SAMPLE_DATASET_PATH))
+    eeg_b["data"] = eeg_b["data"] * 2
+    pop_saveset(eeg_b, str(b))
+    off = dict(
+        NumJobs=1,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+    return ds, a, b, off
+
+
+@pytest.mark.parametrize("return_data", [True, False])
+def test_direct_call_rejects_stage_file_from_another_recording(recording_pair, return_data):
+    ds, a, b, off = recording_pair
+    bids_preproc(str(b), **off)
+    derivatives = ds / "derivatives"
+    before = {p: p.read_bytes() for p in derivatives.rglob("*") if p.is_file()}
+
+    with pytest.raises(ValueError) as exc:
+        bids_preproc(str(a), ReturnData=return_data, FinalDesc="run-1_desc-cleaned", **off)
+
+    message = str(exc.value)
+    assert a.name in message
+    assert b.name in message
+    assert {p: p.read_bytes() for p in derivatives.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_folder_run_records_source_conflict_and_continues(recording_pair):
+    ds, a, b, off = recording_pair
+    files = bids_list_eeg_files(str(ds))
+    first = dict(zip(files, bids_preproc(str(ds), ReturnData=True, **off), strict=True))
+
+    second = dict(
+        zip(files, bids_preproc(str(ds), ReturnData=True, FinalDesc="run-1_desc-cleaned", **off), strict=True)
+    )
+
+    assert second[str(a)] is None
+    assert second[str(b)] is not None
+    np.testing.assert_array_equal(second[str(b)]["data"], first[str(b)]["data"])
+    report_a = ds / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
+    errors = json.loads(report_a.read_text(encoding="utf-8"))["Errors"]
+    assert len(errors) == 1
+    assert a.name in errors[0]["Message"]
+    assert b.name in errors[0]["Message"]
+
+
+def test_reuse_same_recording_and_legacy_files_without_source(recording_pair):
+    ds, a, _b, off = recording_pair
+    first = bids_preproc(str(a), ReturnData=True, **off)
+    derivatives = ds / "derivatives"
+    set_files = sorted(derivatives.rglob("*.set"))
+    assert set_files
+    old_mtime = 1_700_000_000
+    for path in set_files:
+        os.utime(path, (old_mtime, old_mtime))
+    before = {path: (path.stat().st_mtime, path.read_bytes()) for path in set_files}
+
+    second = bids_preproc(str(a), ReturnData=True, **off)
+
+    np.testing.assert_array_equal(second["data"], first["data"])
+    assert {path: (path.stat().st_mtime, path.read_bytes()) for path in set_files} == before
+
+    for path in set_files:
+        eeg = pop_loadset(str(path))
+        eeg["etc"].pop("bids_preproc_source", None)
+        pop_saveset(eeg, str(path))
+
+    third = bids_preproc(str(a), ReturnData=True, **off)
+    np.testing.assert_array_equal(third["data"], first["data"])
+    assert "bids_preproc_source" not in third["etc"]
+
+    for path in derivatives.rglob("*desc-final*"):
+        path.unlink()
+    fourth = bids_preproc(str(a), ReturnData=True, **off)
+    np.testing.assert_array_equal(fourth["data"], first["data"])
+    assert "bids_preproc_source" not in fourth["etc"]
 
 
 if __name__ == '__main__':
