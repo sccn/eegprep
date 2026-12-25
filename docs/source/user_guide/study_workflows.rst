@@ -389,13 +389,16 @@ downstream reporting code can inspect exactly what the plot highlighted.
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
-cells. ``erpdatatrials`` stores baseline-corrected amplitudes;
-``specdatatrials`` stores linear power (spectral density for ``'psd'``, squared
-FFT magnitude for ``'fft'``); ``erspdatatrials`` stores
-linear, baseline-corrected power; and ``itcdatatrials`` stores phase in radians.
-For the cells of a trial-level design, spectrum and ERSP power are averaged
-before conversion to decibels, also when ``logtrials`` is ``'on'``, while ITC
-uses circular phase averaging. These EEGPrep-owned cache fields remain
+cells. As for ``specdata``, ``logtrials="on"`` (the default for ``'fft'``) converts
+each trial's power to decibels before averaging. With ``logtrials="off"``
+(the default for ``'psd'``), EEGPrep averages power before converting it to
+decibels. In both cases, ``specdatatrials`` stores linear power (spectral
+density for ``'psd'``, squared FFT magnitude for ``'fft'``).
+
+``erpdatatrials`` stores baseline-corrected amplitudes. EEGPrep averages the
+linear, baseline-corrected power in ``erspdatatrials`` before converting it
+to decibels. ITC uses circular averaging of the phases in ``itcdatatrials``,
+stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.

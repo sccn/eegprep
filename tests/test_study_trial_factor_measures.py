@@ -72,7 +72,7 @@ def _trial_factor_study() -> tuple[dict, list[dict]]:
     return study, alleeg
 
 
-def _precompute_all(study: dict, alleeg: list[dict]) -> tuple[dict, list[dict]]:
+def _precompute_all(study: dict, alleeg: list[dict], specparams: dict | None = None) -> tuple[dict, list[dict]]:
     tf_params = {"cycles": 0, "nfreqs": 4, "timesout": 5, "baseline": np.nan}
     study, alleeg = std_precomp(
         study,
@@ -84,6 +84,7 @@ def _precompute_all(study: dict, alleeg: list[dict]) -> tuple[dict, list[dict]]:
         itc="on",
         savetrials="on",
         recompute="on",
+        specparams=specparams,
         erspparams=tf_params,
     )
     return std_precomp(
@@ -96,11 +97,14 @@ def _precompute_all(study: dict, alleeg: list[dict]) -> tuple[dict, list[dict]]:
         itc="on",
         savetrials="on",
         recompute="on",
+        specparams=specparams,
         erspparams=tf_params,
     )
 
 
-def _expected_cells(cache: dict, datatype: str, *, component: bool = False) -> list[list[np.ndarray]]:
+def _expected_cells(
+    cache: dict, datatype: str, *, component: bool = False, logtrials: bool = False
+) -> list[list[np.ndarray]]:
     field = f"{datatype}datatrials"
     info_field = f"{datatype}trialinfo"
     output = []
@@ -117,7 +121,9 @@ def _expected_cells(cache: dict, datatype: str, *, component: bool = False) -> l
                     [item["condition"] == condition for item in cache[info_field][dataset_index]], dtype=bool
                 )
                 selected = values[..., mask]
-                if datatype in {"spec", "ersp"}:
+                if datatype == "spec" and logtrials:
+                    case = np.mean(10 * np.log10(selected), axis=-1)
+                elif datatype in {"spec", "ersp"}:
                     case = 10 * np.log10(np.mean(selected, axis=-1))
                 elif datatype == "itc":
                     case = np.abs(np.mean(np.exp(1j * selected), axis=-1))
@@ -211,3 +217,42 @@ def test_component_recompute_without_savetrials_drops_trials_of_the_old_grid(ers
         for actual_row, expected_row in zip(cells, expected):
             for actual, expected_values in zip(actual_row, expected_row):
                 np.testing.assert_array_equal(actual, expected_values)
+
+
+@pytest.mark.parametrize("component", [False, True], ids=["channel", "cluster"])
+@pytest.mark.parametrize(
+    ("specparams", "logtrials"),
+    [
+        ({"specmode": "fft"}, True),
+        ({"specmode": "psd", "logtrials": "on"}, True),
+        ({"specmode": "fft", "logtrials": "off"}, False),
+    ],
+)
+def test_trial_factor_spectrum_follows_logtrials(specparams, logtrials, component):
+    study, alleeg = _precompute_all(*_trial_factor_study(), specparams=specparams)
+    if component:
+        study["cluster"].append({"name": "IC1", "sets": [[1, 2, 3, 4]], "comps": [1, 1, 1, 1], "child": []})
+        cells = std_specplot(study, alleeg, clusters=2, noplot="on")[1]
+        cache = study["cluster"][0]
+    else:
+        cells = std_specplot(study, alleeg, channels=[1], noplot="on")[1]
+        cache = study["changrp"][0]
+
+    expected = _expected_cells(cache, "spec", component=component, logtrials=logtrials)
+    for actual_row, expected_row in zip(cells, expected, strict=True):
+        for actual, expected_values in zip(actual_row, expected_row, strict=True):
+            np.testing.assert_allclose(actual, expected_values, rtol=0, atol=1e-12)
+
+
+def test_trial_factor_spectrum_requires_matching_cached_logtrials():
+    study, alleeg = _trial_factor_study()
+    for channel, setting in enumerate(("on", "off"), start=1):
+        study, alleeg = std_precomp(
+            study, alleeg, [channel], spec="on", savetrials="on", specparams={"logtrials": setting}
+        )
+    with pytest.raises(ValueError, match="matching logtrials"):
+        std_specplot(study, alleeg, channels=[1, 2], noplot="on")
+
+    del study["changrp"][0]["speclogtrials"]
+    with pytest.raises(ValueError, match="rerun std_precomp.*savetrials='on'.*recompute='on'"):
+        std_specplot(study, alleeg, channels=[1], noplot="on")

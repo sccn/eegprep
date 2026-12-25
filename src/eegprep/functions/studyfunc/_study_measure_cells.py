@@ -9,6 +9,7 @@ import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
+from eegprep.functions.studyfunc.std_precomp import _trial_average_db
 from eegprep.functions.studyfunc.std_readdata import component_dataset_axis, component_measure_axis
 
 
@@ -57,6 +58,7 @@ def group_channel_measures(
         design=design,
         subject=subject,
         component_cases=False,
+        logtrials={cache.get("speclogtrials") for cache in caches or []},
         trial_values=trial_values,
         trialinfo=trialinfo,
     )
@@ -76,6 +78,7 @@ def group_component_measures(
     """Split parent or child component measures by STUDY design cells."""
     clusters = cluster_list(study)
     source = clusters[0]
+    source_cache = source_cache or source
     values = np.asarray(data)
     if cluster_index == 1:
         dataset_axis = component_dataset_axis(source, values.shape[0])
@@ -96,7 +99,7 @@ def group_component_measures(
                 dataset_ids.append(int(dataset_id))
                 case_labels.append(_component_label(study, int(dataset_id), component_id))
                 trial_value, trial_rows = _component_trial_case(
-                    source_cache or source, datatype, dataset_position, component_position
+                    source_cache, datatype, dataset_position, component_position
                 )
                 trial_values.append(trial_value)
                 trialinfo.append(trial_rows)
@@ -110,7 +113,6 @@ def group_component_measures(
         case_labels = [_component_label(study, int(sets[position]), int(comps[position])) for position in positions]
         trial_values = []
         trialinfo = []
-        source_cache = source_cache or source
         dataset_axis = component_dataset_axis(
             source_cache, np.asarray(source_cache.get(_data_field(datatype))).shape[0]
         )
@@ -135,6 +137,7 @@ def group_component_measures(
         design=design,
         subject=subject,
         component_cases=True,
+        logtrials={source_cache.get("speclogtrials")},
         case_labels=case_labels,
         trial_values=trial_values,
         trialinfo=trialinfo,
@@ -150,6 +153,7 @@ def _group_cases(
     design: int,
     subject: Any,
     component_cases: bool,
+    logtrials: set[str | None],
     case_labels: list[str] | None = None,
     trial_values: list[np.ndarray | None] | None = None,
     trialinfo: list[list[dict[str, Any]]] | None = None,
@@ -189,7 +193,7 @@ def _group_cases(
                     continue
                 value = raw[position]
                 if trial_mask is not None:
-                    value = _aggregate_trials(trial_value[..., trial_mask], datatype)
+                    value = _aggregate_trials(trial_value[..., trial_mask], datatype, logtrials)
                 selected_values.append(value)
                 labels_for_cell.append(case_labels[position] if case_labels else subject_name)
             selected = np.asarray(selected_values) if selected_values else raw[:0, ...]
@@ -238,8 +242,16 @@ def _has_dataset_value(value: Any) -> bool:
     return value is not None and not (isinstance(value, str) and value == "")
 
 
-def _aggregate_trials(values: np.ndarray, datatype: str) -> np.ndarray:
-    if datatype in {"spec", "ersp"}:
+def _aggregate_trials(values: np.ndarray, datatype: str, logtrials: set[str | None]) -> np.ndarray:
+    if datatype == "spec":
+        if None in logtrials:
+            raise ValueError(
+                "Spectrum trials lack logtrials, rerun std_precomp with savetrials='on' and recompute='on'."
+            )
+        if len(logtrials) != 1:
+            raise ValueError("selected channel caches must have matching logtrials settings")
+        return _trial_average_db(values, {"logtrials": next(iter(logtrials))})
+    if datatype == "ersp":
         power = np.nanmean(values, axis=-1)
         return 10.0 * np.log10(np.maximum(power, np.finfo(float).tiny))
     if datatype == "itc":

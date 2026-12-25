@@ -57,7 +57,7 @@ _ERSP_FREQSCALE = "log"
 _ERSP_LOWFREQ = 3.0
 _TRIAL_FIELDS = {
     "erp": ("erpdatatrials", "erptrialinfo"),
-    "spec": ("specdatatrials", "spectrialinfo"),
+    "spec": ("specdatatrials", "spectrialinfo", "speclogtrials"),
     "ersp": ("erspdatatrials", "erspsubjinds", "ersptrialinfo"),
     "itc": ("itcdatatrials", "itcsubjinds", "itctrialinfo"),
     "erpim": (),
@@ -429,13 +429,14 @@ def _precompute_channels(
         if "spec" in computed:
             spec_cached = _keep_cached(prior, "specdata", force) and (not savetrials or "specdatatrials" in prior)
             if spec_cached:
-                _carry(entry, prior, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
+                _carry(entry, prior, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
             else:
                 specdata, specfreqs, spectrials = _channel_spec(datasets, channel_rows, specparams)
                 entry["specdata"], entry["specfreqs"] = specdata, specfreqs
                 if savetrials:
                     entry["specdatatrials"] = spectrials
                     entry["spectrialinfo"] = _trialinfo_metadata(datasets, spectrials)
+                    entry["speclogtrials"] = _spec_logtrials(specparams)
         ersp_cached = (
             _keep_cached(prior, "erspdata", force) and (not savetrials or "erspdatatrials" in prior)
             if "ersp" in computed
@@ -571,7 +572,7 @@ def _precompute_components(
             and (not savetrials or "specdatatrials" in cached)
         )
         if spec_cached:
-            _carry(cluster, cached, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
+            _carry(cluster, cached, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
         else:
             specdata, specfreqs, spectrials = _component_spec(
                 datasets, activations, selected, selection_mask, specparams
@@ -580,6 +581,7 @@ def _precompute_components(
             if savetrials:
                 cluster["specdatatrials"] = spectrials
                 cluster["spectrialinfo"] = _component_trialinfo_metadata(datasets, spectrials)
+                cluster["speclogtrials"] = _spec_logtrials(specparams)
     ersp_cached = (
         same_components and _keep_cached(cached, "erspdata", force) and (not savetrials or "erspdatatrials" in cached)
         if "ersp" in computed
@@ -909,16 +911,20 @@ def _fft_trial_power(data: np.ndarray, srate: float, nfft: int | None) -> tuple[
     return kept.real**2 + kept.imag**2, np.arange(1, count // 2) * srate / count
 
 
+def _spec_logtrials(params: dict[str, Any]) -> str:
+    logtrials = params.get("logtrials", "notset")
+    if isinstance(logtrials, str) and logtrials.lower() == "notset":
+        logtrials = _specmode(params) == "fft"
+    return "on" if is_on(logtrials) else "off"
+
+
 def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
     """Average single-trial power into decibels as std_readdata.m (lines 277 to 283) does.
 
     With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 308),
     the decibels of each trial are averaged. Otherwise the power is averaged first.
     """
-    logtrials = params.get("logtrials", "notset")
-    if isinstance(logtrials, str) and logtrials.lower() == "notset":
-        logtrials = _specmode(params) == "fft"
-    if is_on(logtrials):
+    if _spec_logtrials(params) == "on":
         return np.nanmean(_power_to_db(power), axis=-1)
     return _power_to_db(np.nanmean(power, axis=-1))
 

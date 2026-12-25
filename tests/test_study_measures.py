@@ -42,8 +42,11 @@ from eegprep.functions.studyfunc.std_erspplot import std_erspplot
 from eegprep.functions.studyfunc.std_interp import std_interp
 from eegprep.functions.studyfunc.std_itcplot import std_itcplot
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
+from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
+from eegprep.functions.studyfunc.std_specplot import std_specplot
 from eegprep.functions.studyfunc.std_stat import StudyStatistics
 from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes
 from eegprep.functions.studyfunc.std_readdata import (
@@ -1011,6 +1014,36 @@ def test_matlab_std_spec_fft_matches_std_precomp(eeglab_matlab_engine, logtrials
     assert np.all(np.abs(trials - spectra) <= np.spacing(np.abs(spectra).astype(np.float32)))
     step = float(np.spacing(np.float32(np.abs(decibels).max())))
     np.testing.assert_allclose(specdata, average, rtol=0, atol=step)
+
+
+@pytest.mark.parametrize(
+    "specparams",
+    [
+        {"specmode": "fft"},
+        {"specmode": "fft", "logtrials": "on"},
+        {"specmode": "fft", "logtrials": "off"},
+        {"specmode": "psd", "logtrials": "on"},
+    ],
+)
+def test_matlab_std_readdata_spec_trial_design_matches_std_specplot(eeglab_matlab_engine, specparams):
+    spectra, freqs = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_readdata_spec_trialdesign", str(_SAMPLE_EPOCHS), nargout=2, **specparams
+    )
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    subjects = []
+    for index, trials in enumerate((range(1, 18), range(18, 38)), start=1):
+        subject = pop_select(eeg, trial=list(trials))
+        subject["subject"] = f"S{index:02d}"
+        subjects.append(subject)
+    study, alleeg = pop_study(None, subjects)
+    study, _ = std_maketrialinfo(study, alleeg)
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+    study, alleeg = std_precomp(
+        study, alleeg, ["Cz"], spec="on", savetrials="on", recompute="on", specparams=specparams
+    )
+    _, cells, actual_freqs, _ = std_specplot(study, alleeg, channels=["Cz"], noplot="on")
+    np.testing.assert_allclose(actual_freqs, np.ravel(freqs), rtol=1e-15, atol=0)
+    np.testing.assert_allclose(np.stack(cells, axis=-1), spectra, rtol=0, atol=1e-3)
 
 
 @pytest.mark.parametrize(
