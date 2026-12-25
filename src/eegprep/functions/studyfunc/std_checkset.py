@@ -22,7 +22,8 @@ def std_checkset(
 ) -> Any:
     """Normalize a STUDY dict and refresh dataset/design consistency metadata.
 
-    Logs a warning for each pair of unrelated clusters that share an ICA component.
+    Logs a warning when datasets were removed after clustering or for each pair
+    of unrelated clusters that share an ICA component.
     """
     study, datasets = sync_study_datasets(STUDY, ALLEEG)
     if not study.get("design") and study.get("datasetinfo"):
@@ -94,6 +95,7 @@ def _reset_out_of_range_clusters(study: dict[str, Any]) -> None:
         return
     parent_sets = sets_array(clusters[0].get("sets"))
     if parent_sets.size and float(np.nanmax(parent_sets)) > dataset_count:
+        logger.warning("Some datasets had been removed from the STUDY, clusters have been reinitialized")
         study["cluster"] = [{**clusters[0], "sets": [], "comps": [], "child": []}]
 
 

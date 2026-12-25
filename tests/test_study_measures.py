@@ -349,11 +349,27 @@ def test_readers_after_remove_channels(precomputed_reader_pair, fresh_s2_reader_
         plt.close(fresh_fig)
 
 
-def test_readers_after_remove_components(precomputed_reader_pair, fresh_s2_reader_study):
+def test_readers_after_remove_components(precomputed_reader_pair, fresh_s2_reader_study, caplog):
     study, alleeg = deepcopy(precomputed_reader_pair)
     fresh, fresh_alleeg = fresh_s2_reader_study
+    study, alleeg = std_preclust(study, alleeg, 1, {"measure": "erp", "npca": 3})
+    study, _ = pop_clust(study, alleeg, clus_num=2, return_com=True)
+    assert len(study["cluster"]) == 3
+
     alleeg, _ = pop_delset(alleeg, 1)
-    study, alleeg = std_checkset(study, alleeg)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        study, alleeg = std_checkset(study, alleeg)
+    assert [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING] == [
+        "Some datasets had been removed from the STUDY, clusters have been reinitialized"
+    ]
+    assert len(study["cluster"]) == 1
+    assert study["cluster"][0]["child"] == []
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        study, alleeg = std_checkset(study, alleeg)
+    assert [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING] == []
 
     for measure in _READER_MEASURES:
         _, actual, _, _ = (
