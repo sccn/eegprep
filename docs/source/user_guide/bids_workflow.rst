@@ -40,8 +40,10 @@ EEGPrep's BIDS loader supports EEGLAB ``.set``/``.fdt``, BrainVision
 events, and channel information into the returned EEG dictionary.
 
 BrainVision headers, including multiplexed and vectorized binary data, are
-read with ``pop_loadbv``. The header reference stays on each channel, and the
-dataset reference stays ``common``. A sidecar ``EEGReference`` value is kept
+read with ``pop_loadbv``. Each channel uses the text in the ``reference`` column
+of ``channels.tsv`` unless the column is absent or the cell is blank or ``n/a``,
+in which case it keeps the reference from the file. The dataset reference
+stays ``common``. A sidecar ``EEGReference`` value is kept
 in ``EEG["etc"]["BIDS"]``. ``report["ImporterUsed"]`` is ``"pop_loadbv"`` for
 these files.
 
