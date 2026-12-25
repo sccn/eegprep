@@ -1,0 +1,3 @@
+``pop_load_frombids`` and ``pop_importbids`` now store the BIDS file name task
+label in ``EEG["task"]`` (and in ``STUDY["datasetinfo"]`` for folder imports),
+and ``pop_saveset`` preserves ``EEG["task"]`` when saving ``.set`` files.

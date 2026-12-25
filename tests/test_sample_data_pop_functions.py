@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from itertools import product
 import warnings
 from pathlib import Path
@@ -997,6 +998,35 @@ def test_pop_importbids_reads_sample_bids_export(tmp_path, sample_eeg):
     assert imported["data"].shape == sample_eeg["data"].shape
     assert imported["event"][0]["type"] == sample_eeg["event"][0]["type"]
     assert "pop_importbids" in command
+
+
+def test_pop_importbids_sets_task_on_datasets_and_datasetinfo(tmp_path, sample_eeg):
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text(
+        json.dumps({"Name": "Multi-task study", "BIDSVersion": "1.9.0"}),
+        encoding="utf-8",
+    )
+    expected = {"01": "rest", "02": "oddball", "03": "007"}
+    participants = "\n".join(["participant_id", *(f"sub-{subject}" for subject in expected)]) + "\n"
+    (root / "participants.tsv").write_text(participants, encoding="utf-8")
+    for subject, task in expected.items():
+        eeg_dir = root / f"sub-{subject}" / "eeg"
+        eeg_dir.mkdir(parents=True)
+        eeg = copy.deepcopy(sample_eeg)
+        eeg["subject"] = subject
+        eeg.pop("task", None)
+        pop_saveset(eeg, str(eeg_dir / f"sub-{subject}_task-{task}_eeg.set"))
+
+    out = tmp_path / "out"
+    study, alleeg = pop_importbids(root, outputdir=out)
+
+    assert {eeg["subject"]: eeg.get("task") for eeg in alleeg} == expected
+    assert {info["subject"]: info.get("task") for info in study["datasetinfo"]} == expected
+
+    reloaded_study, reloaded_alleeg = pop_loadstudy(Path(study["filepath"]) / study["filename"])
+    assert {eeg["subject"]: eeg.get("task") for eeg in reloaded_alleeg} == expected
+    assert {info["subject"]: info.get("task") for info in reloaded_study["datasetinfo"]} == expected
 
 
 def test_pop_load_frombids_reads_sample_bids_eeg_file(tmp_path, sample_eeg):
