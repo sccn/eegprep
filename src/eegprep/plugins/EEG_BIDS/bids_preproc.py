@@ -88,6 +88,10 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     # 4. no events, electrodes or channels files (since we'll rewrite those)
     no_suffixes = {'channels', 'events', 'electrodes'}
     files = [f for f in files if f.entities.get('suffix') not in no_suffixes]
+    # 5. no coordsystem files that apply to EEG recordings, at any level (each recording gets its own)
+    files = [
+        f for f in files if f.entities.get('suffix') != 'coordsystem' or f.entities.get('datatype') not in (None, 'eeg')
+    ]
     filepaths = [f.path for f in files]
     for srcpath in filepaths:
         relpath = os.path.relpath(srcpath, root)

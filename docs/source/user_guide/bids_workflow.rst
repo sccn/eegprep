@@ -271,6 +271,11 @@ Important processing options:
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
 
+Each processed recording gets its own ``*_coordsystem.json`` with ``EEGLAB``
+coordinates in ``mm``. Shared EEG coordinate system files from the input
+dataset are not copied into the derivatives. Any shared copy left by an older
+version stays in place, so remove it by hand or use a fresh derivatives folder.
+
 For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.

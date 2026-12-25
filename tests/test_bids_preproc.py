@@ -468,6 +468,50 @@ def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, bids_recor
     assert not (recording.parent / "derivatives").exists()
 
 
+def test_skips_shared_eeg_coordsystem_files(bids_recording):
+    ds, _ = bids_recording
+    eeg_coords = json.dumps({"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m"})
+    for rel in (
+        "coordsystem.json",
+        "sub-01/sub-01_coordsystem.json",
+        "sub-01/eeg/sub-01_coordsystem.json",
+        "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json",
+    ):
+        (ds / rel).write_text(eeg_coords, encoding="utf-8")
+    meg_coords = {"MEGCoordinateSystem": "CTF", "MEGCoordinateUnits": "cm"}
+    meg_file = ds / "sub-01" / "meg" / "sub-01_coordsystem.json"
+    meg_file.parent.mkdir()
+    meg_file.write_text(json.dumps(meg_coords), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        WithInterp=False,
+        WithICA=False,
+        WithICLabel=False,
+        CommonAverageReference=False,
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    derivatives = ds / "derivatives" / "eegprep"
+    found = {p.relative_to(derivatives).as_posix() for p in derivatives.rglob("*coordsystem.json")}
+    assert found == {
+        "sub-01/eeg/sub-01_task-rest_coordsystem.json",
+        "sub-01/meg/sub-01_coordsystem.json",
+    }
+    eeg_out = json.loads((derivatives / "sub-01/eeg/sub-01_task-rest_coordsystem.json").read_text(encoding="utf-8"))
+    assert eeg_out["EEGCoordinateSystem"] == "EEGLAB"
+    assert eeg_out["EEGCoordinateUnits"] == "mm"
+    meg_out = json.loads((derivatives / "sub-01/meg/sub-01_coordsystem.json").read_text(encoding="utf-8"))
+    assert meg_out == meg_coords
+
+
 class TestCoordsToMm(unittest.TestCase):
     """Regression tests that coords_to_mm never mutates the caller's array."""
 
