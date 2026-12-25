@@ -727,6 +727,106 @@ def test_import_dialog_recordings_history_replays_the_same_datasets(tmp_path):
     assert _study_view(*_replay_assignment(command)) == expected
 
 
+@pytest.fixture
+def filtered_bids_root(tmp_path):
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Filters", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    (root / "participants.tsv").write_text("participant_id\nsub-03\nsub-01\nsub-02\n", encoding="utf-8")
+    for subject, session, task, run, recording in [
+        ("01", "pre", "rest", 1, "head"),
+        ("02", "mid", "oddball", 2, "aux"),
+        ("03", "post", "nback", 3, "neck"),
+    ]:
+        folder = root / f"sub-{subject}" / f"ses-{session}" / "eeg"
+        folder.mkdir(parents=True)
+        name = f"sub-{subject}_ses-{session}_task-{task}_run-{run}_recording-{recording}_eeg.set"
+        eeg = _eeg()
+        eeg["subject"] = subject
+        pop_saveset(eeg, folder / name)
+    return root
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"subjects": [1, 2]},
+        {"subjects": ["01", "03"]},
+        {"sessions": ["pre", "post"]},
+        {"runs": [1, 3]},
+        {"recordings": ["head"]},
+        {"bidstask": ["rest", "nback"]},
+        {"tasks": ["rest"]},
+        {"studyName": "Mine"},
+    ],
+)
+def test_import_argument_history_replays_the_same_study(filtered_bids_root, tmp_path, options):
+    out = tmp_path / "out"
+    study, alleeg, command = pop_importbids(filtered_bids_root, outputdir=out, return_com=True, **options)
+    expected_files = sorted(path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file())
+    expected_view = _study_view(study, alleeg)
+    expected_task = study["task"]
+    if "bidstask" in options or "tasks" in options:
+        assert expected_task != ""
+    shutil.rmtree(out)
+    replayed_study, replayed_alleeg = _replay_assignment(command)
+    replayed_files = sorted(path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file())
+    assert replayed_files == expected_files
+    assert _study_view(replayed_study, replayed_alleeg) == expected_view
+    assert replayed_study["task"] == expected_task
+
+
+def test_import_loader_options_history_replays_file_locations_and_events(tmp_path):
+    eeg = _eeg(events=[{"type": "from_file", "latency": 6.0, "duration": 0.0}])
+    eeg["chanlocs"] = [
+        {"labels": "Fz", "X": 1.0, "Y": 2.0, "Z": 3.0},
+        {"labels": "Cz", "X": 4.0, "Y": 5.0, "Z": 6.0},
+    ]
+    root = Path(pop_exportbids(eeg, tmp_path / "bids", task="rest"))
+    (root / "sub-01" / "eeg" / "sub-01_electrodes.tsv").write_text(
+        "name\tx\ty\tz\nFz\t10\t20\t30\nCz\t40\t50\t60\n",
+        encoding="utf-8",
+    )
+    (root / "sub-01" / "eeg" / "sub-01_task-rest_events.tsv").write_text(
+        "onset\tduration\tsample\tvalue\ttrial_type\n0.01\t0\t1\tfrom_bids\ttrial_bids\n",
+        encoding="utf-8",
+    )
+
+    def _xyz(dataset):
+        return [(float(ch["X"]), float(ch["Y"]), float(ch["Z"])) for ch in dataset["chanlocs"]]
+
+    def _events(dataset):
+        return [(str(event["type"]), float(event["latency"])) for event in dataset["event"]]
+
+    out = tmp_path / "out"
+    _study, first, command = pop_importbids(
+        root,
+        outputdir=out,
+        bidschanloc=False,
+        bidsevent=False,
+        return_com=True,
+    )
+    shutil.rmtree(out)
+    _replayed_study, replayed = _replay_assignment(command)
+    _bids_study, with_bids = pop_importbids(root, outputdir=tmp_path / "with_bids", bidschanloc=True)
+    assert _xyz(replayed[0]) == _xyz(first[0])
+    assert _xyz(with_bids[0]) != _xyz(first[0])
+    assert _events(replayed[0]) == _events(first[0]) == [("from_file", 6.0)]
+
+    eeg_file = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    merged, merged_command = pop_importbids(
+        eeg_file,
+        bidsevent="merge",
+        eventtype="trial_type",
+        bidsmetadata=False,
+        infer_locations=False,
+        return_com=True,
+    )
+    replayed_merged = _replay_history(merged_command)
+    assert _events(replayed_merged) == _events(merged) == [("trial_bids", 2.0), ("from_file", 6.0)]
+    assert ("BIDS" in replayed_merged.get("etc", {})) == ("BIDS" in merged.get("etc", {})) is False
+
+
 def _tag_recording(subject_dir: Path, recording: str) -> None:
     for path in sorted(subject_dir.rglob("*"), reverse=True):
         if not path.is_file() or "_recording-" in path.name:

@@ -115,7 +115,9 @@ a subdirectory. EEGPrep applies the same filter at the dataset root, so
 ``onset`` and ``duration`` stay out of the menu at every level. With no event
 type column, BIDS event import starts unchecked and the menu shows ``n/a``.
 A folder import records ``[STUDY ALLEEG] = pop_importbids(...)`` and does not
-pass ``return_study``. Running that command again rebuilds the same study.
+pass ``return_study``. Options given as arguments are recorded too, except
+``dtype``, ``numeric_null``, ``verbose``, and ``return_report``. Running that
+command again rebuilds the same study.
 
 This export is useful for learning EEGPrep's BIDS file handling. It is not a
 replacement for a curated experimental BIDS dataset with full study metadata.
