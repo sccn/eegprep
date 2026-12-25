@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from eegprep import pop_study, std_erpplot, std_erspplot, std_itcplot, std_precomp, std_specplot
+from eegprep import pop_loadset, pop_study, std_erpplot, std_erspplot, std_itcplot, std_precomp, std_specplot
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 
 
@@ -211,3 +212,22 @@ def test_component_recompute_without_savetrials_drops_trials_of_the_old_grid(ers
         for actual_row, expected_row in zip(cells, expected):
             for actual, expected_values in zip(actual_row, expected_row):
                 np.testing.assert_array_equal(actual, expected_values)
+
+
+def test_pop_study_uses_time_locking_event_trialinfo_and_plots_default_design():
+    sample_set = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
+    eeg = pop_loadset(str(sample_set))
+
+    study, alleeg = pop_study(None, [eeg], name="Sample epochs")
+
+    trialinfo = study["datasetinfo"][0]["trialinfo"]
+    assert len(trialinfo) == int(eeg["trials"])
+    assert trialinfo[0] == {"type": "square", "position": 2.0}
+    assert {row["position"] for row in trialinfo} == {1.0, 2.0}
+    assert study["design"][0]["variable"] == []
+
+    first_label = str(alleeg[0]["chanlocs"][0]["labels"])
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
+    result = std_erpplot(study, alleeg, channels=[first_label], noplot="on")
+    assert np.asarray(result[1]).size > 0
+    assert np.asarray(result[2]).size == int(eeg["pnts"])

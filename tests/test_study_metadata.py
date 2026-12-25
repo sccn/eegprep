@@ -795,3 +795,22 @@ def test_loaded_cluster_sets_keep_one_column_per_component():
     one_column = np.asarray(study["cluster"][1]["sets"])
     assert one_column.shape == (2, 1)
     assert one_column.shape[1] == np.asarray(study["cluster"][1]["comps"]).size
+
+
+@pytest.mark.parametrize(
+    ("first_kwargs", "second_kwargs", "expected_variables"),
+    [
+        ({"session": 1}, {"session": 2}, []),
+        ({"group": "control"}, {"group": "patient"}, ["group"]),
+        ({"condition": "standard"}, {"condition": "target"}, ["condition"]),
+    ],
+)
+def test_pop_study_default_design_uses_only_condition_and_group(first_kwargs, second_kwargs, expected_variables):
+    datasets = [
+        _eeg("one", subject="S01", **first_kwargs),
+        _eeg("two", subject="S01", **second_kwargs),
+    ]
+
+    study, _alleeg = pop_study(None, datasets, name="Defaults")
+
+    assert [variable["label"] for variable in study["design"][0]["variable"]] == expected_variables

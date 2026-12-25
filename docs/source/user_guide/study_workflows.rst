@@ -101,6 +101,11 @@ Build and inspect design variables:
        expanding=True,
    )
 
+The default design includes ``condition`` and ``group`` when they take more
+than one value across the STUDY, and otherwise has no independent variables.
+Choose any other dataset or trial factor explicitly with ``std_makedesign`` or
+``pop_studydesign``.
+
 EEGPrep saves a ``.study`` file in MATLAB v6 format and falls back to v7.3
 if the study exceeds the v6 size limit. To write JSON, pass
 ``fileformat='json'`` or use a ``.json`` filename. Resaving at the existing
