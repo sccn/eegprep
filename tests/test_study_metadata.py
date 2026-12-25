@@ -8,6 +8,7 @@ from scipy.io.matlab._mio5 import MatFile5Writer, VarWriter5
 from scipy.io.matlab._mio5_params import miUINT16, mxCHAR_CLASS
 
 from eegprep.functions.adminfunc.pop_delset import pop_delset
+from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_loadstudy import _normalize_loaded_study, pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
@@ -17,6 +18,7 @@ from eegprep.functions.studyfunc.pop_importgroupvar import pop_importgroupvar
 from eegprep.functions.studyfunc.pop_listfactors import pop_listfactors
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
 from eegprep.functions.studyfunc.std_builddesignmat import std_builddesignmat
+from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
 from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
@@ -802,6 +804,33 @@ def test_pop_savestudy_after_a_delete_writes_each_dataset_with_its_own_metadata(
     reloaded, _alleeg = pop_loadstudy("gaps.study", filepath=tmp_path, load_datasets="off")
     rows = [(info["index"], info["setname"], info["subject"]) for info in reloaded["datasetinfo"]]
     assert rows == [(1, "one", "S01"), (2, "three", "S03")]
+
+
+def test_pop_savestudy_without_alleeg_after_session_delete_roundtrips_saved_datasets(tmp_path):
+    saved_sets = [
+        pop_saveset(
+            _eeg(f"Set {i}", subject=f"S{i}", condition=f"c{i}"),
+            filename=f"S{i}.set",
+            filepath=str(tmp_path),
+        )
+        for i in (1, 2, 3)
+    ]
+    study, alleeg = pop_study(None, saved_sets, name="SavedDelete")
+    session = EEGPrepSession()
+    session.set_study(study, alleeg)
+
+    session.delete_indices([1])
+
+    assert session.STUDY["subject"] == ["S2", "S3"]
+    assert std_checkconsist(session.STUDY, "uniform", "condition") == 1
+    assert std_findgroupvars(session.STUDY) == ["condition"]
+
+    pop_savestudy(session.STUDY, filename="after_delete.study", filepath=tmp_path)
+    reloaded, reloaded_alleeg = pop_loadstudy("after_delete.study", filepath=tmp_path)
+
+    rows = [(info["index"], info["filename"], info["subject"], info["condition"]) for info in reloaded["datasetinfo"]]
+    assert rows == [(1, "S2.set", "S2", "c2"), (2, "S3.set", "S3", "c3")]
+    assert [eeg["subject"] for eeg in reloaded_alleeg] == ["S2", "S3"]
 
 
 def test_loaded_cluster_sets_keep_one_column_per_component():

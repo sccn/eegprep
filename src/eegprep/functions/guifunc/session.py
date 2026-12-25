@@ -23,6 +23,7 @@ from eegprep.functions.adminfunc.storage import (
     offload_storedisk_datasets,
 )
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+from eegprep.functions.studyfunc._study_utils import refresh_study_summaries
 
 
 _UNSET = object()
@@ -252,7 +253,7 @@ def _study_without_deleted_rows(
     before: list[dict[str, Any]],
     after: list[dict[str, Any]],
 ) -> dict[str, Any] | None:
-    """Blank ``STUDY['datasetinfo']`` rows for newly emptied ``ALLEEG`` slots and trim trailing empty slots."""
+    """Blank ``STUDY['datasetinfo']`` rows for newly emptied ``ALLEEG`` slots and refresh STUDY summaries."""
     if not isinstance(study, dict) or not study or len(before) != len(after):
         return study
     if not any(bool(old) and not bool(new) for old, new in zip(before, after)):
@@ -276,7 +277,9 @@ def _study_without_deleted_rows(
     while end and not after[end - 1]:
         end -= 1
     trimmed = [row if slot else {} for row, slot in zip(rows[:end], after[:end])]
-    return {**study, "datasetinfo": trimmed, "saved": "no"}
+    updated = {**study, "datasetinfo": trimmed, "saved": "no"}
+    refresh_study_summaries(updated)
+    return updated
 
 
 def _occupied_selection(alleeg: list[Any], selection: list[int]) -> list[int]:

@@ -63,7 +63,9 @@ from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
 from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
 from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
 from eegprep.plugins.ICLabel.iclabel import iclabel
 from tests.fixtures import SAMPLE_DATASET_PATH, create_erpimage_epochs, gate_iclabel_backend, opened_dialog_values
 
@@ -744,6 +746,10 @@ def test_menu_and_console_dataset_deletion_keep_study_rows_with_surviving_datase
         menu_session.delete_indices([1, 3])
 
         assert menu_workspace.namespace["STUDY"] is menu_session.STUDY
+        assert menu_session.STUDY["subject"] == ["S2"]
+        assert menu_session.STUDY["condition"] == ["c2"]
+        assert std_checkconsist(menu_session.STUDY, "uniform", "condition") == 1
+        assert std_findgroupvars(menu_session.STUDY) == ["condition"]
         checked_menu, menu_datasets = std_checkset(
             menu_workspace.namespace["STUDY"], menu_workspace.namespace["ALLEEG"]
         )
@@ -767,6 +773,10 @@ def test_menu_and_console_dataset_deletion_keep_study_rows_with_surviving_datase
         _run_console(console_workspace, "pop_delset(ALLEEG, [1, 3])")
 
         assert console_workspace.namespace["STUDY"] is console_session.STUDY
+        assert console_session.STUDY["subject"] == ["S2"]
+        assert console_session.STUDY["condition"] == ["c2"]
+        assert std_checkconsist(console_session.STUDY, "uniform", "condition") == 1
+        assert std_findgroupvars(console_session.STUDY) == ["condition"]
         checked_console, console_datasets = std_checkset(
             console_workspace.namespace["STUDY"], console_workspace.namespace["ALLEEG"]
         )

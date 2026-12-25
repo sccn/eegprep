@@ -199,6 +199,8 @@ def sync_study_datasets(STUDY: Any, ALLEEG: Any) -> tuple[dict[str, Any], list[d
     if datasets or len(existing) == len(slots):
         rows = datasetinfo_rows(existing, slots)
         study["datasetinfo"] = [existing[row] if row is not None else {} for row in rows]
+    elif not datasets:
+        study["datasetinfo"] = [row for row in existing if row]
     return sync_datasetinfo(study, datasets), datasets
 
 
