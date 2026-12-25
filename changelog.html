@@ -549,6 +549,8 @@ Windows accepts both slash styles. To prevent overwriting raw data,
 description. Previously, it raised <code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code> before processing
 any recording if the folder was missing and the dataset root had no extra
 file to copy, such as a README or <code class="docutils literal notranslate"><span class="pre">participants.tsv</span></code>. (#1394)</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">WithICLabel=True</span></code>, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now removes flagged components without
+opening the <code class="docutils literal notranslate"><span class="pre">pop_subcomp</span></code> dialog, so batch runs no longer wait for an answer. (#1389)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now marks the step that failed as <code class="docutils literal notranslate"><span class="pre">Error</span></code> in the recording report when earlier steps were loaded from cached files or no channels needed interpolation. (#1382)</p></li>
 <li><p>With burst rejection on, the third output of <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> now contains
 the retained samples with their values from before ASR. The first output

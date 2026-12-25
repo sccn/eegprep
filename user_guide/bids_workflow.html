@@ -796,7 +796,8 @@ To protect raw files, EEGPrep rejects the dataset root as a destination.</p></td
 budget are appropriate.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">WithICLabel</span></code></p></td>
-<td><p>Classify components after ICA. Needs the <code class="docutils literal notranslate"><span class="pre">iclabel</span></code> extra
+<td><p>Classify components after ICA and remove those with a Muscle or Eye
+probability above 0.9 without prompting. Needs the <code class="docutils literal notranslate"><span class="pre">iclabel</span></code> extra
 (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">add</span> <span class="pre">&quot;eegprep[iclabel]&quot;</span></code>).</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ReturnData</span></code></p></td>
