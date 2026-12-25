@@ -118,6 +118,20 @@ def test_pop_load_frombids_duration_is_duration_times_srate(tmp_path: Path) -> N
     )
 
 
+def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text("onset\ttrial_type\tsample\n0.015\tD\t3\n0.065\tE\t9\n")
+
+    imported = pop_load_frombids(str(edf_path), verbose=False)
+
+    assert [(event["type"], int(event["latency"]), event["duration"]) for event in imported["event"]] == [
+        ("D", 4, 0.0),
+        ("E", 10, 0.0),
+    ]
+
+
 def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
@@ -140,6 +154,30 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
         ("D", 501),
         ("C", 1000),
     ]
+
+
+def test_pop_load_frombids_merge_keeps_events_after_the_last_embedded_event(tmp_path: Path) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+    from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    eeg = pop_load_frombids(str(edf_path), bidsevent=False, verbose=False)
+    eeg["event"] = np.array(
+        [{"type": "A", "latency": 1, "duration": 0}, {"type": "B", "latency": 15, "duration": 0}], dtype=object
+    )
+    eeg["urevent"] = []
+    edf_path.unlink()
+    set_path = edf_path.with_suffix(".set")
+    pop_saveset(eeg, str(set_path))
+    # E lies after the last embedded event B
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text("onset\tduration\ttrial_type\n0.05\t0\tD\n0.5\t0\tE\n")
+
+    merged, report = pop_load_frombids(str(set_path), bidsevent="merge", return_report=True, verbose=False)
+
+    assert [event["type"] for event in merged["event"]] == ["A", "D", "B", "E"]
+    assert [event["latency"] for event in merged["event"]] == pytest.approx([1, 6, 15, 51])
+    assert report["NumEventsFromBids"] == 2
+    assert report["NumEventsFromEEGFile"] == 2
 
 
 def _write_brainvision_bids(root: Path, *, orientation: str) -> Path:
@@ -214,6 +252,42 @@ def test_pop_load_frombids_reads_brainvision_with_pop_loadbv(tmp_path: Path, ori
     assert eeg["ref"] == "common"
     assert eeg["etc"]["BIDS"]["EEGReference"] == "linked mastoids"
     assert report["ImporterUsed"] == "pop_loadbv"
+
+
+@pytest.mark.parametrize(
+    ("references", "expected"),
+    [
+        (("C1", "C0"), ["C1", "C0"]),
+        (("Cz", "average"), ["Cz", "average"]),
+        (("n/a", "C0"), ["", "C0"]),
+    ],
+)
+def test_pop_load_frombids_stores_the_reference_name_of_channels_tsv(
+    tmp_path: Path, references: tuple[str, str], expected: list[str]
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_channels.tsv").write_text(
+        f"name\ttype\tunits\treference\nC0\tEEG\tuV\t{references[0]}\nC1\tEEG\tuV\t{references[1]}\n"
+    )
+
+    eeg = pop_load_frombids(str(edf_path), bidsevent=False, infer_locations=False, verbose=False)
+
+    assert [loc["ref"] for loc in eeg["chanlocs"]] == expected
+
+
+def test_pop_load_frombids_keeps_the_header_reference_where_channels_tsv_has_none(tmp_path: Path) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    header = _write_brainvision_bids(tmp_path, orientation="MULTIPLEXED")
+    (header.parent / "sub-01_task-rest_channels.tsv").write_text(
+        "name\ttype\tunits\treference\nCz\tEEG\tµV\tn/a\nPz\tEEG\tµV\tFz\n", encoding="utf-8"
+    )
+
+    eeg = pop_load_frombids(str(header), bidsevent=False, infer_locations=False, verbose=False)
+
+    assert [loc["ref"] for loc in eeg["chanlocs"]] == ["A1", "Fz"]
 
 
 def test_montage_inference_uses_packaged_montage_resources() -> None:
@@ -1089,6 +1163,49 @@ def test_missing_electrode_coordinates_round_trip_as_empty_arrays(tmp_path: Path
     assert all(_empty_coordinate(reloaded["chanlocs"][2][field]) for field in _COORD_FIELDS)
     np.testing.assert_allclose(float(reloaded["chanlocs"][0]["X"]), float(located["X"]))
     assert all(_empty_coordinate(reloaded["chaninfo"][key]) for key in ("plotrad", "shrink"))
+
+
+@pytest.mark.parametrize(("with_channels", "with_electrodes"), [(True, True), (True, False)])
+def test_pop_load_frombids_matches_channel_names_made_of_digits(
+    tmp_path: Path, with_channels: bool, with_electrodes: bool
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    eeg_dir = edf_path.parent
+    _write_edf_family(
+        edf_path,
+        [np.zeros(EDF_SRATE), np.zeros(EDF_SRATE)],
+        labels=["01", "02"],
+        srate=EDF_SRATE,
+        file_type=pyedflib.FILETYPE_EDFPLUS,
+        digital_min=-32768,
+        digital_max=32767,
+    )
+    channels = eeg_dir / "sub-01_task-x_channels.tsv"
+    if with_channels:
+        channels.write_text("name\ttype\tunits\treference\n01\tEOG\tuV\t02\n02\tEEG\tuV\tn/a\n")
+    else:
+        channels.unlink()
+    if with_electrodes:
+        (eeg_dir / "sub-01_task-x_electrodes.tsv").write_text("name\tx\ty\tz\n01\t77\t32\t19\n02\t77\t-32\t19\n")
+        (eeg_dir / "sub-01_task-x_coordsystem.json").write_text(
+            json.dumps({"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm"})
+        )
+
+    eeg, report = pop_load_frombids(
+        str(edf_path), infer_locations=False, bidsevent=False, return_report=True, verbose=False
+    )
+
+    locs = eeg["chanlocs"]
+    assert [loc["labels"] for loc in locs] == ["01", "02"]
+    assert report["Warnings"] == []
+    if with_channels:
+        assert [loc["type"] for loc in locs] == ["EOG", "EEG"]
+        assert locs[0]["ref"] != ""
+    if with_electrodes:
+        xyz = [[loc[field] for field in ("X", "Y", "Z")] for loc in locs]
+        np.testing.assert_allclose(xyz, [[77, 32, 19], [77, -32, 19]])
 
 
 def _write_coordsystem_bids(
