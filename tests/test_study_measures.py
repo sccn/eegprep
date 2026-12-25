@@ -2096,3 +2096,15 @@ def test_channel_dialog_ok_without_plot_and_cancel_after_plot():
     finally:
         for num in set(plt.get_fignums()) - before:
             plt.close(num)
+
+
+def test_std_erpplot_topography_draws_maps_of_a_loaded_dataset():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update({"subject": "S1", "condition": "A"})
+    study, alleeg = pop_study(None, [eeg], name="Sample study")
+    study = eegprep.std_makedesign(study, alleeg, 1, variable1="condition", values1=["A"])
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
+    labels = [channel["labels"] for channel in alleeg[0]["chanlocs"]]
+    *_, figure = eegprep.std_erpplot(study, alleeg, channels=labels, topotime=[100, 200])
+    assert len(figure.axes) == 1
+    plt.close(figure)
