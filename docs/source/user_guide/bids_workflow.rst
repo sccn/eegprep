@@ -388,3 +388,10 @@ With ``SkipIfPresent=True``, ``bids_preproc`` rebuilds a file if its ID differs
 from that of the current cleaned file. With ``UseHashes=True``, files made
 with other options stay on disk until you run those options again. Older
 files are still reused together if none of them has an ID.
+
+When ``bids_preproc`` saves recomputed epochs or skips epoching, it removes the
+matching ``desc-final`` file and its ``.fdt`` companion. If you shorten epochs
+with common average referencing off, the next run with referencing on rebuilds the
+final file using the shorter epochs. The old final file stays in place if epoching
+fails. It also stays if ``SkipIfPresent=True`` and you have no permission to read
+it. The report then names the file, and no new epochs are saved.

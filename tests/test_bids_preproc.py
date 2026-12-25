@@ -864,6 +864,126 @@ def test_report_strict_json_default_cleaning(tmp_path):
     assert cleaning["WindowCriterionTolerances"] == filters["WindowCriterionTolerances"] == ["-inf", 7]
 
 
+def _copy_sample_recording(root):
+    pytest.importorskip("bids")
+    (root / "README").write_text("BIDS preprocessing test")
+    raw = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+
+
+def _epoch_sample(root, limits, reference=True, **options):
+    (eeg,) = bids_preproc(
+        str(root),
+        NumJobs=1,
+        EpochLimits=limits,
+        BurstCriterion="off",
+        WindowCriterion="off",
+        CommonAverageReference=reference,
+        ReturnData=True,
+        **{"EpochEvents": [], **options},
+    )
+    return eeg
+
+
+def _stored_bytes(set_file):
+    return [path.read_bytes() for path in (set_file, set_file.with_suffix(".fdt"))]
+
+
+@pytest.mark.slow
+def test_shorter_epochs_rebuild_final_after_reference_off(tmp_path):
+    _copy_sample_recording(tmp_path)
+
+    def run(limits, reference=True, reuse=True):
+        return _epoch_sample(tmp_path, limits, reference, SkipIfPresent=reuse)
+
+    assert run((-0.2, 0.5))["pnts"] == 90
+    derivatives = tmp_path / "derivatives"
+    cleaned = next(derivatives.rglob("*desc-cleaned*.set"))
+    epoch = next(derivatives.rglob("*desc-epoch*.set"))
+    final = next(derivatives.rglob("*desc-final*.set"))
+    cleaned_mtime = cleaned.stat().st_mtime_ns
+    epoch.unlink()
+    epoch.with_suffix(".fdt").unlink()
+
+    short = (-0.1, 0.2)
+    run(short, reference=False)
+    leftover = [path.name for path in (final, final.with_suffix(".fdt")) if path.exists()]
+
+    resumed = run(short)
+    assert cleaned.stat().st_mtime_ns == cleaned_mtime
+    fresh = run(short, reuse=False)
+    assert resumed["data"].shape == fresh["data"].shape == (30, 39, 154)
+    np.testing.assert_array_equal(resumed["data"], fresh["data"])
+    assert not leftover
+
+
+def _dataset_without_epoch_file(root):
+    _copy_sample_recording(root)
+    _epoch_sample(root, (-0.2, 0.5))
+    (epoch,) = (root / "derivatives").rglob("*desc-epoch*.set")
+    epoch.unlink()
+    epoch.with_suffix(".fdt").unlink()
+    (final,) = (root / "derivatives").rglob("*desc-final*.set")
+    return epoch, final
+
+
+def _epoching_report(root):
+    (report,) = (root / "derivatives").rglob("*desc-report*.json")
+    return json.loads(report.read_text())["Epoching"]
+
+
+@pytest.mark.slow
+def test_failed_epoching_keeps_previous_final(tmp_path):
+    epoch, final = _dataset_without_epoch_file(tmp_path)
+    before = _stored_bytes(final)
+
+    assert _epoch_sample(tmp_path, (-0.1, 0.2), reference=False, EpochBaseline=(-0.15, 0)) is None
+
+    assert "Bad time range" in _epoching_report(tmp_path)["Error"]["Message"]
+    assert not epoch.exists()
+    assert _stored_bytes(final) == before
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize("suffix", [".set", ".fdt"])
+def test_epoching_keeps_final_without_read_access(tmp_path, suffix):
+    epoch, final = _dataset_without_epoch_file(tmp_path)
+    before = _stored_bytes(final)
+    protected = final.with_suffix(suffix)
+    protected.chmod(0)
+
+    assert _epoch_sample(tmp_path, (-0.1, 0.2), reference=False) is None
+
+    assert protected.stat().st_mode & 0o777 == 0
+    protected.chmod(0o600)
+    assert protected.name in _epoching_report(tmp_path)["Error"]["Message"]
+    assert not epoch.exists()
+    assert _stored_bytes(final) == before
+
+
+@pytest.mark.slow
+def test_epoching_keeps_earlier_stage_named_final(tmp_path):
+    _copy_sample_recording(tmp_path)
+    stages = ("desc-final", "desc-picard", "desc-iclabel", "desc-epoch")
+    _epoch_sample(tmp_path, (-0.1, 0.2), reference=False, EpochEvents=None, StageNames=stages)
+    cleaned = next((tmp_path / "derivatives").rglob("*desc-final*.set"))
+    before = _stored_bytes(cleaned)
+    assert _epoch_sample(tmp_path, (-0.1, 0.2), reference=False, StageNames=stages)["data"].shape == (30, 39, 154)
+    assert _stored_bytes(cleaned) == before
+
+
+@pytest.mark.slow
+def test_epoching_without_fitting_window_removes_previous_final(tmp_path):
+    _, final = _dataset_without_epoch_file(tmp_path)
+
+    _epoch_sample(tmp_path, (-1000, 1000), reference=False)
+
+    assert not final.exists()
+    assert not final.with_suffix(".fdt").exists()
+
+
 def test_report_strict_json_after_epoching_error(tmp_path):
     pytest.importorskip("bids")
     output = _prepare_bids_dataset(tmp_path)

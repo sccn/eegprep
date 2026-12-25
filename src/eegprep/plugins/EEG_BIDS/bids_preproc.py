@@ -761,6 +761,21 @@ def bids_preproc(
                                 logger.info(f"Removing {path} because an earlier stage was recomputed.")
                                 os.remove(path)
 
+                def drop_previous_final():
+                    """Remove the desc-final file of earlier epochs, but not a stage of this run saved under that name."""
+                    stages = [fpath_cln]
+                    if WithICA:
+                        stages.append(fpath_picard)
+                    if WithICLabel:
+                        stages.append(fpath_iclabel)
+                    if not os.path.exists(fpath_final) or any(
+                        os.path.exists(stage) and os.path.samefile(stage, fpath_final) for stage in stages
+                    ):
+                        return
+                    if SkipIfPresent:
+                        _check_read_access(fpath_final)
+                    drop_stale(fpath_final)
+
                 def select_channels(EEG, report=None):
                     """Apply channel selection, optionally update the provided report in-place."""
                     if report is None:
@@ -1078,6 +1093,7 @@ def bids_preproc(
                     ):
                         # trying to epoch around any marker but got no events at all, or only boundary events
                         logger.info(f"Dataset {fn!r} has no (non-boundary) events, nothing to epoch")
+                        drop_previous_final()
                         report["Epoching"] = {"Applied": False, "Reason": "No (non-boundary) events in data"}
                     else:
                         try:
@@ -1098,6 +1114,9 @@ def bids_preproc(
                                         timerange = [timerange[0] * 1000, timerange[1] * 1000]
                                     EEG = pop_rmbase(EEG, timerange=timerange)
 
+                                # The new epochs are ready. Remove the old final file before saving them, so that an
+                                # interrupted run cannot leave it next to the new epochs.
+                                drop_previous_final()
                                 pop_saveset(EEG, fpath_epoch)
                                 if EpochBaseline is None:
                                     save_stage(EEG, 12, 'epoch')
@@ -1112,6 +1131,7 @@ def bids_preproc(
                             }
                         except ValueError as e:
                             if 'is empty' in str(e) or 'of an empty dataset' in str(e):
+                                drop_previous_final()
                                 report["Epoching"] = {
                                     "Applied": False,
                                     "Reason": "No events retained (possibly all crossing boundaries)",
