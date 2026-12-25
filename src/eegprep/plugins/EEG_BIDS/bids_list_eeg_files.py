@@ -3,6 +3,8 @@
 import logging
 from typing import List, Sequence
 
+import numpy as np
+
 from .bids import layout_for_fpath
 
 logger = logging.getLogger(__name__)
@@ -12,13 +14,20 @@ logger = logging.getLogger(__name__)
 eeg_extensions = ('.vhdr', '.edf', '.bdf', '.set')
 
 
+def _query_values(values):
+    # The filter loop checks for Python strings and integers, including zero indices.
+    if isinstance(values, (np.ndarray, np.generic)):
+        values = values.tolist()
+    return [values] if isinstance(values, (str, int)) else values
+
+
 def bids_list_eeg_files(
     root: str,
-    subjects: Sequence[str | int] | str | int = (),
-    sessions: Sequence[str | int] | str | int = (),
-    runs: Sequence[str | int] | str | int = (),
-    tasks: Sequence[str | int] | str | int = (),
-    recordings: Sequence[str | int] | str | int = (),
+    subjects: Sequence[str | int] | str | int | np.ndarray = (),
+    sessions: Sequence[str | int] | str | int | np.ndarray = (),
+    runs: Sequence[str | int] | str | int | np.ndarray = (),
+    tasks: Sequence[str | int] | str | int | np.ndarray = (),
+    recordings: Sequence[str | int] | str | int | np.ndarray = (),
 ) -> List[str]:
     """Return a list of all EEG raw-data files in a BIDS dataset.
 
@@ -26,21 +35,21 @@ def bids_list_eeg_files(
     ----------
     root : str
         The root directory containing BIDS data.
-    subjects : Sequence[str | int], optional
-        A sequence of subject identifiers or (zero-based) indices to filter the files by.
-        If empty, all subjects are included.
-    sessions : Sequence[str | int], optional
-        A sequence of session identifiers or (zero-based) indices to filter the files by.
-        If empty, all sessions are included.
-    runs : Sequence[str | int], optional
-        A sequence of run numbers or identifiers to filter the files by. If empty, all runs
-        are included. Note that zero-based indexing does not apply to runs, unlike
-        subjects and sessions since runs are already integers.
-    tasks : Sequence[str] | str, optional
-        A sequence of task names or single task to filter the files by. If empty, all
-        tasks are included (default is an empty sequence).
-    recordings : Sequence[str | int] | str | int, optional
-        Recording labels to filter by. If empty, all recordings are included.
+    subjects : Sequence[str | int] | str | int | np.ndarray, optional
+        Subject labels or zero-based indices. A NumPy array selects the same
+        files as a list. If empty, all subjects are included.
+    sessions : Sequence[str | int] | str | int | np.ndarray, optional
+        Session labels or zero-based indices. A NumPy array selects the same
+        files as a list. If empty, all sessions are included.
+    runs : Sequence[str | int] | str | int | np.ndarray, optional
+        Run labels or actual run numbers. A NumPy array selects the same
+        files as a list. If empty, all runs are included.
+    tasks : Sequence[str | int] | str | int | np.ndarray, optional
+        Task names or zero-based indices. A NumPy array selects the same
+        files as a list. If empty, all tasks are included.
+    recordings : Sequence[str | int] | str | int | np.ndarray, optional
+        Recording labels or zero-based indices. A NumPy array selects the same
+        files as a list. If empty, all recordings are included.
 
     Returns
     -------
@@ -50,11 +59,11 @@ def bids_list_eeg_files(
     layout = layout_for_fpath(root, feature="bids_list_eeg_files")
 
     filters = {
-        'subject': [subjects] if isinstance(subjects, (str, int)) else subjects,
-        'session': [sessions] if isinstance(sessions, (str, int)) else sessions,
-        'run': [runs] if isinstance(runs, (str, int)) else runs,
-        'task': [tasks] if isinstance(tasks, (str, int)) else tasks,
-        'recording': [recordings] if isinstance(recordings, (str, int)) else recordings,
+        'subject': _query_values(subjects),
+        'session': _query_values(sessions),
+        'run': _query_values(runs),
+        'task': _query_values(tasks),
+        'recording': _query_values(recordings),
     }
     filters = {k: v for k, v in filters.items() if v}  # remove empty filters
 

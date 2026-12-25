@@ -143,7 +143,7 @@ def _record_steps(EEG: dict, report: dict, stages: tuple[str, ...]) -> None:
     # A JSON string preserves nulls and numeric types through the .set round trip.
     steps = _recorded_steps(EEG)
     steps.update({stage: report[stage] for stage in stages})
-    EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(steps), allow_nan=False)
+    EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(json_safe(steps)), allow_nan=False)
 
 
 def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str], default: Any):
@@ -292,7 +292,9 @@ def bids_preproc(
         used as given. The destination must differ from the dataset root.
 
     SkipIfPresent : bool
-        skip processing files that already have a cleaned version present.
+        Reuse existing stage files. When cleaning, ICA or ICLabel runs again for
+        a recording, its matching later files are removed and the requested
+        stages are rebuilt.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -431,6 +433,13 @@ def bids_preproc(
     MinimizeDiskUsage : bool
         whether to minimize disk usage by not saving some intermediate files (specifically
         the PICARD output if WithICLabel=False). Default True.
+    SaveIntermediateStages : bool
+        Also save the data after each stage computed in this call as
+        <recording>_stage<NN>_<name>_py.set in IntermediateDir. Default False.
+        Stages loaded from existing files are not saved again. Set SkipIfPresent=False
+        to save all stages.
+    IntermediateDir : str or None
+        Directory for the extra stage files. If None (default), no extra files are saved.
 
     bidsmetadata : bool
         alias for ApplyMetadata
@@ -458,6 +467,10 @@ def bids_preproc(
         specified) or a single EEG object (if a single file was specified), otherwise None.
     """
     import_optional_dependency("bids", feature="bids_preproc")
+    if isinstance(EpochEvents, np.ndarray):
+        EpochEvents = EpochEvents.tolist()
+    if isinstance(OnlyModalities, np.ndarray):
+        OnlyModalities = np.atleast_1d(OnlyModalities).tolist()
     kwargs = {k: v for k, v in locals().items() if not k.startswith('_')}
     del kwargs['root']  # we don't need the root here, only in the function body
     from eegprep import (
@@ -502,6 +515,10 @@ def bids_preproc(
             'ReturnData',
             'OutputDir',
             'MinimizeDiskUsage',
+            'WithReport',
+            'ReportDir',
+            'SaveIntermediateStages',
+            'IntermediateDir',
             'UseHashes',
             'subjects',
             'sessions',
@@ -713,6 +730,14 @@ def bids_preproc(
                         except Exception as e:
                             logger.error(f"Failed to save stage {stage_num} ({stage_name}): {e}")
 
+                def drop_stale(*fpaths):
+                    for fpath in fpaths:
+                        # The .fdt can be left alone if an earlier removal failed halfway.
+                        for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
+                            if os.path.exists(path):
+                                logger.info(f"Removing {path} because an earlier stage was recomputed.")
+                                os.remove(path)
+
                 def select_channels(EEG, report=None):
                     """Apply channel selection, optionally update the provided report in-place."""
                     if report is None:
@@ -881,11 +906,12 @@ def bids_preproc(
                             "MaxMem": MaxMem,
                             "Distance": Distance,
                         }
-                        StagesToGo.remove('CleanArtifacts')
 
-                        # we always save out the cleaned EEG data
                         _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
+                        # Remove stale outputs before saving so an interrupted run can resume safely.
+                        drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
                         pop_saveset(EEG, fpath_cln)
+                        StagesToGo.remove('CleanArtifacts')
                         save_stage(EEG, 8, 'window')
 
                 if WithICA:
@@ -893,6 +919,8 @@ def bids_preproc(
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         EEG = pop_loadset(fpath_picard)
                         report.update(_recorded_steps(EEG))
+                    elif WithICLabel and MinimizeDiskUsage and SkipIfPresent and os.path.exists(fpath_iclabel):
+                        logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
                     else:
                         if ICAAlgorithm == 'picard':
                             EEG = eeg_picard(EEG)
@@ -906,6 +934,7 @@ def bids_preproc(
                             "Applied": True,
                         }
                         _record_steps(EEG, report, ('ICA',))
+                        drop_stale(fpath_iclabel, fpath_epoch, fpath_final)
                         if not WithICLabel or not MinimizeDiskUsage:
                             pop_saveset(EEG, fpath_picard)
                         save_stage(EEG, 9, 'ica')
@@ -944,6 +973,7 @@ def bids_preproc(
 
                         EEG = pop_subcomp(EEG, [], gui=False)
 
+                        drop_stale(fpath_epoch, fpath_final)
                         pop_saveset(EEG, fpath_iclabel)
                     report["ICLabel"] = {
                         "Applied": True,
@@ -1006,6 +1036,8 @@ def bids_preproc(
                             else:
                                 raise
                         save_stage(EEG, 11, 'interp')
+                    else:
+                        report["ChannelInterp"] = {"Applied": False, "Reason": "No channels were removed"}
                     StagesToGo.remove('ChannelInterp')
                 else:
                     report["ChannelInterp"] = {

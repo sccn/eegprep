@@ -17,7 +17,9 @@ from eegprep.functions.studyfunc._study_utils import (
     channel_groups_holding,
     component_dataset_axis as _shared_component_dataset_axis,
     component_measure_axis as _shared_component_measure_axis,
+    dataset_identities,
     ensure_study,
+    pac_dataset_identities,
     range_mask,
 )
 
@@ -177,6 +179,8 @@ def std_readpac(
         clusters = clusters1
     if channels is not None:
         groups = _channel_groups(study, channels)
+        if all_channels_requested(channels):
+            groups = [group for group in groups if "pacdata" in group] or groups
         secondary = channels2
     else:
         cluster_index = _component_cluster_index(study, clusters)
@@ -188,6 +192,15 @@ def std_readpac(
             "STUDY PAC reading requires EEGPrep-owned pacdata caches; external LIMO/PAC toolbox output is not "
             "silently emulated"
         )
+    recorded = [(group, pac_dataset_identities(group)) for group in groups]
+    if any(ids is not None for _group, ids in recorded):
+        current = dataset_identities(study)
+        for group, ids in recorded:
+            if ids is not None and list(ids) != current:
+                raise ValueError(
+                    f"The PAC of {group.get('name', 'this channel')} was computed from other datasets; "
+                    "run std_pac again"
+                )
     # PAC caches selected together share the first group's axes; shape checks below catch incompatible groups.
     first = groups[0]
     times = np.asarray(first.get("pactimes", []), dtype=float)

@@ -25,7 +25,7 @@ from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 from eegprep.functions.studyfunc.std_saveindvar import std_saveindvar
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
-from tests.fixtures import create_test_eeg
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg
 
 
 def _eeg(setname="demo", *, subject="", condition="", group="", session=None, run=None, srate=250.0):
@@ -532,6 +532,48 @@ def test_pop_loadstudy_missing_mat_dataset_names_the_file(tmp_path):
 
     with pytest.raises(FileNotFoundError, match="missing.set"):
         pop_loadstudy(study_path)
+
+
+def _read_prefix(path, count):
+    with path.open("rb") as file:
+        return file.read(count)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"/annex/objects/SHA256E-s4788508--" + b"0f3a9c1d" * 8 + b".set\n",
+        b"",
+        b'{"name": "Cut", "datasetinfo": [',
+        b"\x89HDF\r\n\x1a\n" + b"\x00" * 64,
+        _read_prefix(SAMPLE_DATASET_PATH, 19),
+        _read_prefix(SAMPLE_DATASET_PATH, 100),
+        _read_prefix(SAMPLE_DATASET_PATH, 127),
+        _read_prefix(SAMPLE_DATASET_PATH, 5000),
+        _read_prefix(SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), 400),
+    ],
+    ids=[
+        "annex-pointer",
+        "empty",
+        "cut-json",
+        "not-text",
+        "mat-cut-19",
+        "mat-cut-100",
+        "mat-cut-127",
+        "mat-cut-5000",
+        "mat73-cut-400",
+    ],
+)
+def test_pop_loadstudy_unreadable_file_names_the_file(tmp_path, payload):
+    path = tmp_path / "pointer.study"
+    path.write_bytes(payload)
+    with pytest.raises(ValueError, match=r"pop_loadstudy.*pointer\.study.*not a valid STUDY file.*intact copy"):
+        pop_loadstudy(path, load_datasets=False)
+
+
+def test_pop_loadstudy_missing_study_file_stays_file_not_found(tmp_path):
+    with pytest.raises(FileNotFoundError, match="absent.study"):
+        pop_loadstudy(tmp_path / "absent.study", load_datasets=False)
 
 
 def test_pop_loadstudy_missing_dataset_fails_without_realigning_metadata(tmp_path):
