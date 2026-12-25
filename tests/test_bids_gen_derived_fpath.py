@@ -26,6 +26,31 @@ def _raw_fpath():
     return os.path.join(os.sep, 'data', 'ds001', 'sub-01', 'eeg', 'sub-01_task-rest_eeg.set')
 
 
+@pytest.mark.parametrize("cwd", ["ds/sub-01/eeg", "ds/sub-01", "ds", "."])
+def test_relative_recording_paths_match_absolute(tmp_path, monkeypatch, cwd):
+    ds = tmp_path / "ds"
+    recording = ds / "sub-01/eeg/sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    recording.touch()
+    monkeypatch.chdir(tmp_path / cwd)
+    relative = os.path.relpath(recording)
+
+    assert root_for_fpath(relative) == root_for_fpath(str(recording)) == str(ds)
+    assert gen_derived_fpath(relative, keyword="desc-cleaned") == gen_derived_fpath(
+        str(recording), keyword="desc-cleaned"
+    )
+
+
+def test_relative_derivatives_path_uses_dataset_root(tmp_path, monkeypatch):
+    ds = tmp_path / "ds"
+    recording = ds / "derivatives/eegprep/sub-01/eeg/sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    recording.touch()
+    monkeypatch.chdir(ds)
+
+    assert root_for_fpath(os.path.relpath(recording)) == str(ds)
+
+
 class TestGenDerivedFpath(unittest.TestCase):
     def test_relative_outputdir_under_dataset_root(self):
         expected = os.path.join(
@@ -34,7 +59,7 @@ class TestGenDerivedFpath(unittest.TestCase):
         for outputdir in ('eegprep', 'derivatives/eegprep'):
             with self.subTest(outputdir=outputdir):
                 out = gen_derived_fpath(_raw_fpath(), outputdir=outputdir, keyword='desc-cleaned')
-                self.assertEqual(out, expected)
+                self.assertEqual(out, os.path.abspath(expected))
 
     def test_outputdir_separators_and_dot_paths(self):
         root = os.path.join(os.sep, 'data', 'ds001')
@@ -68,7 +93,7 @@ class TestGenDerivedFpath(unittest.TestCase):
             'eeg',
             'sub-01_task-rest_desc-cleaned_eeg.set',
         )
-        self.assertEqual(out, expected)
+        self.assertEqual(out, os.path.abspath(expected))
         self.assertNotIn('{root}', out)
         self.assertNotIn('$', out)
 

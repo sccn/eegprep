@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 from pathlib import Path
 from typing import Any
 
@@ -83,6 +84,13 @@ def all_channels_requested(channels: Any) -> bool:
 def channel_groups_holding(study: dict[str, Any], field: str) -> list[dict[str, Any]]:
     """Return groups with this measure in their stored order."""
     return [group for group in study.get("changrp") or [] if isinstance(group, dict) and field in group]
+
+
+def pac_dataset_identities(group: dict[str, Any]) -> list[str] | None:
+    """Return the dataset identities a stored PAC was computed from, or ``None`` when none are recorded."""
+    measureinfo = group.get("measureinfo")
+    pac_info = measureinfo.get("pac") if isinstance(measureinfo, dict) else None
+    return pac_info.get("dataset_ids") if isinstance(pac_info, dict) else None
 
 
 def _alleeg_slots(ALLEEG: Any) -> list[dict[str, Any]]:
@@ -306,6 +314,20 @@ def dataset_path(info: dict[str, Any]) -> Path | None:
         return path
     filepath = str(info.get("filepath") or "")
     return Path(filepath) / filename if filepath else path
+
+
+def dataset_identities(study: dict[str, Any]) -> list[str]:
+    """Return one text identity per ``STUDY.datasetinfo`` row, in dataset order."""
+    identities = []
+    for row in study["datasetinfo"]:
+        values = []
+        for field in DATASETINFO_FIELDS:
+            if field == "index":
+                continue
+            value = row.get(field)
+            values.append("" if _empty_value(value) else str(_normalize_optional_number(value)))
+        identities.append(json.dumps(values))
+    return identities
 
 
 def trialinfo_from_eeg(eeg: dict[str, Any]) -> list[dict[str, Any]]:

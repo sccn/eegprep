@@ -8,6 +8,10 @@ amplitude-frequency values, and the parameter contract. For a STUDY, it stores
 `pacdata`, `pactimes`, `pacfreqs`, and `pacchannels2` under `STUDY.changrp` so
 `std_readpac` and `std_pacplot` can read the cache.
 
+A stored STUDY PAC is reused only when it was computed from the same datasets
+in the same order. Otherwise it is computed again. Use `recompute='on'` after
+changing a dataset in memory under the same name.
+
 STUDY PAC currently supports channel workflows. Component-cluster PAC and
 implicit interpolation/ICA-component removal remain explicit boundaries; run
 the relevant preprocessing step before computing PAC.

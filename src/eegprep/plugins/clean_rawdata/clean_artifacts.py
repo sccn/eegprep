@@ -16,6 +16,7 @@ from .asr_calibrate import ASRCalibrationError
 from .clean_asr import clean_asr
 from .clean_windows import clean_windows
 from .private.masks import mask_to_intervals
+from .private.options import burst_rejection_is_on
 from ...functions.adminfunc.eeg_options import apply_option_single, double_precision_inside
 from ...functions.miscfunc.misc import round_mat
 from ...functions.popfunc.eeg_eegrej import eeg_eegrej
@@ -74,7 +75,7 @@ def clean_artifacts(
     ChannelCriterionMaxBadTime: float = 0.5,
     BurstCriterionRefMaxBadChns: Union[float, str, None] = 0.075,
     BurstCriterionRefTolerances: Union[Tuple[float, float], str, None] = (-np.inf, 5.5),
-    BurstRejection: bool = False,
+    BurstRejection: Union[bool, str, None] = False,
     WindowCriterionTolerances: Union[Tuple[float, float], str, None] = (-np.inf, 7),
     FlatlineCriterion: Union[float, str, None] = 5.0,
     NumSamples: int = 50,
@@ -134,11 +135,11 @@ def clean_artifacts(
     BurstCriterionRefTolerances : tuple(float, float) or 'off'
         Power Z-score tolerances for selecting calibration windows in ASR. 'off' uses
         all data. Default (-inf, 5.5).
-    BurstRejection : bool
-        'on' to reject (drop) burst segments instead of reconstructing with ASR,
-        'off' to apply ASR repair. Default 'off'. If no unchanged stretch
-        longer than five samples remains, burst rejection logs a warning and
-        returns zero samples, one boundary event and an all-false
+    BurstRejection : bool or 'on'/'off' or None
+        True or 'on' rejects burst segments. False (default), 'off' or None
+        repairs them with ASR. Other values raise ValueError. If no unchanged
+        stretch longer than five samples remains, burst rejection logs a warning
+        and returns zero samples, one boundary event and an all-false
         ``etc['clean_sample_mask']`` of the original length.
     WindowCriterionTolerances : tuple(float, float) or 'off'
         Power Z-score bounds for final window removal. 'off' disables this stage.
@@ -183,7 +184,10 @@ def clean_artifacts(
     HP : dict
         EEG dataset after initial high-pass (drift removal).
     BUR : dict
-        EEG dataset after ASR burst repair (before final window removal).
+        EEG dataset after the burst stage, before final window removal.
+        With BurstRejection off it holds the ASR-repaired data. With
+        BurstRejection on it holds the kept samples from before ASR.
+        It is the same object as EEG when the window stage is off.
     removed_channels : ndarray of bool
         Mask indicating which channels were removed during cleaning.
     """
@@ -198,6 +202,7 @@ def clean_artifacts(
     if distance not in _DISTANCE_MODES:
         raise ValueError("Distance must be 'euclidian', 'euclidean', or 'riemannian'")
 
+    BurstRejection = burst_rejection_is_on(BurstRejection)
     EEG = copy.deepcopy(EEG)
     # The stages return the precision of their input, so single precision input would be rounded between them.
     EEG['data'] = np.asarray(EEG['data'], dtype=np.float64)
@@ -287,7 +292,6 @@ def clean_artifacts(
             )
 
     #                     4) Burst repair via ASR
-    BUR = EEG  # default in case ASR is skipped
     if not _is_off(BurstCriterion):
         logger.info('Applying ASR burst repair...')
         asr_options: dict[str, Any] = dict(
@@ -299,12 +303,12 @@ def clean_artifacts(
         )
         try:
             if BurstRejection:
-                BUR, repaired_mask = clean_asr(EEG, return_mask=True, **asr_options)
+                asr_eeg, repaired_mask = clean_asr(EEG, return_mask=True, **asr_options)
             else:
-                BUR = clean_asr(EEG, **asr_options)
+                asr_eeg = clean_asr(EEG, **asr_options)
         except ASRCalibrationError as exc:
             logger.warning("ASR calibration failed and the recording was left unchanged. %s", exc)
-            BUR = EEG
+            asr_eeg = EEG
             if BurstRejection:
                 repaired_mask = np.zeros(EEG['data'].shape[1], dtype=bool)
 
@@ -332,7 +336,10 @@ def clean_artifacts(
 
             EEG['etc']['clean_sample_mask'] = sample_mask
         else:
-            EEG = BUR
+            EEG = asr_eeg
+
+    # clean_artifacts.m lines 313-315: BUR is EEG after the burst stage.
+    BUR = EEG
 
     #                     5) Post‑clean windows stage
     if not _is_off(WindowCriterion) and not _is_off(WindowCriterionTolerances):
