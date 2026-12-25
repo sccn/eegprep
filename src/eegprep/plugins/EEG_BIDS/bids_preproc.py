@@ -143,7 +143,7 @@ def _record_steps(EEG: dict, report: dict, stages: tuple[str, ...]) -> None:
     # A JSON string preserves nulls and numeric types through the .set round trip.
     steps = _recorded_steps(EEG)
     steps.update({stage: report[stage] for stage in stages})
-    EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(steps), allow_nan=False)
+    EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(json_safe(steps)), allow_nan=False)
 
 
 def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str], default: Any):
