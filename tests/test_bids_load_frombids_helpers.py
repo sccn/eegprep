@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -60,6 +61,39 @@ def _write_edf_bids_dataset(root: Path) -> Path:
         "onset\tduration\ttrial_type\n0.0\t0.5\tA\n1.0\t0.5\tB\n5.0\t0.5\tD\n"
     )
     return edf_path
+
+
+@pytest.mark.parametrize("cwd", ["ds/sub-02/eeg", "ds/sub-02", "ds", "."])
+def test_pop_load_frombids_relative_path_uses_subject_sidecars(tmp_path: Path, monkeypatch, cwd: str) -> None:
+    first = _write_edf_bids_dataset(tmp_path / "ds")
+    eeg_dir = tmp_path / "ds/sub-02/eeg"
+    eeg_dir.mkdir(parents=True)
+    for source in first.parent.iterdir():
+        shutil.copyfile(source, eeg_dir / source.name.replace("sub-01", "sub-02"))
+    recording = eeg_dir / "sub-02_task-x_eeg.edf"
+    sidecar = recording.with_suffix(".json")
+    metadata = json.loads(sidecar.read_text())
+    metadata["EEGReference"] = "Pz"
+    sidecar.write_text(json.dumps(metadata))
+    channels = eeg_dir / "sub-02_task-x_channels.tsv"
+    channels.write_text(channels.read_text().replace("EEG", "MISC"))
+    monkeypatch.chdir(tmp_path / cwd)
+
+    eeg, report = pop_load_frombids(
+        os.path.relpath(recording), infer_locations=False, return_report=True, verbose=False
+    )
+    full, full_report = pop_load_frombids(str(recording), infer_locations=False, return_report=True, verbose=False)
+
+    assert eeg["subject"] == full["subject"] == "02"
+    assert eeg["etc"]["BIDS"] == full["etc"]["BIDS"]
+    assert eeg["etc"]["BIDS"]["EEGReference"] == "Pz"
+    assert [ch["type"] for ch in eeg["chanlocs"]] == [ch["type"] for ch in full["chanlocs"]] == ["MISC", "MISC"]
+    assert [(ev["type"], ev["latency"]) for ev in eeg["event"]] == [(ev["type"], ev["latency"]) for ev in full["event"]]
+    assert np.array_equal(eeg["data"], full["data"])
+    assert Path(report["ChanlocsFrom"]) == channels.relative_to(tmp_path / "ds")
+    assert Path(report["EventsFrom"]) == Path("sub-02/eeg/sub-02_task-x_events.tsv")
+    for key in ("ChanlocsFrom", "EventsFrom", "Warnings"):
+        assert report[key] == full_report[key]
 
 
 def test_raw_edf_loader_returns_one_based_event_latencies(tmp_path: Path) -> None:
