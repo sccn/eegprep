@@ -717,40 +717,6 @@ def test_report_relpath_is_relative_to_dataset_root(bids_recording, given):
     assert input_file["Relpath"] == "sub-01/eeg/sub-01_task-rest_eeg.set"
 
 
-def test_use_hashes_ignores_report_and_stage_file_options(tmp_path):
-    pytest.importorskip("bids")
-    recording = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
-    recording.parent.mkdir(parents=True)
-    (tmp_path / "dataset_description.json").write_text('{"Name": "Test", "BIDSVersion": "1.9.0"}')
-    shutil.copy(SAMPLE_DATASET_PATH.parent / "eeglab_data_hdf5.set", recording)
-    out = tmp_path / "derivatives" / "eegprep"
-
-    def recordings(**options):
-        bids_preproc(
-            str(recording),
-            OutputDir=str(out),
-            NumJobs=1,
-            UseHashes=True,
-            Highpass="off",
-            FlatlineCriterion="off",
-            ChannelCriterion="off",
-            LineNoiseCriterion="off",
-            BurstCriterion="off",
-            WindowCriterion="off",
-            **options,
-        )
-        return sorted(p.name for p in (out / "sub-01" / "eeg").iterdir() if p.suffix == ".set")
-
-    plain = recordings()
-    assert len(plain) == 2  # desc-cleaned and desc-final
-    assert recordings(ReportDir="reports") == plain
-    assert recordings(WithReport=False) == plain
-    assert recordings(SaveIntermediateStages=True, IntermediateDir=str(tmp_path / "stages")) == plain
-    # MaxMem and availableRAM_GB set the number of ASR blocks, which changes the cleaned data.
-    assert len(recordings(MaxMem=128)) == 4
-    assert len(recordings(availableRAM_GB=1.0)) == 6
-
-
 @pytest.mark.parametrize("use_hashes", [False, True])
 def test_rerun_with_saved_iclabel_file_skips_ica(bids_recording, monkeypatch, use_hashes):
     pytest.importorskip("onnxruntime")
@@ -795,11 +761,8 @@ def test_rerun_with_saved_iclabel_file_skips_ica(bids_recording, monkeypatch, us
     assert len(ica_runs) == 1
 
 
-@pytest.mark.parametrize(
-    ("first_algorithm", "use_hashes", "with_report"),
-    [("picard", False, True), ("picard", False, False), ("runica", True, True)],
-)
-def test_rerun_keeps_ica_type_of_file_without_step_record(bids_recording, first_algorithm, use_hashes, with_report):
+@pytest.mark.parametrize("with_report", [True, False])
+def test_rerun_keeps_ica_type_of_file_without_step_record(bids_recording, with_report):
     pytest.importorskip("onnxruntime")
     pytest.importorskip("picard")
     ds, recording = bids_recording
@@ -808,7 +771,6 @@ def test_rerun_keeps_ica_type_of_file_without_step_record(bids_recording, first_
     opts = dict(
         OutputDir=str(out),
         NumJobs=1,
-        UseHashes=use_hashes,
         WithReport=with_report,
         WithICLabel=True,
         ChannelCriterion="off",
@@ -816,22 +778,55 @@ def test_rerun_keeps_ica_type_of_file_without_step_record(bids_recording, first_
         BurstCriterion="off",
         WindowCriterion="off",
     )
-    bids_preproc(str(recording), ICAAlgorithm=first_algorithm, **opts)
+    bids_preproc(str(recording), ICAAlgorithm="picard", **opts)
     for path in [*out.rglob("*_desc-cleaned*_eeg.set"), *out.rglob("*_desc-iclabel*_eeg.set")]:
         eeg = pop_loadset(str(path))
         del eeg["etc"]["bids_preproc_steps"]  # EEGPrep 0.6.0 saved no step record
         pop_saveset(eeg, str(path))
-    first_reports = set(out.rglob("*_desc-report*_eeg.json")) if use_hashes else set()
 
     bids_preproc(str(recording), ICAAlgorithm="runica", EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **opts)
 
-    expected = {"Type": first_algorithm.upper()}
+    expected = {"Type": "PICARD"}
     reports = set(out.rglob("*_desc-report*_eeg.json"))
     (sidecar,) = set(out.rglob("*_eeg.json")) - reports
     assert json.loads(sidecar.read_text(encoding="utf-8"))["SoftwareFilters"]["eeg_runica"] == expected
-    assert len(reports - first_reports) == with_report
-    for report in reports - first_reports:
+    assert len(reports) == with_report
+    for report in reports:
         assert json.loads(report.read_text(encoding="utf-8"))["ICA"] == {**expected, "Applied": True}
+
+
+def test_use_hashes_ignores_report_and_stage_file_options(tmp_path):
+    pytest.importorskip("bids")
+    recording = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text('{"Name": "Test", "BIDSVersion": "1.9.0"}')
+    shutil.copy(SAMPLE_DATASET_PATH.parent / "eeglab_data_hdf5.set", recording)
+    out = tmp_path / "derivatives" / "eegprep"
+
+    def recordings(**options):
+        bids_preproc(
+            str(recording),
+            OutputDir=str(out),
+            NumJobs=1,
+            UseHashes=True,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            **options,
+        )
+        return sorted(p.name for p in (out / "sub-01" / "eeg").iterdir() if p.suffix == ".set")
+
+    plain = recordings()
+    assert len(plain) == 2  # desc-cleaned and desc-final
+    assert recordings(ReportDir="reports") == plain
+    assert recordings(WithReport=False) == plain
+    assert recordings(SaveIntermediateStages=True, IntermediateDir=str(tmp_path / "stages")) == plain
+    # MaxMem and availableRAM_GB set the number of ASR blocks, which changes the cleaned data.
+    assert len(recordings(MaxMem=128)) == 4
+    assert len(recordings(availableRAM_GB=1.0)) == 6
 
 
 class TestCoordsToMm(unittest.TestCase):

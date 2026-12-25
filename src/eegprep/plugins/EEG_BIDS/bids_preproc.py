@@ -939,9 +939,6 @@ def bids_preproc(
                             pop_saveset(EEG, fpath_picard)
                         save_stage(EEG, 9, 'ica')
                     StagesToGo.remove('ICA')
-                    if UseHashes:
-                        # Files from EEGPrep 0.6.0 do not name their ICA; the options hash does.
-                        report["ICA"] = {"Type": ICAAlgorithm.upper(), "Applied": True}
                 else:
                     report["ICA"] = {
                         "Applied": False,
