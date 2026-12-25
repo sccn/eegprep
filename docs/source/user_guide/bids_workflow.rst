@@ -276,6 +276,11 @@ For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.
 
+Each recording gets a JSON report, such as
+``sub-01_task-rest_desc-report_report.json``, that lists what each stage did
+and any errors. The report is separate from the ``_eeg.json`` sidecar.
+Set ``ReportDir`` to save reports in another folder.
+
 Batch Script Pattern
 ====================
 

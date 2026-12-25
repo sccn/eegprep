@@ -96,7 +96,7 @@ def test_report_names_failed_stage_after_cached_stages(tmp_path):
     pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(src))
     deriv = tmp_path / "derivatives" / "eegprep"
     deriv.mkdir(parents=True)
-    report_path = deriv / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
+    report_path = deriv / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_report.json"
     early = dict(
         SamplingRate=100,
         WithICA=True,
@@ -323,7 +323,7 @@ def test_creates_missing_output_folder(tmp_path):
     derivatives = tmp_path / "derivatives" / "eegprep"
     desc = json.loads((derivatives / "dataset_description.json").read_text(encoding="utf-8"))
     assert desc["DatasetType"] == "derivative"
-    report_path = derivatives / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
+    report_path = derivatives / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_report.json"
     assert json.loads(report_path.read_text(encoding="utf-8"))["Errors"] == []
 
 
@@ -526,7 +526,7 @@ def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, bids_recor
     output_eeg = derivatives / "sub-01" / "eeg"
     assert (output_eeg / "sub-01_task-rest_desc-final_eeg.set").is_file()
     report_dir = derivatives / reportdir if reportdir else output_eeg
-    report = report_dir / "sub-01_task-rest_desc-report_eeg.json"
+    report = report_dir / "sub-01_task-rest_desc-report_report.json"
     assert json.loads(report.read_text(encoding="utf-8"))["Errors"] == []
     assert not (recording.parent / "derivatives").exists()
 
@@ -638,7 +638,7 @@ def test_report_strict_json_default_cleaning(tmp_path):
 
     bids_preproc(str(tmp_path), NumJobs=1)
 
-    report = _strict_json(output / "sub-01_task-rest_desc-report_eeg.json")
+    report = _strict_json(output / "sub-01_task-rest_desc-report_report.json")
     sidecar = _strict_json(output / "sub-01_task-rest_eeg.json")
     assert report["Errors"] == []
     cleaning = report["CleanArtifacts"]
@@ -663,11 +663,45 @@ def test_report_strict_json_after_epoching_error(tmp_path):
     )
 
     assert not (output / "sub-01_task-rest_eeg.json").exists()
-    report = _strict_json(output / "sub-01_task-rest_desc-report_eeg.json")
+    report = _strict_json(output / "sub-01_task-rest_desc-report_report.json")
     assert report["Epoching"]["Applied"] == "Error"
     assert len(report["Errors"]) == 1
     assert report["CleanArtifacts"]["BurstCriterionRefTolerances"] == ["-inf", 5.5]
     assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
+
+
+def test_report_is_not_the_sidecar_of_a_desc_report_sibling(tmp_path):
+    pytest.importorskip("bids")
+    output = _prepare_bids_dataset(tmp_path)
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(eeg_dir / "sub-01_task-rest_desc-report_eeg.set"))
+
+    for name in ("sub-01_task-rest_eeg.set", "sub-01_task-rest_desc-report_eeg.set"):
+        bids_preproc(
+            str(eeg_dir / name),
+            NumJobs=1,
+            SkipIfPresent=True,
+            CommonAverageReference=True,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            ReturnData=False,
+        )
+
+    reports = sorted(output.glob("*_report.json"))
+    sidecars = sorted(output.glob("*_eeg.json"))
+    assert output / "sub-01_task-rest_desc-report_report.json" in reports
+    assert len(reports) == 2 and len(sidecars) == 2
+    for path in reports:
+        content = _strict_json(path)
+        assert content["Errors"] == [] and "SamplingFrequency" not in content
+    for path in sidecars:
+        content = _strict_json(path)
+        assert content["SamplingFrequency"] == 128
+        assert "Errors" not in content and "LastUpdated" not in content
 
 
 if __name__ == '__main__':
