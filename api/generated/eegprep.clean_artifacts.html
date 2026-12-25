@@ -668,7 +668,10 @@ of the original length.</p>
 </dd>
 <dt>HP<span class="classifier">dict</span></dt><dd><p>EEG dataset after initial high-pass (drift removal).</p>
 </dd>
-<dt>BUR<span class="classifier">dict</span></dt><dd><p>EEG dataset after ASR burst repair (before final window removal).</p>
+<dt>BUR<span class="classifier">dict</span></dt><dd><p>EEG dataset after the burst stage, before final window removal.
+With BurstRejection off it holds the ASR-repaired data. With
+BurstRejection on it holds the kept samples from before ASR.
+It is the same object as EEG when the window stage is off.</p>
 </dd>
 <dt>removed_channels<span class="classifier">ndarray of bool</span></dt><dd><p>Mask indicating which channels were removed during cleaning.</p>
 </dd>

@@ -531,6 +531,9 @@ description. Previously, it raised <code class="docutils literal notranslate"><s
 any recording if the folder was missing and the dataset root had no extra
 file to copy, such as a README or <code class="docutils literal notranslate"><span class="pre">participants.tsv</span></code>. (#1394)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now marks the step that failed as <code class="docutils literal notranslate"><span class="pre">Error</span></code> in the recording report when earlier steps were loaded from cached files or no channels needed interpolation. (#1382)</p></li>
+<li><p>With burst rejection on, the third output of <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> now contains
+the retained samples with their values from before ASR. The first output
+is unchanged, as is the third output when burst rejection is off. (#1381)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_getepochevent</span></code> now checks event types in the order you list them.
 This can change how <code class="docutils literal notranslate"><span class="pre">pop_erpimage</span></code> sorts trials when several types match
 in the same epoch. For example, listing <code class="docutils literal notranslate"><span class="pre">rt</span></code> before <code class="docutils literal notranslate"><span class="pre">square</span></code> selects the

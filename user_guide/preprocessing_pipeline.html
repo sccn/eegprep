@@ -678,8 +678,11 @@ string:</p>
 <span class="p">)</span>
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> returns four values. Scripts that only need the cleaned EEG
-should use the first value or call <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> returns four values. Before final window removal,
+<code class="docutils literal notranslate"><span class="pre">burst_state</span></code> holds the data repaired by ASR when <code class="docutils literal notranslate"><span class="pre">BurstRejection=False</span></code> and
+the retained samples from before ASR when <code class="docutils literal notranslate"><span class="pre">BurstRejection=True</span></code>.
+Scripts that only need the cleaned EEG should use the first value or call
+<code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">clean_drifts</span></code> and the channel cleaners can replace the samples of the
 dataset passed in. They compute in float64 and return float32 samples when the
 input was float32. <code class="docutils literal notranslate"><span class="pre">clean_windows</span></code>
