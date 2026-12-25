@@ -683,10 +683,7 @@ optionally single-trial values, in the current standalone cache rather than
 EEGLAB sidecar measure files.</p>
 <p>Channel precomputation matches channels by label across datasets in the merged
 montage order from <code class="docutils literal notranslate"><span class="pre">eeg_mergelocs</span></code>. Repeated channel labels raise an error.
-A missing requested channel also raises an error unless interpolation is on. A study precomputed with
-an earlier version of EEGPrep whose datasets do not share the same channel order
-must be recomputed with <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>, because <code class="docutils literal notranslate"><span class="pre">recompute='off'</span></code> keeps
-the cached values.</p>
+A missing requested channel also raises an error unless interpolation is on.</p>
 <p>If you change the component selection with <code class="docutils literal notranslate"><span class="pre">allcomps='on'</span></code> or by editing
 <code class="docutils literal notranslate"><span class="pre">STUDY['datasetinfo'][n]['comps']</span></code>, <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> recomputes the requested
 measures and removes all stored measures from the previous selection.
@@ -696,6 +693,15 @@ with <code class="docutils literal notranslate"><span class="pre">NaN</span></co
 For example, two datasets with 32 and 31 components contribute 63 pairs.
 The component axis has 32 positions, and only the second dataset has
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code> in place of component 32.</p>
+<p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> reuses measures only for the same datasets in the same order.
+If you add, remove, replace, rename or reorder datasets, the next call for
+channels or components recomputes the requested measures and discards the
+other stored measures for that target. Changing a subject, condition, group,
+session or run in <code class="docutils literal notranslate"><span class="pre">STUDY.datasetinfo</span></code> has the same effect. A STUDY from an
+earlier version without dataset identities needs this update once.</p>
+<p>EEGPrep checks the set name, file name, folder and dataset metadata. If you
+change data in memory without changing these values, use <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>
+for each measure you need.</p>
 <p>For channel measures, <code class="docutils literal notranslate"><span class="pre">rmicacomps='on'</span></code> removes flagged ICA components and
 <code class="docutils literal notranslate"><span class="pre">rmicacomps='processica'</span></code> removes unflagged ones. Use <code class="docutils literal notranslate"><span class="pre">rmclust=[2,</span> <span class="pre">3]</span></code> to
 also remove components from clusters 2 and 3, counting each component once.

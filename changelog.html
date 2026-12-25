@@ -606,6 +606,12 @@ sample. (#1370)</p>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">allcomps='on'</span></code>, <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> now keeps every component of each
 dataset even when other datasets have fewer components, filling missing
 positions with <code class="docutils literal notranslate"><span class="pre">NaN</span></code>. (#1368)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> now reuses channel or component measures only for the same
+datasets in the same order. Adding, removing, replacing, renaming or reordering
+datasets makes the next call recompute the requested measures and discard the
+others for that target. Older STUDYs without dataset identities need this
+update once. Use <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code> if you change data in memory without
+changing the dataset names or metadata. (#1367)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> no longer returns measures from an earlier component selection, and it computes component ERSP and ITC when subjects select different components. (#1365)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> now keeps stored measures on other channels and measures
 omitted from a later call. Recomputing a measure still removes its old
