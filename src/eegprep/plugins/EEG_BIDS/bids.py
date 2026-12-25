@@ -54,7 +54,7 @@ bids_suffixes = (
 
 def root_for_fpath(fn: str) -> str:
     """Get the root directory of a BIDS dataset from a file path within it."""
-    normpath = os.path.normpath(fn)
+    normpath = os.path.abspath(fn)
     pathparts = normpath.split(os.sep)
     # strip off the filename portion, if any
     if not os.path.isdir(normpath):
@@ -129,8 +129,13 @@ def gen_derived_fpath(
         if any and if it's recognized as such).
     extension : str
         File extension for the newly generated file.
+
+    Returns
+    -------
+    str
+        Absolute path to the derived file when using the default output directory.
     """
-    fn = raw_fn
+    fn = os.path.abspath(raw_fn)
     root = root_for_fpath(fn)
     basedir = os.path.dirname(fn)
     root_relative = os.path.relpath(basedir, root)
