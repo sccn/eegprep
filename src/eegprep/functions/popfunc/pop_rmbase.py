@@ -208,6 +208,12 @@ def _apply_pop_rmbase_one(
     channel_indices, history_chanlist = _resolve_channel_indices(output, chanlist)
     if data.ndim == 2:
         data = _remove_continuous_baseline(output, data, channel_indices, baseline_indices)
+    elif baseline_indices.size == 1:
+        # rmbase() reads a single index as its whole-epoch flag (rmbase.m:57).
+        # pop_rmbase.m:201-204 takes the mean itself for epochs, so one
+        # baseline sample is subtracted from each epoch.
+        block = data[channel_indices, :, :]
+        data[channel_indices, :, :] = block - block[:, baseline_indices, :]
     else:
         data[channel_indices, :, :] = rmbase(data[channel_indices, :, :], pnts, baseline_indices + 1)
 
