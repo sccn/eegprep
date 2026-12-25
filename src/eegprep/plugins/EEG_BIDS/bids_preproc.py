@@ -113,11 +113,18 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
 
 
 def _check_read_access(fpath: str) -> None:
-    """Raise PermissionError if a stored .set file or its .fdt file cannot be opened."""
+    """Raise PermissionError if a stored .set or .fdt file cannot be opened, or another program is writing the .set."""
     for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
         if os.path.exists(path):
             with open(path, 'rb'):
                 pass
+    if os.path.isfile(fpath) and _is_hdf5_file(fpath):
+        try:
+            h5py.File(fpath, 'r').close()
+        except BlockingIOError as exc:
+            raise PermissionError(errno.EACCES, 'The file is open in another program', fpath) from exc
+        except OSError:
+            pass  # a damaged file may be replaced
 
 
 def _access_denied(path: str) -> bool:
@@ -1060,6 +1067,9 @@ def bids_preproc(
                         if SkipIfPresent and save_ica:
                             # an .fdt left without its .set may hold the only copy of the samples
                             _check_read_access(fpath_picard)
+                        if SkipIfPresent and WithICLabel and os.path.exists(fpath_iclabel):
+                            # the new ICA would replace this file, so stop before computing it
+                            _check_read_access(fpath_iclabel)
                         if ICAAlgorithm == 'picard':
                             EEG = eeg_picard(EEG)
                         elif ICAAlgorithm == 'amica':

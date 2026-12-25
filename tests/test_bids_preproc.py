@@ -1389,6 +1389,54 @@ def test_skip_if_present_false_replaces_protected_final_fdt(tmp_path):
     assert samples.read_bytes() != marked
 
 
+def _last_error(root):
+    (report,) = (root / "derivatives").rglob("*desc-report*.json")
+    return json.loads(report.read_text(encoding="utf-8"))["Errors"][-1]["Message"]
+
+
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+@pytest.mark.parametrize(
+    ("stage", "options"),
+    [
+        ("desc-picard", {"WithICA": True}),
+        ("desc-iclabel", {"WithICLabel": True}),
+        ("desc-epoch", {"EpochEvents": ["square"], "EpochLimits": (-0.2, 0.5)}),
+        ("desc-final", {}),
+    ],
+)
+def test_stage_with_unreadable_cleaning_id_is_kept(tmp_path, stage, options):
+    options = dict(options, BurstCriterion="off", WindowCriterion="off")
+    root, final = _dataset_with_final_file(tmp_path, **options)
+    protected = final.with_name(final.name.replace("desc-final", stage))
+    files = [path for path in final.parent.iterdir() if path.suffix in (".set", ".fdt")]
+    before = {path: path.read_bytes() for path in files}
+    assert protected in before
+
+    with _read_denied(protected):
+        if os.name != "nt" and os.access(protected, os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        bids_preproc(str(root), NumJobs=1, **options)
+
+    assert {path: path.read_bytes() for path in files if path.exists()} == before
+    assert protected.name in _last_error(root)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_final_file_open_in_another_process_is_kept_without_returned_data(tmp_path):
+    root, final = _dataset_with_final_file(tmp_path)
+    pop_saveset(pop_loadset(str(final)), str(final), version="7.3")
+    samples_id = final.with_suffix(".fdt").stat().st_ino
+
+    with dataset_open_in_another_process(final):
+        bids_preproc(str(root), NumJobs=1)
+
+    with h5py.File(final) as file:
+        assert file.attrs["edited"] == 1
+    assert final.with_suffix(".fdt").stat().st_ino == samples_id
+    assert final.name in _last_error(root)
+
+
 def test_numpy_options_write_same_json_as_plain_values(tmp_path):
     pytest.importorskip("bids")
     plain = tmp_path / "plain"
