@@ -14,7 +14,9 @@ STUDY, ALLEEG, com = pop_importbids("bids_root", return_com=True)
 A single file returns that dataset. A directory returns `(STUDY, ALLEEG)`:
 EEGPrep scans for supported EEG files, copies each dataset into
 `derivatives/eeglab` (or `outputdir`), and writes a `.study` file there. The
-raw BIDS folder is not modified. The File menu import shows the options
+raw BIDS folder is not modified. The task label from each BIDS file name is
+stored in `EEG["task"]`, and for a folder import also in
+`STUDY["datasetinfo"]`. The File menu import shows the options
 dialog first: study name, channel locations, the events column used as the
 event type, and optional task, session, run, and subject filters. The event
 type popup lists fields from visible `events.tsv` files with `value` first.

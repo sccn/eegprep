@@ -567,6 +567,8 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'run': _matlab_label(EEG, 'run'),
         'roi': _matlab_empty_struct_if_missing(EEG, 'roi'),
     }
+    if EEG.get('task') is not None:
+        eeglab_dict['task'] = _string_field(EEG['task'])
 
     # add 1 to EEG['icachansind'] to make it 1-based
     if isinstance(eeglab_dict['icachansind'], list):

@@ -105,7 +105,10 @@ with ``sub-001``, ``sub-002``, and so on, and ``participants.tsv`` has one
 row per subject. The export dialog records a command you can run again in
 ``eegprep-console``. EEGLAB leaves that history command empty. Importing a
 BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
-``(STUDY, ALLEEG)``. A single file still returns that dataset. The import
+``(STUDY, ALLEEG)``. The task label from each BIDS file name is stored in
+``EEG["task"]``, and for a folder import also in ``STUDY["datasetinfo"]``.
+``pop_exportbids`` uses ``EEG["task"]`` before its ``task`` argument. A single
+file still returns that dataset. The import
 field "Import only the following participant indices" takes 1-based positions in
 ``participants.tsv`` (or in the sorted ``sub-*`` folders when that file is
 missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``

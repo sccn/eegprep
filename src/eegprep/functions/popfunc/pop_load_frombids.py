@@ -193,6 +193,8 @@ def pop_load_frombids(
         metadata: Dict[str, Any] = metadata_for_bids_file(layout, filename, include_entities=True)
 
         EEG['subject'] = metadata.get('subject', '')
+        if metadata.get('task'):
+            EEG['task'] = metadata['task']
         if EEG['ref'] == 'unknown':
             EEG['ref'] = metadata.get('EEGReference', 'unknown')
         EEG['etc']['BIDS'] = metadata
