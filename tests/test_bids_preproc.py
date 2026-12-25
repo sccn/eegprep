@@ -753,94 +753,6 @@ def _prepare_bids_dataset(root):
     return output / "sub-01" / "eeg"
 
 
-def test_numpy_options_write_same_json_as_plain_values(tmp_path):
-    pytest.importorskip("bids")
-    plain = tmp_path / "plain"
-    numpy_options = tmp_path / "numpy"
-    recording = "sub-01/eeg/sub-01_task-rest_eeg.set"
-    (plain / recording).parent.mkdir(parents=True)
-    (plain / "dataset_description.json").write_text(json.dumps({"Name": "Test", "BIDSVersion": "1.9.0"}))
-    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), point=[1, 2305])
-    pop_saveset(eeg, str(plain / recording))
-    shutil.copytree(plain, numpy_options)
-
-    def run(folder, **options):
-        out = folder / "derivatives" / "eegprep"
-        bids_preproc(
-            str(folder / recording),
-            OutputDir=str(out),
-            NumJobs=1,
-            Highpass="off",
-            FlatlineCriterion="off",
-            ChannelCriterion="off",
-            LineNoiseCriterion="off",
-            BurstCriterion="off",
-            WindowCriterion="off",
-            **options,
-        )
-        results = out / "sub-01" / "eeg"
-        report = json.loads((results / "sub-01_task-rest_desc-report_eeg.json").read_text())
-        assert report["Errors"] == []
-        del report["LastUpdated"]
-        return (results / "sub-01_task-rest_eeg.json").read_text(), report
-
-    expected = run(
-        plain,
-        SamplingRate=100,
-        NumSamples=50,
-        ChannelCriterionMaxBadTime=0.5,
-        WindowCriterionTolerances=(-np.inf, 7.0),
-        BurstCriterionRefTolerances=(-np.inf, 5.5),
-    )
-    actual = run(
-        numpy_options,
-        SamplingRate=np.int64(100),
-        NumSamples=np.int32(50),
-        ChannelCriterionMaxBadTime=np.float32(0.5),
-        WindowCriterionTolerances=np.array([-np.inf, 7.0]),
-        BurstCriterionRefTolerances=np.array([-np.inf, 5.5]),
-    )
-    assert actual == expected
-
-
-def test_report_strict_json_default_cleaning(tmp_path):
-    pytest.importorskip("bids")
-    output = _prepare_bids_dataset(tmp_path)
-
-    bids_preproc(str(tmp_path), NumJobs=1)
-
-    report = _strict_json(output / "sub-01_task-rest_desc-report_eeg.json")
-    sidecar = _strict_json(output / "sub-01_task-rest_eeg.json")
-    assert report["Errors"] == []
-    cleaning = report["CleanArtifacts"]
-    filters = sidecar["SoftwareFilters"]["clean_artifacts"]
-    assert cleaning["BurstCriterionRefTolerances"] == filters["BurstCriterionRefTolerances"] == ["-inf", 5.5]
-    assert cleaning["WindowCriterionTolerances"] == filters["WindowCriterionTolerances"] == ["-inf", 7]
-
-
-def test_report_strict_json_after_epoching_error(tmp_path):
-    pytest.importorskip("bids")
-    output = _prepare_bids_dataset(tmp_path)
-
-    bids_preproc(
-        str(tmp_path),
-        NumJobs=1,
-        ChannelCriterion="off",
-        LineNoiseCriterion="off",
-        BurstCriterion="off",
-        WindowCriterion="off",
-        EpochEvents=["square"],
-        EpochLimits=(-1, 2, 3),
-    )
-
-    assert not (output / "sub-01_task-rest_eeg.json").exists()
-    report = _strict_json(output / "sub-01_task-rest_desc-report_eeg.json")
-    assert report["Epoching"]["Applied"] == "Error"
-    assert len(report["Errors"]) == 1
-    assert report["CleanArtifacts"]["BurstCriterionRefTolerances"] == ["-inf", 5.5]
-    assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
-
-
 def _create_60s_bids_dataset(tmp_path):
     pytest.importorskip("bids")
     root = tmp_path / "ds"
@@ -991,6 +903,94 @@ def test_skip_if_present_false_replaces_protected_final_fdt(tmp_path):
         if samples.exists():
             samples.chmod(0o600)
     assert samples.read_bytes() != marked
+
+
+def test_numpy_options_write_same_json_as_plain_values(tmp_path):
+    pytest.importorskip("bids")
+    plain = tmp_path / "plain"
+    numpy_options = tmp_path / "numpy"
+    recording = "sub-01/eeg/sub-01_task-rest_eeg.set"
+    (plain / recording).parent.mkdir(parents=True)
+    (plain / "dataset_description.json").write_text(json.dumps({"Name": "Test", "BIDSVersion": "1.9.0"}))
+    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), point=[1, 2305])
+    pop_saveset(eeg, str(plain / recording))
+    shutil.copytree(plain, numpy_options)
+
+    def run(folder, **options):
+        out = folder / "derivatives" / "eegprep"
+        bids_preproc(
+            str(folder / recording),
+            OutputDir=str(out),
+            NumJobs=1,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            **options,
+        )
+        results = out / "sub-01" / "eeg"
+        report = json.loads((results / "sub-01_task-rest_desc-report_eeg.json").read_text())
+        assert report["Errors"] == []
+        del report["LastUpdated"]
+        return (results / "sub-01_task-rest_eeg.json").read_text(), report
+
+    expected = run(
+        plain,
+        SamplingRate=100,
+        NumSamples=50,
+        ChannelCriterionMaxBadTime=0.5,
+        WindowCriterionTolerances=(-np.inf, 7.0),
+        BurstCriterionRefTolerances=(-np.inf, 5.5),
+    )
+    actual = run(
+        numpy_options,
+        SamplingRate=np.int64(100),
+        NumSamples=np.int32(50),
+        ChannelCriterionMaxBadTime=np.float32(0.5),
+        WindowCriterionTolerances=np.array([-np.inf, 7.0]),
+        BurstCriterionRefTolerances=np.array([-np.inf, 5.5]),
+    )
+    assert actual == expected
+
+
+def test_report_strict_json_default_cleaning(tmp_path):
+    pytest.importorskip("bids")
+    output = _prepare_bids_dataset(tmp_path)
+
+    bids_preproc(str(tmp_path), NumJobs=1)
+
+    report = _strict_json(output / "sub-01_task-rest_desc-report_eeg.json")
+    sidecar = _strict_json(output / "sub-01_task-rest_eeg.json")
+    assert report["Errors"] == []
+    cleaning = report["CleanArtifacts"]
+    filters = sidecar["SoftwareFilters"]["clean_artifacts"]
+    assert cleaning["BurstCriterionRefTolerances"] == filters["BurstCriterionRefTolerances"] == ["-inf", 5.5]
+    assert cleaning["WindowCriterionTolerances"] == filters["WindowCriterionTolerances"] == ["-inf", 7]
+
+
+def test_report_strict_json_after_epoching_error(tmp_path):
+    pytest.importorskip("bids")
+    output = _prepare_bids_dataset(tmp_path)
+
+    bids_preproc(
+        str(tmp_path),
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        EpochEvents=["square"],
+        EpochLimits=(-1, 2, 3),
+    )
+
+    assert not (output / "sub-01_task-rest_eeg.json").exists()
+    report = _strict_json(output / "sub-01_task-rest_desc-report_eeg.json")
+    assert report["Epoching"]["Applied"] == "Error"
+    assert len(report["Errors"]) == 1
+    assert report["CleanArtifacts"]["BurstCriterionRefTolerances"] == ["-inf", 5.5]
+    assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
 
 
 if __name__ == '__main__':
