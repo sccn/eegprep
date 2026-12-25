@@ -565,6 +565,64 @@ class TestCoordsToMm(unittest.TestCase):
                 np.testing.assert_array_equal(out, original * factor)
 
 
+def _dataset_with_cleaned_file(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "ds"
+    (root / "sub-01" / "eeg").mkdir(parents=True)
+    (root / "README").write_text("Sample EEG recording")
+    EEG = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60])
+    pop_saveset(EEG, str(root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"))
+
+    bids_preproc(str(root), NumJobs=1)
+    (cleaned,) = (root / "derivatives").rglob("*desc-cleaned*.set")
+    for final in (root / "derivatives").rglob("*desc-final*.set"):
+        final.unlink()
+    return root, cleaned
+
+
+def test_truncated_cleaned_file_is_recomputed(tmp_path):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+    intact = cleaned.read_bytes()
+    cleaned.write_bytes(intact[: len(intact) // 2])
+
+    (result,) = bids_preproc(str(root), NumJobs=1, SkipIfPresent=True, ReturnData=True)
+
+    assert result is not None
+    assert pop_loadset(str(cleaned))["data"].shape[0] > 0
+    assert list((root / "derivatives").rglob("*desc-final*.set"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", False), (".fdt", True)])
+def test_cleaned_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+    protected = cleaned.with_suffix(suffix)
+    if halve_set:
+        cleaned.write_bytes(cleaned.read_bytes()[: cleaned.stat().st_size // 2])
+    contents = {path: path.read_bytes() for path in (cleaned, cleaned.with_suffix(".fdt"))}
+    protected.chmod(0)
+
+    (result,) = bids_preproc(str(root), NumJobs=1, SkipIfPresent=True, ReturnData=True)
+
+    assert result is None
+    assert protected.stat().st_mode & 0o777 == 0
+    protected.chmod(0o600)
+    assert {path: path.read_bytes() for path in contents} == contents
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+def test_unused_fdt_without_read_access_does_not_block_the_cleaned_file(tmp_path):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+    pop_saveset(pop_loadset(str(cleaned)), str(cleaned), savemode="onefile")
+    unused = cleaned.with_suffix(".fdt")
+    unused.chmod(0)
+
+    (result,) = bids_preproc(str(root), NumJobs=1, SkipIfPresent=True, ReturnData=True)
+
+    assert result is not None
+    assert unused.stat().st_mode & 0o777 == 0
+
+
 def _strict_json(path):
     def reject(token):
         raise ValueError(f"Invalid JSON number {token}")
