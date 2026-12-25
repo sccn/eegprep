@@ -42,11 +42,27 @@ def test_pop_loadset_preserves_hdf5_field_decode_errors(tmp_path, invalid_shape,
         pop_loadset(path)
 
 
-@pytest.mark.parametrize('payload', [b'', b'truncated MAT', b'\x89HDF\r\n\x1a\n' + b'\x00' * 64])
+def _read_prefix(path, count):
+    with path.open('rb') as file:
+        return file.read(count)
+
+
+@pytest.mark.parametrize(
+    'payload',
+    [
+        b'',
+        b'truncated MAT',
+        b'\x89HDF\r\n\x1a\n' + b'\x00' * 64,
+        b'/annex/objects/SHA256E-s4788508--' + b'0f3a9c1d' * 8 + b'.set\n',
+        _read_prefix(SAMPLE_DATASET_PATH, 127),
+        _read_prefix(SAMPLE_DATASET_PATH.with_name('eeglab_data_hdf5.set'), 400),
+    ],
+    ids=['empty', 'short-mat', 'broken-hdf5', 'annex-pointer', 'partial-mat-header', 'missing-hdf5-superblock'],
+)
 def test_pop_loadset_reports_open_and_parse_errors_with_recovery(tmp_path, payload):
     path = tmp_path / 'broken.set'
     path.write_bytes(payload)
-    with pytest.raises(ValueError, match=r'pop_loadset.*valid.*\.set.*Re-export'):
+    with pytest.raises(ValueError, match=r'pop_loadset.*broken\.set.*valid.*\.set.*Re-export'):
         pop_loadset(path)
 
 
