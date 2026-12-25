@@ -518,6 +518,10 @@ when the MAT header is incomplete or the file is a git-annex pointer. (#1432)</p
 rewrites the BIDS sidecar and report. New cache files store these steps in
 <code class="docutils literal notranslate"><span class="pre">EEG.etc.bids_preproc_steps</span></code>. To refresh files cached by older versions,
 delete them or run once with <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>. (#1431)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now accepts one recording given by a relative path, for
+example its bare file name from inside the <code class="docutils literal notranslate"><span class="pre">eeg</span></code> folder. It stopped with
+<code class="docutils literal notranslate"><span class="pre">IndexError</span></code> before, or aimed the output at <code class="docutils literal notranslate"><span class="pre">/derivatives</span></code> when the path
+started at the dataset root. (#1419)</p></li>
 <li><p>Pipeline files now honor quoted <code class="docutils literal notranslate"><span class="pre">'off'</span></code> and <code class="docutils literal notranslate"><span class="pre">'on'</span></code> for <code class="docutils literal notranslate"><span class="pre">minphase</span></code>,
 <code class="docutils literal notranslate"><span class="pre">usefftfilt</span></code>, <code class="docutils literal notranslate"><span class="pre">keep_ref</span></code> (or <code class="docutils literal notranslate"><span class="pre">keepref</span></code>), <code class="docutils literal notranslate"><span class="pre">deterministic</span></code>, <code class="docutils literal notranslate"><span class="pre">reorder</span></code>,
 and <code class="docutils literal notranslate"><span class="pre">output.overwrite</span></code>. Unquoted <code class="docutils literal notranslate"><span class="pre">refica:</span> <span class="pre">off</span></code> now skips rereferencing
