@@ -518,6 +518,12 @@ nothing. (#1504)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now loads events from a BIDS table that has a <code class="docutils literal notranslate"><span class="pre">sample</span></code>
 column and no <code class="docutils literal notranslate"><span class="pre">duration</span></code> column, with zero durations, instead of keeping the
 events embedded in the data file. (#1496)</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code>, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now hashes its options after defaults
+and aliases are resolved. A default written out (<code class="docutils literal notranslate"><span class="pre">ApplyEvents=False</span></code>), an alias
+(<code class="docutils literal notranslate"><span class="pre">bidsevent=True</span></code> for <code class="docutils literal notranslate"><span class="pre">ApplyEvents=True</span></code>) and <code class="docutils literal notranslate"><span class="pre">WithPicard=True</span></code> against
+<code class="docutils literal notranslate"><span class="pre">WithICA=True,</span> <span class="pre">ICAAlgorithm='picard'</span></code> now give the same file names, so the same
+cleaning is no longer run again. All hashes change once, so files saved under the
+old hashes are computed again once. (#1487)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code> and <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now accept NumPy arrays for
 subjects, sessions, runs and tasks. This also applies to recording filters
 in <code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code>. Previously, arrays with multiple values raised
