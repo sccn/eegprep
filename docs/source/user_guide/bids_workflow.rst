@@ -85,7 +85,9 @@ without downloading a public BIDS dataset:
 The export writes ``dataset_description.json``, ``README``, ``participants.tsv``,
 an EEGLAB ``.set``, ``*_channels.tsv``, ``*_events.tsv``, ``*_electrodes.tsv``,
 ``*_coordsystem.json``, and ``*_eeg.json``. ``events.tsv`` uses ``onset``,
-``duration``, ``sample``, and ``value``. ``value`` is the event type, written
+``duration``, ``sample``, and ``value``. ``sample`` is ``latency - 1`` (zero
+based) and keeps decimals the way MATLAB ``num2str`` writes them, so latency
+``129.00875`` is written ``128.0087``. ``value`` is the event type, written
 the way MATLAB ``num2str`` does, so a numeric type ``1`` stays ``1``. A
 ``trial_type`` column is added only when the dataset events already have that
 field. The electrodes and coordinate-system file names omit ``task-`` and

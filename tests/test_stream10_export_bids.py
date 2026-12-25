@@ -40,6 +40,8 @@ from eegprep.plugins.EEG_BIDS.pop_exportbids import (
     pop_exportbids_dialog_spec,
 )
 from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids, pop_importbids_dialog_spec
+from tests.eeglab_tests.backend import skip_without_matlab_plugin
+from tests.fixtures import SAMPLE_DATASET_PATH
 
 
 class _Renderer:
@@ -493,6 +495,49 @@ def test_pop_exportbids_writes_required_sidecars_and_value_column(tmp_path):
     )
     assert command.startswith("LASTCOM = pop_exportbids")
     assert Path(exported, "dataset_description.json").exists()
+
+
+def test_pop_exportbids_keeps_fractional_sample_values(tmp_path):
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    root = Path(pop_exportbids(eeg, tmp_path / "bids", subject="01", task="test"))
+    events_tsv = root / "sub-01" / "eeg" / "sub-01_task-test_events.tsv"
+    with events_tsv.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    assert len(rows) == 154
+    assert [row["sample"] for row in rows[:3]] == ["128.0087", "217.0087", "266.5481"]
+    sidecar = json.loads((root / "task-test_events.json").read_text(encoding="utf-8"))
+    assert sidecar["sample"]["Description"] == "0-based sample index of the event onset"
+
+
+def test_reference_pop_exportbids_sample_column(eeglab_matlab_engine, tmp_path):
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_writeeventfile", "EEG-BIDS")
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    root = Path(pop_exportbids(eeg, tmp_path / "bids", subject="01", task="test"))
+    python_tsv = root / "sub-01" / "eeg" / "sub-01_task-test_events.tsv"
+
+    matlab_stem = tmp_path / "matlab_sub-01_task-test"
+    matlab_tsv = tmp_path / "matlab_sub-01_task-test_events.tsv"
+    sample_dir_matlab = str(SAMPLE_DATASET_PATH.parent).replace("\\", "/").replace("'", "''")
+    stem_matlab = str(matlab_stem).replace("\\", "/").replace("'", "''")
+    tsv_matlab = str(matlab_tsv).replace("\\", "/").replace("'", "''")
+
+    # bids_writeeventfile.m:68 declares omitsample's default as {'off'} instead of 'off'.
+    eeglab_matlab_engine.eval(
+        "clear EEG; "
+        f"EEG = pop_loadset('filename', '{SAMPLE_DATASET_PATH.name}', 'filepath', '{sample_dir_matlab}'); "
+        f"bids_writeeventfile(EEG, '{stem_matlab}', 'omitsample', 'off'); "
+        f"if ~isfile('{tsv_matlab}'), error('bids_writeeventfile did not write events.tsv'); end; "
+        "clear EEG;",
+        nargout=0,
+    )
+
+    with python_tsv.open(encoding="utf-8", newline="") as stream:
+        python_samples = [row["sample"] for row in csv.DictReader(stream, delimiter="\t")]
+    with matlab_tsv.open(encoding="utf-8", newline="") as stream:
+        matlab_samples = [row["sample"] for row in csv.DictReader(stream, delimiter="\t")]
+
+    assert len(python_samples) == 154
+    assert python_samples == matlab_samples
 
 
 def test_pop_exportbids_uses_each_dataset_subject(tmp_path):
