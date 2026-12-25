@@ -22,6 +22,8 @@ def bids_list_eeg_files(
 ) -> List[str]:
     """Return a list of all EEG raw-data files in a BIDS dataset.
 
+    A filter is ignored only when no EEG file in the dataset has that entity.
+
     Parameters
     ----------
     root : str
@@ -62,6 +64,7 @@ def bids_list_eeg_files(
     eeg_files = layout.get(suffix='eeg', return_type='filename' if not filters else 'object')
 
     if filters:
+        all_files = eeg_files
         for key, query_values in filters.items():
             for v in query_values:
                 if isinstance(v, str) and '-' in v and v.split('-')[0] in ('sub', 'ses', 'run', 'task'):
@@ -70,7 +73,10 @@ def bids_list_eeg_files(
                         "'run-', or 'task-' prefixes. Use the raw identifiers instead."
                     )
             data_values = [f.entities.get(key, None) for f in eeg_files]
-            if all(v is None for v in data_values):
+            if all(v is None for v in data_values) and any(f.entities.get(key) is not None for f in all_files):
+                # other files in the dataset have the key, but none of the remaining files do
+                eeg_files = []
+            elif all(v is None for v in data_values):
                 # key is missing from entire dataset: ignore the filter
                 logger.info(f"Dataset at {root} does not contain any files with the key '{key}'; ignoring the filter.")
             elif all(isinstance(v, int) for v in data_values):

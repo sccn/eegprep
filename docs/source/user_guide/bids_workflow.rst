@@ -142,6 +142,8 @@ The function returns file paths as strings. Query values use raw BIDS
 identifiers such as ``"01"`` and ``"rest"``, not prefixed values such as
 ``"sub-01"`` or ``"task-rest"``.
 
+A filter is ignored only when no EEG file in the dataset has that entity.
+
 Load One BIDS EEG File
 ======================
 

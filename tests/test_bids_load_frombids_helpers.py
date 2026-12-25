@@ -1294,3 +1294,49 @@ def test_pop_load_frombids_reads_entities_below_the_dataset_root(
     )
     assert eeg["event"][0]["latency"] == number * EDF_SRATE + 1
     assert eeg["subject"] == "02"
+
+
+MIXED_ENTITY_FILES = (
+    "sub-01/eeg/sub-01_eeg.edf",
+    "sub-02/ses-pre/eeg/sub-02_ses-pre_task-a_run-1_recording-x_eeg.edf",
+)
+NO_RUN_FILES = (
+    "sub-01/eeg/sub-01_task-rest_eeg.edf",
+    "sub-02/eeg/sub-02_task-rest_eeg.edf",
+)
+
+
+@pytest.mark.parametrize(
+    ("rel_files", "filters", "expected"),
+    [
+        (MIXED_ENTITY_FILES, {"subjects": ["01"], "runs": [1]}, []),
+        (MIXED_ENTITY_FILES, {"subjects": ["01"], "sessions": ["pre"]}, []),
+        (MIXED_ENTITY_FILES, {"subjects": ["01"], "sessions": [0]}, []),
+        (MIXED_ENTITY_FILES, {"subjects": ["01"], "tasks": ["a"]}, []),
+        (MIXED_ENTITY_FILES, {"subjects": ["01"], "recordings": ["x"]}, []),
+        (MIXED_ENTITY_FILES, {"subjects": ["99"], "sessions": ["pre"]}, []),
+        (
+            MIXED_ENTITY_FILES,
+            {"subjects": ["02"], "sessions": ["pre"], "runs": [1]},
+            ["sub-02/ses-pre/eeg/sub-02_ses-pre_task-a_run-1_recording-x_eeg.edf"],
+        ),
+        (
+            NO_RUN_FILES,
+            {"subjects": ["01"], "runs": [1]},
+            ["sub-01/eeg/sub-01_task-rest_eeg.edf"],
+        ),
+    ],
+)
+def test_bids_list_eeg_files_keeps_entity_filter_when_other_files_have_entity(
+    tmp_path: Path, rel_files: tuple[str, ...], filters: dict[str, list], expected: list[str]
+) -> None:
+    pytest.importorskip("bids")
+    from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
+
+    (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    for rel in rel_files:
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+    assert bids_list_eeg_files(str(tmp_path), **filters) == [str(tmp_path / rel) for rel in expected]
