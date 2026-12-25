@@ -194,11 +194,12 @@ def test_ica_inside_double_precision_returns_the_activations_of_the_option_off()
 
 
 def test_clean_artifacts_rounds_once_at_its_end():
-    """Rounding between the cleaning stages moves the ASR output by 4e-5 microvolts against MATLAB."""
+    """Without pre-ASR channel selection or removal, stages keep double precision until the final rounding."""
     eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
-    rounded = clean_artifacts(eeg, WindowCriterion="off")[0]
+    options = {"ChannelCriterion": "off", "LineNoiseCriterion": "off", "WindowCriterion": "off"}
+    rounded = clean_artifacts(eeg, **options)[0]
     pop_editoptions(option_single=0)
-    double = clean_artifacts(eeg, WindowCriterion="off")[0]
+    double = clean_artifacts(eeg, **options)[0]
 
     assert eeg["data"].dtype == rounded["data"].dtype == np.float32
     assert double["data"].dtype == np.float64

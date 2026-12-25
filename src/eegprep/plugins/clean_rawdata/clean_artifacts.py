@@ -17,7 +17,7 @@ from .clean_asr import clean_asr
 from .clean_windows import clean_windows
 from .private.masks import mask_to_intervals
 from .private.options import burst_rejection_is_on
-from ...functions.adminfunc.eeg_options import apply_option_single, double_precision_inside
+from ...functions.adminfunc.eeg_options import EEG_OPTIONS, apply_option_single, double_precision_inside
 from ...functions.miscfunc.misc import round_mat
 from ...functions.popfunc.eeg_eegrej import eeg_eegrej
 
@@ -50,8 +50,15 @@ _DISTANCE_MODES = {
 #                               Public API
 
 
+def _round_after_channel_select(EEG: Dict[str, Any]) -> None:
+    # Match pop_select -> eeg_checkset.m:790-793 single rounding before clean_asr.m:139 casts back to double
+    # (clean_artifacts.m:215,224, clean_flatlines.m:59, clean_channels.m:149, clean_channels_nolocs.m:125).
+    if EEG_OPTIONS["option_single"]:
+        EEG["data"] = EEG["data"].astype(np.float32).astype(np.float64)
+
+
 def _rounded_once_at_the_end(function):
-    """Run the cleaning stages in double precision and round the returned datasets."""
+    """Keep stages in double precision except where EEGLAB's pop_select rounds, and round returned datasets."""
 
     @functools.wraps(function)
     def rounded(*args, **kwargs):
@@ -204,7 +211,7 @@ def clean_artifacts(
 
     BurstRejection = burst_rejection_is_on(BurstRejection)
     EEG = copy.deepcopy(EEG)
-    # The stages return the precision of their input, so single precision input would be rounded between them.
+    # Keep float64 so stages only round to single where EEGLAB's pop_select does before ASR.
     EEG['data'] = np.asarray(EEG['data'], dtype=np.float64)
 
     # Ensure some obligatory fields exist in the structure (MATLAB code assumes)
@@ -226,6 +233,7 @@ def clean_artifacts(
             EEG['data'] = EEG['data'][keep_idx, :]
             EEG['chanlocs'] = [EEG['chanlocs'][i] for i in keep_idx]
             EEG['nbchan'] = len(keep_idx)
+        _round_after_channel_select(EEG)
     elif Channels_ignore is not None and len(Channels_ignore):
         try:
             from eegprep import pop_select
@@ -238,11 +246,15 @@ def clean_artifacts(
             EEG['data'] = EEG['data'][keep_idx, :]
             EEG['chanlocs'] = [EEG['chanlocs'][i] for i in keep_idx]
             EEG['nbchan'] = len(keep_idx)
+        _round_after_channel_select(EEG)
 
     #                     1) Flat‑line channel removal
     if not _is_off(FlatlineCriterion):
         logger.info('Detecting flat line channels...')
+        nbchan_before = EEG['data'].shape[0]
         EEG = clean_flatlines(EEG, max_flatline_duration=float(FlatlineCriterion))
+        if EEG['data'].shape[0] < nbchan_before:
+            _round_after_channel_select(EEG)
 
     #                        2) High‑pass filtering
     if not _is_off(Highpass):
@@ -256,6 +268,7 @@ def clean_artifacts(
     #            3) Channel cleaning (noisy / disconnected)
     removed_channels = np.zeros(EEG['nbchan'], dtype=bool)
     if not _is_off(ChannelCriterion) or not _is_off(LineNoiseCriterion):
+        nbchan_before = EEG['data'].shape[0]
         chancorr_crit = 0.0 if _is_off(ChannelCriterion) else float(ChannelCriterion)
         line_crit = 100.0 if _is_off(LineNoiseCriterion) else float(LineNoiseCriterion)
         try:
@@ -290,6 +303,8 @@ def clean_artifacts(
                 window_len=2.0,
                 max_broken_time=float(ChannelCriterionMaxBadTime),
             )
+        if EEG['data'].shape[0] < nbchan_before:
+            _round_after_channel_select(EEG)
 
     #                     4) Burst repair via ASR
     if not _is_off(BurstCriterion):
