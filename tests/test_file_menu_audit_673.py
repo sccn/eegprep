@@ -1953,7 +1953,7 @@ def test_continuous_mff_removes_acquisition_gap_like_eeglab(tmp_path):
     for extra in folder.glob("Events_*.xml"):
         extra.unlink()
     (folder / "epochs.xml").write_text(
-        "<epochs>"
+        '<epochs xmlns="http://www.egi.com/epochs_mff">'
         "<epoch><beginTime>0</beginTime><endTime>1200000</endTime><firstBlock>1</firstBlock><lastBlock>1</lastBlock></epoch>"
         "<epoch><beginTime>1600000</beginTime><endTime>2800000</endTime><firstBlock>2</firstBlock><lastBlock>2</lastBlock></epoch>"
         "</epochs>",
@@ -1992,9 +1992,30 @@ def test_continuous_mff_removes_acquisition_gap_like_eeglab(tmp_path):
         "<epoch><beginTime>2000000</beginTime><endTime>3200000</endTime><firstBlock>2</firstBlock><lastBlock>2</lastBlock></epoch>",
         "<epoch><beginTime>400000</beginTime><endTime>2800000</endTime><firstBlock>1</firstBlock><lastBlock>2</lastBlock></epoch>",
     ):
-        (folder / "epochs.xml").write_text(f"<epochs>{late_epochs}</epochs>", encoding="utf-8")
+        (folder / "epochs.xml").write_text(
+            f'<epochs xmlns="http://www.egi.com/epochs_mff">{late_epochs}</epochs>',
+            encoding="utf-8",
+        )
         with pytest.raises(ValueError, match="does not start at time 0"):
             pop_mffimport(folder, ["code", "label"])
+
+
+def test_mff_event_codes_do_not_add_channels(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    folder = tmp_path / "din1.mff"
+    shutil.copytree(source, folder)
+    for track in folder.glob("Events*.xml"):
+        track.write_text(track.read_text(encoding="utf-8").replace("fbk+", "DIN1"), encoding="utf-8")
+
+    eeg = pop_mffimport(folder)
+    assert eeg["nbchan"] == 257
+    assert eeg["data"].shape == (257, 300, 2)
+    assert "DIN1" not in {channel["labels"] for channel in eeg["chanlocs"]}
+    assert "DIN1" in {event["type"] for event in eeg["event"]}
 
 
 def test_bids_task_acquisition_fields_share_the_first_row(qt_dialogs):
