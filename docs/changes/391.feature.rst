@@ -1,0 +1,8 @@
+Neuroscan CNT and EEG import now requires the separate plugin. Run
+``pip install eeglab_neuroscanio`` or use File > Manage EEGPrep extensions.
+The plugin adds both readers under File > Import data. Import actions open
+the reader's options and record the command once in the dataset history.
+
+Version 1.9 includes the CNT calibration fix. Like MATLAB's ``loadcnt``,
+it subtracts the baseline and scales samples in double precision before
+rounding to single precision.
