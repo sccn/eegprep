@@ -1,0 +1,5 @@
+``eeglab_clean_artifacts`` sent ``BurstRejection=None`` and ``"OFF"`` to EEGLAB
+as ``'on'``, so EEGLAB removed burst segments where ``clean_artifacts`` repairs
+them. It now reads the option like ``clean_artifacts``: ``True`` or ``'on'``
+rejects, ``False``, ``'off'`` or ``None`` repairs, and any other value, ``0``
+and ``1`` included, raises ``ValueError``.

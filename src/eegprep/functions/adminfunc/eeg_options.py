@@ -64,11 +64,13 @@ _DOUBLE_PRECISION_INSIDE: ContextVar[bool] = ContextVar("double_precision_inside
 
 @contextmanager
 def double_precision_inside():
-    """Keep double precision between the steps of one function, which rounds once at its end.
+    """Suppress automatic ``apply_option_single`` rounding on inner calls of one function.
 
-    ``clean_artifacts`` needs it: ASR turns a single precision rounding of its
-    input into differences of 4e-5 microvolts. Only the calling thread is
-    affected and ``EEG_OPTIONS`` is not changed.
+    ``clean_artifacts`` uses this so ``clean_drifts``, ``clean_asr``, and
+    ``clean_windows`` stay in double precision, while rounding to single values
+    only after pre-ASR channel selection or removal where EEGLAB's
+    ``pop_select`` rounds. Only the calling thread is affected and
+    ``EEG_OPTIONS`` is not changed.
     """
     token = _DOUBLE_PRECISION_INSIDE.set(True)
     try:
