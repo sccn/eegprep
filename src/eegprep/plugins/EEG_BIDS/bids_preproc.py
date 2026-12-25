@@ -31,7 +31,7 @@ from ...functions.miscfunc.misc import (
 )
 from ...functions.popfunc._file_io import json_safe
 from ...functions.popfunc.pop_loadset import _is_numeric_data, pop_loadset
-from .bids import layout_for_fpath, resolve_outputdir, root_for_fpath
+from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
 
@@ -356,6 +356,9 @@ def bids_preproc(
         Whether to bake hashes into intermediate file names; if you experiment
         with alternative preprocessing settings, it is recommended to enable this or disable
         the SkipIfPresent option since otherwise the routine may pick up a stale result.
+        The hash of the cleaned file leaves out WithICA, WithICLabel, ICAAlgorithm,
+        AmicaArgs, and the options of the later stages, so changing them reuses the
+        cleaned file.
     ReturnData : bool
         Whether to return the final EEG data objects as a list. Note that this can use
         quite a lot of memory for large studies and it may be better to iterate over
@@ -469,6 +472,13 @@ def bids_preproc(
     MinimizeDiskUsage : bool
         whether to minimize disk usage by not saving some intermediate files (specifically
         the PICARD output if WithICLabel=False). Default True.
+    SaveIntermediateStages : bool
+        Also save the data after each stage computed in this call as
+        <recording>_stage<NN>_<name>_py.set in IntermediateDir. Default False.
+        Stages loaded from existing files are not saved again. Set SkipIfPresent=False
+        to save all stages.
+    IntermediateDir : str or None
+        Directory for the extra stage files. If None (default), no extra files are saved.
 
     bidsmetadata : bool
         alias for ApplyMetadata
@@ -496,6 +506,10 @@ def bids_preproc(
         specified) or a single EEG object (if a single file was specified), otherwise None.
     """
     import_optional_dependency("bids", feature="bids_preproc")
+    if isinstance(EpochEvents, np.ndarray):
+        EpochEvents = EpochEvents.tolist()
+    if isinstance(OnlyModalities, np.ndarray):
+        OnlyModalities = np.atleast_1d(OnlyModalities).tolist()
     kwargs = {k: v for k, v in locals().items() if not k.startswith('_')}
     del kwargs['root']  # we don't need the root here, only in the function body
     from eegprep import (
@@ -526,7 +540,7 @@ def bids_preproc(
         """
         if not UseHashes:
             return ''
-        # set of options in kwargs that do NOT influence the processing result; all others
+        # set of options in hash_options that do NOT influence the processing result; all others
         # are used to calc an options hash
         non_proc_options = {
             'root',
@@ -540,17 +554,26 @@ def bids_preproc(
             'ReturnData',
             'OutputDir',
             'MinimizeDiskUsage',
+            'WithReport',
+            'ReportDir',
+            'SaveIntermediateStages',
+            'IntermediateDir',
             'UseHashes',
             'subjects',
             'sessions',
             'runs',
             'tasks',
             'outputdir',
+            'bidschanloc',
+            'bidsevent',
+            'bidsmetadata',
+            'eventtype',
+            'WithPicard',
         }
         if ignore is not None:
             non_proc_options = non_proc_options | ignore
         # and collection of options that DO influence results
-        proc_options = {k: kwargs[k] for k in sorted(kwargs) if k not in non_proc_options}
+        proc_options = {k: hash_options[k] for k in sorted(hash_options) if k not in non_proc_options}
         options_str = ','.join([f'{k}:{v!r}' for k, v in proc_options.items()])
         # get an abbreviated options hash (note: this is only used to uniquely identify
         # the final result, but we're not currently using that for preproc options)
@@ -601,6 +624,16 @@ def bids_preproc(
     if WithICLabel and not WithICA:
         logger.warning("WithICLabel=True implies WithICA=True; setting WithICA=True.")
         WithICA = True
+    # the hash reads the options as resolved above; kwargs stays as typed for the folder run
+    hash_options = {
+        **kwargs,
+        'ApplyChanlocs': ApplyChanlocs,
+        'ApplyEvents': ApplyEvents,
+        'ApplyMetadata': ApplyMetadata,
+        'EventColumn': EventColumn,
+        'WithICA': WithICA,
+        'ICAAlgorithm': ICAAlgorithm,
+    }
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = os.path.abspath(root)  # process a single file
@@ -609,8 +642,9 @@ def bids_preproc(
             _n_skipped = multiprocessing.Value('i', 0)
 
         late_opts = {'WithInterp', 'EpochLimits', 'EpochEvents', 'EpochBaseline', 'CommonAverageReference'}
+        ica_opts = {'WithICA', 'WithICLabel', 'ICAAlgorithm', 'AmicaArgs'}
         fpath_cln = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[0] + hash_suffix(ignore={'WithICA', 'WithICLabel'} | late_opts)
+            fn, outputdir=OutputDir, keyword=StageNames[0] + hash_suffix(ignore=ica_opts | late_opts)
         )
         fpath_picard = gen_derived_fpath(
             fn, outputdir=OutputDir, keyword=StageNames[1] + hash_suffix(ignore={'WithICLabel'} | late_opts)
@@ -1059,6 +1093,8 @@ def bids_preproc(
                             else:
                                 raise
                         save_stage(EEG, 11, 'interp')
+                    else:
+                        report["ChannelInterp"] = {"Applied": False, "Reason": "No channels were removed"}
                     StagesToGo.remove('ChannelInterp')
                 else:
                     report["ChannelInterp"] = {
@@ -1179,9 +1215,9 @@ def bids_preproc(
                 # rewrite mandatory fields
                 if (ref := EEG.get('ref', 'unknown')) != 'unknown' or 'EEGReference' not in content:
                     content['EEGReference'] = ref
-                if 'PowerLineFrequency' not in content:
-                    # while possible, it'd be tricky to infer that one on the fly
-                    content['PowerLineFrequency'] = 'n/a'
+                if content.get('PowerLineFrequency', 'n/a') == 'n/a':
+                    inherited = metadata_for_bids_file(layout_for_fpath(fn), fn)
+                    content['PowerLineFrequency'] = inherited.get('PowerLineFrequency', 'n/a')
                 content['SamplingFrequency'] = EEG['srate']
 
                 labels = [
@@ -1203,6 +1239,7 @@ def bids_preproc(
                 # other things that likely changed as a result of preprocessing
                 is_epoched = EEG['data'].ndim == 3
                 if not is_epoched:
+                    content.pop('EpochLength', None)
                     content['RecordingDuration'] = EEG['xmax'] - EEG['xmin']
                 else:
                     content['EpochLength'] = EEG['xmax'] - EEG['xmin']
