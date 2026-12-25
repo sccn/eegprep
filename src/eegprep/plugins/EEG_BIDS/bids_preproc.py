@@ -103,6 +103,14 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
             logger.error(f"Failed to copy {srcpath} to {dstpath}: {e}")
 
 
+def _check_read_access(fpath: str) -> None:
+    """Raise PermissionError if a stored .set file or its .fdt file cannot be opened."""
+    for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
+        if os.path.exists(path):
+            with open(path, 'rb'):
+                pass
+
+
 def _write_events_tsv(EEG: dict, fpath: str) -> None:
     """Write EEG['event'] to a BIDS events.tsv (onset/duration in seconds).
 
@@ -881,6 +889,10 @@ def bids_preproc(
                         EEG = pop_loadset(fpath_picard)
                         report.update(_recorded_steps(EEG))
                     else:
+                        save_ica = not WithICLabel or not MinimizeDiskUsage
+                        if SkipIfPresent and save_ica:
+                            # an .fdt left without its .set may hold the only copy of the samples
+                            _check_read_access(fpath_picard)
                         if ICAAlgorithm == 'picard':
                             EEG = eeg_picard(EEG)
                         elif ICAAlgorithm == 'amica':
@@ -893,7 +905,7 @@ def bids_preproc(
                             "Applied": True,
                         }
                         _record_steps(EEG, report, ('ICA',))
-                        if not WithICLabel or not MinimizeDiskUsage:
+                        if save_ica:
                             pop_saveset(EEG, fpath_picard)
                         save_stage(EEG, 9, 'ica')
                     StagesToGo.remove('ICA')
@@ -908,6 +920,8 @@ def bids_preproc(
                         EEG = pop_loadset(fpath_iclabel)
                         report.update(_recorded_steps(EEG))
                     else:
+                        if SkipIfPresent:
+                            _check_read_access(fpath_iclabel)
                         EEG = iclabel(EEG)
 
                         # Flag components based on ICLabel classifications
@@ -1013,6 +1027,8 @@ def bids_preproc(
                         logger.info(f"Dataset {fn!r} has no (non-boundary) events, nothing to epoch")
                         report["Epoching"] = {"Applied": False, "Reason": "No (non-boundary) events in data"}
                     else:
+                        if SkipIfPresent:
+                            _check_read_access(fpath_epoch)
                         try:
                             with eeg_checkset_strict_mode(False):
                                 EEG, *_ = pop_epoch(EEG, types=EpochEvents, lim=EpochLimits)
@@ -1057,6 +1073,9 @@ def bids_preproc(
                     report["Epoching"] = {
                         "Applied": False,
                     }
+
+                if SkipIfPresent and need_final:
+                    _check_read_access(fpath_final)
 
                 if CommonAverageReference:
                     EEG = pop_reref(EEG, [])
