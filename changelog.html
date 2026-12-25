@@ -507,6 +507,10 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> now names the unreadable <code class="docutils literal notranslate"><span class="pre">.set</span></code> file and suggests how to recover
 when the MAT header is incomplete or the file is a git-annex pointer. (#1432)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now lists cached resampling, cleaning and ICA steps when it
+rewrites the BIDS sidecar and report. New cache files store these steps in
+<code class="docutils literal notranslate"><span class="pre">EEG.etc.bids_preproc_steps</span></code>. To refresh files cached by older versions,
+delete them or run once with <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>. (#1431)</p></li>
 <li><p>Pipeline files now honor quoted <code class="docutils literal notranslate"><span class="pre">'off'</span></code> and <code class="docutils literal notranslate"><span class="pre">'on'</span></code> for <code class="docutils literal notranslate"><span class="pre">minphase</span></code>,
 <code class="docutils literal notranslate"><span class="pre">usefftfilt</span></code>, <code class="docutils literal notranslate"><span class="pre">keep_ref</span></code> (or <code class="docutils literal notranslate"><span class="pre">keepref</span></code>), <code class="docutils literal notranslate"><span class="pre">deterministic</span></code>, <code class="docutils literal notranslate"><span class="pre">reorder</span></code>,
 and <code class="docutils literal notranslate"><span class="pre">output.overwrite</span></code>. Unquoted <code class="docutils literal notranslate"><span class="pre">refica:</span> <span class="pre">off</span></code> now skips rereferencing
