@@ -533,6 +533,10 @@ still affect the hash because they can change the cleaned data. (#1474)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now accepts NumPy arrays of names for <code class="docutils literal notranslate"><span class="pre">EpochEvents</span></code> and
 <code class="docutils literal notranslate"><span class="pre">OnlyModalities</span></code>. Previously, these arrays could cause an epoching error
 or stop preprocessing with a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. (#1463)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_loadstudy</span></code> now reports a <code class="docutils literal notranslate"><span class="pre">.study</span></code> file it cannot read, such as a file cut
+short or a git-annex pointer file whose content was not fetched, with a
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> that names the file and says how to recover. The original error is
+kept as the cause. (#1448)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now writes its report and sidecar when an option is a NumPy scalar or array, for example <code class="docutils literal notranslate"><span class="pre">SamplingRate=np.int64(100)</span></code>. It used to stop with a <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. (#1446)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now repeats cleaning when a saved cleaned file is damaged or
 incomplete, for example after an interrupted write. Previously, the recording
