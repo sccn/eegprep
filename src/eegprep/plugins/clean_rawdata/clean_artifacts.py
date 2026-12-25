@@ -16,6 +16,7 @@ from .asr_calibrate import ASRCalibrationError
 from .clean_asr import clean_asr
 from .clean_windows import clean_windows
 from .private.masks import mask_to_intervals
+from .private.options import burst_rejection_is_on
 from ...functions.adminfunc.eeg_options import apply_option_single, double_precision_inside
 from ...functions.miscfunc.misc import round_mat
 from ...functions.popfunc.eeg_eegrej import eeg_eegrej
@@ -74,7 +75,7 @@ def clean_artifacts(
     ChannelCriterionMaxBadTime: float = 0.5,
     BurstCriterionRefMaxBadChns: Union[float, str, None] = 0.075,
     BurstCriterionRefTolerances: Union[Tuple[float, float], str, None] = (-np.inf, 5.5),
-    BurstRejection: bool = False,
+    BurstRejection: Union[bool, str, None] = False,
     WindowCriterionTolerances: Union[Tuple[float, float], str, None] = (-np.inf, 7),
     FlatlineCriterion: Union[float, str, None] = 5.0,
     NumSamples: int = 50,
@@ -134,11 +135,11 @@ def clean_artifacts(
     BurstCriterionRefTolerances : tuple(float, float) or 'off'
         Power Z-score tolerances for selecting calibration windows in ASR. 'off' uses
         all data. Default (-inf, 5.5).
-    BurstRejection : bool
-        'on' to reject (drop) burst segments instead of reconstructing with ASR,
-        'off' to apply ASR repair. Default 'off'. If no unchanged stretch
-        longer than five samples remains, burst rejection logs a warning and
-        returns zero samples, one boundary event and an all-false
+    BurstRejection : bool or 'on'/'off' or None
+        True or 'on' rejects burst segments. False (default), 'off' or None
+        repairs them with ASR. Other values raise ValueError. If no unchanged
+        stretch longer than five samples remains, burst rejection logs a warning
+        and returns zero samples, one boundary event and an all-false
         ``etc['clean_sample_mask']`` of the original length.
     WindowCriterionTolerances : tuple(float, float) or 'off'
         Power Z-score bounds for final window removal. 'off' disables this stage.
@@ -201,6 +202,7 @@ def clean_artifacts(
     if distance not in _DISTANCE_MODES:
         raise ValueError("Distance must be 'euclidian', 'euclidean', or 'riemannian'")
 
+    BurstRejection = burst_rejection_is_on(BurstRejection)
     EEG = copy.deepcopy(EEG)
     # The stages return the precision of their input, so single precision input would be rounded between them.
     EEG['data'] = np.asarray(EEG['data'], dtype=np.float64)
