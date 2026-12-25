@@ -29,6 +29,7 @@ from ...functions.miscfunc.misc import (
     num_cpus_from_reservation,
     num_jobs_from_reservation,
 )
+from ...functions.popfunc._file_io import json_safe
 from ...functions.popfunc.pop_loadset import _is_numeric_data, pop_loadset
 from .bids import layout_for_fpath, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
@@ -170,7 +171,7 @@ def _record_steps(EEG: dict, report: dict, stages: tuple[str, ...]) -> None:
     # A JSON string preserves nulls and numeric types through the .set round trip.
     steps = _recorded_steps(EEG)
     steps.update({stage: report[stage] for stage in stages})
-    EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(steps), allow_nan=False)
+    EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(json_safe(steps)), allow_nan=False)
 
 
 def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str], default: Any):
@@ -821,7 +822,7 @@ def bids_preproc(
                         "EventColumn": EventColumn,
                         "InputFile": {
                             "Filename": os.path.basename(fn),
-                            "Relpath": os.path.relpath(fn, root),
+                            "Relpath": os.path.relpath(fn, root_for_fpath(fn)).replace(os.sep, '/'),
                             "Filesize": os.path.getsize(fn),
                         },
                         # these are kept for back compat with previously generated reports
@@ -1214,7 +1215,7 @@ def bids_preproc(
                         sw_filts[in_filters] = flt
 
                 with open(fpath_eeg, 'w', newline='\n') as fp:
-                    json.dump(_json_safe(content), fp, indent=4, allow_nan=False)
+                    json.dump(_json_safe(json_safe(content)), fp, indent=4, allow_nan=False)
 
             return EEG if ReturnData else None
         except ExceptionUnlessDebug as e:
@@ -1246,7 +1247,7 @@ def bids_preproc(
                 try:
                     os.makedirs(os.path.dirname(fpath_report), exist_ok=True)
                     with open(fpath_report, 'w', newline='\n') as f:
-                        json.dump(_json_safe(report), f, indent=4, allow_nan=False)
+                        json.dump(_json_safe(json_safe(report)), f, indent=4, allow_nan=False)
                 except OSError as e:
                     logger.error(f"Failed to write report file {fpath_report}: {e}")
 
