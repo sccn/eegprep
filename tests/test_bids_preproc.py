@@ -1181,5 +1181,36 @@ def test_paired_formats_folder_unreadable_derivative_does_not_stop_run(paired_fo
     assert {path: path.read_bytes() for path in contents} == contents
 
 
+@pytest.mark.parametrize("use_folder", [False, True])
+def test_single_format_truncated_final_raises_and_keeps_report(paired_format_bids, use_folder):
+    root, set_path, edf_path, options = paired_format_bids
+    edf_path.unlink()
+
+    first = bids_preproc(str(set_path), **options)
+    assert first["data"].shape == (32, 30504)
+
+    derivatives = root / "derivatives"
+    (final,) = derivatives.rglob("*desc-final*.set")
+    (report,) = derivatives.rglob("*desc-report*.json")
+    report_before = report.read_bytes()
+    truncated = final.read_bytes()[: final.stat().st_size // 2]
+    final.write_bytes(truncated)
+
+    target = root if use_folder else set_path
+    with pytest.raises(ValueError):
+        bids_preproc(str(target), **options)
+
+    assert report.read_bytes() == report_before
+    assert final.read_bytes() == truncated
+
+    final.unlink()
+    rebuilt = bids_preproc(str(target), **options)
+    eeg = rebuilt[0] if use_folder else rebuilt
+    assert eeg["data"].shape == (32, 30504)
+    report_after = json.loads(report.read_text(encoding="utf-8"))
+    assert report_after["Errors"] == []
+    assert report_after["Import"]["InputFile"]["Filename"] == set_path.name
+
+
 if __name__ == '__main__':
     unittest.main()
