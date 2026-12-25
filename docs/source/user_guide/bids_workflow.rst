@@ -110,6 +110,8 @@ field "Import only the following participant indices" takes 1-based positions in
 ``participants.tsv`` (or in the sorted ``sub-*`` folders when that file is
 missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``
 uses that same list, including when the dialog's history command is run again.
+For subjects, sessions, runs, tasks and recordings, a NumPy array selects
+the same files as a list with the same values.
 The event type menu lists columns from visible event tables, with ``value``
 first. Quoted column names appear as the importer reads them.
 EEGLAB filters timing and stimulus metadata when it returns from scanning
@@ -328,6 +330,12 @@ Derivative files written as EEGLAB ``.set`` files can be loaded directly with
 
    derivative_files = bids_list_eeg_files("/path/to/bids-root/derivatives/eegprep")
    EEG = pop_load_frombids(derivative_files[0])
+
+Each processed recording's ``*_eeg.json`` sidecar takes ``PowerLineFrequency``
+from the input dataset, including shared JSON files above the recording, and
+writes ``"n/a"`` only when the dataset does not give a value. To update
+derivatives written by an older version, run ``bids_preproc`` again with
+``SkipIfPresent=False``.
 
 GUI and Console Workflow
 ========================
