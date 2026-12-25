@@ -1,0 +1,4 @@
+``std_checkset`` and STUDY synchronization now reset ``STUDY.cluster`` to an
+empty parent cluster, clear ``STUDY.etc.preclust``, and log a warning when a
+dataset is removed from ``ALLEEG``, instead of leaving cluster dataset numbers
+pointing at shifted subjects.

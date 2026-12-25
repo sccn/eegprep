@@ -185,7 +185,7 @@ def _component_measure_values(
     if data_field not in parent:
         raise ValueError(
             f"Precomputed component measure '{measure}' is missing; "
-            f"run pop_precomp(STUDY, ALLEEG, 'components', {measure}='on') before std_preclust"
+            f"run std_precomp(STUDY, ALLEEG, 'components', {measure}='on') before std_preclust"
         )
     data = np.asarray(parent[data_field], dtype=float)
     if data.ndim < 3:

@@ -468,6 +468,14 @@ preclustering row. ``algorithm="kmeans"`` numbers ``Cls k`` from centroid
 ``k`` of the lowest-SSE seeded start. The same ``random_state`` reproduces
 the ``kmeans`` numbering.
 
+Removing a dataset with ``pop_delset`` or deleting it from ``ALLEEG`` resets
+``STUDY["cluster"]`` to an empty ``ParentCluster``, clears
+``STUDY["etc"]["preclust"]``, and logs a warning on the next ``std_checkset``,
+``std_precomp``, or clustering call. Run ``std_precomp`` for any component
+measures you need, then precluster and cluster again. Use ``std_substudy`` or
+``std_rmdat`` instead when you want existing clusters renumbered to the kept
+datasets.
+
 DIPFIT Source Localization
 ==========================
 

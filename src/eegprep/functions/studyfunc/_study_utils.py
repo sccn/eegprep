@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ from eegprep.functions.popfunc._pop_utils import parse_numeric_sequence, parse_t
 
 
 _BOUND_RTOL = 1e-12
+logger = logging.getLogger(__name__)
 DATASETINFO_FIELDS = ("index", "setname", "filename", "filepath", "subject", "condition", "group", "session", "run")
 SUMMARY_FIELDS = ("subject", "condition", "group", "session", "run")
 RESERVED_VARIABLE_FIELDS = {
@@ -112,15 +114,24 @@ def sync_study_datasets(STUDY: Any, ALLEEG: Any) -> tuple[dict[str, Any], list[d
     ``datasetinfo`` still has one row per slot, the row of each deleted slot is dropped
     together with the slot, so the metadata of the remaining datasets stays with them
     instead of shifting onto the next dataset. EEGLAB's ``std_editset`` removes the two
-    arrays together the same way.
+    arrays together the same way. When a dataset is removed, ``STUDY.cluster`` resets to an
+    empty parent cluster, ``STUDY.etc.preclust`` is cleared, and a warning is logged.
     """
     study = ensure_study(STUDY)
     slots = _alleeg_slots(ALLEEG)
     existing = _datasetinfo_list(study.get("datasetinfo"))
-    if len(existing) == len(slots) and not all(slots):
+    removed = len(existing) == len(slots) and not all(slots)
+    if removed:
         study["datasetinfo"] = [info for info, slot in zip(existing, slots) if slot]
     datasets = [slot for slot in slots if slot]
-    return sync_datasetinfo(study, datasets), datasets
+    study = sync_datasetinfo(study, datasets)
+    highest = _max_cluster_set(study.get("cluster"))
+    if highest is not None and (removed or highest > len(study["datasetinfo"])):
+        study["cluster"] = [_empty_parent_cluster()]
+        study["etc"].pop("preclust", None)
+        study["saved"] = "no"
+        logger.warning("Some datasets were removed from the STUDY, clusters have been reinitialized")
+    return study, datasets
 
 
 def merged_chanlocs(datasets: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -153,7 +164,7 @@ def ensure_study(STUDY: dict[str, Any] | None = None) -> dict[str, Any]:
     study.setdefault("session", [])
     study.setdefault("run", [])
     study.setdefault("changrp", [])
-    study.setdefault("cluster", [{"name": "ParentCluster", "sets": [], "comps": [], "child": []}])
+    study.setdefault("cluster", [_empty_parent_cluster()])
     study.setdefault("design", [])
     study.setdefault("currentdesign", 0)
     study.setdefault("cache", [])
@@ -599,6 +610,44 @@ def clear_study_data_fields(study: dict[str, Any]) -> dict[str, Any]:
             for data_field in STUDY_DATA_FIELDS:
                 value.pop(data_field, None)
     return study
+
+
+def _empty_parent_cluster() -> dict[str, Any]:
+    return {"name": "ParentCluster", "sets": [], "comps": [], "child": []}
+
+
+def _iter_set_numbers(value: Any):
+    if value is None or isinstance(value, (str, bytes, bool, dict)):
+        return
+    if isinstance(value, np.ndarray):
+        if value.dtype != object:
+            if np.issubdtype(value.dtype, np.number):
+                valid = value[~np.isnan(value)]
+                if valid.size:
+                    yield float(np.max(valid))
+            return
+        value = value.ravel().tolist()
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _iter_set_numbers(item)
+        return
+    if isinstance(value, (int, float, np.number)):
+        number = float(value)
+        if not np.isnan(number):
+            yield number
+
+
+def _max_cluster_set(clusters: Any) -> float | None:
+    if isinstance(clusters, dict):
+        items: Any = [clusters]
+    elif isinstance(clusters, np.ndarray):
+        items = clusters.ravel().tolist()
+    elif isinstance(clusters, (list, tuple)):
+        items = clusters
+    else:
+        return None
+    values = [number for item in items if isinstance(item, dict) for number in _iter_set_numbers(item.get("sets"))]
+    return max(values, default=None)
 
 
 def _datasetinfo_list(value: Any) -> list[dict[str, Any]]:
