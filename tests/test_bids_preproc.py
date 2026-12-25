@@ -17,6 +17,7 @@ import pytest
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase, is_debug
@@ -659,6 +660,73 @@ def test_report_relpath_is_relative_to_dataset_root(bids_recording, given):
     report = ds / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
     input_file = json.loads(report.read_text(encoding="utf-8"))["Import"]["InputFile"]
     assert input_file["Relpath"] == "sub-01/eeg/sub-01_task-rest_eeg.set"
+
+
+def test_single_recording_describes_output_folder(tmp_path, bids_recording):
+    _, recording = bids_recording
+    out = tmp_path / "out"
+    no_clean = dict(
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    bids_preproc(str(recording), OutputDir=str(out), **no_clean)
+
+    desc_path = out / "dataset_description.json"
+    desc = json.loads(desc_path.read_text(encoding="utf-8"))
+    assert desc["DatasetType"] == "derivative"
+    assert desc["Name"] == "t"
+    assert desc["IsEpoched"] is False
+
+    eeg_out = out / "sub-01" / "eeg"
+    assert sorted(bids_list_eeg_files(str(out))) == [
+        str(eeg_out / "sub-01_task-rest_desc-cleaned_eeg.set"),
+        str(eeg_out / "sub-01_task-rest_desc-final_eeg.set"),
+    ]
+
+    custom = b'{"Name": "custom", "BIDSVersion": "1.9.0", "DatasetType": "derivative"}\n'
+    desc_path.write_bytes(custom)
+    bids_preproc(str(recording), OutputDir=str(out), SamplingRate=64, SkipIfPresent=False, **no_clean)
+    assert desc_path.read_bytes() == custom
+
+
+def test_single_recording_default_output_matches_folder_call(bids_recording):
+    ds, recording = bids_recording
+    no_clean = dict(
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    bids_preproc(str(recording), **no_clean)
+    desc_path = ds / "derivatives" / "eegprep" / "dataset_description.json"
+    single_text = desc_path.read_text(encoding="utf-8")
+
+    desc_path.write_text('{"Name": "stale", "BIDSVersion": "1.9.0"}\n', encoding="utf-8")
+    bids_preproc(str(ds), **no_clean)
+    assert desc_path.read_text(encoding="utf-8") == single_text
+
+
+def test_single_recording_output_inside_raw_dataset(bids_recording, monkeypatch):
+    _, recording = bids_recording
+    monkeypatch.chdir(recording.parent)
+    no_clean = dict(
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    bids_preproc(recording.name, OutputDir=".", **no_clean)
+    bids_preproc(recording.name, OutputDir=".", **no_clean)
+
+    assert not (recording.parent / "dataset_description.json").exists()
 
 
 class TestCoordsToMm(unittest.TestCase):

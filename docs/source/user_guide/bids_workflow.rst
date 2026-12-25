@@ -272,6 +272,14 @@ Important processing options:
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
 
+Both folder calls and single recording calls write a derived
+``dataset_description.json`` to ``OutputDir``. A folder call replaces any
+existing ``dataset_description.json``, while a single recording call keeps an
+existing file unchanged so ``IsEpoched`` and ``GeneratedBy`` reflect the call
+that wrote it. No ``dataset_description.json`` is written when ``OutputDir`` is
+inside the input dataset and contains the recording, such as ``OutputDir="."``
+from a subject folder.
+
 For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.
