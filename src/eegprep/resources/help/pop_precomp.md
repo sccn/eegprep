@@ -34,7 +34,8 @@ in each dataset and components in the selected clusters. Each component is
 removed once. Spherical interpolation then fills missing channels using the
 remaining signals and electrode locations. This box is checked by default.
 The datasets stay unchanged. Check "Overwrite cached measures" after changing these settings
-to replace cached measures.
+to replace cached measures. EEGPrep detects changes in dataset names, metadata
+or order automatically, but you must also check this box if only the data changed in memory.
 
 Checking a measure enables its parameter box, its "..." button and, for the
 power spectrum and for ERSPs and ITCs, its "Test" button.

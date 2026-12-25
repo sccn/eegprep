@@ -291,11 +291,11 @@ Pass ``SkipIfPresent=False`` to force a new try, for example after changing the
 cleaning options.
 
 When such a forced run leaves out a recording that an earlier run had kept, it
-removes the earlier ``desc-cleaned`` file, so that its rejected samples are not
-used again. Other derivative files of that earlier run, such as ``desc-picard``,
-``desc-epoch``, ``desc-final``, and the ``.tsv`` and ``.json`` files, stay in the
-output folder. Check ``excluded_recordings.json`` before you load derivative
-files for a group analysis.
+removes the earlier ``desc-cleaned``, ``desc-picard``, ``desc-iclabel``,
+``desc-epoch`` and ``desc-final`` files, so that its rejected samples are not used
+again. The ``.tsv`` and ``.json`` files of that earlier run stay in the output
+folder. Check ``excluded_recordings.json`` before you load derivative files for a
+group analysis.
 
 Batch Script Pattern
 ====================
@@ -395,3 +395,10 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+When cleaning, ICA or ICLabel runs again for a recording, ``bids_preproc``
+removes its matching files for later stages and rebuilds the stages you
+requested. For example, if you delete the ``desc-cleaned`` files, the next run
+repeats cleaning and removes the old ICA and ICLabel files, even if you do not
+request those stages. Deleting other stage files does not always start a
+rebuild. To repeat everything, set ``SkipIfPresent=False``.

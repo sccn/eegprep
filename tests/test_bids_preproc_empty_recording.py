@@ -140,6 +140,18 @@ def test_forced_exclusion_is_not_undone_by_the_earlier_cleaned_file(short_record
     assert {p.name: p.read_bytes() for p in short_recording.parent.iterdir()} == source_bytes
 
 
+def test_forced_exclusion_removes_the_later_files_of_the_earlier_run(short_recording: Path) -> None:
+    derived = short_recording.parents[2] / "derivatives" / "eegprep" / "sub-01" / "eeg"
+    options = dict(WithICA=True, CommonAverageReference=True)
+    assert _returned_samples(short_recording, KEEP_ALL, **options) == [N_SAMPLES]
+    assert {p.name for p in derived.glob("*.set")} == {
+        f"sub-01_task-rest_desc-{stage}_eeg.set" for stage in ("cleaned", "picard", "final")
+    }
+
+    assert _returned_samples(short_recording, REJECT_ALL, **options, SkipIfPresent=False) == []
+    assert [p.name for p in derived.iterdir() if p.suffix in (".set", ".fdt")] == []
+
+
 def test_retry_without_report_supersedes_the_exclusion(short_recording: Path) -> None:
     assert _returned_samples(short_recording, REJECT_ALL) == []
     assert _returned_samples(short_recording, KEEP_ALL, SkipIfPresent=False, WithReport=False) == [N_SAMPLES]
