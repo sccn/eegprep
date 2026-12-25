@@ -769,6 +769,10 @@ before the cut (300 for a first epoch of 300 samples), not half a sample later
 as ``eeg_eegrej`` writes it. A continuous recording whose first epoch does
 not start at time 0 is refused, paused or not, as in EEGLAB.
 
+If the epochs in ``epochs.xml`` differ in length, ``pop_mffimport`` warns and
+imports the segmented MFF recording as continuous data. It keeps track events
+but drops category events. A ``boundary`` marks the cut only where there was a gap.
+
 These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
 
 * ``option_single`` is not shown in Preferences. Scripts set it with
