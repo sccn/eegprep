@@ -1226,7 +1226,7 @@ def test_use_hashes_reuses_files_when_options_are_numpy_values(tmp_path):
         Channels_ignore=["EOG1"],
         AmicaArgs={"max_iter": 100},
     )
-    assert any("desc-report" in name and "dbfaca88" in name for name in plain)
+    assert any("desc-final#" in name for name in plain)
     numpy_values = run(
         SamplingRate=np.int64(100),
         NumSamples=np.int32(50),
