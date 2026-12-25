@@ -276,6 +276,14 @@ For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.
 
+With ``UseHashes=True``, the hash covers processing options. It ignores recording
+selection (``Subjects``, ``Sessions``, ``Runs``, ``Tasks``), file locations
+(``OutputDir``, ``ReportDir``, ``IntermediateDir``), extra file settings
+(``WithReport``, ``SaveIntermediateStages``, ``MinimizeDiskUsage``) and run settings
+(``NumJobs``, ``ReservePerJob``, ``SkipIfPresent``, ``ReturnData``). By default,
+``bids_preproc`` skips completed recordings without writing new reports or stage
+files. Set ``SkipIfPresent=False`` to recompute them and write the requested files.
+
 Batch Script Pattern
 ====================
 
