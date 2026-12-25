@@ -262,7 +262,8 @@ Important processing options:
      - Run ICA after cleaning. Use this only when the data length and runtime
        budget are appropriate.
    * - ``WithICLabel``
-     - Classify components after ICA. Needs the ``iclabel`` extra
+     - Classify components after ICA and remove those with a Muscle or Eye
+       probability above 0.9 without prompting. Needs the ``iclabel`` extra
        (``uv add "eegprep[iclabel]"``).
    * - ``ReturnData``
      - Return final EEG dictionaries instead of only writing derivatives. This
@@ -382,3 +383,10 @@ reuse the skip recorded in the matching report. If another run has written
 a newer cleaned, ICA, or ICLabel file, ``bids_preproc`` checks for events
 again. After editing the source events, run once with ``SkipIfPresent=False``
 to pick up the changes.
+
+When cleaning, ICA or ICLabel runs again for a recording, ``bids_preproc``
+removes its matching files for later stages and rebuilds the stages you
+requested. For example, if you delete the ``desc-cleaned`` files, the next run
+repeats cleaning and removes the old ICA and ICLabel files, even if you do not
+request those stages. Deleting other stage files does not always start a
+rebuild. To repeat everything, set ``SkipIfPresent=False``.
