@@ -334,8 +334,14 @@ _EPOCHED_BIDS_TABLES = (
     (
         "boundaries",
         "onset\tduration\ttrial_type\n0.99\t0\tX\n1\t0\tX\n1.985\t0\tX\n2.99\t0\tX\n3.5\t0\tX\n",
-        [100, 101, 199.5],
-        [2, 2, 2],
+        [100, 101, 199.5, 300],
+        [1, 2, 2, 3],
+    ),
+    (
+        "rounded_onsets",
+        "onset\tduration\ttrial_type\n0.994\t0\tX\n0.996\t0\tX\n1.996\t0\tX\n2.996\t0\tX\n",
+        [100.4, 100.6, 200.6],
+        [1, 2, 3],
     ),
     (
         "epoch_column",
@@ -420,8 +426,8 @@ def test_pop_load_frombids_merge_and_append_set_event_epoch(tmp_path: Path, mode
 
 @pytest.mark.parametrize(
     "rows",
-    [rows for _, rows, *_ in _EPOCHED_BIDS_TABLES[:3]],
-    ids=[name for name, *_ in _EPOCHED_BIDS_TABLES[:3]],
+    [rows for _, rows, *_ in _EPOCHED_BIDS_TABLES[:4]],
+    ids=[name for name, *_ in _EPOCHED_BIDS_TABLES[:4]],
 )
 def test_pop_load_frombids_epoched_events_match_matlab(
     eeglab_matlab_engine,

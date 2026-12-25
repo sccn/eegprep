@@ -212,9 +212,11 @@ When timing comes from ``onset``, the loader skips rows with a missing onset
 and keeps the recording's events if no usable onset remains.
 
 For an epoched recording, onsets count from the first sample of the first
-trial with the trials end to end. Each imported event gets
-``epoch = floor(latency / pnts) + 1`` unless the table has an ``epoch``
-column.
+trial with the trials end to end. Each event belongs to the trial of its
+nearest sample, ``epoch = floor((latency - 0.5) / pnts) + 1``. For example,
+with 100 samples per trial, latency 100 stays in trial 1 and latency 100.6
+belongs to trial 2. An ``epoch`` column overrides the calculated trial.
+The loader removes events with invalid trial numbers.
 
 Events before the first sample or after the end of the recording (latencies
 outside ``0.5`` to ``pnts * trials + 1``) are removed with a warning when an

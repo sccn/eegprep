@@ -29,8 +29,10 @@ A frame with no orientation there, such as `Other`, leaves the positions unappli
 and adds a warning to the import report.
 
 For an epoched recording, BIDS event onsets count from the first sample of the
-first trial with the trials end to end, and each imported event gets
-`epoch = floor(latency / pnts) + 1` unless the table provides an `epoch` column.
+first trial with the trials end to end. Each event belongs to the trial of its
+nearest sample, `epoch = floor((latency - 0.5) / pnts) + 1`. An `epoch` column
+overrides the calculated trial. The loader removes events with invalid trial
+numbers.
 
 Use `pop_importbids` or `bids_preproc` when you need to scan or process a whole
 BIDS dataset.

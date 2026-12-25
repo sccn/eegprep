@@ -564,7 +564,7 @@ def pop_load_frombids(
                         }
                         if EEG['trials'] > 1:
                             # bids_importeventfile.m:66; an epoch column of the table replaces it (line 81).
-                            events_soa['epoch'] = np.floor(ev_lats / EEG['pnts']).astype(int) + 1
+                            events_soa['epoch'] = np.floor((ev_lats - 0.5) / EEG['pnts']).astype(int) + 1
                         events_soa.update(ev_extra)
 
                         new_events = [
