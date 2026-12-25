@@ -1,4 +1,5 @@
 ``std_pac`` no longer reuses the stored PAC of a STUDY channel after a change
-of options, phase channels, ``timerange`` or ``freqrange``. It computes the
-PAC again, and ``std_readpac`` refuses to read together channels computed
+of options, phase channels, ``timerange``, or ``freqrange``. It computes the
+requested channels again while keeping other channels unchanged, and
+``std_readpac`` and ``std_pacplot`` refuse to read together channels computed
 with different options.
