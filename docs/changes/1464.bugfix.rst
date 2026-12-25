@@ -2,5 +2,4 @@ With ``UseHashes=True``, ``bids_preproc`` now uses the same file names for
 equivalent NumPy and Python options, such as ``SamplingRate=np.int64(100)``
 and ``SamplingRate=100``. NumPy arrays match tuples. If you used NumPy options
 before, the next run recomputes those results once under the new names.
-Python options keep their existing names. ``100`` and ``100.0`` still give
-different names.
+``100`` and ``100.0`` still give different names.
