@@ -454,6 +454,35 @@ def bids_recording(tmp_path):
     return ds, recording
 
 
+def test_final_desc_with_picard_alias_labels_ica_file(bids_recording):
+    pytest.importorskip("picard")
+    ds, recording = bids_recording
+
+    def stage_files(outputdir, **ica_options):
+        bids_preproc(
+            str(recording),
+            OutputDir=outputdir,
+            FinalDesc="desc-x",
+            NumJobs=1,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            CommonAverageReference=False,
+            **ica_options,
+        )
+        output = ds / outputdir / "sub-01" / "eeg"
+        return output, sorted(p.name for p in output.glob("*.set"))
+
+    _, explicit = stage_files("derivatives/explicit", WithICA=True, ICAAlgorithm="picard")
+    output, alias = stage_files("derivatives/alias", WithPicard=True)
+
+    assert alias == explicit == ["sub-01_task-rest_desc-cleaned_eeg.set", "sub-01_task-rest_desc-x_eeg.set"]
+    assert pop_loadset(str(output / "sub-01_task-rest_desc-x_eeg.set"))["icaweights"].size > 0
+
+
 @pytest.mark.parametrize("cwd", ["sub-01/eeg", "sub-01", "."])
 def test_single_recording_given_by_relative_path(bids_recording, monkeypatch, cwd):
     ds, recording = bids_recording
