@@ -1,5 +1,6 @@
-``pop_load_frombids`` with ``bidsevent="merge"`` now sorts embedded events by
-latency and drops a BIDS event only when an embedded event has the same type
-and a latency within 0.5 sample. Previously, BIDS events that shared a type
-with a later embedded event were dropped, and events at shared or unsorted
-embedded latencies could be duplicated.
+``pop_load_frombids`` with ``bidsevent="merge"`` now compares each BIDS event
+with every embedded event, whatever their order, and drops a BIDS event only
+when an embedded event has the same type and a latency within 0.5 sample.
+Previously, BIDS events that shared a type with a later embedded event were
+dropped, and events at shared or unsorted embedded latencies could be
+duplicated.
