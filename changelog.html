@@ -515,6 +515,9 @@ BIDS entity (<code class="docutils literal notranslate"><span class="pre">sub-*<
 <code class="docutils literal notranslate"><span class="pre">/data/sub-box/mydata</span></code> gave every recording the subject <code class="docutils literal notranslate"><span class="pre">box</span></code>, mixed the
 events and channel types of the recordings, and made a subject filter list
 nothing. (#1504)</p></li>
+<li><p>On macOS and Linux, <code class="docutils literal notranslate"><span class="pre">pop_saveset</span></code> now preserves the permission bits of
+existing <code class="docutils literal notranslate"><span class="pre">.set</span></code> and <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> files. A new <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> inherits the permissions
+of the existing <code class="docutils literal notranslate"><span class="pre">.set</span></code>. (#1498)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> accepts NumPy arrays for subjects, sessions, runs, tasks
 and recordings. Participant index 0 now raises an error before any files
 are written instead of importing every participant. (#1497)</p></li>
