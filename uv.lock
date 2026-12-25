@@ -849,7 +849,7 @@ dev = [
     { name = "pybids", specifier = ">=0.4" },
     { name = "pyqtgraph", specifier = ">=0.13.7" },
     { name = "pyside6", specifier = ">=6.6" },
-    { name = "pytest", specifier = ">=8.0" },
+    { name = "pytest", specifier = ">=9.0" },
     { name = "pytest-timeout", specifier = ">=2.4.0" },
     { name = "python-picard", specifier = ">=0.8,<0.9" },
     { name = "ruff", specifier = ">=0.15.14" },

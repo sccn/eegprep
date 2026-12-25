@@ -1,0 +1,3 @@
+With burst rejection on, the third output of ``clean_artifacts`` now contains
+the retained samples with their values from before ASR. The first output
+is unchanged, as is the third output when burst rejection is off.
