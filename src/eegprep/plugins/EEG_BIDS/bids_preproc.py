@@ -958,6 +958,8 @@ def bids_preproc(
 
                 # reinterpolate to original channel set if any channels were removed
                 if WithInterp:
+                    if SkipIfPresent and need_final and not CommonAverageReference:
+                        _check_read_access(fpath_final)
                     if old_chanlocs is None:
                         tmp, import_report = pop_load_frombids(
                             fn,

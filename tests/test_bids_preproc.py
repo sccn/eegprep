@@ -2,7 +2,6 @@
 Test suite for bids_preproc.py
 """
 
-from contextlib import contextmanager, nullcontext
 import importlib
 import json
 import logging
@@ -690,37 +689,6 @@ def _remove_set_and_flip_fdt(set_path):
     return samples, marked
 
 
-@contextmanager
-def _accept_subcomp_dialogs():
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    pytest.importorskip("PySide6")
-    from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QApplication, QPushButton
-
-    QApplication.instance() or QApplication([])
-
-    def accept_active_dialog() -> None:
-        dialog = QApplication.activeModalWidget()
-        if dialog is None:
-            return
-        for label in ("Yes", "Accept"):
-            for button in dialog.findChildren(QPushButton):
-                if button.text().replace("&&", "&") == label:
-                    button.click()
-                    return
-        ok_button = dialog.findChild(QPushButton, "ok")
-        if ok_button is not None:
-            ok_button.click()
-
-    timer = QTimer()
-    timer.timeout.connect(accept_active_dialog)
-    timer.start(20)
-    try:
-        yield
-    finally:
-        timer.stop()
-
-
 @pytest.mark.slow
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
@@ -728,13 +696,9 @@ def _accept_subcomp_dialogs():
     ("stage_desc", "options", "error_stage"),
     [
         ("desc-picard", {"WithICA": True, "ICAAlgorithm": "picard"}, "ICA"),
-        pytest.param(
-            "desc-iclabel",
-            {"WithICLabel": True, "ICAAlgorithm": "picard"},
-            "ICLabel",
-            marks=pytest.mark.modal_dialogs,
-        ),
+        ("desc-iclabel", {"WithICLabel": True, "ICAAlgorithm": "picard"}, "ICLabel"),
         ("desc-epoch", {"EpochEvents": [], "EpochLimits": (-0.2, 0.5)}, "Epoching"),
+        ("desc-final", {"WithInterp": True, "CommonAverageReference": False}, "ChannelInterp"),
         ("desc-final", {}, "CommonAverageReference"),
     ],
 )
@@ -743,42 +707,39 @@ def test_protected_later_stage_fdt_is_kept_when_set_is_missing(tmp_path, stage_d
         pytest.importorskip("picard")
     if options.get("WithICLabel"):
         pytest.importorskip("onnxruntime")
-    dialog_guard = _accept_subcomp_dialogs() if options.get("WithICLabel") else nullcontext()
     root = _create_60s_bids_dataset(tmp_path)
     common = dict(NumJobs=1, BurstCriterion="off", WindowCriterion="off", **options)
 
-    with dialog_guard:
-        bids_preproc(str(root), **common)
-        (report_path,) = (root / "derivatives").rglob("*desc-report*.json")
-        first_clean = json.loads(report_path.read_text(encoding="utf-8"))["CleanArtifacts"]
-        (stage_set,) = (root / "derivatives").rglob(f"*{stage_desc}*.set")
-        samples, marked = _remove_set_and_flip_fdt(stage_set)
-        inode = samples.stat().st_ino
-        samples.chmod(0)
-        try:
-            if os.access(samples, os.R_OK):
-                pytest.skip("this user can read files without read permission")
-            (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **common)
-            assert result is None
-            assert samples.stat().st_mode & 0o777 == 0
-            assert samples.stat().st_ino == inode
-            second_report = json.loads(report_path.read_text(encoding="utf-8"))
-            assert samples.name in second_report["Errors"][-1]["Message"]
-            assert second_report[error_stage]["Applied"] == "Error"
-            assert second_report["CleanArtifacts"] == first_clean
-        finally:
-            if samples.exists():
-                samples.chmod(0o600)
-        assert samples.read_bytes() == marked
+    bids_preproc(str(root), **common)
+    (report_path,) = (root / "derivatives").rglob("*desc-report*.json")
+    first_clean = json.loads(report_path.read_text(encoding="utf-8"))["CleanArtifacts"]
+    (stage_set,) = (root / "derivatives").rglob(f"*{stage_desc}*.set")
+    samples, marked = _remove_set_and_flip_fdt(stage_set)
+    inode = samples.stat().st_ino
+    samples.chmod(0)
+    try:
+        if os.access(samples, os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **common)
+        assert result is None
+        assert samples.stat().st_mode & 0o777 == 0
+        assert samples.stat().st_ino == inode
+        second_report = json.loads(report_path.read_text(encoding="utf-8"))
+        assert samples.name in second_report["Errors"][-1]["Message"]
+        assert second_report[error_stage]["Applied"] == "Error"
+        assert second_report["CleanArtifacts"] == first_clean
+    finally:
+        if samples.exists():
+            samples.chmod(0o600)
+    assert samples.read_bytes() == marked
 
-        (recovered,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **common)
-        assert recovered is not None
-        assert stage_set.exists()
-        assert samples.read_bytes() != marked
+    (recovered,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **common)
+    assert recovered is not None
+    assert stage_set.exists()
+    assert samples.read_bytes() != marked
 
 
 @pytest.mark.slow
-@pytest.mark.modal_dialogs
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
 def test_protected_unwritten_ica_fdt_does_not_block_iclabel(tmp_path):
@@ -794,17 +755,16 @@ def test_protected_unwritten_ica_fdt_does_not_block_iclabel(tmp_path):
     try:
         if os.access(protected, os.R_OK):
             pytest.skip("this user can read files without read permission")
-        with _accept_subcomp_dialogs():
-            (result,) = bids_preproc(
-                str(root),
-                NumJobs=1,
-                BurstCriterion="off",
-                WindowCriterion="off",
-                WithICLabel=True,
-                ICAAlgorithm="picard",
-                SkipIfPresent=True,
-                ReturnData=True,
-            )
+        (result,) = bids_preproc(
+            str(root),
+            NumJobs=1,
+            BurstCriterion="off",
+            WindowCriterion="off",
+            WithICLabel=True,
+            ICAAlgorithm="picard",
+            SkipIfPresent=True,
+            ReturnData=True,
+        )
         assert result is not None
         assert not protected.with_suffix(".set").exists()
         assert protected.stat().st_mode & 0o777 == 0
