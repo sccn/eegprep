@@ -442,7 +442,10 @@ def pop_load_frombids(
                     ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
                     if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
-                    ev_lats = ev_lats.astype(int)
+                    whole_lats = ev_lats.astype(int)
+                    # bids_importeventfile.m keeps the fraction of sample; rows without a sample are unchanged (#1494).
+                    ev_lats = np.where(np.isnan(ev_lats), whole_lats, ev_lats)
+                    match_lats = whole_lats + 1
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
                     # otherwise get it from the onsets, which is expected to be always present
@@ -452,6 +455,7 @@ def pop_load_frombids(
                             raise ValueError(f"onset column in {fo.filename} is all NaN; cannot proceed.")
                         report['EventTimingSource'] = 'onset'
                         ev_lats = np.searchsorted(times_sec, onsets)
+                        match_lats = ev_lats + 1
                     except (KeyError, ValueError):
                         raise ValueError(
                             f"Your BIDS file {fo.filename} does not contain "
@@ -528,7 +532,7 @@ def pop_load_frombids(
                         if len(EEG['event']):
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
                             orig_lats = [event['latency'] for event in orig_events]
-                            indexes = np.atleast_1d(np.searchsorted(orig_lats, ev_lats))
+                            indexes = np.atleast_1d(np.searchsorted(orig_lats, match_lats))
                             orig_types = [orig_events[int(index)]['type'] for index in indexes]
                             keep = [o != e for o, e in zip(orig_types, ev_types)]
                         else:
