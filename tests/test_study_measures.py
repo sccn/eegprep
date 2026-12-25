@@ -19,6 +19,7 @@ import pytest
 
 import eegprep
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
+from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -31,9 +32,12 @@ from eegprep.functions.studyfunc._std_measureplot import (
 )
 from eegprep.functions.studyfunc._study_measure_cells import GroupedMeasure
 from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
+from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
+from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_erspplot import std_erspplot
 from eegprep.functions.studyfunc.std_interp import std_interp
 from eegprep.functions.studyfunc.std_itcplot import std_itcplot
@@ -113,6 +117,103 @@ def test_std_precomp_recompute_off_preserves_cached_channel_measures():
 
 
 _SMALL_GRID = {"freqs": [8.0, 30.0], "nfreqs": 4.0, "timesout": 5.0, "cycles": 0.0}
+
+
+@pytest.fixture(scope="module")
+def study_subjects():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    subjects = []
+    for index in range(3):
+        start = 20 * index + 1
+        subject = pop_select(eeg, trial=list(range(start, start + 20)), point=[100, 164])
+        subject.update(setname=f"Set {index + 1}", subject=f"S{index + 1}", session=1, run=index + 1)
+        subjects.append(subject)
+    return subjects
+
+
+@pytest.mark.parametrize("measure", ["erp", "spec", "ersp", "itc", "erpim"])
+@pytest.mark.parametrize(
+    ("target", "field", "change"),
+    [
+        ([1], "changrp", "removed"),
+        ([1], "changrp", "replaced"),
+        ([1], "changrp", "reordered"),
+        ("components", "cluster", "replaced"),
+        ("components", "cluster", "reordered"),
+    ],
+)
+def test_std_precomp_removed_or_replaced_dataset(study_subjects, measure, target, field, change):
+    options = {measure: "on", "erspparams": _SMALL_GRID, "allcomps": "on"}
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_precomp(study, alleeg, target, **options)
+    if change == "removed":
+        alleeg, _ = pop_delset(alleeg, 1)
+        study, alleeg = std_checkset(study, alleeg)
+    elif change == "reordered":
+        alleeg = [alleeg[1], alleeg[0]]
+    else:
+        alleeg = [alleeg[0], study_subjects[2]]
+
+    result, _ = std_precomp(study, alleeg, target, **options)
+    fresh, datasets = pop_study(None, alleeg, name="Fresh")
+    expected, _ = std_precomp(fresh, datasets, target, recompute="on", **options)
+    data = f"{measure}data"
+    assert len(result[field][0][data]) == len(alleeg)
+    np.testing.assert_array_equal(result[field][0][data], expected[field][0][data])
+
+
+@pytest.mark.parametrize(("target", "field"), [([1], "changrp"), ("components", "cluster")])
+def test_std_precomp_drops_stale_measures(study_subjects, target, field):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    initial = [1, 2] if field == "changrp" else target
+    study, alleeg = std_precomp(study, alleeg, initial, erp="on", spec="on", allcomps="on")
+    alleeg = [alleeg[0], study_subjects[2]]
+    study, alleeg = std_precomp(study, alleeg, target, erp="on", allcomps="on")
+    assert len(study[field]) == 1
+    assert "specdata" not in study[field][0]
+    assert study[field][0]["measureinfo"]["computed"] == ["erp"]
+
+    result, _ = std_precomp(study, alleeg, target, spec="on", allcomps="on")
+    fresh, datasets = pop_study(None, alleeg, name="Fresh")
+    expected, _ = std_precomp(fresh, datasets, target, spec="on", allcomps="on", recompute="on")
+    np.testing.assert_array_equal(result[field][0]["specdata"], expected[field][0]["specdata"])
+
+
+@pytest.mark.parametrize("filename", ["cache.study", "cache.json"])
+@pytest.mark.parametrize(("target", "field"), [([1], "changrp"), ("components", "cluster")])
+def test_std_precomp_reuses_saved_dataset_identities(study_subjects, tmp_path, filename, target, field):
+    datasets = deepcopy(study_subjects[:2])
+    for eeg in datasets:
+        eeg.update(filename=f"{eeg['subject']}.set", filepath=str(tmp_path))
+        pop_saveset(eeg, str(tmp_path / eeg["filename"]))
+    study, alleeg = pop_study(None, datasets, name="Saved")
+    study, alleeg = std_precomp(study, alleeg, target, erp="on", allcomps="on")
+    sentinel = (np.asarray(study[field][0]["erpdata"]) + 1000).tolist()
+    study[field][0]["erpdata"] = sentinel
+    saved, _, _ = pop_savestudy(study, alleeg, filename=filename, filepath=tmp_path)
+    loaded, alleeg = pop_loadstudy(filename, filepath=tmp_path)
+    # pop_savestudy writes metadata only. Pair it with the arrays retained in memory.
+    entry = loaded[field][0]
+    assert "erpdata" not in entry
+    assert entry["measureinfo"]["dataset_ids"] == saved[field][0]["measureinfo"]["dataset_ids"]
+    entry["erpdata"] = saved[field][0]["erpdata"]
+    entry["erptimes"] = saved[field][0]["erptimes"]
+    result, _ = std_precomp(loaded, alleeg, target, erp="on", allcomps="on")
+    np.testing.assert_array_equal(result[field][0]["erpdata"], sentinel)
+
+
+def test_std_precomp_discards_stale_measures_without_dataset_ids():
+    study, alleeg = _study_pair()
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on", spec="on")
+    group = study["changrp"][0]
+    group["measureinfo"].pop("dataset_ids", None)
+    group["erpdata"] = (np.asarray(group["erpdata"]) + 1000).tolist()
+
+    result, _ = std_precomp(study, alleeg, [1], erp="on")
+    fresh, datasets = pop_study(None, alleeg, name="Fresh")
+    expected, _ = std_precomp(fresh, datasets, [1], erp="on", recompute="on")
+    np.testing.assert_array_equal(result["changrp"][0]["erpdata"], expected["changrp"][0]["erpdata"])
+    assert "specdata" not in result["changrp"][0]
 
 
 def test_std_precomp_keeps_other_channel_measures():
@@ -1215,6 +1316,45 @@ def test_component_precompute_preserves_per_dataset_component_pairs():
         {"set": 2, "comp": 3},
         {"set": 2, "comp": 4},
     ]
+
+
+@pytest.mark.parametrize(("full", "short"), [(0, 1), (1, 0)])
+def test_component_precompute_allcomps_keeps_every_dataset_component(full, short):
+    first = pop_loadset(str(_SAMPLE_EPOCHS))
+    first["subject"] = "S01"
+    second = deepcopy(first)
+    second["subject"] = "S02"
+    second["icaweights"] = second["icaweights"][:-1]
+    second["icawinv"] = second["icawinv"][:, :-1]
+    second["icaact"] = second["icaact"][:-1]
+    options = {
+        "allcomps": "on",
+        "erp": "on",
+        "spec": "on",
+        "ersp": "on",
+        "itc": "on",
+        "erpim": "on",
+        "scalp": "on",
+        "erspparams": {"cycles": [3, 0.5], "nfreqs": 4, "timesout": 20},
+        "erpimparams": _ERPIM_PARAMS,
+    }
+    reference, alleeg = pop_study(None, [first], name="One subject")
+    reference, _ = std_precomp(reference, alleeg, "components", **options)
+    datasets = [first, second] if full == 0 else [second, first]
+    study, alleeg = pop_study(None, datasets, name="Unequal component counts")
+    study, _ = std_precomp(study, alleeg, "components", **options)
+    cluster = study["cluster"][0]
+
+    n1, n2 = (32, 31) if full == 0 else (31, 32)
+    assert cluster["sets"][0] == [1] * n1 + [2] * n2
+    assert cluster["comps"] == list(range(1, n1 + 1)) + list(range(1, n2 + 1))
+    assert cluster["measureinfo"]["components"] == list(range(1, 33))
+    for field in ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topo"):
+        values = np.asarray(cluster[field])
+        alone = np.asarray(reference["cluster"][0][field])
+        np.testing.assert_array_equal(values[full], alone[0])
+        np.testing.assert_array_equal(values[short, :31], alone[0, :31])
+        assert np.isnan(values[short, 31]).all()
 
 
 @pytest.mark.parametrize(
