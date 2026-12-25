@@ -524,6 +524,7 @@ are written instead of importing every participant. (#1497)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now loads events from a BIDS table that has a <code class="docutils literal notranslate"><span class="pre">sample</span></code>
 column and no <code class="docutils literal notranslate"><span class="pre">duration</span></code> column, with zero durations, instead of keeping the
 events embedded in the data file. (#1496)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> with <code class="docutils literal notranslate"><span class="pre">bidsevent=&quot;merge&quot;</span></code> now keeps events that come after the last event stored in the recording, instead of dropping the whole events table. (#1495)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> now accepts a baseline of exactly one sample on epoched data
 and subtracts that sample from each epoch, as EEGLAB does. Before, it stopped
 with an <code class="docutils literal notranslate"><span class="pre">rmbase()</span></code> frame index error. (#1493)</p></li>
