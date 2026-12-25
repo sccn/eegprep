@@ -814,6 +814,13 @@ scripts that launch multiple processes.</p></td>
 <p>For exploratory runs, start with one subject, <code class="docutils literal notranslate"><span class="pre">NumJobs=1</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">ReturnData=False</span></code>. Then inspect the derivative files and reports before
 expanding to the full dataset.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code>, the hash covers processing options. It ignores recording
+selection (<code class="docutils literal notranslate"><span class="pre">Subjects</span></code>, <code class="docutils literal notranslate"><span class="pre">Sessions</span></code>, <code class="docutils literal notranslate"><span class="pre">Runs</span></code>, <code class="docutils literal notranslate"><span class="pre">Tasks</span></code>), file locations
+(<code class="docutils literal notranslate"><span class="pre">OutputDir</span></code>, <code class="docutils literal notranslate"><span class="pre">ReportDir</span></code>, <code class="docutils literal notranslate"><span class="pre">IntermediateDir</span></code>), extra file settings
+(<code class="docutils literal notranslate"><span class="pre">WithReport</span></code>, <code class="docutils literal notranslate"><span class="pre">SaveIntermediateStages</span></code>, <code class="docutils literal notranslate"><span class="pre">MinimizeDiskUsage</span></code>) and run settings
+(<code class="docutils literal notranslate"><span class="pre">NumJobs</span></code>, <code class="docutils literal notranslate"><span class="pre">ReservePerJob</span></code>, <code class="docutils literal notranslate"><span class="pre">SkipIfPresent</span></code>, <code class="docutils literal notranslate"><span class="pre">ReturnData</span></code>). By default,
+<code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> skips completed recordings without writing new reports or stage
+files. Set <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code> to recompute them and write the requested files.</p>
 </section>
 <section id="batch-script-pattern">
 <h2>Batch Script Pattern<a class="headerlink" href="#batch-script-pattern" title="Link to this heading">#</a></h2>
