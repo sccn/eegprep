@@ -929,5 +929,101 @@ def test_report_strict_json_after_epoching_error(tmp_path):
     assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
 
 
+@pytest.mark.parametrize(
+    ("first_opts", "second_opts", "expect_ica", "expect_ndim"),
+    [
+        ({}, {"WithICA": True, "ICAAlgorithm": "picard"}, True, 2),
+        ({"WithICA": True, "ICAAlgorithm": "picard"}, {}, False, 2),
+        ({"EpochEvents": ["square"], "EpochLimits": [-0.2, 0.5]}, {}, False, 2),
+    ],
+    ids=["cleaning_then_ica", "ica_then_cleaning", "epochs_then_cleaning"],
+)
+def test_final_desc_reused_across_stages(sidecar_recording, first_opts, second_opts, expect_ica, expect_ndim):
+    pytest.importorskip("picard")
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "a"
+    kw = dict(OutputDir=str(out), FinalDesc="desc-x", CommonAverageReference=False, **common)
+
+    bids_preproc(str(src), **first_opts, **kw)
+    eeg = bids_preproc(str(src), **second_opts, **kw)
+    (desc_x,) = out.rglob("*_desc-x_eeg.set")
+    saved = pop_loadset(str(desc_x))
+
+    for ds in (eeg, saved):
+        assert (ds["icaweights"].size > 0) is expect_ica
+        assert ds["data"].ndim == expect_ndim
+
+    if expect_ica:
+        mtime_ns = desc_x.stat().st_mtime_ns
+        again = bids_preproc(str(src), **second_opts, **kw)
+        assert desc_x.stat().st_mtime_ns == mtime_ns
+        assert again["icaweights"].size > 0
+    elif first_opts.get("WithICA"):
+        recomputed = bids_preproc(str(src), **first_opts, **kw)
+        assert recomputed["icaweights"].size > 0
+        assert pop_loadset(str(desc_x))["icaweights"].size > 0
+
+
+def test_final_desc_ica_then_iclabel(sidecar_recording):
+    pytest.importorskip("picard")
+    pytest.importorskip("onnxruntime")
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "a"
+    kw = dict(
+        OutputDir=str(out),
+        FinalDesc="desc-x",
+        CommonAverageReference=False,
+        WithICA=True,
+        ICAAlgorithm="picard",
+        **common,
+    )
+
+    bids_preproc(str(src), **kw)
+    eeg = bids_preproc(str(src), WithICLabel=True, **kw)
+    (desc_x,) = out.rglob("*_desc-x_eeg.set")
+    saved = pop_loadset(str(desc_x))
+
+    assert "ic_classification" in eeg["etc"]
+    assert "ic_classification" in saved["etc"]
+
+
+def test_final_desc_unrecorded_cleaned_file_recomputes_ica(sidecar_recording):
+    pytest.importorskip("picard")
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "a"
+    kw = dict(OutputDir=str(out), FinalDesc="desc-x", CommonAverageReference=False, **common)
+
+    bids_preproc(str(src), **kw)
+    (desc_x,) = out.rglob("*_desc-x_eeg.set")
+    desc_cleaned = desc_x.with_name("sub-01_task-rest_desc-cleaned_eeg.set")
+    cleaned = pop_loadset(str(desc_x))
+    cleaned["etc"].pop("bids_preproc_steps", None)
+    pop_saveset(cleaned, str(desc_x))
+    pop_saveset(cleaned, str(desc_cleaned))
+    cleaned_mtime_ns = desc_cleaned.stat().st_mtime_ns
+
+    eeg = bids_preproc(str(src), WithICA=True, ICAAlgorithm="picard", **kw)
+    saved = pop_loadset(str(desc_x))
+
+    assert desc_cleaned.stat().st_mtime_ns == cleaned_mtime_ns
+    assert eeg["icaweights"].size > 0
+    assert saved["icaweights"].size > 0
+
+
+def test_duplicate_active_stage_label_raises(sidecar_recording):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "a"
+
+    with pytest.raises(ValueError, match="desc-cleaned"):
+        bids_preproc(
+            str(src),
+            OutputDir=str(out),
+            WithICA=True,
+            FinalDesc="desc-cleaned",
+            CommonAverageReference=False,
+            **common,
+        )
+
+
 if __name__ == '__main__':
     unittest.main()
