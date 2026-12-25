@@ -3,7 +3,7 @@
 import os
 import unittest
 
-from eegprep.plugins.EEG_BIDS.bids import gen_derived_fpath, resolve_outputdir
+from eegprep.plugins.EEG_BIDS.bids import gen_derived_fpath, resolve_outputdir, root_for_fpath
 
 
 def _raw_fpath():
@@ -56,6 +56,11 @@ class TestGenDerivedFpath(unittest.TestCase):
         self.assertEqual(out, expected)
         self.assertNotIn('{root}', out)
         self.assertNotIn('$', out)
+
+    def test_root_for_fpath_matches_whole_derivatives_part(self):
+        study = os.path.join(os.sep, 'data', 'study')
+        recording = os.path.join(study, 'derivatives', 'my_derivatives_v2', 'sub-01', 'eeg', 'sub-01_task-rest_eeg.set')
+        self.assertEqual(root_for_fpath(recording), study)
 
 
 if __name__ == '__main__':

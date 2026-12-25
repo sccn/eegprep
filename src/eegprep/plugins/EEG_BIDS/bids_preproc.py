@@ -29,7 +29,7 @@ from ...functions.miscfunc.misc import (
     num_jobs_from_reservation,
 )
 from ...functions.popfunc._file_io import json_safe
-from .bids import layout_for_fpath, resolve_outputdir, root_for_fpath
+from .bids import checked_root_for_fpath, layout_for_fpath, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
 
@@ -256,7 +256,9 @@ def bids_preproc(
     Parameters
     ----------
     root : str
-        The root directory containing BIDS data or a single EEG file path.
+        The root directory containing BIDS data or a single EEG file path. A path
+        inside another dataset's ``derivatives/`` tree must belong to a derivative
+        dataset with its own ``dataset_description.json``.
 
     ApplyMetadata : bool
         Whether to apply metadata from BIDS sidecar files when loading raw EEG data.
@@ -568,7 +570,7 @@ def bids_preproc(
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = os.path.abspath(root)  # process a single file
-        OutputDir = _checked_outputdir(OutputDir, root_for_fpath(fn))
+        OutputDir = _checked_outputdir(OutputDir, checked_root_for_fpath(fn))
         if _n_skipped is None:
             _n_skipped = multiprocessing.Value('i', 0)
 

@@ -1,0 +1,7 @@
+``bids_preproc`` now stops with a ``ValueError`` naming
+``dataset_description.json`` when given a single recording inside another
+dataset's ``derivatives/`` folder that has no ``dataset_description.json``,
+instead of writing outputs into the parent study at a doubled path.
+``root_for_fpath`` also matches ``derivatives`` only as a full folder name, so
+derivative folders whose own names contain ``derivatives`` resolve to the
+parent study root instead of a truncated path.

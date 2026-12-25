@@ -841,5 +841,33 @@ def test_report_strict_json_after_epoching_error(tmp_path):
     assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
 
 
+@pytest.mark.parametrize("folder_name", ["prev", "my_derivatives_v2"])
+def test_single_recording_in_undescribed_derivative_folder_is_rejected(tmp_path, bids_recording, folder_name):
+    ds, recording = bids_recording
+    study = tmp_path / "study"
+    deriv = study / "derivatives" / folder_name
+    shutil.copytree(ds, study)
+    shutil.copytree(ds, deriv)
+    (deriv / "dataset_description.json").unlink()
+    inner_recording = deriv / recording.relative_to(ds)
+    before_dirs = {p for p in study.rglob("*") if p.is_dir()}
+    before_files = {p: p.read_bytes() for p in study.rglob("*") if p.is_file()}
+
+    with pytest.raises(ValueError, match="dataset_description.json") as exc:
+        bids_preproc(
+            str(inner_recording),
+            NumJobs=1,
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+
+    assert str(inner_recording) in str(exc.value)
+    assert str(study) in str(exc.value)
+    assert {p for p in study.rglob("*") if p.is_dir()} == before_dirs
+    assert {p: p.read_bytes() for p in study.rglob("*") if p.is_file()} == before_files
+
+
 if __name__ == '__main__':
     unittest.main()
