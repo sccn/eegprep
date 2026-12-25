@@ -439,9 +439,13 @@ Select datasets or trials from STUDY metadata:
 These helpers return EEGLAB-facing 1-based dataset and trial indices. Trial
 metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 ``{"factor": [values...]}`` dictionaries; STUDY selectors normalize both forms
-before matching factor levels and numerical ranges. ``std_maketrialinfo`` uses
-each epoch's time-locking event, including custom fields such as reaction time,
-and later STUDY synchronization preserves those derived rows.
+before matching factor levels and numerical ranges.
+
+``pop_study`` and ``std_maketrialinfo`` take trial labels, including custom
+fields such as reaction time, from events at time zero. If there are fewer
+such events than trials, each epoch uses its first event less than 20 ms
+from zero, before or after it. If any epoch still lacks a match, EEGPrep
+creates no event labels for that dataset. Existing trial metadata is preserved.
 
 The Study design editor edits subjects, design names, and independent
 variables. **New** under the variable list opens **Add variable**. A continuous

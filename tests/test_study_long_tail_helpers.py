@@ -49,6 +49,31 @@ def _long_tail_study():
     return pop_study(None, [first, second, third], name="Long tail")
 
 
+def test_time_locking_events_must_cover_every_epoch(trialinfo_case):
+    datasets, expected_count, early = trialinfo_case
+    study, alleeg = pop_study(None, datasets)
+    initial = [info.get("trialinfo", []) for info in study["datasetinfo"]]
+    assert [len(rows) for rows in initial] == [17, expected_count]
+    if expected_count:
+        assert initial[1][0] == {"type": "square", "position": 1}
+        assert initial[1][1]["type"] == ("early" if early else "square")
+
+    updated, rows = std_maketrialinfo(study, alleeg)
+    assert rows == initial
+    assert [info.get("trialinfo", []) for info in updated["datasetinfo"]] == initial
+
+
+def test_duplicate_events_cannot_label_a_missing_epoch(recwarn):
+    eeg = _long_tail_study()[1][0]
+    eeg["event"][1] = dict(eeg["event"][0])
+    study, rows = std_maketrialinfo(None, [eeg])
+    assert rows == [[]]
+    assert "trialinfo" not in study["datasetinfo"][0]
+    assert len(recwarn) == 1
+    assert "s01_target" in str(recwarn[0].message)
+    assert "trial info ignored" in str(recwarn[0].message)
+
+
 def test_independent_variable_selection_and_trialinfo_queries_are_1_based():
     study, alleeg = _long_tail_study()
     study, alltrialinfo = std_maketrialinfo(study, alleeg)

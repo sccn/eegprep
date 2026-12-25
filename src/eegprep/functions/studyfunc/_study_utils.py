@@ -6,16 +6,19 @@ from copy import deepcopy
 import json
 from pathlib import Path
 from typing import Any
+import warnings
 
 import numpy as np
 
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell, is_matlab_empty
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._file_io import channel_labels, json_safe
+from eegprep.functions.popfunc.eeg_point2lat import eeg_point2lat
 from eegprep.functions.popfunc.plot_utils import python_literal
 from eegprep.functions.popfunc._pop_utils import parse_numeric_sequence, parse_text_tokens
 
 
+TIME_LOCK_TOLERANCE_S = 0.02
 _BOUND_RTOL = 1e-12
 EVENT_TRIALINFO_EXCLUDE = {"latency", "urevent", "epoch"}
 DATASETINFO_FIELDS = ("index", "setname", "filename", "filepath", "subject", "condition", "group", "session", "run")
@@ -366,17 +369,35 @@ def _trialinfo_from_events(eeg: dict[str, Any]) -> list[dict[str, Any]]:
     if trials <= 1:
         return []
     events = _event_rows(eeg.get("event"))
-    by_epoch: dict[int, list[dict[str, Any]]] = {}
+    if not events:
+        return []
+    epochs = []
+    valid_events = []
     for event in events:
         epoch = _event_epoch(event)
-        if epoch is None:
-            continue
-        by_epoch.setdefault(epoch, []).append(event)
-    if set(by_epoch) != set(range(1, trials + 1)):
+        if epoch is not None and epoch <= trials:
+            epochs.append(epoch)
+            valid_events.append(event)
+
+    latency = [event.get("latency", np.inf) for event in valid_events]
+    times = np.abs(eeg_point2lat(latency, epochs, eeg["srate"], [eeg["xmin"], eeg["xmax"]]))
+    picked = np.flatnonzero(times == 0)
+    # EEGLAB widens the window for the entire dataset, including epochs with an exact match.
+    if picked.size < trials:
+        picked = np.flatnonzero(times < TIME_LOCK_TOLERANCE_S)
+    first = {}
+    for index in picked:
+        first.setdefault(epochs[index], valid_events[index])
+    if len(first) != trials:
+        name = eeg.get("setname") or eeg.get("filename") or "Unnamed dataset"
+        warnings.warn(
+            f"{name}: not the same number of time locking events as trials, trial info ignored",
+            stacklevel=2,
+        )
         return []
     rows = []
     for epoch in range(1, trials + 1):
-        event = min(by_epoch[epoch], key=lambda item: _time_lock_distance(item, epoch, eeg))
+        event = first[epoch]
         rows.append(
             {
                 key: deepcopy(value)
@@ -385,15 +406,6 @@ def _trialinfo_from_events(eeg: dict[str, Any]) -> list[dict[str, Any]]:
             }
         )
     return rows if any(rows) else []
-
-
-def _time_lock_distance(event: dict[str, Any], epoch: int, eeg: dict[str, Any]) -> float:
-    latency = float(event.get("latency", np.inf))
-    pnts = int(eeg.get("pnts", 0) or 0)
-    srate = float(eeg.get("srate", 1.0) or 1.0)
-    xmin = float(eeg.get("xmin", 0.0) or 0.0)
-    zero_latency = (epoch - 1) * pnts - xmin * srate + 1.0
-    return abs(latency - zero_latency)
 
 
 def _event_rows(value: Any) -> list[dict[str, Any]]:
