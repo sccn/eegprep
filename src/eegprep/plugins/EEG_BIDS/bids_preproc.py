@@ -29,6 +29,7 @@ from ...functions.miscfunc.misc import (
     num_cpus_from_reservation,
     num_jobs_from_reservation,
 )
+from ...functions.popfunc._file_io import json_safe
 from .bids import layout_for_fpath, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
@@ -345,8 +346,8 @@ def bids_preproc(
         Additional keyword arguments for AMICA when ICAAlgorithm='amica',
         e.g. {'num_models': 2, 'max_iter': 500}.
     WithICLabel : bool
-        Whether to apply ICLabel classification after ICA. Normally requires
-        WithICA=True.
+        Classify components after ICA and remove those with a Muscle or Eye
+        probability above 0.9 without prompting. Enables WithICA automatically.
     CommonAverageReference : bool
         Whether to transform the EEG data to a common average referencing scheme;
         recommended for cross-study processing.
@@ -566,8 +567,8 @@ def bids_preproc(
         WithICA = True
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
-        fn = root  # process a single file
-        OutputDir = _checked_outputdir(OutputDir, root_for_fpath(os.path.abspath(fn)))
+        fn = os.path.abspath(root)  # process a single file
+        OutputDir = _checked_outputdir(OutputDir, root_for_fpath(fn))
         if _n_skipped is None:
             _n_skipped = multiprocessing.Value('i', 0)
 
@@ -793,7 +794,7 @@ def bids_preproc(
                         "EventColumn": EventColumn,
                         "InputFile": {
                             "Filename": os.path.basename(fn),
-                            "Relpath": os.path.relpath(fn, root),
+                            "Relpath": os.path.relpath(fn, root_for_fpath(fn)).replace(os.sep, '/'),
                             "Filesize": os.path.getsize(fn),
                         },
                         # these are kept for back compat with previously generated reports
@@ -939,7 +940,7 @@ def bids_preproc(
                         # Save stage 10 BEFORE component removal (for comparison)
                         save_stage(EEG, 10, 'iclabel')
 
-                        EEG = pop_subcomp(EEG)
+                        EEG = pop_subcomp(EEG, [], gui=False)
 
                         pop_saveset(EEG, fpath_iclabel)
                         report["ICLabel"] = {
@@ -1186,7 +1187,7 @@ def bids_preproc(
                         sw_filts[in_filters] = flt
 
                 with open(fpath_eeg, 'w', newline='\n') as fp:
-                    json.dump(_json_safe(content), fp, indent=4, allow_nan=False)
+                    json.dump(_json_safe(json_safe(content)), fp, indent=4, allow_nan=False)
 
             return EEG if ReturnData else None
         except ExceptionUnlessDebug as e:
@@ -1218,7 +1219,7 @@ def bids_preproc(
                 try:
                     os.makedirs(os.path.dirname(fpath_report), exist_ok=True)
                     with open(fpath_report, 'w', newline='\n') as f:
-                        json.dump(_json_safe(report), f, indent=4, allow_nan=False)
+                        json.dump(_json_safe(json_safe(report)), f, indent=4, allow_nan=False)
                 except OSError as e:
                     logger.error(f"Failed to write report file {fpath_report}: {e}")
 

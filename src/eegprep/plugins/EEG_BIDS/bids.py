@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 from typing import TYPE_CHECKING, Sequence, Dict, Any, Optional
 
 from eegprep.extras import import_optional_dependency
@@ -83,7 +85,7 @@ def root_for_fpath(fn: str) -> str:
 def query_for_adjacent_fpath(fn: str, **overrides) -> Dict[str, Any]:
     """Generate a query dictionary (of entities) for a given file path in a BIDS dataset."""
     layout = layout_for_fpath(fn, feature="query_for_adjacent_fpath")
-    query_entities = layout.parse_file_entities(fn).copy()
+    query_entities = layout.parse_file_entities(os.path.abspath(fn)).copy()
     query_entities.update(overrides)
     return query_entities
 
@@ -153,16 +155,31 @@ def gen_derived_fpath(
     return out_path
 
 
+def _root_anchored_config(config_path: str, root: str) -> dict:
+    """Return pybids' 'bids' configuration with entity patterns that start below root."""
+    with open(config_path) as f:
+        config = json.load(f)
+    # pybids searches each pattern in the absolute path and keeps the first match,
+    # so a folder named sub-* or ses-* above the dataset would set the entity.
+    prefix = '^' + re.escape(root) + r'(?=[/\\]).*?'
+    for entity in config['entities']:
+        # the scans pattern captures the whole path, so no parent folder can change it
+        if entity['name'] != 'scans':
+            entity['pattern'] = prefix + entity['pattern']
+    return config
+
+
 def layout_for_fpath(filepath: str, *, feature: str = "layout_for_fpath") -> bids.BIDSLayout:
     """Get the applicable BIDS layout object for a given file path."""
     bids = import_optional_dependency("bids", feature=feature)
-    bids_root = root_for_fpath(filepath)
+    bids_root = os.path.abspath(root_for_fpath(filepath))
     try:
         return layout_cache[bids_root]
     except KeyError:
         layout = bids.BIDSLayout(
             bids_root,
             validate=False,
+            config=[_root_anchored_config(bids.config.get_option('config_paths')['bids'], bids_root)],
             indexer=bids.BIDSLayoutIndexer(index_metadata=False),
         )
         layout_cache[bids_root] = layout
@@ -191,7 +208,7 @@ def metadata_for_bids_file(
     a more general one. With ``include_entities``,
     :meth:`parse_file_entities` is merged in as well.
     """
-    data_entities = layout.parse_file_entities(filename)
+    data_entities = layout.parse_file_entities(os.path.abspath(filename))
     metadata: Dict[str, Any] = {}
     suffix = data_entities.get('suffix')
     if suffix:
