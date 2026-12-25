@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 from copy import deepcopy
+from pathlib import Path
 
 import matplotlib
 
@@ -9,14 +10,38 @@ matplotlib.use("Agg")
 
 from matplotlib import pyplot as plt
 import numpy as np
+import pytest
 
 import eegprep
+from eegprep.functions.adminfunc.pop_delset import pop_delset
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
+from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_pacplot import std_pacplot
+from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_readpac import std_readpac
 from eegprep.functions.timefreqfunc.pac import PacResult, pac
 from tests.fixtures import create_test_eeg
+
+_SAMPLE_EPOCHS = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
+_PAC_OPTIONS = {"channels2": [2], "freqs": [20, 40], "freqphase": [10], "nfreqs": 4, "ntimesout": 8}
+
+
+@pytest.fixture
+def study_subjects():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    subjects = []
+    for index in range(3):
+        start = 20 * index + 1
+        subject = pop_select(eeg, trial=list(range(start, start + 20)), point=[100, 164])
+        subject.update(setname=f"Set {index + 1}", subject=f"S{index + 1}", session=1, run=index + 1)
+        subjects.append(subject)
+    return subjects
 
 
 def test_pac_computes_frequency_pair_grid_for_epoched_data():
@@ -118,6 +143,97 @@ def test_std_readpac_reads_and_slices_eegprep_owned_channel_cache():
     np.testing.assert_allclose(pacdata[0], raw[:, 1:4, 1:4])
     np.testing.assert_allclose(pactimes, [0.0, 100.0, 200.0])
     np.testing.assert_allclose(pacfreqs, [8.0, 12.0, 16.0])
+
+
+def _change_datasets(study, alleeg, subjects, removed):
+    if removed:
+        alleeg, _ = pop_delset(alleeg, 1)
+        return std_checkset(study, alleeg)
+    return study, [alleeg[0], subjects[2]]
+
+
+def _fresh_pacdata(alleeg, channels1):
+    fresh, datasets = pop_study(None, deepcopy(alleeg), name="Fresh")
+    fresh, _ = std_pac(fresh, datasets, channels1=channels1, recompute="on", **_PAC_OPTIONS)
+    return [np.asarray(group["pacdata"]) for group in fresh["changrp"]]
+
+
+@pytest.mark.parametrize("removed", [True, False])
+def test_std_pac_recomputes_after_dataset_removed_or_replaced(study_subjects, removed):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    study, alleeg = _change_datasets(study, alleeg, study_subjects, removed)
+
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+
+    expected = _fresh_pacdata(alleeg, [1])[0]
+    group = study["changrp"][0]
+    np.testing.assert_array_equal(group["pacdata"], expected)
+    assert len(group["pacdata"]) == len(alleeg)
+    assert group["sets"] == list(range(1, len(alleeg) + 1))
+    np.testing.assert_array_equal(std_readpac(study, alleeg, channels=[1])[1][0], expected)
+
+
+def test_std_pac_reuses_cache_for_unchanged_datasets(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    original = np.asarray(study["changrp"][0]["pacdata"])
+    study["changrp"][0]["pacdata"] = (original + 1000).tolist()
+
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    np.testing.assert_array_equal(study["changrp"][0]["pacdata"], original + 1000)
+
+    study, alleeg = std_pac(study, alleeg, channels1=[1], recompute="on", **_PAC_OPTIONS)
+    np.testing.assert_array_equal(study["changrp"][0]["pacdata"], original)
+
+
+def test_std_pac_recomputes_after_std_precomp_on_new_datasets(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    study, alleeg = _change_datasets(study, alleeg, study_subjects, removed=False)
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on")
+
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+
+    np.testing.assert_array_equal(study["changrp"][0]["pacdata"], _fresh_pacdata(alleeg, [1])[0])
+
+
+def test_stale_pac_of_other_channels_is_refused_then_dropped(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_pac(study, alleeg, channels1=[1, 2], **_PAC_OPTIONS)
+    study, alleeg = _change_datasets(study, alleeg, study_subjects, removed=False)
+    study, alleeg = std_checkset(study, alleeg)
+    with pytest.raises(ValueError, match="std_pac"):
+        std_readpac(study, alleeg, channels=[1])
+
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on")
+    with pytest.raises(ValueError, match="std_pac"):
+        std_readpac(study, alleeg, channels=[2])
+
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    other = study["changrp"][1]
+    assert "pacdata" not in other
+    assert "pac" not in other["measureinfo"]["computed"]
+    np.testing.assert_array_equal(std_readpac(study, alleeg, channels=[1])[1][0], _fresh_pacdata(alleeg, [1])[0])
+    std_pacplot(study, alleeg, noplot="on")
+
+
+@pytest.mark.parametrize("filename", ["pac.study", "pac.json"])
+def test_std_pac_reuses_cache_after_save_and_reload(study_subjects, tmp_path, filename):
+    datasets = []
+    for index, subject in enumerate(study_subjects[:2], start=1):
+        pop_saveset(subject, str(tmp_path / f"s{index}.set"))
+        datasets.append(pop_loadset(str(tmp_path / f"s{index}.set")))
+    study, alleeg = pop_study(None, datasets, name="Saved")
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    changed = np.asarray(study["changrp"][0]["pacdata"]) + 1000
+    study["changrp"][0]["pacdata"] = changed.tolist()
+    pop_savestudy(study, alleeg, filename=filename, filepath=tmp_path)
+
+    study, alleeg = pop_loadstudy(filename, filepath=tmp_path)
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+
+    np.testing.assert_allclose(study["changrp"][0]["pacdata"], changed)
 
 
 def _coupled_trials(n_samples: int = 128):
