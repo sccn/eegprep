@@ -156,6 +156,30 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
     ]
 
 
+def test_pop_load_frombids_merge_keeps_events_after_the_last_embedded_event(tmp_path: Path) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+    from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    eeg = pop_load_frombids(str(edf_path), bidsevent=False, verbose=False)
+    eeg["event"] = np.array(
+        [{"type": "A", "latency": 1, "duration": 0}, {"type": "B", "latency": 15, "duration": 0}], dtype=object
+    )
+    eeg["urevent"] = []
+    edf_path.unlink()
+    set_path = edf_path.with_suffix(".set")
+    pop_saveset(eeg, str(set_path))
+    # E lies after the last embedded event B
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text("onset\tduration\ttrial_type\n0.05\t0\tD\n0.5\t0\tE\n")
+
+    merged, report = pop_load_frombids(str(set_path), bidsevent="merge", return_report=True, verbose=False)
+
+    assert [event["type"] for event in merged["event"]] == ["A", "D", "B", "E"]
+    assert [event["latency"] for event in merged["event"]] == pytest.approx([1, 6, 15, 51])
+    assert report["NumEventsFromBids"] == 2
+    assert report["NumEventsFromEEGFile"] == 2
+
+
 def _write_brainvision_bids(root: Path, *, orientation: str) -> Path:
     """Write a two-channel BrainVision BIDS recording with a dataset reference."""
     eeg_dir = root / "sub-01" / "eeg"
