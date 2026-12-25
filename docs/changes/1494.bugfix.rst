@@ -1,0 +1,6 @@
+``pop_load_frombids`` now places an event whose ``sample`` value is ``n/a``
+from its onset instead of moving it to the first sample, skips rows missing
+both ``sample`` and ``onset``, and matches ``bidsevent="merge"`` events by
+type and unrounded latency within 0.5 sample for both sample and onset
+tables. Latencies read from the ``sample`` column are no longer cut to whole
+numbers.

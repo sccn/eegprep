@@ -52,6 +52,7 @@ def _event_type_text(value: Any) -> Any:
 # a list of column names that we interpret to contain event timing information
 event_timing_columns = ['onset', 'duration', 'sample']
 
+_MERGE_TOLERANCE_SAMPLES = 0.5
 _MISSING_COORD_FIELDS = ('theta', 'radius', 'X', 'Y', 'Z', 'sph_theta', 'sph_phi', 'sph_radius')
 
 
@@ -110,8 +111,8 @@ def pop_load_frombids(
 
         * ``"replace"``/``True``: replace events from EEG file with those from
           the BIDS event file.
-        * ``"merge"``: selectively override events from EEG file with those
-          from the BIDS event file.
+        * ``"merge"``: keep file events and add BIDS events that do not
+          match an existing event by type and latency within 0.5 sample.
         * ``"append"``: append events from the BIDS event file to those from
           the EEG file. This mode can result in duplicate events; use with
           caution.
@@ -442,7 +443,18 @@ def pop_load_frombids(
                     ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
                     if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
-                    ev_lats = ev_lats.astype(int)
+                    missing = np.isnan(ev_lats)
+                    if missing.any():
+                        # Parsing onset text directly avoids rounding below a sample boundary before epoching.
+                        onset_events = read_bids_table(fo.path, dtype={'onset': str})
+                        # bids_importeventfile.m:64,71-73: a row without a sample keeps onset*srate.
+                        ev_lats = np.where(missing, onset_events['onset'].to_numpy(dtype=float) * Fs, ev_lats)
+                        valid = ~np.isnan(ev_lats)
+                        if not valid.all():
+                            # eeg_checkset.m eventconsistency removes events with NaN latency.
+                            events = events.loc[valid]
+                            ev_lats = ev_lats[valid]
+                    match_lats = ev_lats + 1
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
                     # otherwise get it from the onsets, which is expected to be always present
@@ -452,6 +464,7 @@ def pop_load_frombids(
                             raise ValueError(f"onset column in {fo.filename} is all NaN; cannot proceed.")
                         report['EventTimingSource'] = 'onset'
                         ev_lats = np.searchsorted(times_sec, onsets)
+                        match_lats = onsets * Fs + 1
                     except (KeyError, ValueError):
                         raise ValueError(
                             f"Your BIDS file {fo.filename} does not contain "
@@ -528,9 +541,13 @@ def pop_load_frombids(
                         if len(EEG['event']):
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
                             orig_lats = [event['latency'] for event in orig_events]
-                            indexes = np.atleast_1d(np.searchsorted(orig_lats, ev_lats))
-                            orig_types = [orig_events[int(index)]['type'] for index in indexes]
-                            keep = [o != e for o, e in zip(orig_types, ev_types)]
+                            # Exporters round sample and onset values, so compare unrounded latencies within half a sample.
+                            starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
+                            stops = np.searchsorted(orig_lats, match_lats + _MERGE_TOLERANCE_SAMPLES, side='right')
+                            keep = [
+                                not any(event['type'] == kind for event in orig_events[start:stop])
+                                for start, stop, kind in zip(starts, stops, ev_types)
+                            ]
                         else:
                             keep = np.ones_like(ev_types, dtype=bool)
                     elif bidsevent == 'append':

@@ -203,6 +203,17 @@ BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.
 
+When ``events.tsv`` has a ``sample`` column, each event is placed at its
+``sample`` value plus one. A row whose sample is ``n/a`` is placed from its
+onset instead, at onset times sampling rate plus one. For example, an onset
+of 0.065 seconds at 100 Hz gives latency 7.5. A row with neither a sample
+nor an onset value is skipped.
+
+With ``bidsevent="merge"``, a table event matches an existing recording event
+of the same type when its unrounded BIDS latency (``sample + 1``, or
+``onset * srate + 1`` when ``sample`` is absent or ``n/a``) is within 0.5
+sample.
+
 Preprocess a BIDS Dataset
 =========================
 
