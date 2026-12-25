@@ -515,6 +515,9 @@ nothing. (#1504)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now loads events from a BIDS table that has a <code class="docutils literal notranslate"><span class="pre">sample</span></code>
 column and no <code class="docutils literal notranslate"><span class="pre">duration</span></code> column, with zero durations, instead of keeping the
 events embedded in the data file. (#1496)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now accepts NumPy arrays of names for <code class="docutils literal notranslate"><span class="pre">EpochEvents</span></code> and
+<code class="docutils literal notranslate"><span class="pre">OnlyModalities</span></code>. Previously, these arrays could cause an epoching error
+or stop preprocessing with a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. (#1463)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now writes its report and sidecar when an option is a NumPy scalar or array, for example <code class="docutils literal notranslate"><span class="pre">SamplingRate=np.int64(100)</span></code>. It used to stop with a <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. (#1446)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now repeats cleaning when a saved cleaned file is damaged or
 incomplete, for example after an interrupted write. Previously, the recording
