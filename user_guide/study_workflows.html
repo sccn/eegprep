@@ -689,7 +689,13 @@ must be recomputed with <code class="docutils literal notranslate"><span class="
 the cached values.</p>
 <p>If you change the component selection with <code class="docutils literal notranslate"><span class="pre">allcomps='on'</span></code> or by editing
 <code class="docutils literal notranslate"><span class="pre">STUDY['datasetinfo'][n]['comps']</span></code>, <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> recomputes the requested
-measures and removes all stored measures from the previous selection.</p>
+measures and removes all stored measures from the previous selection.
+With <code class="docutils literal notranslate"><span class="pre">allcomps='on'</span></code>, each dataset contributes all of its components.
+If component counts differ, the component axis spans the largest count,
+with <code class="docutils literal notranslate"><span class="pre">NaN</span></code> where a dataset lacks a component.
+For example, two datasets with 32 and 31 components contribute 63 pairs.
+The component axis has 32 positions, and only the second dataset has
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code> in place of component 32.</p>
 <p>For channel measures, <code class="docutils literal notranslate"><span class="pre">rmicacomps='on'</span></code> removes flagged ICA components and
 <code class="docutils literal notranslate"><span class="pre">rmicacomps='processica'</span></code> removes unflagged ones. Use <code class="docutils literal notranslate"><span class="pre">rmclust=[2,</span> <span class="pre">3]</span></code> to
 also remove components from clusters 2 and 3, counting each component once.
