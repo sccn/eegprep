@@ -1,0 +1,2 @@
+``pop_load_frombids`` with ``bidsevent="merge"`` no longer duplicates an event
+whose numeric code is stored as text in one source and as a number in the other.

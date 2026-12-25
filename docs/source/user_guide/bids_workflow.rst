@@ -180,6 +180,8 @@ Common loading options:
    * - ``bidsevent="replace"``
      - Replace file events with events from the BIDS sidecar. Use ``"merge"``,
        ``"append"``, or ``False`` when your dataset needs a different policy.
+       With ``"merge"``, a number and the same number stored as text count as
+       the same event type.
    * - ``eventtype="value"``
      - Choose the event sidecar column to use as the EEG event type.
        ``value`` is the default. ``trial_type`` is the next fallback when

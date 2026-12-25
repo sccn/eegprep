@@ -25,6 +25,7 @@ from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
 from eegprep.extras import import_optional_dependency
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
 
 import numpy as np
@@ -525,7 +526,8 @@ def pop_load_frombids(
                             orig_lats = [event['latency'] for event in orig_events]
                             indexes = np.atleast_1d(np.searchsorted(orig_lats, ev_lats))
                             orig_types = [orig_events[int(index)]['type'] for index in indexes]
-                            keep = [o != e for o, e in zip(orig_types, ev_types)]
+                            # eeg_checkset turns mixed event types into this same text.
+                            keep = [_matlab_num2str(o) != _matlab_num2str(e) for o, e in zip(orig_types, ev_types)]
                         else:
                             keep = np.ones_like(ev_types, dtype=bool)
                     elif bidsevent == 'append':

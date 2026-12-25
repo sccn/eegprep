@@ -156,6 +156,63 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
     ]
 
 
+@pytest.mark.parametrize(
+    ("embedded", "tsv_rows", "expected"),
+    [
+        pytest.param(
+            [("1", 11), ("z", 151)],
+            [(0.1, "1"), (0.8, "2")],
+            [(11.0, "1"), (81.0, "2"), (151.0, "z")],
+            id="text-file-int-column",
+        ),
+        pytest.param(
+            [("1", 11), ("z", 151)],
+            [(0.1, "1"), (0.3, "n/a"), (0.8, "2")],
+            [(11.0, "1"), (31.0, ""), (81.0, "2"), (151.0, "z")],
+            id="text-file-float-column",
+        ),
+        pytest.param(
+            [(1, 11), (2, 81)],
+            [(0.1, "1"), (0.4, "stim"), (0.8, "2")],
+            [(11.0, "1"), (41.0, "stim"), (81.0, "2")],
+            id="numeric-file-text-column",
+        ),
+        pytest.param(
+            [(1, 11), ("boundary", 41), (1, 151)],
+            [(0.1, "1"), (0.8, "2")],
+            [(11.0, "1"), (41.0, "boundary"), (81.0, "2"), (151.0, "1")],
+            id="trigger-and-boundary-int-column",
+        ),
+    ],
+)
+def test_pop_load_frombids_merge_matches_numeric_and_text_types(
+    tmp_path: Path,
+    embedded: list[tuple[int | str, int]],
+    tsv_rows: list[tuple[float, str]],
+    expected: list[tuple[float, str]],
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+    from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    eeg = pop_load_frombids(str(edf_path), bidsevent=False, verbose=False)
+    eeg["event"] = np.array(
+        [{"type": kind, "latency": latency, "duration": 0} for kind, latency in embedded],
+        dtype=object,
+    )
+    eeg["urevent"] = []
+    edf_path.unlink()
+    set_path = edf_path.with_suffix(".set")
+    pop_saveset(eeg, str(set_path))
+
+    lines = ["onset\tduration\tvalue"] + [f"{onset}\t0\t{value}" for onset, value in tsv_rows]
+    (set_path.parent / "sub-01_task-x_events.tsv").write_text("\n".join(lines) + "\n")
+
+    merged = pop_load_frombids(str(set_path), bidsevent="merge", verbose=False)
+    actual = sorted((float(event["latency"]), str(event["type"])) for event in merged["event"])
+    assert actual == expected
+
+
 def _write_brainvision_bids(root: Path, *, orientation: str) -> Path:
     """Write a two-channel BrainVision BIDS recording with a dataset reference."""
     eeg_dir = root / "sub-01" / "eeg"
