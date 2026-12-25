@@ -320,6 +320,9 @@ def bids_preproc(
         Whether to bake hashes into intermediate file names; if you experiment
         with alternative preprocessing settings, it is recommended to enable this or disable
         the SkipIfPresent option since otherwise the routine may pick up a stale result.
+        The hash of the cleaned file leaves out WithICA, WithICLabel, ICAAlgorithm,
+        AmicaArgs, and the options of the later stages, so changing them reuses the
+        cleaned file.
     ReturnData : bool
         Whether to return the final EEG data objects as a list. Note that this can use
         quite a lot of memory for large studies and it may be better to iterate over
@@ -603,8 +606,9 @@ def bids_preproc(
             _n_skipped = multiprocessing.Value('i', 0)
 
         late_opts = {'WithInterp', 'EpochLimits', 'EpochEvents', 'EpochBaseline', 'CommonAverageReference'}
+        ica_opts = {'WithICA', 'WithICLabel', 'ICAAlgorithm', 'AmicaArgs'}
         fpath_cln = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[0] + hash_suffix(ignore={'WithICA', 'WithICLabel'} | late_opts)
+            fn, outputdir=OutputDir, keyword=StageNames[0] + hash_suffix(ignore=ica_opts | late_opts)
         )
         fpath_picard = gen_derived_fpath(
             fn, outputdir=OutputDir, keyword=StageNames[1] + hash_suffix(ignore={'WithICLabel'} | late_opts)
