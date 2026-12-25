@@ -118,6 +118,11 @@ def pop_load_frombids(
           caution.
         * ``False``/``None``: do not load events from BIDS; keep those from the
           EEG file.
+
+        When BIDS events are applied, events before the first sample or after
+        the end of the recording (including file events in ``"merge"`` and
+        ``"append"`` modes) are removed with a warning while ``EEG["urevent"]``
+        keeps every row.
     eventtype : str or None
         Optionally the column name in the BIDS events file to use for event
         types; if not set, will be inferred heuristically.
@@ -592,6 +597,15 @@ def pop_load_frombids(
                         )
 
                     report["NumEventsFromEEGFile"] = len(EEG['event']) - int(np.sum(keep))
+                    if count:
+                        num_events = len(EEG['event'])
+                        # bids_importeventfile.m:97; urevent keeps every row, as after makeur (line 96).
+                        EEG = eeg_checkset(EEG, 'eventconsistency')
+                        if num_removed := num_events - len(EEG['event']):
+                            warning(
+                                f"Removed {num_removed} of {num_events} events after applying {fo.filename}: "
+                                f"outside the recording, or redundant boundaries."
+                            )
 
                 except ExceptionUnlessDebug:
                     logger.exception(

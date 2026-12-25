@@ -206,6 +206,12 @@ If the events file provides a ``sample`` column, the loader uses it instead.
 When timing comes from ``onset``, the loader skips rows with a missing onset
 and keeps the recording's events if no usable onset remains.
 
+Events before the first sample or after the end of the recording (latencies
+outside ``0.5`` to ``pnts * trials + 1``) are removed with a warning when an
+events file is applied, while ``EEG["urevent"]`` keeps every row. With
+``bidsevent="merge"`` or ``bidsevent="append"``, this consistency check also
+covers the recording's own events.
+
 With ``bidsevent="merge"``, the loader keeps the recording's events. It adds
 a table event unless an existing event has the same type and a latency
 within 0.5 sample. This absorbs rounded ``onset`` values in seconds without
