@@ -171,7 +171,9 @@ Common loading options:
    * - Option
      - Use
    * - ``bidsmetadata=True``
-     - Apply metadata from BIDS sidecars to the EEG dictionary.
+     - Apply metadata from BIDS sidecars to the EEG dictionary. An
+       ``_eeg.json`` file applies when it has the recording's full ``desc-``
+       label, hash included, or no ``desc-`` label.
    * - ``bidschanloc=True``
      - Apply BIDS channel metadata and coordinates when available.
    * - ``bidsevent="replace"``

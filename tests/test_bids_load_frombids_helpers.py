@@ -855,6 +855,73 @@ def test_pop_load_frombids_more_specific_sidecar_overrides_same_directory(tmp_pa
     assert metadata["PowerLineFrequency"] == 50
 
 
+@pytest.mark.parametrize("dataset_type", ["raw", "derivative"])
+@pytest.mark.parametrize(
+    "labels",
+    [
+        ("_desc-cleaned", "_desc-final"),
+        ("_desc-cleaned#5d37ed2d", "_desc-cleaned#dd6cd8fc"),
+        ("", "_desc-final"),
+    ],
+)
+def test_pop_load_frombids_json_sidecar_matches_full_desc_label(
+    tmp_path: Path,
+    dataset_type: str,
+    labels: tuple[str, str],
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+    from eegprep.plugins.EEG_BIDS.bids import layout_for_fpath
+
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text(
+        json.dumps(
+            {
+                "Name": "labels",
+                "BIDSVersion": "1.9.0",
+                "DatasetType": dataset_type,
+                "GeneratedBy": [{"Name": "eegprep"}],
+            }
+        )
+    )
+    (tmp_path / "task-rest_eeg.json").write_text(json.dumps({"Manufacturer": "root", "PowerLineFrequency": 50}))
+
+    records = [
+        (labels[0], "A", "InstitutionName"),
+        (labels[1], "B", "ManufacturersModelName"),
+    ]
+    paths = []
+    for label, manufacturer, unique_key in records:
+        edf_path = eeg_dir / f"sub-01_task-rest{label}_eeg.edf"
+        _write_edf_family(
+            edf_path,
+            [np.zeros(EDF_SRATE)],
+            labels=["Cz"],
+            srate=EDF_SRATE,
+            file_type=pyedflib.FILETYPE_EDF,
+            digital_min=-32768,
+            digital_max=32767,
+        )
+        (eeg_dir / f"sub-01_task-rest{label}_eeg.json").write_text(
+            json.dumps({"Manufacturer": manufacturer, unique_key: label or "shared"})
+        )
+        paths.append(edf_path)
+
+    for index, ((label, manufacturer, unique_key), edf_path) in enumerate(zip(records, paths, strict=True)):
+        other_label, _other_manufacturer, other_key = records[1 - index]
+        metadata = pop_load_frombids(str(edf_path), bidsevent=False, infer_locations=False, verbose=False)["etc"][
+            "BIDS"
+        ]
+        assert metadata["Manufacturer"] == manufacturer
+        assert metadata["PowerLineFrequency"] == 50
+        assert metadata[unique_key] == (label or "shared")
+        if other_label:
+            assert other_key not in metadata
+        else:
+            assert metadata[other_key] == "shared"
+        assert layout_for_fpath(str(edf_path)).parse_file_entities(str(edf_path)).items() <= metadata.items()
+
+
 def test_latin1_bids_json_is_rejected(tmp_path: Path) -> None:
     import json as json_module
 
