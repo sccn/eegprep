@@ -122,6 +122,60 @@ def test_report_names_failed_stage_after_cached_stages(tmp_path):
         assert second[stage] == first[stage]
 
 
+@pytest.mark.parametrize(
+    ("events", "modalities", "numpy_events", "numpy_modalities", "retained"),
+    [
+        (["square", "rt"], ["EEG", "EOG"], np.array(["square", "rt"]), np.array(["EEG", "EOG"]), 31),
+        ("rt", ["EEG"], np.array("rt"), np.array("EEG"), 30),
+    ],
+    ids=["arrays", "zero_dimensional_arrays"],
+)
+def test_numpy_name_options_match_lists(tmp_path, events, modalities, numpy_events, numpy_modalities, retained):
+    pytest.importorskip("bids")
+    plain = tmp_path / "plain"
+    numpy_options = tmp_path / "numpy_options"
+    recording = "sub-01/eeg/sub-01_task-rest_eeg.set"
+    (plain / recording).parent.mkdir(parents=True)
+    (plain / "dataset_description.json").write_text(json.dumps({"Name": "Test", "BIDSVersion": "1.9.0"}))
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    for channel in eeg["chanlocs"]:
+        channel["type"] = "EEG"
+    eeg["chanlocs"][-2]["type"] = "EOG"
+    eeg["chanlocs"][-1]["type"] = "MISC"
+    pop_saveset(eeg, str(plain / recording))
+    shutil.copytree(plain, numpy_options)
+
+    def run(folder, events, modalities):
+        out = folder / "derivatives" / "eegprep"
+        bids_preproc(
+            str(folder / recording),
+            OutputDir=str(out),
+            NumJobs=1,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            SamplingRate=100,
+            EpochLimits=(-0.2, 0.5),
+            UseHashes=True,
+            EpochEvents=events,
+            OnlyModalities=modalities,
+        )
+        results = out / "sub-01" / "eeg"
+        report = json.loads(next(results.glob("*desc-report*.json")).read_text())
+        del report["LastUpdated"]
+        return report, sorted(path.name for path in results.iterdir())
+
+    report, filenames = run(plain, events, modalities)
+    assert report["Errors"] == []
+    assert report["Epoching"]["Applied"] is True
+    assert report["ChannelSelection"]["Applied"] is True
+    assert len(report["ChannelSelection"]["Retain"]) == retained
+    assert run(numpy_options, numpy_events, numpy_modalities) == (report, filenames)
+
+
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")
 class TestBidsPreproc(DebuggableTestCase):
     """Basic test cases for clean_artifacts function."""
@@ -194,8 +248,8 @@ class TestBidsPreproc(DebuggableTestCase):
                 # just the first few subjects of the main task
                 Subjects=subjects,
                 Runs=runs,
-                # reuse results for for quicker re-runs
-                SkipIfPresent=True,
+                # Stage files are written only for stages computed in this call.
+                SkipIfPresent=False,
                 UseHashes=True,
                 MinimizeDiskUsage=False,
                 ApplyEvents=True,
@@ -661,6 +715,40 @@ def test_report_relpath_is_relative_to_dataset_root(bids_recording, given):
     report = ds / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
     input_file = json.loads(report.read_text(encoding="utf-8"))["Import"]["InputFile"]
     assert input_file["Relpath"] == "sub-01/eeg/sub-01_task-rest_eeg.set"
+
+
+def test_use_hashes_ignores_report_and_stage_file_options(tmp_path):
+    pytest.importorskip("bids")
+    recording = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text('{"Name": "Test", "BIDSVersion": "1.9.0"}')
+    shutil.copy(SAMPLE_DATASET_PATH.parent / "eeglab_data_hdf5.set", recording)
+    out = tmp_path / "derivatives" / "eegprep"
+
+    def recordings(**options):
+        bids_preproc(
+            str(recording),
+            OutputDir=str(out),
+            NumJobs=1,
+            UseHashes=True,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            **options,
+        )
+        return sorted(p.name for p in (out / "sub-01" / "eeg").iterdir() if p.suffix == ".set")
+
+    plain = recordings()
+    assert len(plain) == 2  # desc-cleaned and desc-final
+    assert recordings(ReportDir="reports") == plain
+    assert recordings(WithReport=False) == plain
+    assert recordings(SaveIntermediateStages=True, IntermediateDir=str(tmp_path / "stages")) == plain
+    # MaxMem and availableRAM_GB set the number of ASR blocks, which changes the cleaned data.
+    assert len(recordings(MaxMem=128)) == 4
+    assert len(recordings(availableRAM_GB=1.0)) == 6
 
 
 @pytest.mark.parametrize("use_hashes", [False, True])
