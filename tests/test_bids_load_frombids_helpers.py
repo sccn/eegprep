@@ -118,6 +118,20 @@ def test_pop_load_frombids_duration_is_duration_times_srate(tmp_path: Path) -> N
     )
 
 
+def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text("onset\ttrial_type\tsample\n0.015\tD\t3\n0.065\tE\t9\n")
+
+    imported = pop_load_frombids(str(edf_path), verbose=False)
+
+    assert [(event["type"], int(event["latency"]), event["duration"]) for event in imported["event"]] == [
+        ("D", 4, 0.0),
+        ("E", 10, 0.0),
+    ]
+
+
 def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
