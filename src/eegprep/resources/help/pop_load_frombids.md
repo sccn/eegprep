@@ -18,7 +18,9 @@ files. BrainVision headers, including vectorized binary data, are read with
 `pop_loadbv`. Channel references from the header stay on each channel, and the
 dataset reference stays `common`. A BIDS `EEGReference` value is stored in
 `EEG["etc"]["BIDS"]`. `bidsevent` can be `"replace"`,
-`"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
+`"merge"`, `"append"`, or disabled. With `"merge"`, file events are kept and
+BIDS events that do not match an existing event by type and latency within 0.5
+sample are added. `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
 BIDS electrode positions are converted to EEGLAB's ALS frame

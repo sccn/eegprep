@@ -52,6 +52,7 @@ def _event_type_text(value: Any) -> Any:
 # a list of column names that we interpret to contain event timing information
 event_timing_columns = ['onset', 'duration', 'sample']
 
+_MERGE_TOLERANCE_SAMPLES = 0.5
 _MISSING_COORD_FIELDS = ('theta', 'radius', 'X', 'Y', 'Z', 'sph_theta', 'sph_phi', 'sph_radius')
 
 
@@ -110,8 +111,8 @@ def pop_load_frombids(
 
         * ``"replace"``/``True``: replace events from EEG file with those from
           the BIDS event file.
-        * ``"merge"``: selectively override events from EEG file with those
-          from the BIDS event file.
+        * ``"merge"``: keep file events and add BIDS events that do not match
+          an existing event by type and latency within 0.5 sample.
         * ``"append"``: append events from the BIDS event file to those from
           the EEG file. This mode can result in duplicate events; use with
           caution.
@@ -526,11 +527,16 @@ def pop_load_frombids(
                         keep = np.ones_like(ev_types, dtype=bool)
                     elif bidsevent == 'merge':
                         if len(EEG['event']):
-                            orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
+                            orig_events = sorted(
+                                np.asarray(EEG['event'], dtype=object).reshape(-1), key=lambda event: event['latency']
+                            )
                             orig_lats = [event['latency'] for event in orig_events]
-                            indexes = np.atleast_1d(np.searchsorted(orig_lats, ev_lats))
-                            orig_types = [orig_events[int(index)]['type'] for index in indexes]
-                            keep = [o != e for o, e in zip(orig_types, ev_types)]
+                            starts = np.searchsorted(orig_lats, ev_lats - _MERGE_TOLERANCE_SAMPLES)
+                            stops = np.searchsorted(orig_lats, ev_lats + _MERGE_TOLERANCE_SAMPLES, side='right')
+                            keep = [
+                                not any(event['type'] == kind for event in orig_events[start:stop])
+                                for start, stop, kind in zip(starts, stops, ev_types)
+                            ]
                         else:
                             keep = np.ones_like(ev_types, dtype=bool)
                     elif bidsevent == 'append':

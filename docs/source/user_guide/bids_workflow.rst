@@ -203,6 +203,9 @@ BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.
 
+With ``bidsevent="merge"``, file events are kept and BIDS events that do not
+match an existing event by type and latency within 0.5 sample are added.
+
 Preprocess a BIDS Dataset
 =========================
 
