@@ -932,9 +932,9 @@ def bids_preproc(
                         EEG = pop_subcomp(EEG, [], gui=False)
 
                         pop_saveset(EEG, fpath_iclabel)
-                        report["ICLabel"] = {
-                            "Applied": True,
-                        }
+                    report["ICLabel"] = {
+                        "Applied": True,
+                    }
                     StagesToGo.remove('ICLabel')
                 else:
                     report["ICLabel"] = {
