@@ -21,18 +21,14 @@ from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
 
 _TIMING_COLUMNS = {"onset", "duration", "sample", "stim_file", "response_time"}
+_FILTER_KEYS = {"subjects", "sessions", "runs", "tasks", "bidstask", "recordings"}
 _DIALOG_KEYS = {
     "gui",
     "renderer",
     "return_study",
     "studyname",
     "outputdir",
-    "subjects",
-    "sessions",
-    "runs",
-    "tasks",
-    "bidstask",
-    "recordings",
+    *_FILTER_KEYS,
 }
 
 
@@ -64,6 +60,7 @@ def pop_importbids(
     """
     return_study = _on_off(return_study, "return_study")
     source = Path(path)
+    kwargs = {key: _filter_value(value) if key.lower() in _FILTER_KEYS else value for key, value in kwargs.items()}
     dialog_options: dict[str, Any] = {}
     if gui and source.is_dir():
         selected = _import_dialog(source, renderer)
@@ -387,6 +384,15 @@ def _loader_options(kwargs: dict[str, Any], dialog: dict[str, Any]) -> dict[str,
     if dialog.get("eventtype"):
         options["eventtype"] = dialog["eventtype"]
     return options
+
+
+def _filter_value(value: Any) -> Any:
+    if isinstance(value, (np.ndarray, np.generic)):
+        value = value.tolist()
+    # A bare 0 is an index, not an empty filter.
+    if isinstance(value, int) and not isinstance(value, bool):
+        return [value]
+    return value
 
 
 def _list_filters(kwargs: dict[str, Any], dialog: dict[str, Any]) -> dict[str, Any]:

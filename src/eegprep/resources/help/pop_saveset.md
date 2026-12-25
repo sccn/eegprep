@@ -34,6 +34,10 @@ A dataset loaded from a `.set` and `.fdt` pair keeps its two files.
 A missing parent folder is created. If the path still cannot be written,
 `pop_saveset` raises an error and leaves the dataset unsaved.
 
+On macOS and Linux, the first save uses the system default permissions.
+When you save again, each existing file keeps its permission bits and a new
+`.fdt` inherits the permissions of the existing `.set`.
+
 The saved dataset stores `icaact` as `[]`. The dataset kept in memory still
 has its activations, and loading the file recomputes them.
 
