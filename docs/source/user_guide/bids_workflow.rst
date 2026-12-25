@@ -318,6 +318,19 @@ Derivative files written as EEGLAB ``.set`` files can be loaded directly with
    derivative_files = bids_list_eeg_files("/path/to/bids-root/derivatives/eegprep")
    EEG = pop_load_frombids(derivative_files[0])
 
+For each of ``events.tsv`` and ``channels.tsv``, EEGPrep first looks for the
+recording's exact ``desc-`` label, including any hash. For example, a
+``desc-final`` recording uses ``desc-final_events.tsv`` if available, then
+the shared events file without a label. It never uses ``desc-cleaned_events.tsv``.
+Recordings without a label use only shared files. For channels, EEGPrep
+tries both choices before relaxing the task or run requirement.
+
+By default, a matching events file replaces the events in a continuous
+recording. Use ``bidsevent=False`` to keep the stored events, including
+fractional sample latencies. Epoched recordings always keep their own
+events because onsets across joined epochs cannot be mapped using the time
+axis of one epoch. The import report names the skipped events file in a warning.
+
 GUI and Console Workflow
 ========================
 

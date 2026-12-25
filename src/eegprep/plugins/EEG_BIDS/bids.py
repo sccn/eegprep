@@ -230,12 +230,18 @@ def metadata_for_bids_file(
     return metadata
 
 
+def _desc_label(filename: str) -> str | None:
+    # PyBIDS can omit desc or truncate it at the hash in desc-final#<hash>.
+    return next((part for part in os.path.basename(filename).split('_') if part.startswith('desc-')), None)
+
+
 def layout_get_lenient(
     layout: bids.BIDSLayout,
     *,
     return_type: str = 'filename',
     tolerate_missing: Sequence[str] = ('task', 'run'),
     expect_one: bool = False,
+    sidecar_for: str | None = None,
     **filters,
 ) -> list:
     """Wrap layout.get() to tolerate specific missing entities in the specified order of succession.
@@ -254,6 +260,9 @@ def layout_get_lenient(
         If True, expect exactly one result; if multiple are found,
         this will try to winnow the list down using a few heuristics but when those
         fail, it will still return all results.
+    sidecar_for : str, optional
+        For sidecars, prefer the recording's full desc label, then files without
+        a label, before relaxing any other entity.
     **filters
         Query parameters for the layout.get() method.
 
@@ -264,10 +273,22 @@ def layout_get_lenient(
     """
     results = []
     query_entities = filters.copy()
+    if sidecar_for is not None:
+        query_entities.pop('desc', None)
+        recording_label = _desc_label(sidecar_for)
     for candidate in (None,) + tuple(tolerate_missing):
         if candidate is not None and candidate in query_entities:
             del query_entities[candidate]
         results = layout.get(**query_entities, return_type=return_type)
+        if sidecar_for is not None:
+            matching, shared = [], []
+            for result in results:
+                label = _desc_label(result.filename if return_type == 'object' else result)
+                if label == recording_label:
+                    matching.append(result)
+                elif label is None:
+                    shared.append(result)
+            results = matching or shared
         if results:
             break
     if expect_one and len(results) > 1:
