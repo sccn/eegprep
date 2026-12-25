@@ -515,6 +515,9 @@ BIDS entity (<code class="docutils literal notranslate"><span class="pre">sub-*<
 <code class="docutils literal notranslate"><span class="pre">/data/sub-box/mydata</span></code> gave every recording the subject <code class="docutils literal notranslate"><span class="pre">box</span></code>, mixed the
 events and channel types of the recordings, and made a subject filter list
 nothing. (#1504)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> accepts NumPy arrays for subjects, sessions, runs, tasks
+and recordings. Participant index 0 now raises an error before any files
+are written instead of importing every participant. (#1497)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now loads events from a BIDS table that has a <code class="docutils literal notranslate"><span class="pre">sample</span></code>
 column and no <code class="docutils literal notranslate"><span class="pre">duration</span></code> column, with zero durations, instead of keeping the
 events embedded in the data file. (#1496)</p></li>

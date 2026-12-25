@@ -639,6 +639,8 @@ field “Import only the following participant indices” takes 1-based position
 <code class="docutils literal notranslate"><span class="pre">participants.tsv</span></code> (or in the sorted <code class="docutils literal notranslate"><span class="pre">sub-*</span></code> folders when that file is
 missing), such as <code class="docutils literal notranslate"><span class="pre">2</span></code> or <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">2</span></code>. <code class="docutils literal notranslate"><span class="pre">pop_importbids(...,</span> <span class="pre">subjects=[1,</span> <span class="pre">2])</span></code>
 uses that same list, including when the dialog’s history command is run again.
+For subjects, sessions, runs, tasks and recordings, a NumPy array selects
+the same files as a list with the same values.
 The event type menu lists columns from visible event tables, with <code class="docutils literal notranslate"><span class="pre">value</span></code>
 first. Quoted column names appear as the importer reads them.
 EEGLAB filters timing and stimulus metadata when it returns from scanning
