@@ -220,7 +220,7 @@ def pop_load_frombids(
             if verbose:
                 logger.info(f"  applying BIDS channel locations from {fo.filename}...")
             report['ChanlocsFrom'] = os.path.relpath(fo.path, root)
-            chans = read_bids_table(fo.path)
+            chans = read_bids_table(fo.path, text_columns=('name', 'reference'))
 
             # this is used to override the type (e.g. 'EEG', 'EOG', 'ECG', etc.) and the ref (if present)
             notfound = []
@@ -276,7 +276,7 @@ def pop_load_frombids(
             if verbose:
                 logger.info(f"  applying BIDS electrode locations from {fo.filename}...")
             report['ElectrodesFrom'] = os.path.relpath(elec_fo.path, root)
-            elecs = read_bids_table(elec_fo.path)
+            elecs = read_bids_table(elec_fo.path, text_columns=('name',))
 
             query_entities = query_for_adjacent_fpath(elec_fo.path, suffix='coordsystem', extension='.json')
             coordsystem_file_list = layout_get_lenient(

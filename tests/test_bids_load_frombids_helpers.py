@@ -1141,6 +1141,49 @@ def test_missing_electrode_coordinates_round_trip_as_empty_arrays(tmp_path: Path
     assert all(_empty_coordinate(reloaded["chaninfo"][key]) for key in ("plotrad", "shrink"))
 
 
+@pytest.mark.parametrize(("with_channels", "with_electrodes"), [(True, True), (True, False)])
+def test_pop_load_frombids_matches_channel_names_made_of_digits(
+    tmp_path: Path, with_channels: bool, with_electrodes: bool
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    eeg_dir = edf_path.parent
+    _write_edf_family(
+        edf_path,
+        [np.zeros(EDF_SRATE), np.zeros(EDF_SRATE)],
+        labels=["01", "02"],
+        srate=EDF_SRATE,
+        file_type=pyedflib.FILETYPE_EDFPLUS,
+        digital_min=-32768,
+        digital_max=32767,
+    )
+    channels = eeg_dir / "sub-01_task-x_channels.tsv"
+    if with_channels:
+        channels.write_text("name\ttype\tunits\treference\n01\tEOG\tuV\t02\n02\tEEG\tuV\tn/a\n")
+    else:
+        channels.unlink()
+    if with_electrodes:
+        (eeg_dir / "sub-01_task-x_electrodes.tsv").write_text("name\tx\ty\tz\n01\t77\t32\t19\n02\t77\t-32\t19\n")
+        (eeg_dir / "sub-01_task-x_coordsystem.json").write_text(
+            json.dumps({"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm"})
+        )
+
+    eeg, report = pop_load_frombids(
+        str(edf_path), infer_locations=False, bidsevent=False, return_report=True, verbose=False
+    )
+
+    locs = eeg["chanlocs"]
+    assert [loc["labels"] for loc in locs] == ["01", "02"]
+    assert report["Warnings"] == []
+    if with_channels:
+        assert [loc["type"] for loc in locs] == ["EOG", "EEG"]
+        assert locs[0]["ref"] != ""
+    if with_electrodes:
+        xyz = [[loc[field] for field in ("X", "Y", "Z")] for loc in locs]
+        np.testing.assert_allclose(xyz, [[77, 32, 19], [77, -32, 19]])
+
+
 def _write_coordsystem_bids(
     root: Path, system: str | None, fp1_xyz: tuple[float, float, float], *, description: str | None = None
 ) -> Path:
