@@ -37,6 +37,8 @@ pop_rmbase_in_ms = True
 
 logger = logging.getLogger(__name__)
 
+_CACHED_STEPS_KEY = 'bids_preproc_steps'
+
 # list of valid file extensions for raw EEG data files in BIDS format
 eeg_extensions = ('.vhdr', '.edf', '.bdf', '.set')
 
@@ -122,6 +124,17 @@ def _write_events_tsv(EEG: dict, fpath: str) -> None:
                 ev_dur = 0.0
             row = [ev_time, ev_dur, ev_type] + ([ev_type] if have_hed_column else [])
             print('\t'.join(str(r) for r in row), file=fp)
+
+
+def _recorded_steps(EEG: dict) -> dict:
+    return json.loads(EEG['etc'].get(_CACHED_STEPS_KEY, '{}'))
+
+
+def _record_steps(EEG: dict, report: dict, stages: tuple[str, ...]) -> None:
+    # A JSON string preserves nulls and numeric types through the .set round trip.
+    steps = _recorded_steps(EEG)
+    steps.update({stage: report[stage] for stage in stages})
+    EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(steps), allow_nan=False)
 
 
 def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str], default: Any):
@@ -748,6 +761,7 @@ def bids_preproc(
                         # file-write error
                         logger.error(f"Failed to load existing cleaned file {fpath_cln}: {e}. Recomputing.")
                 if EEG is not None:
+                    report.update(_recorded_steps(EEG))
                     # The cached file already went through every stage up to CleanArtifacts.
                     del StagesToGo[: StagesToGo.index('CleanArtifacts') + 1]
                 else:
@@ -815,6 +829,7 @@ def bids_preproc(
                         logger.info(f"Found {fpath_cln}, skipping cleaning stage.")
                         try:
                             EEG = pop_loadset(fpath_cln)
+                            report.update(_recorded_steps(EEG))
                             needs_recalc = False
                         except OSError:
                             logger.warning(
@@ -864,6 +879,7 @@ def bids_preproc(
                             "Distance": Distance,
                         }
 
+                        _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
                         # Remove stale outputs before saving so an interrupted run can resume safely.
                         drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
                         pop_saveset(EEG, fpath_cln)
@@ -874,6 +890,7 @@ def bids_preproc(
                     if os.path.exists(fpath_picard) and SkipIfPresent:
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         EEG = pop_loadset(fpath_picard)
+                        report.update(_recorded_steps(EEG))
                     elif WithICLabel and MinimizeDiskUsage and SkipIfPresent and os.path.exists(fpath_iclabel):
                         logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
                     else:
@@ -884,14 +901,14 @@ def bids_preproc(
                         else:
                             EEG = eeg_runica(EEG, posact=True, sortcomps=True, rndreset='off')
                         EEG = eeg_checkset(EEG)
-                        drop_stale(fpath_iclabel, fpath_epoch, fpath_final)
-                        if not WithICLabel or not MinimizeDiskUsage:
-                            # only save the PICARD output if we don't do ICLabel (to save disk space)
-                            pop_saveset(EEG, fpath_picard)
                         report["ICA"] = {
                             "Type": ICAAlgorithm.upper(),
                             "Applied": True,
                         }
+                        _record_steps(EEG, report, ('ICA',))
+                        drop_stale(fpath_iclabel, fpath_epoch, fpath_final)
+                        if not WithICLabel or not MinimizeDiskUsage:
+                            pop_saveset(EEG, fpath_picard)
                         save_stage(EEG, 9, 'ica')
                     StagesToGo.remove('ICA')
                 else:
@@ -903,6 +920,7 @@ def bids_preproc(
                     if os.path.exists(fpath_iclabel) and SkipIfPresent:
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         EEG = pop_loadset(fpath_iclabel)
+                        report.update(_recorded_steps(EEG))
                     else:
                         EEG = iclabel(EEG)
 
