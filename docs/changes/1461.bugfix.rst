@@ -1,0 +1,5 @@
+``pop_load_frombids`` now reads names in ``channels.tsv`` and ``electrodes.tsv``
+and references in ``channels.tsv`` as text. With ``channels.tsv`` present, names
+such as ``01`` keep their leading zeros and match their channel types and
+electrode positions. Previously, the import skipped the types or stopped
+with a ``TypeError``.

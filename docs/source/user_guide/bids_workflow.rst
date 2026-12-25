@@ -40,8 +40,10 @@ EEGPrep's BIDS loader supports EEGLAB ``.set``/``.fdt``, BrainVision
 events, and channel information into the returned EEG dictionary.
 
 BrainVision headers, including multiplexed and vectorized binary data, are
-read with ``pop_loadbv``. The header reference stays on each channel, and the
-dataset reference stays ``common``. A sidecar ``EEGReference`` value is kept
+read with ``pop_loadbv``. Each channel uses the text in the ``reference`` column
+of ``channels.tsv`` unless the column is absent or the cell is blank or ``n/a``,
+in which case it keeps the reference from the file. The dataset reference
+stays ``common``. A sidecar ``EEGReference`` value is kept
 in ``EEG["etc"]["BIDS"]``. ``report["ImporterUsed"]`` is ``"pop_loadbv"`` for
 these files.
 
@@ -140,7 +142,8 @@ Use ``bids_list_eeg_files`` to discover supported EEG recordings:
 
 The function returns file paths as strings. Query values use raw BIDS
 identifiers such as ``"01"`` and ``"rest"``, not prefixed values such as
-``"sub-01"`` or ``"task-rest"``.
+``"sub-01"`` or ``"task-rest"``. A NumPy array of labels or indices selects
+the same files as a list.
 
 Load One BIDS EEG File
 ======================
@@ -252,8 +255,13 @@ Important processing options:
    * - Option
      - Use
    * - ``OutputDir``
-     - Destination for derivative files. The default is
-       ``{root}/derivatives/eegprep``.
+     - Destination for derivative files. The default is ``{root}/derivatives/eegprep``,
+       where ``{root}`` is the dataset root. A single folder name, with or without a
+       trailing separator, goes under ``{root}/derivatives/``. Paths starting with
+       ``derivatives/`` start at the dataset root. Other relative paths, including
+       ``.``, ``..`` and ``./eegprep``, start in the current working directory.
+       Windows accepts both slash styles. Absolute paths are used as given.
+       To protect raw files, EEGPrep rejects the dataset root as a destination.
    * - ``Subjects`` / ``Sessions`` / ``Runs`` / ``Tasks``
      - Filter which BIDS files are processed.
    * - ``SamplingRate``
@@ -270,7 +278,8 @@ Important processing options:
      - Run ICA after cleaning. Use this only when the data length and runtime
        budget are appropriate.
    * - ``WithICLabel``
-     - Classify components after ICA. Needs the ``iclabel`` extra
+     - Classify components after ICA and remove those with a Muscle or Eye
+       probability above 0.9 without prompting. Needs the ``iclabel`` extra
        (``uv add "eegprep[iclabel]"``).
    * - ``ReturnData``
      - Return final EEG dictionaries instead of only writing derivatives. This
@@ -282,6 +291,14 @@ Important processing options:
 For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.
+
+With ``UseHashes=True``, the hash covers processing options. It ignores recording
+selection (``Subjects``, ``Sessions``, ``Runs``, ``Tasks``), file locations
+(``OutputDir``, ``ReportDir``, ``IntermediateDir``), extra file settings
+(``WithReport``, ``SaveIntermediateStages``, ``MinimizeDiskUsage``) and run settings
+(``NumJobs``, ``ReservePerJob``, ``SkipIfPresent``, ``ReturnData``). By default,
+``bids_preproc`` skips completed recordings without writing new reports or stage
+files. Set ``SkipIfPresent=False`` to recompute them and write the requested files.
 
 Batch Script Pattern
 ====================
@@ -381,3 +398,10 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+When cleaning, ICA or ICLabel runs again for a recording, ``bids_preproc``
+removes its matching files for later stages and rebuilds the stages you
+requested. For example, if you delete the ``desc-cleaned`` files, the next run
+repeats cleaning and removes the old ICA and ICLabel files, even if you do not
+request those stages. Deleting other stage files does not always start a
+rebuild. To repeat everything, set ``SkipIfPresent=False``.

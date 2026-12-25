@@ -288,6 +288,20 @@ def test_pop_load_frombids_merge_matches_set_events_with_roundoff(tmp_path: Path
     assert report["NumEventsFromBids"] == 1
 
 
+def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text("onset\ttrial_type\tsample\n0.015\tD\t3\n0.065\tE\t9\n")
+
+    imported = pop_load_frombids(str(edf_path), verbose=False)
+
+    assert [(event["type"], int(event["latency"]), event["duration"]) for event in imported["event"]] == [
+        ("D", 4, 0.0),
+        ("E", 10, 0.0),
+    ]
+
+
 def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
@@ -384,6 +398,42 @@ def test_pop_load_frombids_reads_brainvision_with_pop_loadbv(tmp_path: Path, ori
     assert eeg["ref"] == "common"
     assert eeg["etc"]["BIDS"]["EEGReference"] == "linked mastoids"
     assert report["ImporterUsed"] == "pop_loadbv"
+
+
+@pytest.mark.parametrize(
+    ("references", "expected"),
+    [
+        (("C1", "C0"), ["C1", "C0"]),
+        (("Cz", "average"), ["Cz", "average"]),
+        (("n/a", "C0"), ["", "C0"]),
+    ],
+)
+def test_pop_load_frombids_stores_the_reference_name_of_channels_tsv(
+    tmp_path: Path, references: tuple[str, str], expected: list[str]
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_channels.tsv").write_text(
+        f"name\ttype\tunits\treference\nC0\tEEG\tuV\t{references[0]}\nC1\tEEG\tuV\t{references[1]}\n"
+    )
+
+    eeg = pop_load_frombids(str(edf_path), bidsevent=False, infer_locations=False, verbose=False)
+
+    assert [loc["ref"] for loc in eeg["chanlocs"]] == expected
+
+
+def test_pop_load_frombids_keeps_the_header_reference_where_channels_tsv_has_none(tmp_path: Path) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    header = _write_brainvision_bids(tmp_path, orientation="MULTIPLEXED")
+    (header.parent / "sub-01_task-rest_channels.tsv").write_text(
+        "name\ttype\tunits\treference\nCz\tEEG\tµV\tn/a\nPz\tEEG\tµV\tFz\n", encoding="utf-8"
+    )
+
+    eeg = pop_load_frombids(str(header), bidsevent=False, infer_locations=False, verbose=False)
+
+    assert [loc["ref"] for loc in eeg["chanlocs"]] == ["A1", "Fz"]
 
 
 def test_montage_inference_uses_packaged_montage_resources() -> None:
@@ -1261,6 +1311,49 @@ def test_missing_electrode_coordinates_round_trip_as_empty_arrays(tmp_path: Path
     assert all(_empty_coordinate(reloaded["chaninfo"][key]) for key in ("plotrad", "shrink"))
 
 
+@pytest.mark.parametrize(("with_channels", "with_electrodes"), [(True, True), (True, False)])
+def test_pop_load_frombids_matches_channel_names_made_of_digits(
+    tmp_path: Path, with_channels: bool, with_electrodes: bool
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    eeg_dir = edf_path.parent
+    _write_edf_family(
+        edf_path,
+        [np.zeros(EDF_SRATE), np.zeros(EDF_SRATE)],
+        labels=["01", "02"],
+        srate=EDF_SRATE,
+        file_type=pyedflib.FILETYPE_EDFPLUS,
+        digital_min=-32768,
+        digital_max=32767,
+    )
+    channels = eeg_dir / "sub-01_task-x_channels.tsv"
+    if with_channels:
+        channels.write_text("name\ttype\tunits\treference\n01\tEOG\tuV\t02\n02\tEEG\tuV\tn/a\n")
+    else:
+        channels.unlink()
+    if with_electrodes:
+        (eeg_dir / "sub-01_task-x_electrodes.tsv").write_text("name\tx\ty\tz\n01\t77\t32\t19\n02\t77\t-32\t19\n")
+        (eeg_dir / "sub-01_task-x_coordsystem.json").write_text(
+            json.dumps({"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm"})
+        )
+
+    eeg, report = pop_load_frombids(
+        str(edf_path), infer_locations=False, bidsevent=False, return_report=True, verbose=False
+    )
+
+    locs = eeg["chanlocs"]
+    assert [loc["labels"] for loc in locs] == ["01", "02"]
+    assert report["Warnings"] == []
+    if with_channels:
+        assert [loc["type"] for loc in locs] == ["EOG", "EEG"]
+        assert locs[0]["ref"] != ""
+    if with_electrodes:
+        xyz = [[loc[field] for field in ("X", "Y", "Z")] for loc in locs]
+        np.testing.assert_allclose(xyz, [[77, 32, 19], [77, -32, 19]])
+
+
 def _write_coordsystem_bids(
     root: Path, system: str | None, fp1_xyz: tuple[float, float, float], *, description: str | None = None
 ) -> Path:
@@ -1365,3 +1458,88 @@ def test_bids_edf_reader_counts_annotations_from_the_first_record(tmp_path: Path
     # A (0 s) falls before the data and is dropped, B (1 s) is sample 1, C (9.99 s) is sample 900.
     assert [(event["type"], round(event["latency"], 6)) for event in eeg["event"]] == [("B", 1), ("C", 900)]
     assert eeg["event"][-1]["duration"] == pytest.approx(50)
+
+
+ENTITY_LABELS = [f"C{index}" for index in range(1, 5)]
+
+
+def _write_numbered_recording(root: Path, subject: str, session: str | None, number: int) -> Path:
+    """Write recording ``number`` with its only event at ``number`` seconds and only channel ``number`` typed EOG."""
+    folder = root / f"sub-{subject}"
+    stem = f"sub-{subject}"
+    if session is not None:
+        folder = folder / f"ses-{session}"
+        stem += f"_ses-{session}"
+    eeg_dir = folder / "eeg"
+    eeg_dir.mkdir(parents=True)
+    stem = str(eeg_dir / f"{stem}_task-x")
+    edf_path = Path(f"{stem}_eeg.edf")
+    _write_edf_family(
+        edf_path,
+        [np.zeros(EDF_SRATE * EDF_SECONDS)] * len(ENTITY_LABELS),
+        labels=ENTITY_LABELS,
+        srate=EDF_SRATE,
+        file_type=pyedflib.FILETYPE_EDF,
+        digital_min=-32768,
+        digital_max=32767,
+    )
+    Path(f"{stem}_events.tsv").write_text(f"onset\tduration\ttrial_type\n{number}\t0\tA\n")
+    rows = [f"{label}\t{'EOG' if index == number else 'EEG'}\tuV" for index, label in enumerate(ENTITY_LABELS, 1)]
+    Path(f"{stem}_channels.tsv").write_text("name\ttype\tunits\n" + "\n".join(rows) + "\n")
+    return edf_path
+
+
+@pytest.mark.parametrize(
+    ("location", "sessions"),
+    [
+        ("sub-box/mydata", [None]),
+        ("sub-pilot", [None]),
+        ("ses-01", ["03", "04"]),
+    ],
+)
+def test_pop_load_frombids_reads_entities_below_the_dataset_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, location: str, sessions: list[str | None]
+) -> None:
+    """A folder named like a BIDS entity above the dataset, or as the dataset, sets no entity."""
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+    from eegprep.plugins.EEG_BIDS.bids import root_for_fpath
+    from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
+
+    root = tmp_path / location
+    root.mkdir(parents=True)
+    (root / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    neighbour = root.parent / "neighbour"
+    neighbour.mkdir()
+    (neighbour / "dataset_description.json").write_text(json.dumps({"Name": "n", "BIDSVersion": "1.9.0"}))
+    _write_numbered_recording(neighbour, "09", None, 1)
+    recordings = [
+        (subject, session, number, _write_numbered_recording(root, subject, session, number))
+        for number, (subject, session) in enumerate(
+            ((subject, session) for subject in ("01", "02") for session in sessions), 1
+        )
+    ]
+
+    for subject, session, number, edf_path in recordings:
+        eeg = pop_load_frombids(str(edf_path), eventtype="trial_type", infer_locations=False, verbose=False)
+        assert eeg["event"][0]["latency"] == number * EDF_SRATE + 1
+        assert [index for index, chan in enumerate(eeg["chanlocs"], 1) if chan["type"] == "EOG"] == [number]
+        assert eeg["subject"] == subject
+        assert eeg["etc"]["BIDS"].get("session") == session
+
+    assert root_for_fpath(str(root)) == str(root)
+    assert sorted(bids_list_eeg_files(str(root))) == sorted(str(path) for *_, path in recordings)
+    assert sorted(bids_list_eeg_files(str(root), subjects=["02"])) == sorted(
+        str(path) for subject, *_, path in recordings if subject == "02"
+    )
+    if sessions != [None]:
+        assert sorted(bids_list_eeg_files(str(root), sessions=["04"])) == sorted(
+            str(path) for _, session, _, path in recordings if session == "04"
+        )
+
+    monkeypatch.chdir(root)
+    *_, number, edf_path = recordings[-1]
+    eeg = pop_load_frombids(
+        str(edf_path.relative_to(root)), eventtype="trial_type", infer_locations=False, verbose=False
+    )
+    assert eeg["event"][0]["latency"] == number * EDF_SRATE + 1
+    assert eeg["subject"] == "02"
