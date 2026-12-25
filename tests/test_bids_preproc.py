@@ -14,6 +14,8 @@ import unittest
 import numpy as np
 import pytest
 
+import eegprep
+from eegprep.functions.popfunc.eeg_runica import eeg_runica
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
@@ -594,6 +596,50 @@ def test_report_relpath_is_relative_to_dataset_root(bids_recording, given):
     report = ds / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
     input_file = json.loads(report.read_text(encoding="utf-8"))["Import"]["InputFile"]
     assert input_file["Relpath"] == "sub-01/eeg/sub-01_task-rest_eeg.set"
+
+
+@pytest.mark.parametrize("use_hashes", [False, True])
+def test_rerun_with_saved_iclabel_file_skips_ica(bids_recording, monkeypatch, use_hashes):
+    pytest.importorskip("onnxruntime")
+    ds, recording = bids_recording
+    out = ds / "derivatives" / "eegprep"
+    opts = dict(
+        OutputDir=str(out),
+        NumJobs=1,
+        UseHashes=use_hashes,
+        WithICLabel=True,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        CommonAverageReference=False,
+        ReturnData=True,
+    )
+    ica_runs = []
+
+    def counted_runica(*args, **kwargs):
+        ica_runs.append(1)
+        return eeg_runica(*args, **kwargs)
+
+    monkeypatch.setattr(eegprep, "eeg_runica", counted_runica)
+
+    assert bids_preproc(str(recording), **opts) is not None
+    assert len(ica_runs) == 1
+    (stored,) = out.rglob("*_desc-iclabel*_eeg.set")
+    written = stored.stat().st_mtime_ns
+    first_reports = set(out.rglob("*_desc-report*_eeg.json")) if use_hashes else set()
+
+    epoched = bids_preproc(str(recording), EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **opts)
+
+    assert epoched["trials"] > 1
+    assert epoched["icaweights"].shape == pop_loadset(str(stored))["icaweights"].shape
+    assert stored.stat().st_mtime_ns == written
+    assert not list(out.rglob("*_desc-picard*"))
+    (report,) = set(out.rglob("*_desc-report*_eeg.json")) - first_reports
+    assert json.loads(report.read_text(encoding="utf-8"))["ICA"] == {"Type": "RUNICA", "Applied": True}
+    assert len(ica_runs) == 1
 
 
 class TestCoordsToMm(unittest.TestCase):
