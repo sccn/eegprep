@@ -1,5 +1,9 @@
-``std_readdata``, ``std_readtopo``, the STUDY plots and ``std_preclust`` no
-longer return stored measures after datasets are added, removed, replaced,
-renamed or reordered. They raise an error that asks you to run
-``std_precomp`` again. Stored measures without dataset identities, such as
-those of a STUDY from an earlier version, are refused too.
+``std_readdata``, ``std_readtopo``, the STUDY plots, ``pop_chanplot`` and
+``std_preclust`` now match stored measures to ``STUDY.datasetinfo`` rows so
+removing, renaming or reordering datasets returns the stored rows for the
+current datasets in their current order, and ``std_preclust`` rebuilds parent
+cluster indices after dataset removal. Replacing a file under the same subject
+and metadata returns the previously stored rows until ``std_precomp`` runs
+again. Uncached datasets, ambiguous duplicate metadata after renaming, and
+stored measures without dataset identities raise an error asking you to run
+``std_precomp`` again.
