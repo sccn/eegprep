@@ -2,12 +2,14 @@
 Test suite for bids_preproc.py
 """
 
+import contextlib
 import importlib
 import json
 import logging
 import os
 import shutil
 import socket
+import subprocess
 import tempfile
 import unittest
 
@@ -1174,7 +1176,24 @@ def test_protected_unwritten_ica_fdt_does_not_block_iclabel(tmp_path):
     assert protected.read_bytes() == marked
 
 
-@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@contextlib.contextmanager
+def _read_denied(path):
+    if os.name == "nt":
+        user = os.environ["USERNAME"]
+        deny, restore = ["/deny", f"{user}:(RD)"], ["/remove:d", user]
+        subprocess.run(["icacls", str(path), *deny], check=True, capture_output=True)
+    else:
+        path.chmod(0)
+    try:
+        yield
+    finally:
+        if path.exists():
+            if os.name == "nt":
+                subprocess.run(["icacls", str(path), *restore], check=True, capture_output=True)
+            else:
+                path.chmod(0o600)
+
+
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
 def test_protected_final_files_are_kept_when_cleaning_runs_again(tmp_path):
     root = _create_60s_bids_dataset(tmp_path)
@@ -1185,16 +1204,12 @@ def test_protected_final_files_are_kept_when_cleaning_runs_again(tmp_path):
     samples = final_set.with_suffix(".fdt")
     before = final_set.read_bytes(), samples.read_bytes()
     clean_set.unlink()
-    samples.chmod(0)
-    try:
-        if os.access(samples, os.R_OK):
+    with _read_denied(samples):
+        if os.name != "nt" and os.access(samples, os.R_OK):
             pytest.skip("this user can read files without read permission")
         (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **common)
         assert result is None
         assert not clean_set.exists()
-    finally:
-        if samples.exists():
-            samples.chmod(0o600)
     assert (final_set.read_bytes(), samples.read_bytes()) == before
     (report_path,) = (root / "derivatives").rglob("*desc-report*.json")
     assert samples.name in json.loads(report_path.read_text(encoding="utf-8"))["Errors"][-1]["Message"]

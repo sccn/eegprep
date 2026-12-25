@@ -113,6 +113,17 @@ def _check_read_access(fpath: str) -> None:
                 pass
 
 
+def _access_denied(path: str) -> bool:
+    """Return whether opening an existing file is refused. On Windows, os.access does not show this."""
+    if os.path.isdir(path):
+        return False
+    try:
+        with open(path, 'rb'):
+            return False
+    except PermissionError:
+        return True
+
+
 def _write_events_tsv(EEG: dict, fpath: str) -> None:
     """Write EEG['event'] to a BIDS events.tsv (onset/duration in seconds).
 
@@ -295,7 +306,9 @@ def bids_preproc(
     SkipIfPresent : bool
         Reuse existing stage files. When cleaning, ICA or ICLabel runs again for
         a recording, its matching later files are removed and the requested
-        stages are rebuilt. With ReturnData=True, a damaged final output
+        stages are rebuilt. If one of these files cannot be read, none is removed
+        and the recording stops with an error. An unreadable .fdt file without its
+        .set file is kept. With ReturnData=True, a damaged final output
         triggers reprocessing. With ReturnData=False, skipped outputs are not
         read or checked for damage.
     NumJobs : int, optional
@@ -771,7 +784,7 @@ def bids_preproc(
                     # The .fdt can be left alone if an earlier removal failed halfway.
                     pairs = [(fpath, os.path.splitext(fpath)[0] + '.fdt') for fpath in fpaths]
                     stale = [path for pair in pairs for path in pair if os.path.exists(path)]
-                    unreadable = [path for path in stale if SkipIfPresent and not os.access(path, os.R_OK)]
+                    unreadable = [path for path in stale if SkipIfPresent and _access_denied(path)]
                     # Refuse before the first removal, so a protected dataset stays complete.
                     for set_path, fdt_path in pairs:
                         for path in (set_path, fdt_path):
@@ -1113,7 +1126,10 @@ def bids_preproc(
                         logger.info(f"Dataset {fn!r} has no (non-boundary) events, nothing to epoch")
                         report["Epoching"] = {"Applied": False, "Reason": "No (non-boundary) events in data"}
                     else:
-                        if SkipIfPresent:
+                        # A final repair keeps the saved epoch file, unless an earlier
+                        # stage ran again and removed it.
+                        save_epoch = not repair_final or not os.path.exists(fpath_epoch)
+                        if SkipIfPresent and save_epoch:
                             _check_read_access(fpath_epoch)
                         try:
                             with eeg_checkset_strict_mode(False):
@@ -1133,9 +1149,7 @@ def bids_preproc(
                                         timerange = [timerange[0] * 1000, timerange[1] * 1000]
                                     EEG = pop_rmbase(EEG, timerange=timerange)
 
-                                # A final repair keeps the saved epoch file, unless an earlier
-                                # stage ran again and removed it.
-                                if not repair_final or not os.path.exists(fpath_epoch):
+                                if save_epoch:
                                     pop_saveset(EEG, fpath_epoch)
                                 if EpochBaseline is None:
                                     save_stage(EEG, 12, 'epoch')
