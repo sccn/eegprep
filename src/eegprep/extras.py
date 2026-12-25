@@ -17,6 +17,7 @@ OPTIONAL_LIBRARIES: dict[str, str] = {
     "bids": "pybids",
     "mne": "mne",
     "defusedxml": "mne",
+    "mffpy": "mne",
     "oct2py": "eeglab",
     "picard": "picard",
 }
@@ -83,6 +84,7 @@ _LIBRARY_LABEL = {
     "bids": "PyBIDS",
     "mne": "MNE",
     "defusedxml": "defusedxml",
+    "mffpy": "mffpy",
     "oct2py": "Octave (oct2py)",
     "picard": "Picard",
 }

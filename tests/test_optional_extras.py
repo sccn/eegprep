@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from packaging.version import Version
 
 from eegprep.extras import (
     OPTIONAL_LIBRARIES,
@@ -128,6 +129,24 @@ def test_mff_import_names_the_xml_dependency_and_its_extra(monkeypatch, tmp_path
     assert 'pip install "eegprep[full]"' in str(caught.value)
     assert isinstance(caught.value.__cause__, ImportError)
     assert caught.value.__cause__.name == 'defusedxml'
+
+
+def test_mff_import_names_mffpy_and_its_extra_on_mne_1_13(monkeypatch):
+    mne = pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    recording = REPO_ROOT / "tests" / "fixtures" / "testmff.mff"
+    monkeypatch.setitem(sys.modules, "mffpy", None)
+    if Version(mne.__version__) < Version("1.13"):
+        eeg = pop_mffimport(recording)
+        assert eeg["data"].shape == (257, 300, 2)
+        monkeypatch.setattr(mne, "__version__", "1.13.0")
+
+    with pytest.raises(ImportError, match="pop_mffimport needs mffpy") as caught:
+        pop_mffimport(recording)
+    assert 'pip install "eegprep[mne]"' in str(caught.value)
+    assert 'pip install "eegprep[full]"' in str(caught.value)
+    assert isinstance(caught.value.__cause__, ImportError)
+    assert caught.value.__cause__.name == "mffpy"
 
 
 def _catches_import_error(handler: ast.ExceptHandler) -> bool:
@@ -362,7 +381,7 @@ def test_each_missing_extra_names_the_function_the_extra_and_the_install_command
         assert isinstance(caught.value.__cause__, ImportError)
 
 
-@pytest.mark.parametrize('library', ['mne', 'defusedxml'])
+@pytest.mark.parametrize("library", ["mne", "defusedxml", "mffpy"])
 def test_a_broken_dependency_is_not_reported_as_a_missing_extra(monkeypatch, library) -> None:
     def broken(name: str):
         raise ImportError("No module named 'numpy'", name="numpy")
