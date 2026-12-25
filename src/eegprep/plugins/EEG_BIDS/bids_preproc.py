@@ -20,6 +20,7 @@ from eegprep.extras import import_optional_dependency
 if TYPE_CHECKING:
     from bids import BIDSLayout
 
+from ...functions.adminfunc.eeg_checkset import strict_mode as eeg_checkset_strict_mode
 from ...functions.adminfunc.git import get_git_commit_id
 from ...functions.miscfunc.misc import (
     ExceptionUnlessDebug,
@@ -29,6 +30,7 @@ from ...functions.miscfunc.misc import (
     num_jobs_from_reservation,
 )
 from ...functions.popfunc._file_io import json_safe
+from ...functions.popfunc.pop_loadset import pop_loadset
 from .bids import layout_for_fpath, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
@@ -144,6 +146,32 @@ def _record_steps(EEG: dict, report: dict, stages: tuple[str, ...]) -> None:
     steps = _recorded_steps(EEG)
     steps.update({stage: report[stage] for stage in stages})
     EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(json_safe(steps)), allow_nan=False)
+
+
+def _holds_stage(fpath: str, stage: str) -> bool:
+    try:
+        with eeg_checkset_strict_mode(False):
+            EEG = pop_loadset(fpath, loadmode='info')
+        steps = _recorded_steps(EEG)
+    except (OSError, ValueError):
+        return True
+    if steps:
+        held = next((s for s in reversed(all_stages) if steps.get(s, {}).get('Applied') is True), None)
+        if held == stage:
+            return True
+        logger.warning(f"Cached {fpath} holds stage {held!r}, wanted {stage!r}. Recomputing.")
+        return False
+    etc = EEG.get('etc') if isinstance(EEG.get('etc'), dict) else {}
+    if stage == 'ICA' and np.asarray(EEG.get('icaweights', [])).size == 0:
+        logger.warning(f"Cached {fpath} holds unrecorded data without ICA weights, wanted {stage!r}. Recomputing.")
+        return False
+    ic_cls = etc.get('ic_classification')
+    if stage == 'ICLabel' and (not isinstance(ic_cls, dict) or not ic_cls):
+        logger.warning(
+            f"Cached {fpath} holds unrecorded data without ICLabel classification, wanted {stage!r}. Recomputing."
+        )
+        return False
+    return True
 
 
 def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str], default: Any):
@@ -317,9 +345,10 @@ def bids_preproc(
         where YourMargin is however much you want to leave to other programs, e.g., 5GB
         (this will depend on what else you expect to be running on the machine).
     UseHashes : bool
-        Whether to bake hashes into intermediate file names; if you experiment
-        with alternative preprocessing settings, it is recommended to enable this or disable
-        the SkipIfPresent option since otherwise the routine may pick up a stale result.
+        Whether to include option hashes in intermediate file names. A cached file
+        holding another stage is recomputed and overwritten automatically, whereas
+        changed settings of the same stage still need ``UseHashes=True`` or
+        ``SkipIfPresent=False`` to avoid reusing an earlier result.
     ReturnData : bool
         Whether to return the final EEG data objects as a list. Note that this can use
         quite a lot of memory for large studies and it may be better to iterate over
@@ -426,6 +455,9 @@ def bids_preproc(
         Optional desc- label for the final output file. If None (default), uses the last
         stage name from StageNames. If empty string '', the output file has no desc- label
         (e.g., sub-01_task-rest_eeg.set instead of sub-01_task-rest_desc-cleaned_eeg.set).
+        If an existing file with that name holds a different stage, it is recomputed and
+        overwritten. Two stages that run in the same call cannot share a label when
+        ``UseHashes=False``.
     ReportDir : str or None
         Optional directory for report JSON files. If None (default), reports are saved
         alongside the data files. If set (e.g., 'code/reports'), reports are saved there
@@ -471,11 +503,9 @@ def bids_preproc(
         eeg_runica,
         eeg_picard,
         iclabel,
-        pop_loadset,
         pop_resample,
         eeg_interp,
         pop_select,
-        eeg_checkset_strict_mode,
         pop_reref,
         eeg_icflag,
         pop_subcomp,
@@ -565,6 +595,16 @@ def bids_preproc(
     if WithICLabel and not WithICA:
         logger.warning("WithICLabel=True implies WithICA=True; setting WithICA=True.")
         WithICA = True
+    if not UseHashes:
+        seen_labels: set[str] = set()
+        for label, active in zip(StageNames, (True, WithICA, WithICLabel, EpochEvents is not None)):
+            if active:
+                if label in seen_labels:
+                    raise ValueError(
+                        f"bids_preproc: two active stages share label {label!r} when UseHashes=False. "
+                        "Choose another FinalDesc or StageNames."
+                    )
+                seen_labels.add(label)
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = os.path.abspath(root)  # process a single file
@@ -614,7 +654,7 @@ def bids_preproc(
             report["Errors"] = []
 
         # stages for reporting purposes
-        needed_files = []
+        needed_stage_files = []
         # whether we need to generate/load a _final.set file
         need_final = False
 
@@ -631,13 +671,13 @@ def bids_preproc(
         StagesToGo += ['CleanArtifacts']
 
         if WithICLabel:
-            needed_files += [fpath_cln, fpath_iclabel]
+            needed_stage_files += [(fpath_cln, 'CleanArtifacts'), (fpath_iclabel, 'ICLabel')]
             StagesToGo += ['ICA', 'ICLabel']
         elif WithICA:
-            needed_files += [fpath_cln, fpath_picard]
+            needed_stage_files += [(fpath_cln, 'CleanArtifacts'), (fpath_picard, 'ICA')]
             StagesToGo += ['ICA']
         else:
-            needed_files += [fpath_cln]
+            needed_stage_files += [(fpath_cln, 'CleanArtifacts')]
         need_final = False
 
         if WithInterp:
@@ -645,7 +685,7 @@ def bids_preproc(
             need_final = True
 
         if EpochEvents is not None:
-            needed_files += [fpath_epoch]
+            needed_stage_files += [(fpath_epoch, 'Epoching')]
             StagesToGo += ['Epoching']
             need_final = False
 
@@ -653,11 +693,16 @@ def bids_preproc(
             StagesToGo += ['CommonAverageReference']
             need_final = True
 
+        needed_files = [fpath for fpath, _ in needed_stage_files]
         if need_final:
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
-        if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
+        if (
+            SkipIfPresent
+            and all(os.path.exists(fpath) for fpath in needed_files)
+            and all(_holds_stage(fpath, stage) for fpath, stage in needed_stage_files)
+        ):
             logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
             with eeg_checkset_strict_mode(False):
                 EEG = pop_loadset(needed_files[-1]) if ReturnData else None
@@ -760,7 +805,10 @@ def bids_preproc(
                         report["ChannelSelection"] = {"Applied": False}
                     return EEG
 
-                if os.path.exists(fpath_cln) and SkipIfPresent:
+                reuse_cleaned = (
+                    SkipIfPresent and os.path.exists(fpath_cln) and _holds_stage(fpath_cln, 'CleanArtifacts')
+                )
+                if reuse_cleaned:
                     logger.info(f"Found {fpath_cln}, skipping clean_artifacts stage.")
                     try:
                         with eeg_checkset_strict_mode(False):
@@ -786,6 +834,7 @@ def bids_preproc(
                         eventtype=EventColumn,
                         return_report=True,
                     )
+                    EEG['etc'].pop(_CACHED_STEPS_KEY, None)
 
                     # Clear any pre-existing ICA if we're going to compute fresh ICA with PICARD
                     # This avoids shape mismatches after channel interpolation
@@ -838,7 +887,7 @@ def bids_preproc(
                     old_chanlocs = EEG['chanlocs']
 
                     needs_recalc = True
-                    if os.path.exists(fpath_cln) and SkipIfPresent:
+                    if reuse_cleaned:
                         logger.info(f"Found {fpath_cln}, skipping cleaning stage.")
                         try:
                             EEG = pop_loadset(fpath_cln)
@@ -900,11 +949,17 @@ def bids_preproc(
                         save_stage(EEG, 8, 'window')
 
                 if WithICA:
-                    if os.path.exists(fpath_picard) and SkipIfPresent:
+                    if SkipIfPresent and os.path.exists(fpath_picard) and _holds_stage(fpath_picard, 'ICA'):
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         EEG = pop_loadset(fpath_picard)
                         report.update(_recorded_steps(EEG))
-                    elif WithICLabel and MinimizeDiskUsage and SkipIfPresent and os.path.exists(fpath_iclabel):
+                    elif (
+                        WithICLabel
+                        and MinimizeDiskUsage
+                        and SkipIfPresent
+                        and os.path.exists(fpath_iclabel)
+                        and _holds_stage(fpath_iclabel, 'ICLabel')
+                    ):
                         logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
                     else:
                         if ICAAlgorithm == 'picard':
@@ -930,7 +985,7 @@ def bids_preproc(
                     }
 
                 if WithICLabel:
-                    if os.path.exists(fpath_iclabel) and SkipIfPresent:
+                    if SkipIfPresent and os.path.exists(fpath_iclabel) and _holds_stage(fpath_iclabel, 'ICLabel'):
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         EEG = pop_loadset(fpath_iclabel)
                         report.update(_recorded_steps(EEG))
@@ -958,11 +1013,12 @@ def bids_preproc(
 
                         EEG = pop_subcomp(EEG, [], gui=False)
 
-                        drop_stale(fpath_epoch, fpath_final)
-                        pop_saveset(EEG, fpath_iclabel)
                         report["ICLabel"] = {
                             "Applied": True,
                         }
+                        _record_steps(EEG, report, ('ICLabel',))
+                        drop_stale(fpath_epoch, fpath_final)
+                        pop_saveset(EEG, fpath_iclabel)
                     StagesToGo.remove('ICLabel')
                 else:
                     report["ICLabel"] = {
@@ -1061,18 +1117,18 @@ def bids_preproc(
                                         timerange = [timerange[0] * 1000, timerange[1] * 1000]
                                     EEG = pop_rmbase(EEG, timerange=timerange)
 
+                                report["Epoching"] = {
+                                    "Applied": True,
+                                    "TimeLimits": EpochLimits,
+                                    "EventTypes": EpochEvents,
+                                    "Baseline": EpochBaseline,
+                                }
+                                _record_steps(EEG, report, ('Epoching',))
                                 pop_saveset(EEG, fpath_epoch)
                                 if EpochBaseline is None:
                                     save_stage(EEG, 12, 'epoch')
                                 else:
                                     save_stage(EEG, 13, 'baseline')
-
-                            report["Epoching"] = {
-                                "Applied": True,
-                                "TimeLimits": EpochLimits,
-                                "EventTypes": EpochEvents,
-                                "Baseline": EpochBaseline,
-                            }
                         except ValueError as e:
                             if 'is empty' in str(e) or 'of an empty dataset' in str(e):
                                 report["Epoching"] = {

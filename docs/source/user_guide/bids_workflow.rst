@@ -381,3 +381,10 @@ requested. For example, if you delete the ``desc-cleaned`` files, the next run
 repeats cleaning and removes the old ICA and ICLabel files, even if you do not
 request those stages. Deleting other stage files does not always start a
 rebuild. To repeat everything, set ``SkipIfPresent=False``.
+
+Before reusing an existing stage file, ``bids_preproc`` checks that the file
+holds that stage. When ``FinalDesc`` or ``StageNames`` maps another stage to an
+existing file name, the requested stage is computed again and overwrites the
+file. Two active stages in one call cannot share a label unless
+``UseHashes=True``. Changed settings of the same stage still need
+``UseHashes=True`` or ``SkipIfPresent=False``.

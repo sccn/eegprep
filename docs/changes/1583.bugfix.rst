@@ -1,0 +1,6 @@
+``bids_preproc`` now checks which stage an existing derivative file holds before
+reusing it with ``SkipIfPresent=True``. When ``FinalDesc`` or ``StageNames``
+maps a different stage to the same file name across runs, the requested stage is
+computed and overwrites the file instead of returning the earlier stage, and
+sharing a stage label across two active stages in one call without
+``UseHashes=True`` now raises ``ValueError``.
