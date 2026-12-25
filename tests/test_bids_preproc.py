@@ -708,16 +708,10 @@ def test_rerun_with_saved_iclabel_file_skips_ica(bids_recording, monkeypatch, us
 
 
 @pytest.mark.parametrize(
-    ("first_algorithm", "use_hashes", "keep_report", "expected_type"),
-    [
-        ("picard", False, True, "PICARD"),
-        ("picard", False, False, "unknown"),
-        ("runica", True, True, "RUNICA"),
-    ],
+    ("first_algorithm", "use_hashes", "with_report"),
+    [("picard", False, True), ("picard", False, False), ("runica", True, True)],
 )
-def test_rerun_reports_ica_of_file_without_step_record(
-    bids_recording, first_algorithm, use_hashes, keep_report, expected_type
-):
+def test_rerun_keeps_ica_type_of_file_without_step_record(bids_recording, first_algorithm, use_hashes, with_report):
     pytest.importorskip("onnxruntime")
     pytest.importorskip("picard")
     ds, recording = bids_recording
@@ -727,6 +721,7 @@ def test_rerun_reports_ica_of_file_without_step_record(
         OutputDir=str(out),
         NumJobs=1,
         UseHashes=use_hashes,
+        WithReport=with_report,
         WithICLabel=True,
         ChannelCriterion="off",
         LineNoiseCriterion="off",
@@ -738,15 +733,17 @@ def test_rerun_reports_ica_of_file_without_step_record(
         eeg = pop_loadset(str(path))
         del eeg["etc"]["bids_preproc_steps"]  # EEGPrep 0.6.0 saved no step record
         pop_saveset(eeg, str(path))
-    if not keep_report:
-        for path in out.rglob("*.json"):
-            path.unlink()
     first_reports = set(out.rglob("*_desc-report*_eeg.json")) if use_hashes else set()
 
     bids_preproc(str(recording), ICAAlgorithm="runica", EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **opts)
 
-    (report,) = set(out.rglob("*_desc-report*_eeg.json")) - first_reports
-    assert json.loads(report.read_text(encoding="utf-8"))["ICA"] == {"Type": expected_type, "Applied": True}
+    expected = {"Type": first_algorithm.upper()}
+    reports = set(out.rglob("*_desc-report*_eeg.json"))
+    (sidecar,) = set(out.rglob("*_eeg.json")) - reports
+    assert json.loads(sidecar.read_text(encoding="utf-8"))["SoftwareFilters"]["eeg_runica"] == expected
+    assert len(reports - first_reports) == with_report
+    for report in reports - first_reports:
+        assert json.loads(report.read_text(encoding="utf-8"))["ICA"] == {**expected, "Applied": True}
 
 
 class TestCoordsToMm(unittest.TestCase):
