@@ -3,6 +3,7 @@ Test suite for bids_preproc.py
 """
 
 from contextlib import contextmanager, nullcontext
+import importlib
 import json
 import logging
 import os
@@ -41,6 +42,47 @@ if curhost in ['ck-carbon', 'MacBook-Pro-10.local', 'MacBook-Pro-10.lan', 'jammi
     reservation = '8GB'
 else:
     reservation = ''
+
+
+def test_iclabel_stage_removes_flagged_components_without_dialog(tmp_path, monkeypatch):
+    pytest.importorskip("bids")
+
+    def dialog_opened(*args, **kwargs):
+        raise AssertionError("pop_subcomp opened a dialog")
+
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.guifunc.questdlg2"), "questdlg2", dialog_opened)
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.popfunc.pop_subcomp"), "inputgui", dialog_opened)
+
+    (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(eeg_dir / "sub-01_task-rest_eeg.set"))
+    derivatives = tmp_path / "derivatives" / "eegprep"
+    derivatives.mkdir(parents=True)
+    stages = tmp_path / "stages"
+
+    bids_preproc(
+        str(tmp_path),
+        NumJobs=1,
+        WithICLabel=True,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        SaveIntermediateStages=True,
+        IntermediateDir=str(stages),
+    )
+
+    output = derivatives / "sub-01" / "eeg"
+    report = json.loads((output / "sub-01_task-rest_desc-report_eeg.json").read_text())
+    assert report["Errors"] == []
+    assert report["ICLabel"] == {"Applied": True}
+
+    before = pop_loadset(str(stages / "sub-01_task-rest_eeg_stage10_iclabel_py.set"))
+    after = pop_loadset(str(output / "sub-01_task-rest_desc-iclabel_eeg.set"))
+    n_flagged = np.count_nonzero(before["reject"]["gcompreject"])
+    assert n_flagged > 0
+    assert after["icaweights"].shape[0] == before["icaweights"].shape[0] - n_flagged
 
 
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
@@ -413,6 +455,27 @@ def bids_recording(tmp_path):
     return ds, recording
 
 
+@pytest.mark.parametrize("cwd", ["sub-01/eeg", "sub-01", "."])
+def test_single_recording_given_by_relative_path(bids_recording, monkeypatch, cwd):
+    ds, recording = bids_recording
+    monkeypatch.chdir(ds / cwd)
+    bids_preproc(
+        os.path.relpath(recording),
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    output = ds / "derivatives" / "eegprep" / "sub-01" / "eeg"
+    assert (output / "sub-01_task-rest_desc-final_eeg.set").is_file()
+    report = output / "sub-01_task-rest_desc-report_eeg.json"
+    assert json.loads(report.read_text(encoding="utf-8"))["Errors"] == []
+    assert not (ds / "sub-01" / "derivatives").exists()
+    assert not (ds / "sub-01" / "eeg" / "derivatives").exists()
+
+
 @pytest.mark.parametrize("outputdir", ["..", "derivatives/..", "{root}"])
 @pytest.mark.parametrize("single_file", [False, True])
 def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, single_file):
@@ -469,6 +532,23 @@ def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, bids_recor
     assert not (recording.parent / "derivatives").exists()
 
 
+@pytest.mark.parametrize("given", ["folder", "recording"])
+def test_report_relpath_is_relative_to_dataset_root(bids_recording, given):
+    ds, recording = bids_recording
+    bids_preproc(
+        str(ds if given == "folder" else recording),
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    report = ds / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
+    input_file = json.loads(report.read_text(encoding="utf-8"))["Import"]["InputFile"]
+    assert input_file["Relpath"] == "sub-01/eeg/sub-01_task-rest_eeg.set"
+
+
 class TestCoordsToMm(unittest.TestCase):
     """Regression tests that coords_to_mm never mutates the caller's array."""
 
@@ -501,6 +581,56 @@ def _prepare_bids_dataset(root):
     output = root / "derivatives" / "eegprep"
     output.mkdir(parents=True)
     return output / "sub-01" / "eeg"
+
+
+def test_numpy_options_write_same_json_as_plain_values(tmp_path):
+    pytest.importorskip("bids")
+    plain = tmp_path / "plain"
+    numpy_options = tmp_path / "numpy"
+    recording = "sub-01/eeg/sub-01_task-rest_eeg.set"
+    (plain / recording).parent.mkdir(parents=True)
+    (plain / "dataset_description.json").write_text(json.dumps({"Name": "Test", "BIDSVersion": "1.9.0"}))
+    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), point=[1, 2305])
+    pop_saveset(eeg, str(plain / recording))
+    shutil.copytree(plain, numpy_options)
+
+    def run(folder, **options):
+        out = folder / "derivatives" / "eegprep"
+        bids_preproc(
+            str(folder / recording),
+            OutputDir=str(out),
+            NumJobs=1,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            **options,
+        )
+        results = out / "sub-01" / "eeg"
+        report = json.loads((results / "sub-01_task-rest_desc-report_eeg.json").read_text())
+        assert report["Errors"] == []
+        del report["LastUpdated"]
+        return (results / "sub-01_task-rest_eeg.json").read_text(), report
+
+    expected = run(
+        plain,
+        SamplingRate=100,
+        NumSamples=50,
+        ChannelCriterionMaxBadTime=0.5,
+        WindowCriterionTolerances=(-np.inf, 7.0),
+        BurstCriterionRefTolerances=(-np.inf, 5.5),
+    )
+    actual = run(
+        numpy_options,
+        SamplingRate=np.int64(100),
+        NumSamples=np.int32(50),
+        ChannelCriterionMaxBadTime=np.float32(0.5),
+        WindowCriterionTolerances=np.array([-np.inf, 7.0]),
+        BurstCriterionRefTolerances=np.array([-np.inf, 5.5]),
+    )
+    assert actual == expected
 
 
 def test_report_strict_json_default_cleaning(tmp_path):
