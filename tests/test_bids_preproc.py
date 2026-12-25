@@ -836,7 +836,9 @@ def test_paired_formats_single_file_recomputes_other_format(paired_format_bids, 
 
     assert second_eeg["data"].shape == shapes[second]
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert any(first.name in msg and second.name in msg for msg in warnings), warnings
+    assert any(f"is not recorded as created from {second.name}" in msg and first.name in msg for msg in warnings), (
+        warnings
+    )
 
 
 def test_paired_formats_does_not_reuse_other_format_cleaned_stage(paired_format_bids, caplog):
@@ -888,7 +890,7 @@ def test_paired_formats_folder_broken_link_does_not_replace_existing_format(pair
     assert set_path.is_file()
 
 
-def test_single_format_repeat_keeps_mtimes_and_omits_source_field(paired_format_bids):
+def test_single_format_repeat_keeps_mtimes_and_omits_source_field(paired_format_bids, caplog):
     root, set_path, edf_path, options = paired_format_bids
     set_path.unlink()
 
@@ -904,6 +906,16 @@ def test_single_format_repeat_keeps_mtimes_and_omits_source_field(paired_format_
     second = bids_preproc(str(edf_path), **options)
     assert second["data"].shape == (19, 1228)
     assert {path: path.stat().st_mtime_ns for path in mtimes_before} == mtimes_before
+
+    shutil.copyfile(_PAIRED_HDF5_SET, set_path)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="eegprep.plugins.EEG_BIDS.bids_preproc"):
+        third = bids_preproc(str(edf_path), **options)
+    assert third["data"].shape == (19, 1228)
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(
+        f"is not recorded as created from {edf_path.name}" in msg and set_path.name in msg for msg in warnings
+    ), warnings
 
 
 def test_paired_formats_repeat_same_file_keeps_mtimes(paired_format_bids):

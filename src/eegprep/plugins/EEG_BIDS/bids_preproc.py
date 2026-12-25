@@ -630,7 +630,7 @@ def bids_preproc(
             if not same_source:
                 others = ', '.join(os.path.basename(p) for p in other_formats)
                 logger.warning(
-                    f"Existing derivative {fpath} was not created from {os.path.basename(fn)} "
+                    f"Existing derivative {fpath} is not recorded as created from {os.path.basename(fn)} "
                     f"(other format present: {others}). Recomputing and replacing it."
                 )
             reusable[fpath] = same_source
