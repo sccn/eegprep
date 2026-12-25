@@ -1,3 +1,4 @@
-``pop_mffimport`` now works with MNE 1.13 and reads MFF event codes such as
-``DIN1`` into events rather than adding them as channels. The ``mne`` extra
+``pop_mffimport`` now works with MNE 1.13, checks ``mffpy`` on MNE 1.13 and
+newer with the ``eegprep[mne]`` install message, and reads MFF event codes such
+as ``DIN1`` into events rather than adding them as channels. The ``mne`` extra
 now installs ``mffpy``.
