@@ -1153,9 +1153,12 @@ def bids_preproc(
                     pop_saveset(EEG, fpath_final)
 
                 # rewrite the events file
+                fpath_events = gen_derived_fpath(fn, outputdir=OutputDir, suffix='events', extension='.tsv')
                 if len(EEG['event']):
-                    fpath_events = gen_derived_fpath(fn, outputdir=OutputDir, suffix='events', extension='.tsv')
                     _write_events_tsv(EEG, fpath_events)
+                elif os.path.exists(fpath_events):
+                    logger.info(f"Removing {fpath_events} because the new data have no events.")
+                    os.remove(fpath_events)
 
                 # rewrite the channels file
                 fpath_channels = gen_derived_fpath(fn, outputdir=OutputDir, suffix='channels', extension='.tsv')
