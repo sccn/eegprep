@@ -378,3 +378,10 @@ reflected in intermediate file names.
 The next run rebuilds a stage if its header is truncated or its external
 samples are missing. If a ``.set`` file stores its own samples, the pipeline
 reuses it even when the header still names an old ``.fdt`` file.
+
+When cleaning, ICA or ICLabel runs again for a recording, ``bids_preproc``
+removes its matching files for later stages and rebuilds the stages you
+requested. For example, if you delete the ``desc-cleaned`` files, the next run
+repeats cleaning and removes the old ICA and ICLabel files, even if you do not
+request those stages. Deleting other stage files does not always start a
+rebuild. To repeat everything, set ``SkipIfPresent=False``.
