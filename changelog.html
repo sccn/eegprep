@@ -505,6 +505,13 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code>, <code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> and
+<code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now give each recording its own events, channels and sidecars
+when a folder above the dataset, or the dataset folder itself, is named like a
+BIDS entity (<code class="docutils literal notranslate"><span class="pre">sub-*</span></code>, <code class="docutils literal notranslate"><span class="pre">ses-*</span></code>, <code class="docutils literal notranslate"><span class="pre">eeg</span></code>). Before, a folder such as
+<code class="docutils literal notranslate"><span class="pre">/data/sub-box/mydata</span></code> gave every recording the subject <code class="docutils literal notranslate"><span class="pre">box</span></code>, mixed the
+events and channel types of the recordings, and made a subject filter list
+nothing. (#1504)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> now names the unreadable <code class="docutils literal notranslate"><span class="pre">.set</span></code> file and suggests how to recover
 when the MAT header is incomplete or the file is a git-annex pointer. (#1432)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now lists cached resampling, cleaning and ICA steps when it
