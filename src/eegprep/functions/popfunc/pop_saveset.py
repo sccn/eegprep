@@ -182,8 +182,8 @@ def _matlab_empty_or_copy(EEG, key):
     return value
 
 
-def _urevent_for_disk(value):
-    """Shift a 0-based urevent, leaving None and empty values empty."""
+def _ur_index_for_disk(value):
+    """Shift a 0-based urevent or urchan, leaving None and empty values empty."""
     if value is None or (isinstance(value, (list, tuple, np.ndarray)) and np.size(value) == 0):
         return default_empty
     return value + 1
@@ -497,7 +497,8 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     The file stores ``icaact`` as ``[]``. The dataset returned in memory keeps
     its activations; ``pop_loadset`` recomputes them. An event ``urevent`` is
     stored one-based only when that event has one. ``None`` and ``[]`` are
-    written empty, the same as a missing field.
+    written empty, the same as a missing field. The same rule applies to a
+    channel's ``urchan``.
 
     Parameters
     ----------
@@ -579,11 +580,14 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     chanlocs = eeglab_dict['chanlocs']
     if isinstance(chanlocs, np.ndarray) and chanlocs.dtype.names:
         if chanlocs.size and 'urchan' in chanlocs.dtype.names:
+            chanlocs = chanlocs.copy()
+            eeglab_dict['chanlocs'] = chanlocs
             for record in chanlocs.ravel():
-                record['urchan'] = record['urchan'] + 1
-    elif len(chanlocs) > 0 and isinstance(chanlocs[0], dict) and 'urchan' in chanlocs[0]:
+                record['urchan'] = _ur_index_for_disk(record['urchan'])
+    else:
         for record in chanlocs:
-            record['urchan'] = record['urchan'] + 1
+            if isinstance(record, dict) and 'urchan' in record:
+                record['urchan'] = _ur_index_for_disk(record['urchan'])
 
     # urevent is 0-based in memory. MATLAB event structs share one field set
     # (eeg_checkset.m assigns event(index).urevent). A Python event list does
@@ -595,11 +599,11 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
             eeglab_dict['event'] = events
             flat = events.ravel()
             for index in range(flat.size):
-                flat[index]['urevent'] = _urevent_for_disk(flat[index]['urevent'])
+                flat[index]['urevent'] = _ur_index_for_disk(flat[index]['urevent'])
     else:
         for event in events:
             if isinstance(event, dict) and 'urevent' in event:
-                event['urevent'] = _urevent_for_disk(event['urevent'])
+                event['urevent'] = _ur_index_for_disk(event['urevent'])
 
     # epoch.event / epoch.eventurevent index EEG.event / EEG.urevent: 0-based in memory.
     # Structured epoch records name their fields on the dtype, not with ``in``.

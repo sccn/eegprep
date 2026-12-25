@@ -26,7 +26,7 @@ from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent, pop_chanevent_dialog_spec
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_export import pop_export
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording, pop_fileio
 from eegprep.functions.popfunc.pop_loadcnt import _eeg_event
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_reref import pop_reref
@@ -40,6 +40,7 @@ from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.pop_studywizard import pop_studywizard_dialog_spec
 from eegprep.plugins.EEG_BIDS.bids_tools import (
     _README_TEMPLATE,
+    bids_exporter,
     pop_eventinfo,
     pop_participantinfo,
     pop_taskinfo,
@@ -1243,6 +1244,28 @@ def test_bids_wizard_keeps_a_task_on_every_file(tmp_path):
     assert (root / "task-oddball_events.json").is_file()
     assert not (root / "sub-001" / "eeg" / "task-rest_events.json").exists()
     assert not list(root.rglob("sub-*_events.json"))
+
+
+def test_bids_exporter_writes_continuous_mff(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml.ElementTree")
+    folder = shutil.copytree(Path(__file__).parent / "fixtures" / "testmff.mff", tmp_path / "continuous.mff")
+    (folder / "categories.xml").unlink()
+    # MNE 1.13 reads event keys with mffpy, which rejects text marked as integers.
+    events = folder / "Events_exported_from_EEGLAB_2.xml"
+    xml = events.read_text(encoding="utf-8")
+    for value in ("G2", "CorFing"):
+        xml = xml.replace(f'dataType="long">{value}<', f'dataType="string">{value}<')
+    events.write_text(xml, encoding="utf-8")
+    original = _read_recording(folder)
+    output = tmp_path / "bids"
+    bids_exporter(
+        output_dir=output,
+        entries=[{"file": str(folder), "subject": "01", "task": "rest"}],
+    )
+    reloaded = pop_loadset(output / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set")
+    np.testing.assert_array_equal(reloaded["data"].astype(np.float32), original["data"].astype(np.float32))
+    assert [c["labels"] for c in reloaded["chanlocs"]] == [c["labels"] for c in original["chanlocs"]]
 
 
 def test_export_uses_channel_type_and_prompts_for_power_line(tmp_path):

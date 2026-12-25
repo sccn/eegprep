@@ -1,0 +1,2 @@
+``pop_saveset`` now saves recordings imported through MNE even when channels
+have no ``urchan`` index. This also fixes BIDS export of continuous ``.mff`` recordings.
