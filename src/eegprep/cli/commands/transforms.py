@@ -32,6 +32,7 @@ from eegprep.functions.popfunc.pop_resample import pop_resample
 from eegprep.functions.popfunc.pop_runica import pop_runica
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
+from eegprep.plugins.clean_rawdata.private.options import burst_rejection_is_on
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 
 
@@ -238,7 +239,7 @@ def transform_args(command: str, parameters: Mapping[str, Any]) -> argparse.Name
             **common,
             method=str(params.get("method") or "asr").lower(),
             burst_criterion=params.get("burst_criterion", 20.0),
-            burst_rejection=bool(params.get("burst_rejection", False)),
+            burst_rejection=burst_rejection_is_on(params.get("burst_rejection")),
             distance=str(params.get("distance") or "euclidean").lower(),
             flatline_criterion=params.get("flatline_criterion"),
             channel_criterion=params.get("channel_criterion"),
