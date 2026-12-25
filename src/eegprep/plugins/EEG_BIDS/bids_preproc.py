@@ -940,7 +940,7 @@ def bids_preproc(
 
                         _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
                         # Remove stale outputs before saving so an interrupted run can resume safely.
-                        drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
+                        drop_stale(fpath_cln, fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
                         pop_saveset(EEG, fpath_cln)
                         StagesToGo.remove('CleanArtifacts')
                         save_stage(EEG, 8, 'window')

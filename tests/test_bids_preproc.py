@@ -134,6 +134,21 @@ def test_hashed_metadata_matches_recording_when_epoching_is_skipped(tmp_path):
     assert metadata == {f'{stem}_{suffix}' for suffix in METADATA_SUFFIXES}
 
 
+def test_hashed_metadata_of_cleaned_file_is_removed_when_another_option_set_rewrites_it(tmp_path):
+    recording, out, options = _preproc_dataset(tmp_path)
+    options.update(UseHashes=True)
+    bids_preproc(recording, **{**options, 'CommonAverageReference': False})
+    assert any(out.glob('*desc-cleaned*_events.tsv'))
+
+    pop_saveset(pop_select(pop_loadset(recording), time=[0, 5]), recording)
+    bids_preproc(recording, **{**options, 'CommonAverageReference': True, 'SkipIfPresent': False})
+
+    assert any(out.glob('*desc-cleaned*_eeg.set'))
+    for suffix in METADATA_SUFFIXES:
+        assert not list(out.glob(f'*desc-cleaned*_{suffix}'))
+        assert any(out.glob(f'*desc-final*_{suffix}'))
+
+
 def test_hashed_folder_preserves_raw_metadata_without_plain_copies(tmp_path):
     recording, out, options = _preproc_dataset(tmp_path)
     raw = Path(recording)
