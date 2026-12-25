@@ -1,0 +1,4 @@
+On continuous data without events, or when the first event type is not text,
+``pop_rmbase`` now accepts a baseline of one sample and subtracts that sample
+from each selected channel, matching EEGLAB. Previously it failed with an
+``rmbase()`` frame index error.
