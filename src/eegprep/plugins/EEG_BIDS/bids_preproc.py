@@ -28,7 +28,7 @@ from ...functions.miscfunc.misc import (
     num_cpus_from_reservation,
     num_jobs_from_reservation,
 )
-from .bids import layout_for_fpath, resolve_outputdir, root_for_fpath
+from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
 
@@ -1113,9 +1113,9 @@ def bids_preproc(
                 # rewrite mandatory fields
                 if (ref := EEG.get('ref', 'unknown')) != 'unknown' or 'EEGReference' not in content:
                     content['EEGReference'] = ref
-                if 'PowerLineFrequency' not in content:
-                    # while possible, it'd be tricky to infer that one on the fly
-                    content['PowerLineFrequency'] = 'n/a'
+                if content.get('PowerLineFrequency', 'n/a') == 'n/a':
+                    inherited = metadata_for_bids_file(layout_for_fpath(fn), fn)
+                    content['PowerLineFrequency'] = inherited.get('PowerLineFrequency', 'n/a')
                 content['SamplingFrequency'] = EEG['srate']
 
                 labels = [

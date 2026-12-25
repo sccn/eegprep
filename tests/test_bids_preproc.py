@@ -16,6 +16,7 @@ import pytest
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.plugins.EEG_BIDS.bids import metadata_for_bids_file
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase, is_debug
@@ -515,6 +516,43 @@ def test_report_strict_json_default_cleaning(tmp_path):
     filters = sidecar["SoftwareFilters"]["clean_artifacts"]
     assert cleaning["BurstCriterionRefTolerances"] == filters["BurstCriterionRefTolerances"] == ["-inf", 5.5]
     assert cleaning["WindowCriterionTolerances"] == filters["WindowCriterionTolerances"] == ["-inf", 7]
+
+
+@pytest.mark.parametrize(
+    ("recording_sidecar", "expected"),
+    [
+        (None, 60),
+        ({"EEGReference": "Cz"}, 60),
+        ({"PowerLineFrequency": 50}, 50),
+    ],
+)
+def test_sidecar_inherits_power_line_frequency(tmp_path, recording_sidecar, expected):
+    bids = pytest.importorskip("bids")
+    output = _prepare_bids_dataset(tmp_path)
+    (tmp_path / "task-rest_eeg.json").write_text(
+        json.dumps({"TaskName": "rest", "PowerLineFrequency": 60}), encoding="utf-8"
+    )
+    if recording_sidecar is not None:
+        (tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.json").write_text(
+            json.dumps(recording_sidecar), encoding="utf-8"
+        )
+
+    bids_preproc(
+        str(tmp_path),
+        NumJobs=1,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        WithInterp=False,
+        CommonAverageReference=False,
+    )
+
+    layout = bids.BIDSLayout(str(tmp_path / "derivatives" / "eegprep"), validate=False)
+    metadata = metadata_for_bids_file(layout, str(output / "sub-01_task-rest_desc-cleaned_eeg.set"))
+    assert metadata["PowerLineFrequency"] == expected
 
 
 def test_report_strict_json_after_epoching_error(tmp_path):
