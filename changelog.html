@@ -505,6 +505,8 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> now names the unreadable <code class="docutils literal notranslate"><span class="pre">.set</span></code> file and suggests how to recover
+when the MAT header is incomplete or the file is a git-annex pointer. (#1432)</p></li>
 <li><p>Pipeline files now honor quoted <code class="docutils literal notranslate"><span class="pre">'off'</span></code> and <code class="docutils literal notranslate"><span class="pre">'on'</span></code> for <code class="docutils literal notranslate"><span class="pre">minphase</span></code>,
 <code class="docutils literal notranslate"><span class="pre">usefftfilt</span></code>, <code class="docutils literal notranslate"><span class="pre">keep_ref</span></code> (or <code class="docutils literal notranslate"><span class="pre">keepref</span></code>), <code class="docutils literal notranslate"><span class="pre">deterministic</span></code>, <code class="docutils literal notranslate"><span class="pre">reorder</span></code>,
 and <code class="docutils literal notranslate"><span class="pre">output.overwrite</span></code>. Unquoted <code class="docutils literal notranslate"><span class="pre">refica:</span> <span class="pre">off</span></code> now skips rereferencing
