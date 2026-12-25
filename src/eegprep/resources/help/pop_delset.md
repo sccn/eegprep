@@ -34,4 +34,9 @@ The actions use the shared session helpers so `EEG`, `ALLEEG`, and `CURRENTSET`
 stay synchronized with the console. After a delete the selection moves to the
 nearest remaining dataset.
 
+If the deleted dataset belongs to the current STUDY, the main window and
+`eegprep-console` keep the STUDY and remove the row of that dataset. EEGLAB
+clears the STUDY when the deletion leaves an empty slot before another dataset.
+Use File > Clear study / Clear all to remove the STUDY and all datasets.
+
 See also: EEG_STORE, EEG_RETRIEVE

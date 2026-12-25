@@ -1,0 +1,2 @@
+The manual now explains that deleting a dataset from memory keeps the current
+STUDY in EEGPrep, while EEGLAB may clear it.
