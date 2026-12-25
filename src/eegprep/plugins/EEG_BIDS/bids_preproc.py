@@ -556,8 +556,8 @@ def bids_preproc(
         WithICA = True
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
-        fn = root  # process a single file
-        OutputDir = _checked_outputdir(OutputDir, root_for_fpath(os.path.abspath(fn)))
+        fn = os.path.abspath(root)  # process a single file
+        OutputDir = _checked_outputdir(OutputDir, root_for_fpath(fn))
         if _n_skipped is None:
             _n_skipped = multiprocessing.Value('i', 0)
 
