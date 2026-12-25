@@ -1638,8 +1638,8 @@ def test_cluster_sets_round_trip_as_a_numeric_matrix(tmp_path):
     eeg["subject"] = "S01"
     study, alleeg = pop_study(None, [eeg], name="Clusters")
     study["cluster"] = [
-        {"name": "One", "sets": [[1], [2]], "comps": [1]},
-        {"name": "Two", "sets": [[1, 2], [3, 4]], "comps": [1, 2]},
+        {"name": "One", "sets": [[1], [1]], "comps": [1]},
+        {"name": "Two", "sets": [[1, 1], [1, 1]], "comps": [1, 2]},
     ]
     pop_savestudy(study, alleeg, filename="clusters.study", filepath=tmp_path)
     loaded = scipy.io.loadmat(tmp_path / "clusters.study", squeeze_me=False, struct_as_record=False, appendmat=False)
@@ -1662,7 +1662,7 @@ def test_v73_study_with_two_datasets_and_a_design_reloads(tmp_path, monkeypatch)
     study["design"] = [{"name": "Within", "variable": [{"label": "condition", "value": "A"}]}]
     study["cluster"] = [
         {"name": "Parent", "sets": [[1], [2]], "comps": [1], "child": []},
-        {"name": "Wide", "sets": [[1, 2], [3, 4]], "comps": [1, 2]},
+        {"name": "Wide", "sets": [[1, 2], [2, 1]], "comps": [1, 2]},
     ]
 
     def too_big(*_args, **_kwargs):

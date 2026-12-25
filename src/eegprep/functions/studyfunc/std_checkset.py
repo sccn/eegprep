@@ -20,7 +20,9 @@ def std_checkset(
 ) -> Any:
     """Normalize a STUDY dict and refresh dataset/design consistency metadata.
 
-    Logs a warning for each pair of unrelated clusters that share an ICA component.
+    Resets ``STUDY.cluster`` to an empty parent cluster with a warning when a dataset
+    was removed from ``ALLEEG``. Logs a warning for each pair of unrelated clusters
+    that share an ICA component.
     """
     study, datasets = sync_study_datasets(STUDY, ALLEEG)
     if not study.get("design") and study.get("datasetinfo"):

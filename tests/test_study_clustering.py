@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from matplotlib import pyplot as plt
 
+from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.miscfunc.kmeans_st import kmeans_st
@@ -29,6 +30,7 @@ from eegprep.functions.studyfunc.std_findoutlierclust import std_findoutlierclus
 from eegprep.functions.studyfunc.std_mergeclust import std_mergeclust
 from eegprep.functions.studyfunc.std_movecomp import std_movecomp
 from eegprep.functions.studyfunc.std_moveoutlier import std_moveoutlier
+from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_rejectoutliers import std_rejectoutliers
 from tests.eeglab_tests.backend import call_matlab
 
@@ -938,3 +940,25 @@ def test_shared_cluster_components_handles_missing_fields_numpy_arrays_and_nans(
         ]
     }
     assert shared_cluster_components(two_row_shared) == [(2, "Cls 1", 3, "Cls 2", [(1, 3), (2, 3)])]
+
+
+@pytest.mark.parametrize("removed", [1, 3])
+@pytest.mark.parametrize("emptied_slot", [True, False])
+def test_removing_a_dataset_resets_the_clusters(removed, emptied_slot, caplog):
+    study, alleeg = pop_study(None, [_ica_eeg("s1"), _ica_eeg("s2", 4.0), _ica_eeg("s3", 8.0)], name="Clusters")
+    study, alleeg = pop_preclust(study, alleeg, preproc=[{"measure": "scalp", "npca": 2, "norm": 1, "weight": 1}])
+    study = std_createclust(study, alleeg, clusterind=[1, 1, 2, 1, 2, 2, 1, 2, 2])
+    if emptied_slot:
+        alleeg, _ = pop_delset(alleeg, removed)
+    else:
+        del alleeg[removed - 1]
+
+    with caplog.at_level(logging.WARNING):
+        study, alleeg = std_checkset(study, alleeg)
+        study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+
+    assert [cluster["name"] for cluster in study["cluster"]] == ["ParentCluster"]
+    assert study["cluster"][0]["sets"] == [[1, 1, 1, 2, 2, 2]]
+    assert study["cluster"][0]["comps"] == [1, 2, 3, 1, 2, 3]
+    assert "preclust" not in study["etc"]
+    assert caplog.text.count("clusters have been reinitialized") == 1
