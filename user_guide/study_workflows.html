@@ -1038,6 +1038,13 @@ EEGPrep-owned <code class="docutils literal notranslate"><span class="pre">pacda
 <code class="docutils literal notranslate"><span class="pre">STUDY.changrp</span></code>. <code class="docutils literal notranslate"><span class="pre">std_readpac</span></code> slices those caches and <code class="docutils literal notranslate"><span class="pre">std_pacplot</span></code>
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.</p>
+<p>A second <code class="docutils literal notranslate"><span class="pre">std_pac</span></code> call reuses the stored PAC of a channel only when it was
+computed from the same datasets in the same order. After you remove, replace,
+or reorder datasets, it computes the PAC again and drops the old PAC of the
+other channels. <code class="docutils literal notranslate"><span class="pre">std_readpac</span></code> and <code class="docutils literal notranslate"><span class="pre">std_pacplot</span></code> raise an error for a stored
+PAC from other datasets until you run <code class="docutils literal notranslate"><span class="pre">std_pac</span></code> again. A dataset changed in
+memory under the same set name, file, subject, and design values looks the
+same, so use <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code> in that case.</p>
 <p>Empirical p-value conventions are explicit. <code class="docutils literal notranslate"><span class="pre">pac</span></code> applies the common
 <code class="docutils literal notranslate"><span class="pre">(exceedances</span> <span class="pre">+</span> <span class="pre">1)</span> <span class="pre">/</span> <span class="pre">(permutations</span> <span class="pre">+</span> <span class="pre">1)</span></code> finite-sample convention,
 <code class="docutils literal notranslate"><span class="pre">bootstat</span></code> exposes exact permutation proportions for bootstrap helper tests,

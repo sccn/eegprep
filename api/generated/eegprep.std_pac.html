@@ -608,7 +608,9 @@
 <dd><p>Compute phase-amplitude coupling for an EEG dataset or STUDY.</p>
 <p>Single-dataset calls return <code class="docutils literal notranslate"><span class="pre">(pacdata,</span> <span class="pre">times,</span> <span class="pre">freqs,</span> <span class="pre">parameters)</span></code>. STUDY
 calls return <code class="docutils literal notranslate"><span class="pre">(STUDY,</span> <span class="pre">ALLEEG)</span></code> and store the computed cache under
-<code class="docutils literal notranslate"><span class="pre">STUDY.changrp[*].pacdata</span></code> using EEGPrep’s in-memory measure contract.</p>
+<code class="docutils literal notranslate"><span class="pre">STUDY.changrp[*].pacdata</span></code> using EEGPrep’s in-memory measure contract.
+A stored STUDY PAC is reused only for the same datasets in the same order.
+Use <code class="docutils literal notranslate"><span class="pre">recompute=&quot;on&quot;</span></code> after changing data in memory under the same names.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
