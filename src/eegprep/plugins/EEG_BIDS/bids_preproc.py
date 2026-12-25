@@ -650,14 +650,6 @@ def bids_preproc(
 
         if need_final:
             needed_files += [fpath_final]
-        stage_keywords = {
-            fpath_cln: kw_cln,
-            fpath_picard: kw_picard,
-            fpath_iclabel: kw_iclabel,
-            fpath_epoch: kw_epoch,
-            fpath_final: kw_final,
-        }
-        sidecar_keyword = stage_keywords[needed_files[-1]] if UseHashes else ''
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
         if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
@@ -1081,6 +1073,20 @@ def bids_preproc(
                 # optionally write out the final preprocessed file
                 if need_final:
                     pop_saveset(EEG, fpath_final)
+
+                # Epoching can be skipped, so the final recording is known only here.
+                if not UseHashes:
+                    sidecar_keyword = ''
+                elif need_final:
+                    sidecar_keyword = kw_final
+                elif report["Epoching"]["Applied"]:
+                    sidecar_keyword = kw_epoch
+                elif WithICLabel:
+                    sidecar_keyword = kw_iclabel
+                elif WithICA:
+                    sidecar_keyword = kw_picard
+                else:
+                    sidecar_keyword = kw_cln
 
                 # rewrite the events file
                 if len(EEG['event']):

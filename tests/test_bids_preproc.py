@@ -114,6 +114,21 @@ def test_hashed_metadata_matches_each_final_recording(tmp_path):
         assert not (out / f'sub-01_task-rest_{suffix}').exists()
 
 
+def test_hashed_metadata_matches_recording_when_epoching_is_skipped(tmp_path):
+    recording, out, options = _preproc_dataset(tmp_path)
+    eeg = pop_loadset(recording)
+    eeg['event'] = [{'type': 'boundary', 'latency': 256.5, 'duration': 30.0}]
+    eeg['urevent'] = []
+    pop_saveset(eeg, recording)
+
+    bids_preproc(recording, UseHashes=True, EpochEvents=['square'], EpochLimits=(-0.2, 0.5), **options)
+
+    (result,) = out.glob('*.set')
+    stem = result.name.removesuffix('_eeg.set')
+    metadata = {p.name for suffix in METADATA_SUFFIXES for p in out.glob(f'*_{suffix}') if 'desc-report' not in p.name}
+    assert metadata == {f'{stem}_{suffix}' for suffix in METADATA_SUFFIXES}
+
+
 def test_hashed_folder_preserves_raw_metadata_without_plain_copies(tmp_path):
     recording, out, options = _preproc_dataset(tmp_path)
     raw = Path(recording)
