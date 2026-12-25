@@ -1,0 +1,4 @@
+``bids_preproc`` with ``SkipIfPresent=True`` no longer replaces an unreadable
+``.fdt`` file of the ICA, ICLabel, epoch or final stage. It reports the denied
+access for that recording and leaves the file as it was. When cleaning, ICA or
+ICLabel runs again, unreadable files of later stages are no longer removed.

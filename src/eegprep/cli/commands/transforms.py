@@ -456,7 +456,8 @@ def _ica(eeg: dict[str, Any], args: argparse.Namespace) -> TransformResult:
 
 
 def _clean_options(args: argparse.Namespace) -> dict[str, Any]:
-    distance = "Riemannian" if args.distance == "riemannian" else "Euclidean"
+    # EEGLAB clean_artifacts.m line 267 reads only the 'Euclidian' spelling.
+    distance = "Riemannian" if args.distance == "riemannian" else "Euclidian"
     highpass = _clean_highpass(args.highpass)
     if args.method == "asr":
         return {
