@@ -191,7 +191,7 @@ def bids_preproc(
     # Overall processing parameters
     SamplingRate: Optional[float] = None,
     OnlyChannelsWithPosition: bool = True,
-    OnlyModalities: Sequence[str] = (),
+    OnlyModalities: Union[str, Sequence[str]] = (),
     WithInterp: bool = False,
     WithICA: bool = False,
     WithPicard: bool = False,
@@ -329,11 +329,12 @@ def bids_preproc(
         Whether to retain only channels for which positions were recorded or could be
         inferred. If this is not set, then OnlyModalities should be set so as to retain
         only modalities that should be preprocessed together.
-    OnlyModalities : Sequence[str], optional
-        If set, retain only channels that have the associated modalities. If enabled, this
-        is typically set to ['EEG'] but may also include other ExG modalities such as
-        EOG or EMG that have the same unit and scale as EEG. If non-electrophysiological
-        modalities are included, some artifact removal steps may not function correctly.
+    OnlyModalities : str or Sequence[str], optional
+        If set, retain only channels that have the associated modalities. A single
+        name can be given as a plain string. If enabled, this is typically set to
+        ['EEG'] but may also include other ExG modalities such as EOG or EMG that
+        have the same unit and scale as EEG. If non-electrophysiological modalities
+        are included, some artifact removal steps may not function correctly.
     SamplingRate : float
         Desired sampling rate for the preprocessed data. If not specified, will retain
         the original sampling rate.
@@ -460,6 +461,8 @@ def bids_preproc(
         specified) or a single EEG object (if a single file was specified), otherwise None.
     """
     import_optional_dependency("bids", feature="bids_preproc")
+    if isinstance(OnlyModalities, str) and OnlyModalities:
+        OnlyModalities = [OnlyModalities]
     kwargs = {k: v for k, v in locals().items() if not k.startswith('_')}
     del kwargs['root']  # we don't need the root here, only in the function body
     from eegprep import (
