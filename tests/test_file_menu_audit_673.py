@@ -1997,6 +1997,47 @@ def test_continuous_mff_removes_acquisition_gap_like_eeglab(tmp_path):
             pop_mffimport(folder, ["code", "label"])
 
 
+@pytest.mark.parametrize(
+    ("second_begin", "second_end", "expected_boundaries"),
+    [
+        (1100000, 2400000, []),
+        (1500000, 2800000, [(275.0, 100.0)]),
+    ],
+)
+def test_unequal_mff_epochs_fall_back_to_continuous_with_warning(
+    tmp_path, caplog, second_begin, second_end, expected_boundaries
+):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    folder = tmp_path / "unequal_epochs.mff"
+    shutil.copytree(source, folder)
+    for name in ("epochs.xml", "categories.xml"):
+        xml = folder / name
+        text = xml.read_text(encoding="utf-8")
+        text = text.replace("<endTime>1200000</endTime>", "<endTime>1100000</endTime>")
+        text = text.replace("<beginTime>1200000</beginTime>", f"<beginTime>{second_begin}</beginTime>")
+        text = text.replace("<endTime>2400000</endTime>", f"<endTime>{second_end}</endTime>")
+        xml.write_text(text, encoding="utf-8")
+
+    eeg = pop_mffimport(folder)
+    segmented = pop_mffimport(source)
+    assert eeg["trials"] == 1
+    assert eeg["pnts"] == 600
+    assert eeg["xmin"] == 0
+    np.testing.assert_array_equal(eeg["data"], np.concatenate(np.moveaxis(segmented["data"], 2, 0), axis=1))
+    assert "ULRN" not in {str(e["type"]) for e in eeg["event"]}
+    boundaries = [(float(e["latency"]), float(e["duration"])) for e in eeg["event"] if e["type"] == "boundary"]
+    assert boundaries == expected_boundaries
+    stm_latencies = [float(e["latency"]) for e in eeg["event"] if e["type"] == "stm+"]
+    assert stm_latencies == pytest.approx([50.99, 350.74], abs=1e-6)
+    assert any(
+        r.levelname == "WARNING" and "cannot import trials of different length" in r.message for r in caplog.records
+    )
+
+
 def test_bids_task_acquisition_fields_share_the_first_row(qt_dialogs):
     from PySide6.QtWidgets import QTextEdit
     from eegprep.plugins.EEG_BIDS.bids_tools import pop_taskinfo_dialog_spec

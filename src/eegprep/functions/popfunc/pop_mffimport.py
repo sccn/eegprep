@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
@@ -16,6 +17,8 @@ from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+
+logger = logging.getLogger(__name__)
 
 _SYNTHETIC_CHANNELS = {"stm+", "resp", "fbk+", "lrnd", "stim"}
 # epochs.xml and categories.xml omit a unit attribute when the value is
@@ -50,7 +53,9 @@ def pop_mffimport(
 ) -> dict[str, Any] | tuple[dict[str, Any], str]:
     """Import an EGI ``.mff`` folder.
 
-    Segmented files stay epoched. MNE reads continuous samples. Synthetic stimulus channels (``stm+``, ``resp``, ``fbk+``,
+    Segmented files stay epoched unless the epochs in ``epochs.xml`` differ in length.
+    In that case, the importer warns and reads continuous data without category events.
+    MNE reads continuous samples. Synthetic stimulus channels (``stm+``, ``resp``, ``fbk+``,
     ``LRND``) are dropped. Cancel on the type-field dialog leaves the caller
     unchanged.
     """
@@ -60,7 +65,15 @@ def pop_mffimport(
     mne = import_optional_dependency("mne", feature="pop_mffimport")
     import_optional_dependency("defusedxml", feature="pop_mffimport")
     raw = mne.io.read_raw_egi(path, preload=True, verbose="error")
-    if _looks_segmented(path):
+    segmented = _looks_segmented(path)
+    if segmented and _epochs_differ_in_length(path):
+        logger.warning(
+            "pop_mffimport: cannot import trials of different length from %s. "
+            "Importing as continuous data (trial/category info will be lost).",
+            path.name,
+        )
+        segmented = False
+    if segmented:
         eeg = _epochs_from_categories(raw, path, "code")
     else:
         eeg = mne_raw_to_eeg(raw, setname=path.stem, filename=str(path))
@@ -267,6 +280,11 @@ def _continuous_epoch_bounds(path: Path) -> list[tuple[float, float]]:
     folder = path if path.is_dir() else path.parent
     epochs = _first_xml(folder, ("epochs.xml", "Epochs.xml"))
     return _epoch_bounds(epochs) if epochs is not None else []
+
+
+def _epochs_differ_in_length(path: Path) -> bool:
+    """Compare the epochs.xml lengths in whole microseconds, as ``mff_import.m`` does."""
+    return len({round((end - begin) * 1e6) for begin, end in _continuous_epoch_bounds(path)}) > 1
 
 
 def _gap_boundaries(bounds: list[tuple[float, float]], srate: float) -> list[dict[str, Any]]:

@@ -1,0 +1,3 @@
+When epochs in ``epochs.xml`` differ in length, ``pop_mffimport`` now warns and
+imports the recording as continuous data without category events. A ``boundary``
+event marks only cuts where there was a gap.
