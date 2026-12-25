@@ -40,8 +40,10 @@ EEGPrep's BIDS loader supports EEGLAB ``.set``/``.fdt``, BrainVision
 events, and channel information into the returned EEG dictionary.
 
 BrainVision headers, including multiplexed and vectorized binary data, are
-read with ``pop_loadbv``. The header reference stays on each channel, and the
-dataset reference stays ``common``. A sidecar ``EEGReference`` value is kept
+read with ``pop_loadbv``. Each channel uses the text in the ``reference`` column
+of ``channels.tsv`` unless the column is absent or the cell is blank or ``n/a``,
+in which case it keeps the reference from the file. The dataset reference
+stays ``common``. A sidecar ``EEGReference`` value is kept
 in ``EEG["etc"]["BIDS"]``. ``report["ImporterUsed"]`` is ``"pop_loadbv"`` for
 these files.
 
@@ -108,6 +110,8 @@ field "Import only the following participant indices" takes 1-based positions in
 ``participants.tsv`` (or in the sorted ``sub-*`` folders when that file is
 missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``
 uses that same list, including when the dialog's history command is run again.
+For subjects, sessions, runs, tasks and recordings, a NumPy array selects
+the same files as a list with the same values.
 The event type menu lists columns from visible event tables, with ``value``
 first. Quoted column names appear as the importer reads them.
 EEGLAB filters timing and stimulus metadata when it returns from scanning
@@ -140,7 +144,8 @@ Use ``bids_list_eeg_files`` to discover supported EEG recordings:
 
 The function returns file paths as strings. Query values use raw BIDS
 identifiers such as ``"01"`` and ``"rest"``, not prefixed values such as
-``"sub-01"`` or ``"task-rest"``.
+``"sub-01"`` or ``"task-rest"``. A NumPy array of labels or indices selects
+the same files as a list.
 
 A filter is ignored only when no EEG file in the dataset has that entity.
 
@@ -278,6 +283,14 @@ For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.
 
+With ``UseHashes=True``, the hash covers processing options. It ignores recording
+selection (``Subjects``, ``Sessions``, ``Runs``, ``Tasks``), file locations
+(``OutputDir``, ``ReportDir``, ``IntermediateDir``), extra file settings
+(``WithReport``, ``SaveIntermediateStages``, ``MinimizeDiskUsage``) and run settings
+(``NumJobs``, ``ReservePerJob``, ``SkipIfPresent``, ``ReturnData``). By default,
+``bids_preproc`` skips completed recordings without writing new reports or stage
+files. Set ``SkipIfPresent=False`` to recompute them and write the requested files.
+
 Batch Script Pattern
 ====================
 
@@ -319,6 +332,12 @@ Derivative files written as EEGLAB ``.set`` files can be loaded directly with
 
    derivative_files = bids_list_eeg_files("/path/to/bids-root/derivatives/eegprep")
    EEG = pop_load_frombids(derivative_files[0])
+
+Each processed recording's ``*_eeg.json`` sidecar takes ``PowerLineFrequency``
+from the input dataset, including shared JSON files above the recording, and
+writes ``"n/a"`` only when the dataset does not give a value. To update
+derivatives written by an older version, run ``bids_preproc`` again with
+``SkipIfPresent=False``.
 
 GUI and Console Workflow
 ========================

@@ -1,0 +1,1 @@
+``pop_load_frombids`` with ``bidsevent="merge"`` now keeps events that come after the last event stored in the recording, instead of dropping the whole events table.
