@@ -113,6 +113,14 @@ def _write_input_config(
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     if not isinstance(config, dict):
         raise EEGPrepCLIError("CONFIG_SCHEMA_ERROR", "Pipeline config must be a YAML mapping.", path=config_path)
+    for section, required_key in (("input", "path"), ("output", "directory")):
+        if section in config and not isinstance(config[section], dict):
+            raise EEGPrepCLIError(
+                "CONFIG_SCHEMA_ERROR",
+                f"{section} must be a mapping with a {required_key}.",
+                path=config_path,
+                suggestion="Run pipeline validate and fix the reported config paths.",
+            )
     config.setdefault("input", {})
     config["input"]["path"] = str(input_path.expanduser().resolve())
     config.setdefault("output", {})
