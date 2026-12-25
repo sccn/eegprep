@@ -203,6 +203,11 @@ BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.
 
+On a dataset whose ``dataset_description.json`` sets ``DatasetType`` to
+``"derivative"``, ``pop_load_frombids`` stores derivative entities such as
+``desc`` in ``EEG["etc"]["BIDS"]`` and prefers sidecars with the same ``desc``
+before falling back to shared sidecars.
+
 Preprocess a BIDS Dataset
 =========================
 

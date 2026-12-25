@@ -1294,3 +1294,51 @@ def test_pop_load_frombids_reads_entities_below_the_dataset_root(
     )
     assert eeg["event"][0]["latency"] == number * EDF_SRATE + 1
     assert eeg["subject"] == "02"
+
+
+def test_pop_load_frombids_parses_derivative_entities_and_sidecars(tmp_path: Path) -> None:
+    """Derivative datasets parse entities such as desc below root and prefer matching sidecars."""
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+    from eegprep.plugins.EEG_BIDS.bids import layout_for_fpath
+
+    root = tmp_path / "desc-outer" / "export"
+    root.mkdir(parents=True)
+    (root / "dataset_description.json").write_text(
+        json.dumps(
+            {
+                "Name": "export",
+                "BIDSVersion": "1.9.0",
+                "DatasetType": "derivative",
+                "GeneratedBy": [{"Name": "eegprep"}],
+            }
+        )
+    )
+
+    unlabeled = _write_numbered_recording(root, "01", None, 1)
+    shared_only = unlabeled.with_name("sub-01_task-x_desc-cleaned_eeg.edf")
+    shared_only.write_bytes(unlabeled.read_bytes())
+
+    labeled_seed = _write_numbered_recording(root, "02", None, 2)
+    for path in list(labeled_seed.parent.iterdir()):
+        path.rename(path.with_name(path.name.replace("_task-x_", "_task-x_desc-cleaned_")))
+    both = labeled_seed.with_name("sub-02_task-x_desc-cleaned_eeg.edf")
+    shared_seed = _write_numbered_recording(tmp_path / "staging", "02", None, 1)
+    for suffix in ("events.tsv", "channels.tsv"):
+        (shared_seed.parent / f"sub-02_task-x_{suffix}").rename(both.parent / f"sub-02_task-x_{suffix}")
+
+    layout = layout_for_fpath(str(shared_only))
+    assert layout.parse_file_entities(str(shared_only))["desc"] == "cleaned"
+    assert "desc" not in layout.parse_file_entities(str(unlabeled))
+
+    eeg_unlabeled = pop_load_frombids(str(unlabeled), eventtype="trial_type", infer_locations=False, verbose=False)
+    assert "desc" not in eeg_unlabeled["etc"]["BIDS"]
+
+    eeg_shared = pop_load_frombids(str(shared_only), eventtype="trial_type", infer_locations=False, verbose=False)
+    assert eeg_shared["etc"]["BIDS"]["desc"] == "cleaned"
+    assert [int(ev["latency"]) for ev in eeg_shared["event"]] == [EDF_SRATE + 1]
+    assert [index for index, chan in enumerate(eeg_shared["chanlocs"], 1) if chan["type"] == "EOG"] == [1]
+
+    eeg_both = pop_load_frombids(str(both), eventtype="trial_type", infer_locations=False, verbose=False)
+    assert eeg_both["etc"]["BIDS"]["desc"] == "cleaned"
+    assert [int(ev["latency"]) for ev in eeg_both["event"]] == [2 * EDF_SRATE + 1]
+    assert [index for index, chan in enumerate(eeg_both["chanlocs"], 1) if chan["type"] == "EOG"] == [2]

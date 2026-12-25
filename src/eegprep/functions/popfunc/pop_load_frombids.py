@@ -207,7 +207,7 @@ def pop_load_frombids(
             layout,
             **query_entities,
             return_type='object',
-            tolerate_missing=('task', 'run'),
+            tolerate_missing=('desc', 'task', 'run'),
             expect_one=True,
         )
         if len(channel_file_list) > 1:
@@ -267,7 +267,7 @@ def pop_load_frombids(
             layout,
             **query_entities,
             return_type='object',
-            tolerate_missing=('task', 'run'),
+            tolerate_missing=('desc', 'task', 'run'),
             expect_one=True,
         )
         if len(elec_file_list) > 1:
@@ -288,7 +288,7 @@ def pop_load_frombids(
                 layout,
                 **query_entities,
                 return_type='object',
-                tolerate_missing=('task', 'run', 'space'),
+                tolerate_missing=('desc', 'task', 'run', 'space'),
                 expect_one=True,
             )
             if len(coordsystem_file_list) > 1:
@@ -429,7 +429,9 @@ def pop_load_frombids(
         query_entities = query_for_adjacent_fpath(filename, suffix='events', extension='.tsv')
         try:
             # retrieve the list of all such files
-            events_file_list = layout.get(**query_entities, return_type='object')
+            events_file_list = layout_get_lenient(
+                layout, **query_entities, return_type='object', tolerate_missing=('desc',)
+            )
             for fo in events_file_list:
                 if verbose:
                     logger.info(f"  applying BIDS events from {fo.filename}...")
