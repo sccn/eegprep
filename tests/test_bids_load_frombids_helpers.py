@@ -156,6 +156,79 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
     ]
 
 
+@pytest.mark.parametrize(
+    ("embedded", "events_tsv", "expected_events", "expected_from_bids"),
+    [
+        pytest.param(
+            [("A", 1), ("B", 15)],
+            "onset\tduration\ttrial_type\n0.05\t0\tB\n0.14\t0\tB\n0.5\t0\tB\n",
+            [(1.0, "A"), (6.0, "B"), (15.0, "B"), (51.0, "B")],
+            2,
+            id="later_same_type",
+        ),
+        pytest.param(
+            [("A", 1), ("X", 15), ("B", 15)],
+            "onset\tduration\ttrial_type\n0.14\t0\tB\n",
+            [(1.0, "A"), (15.0, "B"), (15.0, "X")],
+            0,
+            id="shared_latency",
+        ),
+        pytest.param(
+            [("B", 15), ("A", 1)],
+            "onset\tduration\ttrial_type\n0\t0\tA\n0.14\t0\tB\n",
+            [(1.0, "A"), (15.0, "B")],
+            0,
+            id="not_in_order",
+        ),
+        pytest.param(
+            [("A", 1), ("B", 15.3)],
+            "onset\tduration\tsample\ttrial_type\n0.143\t0\t14\tB\n",
+            [(1.0, "A"), (15.3, "B")],
+            0,
+            id="fractional_latency",
+        ),
+        pytest.param(
+            [("A", 1), ("B", 15)],
+            "onset\tduration\ttrial_type\n0.13\t0\tB\n0.14\t0\tB\n",
+            [(1.0, "A"), (14.0, "B"), (15.0, "B")],
+            1,
+            id="next_sample",
+        ),
+    ],
+)
+def test_pop_load_frombids_merge_matches_type_and_latency(
+    tmp_path: Path,
+    embedded: list[tuple[str, float]],
+    events_tsv: str,
+    expected_events: list[tuple[float, str]],
+    expected_from_bids: int,
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+    from eegprep.functions.popfunc.pop_saveset import pop_saveset
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    eeg = pop_load_frombids(str(edf_path), bidsevent=False, verbose=False)
+    eeg["event"] = np.array(
+        [{"type": kind, "latency": latency, "duration": 0} for kind, latency in embedded],
+        dtype=object,
+    )
+    eeg["urevent"] = []
+    edf_path.unlink()
+    set_path = edf_path.with_suffix(".set")
+    pop_saveset(eeg, str(set_path))
+    (set_path.parent / "sub-01_task-x_events.tsv").write_text(events_tsv)
+
+    merged, report = pop_load_frombids(
+        str(set_path),
+        bidsevent="merge",
+        return_report=True,
+        verbose=False,
+    )
+
+    assert sorted((float(event["latency"]), str(event["type"])) for event in merged["event"]) == expected_events
+    assert report["NumEventsFromBids"] == expected_from_bids
+
+
 def _write_brainvision_bids(root: Path, *, orientation: str) -> Path:
     """Write a two-channel BrainVision BIDS recording with a dataset reference."""
     eeg_dir = root / "sub-01" / "eeg"
