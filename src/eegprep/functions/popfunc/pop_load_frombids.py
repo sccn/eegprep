@@ -222,7 +222,7 @@ def pop_load_frombids(
             if verbose:
                 logger.info(f"  applying BIDS channel locations from {fo.filename}...")
             report['ChanlocsFrom'] = os.path.relpath(fo.path, root)
-            chans = read_bids_table(fo.path)
+            chans = read_bids_table(fo.path, text_columns=('name', 'reference'))
 
             # this is used to override the type (e.g. 'EEG', 'EOG', 'ECG', etc.) and the ref (if present)
             notfound = []
@@ -243,16 +243,11 @@ def pop_load_frombids(
                 else:
                     EEG['chanlocs'][idx]['type'] = typ
 
-                # update the reference, if present
                 if has_ref:
-                    try:
-                        ref_idx = orig_labels.index(ch['reference'])
-                    except ValueError:
-                        # perhaps best to just leave it as is since the EEG file
-                        # might have it set already
-                        pass
-                    else:
-                        EEG['chanlocs'][idx]['ref'] = ref_idx
+                    ref = ch['reference']
+                    # A missing reference can be NaN or the literal text 'n/a'.
+                    if isinstance(ref, str) and ref.strip() not in ('', 'n/a'):
+                        EEG['chanlocs'][idx]['ref'] = ref.strip()
             if notfound:
                 nf = [str(n) for n in notfound]
                 warning(
@@ -283,7 +278,7 @@ def pop_load_frombids(
             if verbose:
                 logger.info(f"  applying BIDS electrode locations from {fo.filename}...")
             report['ElectrodesFrom'] = os.path.relpath(elec_fo.path, root)
-            elecs = read_bids_table(elec_fo.path)
+            elecs = read_bids_table(elec_fo.path, text_columns=('name',))
 
             query_entities = query_for_adjacent_fpath(elec_fo.path, suffix='coordsystem', extension='.json')
             coordsystem_file_list = layout_get_lenient(
@@ -531,8 +526,11 @@ def pop_load_frombids(
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
                             orig_lats = [event['latency'] for event in orig_events]
                             indexes = np.atleast_1d(np.searchsorted(orig_lats, ev_lats))
-                            orig_types = [orig_events[int(index)]['type'] for index in indexes]
-                            keep = [o != e for o, e in zip(orig_types, ev_types)]
+                            # an index past the end: no embedded event at or after this one
+                            keep = [
+                                index == len(orig_events) or orig_events[index]['type'] != ev_type
+                                for index, ev_type in zip(indexes, ev_types)
+                            ]
                         else:
                             keep = np.ones_like(ev_types, dtype=bool)
                     elif bidsevent == 'append':

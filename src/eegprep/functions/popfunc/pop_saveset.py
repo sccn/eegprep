@@ -3,7 +3,9 @@
 import copy
 import json
 import os
+import stat
 import sys
+import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -33,6 +35,26 @@ def _same_path(left: Path, right: Path) -> bool:
         return left.resolve() == right.resolve()
     except OSError:
         return left.absolute() == right.absolute()
+
+
+def _existing_mode(*paths: str | Path) -> int | None:
+    """Return the first existing file's access bits, if applicable."""
+    if os.name == "nt":  # chmod on Windows only sets the read-only flag.
+        return None
+    for path in paths:
+        try:
+            return stat.S_IMODE(os.stat(path).st_mode) & 0o777
+        except FileNotFoundError:
+            continue
+    return None
+
+
+def _private_temporary(destination: str | Path) -> str:
+    """Create an owner-only temporary file beside the destination."""
+    directory, name = os.path.split(os.path.abspath(destination))
+    handle, path = tempfile.mkstemp(prefix=f"{name}.", suffix=".tmp", dir=directory)
+    os.close(handle)
+    return path
 
 
 class _MappedFileInUse(ValueError):
@@ -630,6 +652,12 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     try:
         if not os.path.isdir(save_dir):
             os.makedirs(save_dir)
+        set_mode = _existing_mode(file_name)
+        fdt_mode = _existing_mode(fdt_final, file_name) if save_two_files else None
+        if set_mode is not None:
+            set_tmp = _private_temporary(file_name)
+        if fdt_mode is not None:
+            fdt_tmp = _private_temporary(fdt_final)
         if save_two_files:
             write_fdt(data_value, fdt_tmp, EEG)
         if version == '7.3':
@@ -644,6 +672,10 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
                 if '31 characters' not in str(exc):
                     raise
                 scipy.io.savemat(set_tmp, eeglab_dict, appendmat=False, long_field_names=True, **savemat_kwargs)
+        if set_mode is not None:
+            os.chmod(set_tmp, set_mode)
+        if fdt_mode is not None:
+            os.chmod(fdt_tmp, fdt_mode)
         if save_two_files:
             with _unlocked_sidecar(data_value, fdt_final):
                 os.replace(fdt_tmp, fdt_final)
