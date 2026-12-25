@@ -6,6 +6,7 @@ import importlib
 import json
 import logging
 import os
+from pathlib import Path
 import shutil
 import socket
 import tempfile
@@ -17,6 +18,7 @@ import pytest
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase, is_debug
@@ -766,13 +768,30 @@ class TestCoordsToMm(unittest.TestCase):
                 np.testing.assert_array_equal(out, original * factor)
 
 
-def _dataset_with_cleaned_file(tmp_path):
+def _dataset_with_cleaned_file(tmp_path, second_format=False):
     pytest.importorskip("bids")
     root = tmp_path / "ds"
     (root / "sub-01" / "eeg").mkdir(parents=True)
     (root / "README").write_text("Sample EEG recording")
     EEG = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60])
-    pop_saveset(EEG, str(root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"))
+    recording = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    pop_saveset(EEG, str(recording))
+    if second_format:
+        stem = recording.stem
+        np.array([[1, 2], [3, 4]], dtype=np.int16).tofile(recording.with_suffix(".dat"))
+        recording.with_suffix(".vmrk").write_text(
+            f"Brain Vision Data Exchange Marker File, Version 1.0\n\n[Common Infos]\nDataFile={stem}.dat\n",
+            encoding="utf-8",
+        )
+        recording.with_suffix(".vhdr").write_text(
+            "Brain Vision Data Exchange Header File Version 1.0\n"
+            f"\n[Common Infos]\nDataFile={stem}.dat\nMarkerFile={stem}.vmrk\n"
+            "DataFormat=BINARY\nDataType=TIMEDOMAIN\nDataOrientation=VECTORIZED\n"
+            "NumberOfChannels=2\nDataPoints=2\nSamplingInterval=4000\n"
+            "\n[Binary Infos]\nBinaryFormat=INT_16\n"
+            "\n[Channel Infos]\nCh1=Cz,,1,uV\nCh2=Pz,,1,uV\n",
+            encoding="utf-8",
+        )
 
     bids_preproc(str(root), NumJobs=1)
     (cleaned,) = (root / "derivatives").rglob("*desc-cleaned*.set")
@@ -781,8 +800,9 @@ def _dataset_with_cleaned_file(tmp_path):
     return root, cleaned
 
 
-def test_truncated_cleaned_file_is_recomputed(tmp_path):
-    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+@pytest.mark.parametrize("second_format", [False, True])
+def test_truncated_cleaned_file_is_recomputed(tmp_path, second_format):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path, second_format=second_format)
     intact = cleaned.read_bytes()
     cleaned.write_bytes(intact[: len(intact) // 2])
 
@@ -794,9 +814,10 @@ def test_truncated_cleaned_file_is_recomputed(tmp_path):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize("second_format", [False, True])
 @pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", False), (".fdt", True)])
-def test_cleaned_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
-    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+def test_cleaned_file_without_read_access_is_kept(tmp_path, suffix, halve_set, second_format):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path, second_format=second_format)
     protected = cleaned.with_suffix(suffix)
     if halve_set:
         cleaned.write_bytes(cleaned.read_bytes()[: cleaned.stat().st_size // 2])
@@ -812,8 +833,9 @@ def test_cleaned_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
-def test_unused_fdt_without_read_access_does_not_block_the_cleaned_file(tmp_path):
-    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+@pytest.mark.parametrize("second_format", [False, True])
+def test_unused_fdt_without_read_access_does_not_block_the_cleaned_file(tmp_path, second_format):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path, second_format=second_format)
     pop_saveset(pop_loadset(str(cleaned)), str(cleaned), savemode="onefile")
     unused = cleaned.with_suffix(".fdt")
     unused.chmod(0)
@@ -927,6 +949,267 @@ def test_report_strict_json_after_epoching_error(tmp_path):
     assert len(report["Errors"]) == 1
     assert report["CleanArtifacts"]["BurstCriterionRefTolerances"] == ["-inf", 5.5]
     assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
+
+
+_PAIRED_HDF5_SET = SAMPLE_DATASET_PATH.parent / "eeglab_data_hdf5.set"
+_PAIRED_STIM_EDF = Path(__file__).resolve().parent / "fixtures" / "edf" / "test_edf_stim_channel.edf"
+
+
+@pytest.fixture
+def paired_format_bids(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "bids"
+    eeg_dir = root / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (root / "dataset_description.json").write_text(
+        json.dumps({"Name": "paired", "BIDSVersion": "1.9.0"}),
+        encoding="utf-8",
+    )
+    set_path = eeg_dir / "sub-01_task-rest_eeg.set"
+    edf_path = eeg_dir / "sub-01_task-rest_eeg.edf"
+    shutil.copyfile(_PAIRED_HDF5_SET, set_path)
+    shutil.copyfile(_PAIRED_STIM_EDF, edf_path)
+    options = dict(
+        FlatlineCriterion="off",
+        Highpass="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        CommonAverageReference=True,
+        NumJobs=1,
+        ReturnData=True,
+    )
+    return root, set_path, edf_path, options
+
+
+def _age_derivative_sets(derivatives_root: Path) -> dict[Path, int]:
+    files = sorted(path for path in derivatives_root.rglob("*") if path.is_file() and path.suffix in {".set", ".fdt"})
+    assert files
+    mtimes: dict[Path, int] = {}
+    for path in files:
+        shifted = path.stat().st_mtime_ns - 1_000_000_000
+        os.utime(path, ns=(shifted, shifted))
+        mtimes[path] = path.stat().st_mtime_ns
+    return mtimes
+
+
+@pytest.mark.parametrize("set_first", [True, False])
+def test_paired_formats_single_file_recomputes_other_format(paired_format_bids, caplog, set_first):
+    _root, set_path, edf_path, options = paired_format_bids
+    shapes = {set_path: (32, 30504), edf_path: (19, 1228)}
+    first, second = (set_path, edf_path) if set_first else (edf_path, set_path)
+
+    first_eeg = bids_preproc(str(first), **options)
+    assert first_eeg["data"].shape == shapes[first]
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="eegprep.plugins.EEG_BIDS.bids_preproc"):
+        second_eeg = bids_preproc(str(second), **options)
+
+    assert second_eeg["data"].shape == shapes[second]
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(f"is not recorded as created from {second.name}" in msg and first.name in msg for msg in warnings), (
+        warnings
+    )
+
+
+def test_paired_formats_does_not_reuse_other_format_cleaned_stage(paired_format_bids, caplog):
+    root, set_path, edf_path, options = paired_format_bids
+    first_eeg = bids_preproc(str(set_path), **options)
+    assert first_eeg["data"].shape == (32, 30504)
+
+    final_files = list((root / "derivatives").rglob("*desc-final*"))
+    assert final_files
+    for path in final_files:
+        path.unlink()
+    assert list((root / "derivatives").rglob("*desc-cleaned*.set"))
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="eegprep.plugins.EEG_BIDS.bids_preproc"):
+        second_eeg = bids_preproc(str(edf_path), **options)
+
+    assert second_eeg["data"].shape == (19, 1228)
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(set_path.name in msg and edf_path.name in msg for msg in warnings), warnings
+
+
+def test_paired_formats_folder_processes_first_listed_format_once(paired_format_bids, caplog):
+    root, set_path, edf_path, options = paired_format_bids
+    shapes = {str(set_path): (32, 30504), str(edf_path): (19, 1228)}
+    listed = bids_list_eeg_files(str(root))
+    assert len(listed) == 2
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="eegprep.plugins.EEG_BIDS.bids_preproc"):
+        results = bids_preproc(str(root), **options)
+
+    assert len(results) == 1
+    assert results[0]["data"].shape == shapes[listed[0]]
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(set_path.name in msg and edf_path.name in msg for msg in warnings), warnings
+
+
+def test_paired_formats_folder_broken_link_does_not_replace_existing_format(paired_format_bids):
+    root, set_path, edf_path, options = paired_format_bids
+    edf_path.unlink()
+    edf_path.symlink_to(root / "missing.edf")
+
+    results = bids_preproc(str(root), **options)
+
+    shapes = [item["data"].shape for item in results if item is not None]
+    assert shapes == [(32, 30504)]
+    assert None in results
+    assert set_path.is_file()
+
+
+def test_single_format_repeat_keeps_mtimes_and_omits_source_field(paired_format_bids, caplog):
+    root, set_path, edf_path, options = paired_format_bids
+    set_path.unlink()
+
+    first = bids_preproc(str(edf_path), **options)
+    assert first["data"].shape == (19, 1228)
+
+    derivatives = root / "derivatives"
+    for saved_set in derivatives.rglob("*.set"):
+        loaded = pop_loadset(str(saved_set))
+        assert "eegprep_source" not in loaded["etc"]
+
+    mtimes_before = _age_derivative_sets(derivatives)
+    second = bids_preproc(str(edf_path), **options)
+    assert second["data"].shape == (19, 1228)
+    assert {path: path.stat().st_mtime_ns for path in mtimes_before} == mtimes_before
+
+    shutil.copyfile(_PAIRED_HDF5_SET, set_path)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="eegprep.plugins.EEG_BIDS.bids_preproc"):
+        third = bids_preproc(str(edf_path), **options)
+    assert third["data"].shape == (19, 1228)
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(
+        f"is not recorded as created from {edf_path.name}" in msg and set_path.name in msg for msg in warnings
+    ), warnings
+
+
+def test_paired_formats_repeat_same_file_keeps_mtimes(paired_format_bids):
+    root, _set_path, edf_path, options = paired_format_bids
+
+    first = bids_preproc(str(edf_path), **options)
+    assert first["data"].shape == (19, 1228)
+
+    mtimes_before = _age_derivative_sets(root / "derivatives")
+    second = bids_preproc(str(edf_path), **options)
+    assert second["data"].shape == (19, 1228)
+    assert {path: path.stat().st_mtime_ns for path in mtimes_before} == mtimes_before
+
+
+@pytest.mark.slow
+def test_paired_formats_repeat_with_ica_reuses_ica_file(paired_format_bids):
+    root, set_path, _edf_path, options = paired_format_bids
+    shortened = pop_select(pop_loadset(str(set_path)), point=[1, 2305])
+    pop_saveset(shortened, str(set_path))
+
+    first = bids_preproc(str(set_path), **options, WithICA=True)
+    assert first["data"].shape == (32, 2305)
+    assert first["icaweights"].size > 0
+
+    derivatives = root / "derivatives"
+    mtimes_before = _age_derivative_sets(derivatives)
+    ica_files = [path for path in mtimes_before if "desc-picard" in path.name]
+    assert ica_files
+
+    second = bids_preproc(str(set_path), **options, WithICA=True)
+    assert second["data"].shape == (32, 2305)
+    assert {path: path.stat().st_mtime_ns for path in mtimes_before} == mtimes_before
+
+    for path in derivatives.rglob("*desc-final*"):
+        path.unlink()
+    third = bids_preproc(str(set_path), **options, WithICA=True)
+    assert third["data"].shape == (32, 2305)
+    assert {path: path.stat().st_mtime_ns for path in ica_files} == {path: mtimes_before[path] for path in ica_files}
+
+
+def test_paired_formats_rebuilds_truncated_derivatives(paired_format_bids):
+    root, set_path, _edf_path, options = paired_format_bids
+
+    first = bids_preproc(str(set_path), **options)
+    assert first["data"].shape == (32, 30504)
+    derivatives = root / "derivatives"
+    (cleaned,) = derivatives.rglob("*desc-cleaned*.set")
+    for final in derivatives.rglob("*desc-final*.set"):
+        final.unlink()
+    cleaned.write_bytes(cleaned.read_bytes()[: cleaned.stat().st_size // 2])
+
+    rebuilt = bids_preproc(str(set_path), **options)
+    assert rebuilt is not None
+    assert rebuilt["data"].shape == (32, 30504)
+
+    bids_preproc(str(root), **{**options, "ReturnData": False})
+    (final,) = derivatives.rglob("*desc-final*.set")
+    final.write_bytes(final.read_bytes()[: final.stat().st_size // 2])
+
+    assert bids_preproc(str(root), **{**options, "ReturnData": False}) is None
+    assert pop_loadset(str(final))["data"].shape == (19, 1228)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", True)])
+def test_paired_formats_folder_unreadable_derivative_does_not_stop_run(paired_format_bids, suffix, halve_set):
+    root, _set_path, edf_path, options = paired_format_bids
+    sub2_dir = root / "sub-02" / "eeg"
+    sub2_dir.mkdir(parents=True)
+    shutil.copyfile(edf_path, sub2_dir / "sub-02_task-rest_eeg.edf")
+
+    initial = bids_preproc(str(root), **options)
+    assert [eeg["data"].shape for eeg in initial] == [(19, 1228), (19, 1228)]
+
+    (cleaned,) = (root / "derivatives").rglob("sub-01*desc-cleaned*.set")
+    pop_saveset(pop_loadset(str(cleaned)), str(cleaned), savemode="twofiles")
+    protected = cleaned.with_suffix(suffix)
+    if halve_set:
+        cleaned.write_bytes(cleaned.read_bytes()[: cleaned.stat().st_size // 2])
+    contents = {path: path.read_bytes() for path in (cleaned, cleaned.with_suffix(".fdt"))}
+    protected.chmod(0)
+    try:
+        results = bids_preproc(str(root), **options)
+        assert results[0] is None
+        assert results[1] is not None
+        assert results[1]["data"].shape == (19, 1228)
+        assert protected.stat().st_mode & 0o777 == 0
+    finally:
+        protected.chmod(0o600)
+    assert {path: path.read_bytes() for path in contents} == contents
+
+
+@pytest.mark.parametrize("use_folder", [False, True])
+def test_single_format_truncated_final_raises_and_keeps_report(paired_format_bids, use_folder):
+    root, set_path, edf_path, options = paired_format_bids
+    edf_path.unlink()
+
+    first = bids_preproc(str(set_path), **options)
+    assert first["data"].shape == (32, 30504)
+
+    derivatives = root / "derivatives"
+    (final,) = derivatives.rglob("*desc-final*.set")
+    (report,) = derivatives.rglob("*desc-report*.json")
+    report_before = report.read_bytes()
+    truncated = final.read_bytes()[: final.stat().st_size // 2]
+    final.write_bytes(truncated)
+
+    target = root if use_folder else set_path
+    with pytest.raises(ValueError):
+        bids_preproc(str(target), **options)
+
+    assert report.read_bytes() == report_before
+    assert final.read_bytes() == truncated
+
+    final.unlink()
+    rebuilt = bids_preproc(str(target), **options)
+    eeg = rebuilt[0] if use_folder else rebuilt
+    assert eeg["data"].shape == (32, 30504)
+    report_after = json.loads(report.read_text(encoding="utf-8"))
+    assert report_after["Errors"] == []
+    assert report_after["Import"]["InputFile"]["Filename"] == set_path.name
 
 
 if __name__ == '__main__':
