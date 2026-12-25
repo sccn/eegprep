@@ -589,17 +589,21 @@ class TestPopRmbaseParity(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             py_saved = os.path.join(tmpdir, "py_one.set")
             ml_saved = os.path.join(tmpdir, "ml_one.set")
-            pop_saveset(one, py_saved)
+            ml_two_saved = os.path.join(tmpdir, "ml_two.set")
+            pop_saveset(one, py_saved, savemode="twofiles")
             ml_loaded = self.eeglab.pop_loadset("filename", "py_one.set", "filepath", tmpdir)
-            self.eeglab.pop_saveset(ml_loaded, "filename", "ml_one.set", "filepath", tmpdir)
+            self.eeglab.pop_saveset(ml_loaded, "filename", "ml_one.set", "filepath", tmpdir, "savemode", "twofiles")
+            self.eeglab.pop_saveset(ml_two, "filename", "ml_two.set", "filepath", tmpdir, "savemode", "twofiles")
             py_reloaded = pop_loadset(ml_saved)
+            ml_two_reloaded = pop_loadset(ml_two_saved)
 
         self.assertEqual(int(ml_loaded["trials"]), 1)
         self.assertEqual(float(ml_loaded["xmin"]), 0.0)
         self.assertIn("oneepoch", ml_loaded["etc"])
         np.testing.assert_array_equal(eeg_epochtimes(py_reloaded), two["times"])
         py_rmbase = pop_rmbase(py_reloaded, [-200, 0])
-        np.testing.assert_array_equal(py_rmbase["data"], ml_two["data"][:, :, 0])
+        np.testing.assert_array_equal(py_rmbase["data"], ml_two_reloaded["data"][:, :, 0])
+        np.testing.assert_array_equal(py_rmbase["data"], ml_two["data"][:, :, 0].astype(np.float32))
 
 
 if __name__ == "__main__":
