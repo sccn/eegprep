@@ -19,6 +19,7 @@ from eegprep.extras import import_optional_dependency
 
 if TYPE_CHECKING:
     from bids import BIDSLayout
+    from bids.layout import BIDSFile
 
 from ...functions.adminfunc.git import get_git_commit_id
 from ...functions.miscfunc.misc import (
@@ -68,6 +69,16 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
     return destination
 
 
+def _applies_to_eeg(file: BIDSFile, root: str) -> bool:
+    """Return whether a BIDS file is in an eeg folder or at a level that EEG recordings inherit from."""
+    datatype = file.entities.get('datatype')
+    if datatype is not None:
+        return datatype == 'eeg'
+    # pybids gives no datatype to root, subject and session files, nor to folders it does not know (emg)
+    folder = os.path.dirname(file.path)
+    return folder == os.path.abspath(root) or os.path.basename(folder).startswith(('sub-', 'ses-'))
+
+
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     """Move miscellaneous description files from the study root to the target directory."""
     from bids.layout.models import BIDSJSONFile
@@ -86,9 +97,9 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     files = [f for f in files if f.path not in no_files]
     # 3. no (other) files for the eeg modality except if they're json
     files = [f for f in files if f.entities.get('suffix') != 'eeg' or isinstance(f, BIDSJSONFile)]
-    # 4. no events, electrodes or channels files (since we'll rewrite those)
+    # 4. no events, electrodes or channels files that apply to EEG recordings (since we'll rewrite those)
     no_suffixes = {'channels', 'events', 'electrodes'}
-    files = [f for f in files if f.entities.get('suffix') not in no_suffixes]
+    files = [f for f in files if f.entities.get('suffix') not in no_suffixes or not _applies_to_eeg(f, root)]
     filepaths = [f.path for f in files]
     for srcpath in filepaths:
         relpath = os.path.relpath(srcpath, root)
