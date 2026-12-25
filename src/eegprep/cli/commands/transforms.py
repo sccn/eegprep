@@ -32,6 +32,7 @@ from eegprep.functions.popfunc.pop_resample import pop_resample
 from eegprep.functions.popfunc.pop_runica import pop_runica
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
+from eegprep.plugins.clean_rawdata.private.options import burst_rejection_is_on
 from eegprep.plugins.firfilt.pop_eegfiltnew import pop_eegfiltnew
 
 
@@ -63,6 +64,32 @@ class CliTransformError(EEGPrepCLIError):
         exit_code: int = 1,
     ) -> None:
         super().__init__(code, message, path=path, suggestion=suggestion, exit_code=exit_code)
+
+
+ON_OFF_PARAMETERS = {
+    "rereference": ("keep_ref", "keepref"),
+    "filter": ("minphase", "usefftfilt"),
+    "ica": ("deterministic", "reorder"),
+}
+
+
+def on_off_parameter(value: Any, name: str, default: bool) -> bool:
+    """Read a pipeline boolean or on/off string, using the option default for null."""
+    if value is None:
+        return default
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, str) and value.lower() in ("on", "off"):
+        return value.lower() == "on"
+    raise CliTransformError(
+        "CONFIG_SCHEMA_ERROR", f"{name} must be true, false, 'on', 'off' or null, got {value!r}.", path=name
+    )
+
+
+def _refica_parameter(value: Any) -> str:
+    if isinstance(value, (bool, np.bool_)):
+        return "on" if value else "off"
+    return value or "on"
 
 
 def register_subcommands(subparsers: argparse._SubParsersAction, *, include_common_flags: bool = True) -> None:
@@ -192,9 +219,9 @@ def transform_args(command: str, parameters: Mapping[str, Any]) -> argparse.Name
             method=str(params.get("method") or "average").lower(),
             channels=_list_or_none(params.get("channels", params.get("ref"))),
             exclude=_list_or_none(params.get("exclude")),
-            keep_ref=bool(params.get("keep_ref", params.get("keepref", False))),
+            keep_ref=on_off_parameter(params.get("keep_ref", params.get("keepref")), "keep_ref", False),
             huber=params.get("huber"),
-            refica=params.get("refica") or "on",
+            refica=_refica_parameter(params.get("refica")),
         )
     if normalized == "filter":
         return argparse.Namespace(
@@ -204,15 +231,15 @@ def transform_args(command: str, parameters: Mapping[str, Any]) -> argparse.Name
             notch=params.get("notch"),
             notch_width=params.get("notch_width", 2.0),
             order=params.get("order"),
-            minphase=bool(params.get("minphase", False)),
-            usefftfilt=bool(params.get("usefftfilt", False)),
+            minphase=on_off_parameter(params.get("minphase"), "minphase", False),
+            usefftfilt=on_off_parameter(params.get("usefftfilt"), "usefftfilt", False),
         )
     if normalized == "clean":
         return argparse.Namespace(
             **common,
             method=str(params.get("method") or "asr").lower(),
             burst_criterion=params.get("burst_criterion", 20.0),
-            burst_rejection=bool(params.get("burst_rejection", False)),
+            burst_rejection=burst_rejection_is_on(params.get("burst_rejection")),
             distance=str(params.get("distance") or "euclidean").lower(),
             flatline_criterion=params.get("flatline_criterion"),
             channel_criterion=params.get("channel_criterion"),
@@ -233,13 +260,13 @@ def transform_args(command: str, parameters: Mapping[str, Any]) -> argparse.Name
             **common,
             method=str(params.get("method") or "runica").lower(),
             seed=params.get("seed"),
-            deterministic=bool(params.get("deterministic", True)),
+            deterministic=on_off_parameter(params.get("deterministic"), "deterministic", True),
             maxsteps=params.get("maxsteps"),
             pca=params.get("pca"),
             extended=params.get("extended"),
             channels=_list_or_none(params.get("channels")),
             option=_ica_option_list(params),
-            reorder=bool(params.get("reorder", True)),
+            reorder=on_off_parameter(params.get("reorder"), "reorder", True),
         )
     raise CliTransformError("COMMAND_NOT_IMPLEMENTED", f"Transform command is not implemented: {command}")
 
