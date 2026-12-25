@@ -1137,6 +1137,7 @@ def bids_preproc(
                 # other things that likely changed as a result of preprocessing
                 is_epoched = EEG['data'].ndim == 3
                 if not is_epoched:
+                    content.pop('EpochLength', None)
                     content['RecordingDuration'] = EEG['xmax'] - EEG['xmin']
                 else:
                     content['EpochLength'] = EEG['xmax'] - EEG['xmin']

@@ -561,5 +561,43 @@ def test_report_strict_json_after_epoching_error(tmp_path):
     assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
 
 
+@pytest.mark.parametrize("rerun", ["epoching off", "no events"])
+def test_continuous_rerun_removes_epoch_length(tmp_path, rerun):
+    pytest.importorskip("bids")
+    sidecar = _prepare_bids_dataset(tmp_path) / "sub-01_task-rest_eeg.json"
+    src = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    options = dict(
+        ReturnData=True,
+        NumJobs=1,
+        SkipIfPresent=False,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        CommonAverageReference=False,
+        EpochEvents=["square"],
+        EpochLimits=(-0.2, 0.5),
+    )
+    epoched = bids_preproc(str(src), **options)
+    assert epoched["data"].ndim == 3
+    assert _strict_json(sidecar)["EpochLength"] == epoched["xmax"] - epoched["xmin"]
+
+    if rerun == "epoching off":
+        options["EpochEvents"] = None
+    else:
+        eeg = pop_loadset(str(src))
+        eeg["event"] = []
+        eeg["urevent"] = []
+        pop_saveset(eeg, str(src))
+    continuous = bids_preproc(str(src), **options)
+    assert continuous["data"].ndim == 2
+    content = _strict_json(sidecar)
+    assert content["RecordingType"] == "continuous"
+    assert content["RecordingDuration"] == continuous["xmax"] - continuous["xmin"]
+    assert "EpochLength" not in content
+
+
 if __name__ == '__main__':
     unittest.main()
