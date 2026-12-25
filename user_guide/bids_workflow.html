@@ -901,6 +901,12 @@ or ICLabel until the cleaning-only derivative workflow is correct.</p>
 changing preprocessing parameters, either remove the old derivative folder, set
 <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>, or enable <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code> so parameter changes are
 reflected in intermediate file names.</p>
+<p>When cleaning, ICA or ICLabel runs again for a recording, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code>
+removes its matching files for later stages and rebuilds the stages you
+requested. For example, if you delete the <code class="docutils literal notranslate"><span class="pre">desc-cleaned</span></code> files, the next run
+repeats cleaning and removes the old ICA and ICLabel files, even if you do not
+request those stages. Deleting other stage files does not always start a
+rebuild. To repeat everything, set <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>.</p>
 </section>
 </section>
 </section>

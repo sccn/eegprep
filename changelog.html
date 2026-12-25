@@ -557,6 +557,10 @@ and other strings except <code class="docutils literal notranslate"><span class=
 folder for <code class="docutils literal notranslate"><span class="pre">OutputDir=&quot;eegprep&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;eegprep/&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;derivatives/eegprep&quot;</span></code>.
 Windows accepts both slash styles. To prevent overwriting raw data,
 <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if the destination is the dataset root. (#1403)</p></li>
+<li><p>When cleaning, ICA or ICLabel runs again for a recording, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now
+removes its matching files for later stages and rebuilds the requested stages.
+Repeating cleaning removes the old ICA and ICLabel files even if you skip those
+stages, so future runs use the new cleaned data. (#1398)</p></li>
 <li><p>When you rerun <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> in the same output folder, failed, skipped,
 and disabled steps no longer show errors, skip reasons, or settings from
 earlier runs. The report still keeps the full error history in <code class="docutils literal notranslate"><span class="pre">Errors</span></code>. (#1397)</p></li>
