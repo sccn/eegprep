@@ -16,6 +16,7 @@ import pytest
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase, is_debug
@@ -487,6 +488,40 @@ def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, bids_recor
     report = report_dir / "sub-01_task-rest_desc-report_eeg.json"
     assert json.loads(report.read_text(encoding="utf-8"))["Errors"] == []
     assert not (recording.parent / "derivatives").exists()
+
+
+@pytest.mark.parametrize("target", ["list folder", "list recording", "preproc folder"])
+def test_rejects_derivative_folder_without_description(tmp_path, bids_recording, target):
+    ds, recording = bids_recording
+    study = tmp_path / "study"
+    prev = study / "derivatives" / "prev"
+    shutil.copytree(ds, study)
+    shutil.copytree(ds, prev)
+    (prev / "dataset_description.json").unlink()
+    before = {p: p.read_bytes() for p in study.rglob("*") if p.is_file()}
+
+    with pytest.raises(ValueError, match="dataset_description.json") as exc:
+        if target == "preproc folder":
+            bids_preproc(
+                str(prev),
+                NumJobs=1,
+                ChannelCriterion="off",
+                LineNoiseCriterion="off",
+                BurstCriterion="off",
+                WindowCriterion="off",
+            )
+        else:
+            bids_list_eeg_files(str(prev if target == "list folder" else prev / recording.relative_to(ds)))
+
+    assert str(prev) in str(exc.value)
+    assert str(study) in str(exc.value)
+    assert {p: p.read_bytes() for p in study.rglob("*") if p.is_file()} == before
+
+
+def test_list_accepts_paths_inside_dataset(bids_recording):
+    ds, recording = bids_recording
+    for path in (ds, recording.parent.parent, recording):
+        assert bids_list_eeg_files(str(path)) == [str(recording)]
 
 
 class TestCoordsToMm(unittest.TestCase):
