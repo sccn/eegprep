@@ -374,3 +374,10 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+When cleaning, ICA or ICLabel runs again for a recording, ``bids_preproc``
+removes its matching files for later stages and rebuilds the stages you
+requested. For example, if you delete the ``desc-cleaned`` files, the next run
+repeats cleaning and removes the old ICA and ICLabel files, even if you do not
+request those stages. Deleting other stage files does not always start a
+rebuild. To repeat everything, set ``SkipIfPresent=False``.

@@ -491,6 +491,71 @@ class TestWriteEventsTsv(unittest.TestCase):
         self.assertAlmostEqual(float(rows[1][0]), (pnts - 1) / srate, places=12)
 
 
+@pytest.mark.slow
+def test_recleaning_recomputes_ica_and_removes_unused_iclabel(tmp_path):
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("BIDS preprocessing test")
+    raw = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+
+    root = str(tmp_path)
+    bids_preproc(root, NumJobs=1, WithICA=True, BurstRejection="on")
+    derivatives = tmp_path / "derivatives"
+    picard = next(derivatives.rglob("*desc-picard*.set"))
+    iclabel = picard.with_name(picard.name.replace("desc-picard", "desc-iclabel"))
+    first = pop_loadset(str(picard))
+    pop_saveset(first, str(iclabel), savemode="twofiles")
+    for path in derivatives.rglob("*desc-cleaned*"):
+        path.unlink()
+
+    (result,) = bids_preproc(
+        root, NumJobs=1, WithICA=True, BurstCriterion="off", WindowCriterion="off", ReturnData=True
+    )
+    cleaned = next(derivatives.rglob("*desc-cleaned*.set"))
+    final = next(derivatives.rglob("*desc-final*.set"))
+    pnts = pop_loadset(str(cleaned))["pnts"]
+    assert pnts != first["pnts"]
+    assert pnts == pop_loadset(str(picard))["pnts"] == pop_loadset(str(final))["pnts"] == result["pnts"]
+    assert not iclabel.exists()
+    assert not iclabel.with_suffix(".fdt").exists()
+
+
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_failed_removal_is_a_cleaning_error_and_is_retried(tmp_path):
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("BIDS preprocessing test")
+    raw = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+    deriv = tmp_path / "derivatives" / "eegprep" / "sub-01" / "eeg"
+    deriv.mkdir(parents=True)
+    iclabel = deriv / "sub-01_task-rest_desc-iclabel_eeg.set"
+    pop_saveset(pop_loadset(str(raw)), str(iclabel), savemode="twofiles")
+    fdt = iclabel.with_suffix(".fdt")
+    old_samples = fdt.read_bytes()
+    opts = dict(NumJobs=1, SamplingRate=100, BurstCriterion="off", WindowCriterion="off")
+
+    # A folder in place of the .fdt makes its removal fail on every platform.
+    fdt.unlink()
+    fdt.mkdir()
+    bids_preproc(str(tmp_path), **opts)
+    report = json.loads((deriv / "sub-01_task-rest_desc-report_eeg.json").read_text(encoding="utf-8"))
+    assert not iclabel.exists()
+    assert not list(deriv.glob("*desc-cleaned*"))
+    assert report["CleanArtifacts"]["Applied"] == "Error"
+    assert report["CommonAverageReference"] == {"Applied": "Skipped", "Reason": "Previous stage failed"}
+
+    fdt.rmdir()
+    fdt.write_bytes(old_samples)
+    bids_preproc(str(tmp_path), **opts)
+    report = json.loads((deriv / "sub-01_task-rest_desc-report_eeg.json").read_text(encoding="utf-8"))
+    assert not fdt.exists()
+    assert list(deriv.glob("*desc-cleaned*.set"))
+    assert report["CleanArtifacts"]["Applied"] is True
+    assert report["CommonAverageReference"] == {"Applied": True}
+
+
 @pytest.fixture
 def bids_recording(tmp_path):
     pytest.importorskip("bids")
