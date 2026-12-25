@@ -90,6 +90,44 @@ def test_hashed_derivatives_follow_new_cleaning(tmp_path, final_state):
     assert (picard.stat().st_mtime_ns, final.stat().st_mtime_ns) == mtimes
 
 
+@pytest.mark.slow
+def test_iclabel_file_of_older_cleaning_does_not_replace_ica(tmp_path):
+    """With MinimizeDiskUsage, an ICLabel file stands in for ICA only if it comes from the current cleaning."""
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("Sample EEG recording")
+    raw = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+    derivatives = tmp_path / "derivatives"
+    root = str(tmp_path)
+    opts = dict(NumJobs=1, UseHashes=True, MinimizeDiskUsage=True)
+
+    bids_preproc(root, WithICLabel=True, **opts)
+    (iclabel,) = derivatives.rglob("*desc-iclabel*.set")
+    assert not list(derivatives.rglob("*desc-picard*.set"))
+    original_pnts = pop_loadset(str(iclabel))["pnts"]
+
+    # Clean a shorter recording without ICA. The ICLabel file has another options hash, so it stays on disk.
+    pop_saveset(pop_select(pop_loadset(str(raw)), time=[0, 100]), str(raw))
+    for path in derivatives.rglob("*desc-cleaned*"):
+        path.unlink()
+    bids_preproc(root, WithICA=False, **opts)
+    (cleaned,) = derivatives.rglob("*desc-cleaned*.set")
+    cleaned_pnts = pop_loadset(str(cleaned))["pnts"]
+    assert cleaned_pnts != original_pnts
+    assert iclabel.exists()
+
+    (EEG,) = bids_preproc(root, WithICLabel=True, ReturnData=True, **opts)
+    saved = pop_loadset(str(iclabel))
+    assert EEG is not None
+    assert EEG["pnts"] == saved["pnts"] == cleaned_pnts
+    assert saved["icaweights"].size > 0
+    assert saved["icaweights"].shape[1] == saved["nbchan"]
+    # Each set of options has its own report. The last one written belongs to this run.
+    report = max(derivatives.rglob("*desc-report*.json"), key=lambda path: path.stat().st_mtime_ns)
+    assert json.loads(report.read_text(encoding="utf-8"))["ICLabel"] == {"Applied": True}
+
+
 def test_iclabel_stage_removes_flagged_components_without_dialog(tmp_path, monkeypatch):
     pytest.importorskip("bids")
 

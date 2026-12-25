@@ -971,7 +971,13 @@ def bids_preproc(
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         EEG = pop_loadset(fpath_picard)
                         report.update(_recorded_steps(EEG))
-                    elif WithICLabel and MinimizeDiskUsage and SkipIfPresent and os.path.exists(fpath_iclabel):
+                    elif (
+                        WithICLabel
+                        and MinimizeDiskUsage
+                        and SkipIfPresent
+                        # An ICLabel file of an older cleaning cannot stand in for the ICA of this one.
+                        and _same_cleaning([fpath_cln, fpath_iclabel])
+                    ):
                         logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
                     else:
                         if ICAAlgorithm == 'picard':
