@@ -351,6 +351,19 @@ If ``bids_list_eeg_files`` returns an empty list:
 * check that EEG data files end in ``.set``, ``.vhdr``, ``.edf``, or ``.bdf``;
 * confirm that files use the BIDS ``suffix-eeg`` naming pattern.
 
+Derivative Folder Rejected
+--------------------------
+
+``bids_preproc`` raises ``ValueError`` when you pass a single recording inside
+another dataset's ``derivatives/`` tree and no ``dataset_description.json``
+marks that derivative folder as its own dataset. Add a
+``dataset_description.json`` file to the root folder of the derivative dataset
+so EEGPrep treats it as a dataset of its own. A folder call of ``bids_preproc``
+writes ``dataset_description.json`` in its output folder automatically, whereas
+a single recording call does not, so reprocessing an output file from an
+earlier single recording call requires adding ``dataset_description.json``
+there first.
+
 Wrong Events or Labels
 ----------------------
 

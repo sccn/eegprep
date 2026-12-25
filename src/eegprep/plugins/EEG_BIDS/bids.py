@@ -73,10 +73,24 @@ def root_for_fpath(fn: str) -> str:
             pathparts = pathparts[:-1]
     # check if we have a 'derivatives' folder still further upstream
     if 'derivatives' in pathparts:
-        bids_root = normpath[: normpath.rfind('derivatives') - 1]
+        last = len(pathparts) - 1 - pathparts[::-1].index('derivatives')
+        bids_root = os.sep.join(pathparts[:last])
     else:
         bids_root = os.sep.join(pathparts)
     return bids_root
+
+
+def checked_root_for_fpath(path: str) -> str:
+    """Return the dataset root of path, or raise ValueError if path is in an undescribed derivative folder."""
+    path = os.path.abspath(path)
+    dataset_root = root_for_fpath(path)
+    if os.path.relpath(path, dataset_root).split(os.sep)[0] == 'derivatives':
+        raise ValueError(
+            f"{path} is in the derivatives tree of the dataset {dataset_root}, and no "
+            "dataset_description.json marks it as a dataset of its own. Add a "
+            "dataset_description.json to the root folder of the derivative dataset."
+        )
+    return dataset_root
 
 
 def query_for_adjacent_fpath(fn: str, **overrides) -> Dict[str, Any]:
