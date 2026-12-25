@@ -15,8 +15,10 @@ EEG, report = pop_load_frombids(
 
 Supported data files include EEGLAB `.set`, EDF, BDF, and BrainVision `.vhdr`
 files. BrainVision headers, including vectorized binary data, are read with
-`pop_loadbv`. Channel references from the header stay on each channel, and the
-dataset reference stays `common`. A BIDS `EEGReference` value is stored in
+`pop_loadbv`. Each channel uses the text in the `reference` column of
+`channels.tsv` unless the column is absent or the cell is blank or `n/a`,
+in which case it keeps the reference from the file. The dataset reference
+stays `common`. A BIDS `EEGReference` value is stored in
 `EEG["etc"]["BIDS"]`. `bidsevent` can be `"replace"`,
 `"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.

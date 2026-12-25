@@ -8,11 +8,13 @@ import subprocess
 import sys
 
 import numpy as np
+import pytest
 
 from eegprep.cli.core import MANIFEST_SCHEMA_VERSION, read_manifest
 from eegprep.cli.commands import transforms
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from tests.fixtures import SAMPLE_DATASET_PATH
+from tests.test_clean_asr import _burst_recording
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -137,3 +139,22 @@ def test_ica_default_deterministic_forces_runica_random_reset():
     args = parser.parse_args(["ica", str(SAMPLE_DATASET_PATH), "--output", "ica.set"])
 
     assert transforms._ica_options(args)["rndreset"] == "off"
+
+
+def _clean_command_args(method, distance):
+    return transforms.build_parser().parse_args(
+        ["clean", "in.set", "--output", "out.set", "--method", method, "--burst-criterion", "5", "--distance", distance]
+    )
+
+
+def _clean_step_args(method, distance):
+    return transforms.transform_args("clean", {"method": method, "burst_criterion": 5, "distance": distance})
+
+
+@pytest.mark.parametrize("make_args", [_clean_command_args, _clean_step_args], ids=["command", "pipeline_step"])
+@pytest.mark.parametrize("method", ["asr", "rawdata"])
+@pytest.mark.parametrize(("distance", "eeglab_word"), [("euclidean", "Euclidian"), ("riemannian", "Riemannian")])
+def test_clean_history_names_the_distance_as_eeglab_reads_it(make_args, method, distance, eeglab_word):
+    result = transforms.apply_loaded_transform(_burst_recording(), make_args(method, distance))
+    assert f"'Distance', '{eeglab_word}'" in result.history
+    assert result.parameters["distance"] == distance
