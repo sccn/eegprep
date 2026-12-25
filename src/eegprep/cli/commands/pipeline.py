@@ -27,6 +27,7 @@ from eegprep.cli.core import (
 from eegprep.cli.dataset import load_dataset as load_eeg_dataset
 from eegprep.cli.reporting import write_report_html
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.plugins.clean_rawdata.private.options import burst_rejection_is_on
 
 
 PIPELINE_SCHEMA_VERSION = "eegprep.pipeline.v1"
@@ -412,6 +413,13 @@ def _validate_step_parameters(
                 _positive_number(parameters[key], f"{path}.{key}", errors)
         if "highpass" in parameters and parameters["highpass"] not in (None, "", "off"):
             _clean_highpass(parameters["highpass"], f"{path}.highpass", errors)
+        if "burst_rejection" in parameters:
+            try:
+                burst_rejection_is_on(parameters["burst_rejection"])
+            except ValueError:
+                _add_error(
+                    errors, f"{path}.burst_rejection", "burst_rejection must be true, false, 'on', 'off' or null."
+                )
     elif name == "epoch":
         if not (parameters.get("event_type") or parameters.get("event_types")):
             _add_error(errors, f"{path}.event_type", "epoch requires event_type or event_types.")

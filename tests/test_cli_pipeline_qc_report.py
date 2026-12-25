@@ -17,6 +17,7 @@ from eegprep.cli.commands.pipeline import (
 )
 from eegprep.cli.commands.qc import compute_qc_metrics, qc_report_dataset
 from eegprep.cli.commands.report import report_dataset
+from tests.test_clean_asr import _burst_recording
 
 
 SAMPLE_SET = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set"
@@ -43,6 +44,33 @@ def test_pipeline_validate_plan_and_dry_run_do_not_write(tmp_path):
     assert dry_run["status"] == "ok"
     assert dry_run["dry_run"] is True
     assert output_dir.exists() is False
+
+
+def _clean_parameters(tmp_path, value):
+    step = {"name": "clean", "method": "asr", "burst_criterion": 5, "burst_rejection": value}
+    validation = validate_pipeline_config(_write_pipeline_config(tmp_path, steps=[step]))
+    assert validation["status"] == "ok"
+    return validation["validation"]["normalized_steps"][0]["parameters"]
+
+
+@pytest.mark.parametrize(
+    ("value", "same_as"), [("off", False), ("OFF", False), (None, False), ("on", True), ("ON", True)]
+)
+def test_pipeline_clean_reads_quoted_burst_rejection(tmp_path, value, same_as):
+    expected = transforms_cli.apply_transform(_burst_recording(), "clean", _clean_parameters(tmp_path, same_as))
+    result = transforms_cli.apply_transform(_burst_recording(), "clean", _clean_parameters(tmp_path, value))
+    assert (expected.eeg["data"].shape[1] == 3000) is (not same_as)
+    np.testing.assert_array_equal(result.eeg["data"], expected.eeg["data"])
+    assert result.history == expected.history
+    assert result.parameters["burst_rejection"] is same_as
+
+
+@pytest.mark.parametrize("value", ["no", "false", "true", "", 0, 1])
+def test_pipeline_check_refuses_other_burst_rejection_values(tmp_path, value):
+    step = {"name": "clean", "method": "asr", "burst_rejection": value}
+    result = validate_pipeline_config(_write_pipeline_config(tmp_path, steps=[step]))
+    assert result["code"] == "CONFIG_SCHEMA_ERROR"
+    assert [e["path"] for e in result["error"]["details"]["errors"]] == ["steps[0].burst_rejection"]
 
 
 def test_pipeline_run_writes_qc_report_and_manifest(tmp_path):
