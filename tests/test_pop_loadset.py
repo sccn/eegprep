@@ -66,6 +66,42 @@ def test_pop_loadset_reports_open_and_parse_errors_with_recovery(tmp_path, paylo
         pop_loadset(path)
 
 
+@pytest.mark.parametrize("version", ["6", "7"])
+@pytest.mark.parametrize("field", ["chanlocs", "event"])
+def test_pop_loadset_reports_incomplete_file_at_field_boundary(tmp_path, version, field):
+    full = tmp_path / "full.set"
+    eeg = _singleton_eeg(np.array([[1.0, 2.0, 3.0]]))
+    pop_saveset(eeg, str(full), savemode="onefile", version=version)
+    names = [name for name, _, _ in scipy.io.whosmat(full)]
+    data = full.read_bytes()
+    # MAT v5 stores an 8-byte tag before each variable after the 128-byte header.
+    position = 128
+    borders = []
+    while position < len(data):
+        borders.append(position)
+        position += 8 + int.from_bytes(data[position + 4 : position + 8], "little")
+    assert len(borders) == len(names)
+    np.testing.assert_array_equal(pop_loadset(full)["data"], eeg["data"])
+
+    cut = tmp_path / "cut.set"
+    cut.write_bytes(data[: borders[names.index(field)]])
+    with pytest.raises(ValueError, match=rf"pop_loadset.*cut\.set.*incomplete.*{field}"):
+        pop_loadset(cut)
+
+
+def test_pop_loadset_accepts_flat_eeglabio_layout_without_annotations(tmp_path):
+    path = tmp_path / "unannotated.set"
+    eeg = _singleton_eeg(np.array([[1.0, 2.0, 3.0]]))
+    del eeg["times"], eeg["event"]
+    eeg["chanlocs"] = np.array([("Cz",)], dtype=[("labels", object)])
+    scipy.io.savemat(path, eeg)
+
+    loaded = pop_loadset(path)
+
+    assert loaded["chanlocs"][0]["labels"] == "Cz"
+    assert len(loaded["event"]) == 0
+
+
 def test_pop_loadset_marks_loaded_dataset_justloaded():
     eeg = pop_loadset("sample_data/eeglab_data.set")
 

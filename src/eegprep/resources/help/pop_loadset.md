@@ -37,6 +37,11 @@ Continuous `icaact` reloads as `(ncomp, pnts)` after it is recomputed from
 the decomposition and the data. Event and channel indices load as integers,
 and integral `run` and `session` labels stay integers.
 
+When a version 6 or 7 `.set` file stores each field separately and includes
+`times`, both `chanlocs` and `event` must be present. They can be empty.
+If either field is missing, `pop_loadset` reports the file as incomplete.
+Restore an intact copy or save the dataset again from its source.
+
 With `memmap=True`, two-file datasets saved with an
 `.fdt` sidecar load through a NumPy-compatible memory map. Single-file `.set`
 datasets still load into memory.
