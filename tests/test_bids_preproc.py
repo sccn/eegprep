@@ -707,6 +707,48 @@ def test_rerun_with_saved_iclabel_file_skips_ica(bids_recording, monkeypatch, us
     assert len(ica_runs) == 1
 
 
+@pytest.mark.parametrize(
+    ("first_algorithm", "use_hashes", "keep_report", "expected_type"),
+    [
+        ("picard", False, True, "PICARD"),
+        ("picard", False, False, "unknown"),
+        ("runica", True, True, "RUNICA"),
+    ],
+)
+def test_rerun_reports_ica_of_file_without_step_record(
+    bids_recording, first_algorithm, use_hashes, keep_report, expected_type
+):
+    pytest.importorskip("onnxruntime")
+    pytest.importorskip("picard")
+    ds, recording = bids_recording
+    pop_saveset(pop_select(pop_loadset(str(recording)), point=[1, 4000]), str(recording))
+    out = ds / "derivatives" / "eegprep"
+    opts = dict(
+        OutputDir=str(out),
+        NumJobs=1,
+        UseHashes=use_hashes,
+        WithICLabel=True,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+    bids_preproc(str(recording), ICAAlgorithm=first_algorithm, **opts)
+    for path in [*out.rglob("*_desc-cleaned*_eeg.set"), *out.rglob("*_desc-iclabel*_eeg.set")]:
+        eeg = pop_loadset(str(path))
+        del eeg["etc"]["bids_preproc_steps"]  # EEGPrep 0.6.0 saved no step record
+        pop_saveset(eeg, str(path))
+    if not keep_report:
+        for path in out.rglob("*.json"):
+            path.unlink()
+    first_reports = set(out.rglob("*_desc-report*_eeg.json")) if use_hashes else set()
+
+    bids_preproc(str(recording), ICAAlgorithm="runica", EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **opts)
+
+    (report,) = set(out.rglob("*_desc-report*_eeg.json")) - first_reports
+    assert json.loads(report.read_text(encoding="utf-8"))["ICA"] == {"Type": expected_type, "Applied": True}
+
+
 class TestCoordsToMm(unittest.TestCase):
     """Regression tests that coords_to_mm never mutates the caller's array."""
 

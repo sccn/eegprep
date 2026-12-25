@@ -906,7 +906,6 @@ def bids_preproc(
                         report.update(_recorded_steps(EEG))
                     elif WithICLabel and MinimizeDiskUsage and SkipIfPresent and os.path.exists(fpath_iclabel):
                         logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
-                        report["ICA"] = {"Type": ICAAlgorithm.upper(), "Applied": True}
                     else:
                         if ICAAlgorithm == 'picard':
                             EEG = eeg_picard(EEG)
@@ -925,6 +924,9 @@ def bids_preproc(
                             pop_saveset(EEG, fpath_picard)
                         save_stage(EEG, 9, 'ica')
                     StagesToGo.remove('ICA')
+                    if report.get("ICA", {}).get("Applied") is not True:
+                        # Files from EEGPrep 0.6.0 do not name their ICA; the options hash does.
+                        report["ICA"] = {"Type": ICAAlgorithm.upper() if UseHashes else "unknown", "Applied": True}
                 else:
                     report["ICA"] = {
                         "Applied": False,
