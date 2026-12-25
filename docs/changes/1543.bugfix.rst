@@ -1,0 +1,4 @@
+``bids_list_eeg_files`` now matches runs by number when some recordings in the
+dataset have no run, so ``2``, ``'2'`` and ``'02'`` select the same files. A
+run label that is not a number now raises ``ValueError`` in that case too
+instead of returning an empty list.
