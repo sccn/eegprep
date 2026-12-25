@@ -248,6 +248,29 @@ def test_pop_load_frombids_merge_matches_rounded_onsets_at_512_hz(tmp_path: Path
     assert (merged_extra["event"][0]["type"], merged_extra["event"][0]["latency"]) == ("A", 0.001953 * srate + 1)
 
 
+def test_pop_load_frombids_merge_matches_fractional_sample_values(tmp_path: Path) -> None:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    embedded = [("square", 129.00875), ("rt", 267.548)]
+    eeg["event"] = np.array([{"type": kind, "latency": lat} for kind, lat in embedded], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, 128)
+    lines = [
+        "onset\tduration\tsample\tvalue",
+        "1.000068359\t0\t128.0087\tsquare",
+        "2.08240625\t0\t266.5481\trt",
+    ]
+    events.write_text("\n".join(lines) + "\n")
+
+    merged, report = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+    assert report["EventTimingSource"] == "sample"
+    assert report["NumEventsFromBids"] == 0
+    assert [(e["type"], e["latency"]) for e in merged["event"]] == embedded
+
+    events.write_text("\n".join([*lines, "3.0\t0\t384.7\trt"]) + "\n")
+    merged_extra, report_extra = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+    assert report_extra["NumEventsFromBids"] == 1
+    assert [(e["type"], e["latency"]) for e in merged_extra["event"]] == [*embedded, ("rt", 385)]
+
+
 @pytest.mark.parametrize("with_later_event", [False, True])
 def test_pop_load_frombids_merge_matches_set_events_with_roundoff(tmp_path: Path, with_later_event: bool) -> None:
     eeg = pop_loadset(SAMPLE_DATASET_PATH)

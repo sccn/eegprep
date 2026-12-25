@@ -444,6 +444,8 @@ def pop_load_frombids(
                     ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
                     if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
+                    # bids_writeeventfile.m:197 keeps fractional samples, so match before int truncation.
+                    match_lats = ev_lats + 1
                     ev_lats = ev_lats.astype(int)
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
@@ -467,6 +469,7 @@ def pop_load_frombids(
                     report['EventTimingSource'] = 'onset'
                     # bids_importeventfile.m:64 keeps fractional samples before the shared +1.
                     ev_lats = onsets * Fs
+                    match_lats = ev_lats + 1
                 # convert to 1-based indexes for MATLAB compat
                 ev_lats = ev_lats + 1
 
@@ -534,8 +537,8 @@ def pop_load_frombids(
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
                             orig_lats = [event['latency'] for event in orig_events]
                             # Converting seconds back to samples can put a duplicate on either side of its latency.
-                            starts = np.searchsorted(orig_lats, ev_lats - _MERGE_TOLERANCE_SAMPLES)
-                            stops = np.searchsorted(orig_lats, ev_lats + _MERGE_TOLERANCE_SAMPLES, side='right')
+                            starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
+                            stops = np.searchsorted(orig_lats, match_lats + _MERGE_TOLERANCE_SAMPLES, side='right')
                             keep = [
                                 not any(event['type'] == kind for event in orig_events[start:stop])
                                 for start, stop, kind in zip(starts, stops, ev_types)
