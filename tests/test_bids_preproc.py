@@ -302,6 +302,54 @@ class TestBidsPreproc(DebuggableTestCase):
             )
 
 
+def test_rerun_report_matches_fresh_run_and_keeps_error_history(tmp_path):
+    pytest.importorskip("bids")
+    if is_debug():
+        pytest.skip("bids_preproc propagates errors under a debugger")
+
+    root = tmp_path / "bids"
+    src = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    src.parent.mkdir(parents=True)
+    (root / "dataset_description.json").write_text('{"Name": "t", "BIDSVersion": "1.9.0"}')
+    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), point=[1, 2305])
+    pop_saveset(eeg, str(src))
+
+    common = dict(
+        NumJobs=1,
+        SkipIfPresent=False,
+        WithInterp=False,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        EpochEvents=["square"],
+    )
+    fail_resample = dict(SamplingRate=-1, EpochLimits=[-0.2, 0.5], CommonAverageReference=True)
+    fail_epoching = dict(EpochLimits=[0], CommonAverageReference=False)
+
+    def run(out, settings):
+        bids_preproc(str(src), OutputDir=str(out), **common, **settings)
+        (report_path,) = out.rglob("*desc-report*_eeg.json")
+        return json.loads(report_path.read_text())
+
+    def stages(report):
+        return {key: value for key, value in report.items() if key not in ("Errors", "LastUpdated")}
+
+    shared = tmp_path / "shared"
+    fresh_a = run(shared, fail_resample)
+    fresh_b = run(tmp_path / "fresh_b", fail_epoching)
+    rerun_b = run(shared, fail_epoching)
+    final = run(shared, fail_resample)
+
+    assert fresh_a["Resample"]["Applied"] == "Error"
+    assert fresh_b["Epoching"]["Applied"] == "Error"
+    assert stages(rerun_b) == stages(fresh_b)
+    assert stages(final) == stages(fresh_a)
+    assert final["Errors"] == fresh_a["Errors"] + fresh_b["Errors"] + fresh_a["Errors"]
+
+
 def test_creates_missing_output_folder(tmp_path):
     pytest.importorskip("bids")
     (tmp_path / "dataset_description.json").write_text(

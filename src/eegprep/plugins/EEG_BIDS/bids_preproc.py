@@ -1196,24 +1196,16 @@ def bids_preproc(
             logger.exception(f"Error processing {fn}: {e}")
             if StagesToGo:
                 errorStage = StagesToGo.pop(0)
-                if errorStage not in report:
-                    report[errorStage] = {}
-                report[errorStage]["Applied"] = 'Error'
-                report[errorStage]["Error"] = {"Message": str(e)}
+                report[errorStage] = {"Applied": 'Error', "Error": {"Message": str(e)}}
                 for remaining in StagesToGo:
-                    if remaining not in report:
-                        report[remaining] = {}
-                    report[remaining]["Applied"] = 'Skipped'
-                    report[remaining]["Reason"] = "Previous stage failed"
+                    report[remaining] = {"Applied": 'Skipped', "Reason": "Previous stage failed"}
             report["Errors"].append({"Message": str(e)})
             with _lock:
                 _n_skipped.value += 1
             return None
         finally:
             for st in SkippedStages:
-                if st not in report:
-                    report[st] = {}
-                report[st]["Applied"] = False
+                report[st] = {"Applied": False}
 
             # rewrite report
             if WithReport:
