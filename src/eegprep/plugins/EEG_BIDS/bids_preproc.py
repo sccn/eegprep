@@ -37,6 +37,8 @@ pop_rmbase_in_ms = True
 
 logger = logging.getLogger(__name__)
 
+_CACHED_STEPS_KEY = 'bids_preproc_steps'
+
 # list of valid file extensions for raw EEG data files in BIDS format
 eeg_extensions = ('.vhdr', '.edf', '.bdf', '.set')
 
@@ -128,6 +130,17 @@ def _epoching_skipped(report: dict) -> bool:
     """Whether the report records a run that found nothing to epoch and kept the recording continuous."""
     epoching = report.get("Epoching", {})
     return epoching.get("Applied") is False and "Reason" in epoching
+
+
+def _recorded_steps(EEG: dict) -> dict:
+    return json.loads(EEG['etc'].get(_CACHED_STEPS_KEY, '{}'))
+
+
+def _record_steps(EEG: dict, report: dict, stages: tuple[str, ...]) -> None:
+    # A JSON string preserves nulls and numeric types through the .set round trip.
+    steps = _recorded_steps(EEG)
+    steps.update({stage: report[stage] for stage in stages})
+    EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(steps), allow_nan=False)
 
 
 def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str], default: Any):
@@ -767,6 +780,7 @@ def bids_preproc(
                         # file-write error
                         logger.error(f"Failed to load existing cleaned file {fpath_cln}: {e}. Recomputing.")
                 if EEG is not None:
+                    report.update(_recorded_steps(EEG))
                     # The cached file already went through every stage up to CleanArtifacts.
                     del StagesToGo[: StagesToGo.index('CleanArtifacts') + 1]
                 else:
@@ -834,6 +848,7 @@ def bids_preproc(
                         logger.info(f"Found {fpath_cln}, skipping cleaning stage.")
                         try:
                             EEG = pop_loadset(fpath_cln)
+                            report.update(_recorded_steps(EEG))
                             needs_recalc = False
                         except OSError:
                             logger.warning(
@@ -885,6 +900,7 @@ def bids_preproc(
                         StagesToGo.remove('CleanArtifacts')
 
                         # we always save out the cleaned EEG data
+                        _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
                         pop_saveset(EEG, fpath_cln)
                         save_stage(EEG, 8, 'window')
 
@@ -892,6 +908,7 @@ def bids_preproc(
                     if os.path.exists(fpath_picard) and SkipIfPresent:
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         EEG = pop_loadset(fpath_picard)
+                        report.update(_recorded_steps(EEG))
                     else:
                         if ICAAlgorithm == 'picard':
                             EEG = eeg_picard(EEG)
@@ -900,13 +917,13 @@ def bids_preproc(
                         else:
                             EEG = eeg_runica(EEG, posact=True, sortcomps=True, rndreset='off')
                         EEG = eeg_checkset(EEG)
-                        if not WithICLabel or not MinimizeDiskUsage:
-                            # only save the PICARD output if we don't do ICLabel (to save disk space)
-                            pop_saveset(EEG, fpath_picard)
                         report["ICA"] = {
                             "Type": ICAAlgorithm.upper(),
                             "Applied": True,
                         }
+                        _record_steps(EEG, report, ('ICA',))
+                        if not WithICLabel or not MinimizeDiskUsage:
+                            pop_saveset(EEG, fpath_picard)
                         save_stage(EEG, 9, 'ica')
                     StagesToGo.remove('ICA')
                 else:
@@ -918,6 +935,7 @@ def bids_preproc(
                     if os.path.exists(fpath_iclabel) and SkipIfPresent:
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         EEG = pop_loadset(fpath_iclabel)
+                        report.update(_recorded_steps(EEG))
                     else:
                         EEG = iclabel(EEG)
 
