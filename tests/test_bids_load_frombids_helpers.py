@@ -242,6 +242,24 @@ def test_pop_load_frombids_300hz_missing_sample_onsets_are_exact(tmp_path: Path)
         np.testing.assert_array_equal(epochs["data"][:, :, trial], imported["data"][:, start : start + 3])
 
 
+@pytest.mark.parametrize("with_all_na_sample", [False, True])
+def test_pop_load_frombids_onset_only_300hz_latencies_do_not_shift(tmp_path: Path, with_all_na_sample: bool) -> None:
+    from eegprep import pop_load_frombids
+
+    recording, events_path = _write_set_sample_bids_dataset(tmp_path, 300, [])
+    header = "onset\tduration\ttrial_type\tsample" if with_all_na_sample else "onset\tduration\ttrial_type"
+    suffix = "\tn/a" if with_all_na_sample else ""
+    rows = [header, *(f"{k / 300!r}\t0\tx{suffix}" for k in range(1, 9))]
+    events_path.write_text("\n".join(rows) + "\n")
+
+    imported, report = pop_load_frombids(str(recording), verbose=False, return_report=True)
+    assert report["EventTimingSource"] == "onset"
+    np.testing.assert_array_equal(
+        [float(event["latency"]) for event in imported["event"]],
+        np.arange(2.0, 10.0),
+    )
+
+
 @pytest.mark.parametrize("with_later_event", [False, True])
 def test_pop_load_frombids_merge_matches_set_events_with_missing_sample(tmp_path: Path, with_later_event: bool) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids

@@ -435,8 +435,7 @@ def pop_load_frombids(
                 if verbose:
                     logger.info(f"  applying BIDS events from {fo.filename}...")
                 report['EventsFrom'] = os.path.relpath(fo.path, root)
-                # Parsing onset text directly avoids rounding below a sample boundary before epoching.
-                events = read_bids_table(fo.path, dtype={'onset': str})
+                events = read_bids_table(fo.path)
 
                 try:
                     # opportunistically look for the 'sample' column, which may be present in some files
@@ -446,8 +445,10 @@ def pop_load_frombids(
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
                     missing = np.isnan(ev_lats)
                     if missing.any():
+                        # Parsing onset text directly avoids rounding below a sample boundary before epoching.
+                        onset_events = read_bids_table(fo.path, dtype={'onset': str})
                         # bids_importeventfile.m:64,71-73: a row without a sample keeps onset*srate.
-                        ev_lats = np.where(missing, events['onset'].to_numpy(dtype=float) * Fs, ev_lats)
+                        ev_lats = np.where(missing, onset_events['onset'].to_numpy(dtype=float) * Fs, ev_lats)
                         valid = ~np.isnan(ev_lats)
                         if not valid.all():
                             # eeg_checkset.m eventconsistency removes events with NaN latency.
