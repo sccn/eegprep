@@ -1215,6 +1215,73 @@ def test_protected_final_files_are_kept_when_cleaning_runs_again(tmp_path):
     assert samples.name in json.loads(report_path.read_text(encoding="utf-8"))["Errors"][-1]["Message"]
 
 
+@pytest.mark.parametrize("reuse", [False, True])
+def test_rerun_rebuilds_epochs_saved_as_desc_final(tmp_path, reuse):
+    root = _create_60s_bids_dataset(tmp_path)
+    options = dict(
+        NumJobs=1,
+        ReturnData=True,
+        BurstCriterion="off",
+        WindowCriterion="off",
+        EpochEvents=["square"],
+        EpochLimits=(-0.2, 0.5),
+        CommonAverageReference=False,
+        FinalDesc="desc-final",
+    )
+    (first,) = bids_preproc(str(root), **options)
+    (epoch_set,) = (root / "derivatives").rglob("*desc-final*.set")
+    (clean_set,) = (root / "derivatives").rglob("*desc-cleaned*.set")
+    if reuse:
+        clean_set.unlink()
+
+    (second,) = bids_preproc(str(root), SkipIfPresent=reuse, **options)
+
+    np.testing.assert_array_equal(second["data"], first["data"])
+    np.testing.assert_array_equal(pop_loadset(str(epoch_set))["data"], first["data"])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("missing", [("desc-final",), ("desc-picard", "desc-iclabel", "desc-epoch", "desc-final")])
+def test_unused_fdt_without_read_access_does_not_block_a_stage(tmp_path, missing):
+    pytest.importorskip("picard")
+    pytest.importorskip("onnxruntime")
+    root = _create_60s_bids_dataset(tmp_path)
+    source = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    pop_saveset(pop_loadset(str(source)), str(source), savemode="onefile")
+    source.with_suffix(".fdt").unlink()
+    options = dict(
+        NumJobs=1,
+        ReturnData=True,
+        BurstCriterion="off",
+        WindowCriterion="off",
+        WithICLabel=True,
+        ICAAlgorithm="picard",
+        MinimizeDiskUsage=False,
+        EpochEvents=["square"],
+        EpochLimits=(-0.2, 0.5),
+    )
+    (first,) = bids_preproc(str(root), **options)
+    stages = {
+        stage: next((root / "derivatives").rglob(f"*{stage}*.set"))
+        for stage in ("desc-picard", "desc-iclabel", "desc-epoch", "desc-final")
+    }
+    for stage in missing:
+        stages[stage].unlink()
+    unused = [stages[stage].with_suffix(".fdt") for stage in {"desc-epoch", *missing}]
+
+    with contextlib.ExitStack() as denied:
+        for path in unused:
+            path.write_bytes(b"unused samples")
+            denied.enter_context(_read_denied(path))
+        if os.name != "nt" and os.access(unused[0], os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (second,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+
+    np.testing.assert_allclose(second["data"], first["data"], rtol=0, atol=1e-3)
+    assert all(path.exists() for path in stages.values())
+    assert [path.read_bytes() for path in unused] == [b"unused samples"] * len(unused)
+
+
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
 def test_skip_if_present_false_replaces_protected_final_fdt(tmp_path):

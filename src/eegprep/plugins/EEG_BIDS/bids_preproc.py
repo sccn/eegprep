@@ -30,6 +30,7 @@ from ...functions.miscfunc.misc import (
     num_jobs_from_reservation,
 )
 from ...functions.popfunc._file_io import json_safe
+from ...functions.popfunc.pop_saveset import _save_two_files
 from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
@@ -105,9 +106,15 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
             logger.error(f"Failed to copy {srcpath} to {dstpath}: {e}")
 
 
-def _check_read_access(fpath: str) -> None:
-    """Raise PermissionError if a stored .set file or its .fdt file cannot be opened."""
-    for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
+def _check_read_access(fpath: str, EEG: Optional[dict] = None) -> None:
+    """Raise PermissionError if a stored .set file or its .fdt file cannot be opened.
+
+    With EEG, the .fdt file is checked only if saving EEG would replace it.
+    """
+    paths = [fpath]
+    if EEG is None or _save_two_files(EEG, ''):
+        paths.append(os.path.splitext(fpath)[0] + '.fdt')
+    for path in paths:
         if os.path.exists(path):
             with open(path, 'rb'):
                 pass
@@ -306,9 +313,11 @@ def bids_preproc(
     SkipIfPresent : bool
         Reuse existing stage files. When cleaning, ICA or ICLabel runs again for
         a recording, its matching later files are removed and the requested
-        stages are rebuilt. If one of these files cannot be read, none is removed
-        and the recording stops with an error. An unreadable .fdt file without its
-        .set file is kept. With ReturnData=True, a damaged final output
+        stages are rebuilt. If one of these .set files or its .fdt file cannot be
+        read, none is removed and the recording stops with an error. An unreadable
+        .fdt file without its .set file is kept while the others are removed. The
+        recording then stops only if a requested stage would replace that .fdt
+        file. With ReturnData=True, a damaged final output
         triggers reprocessing. With ReturnData=False, skipped outputs are not
         read or checked for damage.
     NumJobs : int, optional
@@ -791,6 +800,8 @@ def bids_preproc(
                             if path in unreadable and os.path.exists(set_path):
                                 raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), path)
                     for path in stale:
+                        if not os.path.exists(path):
+                            continue  # with FinalDesc='desc-final', two stages share one file
                         if path in unreadable:
                             # An .fdt without its .set is never loaded. The stage that would replace it checks it.
                             logger.warning(f"Keeping {path}, which cannot be read and has no .set file.")
@@ -985,7 +996,7 @@ def bids_preproc(
                         save_ica = not WithICLabel or not MinimizeDiskUsage
                         if SkipIfPresent and save_ica:
                             # an .fdt left without its .set may hold the only copy of the samples
-                            _check_read_access(fpath_picard)
+                            _check_read_access(fpath_picard, EEG)
                         if ICAAlgorithm == 'picard':
                             EEG = eeg_picard(EEG)
                         elif ICAAlgorithm == 'amica':
@@ -1015,7 +1026,7 @@ def bids_preproc(
                         report.update(_recorded_steps(EEG))
                     else:
                         if SkipIfPresent:
-                            _check_read_access(fpath_iclabel)
+                            _check_read_access(fpath_iclabel, EEG)
                         EEG = iclabel(EEG)
 
                         # Flag components based on ICLabel classifications
@@ -1053,7 +1064,7 @@ def bids_preproc(
                 # reinterpolate to original channel set if any channels were removed
                 if WithInterp:
                     if SkipIfPresent and need_final and not CommonAverageReference:
-                        _check_read_access(fpath_final)
+                        _check_read_access(fpath_final, EEG)
                     if old_chanlocs is None:
                         tmp, import_report = pop_load_frombids(
                             fn,
@@ -1130,7 +1141,7 @@ def bids_preproc(
                         # stage ran again and removed it.
                         save_epoch = not repair_final or not os.path.exists(fpath_epoch)
                         if SkipIfPresent and save_epoch:
-                            _check_read_access(fpath_epoch)
+                            _check_read_access(fpath_epoch, EEG)
                         try:
                             with eeg_checkset_strict_mode(False):
                                 EEG, *_ = pop_epoch(EEG, types=EpochEvents, lim=EpochLimits)
@@ -1178,7 +1189,7 @@ def bids_preproc(
                     }
 
                 if SkipIfPresent and need_final:
-                    _check_read_access(fpath_final)
+                    _check_read_access(fpath_final, EEG)
 
                 if CommonAverageReference:
                     EEG = pop_reref(EEG, [])
