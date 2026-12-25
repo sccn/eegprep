@@ -413,3 +413,8 @@ requested. For example, if you delete the ``desc-cleaned`` files, the next run
 repeats cleaning and removes the old ICA and ICLabel files, even if you do not
 request those stages. Deleting other stage files does not always start a
 rebuild. To repeat everything, set ``SkipIfPresent=False``.
+
+With either setting, if another program holds a write lock on a later
+MATLAB v7.3 ``.set`` file, ``bids_preproc`` keeps all later files and reports
+the recording as failed. Close the file in the other program and run again.
+Other ``.set`` formats do not carry this lock.
