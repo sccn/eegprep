@@ -277,6 +277,36 @@ def test_pop_rmbase_continuous_boundary_segment_without_baseline_is_unchanged():
     np.testing.assert_allclose(out["data"][:, 20:], before[:, 20:])
 
 
+def test_pop_rmbase_one_sample_baseline_on_continuous_data_without_text_events():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    expected = eeg["data"] - eeg["data"][:, 32:33]
+    no_events = copy.deepcopy(eeg)
+    no_events["event"] = []
+    no_events["urevent"] = []
+    numeric = copy.deepcopy(eeg)
+    for event in numeric["event"]:
+        event["type"] = 7
+
+    for dataset in (no_events, numeric):
+        for arguments in (dict(pointrange=[33]), dict(timerange=[250, 250])):
+            out = pop_rmbase(dataset, **arguments)
+            np.testing.assert_array_equal(out["data"], expected)
+            assert out["data"].dtype == eeg["data"].dtype
+
+    double_no_events = copy.deepcopy(no_events)
+    double_no_events["data"] = double_no_events["data"].astype(np.float64)
+    double_out = pop_rmbase(double_no_events, pointrange=[33])
+    np.testing.assert_array_equal(
+        double_out["data"],
+        double_no_events["data"] - double_no_events["data"][:, 32:33],
+    )
+    assert double_out["data"].dtype == np.float64
+
+    subset = pop_rmbase(no_events, pointrange=[33], chanlist=[2, 4])
+    np.testing.assert_array_equal(subset["data"][[1, 3]], expected[[1, 3]])
+    np.testing.assert_array_equal(subset["data"][[0, 2]], eeg["data"][[0, 2]])
+
+
 def test_pop_rmbase_clears_icaact_and_preserves_decomposition_fields():
     eeg = create_test_eeg(n_channels=2, n_samples=50, srate=50.0, n_trials=2)
     eeg["icaact"] = np.random.randn(2, 50, 2)
@@ -550,6 +580,26 @@ def test_single_epoch_dialog_spec_and_gui_execution():
     assert com_gui == "EEG = pop_rmbase( EEG, [-250 492.1875] ,[]);"
 
 
+def _two_cue_epochs(eeg):
+    eeg = copy.deepcopy(eeg)
+    eeg["event"] = [dict(type="cue", latency=t, duration=0.0) for t in (257.0, 769.0)]
+    eeg["urevent"] = []
+    two, _ = pop_epoch(eeg, ["cue"], [-0.25, 0.5])
+    return two
+
+
+def test_pop_rmbase_one_sample_baseline_across_epochs():
+    two = _two_cue_epochs(pop_loadset(str(SAMPLE_DATASET_PATH)))
+    one = pop_select(two, trial=[1])
+    expected = two["data"] - two["data"][:, 32:33, :]
+
+    for arguments in (dict(timerange=[-3, 3]), dict(pointrange=[33])):
+        out = pop_rmbase(two, **arguments)
+        np.testing.assert_array_equal(out["data"], expected)
+        assert not out["data"][:, 32, :].any()
+        np.testing.assert_array_equal(pop_rmbase(one, **arguments)["data"], expected[:, :, 0])
+
+
 @unittest.skipIf(os.getenv("EEGPREP_SKIP_MATLAB") == "1", "MATLAB not available")
 class TestPopRmbaseParity(unittest.TestCase):
     def setUp(self):
@@ -568,6 +618,22 @@ class TestPopRmbaseParity(unittest.TestCase):
 
         self.assertEqual(py_eeg["data"].shape, ml_eeg["data"].shape)
         np.testing.assert_allclose(py_eeg["data"], ml_eeg["data"], atol=1e-6, rtol=1e-6)
+
+    def test_parity_one_sample_baseline_continuous_without_text_events(self):
+        no_events = copy.deepcopy(self.eeg)
+        no_events["event"] = []
+        no_events["urevent"] = []
+        numeric = copy.deepcopy(self.eeg)
+        for event in numeric["event"]:
+            event["type"] = 7
+
+        for dataset in (no_events, numeric):
+            for arguments in (([], [33]), ([250, 250],)):
+                py_eeg = pop_rmbase(copy.deepcopy(dataset), *arguments)
+                ml_eeg = self.eeglab.pop_rmbase(copy.deepcopy(dataset), *arguments)
+
+                self.assertEqual(py_eeg["data"].shape, ml_eeg["data"].shape)
+                np.testing.assert_allclose(py_eeg["data"], ml_eeg["data"], atol=1e-6, rtol=1e-6)
 
     def test_parity_continuous_boundary_partial_pointrange(self):
         eeg = create_test_eeg(n_channels=2, n_samples=100, srate=100.0, n_trials=1)
@@ -604,6 +670,16 @@ class TestPopRmbaseParity(unittest.TestCase):
         py_rmbase = pop_rmbase(py_reloaded, [-200, 0])
         np.testing.assert_array_equal(py_rmbase["data"], ml_two_reloaded["data"][:, :, 0])
         np.testing.assert_array_equal(py_rmbase["data"], ml_two["data"][:, :, 0].astype(np.float32))
+
+    def test_parity_one_sample_baseline_across_epochs(self):
+        two = _two_cue_epochs(self.eeg)
+
+        for arguments in (([-3, 3],), ([], [33])):
+            py_eeg = pop_rmbase(copy.deepcopy(two), *arguments)
+            ml_eeg = self.eeglab.pop_rmbase(copy.deepcopy(two), *arguments)
+
+            self.assertEqual(py_eeg["data"].shape, ml_eeg["data"].shape)
+            np.testing.assert_allclose(py_eeg["data"], ml_eeg["data"], atol=1e-6, rtol=1e-6)
 
 
 if __name__ == "__main__":

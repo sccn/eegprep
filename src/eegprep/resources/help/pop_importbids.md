@@ -31,7 +31,9 @@ records `[STUDY ALLEEG] = pop_importbids(...)` and does not pass
 `return_study`. It includes the selected recordings, task, sessions, and
 runs. Running that command again rebuilds the same study. Passing
 `subjects=[1, 2]` to `pop_importbids` uses those same 1-based indices, so the
-recorded command imports the same participants. An index outside the list
+recorded command imports the same participants. For subjects, sessions, runs,
+tasks and recordings, a NumPy array selects the same files as a list with
+the same values. An index outside the list
 raises an error that names `pop_importbids` and the valid range. The event
 type defaults to the `value` column. `trial_type` is used when `value` is
 absent.
