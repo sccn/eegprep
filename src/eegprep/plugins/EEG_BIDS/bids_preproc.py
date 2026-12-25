@@ -136,7 +136,7 @@ def _derived_description(root: str, *, epoched: bool) -> dict:
         }
     )
 
-    orig_doi = desc.get("DatasetDOI", "")
+    orig_doi = desc.get("DatasetDOI") or ""
 
     # determine the dataset URL: prefer existing SourceDatasets URL, then infer
     existing_url = ""
@@ -150,7 +150,7 @@ def _derived_description(root: str, *, epoched: bool) -> dict:
     if existing_url:
         dataset_url = existing_url
     elif '/openneuro.ds' in orig_doi:
-        ds_name = orig_doi.split('/')[1].split('.')[1]
+        ds_name = orig_doi.split('/openneuro.', 1)[1].split('.')[0]
         dataset_url = f"https://openneuro.org/datasets/{ds_name}"
     else:
         folder_name = os.path.basename(root)
@@ -662,9 +662,11 @@ def bids_preproc(
             fpath_report = os.path.join(OutputDir, ReportDir, report_base)
 
         desc_path = os.path.join(OutputDir, 'dataset_description.json')
+        output_path = Path(OutputDir).resolve()
         # A description between source_root and fn would change root_for_fpath(fn) on the next call.
         if not os.path.exists(desc_path) and not (
-            Path(OutputDir).is_relative_to(source_root) and Path(fn).is_relative_to(OutputDir)
+            output_path.is_relative_to(Path(source_root).resolve())
+            and Path(fn).parent.resolve().is_relative_to(output_path)
         ):
             desc_text = json.dumps(_derived_description(source_root, epoched=EpochEvents is not None), indent=4)
             os.makedirs(OutputDir, exist_ok=True)

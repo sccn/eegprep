@@ -693,8 +693,16 @@ def test_single_recording_describes_output_folder(tmp_path, bids_recording):
     assert desc_path.read_bytes() == custom
 
 
-def test_single_recording_default_output_matches_folder_call(bids_recording):
+@pytest.mark.parametrize(
+    "doi",
+    [None, "doi:10.18112/openneuro.ds002680.v1.2.0", "https://doi.org/10.18112/openneuro.ds002680.v1.2.0"],
+)
+def test_single_recording_default_output_matches_folder_call(bids_recording, doi):
     ds, recording = bids_recording
+    source = ds / "dataset_description.json"
+    desc = json.loads(source.read_text(encoding="utf-8"))
+    desc["DatasetDOI"] = doi
+    source.write_text(json.dumps(desc), encoding="utf-8")
     no_clean = dict(
         NumJobs=1,
         ChannelCriterion="off",
@@ -706,14 +714,26 @@ def test_single_recording_default_output_matches_folder_call(bids_recording):
     bids_preproc(str(recording), **no_clean)
     desc_path = ds / "derivatives" / "eegprep" / "dataset_description.json"
     single_text = desc_path.read_text(encoding="utf-8")
+    expected = [{"DOI": doi, "URL": "https://openneuro.org/datasets/ds002680"}] if doi else []
+    assert json.loads(single_text)["SourceDatasets"] == expected
+    assert (desc_path.parent / "sub-01" / "eeg" / "sub-01_task-rest_desc-final_eeg.set").is_file()
 
     desc_path.write_text('{"Name": "stale", "BIDSVersion": "1.9.0"}\n', encoding="utf-8")
     bids_preproc(str(ds), **no_clean)
     assert desc_path.read_text(encoding="utf-8") == single_text
 
 
-def test_single_recording_output_inside_raw_dataset(bids_recording, monkeypatch):
-    _, recording = bids_recording
+@pytest.mark.parametrize("linked", [False, True])
+def test_single_recording_output_inside_raw_dataset(bids_recording, monkeypatch, linked):
+    ds, recording = bids_recording
+    fn = recording.name
+    if linked:
+        link = ds.parent / "linked"
+        try:
+            link.symlink_to(ds, target_is_directory=True)
+        except OSError as exc:
+            pytest.skip(f"Cannot create a directory symlink: {exc}")
+        fn = str(link / recording.relative_to(ds))
     monkeypatch.chdir(recording.parent)
     no_clean = dict(
         NumJobs=1,
@@ -723,8 +743,8 @@ def test_single_recording_output_inside_raw_dataset(bids_recording, monkeypatch)
         WindowCriterion="off",
     )
 
-    bids_preproc(recording.name, OutputDir=".", **no_clean)
-    bids_preproc(recording.name, OutputDir=".", **no_clean)
+    bids_preproc(fn, OutputDir=".", **no_clean)
+    bids_preproc(fn, OutputDir=".", **no_clean)
 
     assert not (recording.parent / "dataset_description.json").exists()
 
