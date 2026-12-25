@@ -96,7 +96,8 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
                 appendmat=False,
                 mat_dtype=True,
             )
-        except (OSError, MatReadError, ValueError) as exc:
+        # Short 128-byte MAT header: IndexError or TypeError. v7.3 without an HDF5 superblock: NotImplementedError.
+        except (OSError, MatReadError, ValueError, IndexError, TypeError, NotImplementedError) as exc:
             raise ValueError(read_error) from exc
         EEG = dataset_from_mat(loaded)
     if isinstance(EEG, dict) and "comments" in EEG:

@@ -2014,6 +2014,45 @@ def test_component_precompute_preserves_per_dataset_component_pairs():
     ]
 
 
+@pytest.mark.parametrize(("full", "short"), [(0, 1), (1, 0)])
+def test_component_precompute_allcomps_keeps_every_dataset_component(full, short):
+    first = pop_loadset(str(_SAMPLE_EPOCHS))
+    first["subject"] = "S01"
+    second = deepcopy(first)
+    second["subject"] = "S02"
+    second["icaweights"] = second["icaweights"][:-1]
+    second["icawinv"] = second["icawinv"][:, :-1]
+    second["icaact"] = second["icaact"][:-1]
+    options = {
+        "allcomps": "on",
+        "erp": "on",
+        "spec": "on",
+        "ersp": "on",
+        "itc": "on",
+        "erpim": "on",
+        "scalp": "on",
+        "erspparams": {"cycles": [3, 0.5], "nfreqs": 4, "timesout": 20},
+        "erpimparams": _ERPIM_PARAMS,
+    }
+    reference, alleeg = pop_study(None, [first], name="One subject")
+    reference, _ = std_precomp(reference, alleeg, "components", **options)
+    datasets = [first, second] if full == 0 else [second, first]
+    study, alleeg = pop_study(None, datasets, name="Unequal component counts")
+    study, _ = std_precomp(study, alleeg, "components", **options)
+    cluster = study["cluster"][0]
+
+    n1, n2 = (32, 31) if full == 0 else (31, 32)
+    assert cluster["sets"][0] == [1] * n1 + [2] * n2
+    assert cluster["comps"] == list(range(1, n1 + 1)) + list(range(1, n2 + 1))
+    assert cluster["measureinfo"]["components"] == list(range(1, 33))
+    for field in ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topo"):
+        values = np.asarray(cluster[field])
+        alone = np.asarray(reference["cluster"][0][field])
+        np.testing.assert_array_equal(values[full], alone[0])
+        np.testing.assert_array_equal(values[short, :31], alone[0, :31])
+        assert np.isnan(values[short, 31]).all()
+
+
 @pytest.mark.parametrize(
     ("measure", "field"),
     [("erp", "erpdata"), ("spec", "specdata"), ("ersp", "erspdata"), ("itc", "itcdata")],

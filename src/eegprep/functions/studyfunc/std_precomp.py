@@ -205,7 +205,6 @@ def std_precomp(
         cluster = _precompute_components(
             study,
             datasets,
-            chanorcomp,
             computed,
             int(design),
             cached=parent,
@@ -509,7 +508,6 @@ def _precompute_channels(
 def _precompute_components(
     study: dict[str, Any],
     datasets: list[dict[str, Any]],
-    chanorcomp: Any,
     computed: list[str],
     design: int,
     *,
@@ -527,9 +525,7 @@ def _precompute_components(
         activations = [component_activations(eeg) for eeg in datasets]
     except ValueError as exc:
         raise ValueError("component precompute requires ICA activations or weights for every dataset") from exc
-    selected, selection_mask, pair_sets, pair_comps = _component_selection(
-        chanorcomp, study, activations, allcomps=allcomps
-    )
+    selected, selection_mask, pair_sets, pair_comps = _component_selection(study, activations, allcomps=allcomps)
     cluster: dict[str, Any] = {
         "name": "ParentCluster",
         "sets": [pair_sets],
@@ -1270,31 +1266,7 @@ def _channel_indices(chanorcomp: Any, labels: list[str]) -> np.ndarray:
     return np.asarray([lookup[str(label).lower()] for label in requested], dtype=int)
 
 
-def _component_indices(
-    chanorcomp: Any,
-    study: dict[str, Any],
-    activations: list[np.ndarray],
-    *,
-    allcomps: bool,
-) -> np.ndarray:
-    count = min(acts.shape[0] for acts in activations)
-    if count <= 0:
-        raise ValueError("component precompute requires ICA activations or weights")
-    if not isinstance(chanorcomp, str) or chanorcomp.lower() != "components":
-        values = numeric_vector(chanorcomp, dtype=int)
-    elif allcomps:
-        return np.arange(count, dtype=int)
-    else:
-        values = _datasetinfo_components(study, count)
-    if values.size == 0:
-        return np.arange(count, dtype=int)
-    if np.any(values < 1) or np.any(values > count):
-        raise ValueError(f"components must be 1-based and within 1..{count}")
-    return np.unique(values - 1)
-
-
 def _component_selection(
-    chanorcomp: Any,
     study: dict[str, Any],
     activations: list[np.ndarray],
     *,
@@ -1302,17 +1274,14 @@ def _component_selection(
 ) -> tuple[np.ndarray, np.ndarray, list[int], list[int]]:
     if not activations or min(acts.shape[0] for acts in activations) <= 0:
         raise ValueError("component precompute requires ICA activations or weights")
-    if not isinstance(chanorcomp, str) or chanorcomp.lower() != "components" or allcomps:
-        selected = _component_indices(chanorcomp, study, activations, allcomps=allcomps)
-        mask = np.ones((len(activations), selected.size), dtype=bool)
-        pair_sets = [study_set for study_set in range(1, len(activations) + 1) for _component in selected]
-        pair_comps = [int(component + 1) for _study_set in range(len(activations)) for component in selected]
-        return selected, mask, pair_sets, pair_comps
 
     pair_sets = []
     pair_comps = []
     for study_set, acts in enumerate(activations, start=1):
-        selected = _dataset_component_values(study, study_set, acts.shape[0])
+        # std_precomp.m lines 188 to 193: allcomps takes every component of each dataset.
+        selected = (
+            np.arange(1, acts.shape[0] + 1) if allcomps else _dataset_component_values(study, study_set, acts.shape[0])
+        )
         for component in selected:
             pair_sets.append(study_set)
             pair_comps.append(int(component))
@@ -1333,17 +1302,6 @@ def _dataset_component_values(study: dict[str, Any], study_set: int, count: int)
     if np.any(values < 1) or np.any(values > count):
         raise ValueError(f"dataset {study_set} components must be 1-based and within 1..{count}")
     return np.unique(values.astype(int))
-
-
-def _datasetinfo_components(study: dict[str, Any], count: int) -> np.ndarray:
-    values = []
-    for info in study.get("datasetinfo") or []:
-        comps = info.get("comps") if isinstance(info, dict) else None
-        if comps is not None:
-            values.extend(numeric_vector(comps, dtype=int).tolist())
-    if not values:
-        return np.arange(1, count + 1, dtype=int)
-    return np.asarray(values, dtype=int)
 
 
 def _unique_preserving_order[T](values: list[T]) -> list[T]:
