@@ -241,16 +241,11 @@ def pop_load_frombids(
                 else:
                     EEG['chanlocs'][idx]['type'] = typ
 
-                # update the reference, if present
                 if has_ref:
-                    try:
-                        ref_idx = orig_labels.index(ch['reference'])
-                    except ValueError:
-                        # perhaps best to just leave it as is since the EEG file
-                        # might have it set already
-                        pass
-                    else:
-                        EEG['chanlocs'][idx]['ref'] = ref_idx
+                    ref = ch['reference']
+                    # A missing reference can be NaN or the literal text 'n/a'.
+                    if isinstance(ref, str) and ref.strip() not in ('', 'n/a'):
+                        EEG['chanlocs'][idx]['ref'] = ref.strip()
             if notfound:
                 nf = [str(n) for n in notfound]
                 warning(
@@ -469,7 +464,7 @@ def pop_load_frombids(
                     durations = events['duration'].to_numpy(dtype=float)
                 except KeyError:
                     # fall back to zero duration
-                    durations = np.zeros_like(onsets, dtype=float)
+                    durations = np.zeros(len(ev_lats), dtype=float)
                 # bids_importeventfile.m:68 stores duration*srate, including 0 and NaN.
                 ev_durs = Fs * durations
 

@@ -118,6 +118,20 @@ def test_pop_load_frombids_duration_is_duration_times_srate(tmp_path: Path) -> N
     )
 
 
+def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text("onset\ttrial_type\tsample\n0.015\tD\t3\n0.065\tE\t9\n")
+
+    imported = pop_load_frombids(str(edf_path), verbose=False)
+
+    assert [(event["type"], int(event["latency"]), event["duration"]) for event in imported["event"]] == [
+        ("D", 4, 0.0),
+        ("E", 10, 0.0),
+    ]
+
+
 def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
@@ -214,6 +228,42 @@ def test_pop_load_frombids_reads_brainvision_with_pop_loadbv(tmp_path: Path, ori
     assert eeg["ref"] == "common"
     assert eeg["etc"]["BIDS"]["EEGReference"] == "linked mastoids"
     assert report["ImporterUsed"] == "pop_loadbv"
+
+
+@pytest.mark.parametrize(
+    ("references", "expected"),
+    [
+        (("C1", "C0"), ["C1", "C0"]),
+        (("Cz", "average"), ["Cz", "average"]),
+        (("n/a", "C0"), ["", "C0"]),
+    ],
+)
+def test_pop_load_frombids_stores_the_reference_name_of_channels_tsv(
+    tmp_path: Path, references: tuple[str, str], expected: list[str]
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_channels.tsv").write_text(
+        f"name\ttype\tunits\treference\nC0\tEEG\tuV\t{references[0]}\nC1\tEEG\tuV\t{references[1]}\n"
+    )
+
+    eeg = pop_load_frombids(str(edf_path), bidsevent=False, infer_locations=False, verbose=False)
+
+    assert [loc["ref"] for loc in eeg["chanlocs"]] == expected
+
+
+def test_pop_load_frombids_keeps_the_header_reference_where_channels_tsv_has_none(tmp_path: Path) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    header = _write_brainvision_bids(tmp_path, orientation="MULTIPLEXED")
+    (header.parent / "sub-01_task-rest_channels.tsv").write_text(
+        "name\ttype\tunits\treference\nCz\tEEG\tµV\tn/a\nPz\tEEG\tµV\tFz\n", encoding="utf-8"
+    )
+
+    eeg = pop_load_frombids(str(header), bidsevent=False, infer_locations=False, verbose=False)
+
+    assert [loc["ref"] for loc in eeg["chanlocs"]] == ["A1", "Fz"]
 
 
 def test_montage_inference_uses_packaged_montage_resources() -> None:
