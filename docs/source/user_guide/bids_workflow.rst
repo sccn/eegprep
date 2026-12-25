@@ -331,6 +331,12 @@ Derivative files written as EEGLAB ``.set`` files can be loaded directly with
    derivative_files = bids_list_eeg_files("/path/to/bids-root/derivatives/eegprep")
    EEG = pop_load_frombids(derivative_files[0])
 
+Each processed recording's ``*_eeg.json`` sidecar takes ``PowerLineFrequency``
+from the input dataset, including shared JSON files above the recording, and
+writes ``"n/a"`` only when the dataset does not give a value. To update
+derivatives written by an older version, run ``bids_preproc`` again with
+``SkipIfPresent=False``.
+
 GUI and Console Workflow
 ========================
 
