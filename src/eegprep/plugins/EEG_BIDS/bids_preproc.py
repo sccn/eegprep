@@ -80,7 +80,10 @@ def _saved_from(fpath: str, fn: str) -> bool:
     try:
         with eeg_checkset_strict_mode(False):
             saved = pop_loadset(fpath)
-    except OSError as e:
+    except PermissionError:
+        raise
+    except (OSError, ValueError) as e:
+        _check_read_access(fpath)
         logger.warning(f"Failed to load existing derivative file {fpath}: {e}. Recomputing.")
         return False
     etc = saved.get('etc')
@@ -721,15 +724,20 @@ def bids_preproc(
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
-        if SkipIfPresent and all(os.path.exists(p) for p in needed_files) and all(can_reuse(p) for p in needed_files):
-            logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
-            with eeg_checkset_strict_mode(False):
-                EEG = pop_loadset(needed_files[-1]) if ReturnData else None
-            with _lock:
-                _n_skipped.value += 1
-                return EEG
-
+        skipped = False
         try:
+            if (
+                SkipIfPresent
+                and all(os.path.exists(p) for p in needed_files)
+                and all(can_reuse(p) for p in needed_files)
+            ):
+                logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
+                with eeg_checkset_strict_mode(False):
+                    EEG = pop_loadset(needed_files[-1]) if ReturnData else None
+                with _lock:
+                    _n_skipped.value += 1
+                skipped = True
+                return EEG
             # if we get here we need to process at least one stage
             EEG = None
 
@@ -1272,18 +1280,19 @@ def bids_preproc(
                 _n_skipped.value += 1
             return None
         finally:
-            for st in SkippedStages:
-                report[st] = {"Applied": False}
+            if not skipped:
+                for st in SkippedStages:
+                    report[st] = {"Applied": False}
 
-            # rewrite report
-            if WithReport:
-                logger.info(f"Writing report to {fpath_report}")
-                try:
-                    os.makedirs(os.path.dirname(fpath_report), exist_ok=True)
-                    with open(fpath_report, 'w', newline='\n') as f:
-                        json.dump(_json_safe(json_safe(report)), f, indent=4, allow_nan=False)
-                except OSError as e:
-                    logger.error(f"Failed to write report file {fpath_report}: {e}")
+                # rewrite report
+                if WithReport:
+                    logger.info(f"Writing report to {fpath_report}")
+                    try:
+                        os.makedirs(os.path.dirname(fpath_report), exist_ok=True)
+                        with open(fpath_report, 'w', newline='\n') as f:
+                            json.dump(_json_safe(json_safe(report)), f, indent=4, allow_nan=False)
+                    except OSError as e:
+                        logger.error(f"Failed to write report file {fpath_report}: {e}")
 
     elif os.path.isdir(root):
         OutputDir = _checked_outputdir(OutputDir, root)

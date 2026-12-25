@@ -615,13 +615,30 @@ class TestCoordsToMm(unittest.TestCase):
                 np.testing.assert_array_equal(out, original * factor)
 
 
-def _dataset_with_cleaned_file(tmp_path):
+def _dataset_with_cleaned_file(tmp_path, second_format=False):
     pytest.importorskip("bids")
     root = tmp_path / "ds"
     (root / "sub-01" / "eeg").mkdir(parents=True)
     (root / "README").write_text("Sample EEG recording")
     EEG = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60])
-    pop_saveset(EEG, str(root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"))
+    recording = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    pop_saveset(EEG, str(recording))
+    if second_format:
+        stem = recording.stem
+        np.array([[1, 2], [3, 4]], dtype=np.int16).tofile(recording.with_suffix(".dat"))
+        recording.with_suffix(".vmrk").write_text(
+            f"Brain Vision Data Exchange Marker File, Version 1.0\n\n[Common Infos]\nDataFile={stem}.dat\n",
+            encoding="utf-8",
+        )
+        recording.with_suffix(".vhdr").write_text(
+            "Brain Vision Data Exchange Header File Version 1.0\n"
+            f"\n[Common Infos]\nDataFile={stem}.dat\nMarkerFile={stem}.vmrk\n"
+            "DataFormat=BINARY\nDataType=TIMEDOMAIN\nDataOrientation=VECTORIZED\n"
+            "NumberOfChannels=2\nDataPoints=2\nSamplingInterval=4000\n"
+            "\n[Binary Infos]\nBinaryFormat=INT_16\n"
+            "\n[Channel Infos]\nCh1=Cz,,1,uV\nCh2=Pz,,1,uV\n",
+            encoding="utf-8",
+        )
 
     bids_preproc(str(root), NumJobs=1)
     (cleaned,) = (root / "derivatives").rglob("*desc-cleaned*.set")
@@ -630,8 +647,9 @@ def _dataset_with_cleaned_file(tmp_path):
     return root, cleaned
 
 
-def test_truncated_cleaned_file_is_recomputed(tmp_path):
-    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+@pytest.mark.parametrize("second_format", [False, True])
+def test_truncated_cleaned_file_is_recomputed(tmp_path, second_format):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path, second_format=second_format)
     intact = cleaned.read_bytes()
     cleaned.write_bytes(intact[: len(intact) // 2])
 
@@ -643,9 +661,10 @@ def test_truncated_cleaned_file_is_recomputed(tmp_path):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize("second_format", [False, True])
 @pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", False), (".fdt", True)])
-def test_cleaned_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
-    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+def test_cleaned_file_without_read_access_is_kept(tmp_path, suffix, halve_set, second_format):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path, second_format=second_format)
     protected = cleaned.with_suffix(suffix)
     if halve_set:
         cleaned.write_bytes(cleaned.read_bytes()[: cleaned.stat().st_size // 2])
@@ -661,8 +680,9 @@ def test_cleaned_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
-def test_unused_fdt_without_read_access_does_not_block_the_cleaned_file(tmp_path):
-    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+@pytest.mark.parametrize("second_format", [False, True])
+def test_unused_fdt_without_read_access_does_not_block_the_cleaned_file(tmp_path, second_format):
+    root, cleaned = _dataset_with_cleaned_file(tmp_path, second_format=second_format)
     pop_saveset(pop_loadset(str(cleaned)), str(cleaned), savemode="onefile")
     unused = cleaned.with_suffix(".fdt")
     unused.chmod(0)
@@ -954,6 +974,58 @@ def test_paired_formats_repeat_with_ica_reuses_ica_file(paired_format_bids):
     third = bids_preproc(str(set_path), **options, WithICA=True)
     assert third["data"].shape == (32, 2305)
     assert {path: path.stat().st_mtime_ns for path in ica_files} == {path: mtimes_before[path] for path in ica_files}
+
+
+def test_paired_formats_rebuilds_truncated_derivatives(paired_format_bids):
+    root, set_path, _edf_path, options = paired_format_bids
+
+    first = bids_preproc(str(set_path), **options)
+    assert first["data"].shape == (32, 30504)
+    derivatives = root / "derivatives"
+    (cleaned,) = derivatives.rglob("*desc-cleaned*.set")
+    for final in derivatives.rglob("*desc-final*.set"):
+        final.unlink()
+    cleaned.write_bytes(cleaned.read_bytes()[: cleaned.stat().st_size // 2])
+
+    rebuilt = bids_preproc(str(set_path), **options)
+    assert rebuilt is not None
+    assert rebuilt["data"].shape == (32, 30504)
+
+    bids_preproc(str(root), **{**options, "ReturnData": False})
+    (final,) = derivatives.rglob("*desc-final*.set")
+    final.write_bytes(final.read_bytes()[: final.stat().st_size // 2])
+
+    assert bids_preproc(str(root), **{**options, "ReturnData": False}) is None
+    assert pop_loadset(str(final))["data"].shape == (19, 1228)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", True)])
+def test_paired_formats_folder_unreadable_derivative_does_not_stop_run(paired_format_bids, suffix, halve_set):
+    root, _set_path, edf_path, options = paired_format_bids
+    sub2_dir = root / "sub-02" / "eeg"
+    sub2_dir.mkdir(parents=True)
+    shutil.copyfile(edf_path, sub2_dir / "sub-02_task-rest_eeg.edf")
+
+    initial = bids_preproc(str(root), **options)
+    assert [eeg["data"].shape for eeg in initial] == [(19, 1228), (19, 1228)]
+
+    (cleaned,) = (root / "derivatives").rglob("sub-01*desc-cleaned*.set")
+    pop_saveset(pop_loadset(str(cleaned)), str(cleaned), savemode="twofiles")
+    protected = cleaned.with_suffix(suffix)
+    if halve_set:
+        cleaned.write_bytes(cleaned.read_bytes()[: cleaned.stat().st_size // 2])
+    contents = {path: path.read_bytes() for path in (cleaned, cleaned.with_suffix(".fdt"))}
+    protected.chmod(0)
+    try:
+        results = bids_preproc(str(root), **options)
+        assert results[0] is None
+        assert results[1] is not None
+        assert results[1]["data"].shape == (19, 1228)
+        assert protected.stat().st_mode & 0o777 == 0
+    finally:
+        protected.chmod(0o600)
+    assert {path: path.read_bytes() for path in contents} == contents
 
 
 if __name__ == '__main__':
