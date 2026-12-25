@@ -395,6 +395,28 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
     assert filters == json.loads((fresh / sidecar).read_text())["SoftwareFilters"]
 
 
+@pytest.mark.parametrize("keep_report", [True, False])
+def test_report_lists_resampling_of_loaded_cleaned_file(sidecar_recording, keep_report):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "eegprep"
+    sidecar = out / src.relative_to(root).with_suffix(".json")
+    options = dict(OutputDir=str(out), **common)
+
+    assert bids_preproc(str(src), SamplingRate=100, **options) is not None
+    (report_path,) = out.rglob("*desc-report*_eeg.json")
+    if not keep_report:
+        report_path.unlink()
+    eeg = bids_preproc(str(src), EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **options)
+
+    assert eeg["srate"] == 100
+    assert json.loads(report_path.read_text())["Resample"] == {"Applied": True, "SamplingRate": 100}
+    assert json.loads(sidecar.read_text())["SoftwareFilters"]["pop_resample"] == {"SamplingRate": 100}
+
+    eeg = bids_preproc(str(src), SkipIfPresent=False, **options)
+    assert eeg["srate"] == 128
+    assert json.loads(report_path.read_text())["Resample"] == {"Applied": False}
+
+
 class TestWriteEventsTsv(unittest.TestCase):
     """events.tsv onsets use 1-based, possibly fractional, sample latencies."""
 
