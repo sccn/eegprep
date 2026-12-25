@@ -262,7 +262,8 @@ Important processing options:
      - Run ICA after cleaning. Use this only when the data length and runtime
        budget are appropriate.
    * - ``WithICLabel``
-     - Classify components after ICA. Needs the ``iclabel`` extra
+     - Classify components after ICA and remove those with a Muscle or Eye
+       probability above 0.9 without prompting. Needs the ``iclabel`` extra
        (``uv add "eegprep[iclabel]"``).
    * - ``ReturnData``
      - Return final EEG dictionaries instead of only writing derivatives. This
@@ -270,6 +271,12 @@ Important processing options:
    * - ``NumJobs`` / ``ReservePerJob``
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
+
+With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
+hash. A new label for a later stage reuses the saved files of the earlier
+stages, and the renamed stage is written under its new label. With ICLabel, the
+ICA file is saved only when ``MinimizeDiskUsage=False``. Without it, the ICA can
+run again.
 
 For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
@@ -374,8 +381,9 @@ changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
 
-With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
-hash. A new label for a later stage reuses the saved files of the earlier
-stages, and the renamed stage is written under its new label. With ICLabel, the
-ICA file is saved only when ``MinimizeDiskUsage=False``. Without it, the ICA can
-run again.
+When cleaning, ICA or ICLabel runs again for a recording, ``bids_preproc``
+removes its matching files for later stages and rebuilds the stages you
+requested. For example, if you delete the ``desc-cleaned`` files, the next run
+repeats cleaning and removes the old ICA and ICLabel files, even if you do not
+request those stages. Deleting other stage files does not always start a
+rebuild. To repeat everything, set ``SkipIfPresent=False``.
