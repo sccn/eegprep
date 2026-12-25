@@ -618,10 +618,10 @@ bad before being removed. Default 0.5.</p>
 <dt>BurstCriterionRefTolerances<span class="classifier">tuple(float, float) or ‘off’</span></dt><dd><p>Power Z-score tolerances for selecting calibration windows in ASR. ‘off’ uses
 all data. Default (-inf, 5.5).</p>
 </dd>
-<dt>BurstRejection<span class="classifier">bool</span></dt><dd><p>‘on’ to reject (drop) burst segments instead of reconstructing with ASR,
-‘off’ to apply ASR repair. Default ‘off’. If no unchanged stretch
-longer than five samples remains, burst rejection logs a warning and
-returns zero samples, one boundary event and an all-false
+<dt>BurstRejection<span class="classifier">bool or ‘on’/’off’ or None</span></dt><dd><p>True or ‘on’ rejects burst segments. False (default), ‘off’ or None
+repairs them with ASR. Other values raise ValueError. If no unchanged
+stretch longer than five samples remains, burst rejection logs a warning
+and returns zero samples, one boundary event and an all-false
 <code class="docutils literal notranslate"><span class="pre">etc['clean_sample_mask']</span></code> of the original length.</p>
 </dd>
 <dt>WindowCriterionTolerances<span class="classifier">tuple(float, float) or ‘off’</span></dt><dd><p>Power Z-score bounds for final window removal. ‘off’ disables this stage.
@@ -689,7 +689,7 @@ It is the same object as EEG when the window stage is off.</p>
 <li><p><strong>ChannelCriterionMaxBadTime</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p></li>
 <li><p><strong>BurstCriterionRefMaxBadChns</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 <li><p><strong>BurstCriterionRefTolerances</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Tuple" title="(in Python v3.15)"><em>Tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>] </em><em>| </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
-<li><p><strong>BurstRejection</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>)</p></li>
+<li><p><strong>BurstRejection</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 <li><p><strong>WindowCriterionTolerances</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Tuple" title="(in Python v3.15)"><em>Tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>] </em><em>| </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 <li><p><strong>FlatlineCriterion</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 <li><p><strong>NumSamples</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>

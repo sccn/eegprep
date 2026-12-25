@@ -568,6 +568,12 @@ earlier runs. The report still keeps the full error history in <code class="docu
 description. Previously, it raised <code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code> before processing
 any recording if the folder was missing and the dataset root had no extra
 file to copy, such as a README or <code class="docutils literal notranslate"><span class="pre">participants.tsv</span></code>. (#1394)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> treated <code class="docutils literal notranslate"><span class="pre">BurstRejection='off'</span></code> as on. Because <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code>
+passes <code class="docutils literal notranslate"><span class="pre">'off'</span></code> by default, it removed burst segments instead of repairing them
+with ASR. To recompute existing derivatives made with this default, rerun
+<code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> with <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>. Both <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> and
+<code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> now raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for unrecognized <code class="docutils literal notranslate"><span class="pre">BurstRejection</span></code>
+values. (#1390)</p></li>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">WithICLabel=True</span></code>, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now removes flagged components without
 opening the <code class="docutils literal notranslate"><span class="pre">pop_subcomp</span></code> dialog, so batch runs no longer wait for an answer. (#1389)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now marks the step that failed as <code class="docutils literal notranslate"><span class="pre">Error</span></code> in the recording report when earlier steps were loaded from cached files or no channels needed interpolation. (#1382)</p></li>
