@@ -575,8 +575,10 @@ recording:</p>
 <code class="docutils literal notranslate"><span class="pre">.vhdr</span></code>, EDF, and BDF EEG files. Sidecars can replace or merge metadata,
 events, and channel information into the returned EEG dictionary.</p>
 <p>BrainVision headers, including multiplexed and vectorized binary data, are
-read with <code class="docutils literal notranslate"><span class="pre">pop_loadbv</span></code>. The header reference stays on each channel, and the
-dataset reference stays <code class="docutils literal notranslate"><span class="pre">common</span></code>. A sidecar <code class="docutils literal notranslate"><span class="pre">EEGReference</span></code> value is kept
+read with <code class="docutils literal notranslate"><span class="pre">pop_loadbv</span></code>. Each channel uses the text in the <code class="docutils literal notranslate"><span class="pre">reference</span></code> column
+of <code class="docutils literal notranslate"><span class="pre">channels.tsv</span></code> unless the column is absent or the cell is blank or <code class="docutils literal notranslate"><span class="pre">n/a</span></code>,
+in which case it keeps the reference from the file. The dataset reference
+stays <code class="docutils literal notranslate"><span class="pre">common</span></code>. A sidecar <code class="docutils literal notranslate"><span class="pre">EEGReference</span></code> value is kept
 in <code class="docutils literal notranslate"><span class="pre">EEG[&quot;etc&quot;][&quot;BIDS&quot;]</span></code>. <code class="docutils literal notranslate"><span class="pre">report[&quot;ImporterUsed&quot;]</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;pop_loadbv&quot;</span></code> for
 these files.</p>
 <p>EDF and BDF recordings are decoded by EEGPrep itself, with the calibration and
