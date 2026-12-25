@@ -581,6 +581,8 @@ with ASR. To recompute existing derivatives made with this default, rerun
 values. (#1390)</p></li>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">WithICLabel=True</span></code>, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now removes flagged components without
 opening the <code class="docutils literal notranslate"><span class="pre">pop_subcomp</span></code> dialog, so batch runs no longer wait for an answer. (#1389)</p></li>
+<li><p>When interpolation is requested and all channels survive, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code>
+now reports that <code class="docutils literal notranslate"><span class="pre">ChannelInterp</span></code> was unnecessary and explains why. (#1385)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now marks the step that failed as <code class="docutils literal notranslate"><span class="pre">Error</span></code> in the recording report when earlier steps were loaded from cached files or no channels needed interpolation. (#1382)</p></li>
 <li><p>With burst rejection on, the third output of <code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> now contains
 the retained samples with their values from before ASR. The first output
