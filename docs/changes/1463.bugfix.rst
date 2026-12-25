@@ -1,0 +1,3 @@
+``bids_preproc`` now accepts NumPy arrays of names for ``EpochEvents`` and
+``OnlyModalities``. Previously, these arrays could cause an epoching error
+or stop preprocessing with a ``ValueError``.
