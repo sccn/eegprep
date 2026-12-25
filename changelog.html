@@ -536,6 +536,11 @@ still affect the hash because they can change the cleaned data. (#1474)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now accepts NumPy arrays of names for <code class="docutils literal notranslate"><span class="pre">EpochEvents</span></code> and
 <code class="docutils literal notranslate"><span class="pre">OnlyModalities</span></code>. Previously, these arrays could cause an epoching error
 or stop preprocessing with a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. (#1463)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now reads names in <code class="docutils literal notranslate"><span class="pre">channels.tsv</span></code> and <code class="docutils literal notranslate"><span class="pre">electrodes.tsv</span></code>
+and references in <code class="docutils literal notranslate"><span class="pre">channels.tsv</span></code> as text. With <code class="docutils literal notranslate"><span class="pre">channels.tsv</span></code> present, names
+such as <code class="docutils literal notranslate"><span class="pre">01</span></code> keep their leading zeros and match their channel types and
+electrode positions. Previously, the import skipped the types or stopped
+with a <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. (#1461)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_loadstudy</span></code> now reports a <code class="docutils literal notranslate"><span class="pre">.study</span></code> file it cannot read, such as a file cut
 short or a git-annex pointer file whose content was not fetched, with a
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> that names the file and says how to recover. The original error is
