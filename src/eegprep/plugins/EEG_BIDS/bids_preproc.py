@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import hashlib
 import json
@@ -716,12 +717,22 @@ def bids_preproc(
                             logger.error(f"Failed to save stage {stage_num} ({stage_name}): {e}")
 
                 def drop_stale(*fpaths):
-                    for fpath in fpaths:
-                        # The .fdt can be left alone if an earlier removal failed halfway.
-                        for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
-                            if os.path.exists(path):
-                                logger.info(f"Removing {path} because an earlier stage was recomputed.")
-                                os.remove(path)
+                    # The .fdt can be left alone if an earlier removal failed halfway.
+                    pairs = [(fpath, os.path.splitext(fpath)[0] + '.fdt') for fpath in fpaths]
+                    stale = [path for pair in pairs for path in pair if os.path.exists(path)]
+                    unreadable = [path for path in stale if SkipIfPresent and not os.access(path, os.R_OK)]
+                    # Refuse before the first removal, so a protected dataset stays complete.
+                    for set_path, fdt_path in pairs:
+                        for path in (set_path, fdt_path):
+                            if path in unreadable and os.path.exists(set_path):
+                                raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), path)
+                    for path in stale:
+                        if path in unreadable:
+                            # An .fdt without its .set is never loaded. The stage that would replace it checks it.
+                            logger.warning(f"Keeping {path}, which cannot be read and has no .set file.")
+                            continue
+                        logger.info(f"Removing {path} because an earlier stage was recomputed.")
+                        os.remove(path)
 
                 def select_channels(EEG, report=None):
                     """Apply channel selection, optionally update the provided report in-place."""
