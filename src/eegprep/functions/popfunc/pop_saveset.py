@@ -3,7 +3,9 @@
 import copy
 import json
 import os
+import stat
 import sys
+import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -33,6 +35,26 @@ def _same_path(left: Path, right: Path) -> bool:
         return left.resolve() == right.resolve()
     except OSError:
         return left.absolute() == right.absolute()
+
+
+def _existing_mode(*paths: str | Path) -> int | None:
+    """Return the first existing file's access bits, if applicable."""
+    if os.name == "nt":  # chmod on Windows only sets the read-only flag.
+        return None
+    for path in paths:
+        try:
+            return stat.S_IMODE(os.stat(path).st_mode) & 0o777
+        except FileNotFoundError:
+            continue
+    return None
+
+
+def _private_temporary(destination: str | Path) -> str:
+    """Create an owner-only temporary file beside the destination."""
+    directory, name = os.path.split(os.path.abspath(destination))
+    handle, path = tempfile.mkstemp(prefix=f"{name}.", suffix=".tmp", dir=directory)
+    os.close(handle)
+    return path
 
 
 class _MappedFileInUse(ValueError):
