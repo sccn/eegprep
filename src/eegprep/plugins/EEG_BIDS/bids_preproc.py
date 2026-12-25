@@ -104,6 +104,14 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
             logger.error(f"Failed to copy {srcpath} to {dstpath}: {e}")
 
 
+def _check_read_access(fpath: str) -> None:
+    """Raise PermissionError if a stored .set file or its .fdt file cannot be opened."""
+    for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
+        if os.path.exists(path):
+            with open(path, 'rb'):
+                pass
+
+
 def _write_events_tsv(EEG: dict, fpath: str) -> None:
     """Write EEG['event'] to a BIDS events.tsv (onset/duration in seconds).
 
@@ -742,6 +750,9 @@ def bids_preproc(
                         report["ChannelSelection"] = {"Applied": False}
                     return EEG
 
+                if SkipIfPresent and not os.path.exists(fpath_cln):
+                    # an .fdt left without its .set may hold the only copy of the samples
+                    _check_read_access(fpath_cln)
                 if os.path.exists(fpath_cln) and SkipIfPresent:
                     logger.info(f"Found {fpath_cln}, skipping clean_artifacts stage.")
                     try:
