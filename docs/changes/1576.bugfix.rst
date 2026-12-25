@@ -1,0 +1,5 @@
+``std_checkset``, ``std_editset``, ``pop_study`` and ``EEGPrepSession`` now
+keep each ``STUDY['datasetinfo']`` row with its own dataset after datasets are
+deleted through the GUI menu, ``pop_delset`` or direct ``ALLEEG`` removals, and
+raise a ``ValueError`` when a direct ``ALLEEG`` removal leaves unsaved datasets
+with the same ``setname`` that cannot be matched unambiguously.

@@ -21,6 +21,7 @@ from eegprep.functions.studyfunc._study_utils import (
     _datasetinfo_list,
     as_alleeg_list,
     build_matlab_call,
+    datasetinfo_rows,
     ensure_study,
     format_components_button,
     matlab_flat_commands,
@@ -207,12 +208,19 @@ def _warn_missing_session_one(study: dict[str, Any]) -> None:
 
 def _dialog_datasetinfo(study: dict[str, Any], ALLEEG: Any) -> list[dict[str, Any]]:
     existing = _datasetinfo_list(study.get("datasetinfo"))
-    if existing:
-        slots = _alleeg_slots(ALLEEG)
-        if len(existing) == len(slots) and not all(slots):
-            existing = [info for info, slot in zip(existing, slots) if slot]
-        return existing
-    return [dict(_raw_datasetinfo_from_eeg(eeg), comps=[]) for eeg in as_alleeg_list(ALLEEG)]
+    slots = _alleeg_slots(ALLEEG)
+    datasets = [slot for slot in slots if slot]
+    if any(existing):
+        if not datasets and len(existing) != len(slots):
+            return existing
+        rows = datasetinfo_rows(existing, slots)
+        while rows and rows[-1] is None:
+            rows.pop()
+        return [
+            existing[row] if row is not None and existing[row] else dict(_raw_datasetinfo_from_eeg(eeg), comps=[])
+            for row, eeg in zip(rows, datasets)
+        ]
+    return [dict(_raw_datasetinfo_from_eeg(eeg), comps=[]) for eeg in datasets]
 
 
 def _shown_row_values(row: int, records: list[dict[str, Any]], saved: dict[str, Any]) -> dict[str, str]:

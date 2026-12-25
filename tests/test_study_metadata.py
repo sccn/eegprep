@@ -689,6 +689,81 @@ def test_std_checkset_drops_the_datasetinfo_row_of_a_deleted_dataset():
     assert [eeg["setname"] for eeg in datasets] == ["one", "three"]
 
 
+def test_std_checkset_matches_rows_after_direct_alleeg_delete_and_append():
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S01", condition="a"),
+            _eeg("two", subject="S02", condition="b"),
+            _eeg("three", subject="S03", condition="c"),
+        ],
+        name="DirectDelete",
+    )
+    trimmed = list(alleeg)
+    del trimmed[0]
+
+    checked, datasets = std_checkset(study, trimmed)
+
+    rows = [(info["index"], info["filename"], info["subject"], info["condition"]) for info in checked["datasetinfo"]]
+    assert rows == [(1, "two.set", "S02", "b"), (2, "three.set", "S03", "c")]
+    assert checked["subject"] == ["S02", "S03"]
+    assert checked["condition"] == ["b", "c"]
+    assert [eeg["filename"] for eeg in datasets] == ["two.set", "three.set"]
+
+    grown = list(alleeg)
+    del grown[0]
+    grown.append(_eeg("four", subject="S04", condition="d"))
+
+    checked_grown, grown_datasets = std_checkset(study, grown)
+
+    grown_rows = [
+        (info["index"], info["filename"], info["subject"], info["condition"]) for info in checked_grown["datasetinfo"]
+    ]
+    assert grown_rows == [
+        (1, "two.set", "S02", "b"),
+        (2, "three.set", "S03", "c"),
+        (3, "four.set", "S04", "d"),
+    ]
+    assert checked_grown["subject"] == ["S02", "S03", "S04"]
+    assert checked_grown["condition"] == ["b", "c", "d"]
+    assert [eeg["filename"] for eeg in grown_datasets] == ["two.set", "three.set", "four.set"]
+
+
+def test_std_checkset_raises_on_ambiguous_unsaved_datasets_after_direct_delete():
+    sets = []
+    for subject, condition in (("S01", "a"), ("S02", "b"), ("S03", "c")):
+        eeg = _eeg("same", subject=subject, condition=condition)
+        eeg["filename"] = ""
+        sets.append(eeg)
+    study, alleeg = pop_study(None, sets, name="Ambiguous")
+    del alleeg[0]
+
+    with pytest.raises(ValueError, match="same"):
+        std_checkset(study, alleeg)
+
+
+def test_std_checkset_keeps_row_metadata_when_a_file_is_renamed():
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S01", condition="a"),
+            _eeg("two", subject="S02", condition="b"),
+            _eeg("three", subject="S03", condition="c"),
+        ],
+        name="Rename",
+    )
+    alleeg[0] = {**alleeg[0], "filename": "one_renamed.set", "subject": "", "condition": ""}
+
+    checked, _datasets = std_checkset(study, alleeg)
+
+    rows = [(info["index"], info["filename"], info["subject"], info["condition"]) for info in checked["datasetinfo"]]
+    assert rows == [
+        (1, "one_renamed.set", "S01", "a"),
+        (2, "two.set", "S02", "b"),
+        (3, "three.set", "S03", "c"),
+    ]
+
+
 def test_pop_study_edit_keeps_metadata_with_its_dataset_after_a_delete():
     study, alleeg = pop_study(
         None,
