@@ -206,6 +206,11 @@ If the events file provides a ``sample`` column, the loader uses it instead.
 When timing comes from ``onset``, the loader skips rows with a missing onset
 and keeps the recording's events if no usable onset remains.
 
+For an epoched recording, onsets count from the first sample of the first
+trial with the trials end to end. Each imported event gets
+``epoch = floor(latency / pnts) + 1`` unless the table has an ``epoch``
+column.
+
 Events before the first sample or after the end of the recording (latencies
 outside ``0.5`` to ``pnts * trials + 1``) are removed with a warning when an
 events file is applied, while ``EEG["urevent"]`` keeps every row. With

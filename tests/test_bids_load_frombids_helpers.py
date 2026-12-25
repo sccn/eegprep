@@ -290,6 +290,137 @@ def test_events_outside_the_recording_match_matlab(eeglab_matlab_engine, tmp_pat
     )
 
 
+_EPOCHED_BIDS_TABLES = (
+    (
+        "onsets",
+        "onset\tduration\ttrial_type\n0\t0\tX\n1.5\t0\tX\n2.25\t0\tX\n",
+        [1, 151, 226],
+        [1, 2, 3],
+    ),
+    (
+        "boundaries",
+        "onset\tduration\ttrial_type\n0.99\t0\tX\n1\t0\tX\n1.985\t0\tX\n2.99\t0\tX\n3.5\t0\tX\n",
+        [100, 101, 199.5],
+        [2, 2, 2],
+    ),
+    (
+        "epoch_column",
+        "onset\tduration\ttrial_type\tepoch\n0\t0\tX\t3\n1.5\t0\tX\t1\n",
+        [151, 1],
+        [1, 3],
+    ),
+    (
+        "sample_column",
+        "onset\tduration\tsample\ttrial_type\n0\t0\t150\tX\n2.25\t0\t225\tX\n",
+        [151, 226],
+        [2, 3],
+    ),
+)
+
+
+def _save_epoched_bids_recording(root: Path) -> tuple[Path, Path]:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    eeg["srate"] = EDF_SRATE
+    eeg["xmax"] = (eeg["pnts"] - 1) / EDF_SRATE
+    eeg["times"] = np.linspace(0, eeg["xmax"] * 1000, eeg["pnts"])
+    eeg["event"] = np.array(
+        [{"type": "A", "latency": lat, "duration": 0.0} for lat in (101, 501, 901)],
+        dtype=object,
+    )
+    epoched, _ = pop_epoch(eeg, ["A"], [0, 1])
+    return _save_bids_recording(root, epoched, EDF_SRATE)
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected_latencies", "expected_epochs"),
+    [(rows, latencies, epochs) for _, rows, latencies, epochs in _EPOCHED_BIDS_TABLES],
+    ids=[name for name, *_ in _EPOCHED_BIDS_TABLES],
+)
+def test_pop_load_frombids_sets_event_epoch_for_epoched_recording(
+    tmp_path: Path,
+    rows: str,
+    expected_latencies: list[float],
+    expected_epochs: list[int],
+) -> None:
+    recording, events = _save_epoched_bids_recording(tmp_path)
+    events.write_text(rows)
+
+    imported = pop_load_frombids(str(recording), verbose=False)
+
+    assert imported["trials"] == 3
+    assert imported["pnts"] == 100
+    np.testing.assert_allclose(
+        [event["latency"] for event in imported["event"]],
+        expected_latencies,
+        rtol=0,
+        atol=1e-9,
+    )
+    assert all(isinstance(event["epoch"], (int, np.integer)) for event in imported["event"])
+    assert [int(event["epoch"]) for event in imported["event"]] == expected_epochs
+    for k in range(imported["trials"]):
+        expected_indices = [i for i, epoch_num in enumerate(expected_epochs) if epoch_num == k + 1]
+        assert [int(idx) for idx in imported["epoch"][k]["event"]] == expected_indices
+
+
+@pytest.mark.parametrize("mode", ["merge", "append"])
+def test_pop_load_frombids_merge_and_append_set_event_epoch(tmp_path: Path, mode: str) -> None:
+    recording, events = _save_epoched_bids_recording(tmp_path)
+    events.write_text(_EPOCHED_BIDS_TABLES[0][1])
+
+    imported = pop_load_frombids(str(recording), bidsevent=mode, verbose=False)
+
+    assert len(imported["event"]) == 6
+    np.testing.assert_allclose(
+        [event["latency"] for event in imported["event"]],
+        [1, 1, 101, 151, 201, 226],
+        rtol=0,
+        atol=1e-9,
+    )
+    assert [int(event["epoch"]) for event in imported["event"]] == [1, 1, 2, 2, 3, 3]
+    assert [[int(idx) for idx in trial["event"]] for trial in imported["epoch"]] == [
+        [0, 1],
+        [2, 3],
+        [4, 5],
+    ]
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [rows for _, rows, *_ in _EPOCHED_BIDS_TABLES[:3]],
+    ids=[name for name, *_ in _EPOCHED_BIDS_TABLES[:3]],
+)
+def test_pop_load_frombids_epoched_events_match_matlab(
+    eeglab_matlab_engine,
+    tmp_path: Path,
+    rows: str,
+) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
+    recording, events = _save_epoched_bids_recording(tmp_path)
+    events.write_text(rows)
+    imported = pop_load_frombids(str(recording), verbose=False)
+
+    output = tmp_path / "epoched_events.mat"
+    file, tsv, mat = (path.as_posix().replace("'", "''") for path in (recording, events, output))
+    eeglab_matlab_engine.eval(
+        f"EEG = pop_loadset('{file}'); "
+        f"EEG = bids_importeventfile(EEG, '{tsv}', 'eventtype', 'trial_type'); "
+        "latencies = double([EEG.event.latency]); "
+        "epochs = double([EEG.event.epoch]); "
+        f"save('{mat}', 'latencies', 'epochs', '-v7'); "
+        "clear EEG latencies epochs;",
+        nargout=0,
+    )
+    reference = scipy.io.loadmat(output)
+    np.testing.assert_array_equal(
+        [event["latency"] for event in imported["event"]],
+        reference["latencies"].ravel(),
+    )
+    np.testing.assert_array_equal(
+        [int(event["epoch"]) for event in imported["event"]],
+        reference["epochs"].ravel().astype(int),
+    )
+
+
 def test_pop_load_frombids_skips_missing_onset_before_epoching(tmp_path: Path) -> None:
     recording = _write_edf_bids_dataset(tmp_path)
     recording.with_name("sub-01_task-x_events.tsv").write_text(
