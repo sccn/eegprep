@@ -262,7 +262,8 @@ Important processing options:
      - Run ICA after cleaning. Use this only when the data length and runtime
        budget are appropriate.
    * - ``WithICLabel``
-     - Classify components after ICA. Needs the ``iclabel`` extra
+     - Classify components after ICA and remove those with a Muscle or Eye
+       probability above 0.9 without prompting. Needs the ``iclabel`` extra
        (``uv add "eegprep[iclabel]"``).
    * - ``ReturnData``
      - Return final EEG dictionaries instead of only writing derivatives. This
