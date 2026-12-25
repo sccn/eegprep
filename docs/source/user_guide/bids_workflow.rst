@@ -395,3 +395,8 @@ with common average referencing off, the next run with referencing on rebuilds t
 final file using the shorter epochs. The old final file stays in place if epoching
 fails. It also stays if ``SkipIfPresent=True`` and you have no permission to read
 it. The report then names the file, and no new epochs are saved.
+
+With ``UseHashes=True``, each stage, final file and report includes eight
+hexadecimal digits at the end of its ``desc`` label, as in
+``sub-01_task-rest_desc-cleaned5d37ed2d_eeg.set``.
+With ``FinalDesc=''``, the hash alone forms the label, as in ``desc-190fff80``.

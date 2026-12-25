@@ -206,6 +206,13 @@ def _json_safe(obj):
     return obj
 
 
+def _stage_keyword(stage_name: str, options_hash: str) -> str:
+    # With FinalDesc='', a hash still needs a BIDS entity key.
+    if not stage_name and options_hash:
+        return 'desc-' + options_hash
+    return stage_name + options_hash
+
+
 def bids_preproc(
     root: str,
     *,
@@ -355,9 +362,11 @@ def bids_preproc(
         where YourMargin is however much you want to leave to other programs, e.g., 5GB
         (this will depend on what else you expect to be running on the machine).
     UseHashes : bool
-        Whether to bake hashes into intermediate file names; if you experiment
-        with alternative preprocessing settings, it is recommended to enable this or disable
-        the SkipIfPresent option since otherwise the routine may pick up a stale result.
+        Append eight hexadecimal digits from the options hash to the desc label
+        of each stage, final file and report (e.g., desc-cleaned5d37ed2d).
+        With FinalDesc='', the hash itself becomes the label (e.g., desc-190fff80).
+        Enable this or disable SkipIfPresent when changing preprocessing settings
+        to avoid reusing stale results.
     ReturnData : bool
         Whether to return the final EEG data objects as a list. Note that this can use
         quite a lot of memory for large studies and it may be better to iterate over
@@ -521,7 +530,7 @@ def bids_preproc(
     from eegprep.functions.popfunc.eeg_amica import eeg_amica
     from .bids import gen_derived_fpath
 
-    def hash_suffix(ignore: Optional[set] = None, *, prefix='#') -> str:
+    def hash_suffix(ignore: Optional[set] = None) -> str:
         """Get a hash for all options that affect results minus the ones listed in ignore.
 
         Unless UseHashes is False (in which case an empty string is returned).
@@ -554,12 +563,10 @@ def bids_preproc(
         # and collection of options that DO influence results
         proc_options = {k: kwargs[k] for k in sorted(kwargs) if k not in non_proc_options}
         options_str = ','.join([f'{k}:{v!r}' for k, v in proc_options.items()])
-        # get an abbreviated options hash (note: this is only used to uniquely identify
-        # the final result, but we're not currently using that for preproc options)
         hasher = hashlib.sha256()
         hasher.update(options_str.encode('utf-8'))
         options_hash = hasher.hexdigest()[:8]
-        return prefix + options_hash
+        return options_hash
 
     # handle support for legacy parameters and defaults
     ApplyChanlocs = _legacy_override((ApplyChanlocs, 'ApplyChanlocs'), (bidschanloc, 'bidschanloc'), True)
@@ -612,16 +619,22 @@ def bids_preproc(
 
         late_opts = {'WithInterp', 'EpochLimits', 'EpochEvents', 'EpochBaseline', 'CommonAverageReference'}
         fpath_cln = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[0] + hash_suffix(ignore={'WithICA', 'WithICLabel'} | late_opts)
+            fn,
+            outputdir=OutputDir,
+            keyword=_stage_keyword(StageNames[0], hash_suffix(ignore={'WithICA', 'WithICLabel'} | late_opts)),
         )
         fpath_picard = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[1] + hash_suffix(ignore={'WithICLabel'} | late_opts)
+            fn,
+            outputdir=OutputDir,
+            keyword=_stage_keyword(StageNames[1], hash_suffix(ignore={'WithICLabel'} | late_opts)),
         )
         fpath_iclabel = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[2] + hash_suffix(ignore=late_opts)
+            fn, outputdir=OutputDir, keyword=_stage_keyword(StageNames[2], hash_suffix(ignore=late_opts))
         )
         fpath_epoch = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[3] + hash_suffix(ignore={'CommonAverageReference'})
+            fn,
+            outputdir=OutputDir,
+            keyword=_stage_keyword(StageNames[3], hash_suffix(ignore={'CommonAverageReference'})),
         )
         fpath_final = gen_derived_fpath(fn, outputdir=OutputDir, keyword='desc-final' + hash_suffix())
         fpath_report = gen_derived_fpath(

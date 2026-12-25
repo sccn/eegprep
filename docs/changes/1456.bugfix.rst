@@ -1,0 +1,4 @@
+With ``UseHashes=True``, ``bids_preproc`` now writes ``desc-cleaned5d37ed2d``
+instead of ``desc-cleaned#5d37ed2d`` so BIDS readers can read the full label.
+``SkipIfPresent`` no longer finds derivatives with the old ``#`` names, so
+``bids_preproc`` computes them again. You can delete the old files.
