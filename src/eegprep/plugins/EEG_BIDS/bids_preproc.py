@@ -72,10 +72,7 @@ def _stage_file_complete(fpath: str) -> bool:
         return False
     except ValueError as e:
         # Rebuilding a damaged header would also replace its companion samples.
-        samples = os.path.splitext(fpath)[0] + ".fdt"
-        for path in (fpath, samples):
-            if os.path.isfile(path) and not os.access(path, os.R_OK):
-                raise PermissionError(f"Cannot read {path}") from e
+        _check_read_access(fpath)
         logger.warning(f"Cannot read {fpath}: {e}. Recomputing.")
         return False
 
@@ -330,7 +327,9 @@ def bids_preproc(
     SkipIfPresent : bool
         Reuse existing stage files. When cleaning, ICA or ICLabel runs again for
         a recording, its matching later files are removed and the requested
-        stages are rebuilt.
+        stages are rebuilt. A stage with a damaged header or a missing sample
+        file is rebuilt too. The samples of the last output are read, and checked
+        for damage, only with ReturnData=True.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -727,16 +726,34 @@ def bids_preproc(
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
+        EEG = None
+        last_file = needed_files[-1]
+        last_file_readable = True
+        if SkipIfPresent and ReturnData and all(os.path.exists(fn) for fn in needed_files):
+            try:
+                with eeg_checkset_strict_mode(False):
+                    EEG = pop_loadset(last_file)
+            except PermissionError:
+                # the files may be intact, so do not overwrite them
+                raise
+            except (OSError, ValueError) as e:
+                _check_read_access(last_file)
+                logger.error(f"Failed to load existing file {last_file}: {e}. Recomputing.")
+                last_file_readable = False
+
         try:
             reuse_cleaned = SkipIfPresent and _stage_file_complete(fpath_cln)
-            if reuse_cleaned and all(_stage_file_complete(fn) for fn in needed_files if fn != fpath_cln):
+            others_complete = reuse_cleaned and all(
+                _stage_file_complete(fn) for fn in needed_files[:-1] if fn != fpath_cln
+            )
+            if others_complete and last_file_readable and (last_file == fpath_cln or _stage_file_complete(last_file)):
                 logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
-                with eeg_checkset_strict_mode(False):
-                    EEG = pop_loadset(needed_files[-1]) if ReturnData else None
                 WithReport = False  # Keep the original report when skipping the recording.
                 with _lock:
                     _n_skipped.value += 1
                     return EEG
+            # whether only the _final.set file has to be written again
+            repair_final = others_complete and need_final and os.path.exists(fpath_final)
 
             # if we get here we need to process at least one stage
             EEG = None
@@ -1133,7 +1150,10 @@ def bids_preproc(
                                         timerange = [timerange[0] * 1000, timerange[1] * 1000]
                                     EEG = pop_rmbase(EEG, timerange=timerange)
 
-                                pop_saveset(EEG, fpath_epoch)
+                                # A final repair keeps the saved epoch file, unless an earlier
+                                # stage ran again and removed it.
+                                if not repair_final or not os.path.exists(fpath_epoch):
+                                    pop_saveset(EEG, fpath_epoch)
                                 if EpochBaseline is None:
                                     save_stage(EEG, 12, 'epoch')
                                 else:
