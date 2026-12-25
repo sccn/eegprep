@@ -275,6 +275,27 @@ def test_pop_load_frombids_merge_matches_set_events_with_missing_sample(tmp_path
     assert report["NumEventsFromBids"] == 1
 
 
+@pytest.mark.parametrize("sample", ["128.0087", "128"])
+def test_pop_load_frombids_merge_matches_rounded_sample_values(tmp_path: Path, sample: str) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    recording, events_path = _write_set_sample_bids_dataset(tmp_path, 128, [("square", 129.00875)])
+    events_path.write_text(f"onset\tduration\ttrial_type\tsample\n1.000068359\t0\tsquare\t{sample}\n")
+
+    merged, report = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+    assert [(str(e["type"]), float(e["latency"])) for e in merged["event"]] == [("square", 129.00875)]
+    assert report["NumEventsFromBids"] == 0
+
+    events_path.write_text(
+        f"onset\tduration\ttrial_type\tsample\nn/a\t0\tsquare\tn/a\n1.000068359\t0\tsquare\t{sample}\n"
+    )
+    merged_after_drop, report_after_drop = pop_load_frombids(
+        str(recording), bidsevent="merge", verbose=False, return_report=True
+    )
+    assert [(str(e["type"]), float(e["latency"])) for e in merged_after_drop["event"]] == [("square", 129.00875)]
+    assert report_after_drop["NumEventsFromBids"] == 0
+
+
 @pytest.mark.parametrize(("sample", "expected"), MISSING_SAMPLE_CASES)
 def test_missing_sample_latencies_match_matlab_bids_importeventfile(
     eeglab_matlab_engine, tmp_path: Path, sample: str, expected: float
