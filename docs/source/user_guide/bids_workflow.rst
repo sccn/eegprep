@@ -271,6 +271,15 @@ Important processing options:
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
 
+When a recording is present in more than one supported format (for example
+``.edf`` and ``.set`` with the same BIDS name), a folder run processes only
+the first format returned by ``bids_list_eeg_files`` and logs a warning
+naming the skipped files. Passing a single file path processes that format,
+and ``SkipIfPresent=True`` reuses existing derivatives only when they were
+created from that same file. Because all formats of a recording share the same
+derivative filenames, the last format processed replaces the files on disk.
+Pass a different ``OutputDir`` to keep derivatives for more than one format.
+
 For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.
