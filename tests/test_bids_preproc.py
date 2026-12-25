@@ -2,6 +2,7 @@
 Test suite for bids_preproc.py
 """
 
+import importlib
 import json
 import logging
 import os
@@ -15,6 +16,7 @@ import pytest
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.utils.testing import DebuggableTestCase, is_debug
@@ -39,6 +41,47 @@ if curhost in ['ck-carbon', 'MacBook-Pro-10.local', 'MacBook-Pro-10.lan', 'jammi
     reservation = '8GB'
 else:
     reservation = ''
+
+
+def test_iclabel_stage_removes_flagged_components_without_dialog(tmp_path, monkeypatch):
+    pytest.importorskip("bids")
+
+    def dialog_opened(*args, **kwargs):
+        raise AssertionError("pop_subcomp opened a dialog")
+
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.guifunc.questdlg2"), "questdlg2", dialog_opened)
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.popfunc.pop_subcomp"), "inputgui", dialog_opened)
+
+    (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(eeg_dir / "sub-01_task-rest_eeg.set"))
+    derivatives = tmp_path / "derivatives" / "eegprep"
+    derivatives.mkdir(parents=True)
+    stages = tmp_path / "stages"
+
+    bids_preproc(
+        str(tmp_path),
+        NumJobs=1,
+        WithICLabel=True,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        SaveIntermediateStages=True,
+        IntermediateDir=str(stages),
+    )
+
+    output = derivatives / "sub-01" / "eeg"
+    report = json.loads((output / "sub-01_task-rest_desc-report_eeg.json").read_text())
+    assert report["Errors"] == []
+    assert report["ICLabel"] == {"Applied": True}
+
+    before = pop_loadset(str(stages / "sub-01_task-rest_eeg_stage10_iclabel_py.set"))
+    after = pop_loadset(str(output / "sub-01_task-rest_desc-iclabel_eeg.set"))
+    n_flagged = np.count_nonzero(before["reject"]["gcompreject"])
+    assert n_flagged > 0
+    assert after["icaweights"].shape[0] == before["icaweights"].shape[0] - n_flagged
 
 
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
@@ -284,6 +327,74 @@ def test_creates_missing_output_folder(tmp_path):
     assert json.loads(report_path.read_text(encoding="utf-8"))["Errors"] == []
 
 
+def _strict_loads(text):
+    def reject(token):
+        raise ValueError(f"Invalid JSON number {token}")
+
+    return json.loads(text, parse_constant=reject)
+
+
+@pytest.fixture
+def sidecar_recording(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "bids"
+    src = root / "sub-01/eeg/sub-01_task-rest_eeg.set"
+    src.parent.mkdir(parents=True)
+    (root / "dataset_description.json").write_text('{"Name":"test","BIDSVersion":"1.9.0"}')
+    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), point=[1, 2305])
+    pop_saveset(eeg, str(src))
+
+    common = dict(
+        NumJobs=1,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        ReturnData=True,
+    )
+    return root, src, common
+
+
+@pytest.mark.parametrize(
+    "step, use_hashes",
+    [("pop_resample", True), ("eeg_runica", True), ("eeg_runica", False)],
+)
+def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hashes):
+    root, src, common = sidecar_recording
+    reused = root / "derivatives" / "reused"
+    fresh = root / "derivatives" / "fresh"
+    sidecar = src.relative_to(root).with_suffix(".json")
+    enabled = dict(SamplingRate=100) if step == "pop_resample" else dict(WithICA=True)
+    epoch = dict(EpochEvents=["square"], EpochLimits=[-0.2, 0.5])
+    if use_hashes:
+        common["UseHashes"] = True
+        first, second, last = enabled, {}, enabled | epoch
+    else:
+        # Leave the final referenced file for the last run so it rewrites the sidecar.
+        no_reference = dict(CommonAverageReference=False)
+        first, second, last = enabled | no_reference, epoch | no_reference, enabled
+
+    assert bids_preproc(str(src), OutputDir=str(reused), **common, **first) is not None
+    assert bids_preproc(str(src), OutputDir=str(reused), **common, **second) is not None
+    (reused / sidecar).unlink()
+    eeg = bids_preproc(str(src), OutputDir=str(reused), **common, **last)
+    assert bids_preproc(str(src), OutputDir=str(fresh), **common, **last) is not None
+
+    if step == "pop_resample":
+        assert eeg["srate"] == 100
+    else:
+        assert eeg["icaweights"].size > 0
+    report = max(reused.rglob("*_desc-report*_eeg.json"), key=lambda path: path.stat().st_mtime_ns)
+    for steps in (_strict_loads(eeg["etc"]["bids_preproc_steps"]), _strict_loads(report.read_text())):
+        assert steps["CleanArtifacts"]["BurstCriterionRefTolerances"] == ["-inf", 5.5]
+        assert steps["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
+    filters = json.loads((reused / sidecar).read_text())["SoftwareFilters"]
+    assert step in filters
+    assert filters == json.loads((fresh / sidecar).read_text())["SoftwareFilters"]
+
+
 class TestWriteEventsTsv(unittest.TestCase):
     """events.tsv onsets use 1-based, possibly fractional, sample latencies."""
 
@@ -341,6 +452,27 @@ def bids_recording(tmp_path):
     recording = eeg_dir / "sub-01_task-rest_eeg.set"
     pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(recording))
     return ds, recording
+
+
+@pytest.mark.parametrize("cwd", ["sub-01/eeg", "sub-01", "."])
+def test_single_recording_given_by_relative_path(bids_recording, monkeypatch, cwd):
+    ds, recording = bids_recording
+    monkeypatch.chdir(ds / cwd)
+    bids_preproc(
+        os.path.relpath(recording),
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    output = ds / "derivatives" / "eegprep" / "sub-01" / "eeg"
+    assert (output / "sub-01_task-rest_desc-final_eeg.set").is_file()
+    report = output / "sub-01_task-rest_desc-report_eeg.json"
+    assert json.loads(report.read_text(encoding="utf-8"))["Errors"] == []
+    assert not (ds / "sub-01" / "derivatives").exists()
+    assert not (ds / "sub-01" / "eeg" / "derivatives").exists()
 
 
 @pytest.mark.parametrize("outputdir", ["..", "derivatives/..", "{root}"])
@@ -457,6 +589,23 @@ def test_use_hashes_resolves_with_picard(bids_recording):
 
     bids_preproc(str(recording), WithPicard=True, **_HASHED_RUN_OPTIONS)
     assert _derived_set_names(ds) == explicit
+
+
+@pytest.mark.parametrize("given", ["folder", "recording"])
+def test_report_relpath_is_relative_to_dataset_root(bids_recording, given):
+    ds, recording = bids_recording
+    bids_preproc(
+        str(ds if given == "folder" else recording),
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    report = ds / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
+    input_file = json.loads(report.read_text(encoding="utf-8"))["Import"]["InputFile"]
+    assert input_file["Relpath"] == "sub-01/eeg/sub-01_task-rest_eeg.set"
 
 
 class TestCoordsToMm(unittest.TestCase):
