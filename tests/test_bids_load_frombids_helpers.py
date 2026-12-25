@@ -200,6 +200,41 @@ def test_pop_load_frombids_removes_events_outside_the_recording(tmp_path: Path) 
     assert report["NumEventsFromEEGFile"] == 0
     assert sum("Removed 2 of 4 events" in w for w in report["Warnings"]) == 1
 
+    recording.with_name("sub-01_task-x_events.tsv").write_text("onset\tduration\ttrial_type\n-1\t0\tX\n12\t0\tY\n")
+    empty_eeg, empty_report = pop_load_frombids(str(recording), verbose=False, return_report=True)
+    assert len(empty_eeg["event"]) == 0
+    assert [(e["type"], e["latency"]) for e in empty_eeg["urevent"]] == [("X", -99), ("Y", 1201)]
+    assert empty_report["NumEventsFromBids"] == 2
+    assert empty_report["NumEventsFromEEGFile"] == 0
+    assert sum("Removed 2 of 2 events" in w for w in empty_report["Warnings"]) == 1
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        "onset\tduration\ttrial_type\n1.0\t0\tB\n",
+        "onset\tduration\ttrial_type\n-0.5\t0\tA\n1.0\t0\tB\n12.0\t0\tC\n",
+    ],
+    ids=["subset", "all_matching"],
+)
+def test_pop_load_frombids_merge_removes_out_of_range_file_events_when_no_row_is_added(
+    tmp_path: Path, rows: str
+) -> None:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    eeg["data"] = eeg["data"][:, :1000]
+    eeg["pnts"] = 1000
+    embedded = [("A", -49.0), ("B", 101.0), ("C", 1201.0)]
+    eeg["event"] = np.array([{"type": kind, "latency": lat} for kind, lat in embedded], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, EDF_SRATE)
+    events.write_text(rows)
+
+    merged, report = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+    assert report["NumEventsFromBids"] == 0
+    assert report["NumEventsFromEEGFile"] == 3
+    assert [(e["type"], e["latency"], int(e["urevent"])) for e in merged["event"]] == [("B", 101.0, 1)]
+    assert [(e["type"], e["latency"]) for e in merged["urevent"]] == embedded
+    assert sum("Removed 2 of 3 events" in w for w in report["Warnings"]) == 1
+
 
 @pytest.mark.parametrize(
     "rows",

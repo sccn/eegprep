@@ -598,17 +598,20 @@ def pop_load_frombids(
                             f"Merged {count} events from the BIDS events file {fo.filename} "
                             f"into the EEG file {basename}."
                         )
+                    elif len(EEG['event']) and (np.size(EEG['urevent']) == 0 or 'urevent' not in EEG['event'][0]):
+                        for i, ev in enumerate(EEG['event']):
+                            ev['urevent'] = i
+                        EEG['urevent'] = copy.deepcopy(EEG['event'])
 
-                    report["NumEventsFromEEGFile"] = len(EEG['event']) - int(np.sum(keep))
-                    if count:
-                        num_events = len(EEG['event'])
-                        # bids_importeventfile.m:97; urevent keeps every row, as after makeur (line 96).
-                        EEG = eeg_checkset(EEG, 'eventconsistency')
-                        if num_removed := num_events - len(EEG['event']):
-                            warning(
-                                f"Removed {num_removed} of {num_events} events after applying {fo.filename}: "
-                                f"outside the recording, or redundant boundaries."
-                            )
+                    report["NumEventsFromEEGFile"] = len(EEG['event']) - int(count)
+                    num_events = len(EEG['event'])
+                    # bids_importeventfile.m:97; urevent keeps every row, as after makeur (line 96).
+                    EEG = eeg_checkset(EEG, 'eventconsistency')
+                    if num_removed := num_events - len(EEG['event']):
+                        warning(
+                            f"Removed {num_removed} of {num_events} events after applying {fo.filename}: "
+                            f"outside the recording, or redundant boundaries."
+                        )
 
                 except ExceptionUnlessDebug:
                     logger.exception(
