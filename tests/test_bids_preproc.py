@@ -3,6 +3,7 @@ Test suite for bids_preproc.py
 """
 
 import csv
+import importlib
 import json
 import logging
 import os
@@ -160,6 +161,47 @@ def test_unhashed_metadata_keeps_plain_names(tmp_path):
     bids_preproc(recording, UseHashes=False, **options)
     for suffix in METADATA_SUFFIXES:
         assert (out / f'sub-01_task-rest_{suffix}').is_file()
+
+
+def test_iclabel_stage_removes_flagged_components_without_dialog(tmp_path, monkeypatch):
+    pytest.importorskip("bids")
+
+    def dialog_opened(*args, **kwargs):
+        raise AssertionError("pop_subcomp opened a dialog")
+
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.guifunc.questdlg2"), "questdlg2", dialog_opened)
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.popfunc.pop_subcomp"), "inputgui", dialog_opened)
+
+    (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(eeg_dir / "sub-01_task-rest_eeg.set"))
+    derivatives = tmp_path / "derivatives" / "eegprep"
+    derivatives.mkdir(parents=True)
+    stages = tmp_path / "stages"
+
+    bids_preproc(
+        str(tmp_path),
+        NumJobs=1,
+        WithICLabel=True,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        SaveIntermediateStages=True,
+        IntermediateDir=str(stages),
+    )
+
+    output = derivatives / "sub-01" / "eeg"
+    report = json.loads((output / "sub-01_task-rest_desc-report_eeg.json").read_text())
+    assert report["Errors"] == []
+    assert report["ICLabel"] == {"Applied": True}
+
+    before = pop_loadset(str(stages / "sub-01_task-rest_eeg_stage10_iclabel_py.set"))
+    after = pop_loadset(str(output / "sub-01_task-rest_desc-iclabel_eeg.set"))
+    n_flagged = np.count_nonzero(before["reject"]["gcompreject"])
+    assert n_flagged > 0
+    assert after["icaweights"].shape[0] == before["icaweights"].shape[0] - n_flagged
 
 
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
@@ -535,6 +577,27 @@ def bids_recording(tmp_path):
     recording = eeg_dir / "sub-01_task-rest_eeg.set"
     pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(recording))
     return ds, recording
+
+
+@pytest.mark.parametrize("cwd", ["sub-01/eeg", "sub-01", "."])
+def test_single_recording_given_by_relative_path(bids_recording, monkeypatch, cwd):
+    ds, recording = bids_recording
+    monkeypatch.chdir(ds / cwd)
+    bids_preproc(
+        os.path.relpath(recording),
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    output = ds / "derivatives" / "eegprep" / "sub-01" / "eeg"
+    assert (output / "sub-01_task-rest_desc-final_eeg.set").is_file()
+    report = output / "sub-01_task-rest_desc-report_eeg.json"
+    assert json.loads(report.read_text(encoding="utf-8"))["Errors"] == []
+    assert not (ds / "sub-01" / "derivatives").exists()
+    assert not (ds / "sub-01" / "eeg" / "derivatives").exists()
 
 
 @pytest.mark.parametrize("outputdir", ["..", "derivatives/..", "{root}"])
