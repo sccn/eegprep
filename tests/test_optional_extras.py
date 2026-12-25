@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import eegprep
 from eegprep.extras import (
     OPTIONAL_LIBRARIES,
     PUBLIC_EXTRAS,
@@ -30,7 +31,10 @@ from eegprep.extras import (
 from eegprep.functions.miscfunc.misc import num_jobs_from_reservation
 from eegprep.functions.adminfunc.plugin_menu import OPTIONAL_READERS
 from eegprep.functions.popfunc.pop_biosig import pop_biosig
+from eegprep.functions.popfunc.pop_fileio import _read_recording
 from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+from eegprep.plugins.EEG_BIDS.bids_tools import _load_recording
+from tests.test_pop_loadbv import _write_binary_brainvision
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = REPO_ROOT / "src" / "eegprep"
@@ -114,6 +118,31 @@ def test_psutil_and_pyedflib_stay_in_the_base_but_not_under_emscripten() -> None
     for name in EMSCRIPTEN_MARKED:
         marker = requirements[name].partition(";")[2].replace(" ", "")
         assert marker == "sys_platform!='emscripten'", (name, requirements[name])
+
+
+@pytest.fixture
+def without_neuroscan(monkeypatch):
+    monkeypatch.setattr(eegprep, "_plugin_functions", lambda: {})
+    for name in ("loadcnt", "loadeeg", "pop_loadcnt", "pop_loadeeg"):
+        monkeypatch.delitem(vars(eegprep), name, raising=False)
+
+
+def test_missing_neuroscan_import_names_the_plugin(without_neuroscan):
+    with pytest.raises(ImportError, match="pip install -U eeglab_neuroscanio"):
+        exec("from eegprep import pop_loadcnt", {})
+
+
+@pytest.mark.parametrize("reader", [_read_recording, _load_recording])
+@pytest.mark.parametrize("filename", ["x.cnt", "x.eeg"])
+def test_missing_neuroscan_reader_names_the_plugin(without_neuroscan, reader, filename):
+    with pytest.raises(ImportError, match="pip install -U eeglab_neuroscanio"):
+        reader(filename)
+
+
+def test_brainvision_eeg_needs_no_neuroscan_plugin(without_neuroscan, tmp_path):
+    raw = np.arange(12, dtype=np.int16).reshape(2, 6)
+    header = _write_binary_brainvision(tmp_path, "recording", raw, data_suffix=".eeg", resolutions=[1, 1])
+    np.testing.assert_array_equal(_read_recording(header.with_suffix(".eeg"))["data"], raw)
 
 
 def test_mff_import_names_the_xml_dependency_and_its_extra(monkeypatch, tmp_path):

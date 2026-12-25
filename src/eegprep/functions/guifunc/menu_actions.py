@@ -46,6 +46,7 @@ def _with_file_dialog_override(method: Callable[..., Any]) -> Callable[..., Any]
 
 # Action handlers import user-facing pop/plugin modules lazily so launching the
 # main GUI does not eagerly load heavier signal-processing and optional stacks.
+_IMPORT_CAPABILITIES = {"file-import", "imports-eeg"}
 _EXTENSION_FILE_PARAMETERS = ("filename", "filepath", "path")
 
 IMPLEMENTED_ACTIONS = {
@@ -93,8 +94,6 @@ IMPLEMENTED_ACTIONS = {
     "pop_readegi",
     "pop_loadbv",
     "pop_loadbva",
-    "pop_loadcnt",
-    "pop_loadeeg",
     "pop_mffimport",
     "pop_firma",
     "pop_firpm",
@@ -442,8 +441,6 @@ class MenuActionDispatcher:
             "pop_readegi",
             "pop_loadbv",
             "pop_loadbva",
-            "pop_loadcnt",
-            "pop_loadeeg",
             "pop_mffimport",
             "pop_importbids",
             "pop_mneio",
@@ -728,18 +725,10 @@ class MenuActionDispatcher:
                 from eegprep.functions.popfunc.pop_loadbv import pop_loadbv
 
                 eeg_out, command = pop_loadbv(filename, gui=True, return_com=True)
-            elif action == "pop_loadcnt":
-                from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
-
-                eeg_out, command = pop_loadcnt(filename, gui=True, return_com=True)
             elif action == "pop_readegi":
                 from eegprep.functions.popfunc.pop_readegi import pop_readegi
 
                 eeg_out, command = pop_readegi(filename, gui=True, return_com=True)
-            elif action == "pop_loadeeg":
-                from eegprep.functions.popfunc.pop_loadeeg import pop_loadeeg
-
-                eeg_out, command = pop_loadeeg(filename, gui=True, return_com=True)
             else:
                 from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 
@@ -769,8 +758,6 @@ class MenuActionDispatcher:
             "pop_biosig": "BioSig files (*.bdf *.edf *.gdf);;All files (*)",
             "pop_readedf": "EDF and BDF files (*.edf *.bdf *.EDF *.BDF);;All files (*)",
             "pop_readegi": "EGI Simple Binary (*.raw *.RAW);;All files (*)",
-            "pop_loadcnt": "Neuroscan CNT (*.cnt);;All files (*)",
-            "pop_loadeeg": "Neuroscan EEG (*.eeg *.EEG);;All files (*)",
             "pop_loadbv": "BrainVision header (*.vhdr *.ahdr);;All files (*)",
             "pop_loadbva": "BrainVision Analyzer MATLAB (*.mat);;All files (*)",
         }
@@ -1140,7 +1127,7 @@ class MenuActionDispatcher:
         target = action.load()
         capabilities = tuple(getattr(action, "capabilities", ()) or ())
         result = self._call_extension_target(target, name, parent, capabilities=capabilities)
-        imported = any(capability in capabilities for capability in ("file-import", "imports-eeg"))
+        imported = not _IMPORT_CAPABILITIES.isdisjoint(capabilities)
         self._apply_extension_result(result, parent, new=imported)
 
     def _call_extension_target(
@@ -1160,6 +1147,8 @@ class MenuActionDispatcher:
         kwargs: dict[str, Any] = {}
         if "return_com" in parameters:
             provided["return_com"] = True
+        if "gui" in parameters and not _IMPORT_CAPABILITIES.isdisjoint(capabilities):
+            provided["gui"] = True
         if "session" in parameters:
             provided["session"] = self.session
         if "parent" in parameters:
@@ -1242,7 +1231,14 @@ class MenuActionDispatcher:
         eeg_out, command = _extract_pop_eeg_and_command(result)
         if eeg_out is not None:
             if new and command:
-                self._commit_processed_dataset_from_gui(eeg_out, command=command, parent=parent, new=True)
+                history = eeg_out.get("history", "") if isinstance(eeg_out, dict) else ""
+                self._commit_processed_dataset_from_gui(
+                    eeg_out,
+                    command=command,
+                    parent=parent,
+                    new=True,
+                    record_dataset_history=not str(history).rstrip().endswith(command),
+                )
             else:
                 self._store_current_from_gui(eeg_out, command=command, new=new)
             self._refresh()

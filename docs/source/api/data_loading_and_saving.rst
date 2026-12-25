@@ -15,8 +15,8 @@ The MATLAB comparisons in ``tests/test_binary_recording_reference.py``
 (`#484 <https://github.com/sccn/eegprep/pull/484>`_ and
 `#1324 <https://github.com/sccn/eegprep/pull/1324>`_) cover real recordings
 for ``pop_loadbv``, ``readegi``, ``pop_readegi``, ``pop_readsegegi``,
-``pop_importegimat``, BDF through ``pop_biosig``, ``loadcnt``,
-``pop_loadcnt``, ``read_erpss``, ``pop_read_erpss``, ``openbdf`` and
+``pop_importegimat``, BDF through ``pop_biosig``,
+``read_erpss``, ``pop_read_erpss``, ``openbdf`` and
 ``readbdf``. They also write GDF files with ``pop_writeeeg`` and ``writegdf``
 and read them back in both directions. Default Python tests use generated
 files, so an ordinary test run needs neither MATLAB nor the Git LFS
@@ -45,8 +45,6 @@ Functions
    eegprep.eeg_mergelocs
    eegprep.floatread
    eegprep.floatwrite
-   eegprep.loadcnt
-   eegprep.loadeeg
    eegprep.loadtxt
    eegprep.loadset
    eegprep.MemmapData
@@ -57,7 +55,6 @@ Functions
    eegprep.openbdf
    eegprep.parsetxt
    eegprep.pop_loadbv
-   eegprep.pop_loadcnt
    eegprep.readbdf
    eegprep.read_erpss
    eegprep.readegi
@@ -77,8 +74,9 @@ Functions
 ``readegilocs`` includes packaged EGI montages for 32/33, 64/65, 128/129,
 and 256/257-channel nets.
 
-``loadcnt`` and ``pop_loadcnt`` read Neuroscan CNT data without an EEGLAB
-checkout. They support 16- and 32-bit recordings, channel-blocked storage,
+For Neuroscan recordings, run ``pip install eeglab_neuroscanio``. You can
+then import ``loadcnt``, ``pop_loadcnt``, ``loadeeg`` and ``pop_loadeeg`` from
+``eegprep``. The CNT readers support 16- and 32-bit recordings, channel-blocked storage,
 microvolt calibration, partial reads, event tables, and ``.fdt``-backed data.
 ANT Neuro CNT is a separate format and is not accepted by this reader.
 

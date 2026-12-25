@@ -183,8 +183,11 @@ when the file omits it), ``relativebegintime``, ``mffkeys`` as
 latency is the exact microsecond difference between the event ``beginTime``
 and ``info.xml`` ``recordTime``, times ``srate``. EEGLAB's ``mff_decodetime``
 path differs; see the migration notes. For BrainVision ``.eeg`` data, select the accompanying
-``.vhdr`` or ``.ahdr`` header with ``pop_loadbv``. For Neuroscan ``.eeg``
-files, use ``pop_loadeeg``. Its default includes accepted and rejected
+``.vhdr`` or ``.ahdr`` header with ``pop_loadbv``.
+
+For Neuroscan files, run ``pip install eeglab_neuroscanio``. Use ``pop_loadcnt``
+for ``.cnt`` files and ``pop_loadeeg`` for ``.eeg`` files. By default,
+``pop_loadeeg`` includes accepted and rejected
 sweeps. The ``accept`` field identifies rejected (0) and accepted (1) sweeps.
 
 The F119 audit's File-IO comparison reports 1,193 trials and 5,960 events.
@@ -192,5 +195,4 @@ The same recording contains 1,200 sweeps, including seven marked rejected.
 FieldTrip's ``read_ns_hdr`` uses the accepted-count field at byte 364 as
 ``nsweeps``; its reader then reads that many leading sweeps. EEGPrep uses the
 total-sweep field at byte 362 and retains all complete sweeps and their
-acceptance metadata, matching EEGLAB rather than FieldTrip. This
-source-based difference from FieldTrip is regression-tested.
+acceptance metadata, matching EEGLAB.

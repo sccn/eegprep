@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import logging
 from pathlib import Path
 import struct
@@ -10,6 +11,7 @@ from typing import Any
 import numpy as np
 import scipy.io
 
+import eegprep
 from eegprep.extras import import_optional_dependency
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
@@ -19,12 +21,10 @@ from eegprep.functions.popfunc._file_io import eeg_from_data, mne_raw_to_eeg
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_loadbv import pop_loadbv
-from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
 from eegprep.functions.popfunc.pop_loadset import _is_hdf5_file, pop_loadset
 from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.popfunc.pop_readegi import pop_readegi
-from eegprep.functions.sigprocfunc.loadeeg import _detect_format, loadeeg
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +39,8 @@ def pop_fileio(*args: Any, **kwargs: Any) -> None:
     """Report the native alternatives to the MATLAB FieldTrip File-IO toolbox."""
     raise NotImplementedError(
         "FieldTrip File-IO is unavailable in EEGPrep. Use pop_loadbv or pop_loadbva for BrainVision, "
-        "pop_loadcnt or pop_loadeeg for Neuroscan, pop_readegi or pop_mffimport for EGI, "
+        "pop_loadcnt or pop_loadeeg for Neuroscan (pip install -U eeglab_neuroscanio), "
+        "pop_readegi or pop_mffimport for EGI, "
         "pop_loadset for EEGLAB, pop_biosig for EDF/BDF/GDF, pop_importdata for arrays, "
         "or pop_mneio for continuous recordings supported by MNE."
     )
@@ -80,7 +81,7 @@ def _read_recording(filename: str | Path, *args: Any, feature: str = "bids_expor
             start, stop = _blockrange_values(blockrange)
             options["t1"] = start
             options["lddur"] = stop - start
-        eeg = pop_loadcnt(path, **options)
+        eeg = eegprep.pop_loadcnt(path, **options)
     elif suffix == ".eeg":
         eeg = _read_neuroscan_epochs(path, **options)
     elif suffix == ".raw":
@@ -133,7 +134,7 @@ def _read_requested_format(
             start, stop = _blockrange_values(blockrange)
             options["t1"] = start
             options["lddur"] = stop - start
-        return pop_loadcnt(path, **options), channels
+        return eegprep.pop_loadcnt(path, **options), channels
     if dataformat == "neuroscan-eeg":
         return _read_neuroscan_epochs(path, **options), channels
     if dataformat == "biosig":
@@ -175,8 +176,6 @@ def _reader_for_suffix(suffix: str, feature: str):
     if suffix == ".mff":
         import_optional_dependency("defusedxml", feature=feature)
         return mne.io.read_raw_egi
-    if suffix == ".cnt":
-        return mne.io.read_raw_cnt
     raise ValueError(f"Unsupported File-IO import format: {suffix or '<none>'}")
 
 
@@ -253,7 +252,7 @@ def _inclusive_bounds(value: Any, name: str) -> list[int]:
 
 
 def _read_neuroscan_epochs(path: Path, *, format="auto"):
-    signal, accepts, types, reaction_times, responses, labels, points, trials, rate, xmin, _ = loadeeg(
+    signal, accepts, types, reaction_times, responses, labels, points, trials, rate, xmin, _ = eegprep.loadeeg(
         path,
         format=format,
     )
@@ -272,7 +271,9 @@ def _read_neuroscan_epochs(path: Path, *, format="auto"):
     )
     events = []
     with path.open('rb') as stream:
-        data_format = _detect_format(stream) if format == "auto" else format
+        data_format = format
+        if format == "auto":
+            data_format = importlib.import_module("eeglab_neuroscanio.loadeeg")._detect_format(stream)
         sample_size = 4 if data_format == "int32" else 2
         for trial in range(trials):
             stream.seek(900 + 75 * len(labels) + trial * (13 + points * len(labels) * sample_size) + 3)

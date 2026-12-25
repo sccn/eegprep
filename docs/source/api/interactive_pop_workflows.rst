@@ -42,12 +42,15 @@ reads the BDF records needed for that window.
 Under File > Import data > Using EEGPrep functions and plugins, choose the
 recording format. Use ``pop_readedf`` for EDF, EDF+, BDF and BDF+ files (EEGPrep's
 own reader, nothing to install), ``pop_loadbv`` for BrainVision headers, ``pop_loadbva`` for
-Analyzer MATLAB exports, ``pop_loadcnt`` or ``pop_loadeeg`` for Neuroscan,
-and ``pop_readegi`` or ``pop_mffimport`` for EGI. For an EEGLAB ``.set`` file
+Analyzer MATLAB exports, and ``pop_readegi`` or ``pop_mffimport`` for EGI. For an EEGLAB ``.set`` file
 use ``pop_loadset``, which supports metadata-only and 1-based channel loading
 through ``loadmode``. ``pop_fileio`` reports that FieldTrip File-IO is unavailable.
 
-The :ref:`binary_recording_validation` compare BrainVision, EGI, CNT, ERPSS
+For Neuroscan files, run ``pip install eeglab_neuroscanio``. Under File >
+Import data, choose From Neuroscan .CNT file (``pop_loadcnt``) or From
+Neuroscan .EEG file (``pop_loadeeg``).
+
+The :ref:`binary_recording_validation` compare BrainVision, EGI, ERPSS
 and BDF readers and the GDF writer with MATLAB on recorded data (#484 and
 #1324). Default tests of these readers and writers use generated files.
 
@@ -351,7 +354,6 @@ peak-to-peak passband ripple and stopband attenuation, both in decibels.
    eegprep.pop_listfactors
    eegprep.pop_loadbci
    eegprep.pop_loadbva
-   eegprep.pop_loadeeg
    eegprep.pop_mergeset
    eegprep.pop_mffimport
    eegprep.pop_multifit
