@@ -28,6 +28,10 @@ by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSyst
 A frame with no orientation there, such as `Other`, leaves the positions unapplied
 and adds a warning to the import report.
 
+For an epoched recording, BIDS event onsets count from the first sample of the
+first trial with the trials end to end, and each imported event gets
+`epoch = floor(latency / pnts) + 1` unless the table provides an `epoch` column.
+
 Use `pop_importbids` or `bids_preproc` when you need to scan or process a whole
 BIDS dataset.
 
