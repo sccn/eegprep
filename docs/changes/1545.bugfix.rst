@@ -1,0 +1,3 @@
+``pop_importbids`` now stores a plain study task when ``bidstask`` is a list or
+tuple, for example ``rest`` or ``rest, nback``, where it stored the Python text
+of the list.

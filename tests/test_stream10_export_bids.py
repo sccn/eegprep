@@ -727,6 +727,31 @@ def test_import_dialog_recordings_history_replays_the_same_datasets(tmp_path):
     assert _study_view(*_replay_assignment(command)) == expected
 
 
+@pytest.mark.parametrize(
+    ("bidstask", "expected"),
+    [
+        ("rest", "rest"),
+        (["rest"], "rest"),
+        (("rest",), "rest"),
+        (["rest", "nback"], "rest, nback"),
+    ],
+)
+def test_import_study_task_is_a_plain_name(tmp_path, bidstask, expected):
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Tasks", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    (root / "participants.tsv").write_text("participant_id\nsub-01\nsub-02\nsub-03\n", encoding="utf-8")
+    for subject, task in [("01", "rest"), ("02", "oddball"), ("03", "nback")]:
+        folder = root / f"sub-{subject}" / "eeg"
+        folder.mkdir(parents=True)
+        eeg = _eeg()
+        eeg["subject"] = subject
+        pop_saveset(eeg, folder / f"sub-{subject}_task-{task}_eeg.set")
+    study, alleeg = pop_importbids(root, outputdir=tmp_path / "out", bidstask=bidstask)
+    assert study["task"] == expected
+    assert len(alleeg) == len(expected.split(", "))
+
+
 def _tag_recording(subject_dir: Path, recording: str) -> None:
     for path in sorted(subject_dir.rglob("*"), reverse=True):
         if not path.is_file() or "_recording-" in path.name:
