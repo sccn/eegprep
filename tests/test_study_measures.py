@@ -196,6 +196,19 @@ def test_std_preclust_refuses_removed_dataset(study_subjects):
         std_preclust(study, alleeg, 1, {"measure": "erp", "npca": 2, "norm": 0})
 
 
+@pytest.mark.parametrize("components", [[1], [5]])
+def test_pop_chanplot_refuses_removed_dataset_components(study_subjects, components):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    for row in study["datasetinfo"]:
+        row["comps"] = [1, 2, 3]
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on", allcomps="off")
+    alleeg, _ = pop_delset(alleeg, 1)
+    study, alleeg = std_checkset(study, alleeg)
+
+    with pytest.raises(ValueError, match="std_precomp"):
+        pop_chanplot(study, alleeg, components=components, measure="erp", mode="components", plot="off")
+
+
 @pytest.mark.parametrize(("target", "field"), [([1], "changrp"), ("components", "cluster")])
 def test_std_precomp_drops_stale_measures(study_subjects, target, field):
     study, alleeg = pop_study(None, study_subjects[:2], name="Original")
