@@ -495,6 +495,9 @@ def bids_preproc(
         # are used to calc an options hash
         non_proc_options = {
             'root',
+            # both only set the label in front of the hash
+            'StageNames',
+            'FinalDesc',
             'Subjects',
             'Sessions',
             'Runs',
@@ -511,9 +514,6 @@ def bids_preproc(
             'runs',
             'tasks',
             'outputdir',
-            # both only set the label in front of the hash
-            'StageNames',
-            'FinalDesc',
         }
         if ignore is not None:
             non_proc_options = non_proc_options | ignore
