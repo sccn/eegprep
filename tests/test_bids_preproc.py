@@ -457,6 +457,28 @@ def test_rerun_report_matches_fresh_run_and_keeps_error_history(tmp_path):
     assert final["Errors"] == fresh_a["Errors"] + fresh_b["Errors"] + fresh_a["Errors"]
 
 
+@pytest.mark.parametrize("keep_report", [True, False])
+def test_report_lists_resampling_of_loaded_cleaned_file(sidecar_recording, keep_report):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "eegprep"
+    sidecar = out / src.relative_to(root).with_suffix(".json")
+    options = dict(OutputDir=str(out), **common)
+
+    assert bids_preproc(str(src), SamplingRate=100, **options) is not None
+    (report_path,) = out.rglob("*desc-report*_eeg.json")
+    if not keep_report:
+        report_path.unlink()
+    eeg = bids_preproc(str(src), EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **options)
+
+    assert eeg["srate"] == 100
+    assert json.loads(report_path.read_text())["Resample"] == {"Applied": True, "SamplingRate": 100}
+    assert json.loads(sidecar.read_text())["SoftwareFilters"]["pop_resample"] == {"SamplingRate": 100}
+
+    eeg = bids_preproc(str(src), SkipIfPresent=False, **options)
+    assert eeg["srate"] == 128
+    assert json.loads(report_path.read_text())["Resample"] == {"Applied": False}
+
+
 def test_creates_missing_output_folder(tmp_path):
     pytest.importorskip("bids")
     (tmp_path / "dataset_description.json").write_text(

@@ -1,0 +1,5 @@
+The ``bids_preproc`` report no longer says that resampling was off when the
+loaded cleaned file was resampled by an earlier run. The report and the sidecar
+now follow the steps stored in the loaded file, not the options of the current
+run. Cleaned files written by older versions do not store these steps. To
+refresh them, delete them or run once with ``SkipIfPresent=False``.
