@@ -1,0 +1,9 @@
+``pop_importbids`` now records the session folder's position and the run
+number from the filename in EEG and STUDY datasetinfo. It numbers each
+participant's session folders by name from 1 before filtering and keeps
+existing values for missing labels. EEGLAB numbers after filtering and
+defaults to 1. The original label stays in ``EEG["etc"]["BIDS"]["session"]``.
+Derivatives now follow ``sub-XX/ses-YY/eeg`` when a session folder exists.
+Importing again leaves older files in ``sub-XX/eeg``. With
+``concatcond="on"``, ``pop_runica`` now groups runs by participant and
+session, which can change ICA results.
