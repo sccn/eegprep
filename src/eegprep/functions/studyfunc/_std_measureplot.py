@@ -649,26 +649,38 @@ def _plot_channel_topographies(
         raise ValueError("channel topographies require matching channel locations")
     rows = len(grouped.conditions)
     columns = len(grouped.groups)
-    fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows))
+    fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows), layout="constrained")
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     topo_kwargs = _topoplot_options(topoplotopt)
-    topo_kwargs.setdefault("colorbar", False)
-    if limits.size == 2:
-        topo_kwargs["maplimits"] = limits
+    show_colorbar = is_on(topo_kwargs.pop("colorbar", True))
+    images = []
+    lower, upper = np.inf, -np.inf
     for condition_index, condition in enumerate(grouped.conditions):
         for group_index, group in enumerate(grouped.groups):
             values = _topography_values(
                 grouped.cells[condition_index][group_index], datatype, x_axis, y_axis, topotime, topofreq
             )
             axis = axes[condition_index, group_index]
-            if np.isfinite(values).any():
-                topoplot(values, chanlocs, axes=axis, **topo_kwargs)
+            finite = values[np.isfinite(values)]
+            if finite.size:
+                if limits.size != 2:
+                    lower = min(lower, finite.min())
+                    upper = max(upper, finite.max())
+                topoplot(values, chanlocs, axes=axis, colorbar=False, **topo_kwargs)
+                images.extend(axis.images)
             else:
                 axis.axis("off")
             axis.set_title(f"{condition} / {group}")
+    if images:
+        # std_chantopo applies channel limits after topoplot, overriding its interpolation range and margin.
+        images[0].set_clim(limits if limits.size == 2 else (lower, upper))
+        for image in images[1:]:
+            image.set_norm(images[0].norm)
+        if show_colorbar:
+            bar = fig.colorbar(images[0], ax=axes, shrink=0.7, aspect=30)
+            bar.set_ticks(np.linspace(*images[0].get_clim(), 5))
     fig.suptitle(f"STUDY {datatype.upper()} scalp map")
     _attach_metadata(fig, grouped, statistics)
-    fig.tight_layout()
     return fig
 
 
