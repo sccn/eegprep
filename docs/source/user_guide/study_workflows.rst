@@ -413,18 +413,23 @@ independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
 
-With ``subbaseline="off"`` (the default), ``std_erspplot`` gives each design
-cell its own baseline. For example, if a subject has 7 trials at position 1
+With the defaults ``subbaseline="off"`` and ``trialbase="off"``, ``std_erspplot``
+gives each design cell its own baseline. If a subject has 7 trials at position 1
 in one recording and 10 in another, the channel ERSP uses the mean linear
 power of all 17 trials. At each frequency it divides that mean by its own
 average over the baseline window, then converts the ratio to decibels.
 Each component in a cluster keeps a separate baseline. Setting
 ``erspparams={"baseline": np.nan}`` skips the division.
 
+With ``trialbase="on"``, ``std_precomp`` normalizes each trial by its own
+baseline. ``std_erspplot`` averages the selected trials across recordings
+and converts the mean to decibels without applying another baseline.
+
 If saved trials lack baseline settings, rerun ``std_precomp`` with
 ``ersp="on", savetrials="on", recompute="on"`` and your original time and
-frequency settings. This calculation requires ``scale="log"``,
-``basenorm="off"`` and ``trialbase="off"`` in ``erspparams``.
+frequency settings. For these trial designs, set ``scale="log"``,
+``basenorm="off"`` and either ``trialbase="off"`` or ``trialbase="on"``
+in ``erspparams``.
 
 For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
 member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each

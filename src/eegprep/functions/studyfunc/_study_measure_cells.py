@@ -285,12 +285,18 @@ def _ersp_cell(
         params = cache["measureinfo"].get("erspparams")
         if not isinstance(params, dict):
             raise ValueError('Missing ERSP settings. Rerun std_precomp with recompute="on" and savetrials="on".')
-        for key, default in (("scale", "log"), ("basenorm", "off"), ("trialbase", "off")):
+        for key, default in (("scale", "log"), ("basenorm", "off")):
             if str(params.get(key, default)).lower() != default:
                 raise ValueError(f'Trial-level ERSP requires {key}="{default}". Rerun std_precomp with recompute="on".')
+        trialbase = str(params.get("trialbase", "off")).lower()
+        if trialbase not in {"off", "on"}:
+            raise ValueError(
+                'Trial-level ERSP requires trialbase="off" or "on". Rerun std_precomp with recompute="on".'
+            )
         baseline = params.get("baseline", 0)
         limits = np.asarray(baseline, dtype=float).ravel()
-        disabled = limits.size and np.isnan(limits[0])
+        # With trialbase on, newtimeftrialbaseln already normalized each saved trial.
+        disabled = trialbase == "on" or (limits.size and np.isnan(limits[0]))
         power = values[:, channel]
         if not disabled:
             if positions is None or not len(cache.get("erspbase", [])):

@@ -1009,9 +1009,10 @@ def test_channel_reads_reject_mixed_axes():
 
 
 @pytest.mark.parametrize("split", [False, True])
-def test_matlab_std_erspplot_position(eeglab_matlab_engine, split):
+@pytest.mark.parametrize("trialbase", ["off", "on"])
+def test_matlab_std_erspplot_position(eeglab_matlab_engine, split, trialbase):
     reference, times, freqs, labels = call_matlab(
-        eeglab_matlab_engine, "eegprep_test_std_erspplot_position", str(_SAMPLE_EPOCHS), split, nargout=4
+        eeglab_matlab_engine, "eegprep_test_std_erspplot_position", str(_SAMPLE_EPOCHS), split, trialbase, nargout=4
     )
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     datasets = [pop_select(eeg, trial=list(r)) for r in (range(1, 18), range(18, 38))] if split else [eeg]
@@ -1024,7 +1025,7 @@ def test_matlab_std_erspplot_position(eeglab_matlab_engine, split):
     np.testing.assert_array_equal(levels, np.ravel(labels))
     counts = [[sum(row["position"] == level for row in rows) for level in levels] for rows in info]
     assert counts == ([[7, 10], [10, 10]] if split else [[40, 40]])
-    params = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 10}
+    params = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 10, "trialbase": trialbase}
     study, alleeg = std_precomp(study, alleeg, ["Cz"], ersp="on", savetrials="on", erspparams=params)
     _, cells, actual_times, actual_freqs, _ = std_erspplot(study, alleeg, channels=["Cz"], noplot="on")
     np.testing.assert_array_equal(actual_times, np.ravel(times))
