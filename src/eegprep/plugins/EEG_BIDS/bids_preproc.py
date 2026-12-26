@@ -1244,11 +1244,6 @@ def bids_preproc(
                         # A final repair keeps the saved epoch file, unless an earlier
                         # stage ran again and removed it.
                         save_epoch = not repair_final or not os.path.exists(fpath_epoch)
-                        if SkipIfPresent and save_epoch:
-                            _check_read_access(fpath_epoch, EEG)
-                            if need_final:
-                                # a retry would otherwise reuse the old final file next to the new epochs
-                                _check_read_access(fpath_final, EEG)
                         try:
                             with eeg_checkset_strict_mode(False):
                                 EEG, *_ = pop_epoch(EEG, types=EpochEvents, lim=EpochLimits)
@@ -1267,6 +1262,11 @@ def bids_preproc(
                                         timerange = [timerange[0] * 1000, timerange[1] * 1000]
                                     EEG = pop_rmbase(EEG, timerange=timerange)
 
+                                if SkipIfPresent and save_epoch:
+                                    _check_read_access(fpath_epoch, EEG)
+                                    if need_final:
+                                        # a retry would otherwise reuse the old final file next to the new epochs
+                                        _check_read_access(fpath_final, EEG)
                                 # The new epochs are ready. Remove the old final file before saving them, so that an
                                 # interrupted run cannot leave it next to the new epochs.
                                 drop_previous_final()
