@@ -608,7 +608,8 @@ def pop_load_frombids(
                     if num_removed := num_events - len(EEG['event']):
                         warning(
                             f"Removed {num_removed} of {num_events} events after applying {fo.filename}: "
-                            f"outside the recording, or redundant boundaries."
+                            "they were outside the recording, had an invalid trial number, "
+                            "or were redundant boundaries."
                         )
 
                 except ExceptionUnlessDebug:
