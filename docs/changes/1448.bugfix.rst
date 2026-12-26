@@ -1,0 +1,4 @@
+``pop_loadstudy`` now reports a ``.study`` file it cannot read, such as a file cut
+short or a git-annex pointer file whose content was not fetched, with a
+``ValueError`` that names the file and says how to recover. The original error is
+kept as the cause.

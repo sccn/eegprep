@@ -1,11 +1,12 @@
 """Ports of the current EEGLAB clean_rawdata regression tests."""
 
 from copy import deepcopy
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from eegprep import pop_clean_rawdata
+from eegprep import pop_clean_rawdata, pop_loadset
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.fixtures import create_test_eeg
 
@@ -177,6 +178,19 @@ def test_isequal_assertion_matches_matlab(eeglab_matlab_engine, eeglab_backend):
         else:
             with pytest.raises(AssertionError):
                 assert_matlab_equal(first, second)
+
+
+# MATLAB parity: max abs diff = 9.31e-10 uV (1 float32 ULP) on macOS R2025b
+@pytest.mark.matlab_oracle
+def test_burst_repair_after_channel_removal_matches_matlab(eeglab_backend):
+    recording = str(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    reference = eeglab_backend("pop_loadset", recording)
+    expected = eeglab_backend("pop_clean_rawdata", reference, BurstRejection="off")
+    actual = pop_clean_rawdata(pop_loadset(recording), gui=False, BurstRejection="off")
+
+    assert actual["data"].shape == expected["data"].shape
+    np.testing.assert_array_equal(actual["etc"]["clean_channel_mask"], expected["etc"]["clean_channel_mask"].ravel())
+    np.testing.assert_allclose(actual["data"], expected["data"], rtol=0.0, atol=1e-6)
 
 
 def _reference_clean_twice(eeglab_backend, eeglab_suite_root, *, without_locations=False, **options):
