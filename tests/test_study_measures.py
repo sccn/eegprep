@@ -2944,3 +2944,46 @@ def test_std_erpplot_topography_draws_maps_of_a_loaded_dataset():
     *_, figure = eegprep.std_erpplot(study, alleeg, channels=labels, topotime=[100, 200])
     assert len(figure.axes) == 1
     plt.close(figure)
+
+
+@pytest.mark.parametrize(
+    ("conditions", "groups", "expected"),
+    [
+        (["A", "B"], ["G1"], [[1, 2]]),
+        (["A", "B"], ["G1", "G2"], [[1, 2], [3, 4]]),
+        (["A"], ["G1", "G2"], [[1, 2]]),
+        (["A", "B"], ["G1", "G2", "G3"], [[1, 3, 5], [2, 4, 6]]),
+    ],
+)
+def test_std_erpplot_topography_places_larger_factor_across(conditions, groups, expected):
+    sample = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for subject, group in enumerate(groups, start=1):
+        for condition in conditions:
+            eeg = deepcopy(sample)
+            eeg.update(subject=f"S{subject}", condition=condition, group=group, icaact=[])
+            eeg["data"] = eeg["data"] * (len(datasets) + 1)
+            datasets.append(eeg)
+
+    study, alleeg = pop_study(None, datasets, name="Sample study")
+    factors = {"variable2": "group", "values2": groups} if len(groups) > 1 else {}
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=conditions, **factors)
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
+    labels = [channel["labels"] for channel in alleeg[0]["chanlocs"]]
+    *_, figure = eegprep.std_erpplot(study, alleeg, channels=labels, topotime=[100, 200])
+    try:
+        figure.canvas.draw()
+        maps = [axis for axis in figure.axes if axis.get_label() != "<colorbar>"]
+        rows = {}
+        for axis in maps:
+            position = axis.get_position()
+            values = axis.images[0].get_array()
+            peak = np.max(np.abs(values[np.isfinite(values)]))
+            rows.setdefault(round(position.y0, 6), []).append((position.x0, peak))
+
+        assert len(rows) == len(expected)
+        smallest = min(peak for row in rows.values() for _, peak in row)
+        actual = [[round(peak / smallest) for _, peak in sorted(rows[y])] for y in sorted(rows, reverse=True)]
+        assert actual == expected
+    finally:
+        plt.close(figure)
