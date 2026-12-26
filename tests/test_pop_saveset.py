@@ -15,6 +15,7 @@ from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc.eeg_compare import eeg_compare
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals
+from eegprep.functions.popfunc.pop_mneio import pop_mneio
 
 
 # where the test resources
@@ -392,6 +393,81 @@ class TestPopSaveset(unittest.TestCase):
         self.assertIsNone(EEG['event'][0]['urevent'])
         self.assertEqual(EEG['event'][1]['urevent'], [])
         self.assertEqual(EEG['event'][2]['urevent'], 4)
+
+    def test_saveset_keeps_empty_urchan_empty(self):
+        EEG = self._continuous([])
+        EEG['nbchan'] = 5
+        EEG['data'] = np.zeros((5, EEG['pnts']))
+        EEG['chanlocs'] = [
+            {'labels': 'E1', 'urchan': 0},
+            {'labels': 'E2', 'urchan': None},
+            {'labels': 'E3', 'urchan': []},
+            {'labels': 'E4'},
+            {'labels': 'E5', 'urchan': 4},
+        ]
+        before = copy.deepcopy(EEG['chanlocs'])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, 'empty-urchan.set')
+            pop_saveset(EEG, out)
+            saved = scipy.io.loadmat(out, struct_as_record=False, squeeze_me=True)['chanlocs']
+            reloaded = pop_loadset(out)['chanlocs']
+
+        self.assertEqual(EEG['chanlocs'], before)
+        self.assertEqual([saved[0].urchan, saved[4].urchan], [1, 5])
+        self.assertEqual([reloaded[0]['urchan'], reloaded[4]['urchan']], [0, 4])
+        for index in (1, 2, 3):
+            self.assertEqual(np.size(saved[index].urchan), 0)
+            self.assertEqual(np.size(reloaded[index]['urchan']), 0)
+
+    def test_saveset_keeps_empty_urchan_with_original_channels(self):
+        EEG = self._continuous([])
+        EEG['nbchan'] = 2
+        EEG['data'] = np.arange(16).reshape(2, EEG['pnts'])
+        EEG['urchanlocs'] = np.array([('Cz',), ('Pz',)], dtype=[('labels', 'U2')])
+        EEG['chanlocs'] = [{'labels': 'Cz'}, {'labels': 'Pz', 'urchan': []}]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, 'original-channels.set')
+            pop_saveset(EEG, out, version='6')
+            saved = scipy.io.loadmat(out, struct_as_record=False, squeeze_me=True)['chanlocs']
+            reloaded = pop_loadset(out)['chanlocs']
+
+        for index in (0, 1):
+            self.assertEqual(np.size(saved[index].urchan), 0)
+            self.assertEqual(np.size(reloaded[index]['urchan']), 0)
+
+    def test_saveset_preserves_structured_urchan(self):
+        EEG = self._continuous([])
+        EEG['nbchan'] = 2
+        EEG['data'] = np.zeros((2, EEG['pnts']))
+        EEG['chanlocs'] = np.array([('Cz', None), ('Pz', 1)], dtype=[('labels', 'U2'), ('urchan', object)])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, 'structured-urchan.set')
+            pop_saveset(EEG, out)
+            saved = scipy.io.loadmat(out, struct_as_record=False, squeeze_me=True)['chanlocs']
+
+        self.assertEqual(np.size(saved[0].urchan), 0)
+        self.assertEqual(saved[1].urchan, 2)
+        self.assertEqual(EEG['chanlocs'][1]['urchan'], 1)
+        self.assertIsNone(EEG['chanlocs'][0]['urchan'])
+
+    def test_saveset_round_trips_mne_import(self):
+        mne = pytest.importorskip('mne')
+        labels = ['Cz', 'Pz']
+        info = mne.create_info(labels, 100.0, 'eeg')
+        raw = mne.io.RawArray(np.arange(200).reshape(2, 100) * 1e-6, info)
+        with tempfile.TemporaryDirectory() as tmp:
+            source = os.path.join(tmp, 'a_raw.fif')
+            out = os.path.join(tmp, 'a.set')
+            raw.save(source)
+            EEG = pop_mneio(source)
+            samples = EEG['data'].astype(np.float32)
+            pop_saveset(EEG, out, version='6')
+            saved = scipy.io.loadmat(out)['chanlocs']
+            self.assertNotIn('urchan', saved.dtype.names)
+            reloaded = pop_loadset(out)
+
+        np.testing.assert_array_equal(reloaded['data'].astype(np.float32), samples)
+        self.assertEqual([channel['labels'] for channel in reloaded['chanlocs']], labels)
 
     def test_resave_refuses_to_overwrite_a_raw_source_file(self):
         with tempfile.TemporaryDirectory() as tmp:
