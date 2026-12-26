@@ -8398,7 +8398,7 @@
       "eegprep_equivalent": "src/eegprep/functions/studyfunc/std_readdata.py",
       "gap_category": "4_study_group_depth",
       "status": "implemented",
-      "rationale": "EEGPrep implements deterministic reads for explicit EEGPrep-owned PAC caches stored as pacdata/pactimes/pacfreqs on STUDY channel or cluster groups; EEGLAB .icapac/.datpac sidecar imports remain outside standalone core.",
+      "rationale": "EEGPrep implements deterministic reads for explicit EEGPrep-owned PAC caches stored as pacdata/pactimes/pacfreqs on STUDY channel or cluster groups; cluster pairs can also be read from EEGLAB .icapac files for a single condition and group. Channel .datpac imports remain unsupported.",
       "responsible_phase": "phase_6",
       "user_facing_surface": [
         "api",

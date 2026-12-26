@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
+import h5py
 import numpy as np
+import scipy.io
 
+from eegprep.functions.popfunc._pop_utils import is_on
 from eegprep.functions.popfunc.plot_utils import numeric_vector
+from eegprep.functions.popfunc.pop_loadset_h5 import _read_value
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import (
     MEASURE_DATA_FIELDS,
@@ -175,8 +180,8 @@ def std_readpac(
     recompute: Any = None,
     **kwargs: Any,
 ) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray]:
-    """Read EEGPrep-owned cached STUDY PAC data when present."""
-    _ = ALLEEG, design, condition, onepersubj, forceread, recompute
+    """Read cached STUDY PAC or saved cluster pairs as (pairs, frequencies, times)."""
+    _ = design, condition
     if kwargs:
         unsupported = ", ".join(sorted(kwargs))
         raise ValueError(f"Unknown std_readpac option(s): {unsupported}")
@@ -194,7 +199,19 @@ def std_readpac(
         secondary = channels2
     else:
         cluster_index = _component_cluster_index(study, clusters)
-        groups = [cluster_list(study)[cluster_index - 1]]
+        groups = cluster_list(study)
+        first = groups[cluster_index - 1]
+        if (
+            channels2 is None
+            and clusters1 is not None
+            and clusters2 is not None
+            and ("pacdata" not in first or is_on(forceread))
+        ):
+            if is_on(recompute):
+                raise NotImplementedError("EEGPrep cannot recompute PAC in .icapac files")
+            second = groups[_component_cluster_index(study, clusters2) - 1]
+            return _read_cluster_pac(study, ALLEEG, first, second, timerange, freqrange, onepersubj)
+        groups = [first]
         secondary = clusters2
     missing = [group for group in groups if "pacdata" not in group]
     if missing:
@@ -371,6 +388,90 @@ def _slice_measure_data(
     time_mask = _range_mask(x_axis, timerange)
     freq_mask = _range_mask(y_axis, freqrange)
     return values[..., freq_mask, :][..., time_mask], x_axis[time_mask], y_axis[freq_mask]
+
+
+def _read_icapac(eeg: dict[str, Any], components1: np.ndarray, components2: np.ndarray):
+    path = Path(eeg["filepath"]) / (eeg["filename"][:-3] + "icapac")
+    # MATLAB reshapes the amplitude dimension first in std_readpac.
+    pairs = [f"comp{amp}_{phase}_pac" for phase in components2 for amp in components1]
+    names = ["times", "freqs", "parameters", *pairs]
+    with path.open("rb") as stream:
+        is_hdf5 = stream.read(128).startswith(b"MATLAB 7.3")
+    if is_hdf5:
+        with h5py.File(path, "r") as handle:
+            # The data field keeps singleton matrix axes in the v7.3 decoder.
+            saved = {name: _read_value(handle[name], "data") for name in names if name in handle}
+    else:
+        saved = scipy.io.loadmat(path, variable_names=names, appendmat=False)
+    for name in names:
+        if name not in saved:
+            raise ValueError(f"{path} does not contain {name}")
+
+    times = np.ravel(saved["times"])
+    freqs = np.ravel(saved["freqs"])
+    cells = np.asarray(saved["parameters"], dtype=object).ravel()
+    parameters = {
+        str(np.asarray(key).item()): np.ravel(value).tolist()
+        for key, value in zip(cells[::2], cells[1::2], strict=True)
+    }
+    values = []
+    for name in pairs:
+        matrix = np.asarray(saved[name])
+        if matrix.shape != (freqs.size, times.size):
+            raise ValueError(f"{path}: {name} does not match the frequency and time axes")
+        if matrix.dtype.names == ("real", "imag"):
+            matrix = matrix["real"] + 1j * matrix["imag"]
+        values.append(matrix)
+    return np.stack(values, dtype=np.result_type(np.float64, *values)), times, freqs, parameters
+
+
+def _pac_cluster_indices(cluster: dict[str, Any]) -> tuple[np.ndarray, np.ndarray]:
+    if "setinds" not in cluster or "allinds" not in cluster:
+        raise ValueError("Reading cluster PAC requires setinds and allinds in both clusters")
+    sets = np.asarray(cluster["setinds"], dtype=int).ravel()
+    components = np.asarray(cluster["allinds"], dtype=int).ravel()
+    if sets.size != components.size:
+        raise ValueError("Cluster setinds and allinds must have equal length")
+    return sets, components
+
+
+def _read_cluster_pac(study, alleeg, cluster1, cluster2, timerange, freqrange, onepersubj):
+    if not alleeg:
+        raise ValueError("Reading cluster PAC requires ALLEEG")
+    if len(study["condition"]) > 1 or len(study["group"]) > 1:
+        raise NotImplementedError("Cluster PAC supports only one condition and group")
+    sets1, comps1 = _pac_cluster_indices(cluster1)
+    sets2, comps2 = _pac_cluster_indices(cluster2)
+    data = []
+    for subject in study["subject"]:
+        datasets = [i for i, info in enumerate(study["datasetinfo"], 1) if info["subject"] == subject]
+        shared1 = np.intersect1d(sets1, datasets)
+        shared2 = np.intersect1d(sets2, datasets)
+        if shared1.size > 1 or shared2.size > 1:
+            raise ValueError(f"Cluster PAC does not support multiple sessions for subject {subject}")
+        if not shared1.size or not shared2.size:
+            continue
+        index = int(shared1[0])
+        if index != shared2[0]:
+            raise ValueError(f"The two clusters use different datasets for subject {subject}")
+        if index > len(alleeg) or alleeg[index - 1].get("subject") != subject:
+            raise ValueError(f"ALLEEG dataset {index} does not match subject {subject}")
+        eeg = alleeg[index - 1]
+        values, times, freqs, params = _read_icapac(eeg, comps1[sets1 == index], comps2[sets2 == index])
+        if not data:
+            first_times, first_freqs, first_params = times, freqs, params
+        elif params != first_params or not np.array_equal(freqs, first_freqs):
+            raise ValueError(f"PAC parameters or frequencies differ for subject {subject}")
+        elif times.size != first_times.size or not np.all(np.abs(times - first_times) < 1000 / eeg["srate"]):
+            raise ValueError(f"PAC times differ for subject {subject}")
+        data.append(values.mean(axis=0, keepdims=True) if is_on(onepersubj) else values)
+
+    if not data:
+        raise ValueError("The two PAC clusters have no subject in common")
+    time_mask = _range_mask(first_times, timerange)
+    freq_mask = _range_mask(first_freqs, freqrange)
+    result = np.concatenate(data)[:, freq_mask, :][:, :, time_mask]
+    return study, [result], first_times[time_mask], first_freqs[freq_mask]
 
 
 def _slice_pac_cache(

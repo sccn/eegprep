@@ -1,0 +1,2 @@
+``std_readpac`` now reads saved component pairs from EEGLAB ``.icapac``
+files and preserves complex values without recomputing PAC.
