@@ -16,6 +16,8 @@ from eegprep.extension_manifest import installed_plugin_functions
 from eegprep.extension_runtime import ExtensionRuntime
 from eegprep.extensions import PLUGIN_ENTRY_POINT_GROUP, ExtensionRegistry, ExtensionStatus
 from eegprep.functions.adminfunc.plugin_check import plugin_check
+from eegprep.functions.adminfunc.eeglab_execmenu import _walk_menu_items
+from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 
@@ -165,6 +167,46 @@ def test_the_check_fails_a_plugin_named_like_a_bundled_one(tmp_path, monkeypatch
     # EEGPrep's menus would leave this plugin out, so the check must not pass it
     assert not check.ok
     assert "ICLabel" in " ".join(check.errors)
+
+
+@pytest.mark.parametrize("all_menus", [False, True])
+def test_manifest_importers_share_the_tagged_submenu(tmp_path, monkeypatch, all_menus) -> None:
+    root = tmp_path / PACKAGE
+    shutil.copytree(EXAMPLE / PACKAGE, root)
+    manifest_file = root / "eeglab_plugin.json"
+    manifest = json.loads(manifest_file.read_text())
+    readers = [("Example CSV", "pop_example_csv"), ("Example text", "pop_example_text")]
+    for label, name in readers:
+        (root / f"{name}.py").write_text(_IMPORT_FUNCTION.replace("pop_example_import", name))
+        (root / "help" / f"{name}.md").write_text(label)
+        manifest["functions"].append(
+            {
+                "name": name,
+                "target": f"{PACKAGE}.{name}:{name}",
+                "menu": ["File", "Import data"],
+                "label": label,
+                "kind": "import",
+            }
+        )
+    manifest_file.write_text(json.dumps(manifest))
+    runtime = ExtensionRuntime.from_records(_registry(tmp_path, monkeypatch).discover())
+
+    menus = eeglab_menus(all_menus=all_menus, extension_runtime=runtime)
+    items = _walk_menu_items(menus)
+    outer = next(item for item in items if item.label == "Import data")
+    inner = next(item for item in outer.children if item.tag == "import data")
+    assert [(item.label, item.action) for item in inner.children[-2:]] == readers
+    assert [item.origin for item in inner.children[-2:]] == ["extension:example", "extension:example"]
+    assert [item.separator for item in inner.children[-2:]] == [True, False]
+    for label, name in readers:
+        assert sum(item.label == label for item in items) == 1
+        assert sum(item.action == name for item in items) == 1
+    assert [item.label for item in outer.children] == [
+        "Using EEGPrep functions and plugins",
+        "Using the BIOSIG interface",
+        "Using the MNE-IO interface",
+        "Troubleshooting data formats...",
+    ]
 
 
 _IMPORT_FUNCTION = """
