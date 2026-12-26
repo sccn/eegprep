@@ -151,6 +151,7 @@ def std_measureplot(
             target_titles,
             ALLEEG,
             topography=topography,
+            factor_count=len(_design_variables(study, design)),
             channel_names=channel_names,
             topotime=parameters.get("topotime"),
             topofreq=parameters.get("topofreq"),
@@ -625,6 +626,7 @@ def _plot_channel_topographies(
     alleeg: list[dict[str, Any]] | None,
     *,
     channel_names: list[str] | None,
+    factor_count: int,
     topotime: Any,
     topofreq: Any,
     caxis: Any,
@@ -665,11 +667,22 @@ def _plot_channel_topographies(
                 topoplot(values, chanlocs, axes=axis, **topo_kwargs)
             else:
                 axis.axis("off")
-            axis.set_title(f"{condition} / {group}")
+            if datatype == "erp":
+                levels = (condition, group)[:factor_count]
+                axis.set_title(_erp_topography_title(levels, topotime))
+            else:
+                axis.set_title(f"{condition} / {group}")
     fig.suptitle(f"STUDY {datatype.upper()} scalp map")
     _attach_metadata(fig, grouped, statistics)
     fig.tight_layout()
     return fig
+
+
+def _erp_topography_title(levels: tuple[str, ...], topotime: Any) -> str:
+    times = np.asarray(topotime, dtype=float).ravel()
+    endpoints = times[:1] if times[0] == times[-1] else times[:2]
+    window = "-".join(np.format_float_positional(value, trim="-") for value in endpoints)
+    return "ERP - " + ", ".join([*reversed(levels), f"{window}ms"])
 
 
 def _channel_count(values: np.ndarray, datatype: str) -> int:

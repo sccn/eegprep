@@ -87,10 +87,13 @@ def _cluster_maps(
     if maps.ndim != 2 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
     positions = _member_positions(components, maps.shape[0])
+    subset = positions.size != maps.shape[0]
     maps = maps[positions]
     aligned, polarity = _align_polarity(maps)
     sets = sets_array(cluster.get("sets")).astype(int)
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
+    name = str(cluster.get("name") or f"Cluster {cluster_index}")
+    title = None if subset else f"{name} ({np.unique(sets[0]).size} Ss, {comps.size} ICs)"
     labels = []
     for position in positions.tolist():
         if cluster_index == 1 or position >= comps.size or sets.size == 0:
@@ -101,7 +104,8 @@ def _cluster_maps(
         labels.append(f"{subject}/IC{int(comps[position])}")
     return {
         "index": cluster_index,
-        "name": str(cluster.get("name") or f"Cluster {cluster_index}"),
+        "name": name,
+        "title": title,
         "maps": aligned,
         "centroid": np.nanmean(aligned, axis=0),
         "polarity": polarity,
@@ -139,7 +143,7 @@ def _plot_centroids(records: list[dict[str, Any]], datasets: list[dict[str, Any]
     chanlocs = chanlocs_as_list(datasets[0].get("chanlocs"))
     for axis, record in zip(axes.flat, records):
         _draw_topography(axis, record["centroid"], chanlocs, plotrad)
-        axis.set_title(f"{record['name']} ({record['maps'].shape[0]} ICs)")
+        axis.set_title(record["title"] or f"{record['name']} ({record['maps'].shape[0]} ICs)")
     _hide_unused(axes, len(records))
     fig.suptitle("Average scalp map for all clusters" if len(records) > 1 else records[0]["name"])
     setattr(fig, "eegprep_plot_metadata", {"mode": "centroid", "clusters": [record["index"] for record in records]})
@@ -156,7 +160,7 @@ def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any
     position = 0
     for record in records:
         _draw_topography(axes.flat[position], record["centroid"], chanlocs, plotrad)
-        axes.flat[position].set_title(f"{record['name']} mean")
+        axes.flat[position].set_title(record["title"] or f"{record['name']} mean")
         position += 1
         for values, label in zip(record["maps"], record["labels"]):
             _draw_topography(axes.flat[position], values, chanlocs, plotrad)

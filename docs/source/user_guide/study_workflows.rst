@@ -413,9 +413,18 @@ independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
 
+For channel scalp maps, ``std_erpplot`` shows the design levels and the
+requested ``topotime`` in milliseconds. For example, condition A with
+``topotime=[100, 200]`` gives ``ERP - A, 100-200ms`` even when the sample
+times differ from the requested endpoints. With two factors, the second
+factor appears first, as in ``ERP - Controls, A, 100ms``.
+
 For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
 member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
-plotted cluster.
+plotted cluster. In both views, the full cluster mean title shows the number
+of distinct dataset indices in the first row of ``sets`` (Ss) and the
+number of components (ICs). Two indices for the same subject in that row
+count as two Ss.
 
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using
