@@ -25,6 +25,10 @@ only when it has the recording's full `desc-` label, hash included, or no
 `"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+A recognized type name in a channel label overrides the type in
+`channels.tsv`, regardless of case. For example, `EOG1` is imported as
+`EOG` even when listed as `EEG`. Selecting only EEG channels excludes it.
+
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied

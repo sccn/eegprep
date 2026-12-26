@@ -196,6 +196,12 @@ Common loading options:
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
 
+A recognized type name in a channel label overrides the type in
+``channels.tsv``, regardless of case. For example, ``EOG1`` is imported as
+``EOG`` even when listed as ``EEG``. This means that ``bids_preproc`` with
+``OnlyModalities=["EEG"]`` excludes it. A standard electrode label such as
+``Cz`` keeps its assigned type and defaults to ``EEG`` only if the type is missing.
+
 A channel with no electrode coordinates, including a channel missing from
 ``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
 ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.

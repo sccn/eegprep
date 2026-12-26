@@ -715,24 +715,17 @@ def pop_load_frombids(
     # Channel type keywords (from BIDS specification)
     type_keywords = ['EEG', 'MEG', 'MEGREF', 'SEEG', 'EMG', 'EOG', 'ECG', 'EKG', 'TRIG', 'GSR', 'PPG', 'MISC']
 
-    for i, ch in enumerate(EEG['chanlocs']):
+    for ch in EEG['chanlocs']:
         label = ch.get('labels', '')
         current_type = ch.get('type')
+        has_type = isinstance(current_type, str) and current_type and current_type.lower() not in ['n/a', 'nan']
 
-        # Skip if type is already properly assigned (not nan, not 'n/a', not empty)
-        if isinstance(current_type, str) and current_type and current_type.lower() not in ['n/a', 'nan']:
-            continue
-
-        assigned = False
-        for keyword in type_keywords:
-            if keyword.lower() in label.lower():
-                EEG['chanlocs'][i]['type'] = keyword
-                assigned = True
-                break
-
-        # If no keyword match, check if it's a standard 10-20 channel name
-        if not assigned and label.upper() in standard_eeg_channels_upper:
-            EEG['chanlocs'][i]['type'] = 'EEG'
+        # In eeg_getchantype.m, a type name in the label overrides an existing type.
+        keyword = next((name for name in type_keywords if name.lower() in label.lower()), None)
+        if keyword is not None:
+            ch['type'] = keyword
+        elif not has_type and label.upper() in standard_eeg_channels_upper:
+            ch['type'] = 'EEG'
 
     if return_report:
         return EEG, report

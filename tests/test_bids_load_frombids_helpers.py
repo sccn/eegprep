@@ -13,6 +13,8 @@ import pytest
 import scipy.io
 
 from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 
 EDF_SRATE = 100
@@ -430,6 +432,71 @@ def _write_edf_family(
     for onset, text in annotations or []:
         writer.writeAnnotation(onset, 0.5, text)
     writer.close()
+
+
+_CHANNEL_TYPES = [
+    ("EOG1", "EEG", "EOG"),
+    ("VEOG", "VEOG", "EOG"),
+    ("ECG1", "MISC", "ECG"),
+    ("MEGREF1", "EEG", "MEG"),
+    ("Cz", "EOG", "EOG"),
+    ("Fz", "n/a", "EEG"),
+    ("X1", "EEG", "EEG"),
+]
+
+
+def _write_channel_type_dataset(root: Path) -> Path:
+    path = _write_edf_bids_dataset(root)
+    _write_edf_family(
+        path,
+        [np.arange(EDF_SRATE, dtype=float) for _ in _CHANNEL_TYPES],
+        labels=[label for label, _, _ in _CHANNEL_TYPES],
+        srate=EDF_SRATE,
+        file_type=pyedflib.FILETYPE_EDFPLUS,
+        digital_min=-32768,
+        digital_max=32767,
+    )
+    (path.parent / "sub-01_task-x_channels.tsv").write_text(
+        "name\ttype\tunits\n" + "".join(f"{label}\t{kind}\tuV\n" for label, kind, _ in _CHANNEL_TYPES)
+    )
+    return path
+
+
+def test_channel_types_from_labels_and_channels_tsv(tmp_path: Path) -> None:
+    path = _write_channel_type_dataset(tmp_path)
+    eeg = pop_load_frombids(str(path), infer_locations=False, bidsevent=False, verbose=False)
+    assert [(ch["labels"], ch["type"]) for ch in eeg["chanlocs"]] == [
+        (label, expected) for label, _, expected in _CHANNEL_TYPES
+    ]
+
+
+def test_channel_types_match_matlab_pop_importbids(eeglab_matlab_engine, tmp_path: Path) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "pop_importbids", "EEG-BIDS")
+    root = tmp_path / "bids"
+    edf_path = _write_channel_type_dataset(root)
+    raw, *_ = load_raw_eeg_file(str(edf_path), dtype=np.float64)
+    raw["chanlocs"] = [{"labels": ch["labels"]} for ch in raw["chanlocs"]]
+    recording = edf_path.with_suffix(".set")
+    pop_saveset(raw, str(recording))
+    edf_path.unlink()
+
+    output_dir = tmp_path / "derivatives"
+    output_dir.mkdir()
+    mat_path = tmp_path / "channels.mat"
+    bids, out, mat = (path.as_posix().replace("'", "''") for path in (root, output_dir, mat_path))
+    eeglab_matlab_engine.eval(
+        f"[~, ALLEEG] = pop_importbids('{bids}', 'outputdir', '{out}', 'bidsevent', 'off', 'bidschanloc', 'on'); "
+        "assert(numel(ALLEEG) == 1); "
+        "labels = {ALLEEG(1).chanlocs.labels}; types = {ALLEEG(1).chanlocs.type}; "
+        f"save('{mat}', 'labels', 'types', '-v7'); "
+        "clear ALLEEG labels types;",
+        nargout=0,
+    )
+    saved = scipy.io.loadmat(mat_path, squeeze_me=True, chars_as_strings=True)
+    matlab = list(zip(_saved_strings(saved["labels"]), _saved_strings(saved["types"]), strict=True))
+    assert matlab == [(label, expected) for label, _, expected in _CHANNEL_TYPES]
+    eeg = pop_load_frombids(str(recording), infer_locations=False, bidsevent=False, verbose=False)
+    assert [(ch["labels"], ch["type"]) for ch in eeg["chanlocs"]] == matlab
 
 
 def _biosig_calibrated(path: Path) -> np.ndarray:

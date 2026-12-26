@@ -177,7 +177,7 @@ def test_report_names_failed_stage_after_cached_stages(tmp_path):
     ("events", "modalities", "numpy_events", "numpy_modalities", "retained"),
     [
         (["square", "rt"], ["EEG", "EOG"], np.array(["square", "rt"]), np.array(["EEG", "EOG"]), 31),
-        ("rt", ["EEG"], np.array("rt"), np.array("EEG"), 30),
+        ("rt", ["EEG"], np.array("rt"), np.array("EEG"), 28),
     ],
     ids=["arrays", "zero_dimensional_arrays"],
 )
