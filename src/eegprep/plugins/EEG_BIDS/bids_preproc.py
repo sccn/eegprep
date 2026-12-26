@@ -334,6 +334,8 @@ def bids_preproc(
         is typically set to ['EEG'] but may also include other ExG modalities such as
         EOG or EMG that have the same unit and scale as EEG. If non-electrophysiological
         modalities are included, some artifact removal steps may not function correctly.
+        If no channel meets the selection criteria, bids_preproc keeps all channels,
+        logs a warning and records the reason in the report.
     SamplingRate : float
         Desired sampling rate for the preprocessed data. If not specified, will retain
         the original sampling rate.
@@ -769,6 +771,16 @@ def bids_preproc(
                             "Applied": True,
                             "Retain": retain,
                         }
+                    elif OnlyModalities and not retain:
+                        types = sorted({typ for ch in EEG['chanlocs'] if (typ := get_chan_type(ch))})
+                        reason = (
+                            f"No channel selection applied: OnlyModalities={OnlyModalities!r} with "
+                            f"OnlyChannelsWithPosition={OnlyChannelsWithPosition} retains no channel, so all "
+                            f"{len(EEG['chanlocs'])} channels are kept. "
+                            f"Channel types present: {', '.join(types) or 'none'}."
+                        )
+                        logger.warning(reason)
+                        report["ChannelSelection"] = {"Applied": False, "Reason": reason}
                     else:
                         detail = 'no' if not retain else 'all'
                         logger.info(f"No channel selection applied: {detail} channels retained")
