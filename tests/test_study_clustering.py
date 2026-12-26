@@ -961,3 +961,27 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     titles = [axis.get_title() for axis in figure.axes if axis.get_visible()]
     assert titles == [f"{cluster['name']} mean", *(f"S1/IC{comp}" for comp in comps)]
     plt.close(figure)
+
+
+# EEGLAB 7620314b, std_readtopoclust on fresh clusters of ICs 1 through 8 and 1 through 32.
+@pytest.mark.parametrize(
+    "polarity",
+    [
+        [1] * 8,
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1, -1, 1, -1, 1, 1, -1, -1, 1, -1, -1, -1, 1, 1, -1, 1, 1, 1],
+    ],
+)
+def test_std_topoplot_matches_eeglab_cluster_polarity(polarity):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    count = len(polarity)
+    study["cluster"].append({"name": "Sample", "comps": list(range(1, count + 1)), "sets": [[1] * count]})
+
+    result, figure = std_topoplot(study, alleeg, clusters=2)
+    plt.close(figure)
+
+    cluster = result["cluster"][1]
+    assert cluster["topopol"] == polarity
+    signed = np.asarray(alleeg[0]["icawinv"])[:, :count].T * np.asarray(polarity)[:, None]
+    np.testing.assert_array_equal(cluster["topoall"], signed)
+    np.testing.assert_allclose(cluster["topo"], signed.mean(axis=0))
