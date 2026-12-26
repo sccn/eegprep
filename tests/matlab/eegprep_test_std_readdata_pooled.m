@@ -1,4 +1,4 @@
-function [erp, spec, ersp, itc] = eegprep_test_std_readdata_pooled(filename, factor, varargin)
+function [erp, spec, ersp, itc] = eegprep_test_std_readdata_pooled(filename, factor, baseline, varargin)
 % Read the pooled Cz trials of two recordings of one subject.
 folder = tempname;
 mkdir(folder);
@@ -21,15 +21,23 @@ STUDY = std_makedesign(STUDY, ALLEEG, 1, 'variable1', factor, 'values1', levels)
 for k = 1:2
     ALLEEG(k).data = double(ALLEEG(k).data);
 end
-tf = {'cycles', 0, 'nfreqs', 8, 'freqs', [5 20], 'timesout', 10, 'baseline', NaN};
+tf = {'cycles', 0, 'nfreqs', 8, 'freqs', [5 20], 'timesout', 10};
+if strcmp(baseline, 'off')
+    tf = [tf {'baseline', NaN}];
+end
 [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, {'Cz'}, 'recompute', 'on', ...
     'erp', 'on', 'spec', 'on', 'ersp', 'on', 'itc', 'on', 'erspparams', tf, 'specparams', varargin);
 [~, erp] = std_readdata(STUDY, ALLEEG, 'channels', {'Cz'}, 'datatype', 'erp');
 [~, spec] = std_readdata(STUDY, ALLEEG, 'channels', {'Cz'}, 'datatype', 'spec');
-[~, ersp] = std_readdata(STUDY, ALLEEG, 'channels', {'Cz'}, 'datatype', 'ersp');
+if strcmp(baseline, 'off')
+    [~, ersp] = std_readdata(STUDY, ALLEEG, 'channels', {'Cz'}, 'datatype', 'ersp');
+    ersp = cellfun(@(p) 10*log10(double(p)), ersp, 'UniformOutput', false);
+else
+    [~, ersp] = std_erspplot(STUDY, ALLEEG, 'channels', {'Cz'}, 'noplot', 'on');
+    ersp = cellfun(@double, ersp, 'UniformOutput', false);
+end
 [~, itc] = std_readdata(STUDY, ALLEEG, 'channels', {'Cz'}, 'datatype', 'itc');
 erp = cellfun(@double, erp, 'UniformOutput', false);
 spec = cellfun(@double, spec, 'UniformOutput', false);
-ersp = cellfun(@(p) 10*log10(double(p)), ersp, 'UniformOutput', false);
 itc = cellfun(@double, itc, 'UniformOutput', false);
 end

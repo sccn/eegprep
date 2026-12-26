@@ -392,15 +392,21 @@ as much as one with 10. Each subject still contributes one value to the cell.
 When the design selects whole datasets, this works with or without saved
 trials. ``std_precomp`` stores the trial counts, the spectrum averaging rule
 and the phase of the mean ITC vector in ``itcangle``. If an older cache lacks
-these values, rerun ``std_precomp`` with ``recompute="on"``. ERSP baseline
-correction still applies to each dataset before pooling.
+these values, rerun ``std_precomp`` with ``recompute="on"``.
+
+For whole datasets, ERSP plots pool power and baseline power separately,
+weighting both by trial count. They divide the pooled power by the pooled
+baseline before converting to decibels. With ``baseline=np.nan``, they skip
+the division. Pooling ERSP across whole datasets requires ``scale="log"``,
+``basenorm="off"`` and ``trialbase="off"`` in ``erspparams`` (the defaults).
 
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. Channel plots pool only the trials selected by the cell's factors.
 ``erpdatatrials`` stores baseline-corrected amplitudes. ``specdatatrials``
 stores linear power (spectral density for ``'psd'``, squared FFT magnitude
 for ``'fft'``). ``erspdatatrials`` stores linear, baseline-corrected power
-and ``itcdatatrials`` stores phase in radians.
+and ``itcdatatrials`` stores phase in radians. When a design selects individual
+trials, ERSP still uses the baseline of each full dataset.
 For the cells of a trial-level design, spectrum and ERSP power are averaged
 before conversion to decibels, also when ``logtrials`` is ``'on'``, while ITC
 uses circular phase averaging. These EEGPrep-owned cache fields remain

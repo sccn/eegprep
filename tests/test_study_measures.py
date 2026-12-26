@@ -312,14 +312,29 @@ def test_channel_reads_reject_mixed_axes():
         assert data[0].shape[-1] == times.size == count
 
 
-@pytest.mark.parametrize(("factor", "specmode"), [("position", "psd"), ("condition", "psd"), ("condition", "fft")])
-def test_matlab_std_readdata_pooled(eeglab_matlab_engine, eeglab_options_directory, double_precision, factor, specmode):
-    # MATLAB R2025b, EEGLAB 7620314bc. Max absolute difference 1.89e-6, max relative difference 1.45e-6.
-    # Averaging these 37 FFT spectra in single precision alone shifts the mean by 1.56e-5 dB.
+@pytest.mark.parametrize(
+    ("factor", "specmode", "baseline"),
+    [
+        ("position", "psd", "off"),
+        ("condition", "psd", "off"),
+        ("condition", "fft", "off"),
+        ("condition", "psd", "default"),
+    ],
+)
+def test_matlab_std_readdata_pooled(
+    eeglab_matlab_engine, eeglab_options_directory, double_precision, factor, specmode, baseline
+):
+    # Single precision FFT averaging alone can exceed the dB tolerance.
     call_matlab(eeglab_matlab_engine, "pop_editoptions", option_single=0.0, nargout=0)
     specparams = {"specmode": specmode, "logtrials": "on" if specmode == "fft" else "off"}
     reference = call_matlab(
-        eeglab_matlab_engine, "eegprep_test_std_readdata_pooled", str(_SAMPLE_EPOCHS), factor, nargout=4, **specparams
+        eeglab_matlab_engine,
+        "eegprep_test_std_readdata_pooled",
+        str(_SAMPLE_EPOCHS),
+        factor,
+        baseline,
+        nargout=4,
+        **specparams,
     )
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     datasets = []
@@ -331,6 +346,9 @@ def test_matlab_std_readdata_pooled(eeglab_matlab_engine, eeglab_options_directo
     study, _ = eegprep.std_maketrialinfo(study, alleeg)
     levels = [1, 2] if factor == "position" else [["c1", "c2"]]
     study = eegprep.std_makedesign(study, alleeg, 1, variable1=factor, values1=levels)
+    erspparams = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 10}
+    if baseline == "off":
+        erspparams["baseline"] = np.nan
     study, alleeg = std_precomp(
         study,
         alleeg,
@@ -341,7 +359,7 @@ def test_matlab_std_readdata_pooled(eeglab_matlab_engine, eeglab_options_directo
         itc="on",
         savetrials="on" if factor == "position" else "off",
         specparams=specparams,
-        erspparams={"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 10, "baseline": np.nan},
+        erspparams=erspparams,
     )
     plotters = (eegprep.std_erpplot, eegprep.std_specplot, std_erspplot, std_itcplot)
     for plotter, cells, atol in zip(plotters, reference, (1e-5, 1e-5, 1e-5, 1e-6), strict=True):

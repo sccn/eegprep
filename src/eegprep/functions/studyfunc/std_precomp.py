@@ -301,6 +301,8 @@ def _merge_channel_groups(
         info["ntrials"] = {key: value for key, value in counts.items() if f"{key}data" in entry}
         if "specdata" not in entry:
             info.pop("logtrials", None)
+        if "erspdata" not in entry:
+            info.pop("erspparams", None)
         trials = {**prior.get("trial_cache", {}), **current.get("trial_cache", {})}
         info["trial_cache"] = {key: value for key, value in trials.items() if key in entry}
         if not info["trial_cache"]:
@@ -480,6 +482,10 @@ def _precompute_channels(
                 entry["ersptimes"] = tf["times"]
                 entry["erspfreqs"] = tf["freqs"]
                 entry["erspbase"] = tf["powbase"]
+                # With baseline disabled, newtimef still returns a finite spectrum in linear units.
+                entry["measureinfo"]["erspparams"] = {
+                    key: erspparams[key] for key in ("baseline", "scale", "basenorm", "trialbase") if key in erspparams
+                }
                 if savetrials:
                     entry["erspdatatrials"] = tf["erspdatatrials"]
                     entry["erspsubjinds"] = tf["subjinds"]

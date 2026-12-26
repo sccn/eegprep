@@ -299,11 +299,28 @@ def _pool_stored(values: np.ndarray, positions: list[int], datatype: str, cache:
         any(i >= len(counts) or not counts[i] for i in positions)
         or (datatype == "itc" and max(positions) >= len(angles))
         or (datatype == "spec" and "logtrials" not in info)
+        or (datatype == "ersp" and ("erspparams" not in info or max(positions) >= len(cache.get("erspbase", []))))
     ):
         raise ValueError('Pooling datasets requires current channel measures. Rerun std_precomp with recompute="on".')
     weights = [counts[i] for i in positions]
     if datatype == "spec" and info["logtrials"]:
         return _weighted_mean(values, weights)
+    if datatype == "ersp":
+        params = info["erspparams"]
+        for key, default in (("scale", "log"), ("basenorm", "off"), ("trialbase", "off")):
+            if str(params.get(key, default)).lower() != default:
+                raise ValueError(
+                    f'Pooling ERSP across datasets requires {key}="{default}". Rerun std_precomp with recompute="on".'
+                )
+        baseline = np.asarray(params.get("baseline", 0), dtype=float).ravel()
+        if not (baseline.size and np.isnan(baseline[0])):
+            # std_erspplot divides pooled power by the pooled baseline, excluding the same missing samples.
+            base = np.asarray([cache["erspbase"][i] for i in positions]).reshape(len(positions), -1, 1)
+            # newtimefbaseln floors a zero divisor at the smallest normal float.
+            base = np.maximum(base, 10.0 * np.log10(np.finfo(float).tiny))
+            power = 10.0 ** ((values + base) / 10.0)
+            reference = np.where(np.isnan(power), np.nan, 10.0 ** (base / 10.0))
+            return _finish_mean(_weighted_mean(power, weights) / _weighted_mean(reference, weights), datatype)
     if datatype in {"spec", "ersp"}:
         values = 10.0 ** (values / 10.0)
     elif datatype == "itc":
