@@ -10,6 +10,7 @@ import pytest
 
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase, pop_rmbase_dialog_spec
@@ -240,6 +241,20 @@ def test_pop_rmbase_continuous_partial_pointrange(latencies):
     out = pop_rmbase(eeg, pointrange=range(21, 41))
 
     np.testing.assert_array_equal(out["data"], expected)
+    np.testing.assert_array_equal(eeg["data"], before)
+
+
+@pytest.mark.parametrize("latencies", [(0.5,), (100.5,), (0.5, 100.5)])
+def test_pop_rmbase_numeric_edge_boundaries_shift_whole_recording(monkeypatch, latencies):
+    monkeypatch.setitem(EEG_OPTIONS, "option_boundary99", 1)
+    eeg = create_test_eeg(n_channels=1, n_samples=100, srate=100.0, n_trials=1)
+    eeg["data"] = np.arange(100, dtype=float)[np.newaxis, :]
+    eeg["event"] = [{"type": -99, "latency": t} for t in latencies]
+    before = eeg["data"].copy()
+
+    out = pop_rmbase(eeg, pointrange=range(21, 41))
+
+    np.testing.assert_array_equal(out["data"], before - before[:, 20:40].mean(axis=1, keepdims=True))
     np.testing.assert_array_equal(eeg["data"], before)
 
 

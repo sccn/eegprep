@@ -454,22 +454,29 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        EEGPrep order.
    * - Baseline across a boundary
      - Without a boundary event, ``pop_rmbase`` subtracts the baseline mean
-       from the whole continuous recording. With a boundary event, it
-       corrects only the requested samples, even when the only boundaries
-       are at the start or end of the recording. If the range crosses a
+       from the whole continuous recording. With a boundary event and a
+       text first event type, it corrects only the requested samples, even
+       if all boundaries are at the start or end. If the range crosses a
        boundary, each segment uses the mean of its own selected samples.
        EEGLAB revision ``7620314bc`` can apply a range starting after sample
        1 to the wrong points. For example, after a start cut it corrects
        points 1 to 20 for a request of 21 to 40. EEGPrep and EEGLAB revision
        ``311d2fede`` use points 21 to 40.
 
+       With a numeric first event type and ``option_boundary99`` enabled,
+       a cut can leave a ``-99`` boundary. If all boundaries are at the
+       edges, both programs subtract the baseline mean from the whole
+       recording. With an interior numeric boundary, EEGPrep still
+       corrects only the selected samples, while EEGLAB shifts the whole
+       recording.
+
        EEGLAB uses ``nan_mean`` and boundary
        segments only on continuous data whose first event type is text
        (``pop_rmbase.m`` lines 176-198, ``rmbase.m`` lines 108-110).
        Otherwise (a numeric first type, no events, or epoched data) it uses
        plain ``mean()`` at ``pop_rmbase.m`` line 202, so one baseline NaN
-       turns the channel NaN and boundaries are ignored. EEGPrep always
-       ignores NaN and always respects boundaries.
+       turns the channel NaN and boundaries are ignored. EEGPrep ignores
+       NaNs when computing the baseline mean.
    * - BDF ``bdfeventmode``
      - ``pop_biosig`` decodes modes 1-8 and 99. EEGLAB passes the mode to
        ``sopen`` as ``BDF:[n]``. The ``sopen`` regexp matches ``BDF:n`` only,

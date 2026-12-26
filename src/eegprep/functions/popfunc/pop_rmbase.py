@@ -233,7 +233,8 @@ def _remove_continuous_baseline(
     baseline_indices: np.ndarray,
 ) -> np.ndarray:
     has_boundary, boundaries = _continuous_boundary_starts(EEG, data.shape[1])
-    if not has_boundary:
+    # At the edges, pop_rmbase.m ignores boundaries when the first event type is numeric.
+    if not has_boundary or (not boundaries and not _first_event_type_is_text(EEG)):
         if baseline_indices.size == 1 and not _first_event_type_is_text(EEG):
             # pop_rmbase.m:176-178 calls rmbase() only when the first event
             # type is text. Lines 201-204 take the mean otherwise, so one
@@ -324,7 +325,7 @@ def _continuous_boundary_starts(EEG: dict[str, Any], pnts: int) -> tuple[bool, l
             event_type = event_type.decode()
         if isinstance(event_type, str) and event_type.startswith("boundary"):
             boundary_indices.append(index)
-    # Edge boundaries select segment correction without splitting the recording.
+    # Keep edge events even though they do not split the recording.
     has_boundary = bool(boundary_indices)
     starts = []
     for event_index in boundary_indices:
