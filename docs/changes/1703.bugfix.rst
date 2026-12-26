@@ -1,0 +1,2 @@
+``pop_loadset`` now logs the file path at INFO level before reading a dataset.
+Pass ``verbose="off"`` to suppress the message.

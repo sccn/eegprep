@@ -142,7 +142,8 @@ def dataset_data(EEG: dict[str, Any]) -> np.ndarray:
         set_file = filepath / str(EEG.get("filename", ""))
         if not set_file.is_file():
             raise FileNotFoundError(f"EEG dataset file not found: {set_file}")
-        loaded = pop_loadset(set_file)
+        # eeg_getdatact.m line 154 reloads embedded samples silently.
+        loaded = pop_loadset(set_file, verbose="off")
         loaded_data = np.asarray(loaded.get("data"))
         if loaded_data.size == 0 or isinstance(loaded.get("data"), str):
             raise ValueError(f"EEG dataset does not contain readable sample data: {set_file}")
