@@ -430,7 +430,13 @@ run ``pop_precomp(..., recompute="on")`` before plotting them again.
 
 Use ``std_checkfiles``, ``std_checkdatasession``, ``std_uniformfiles``, and
 ``std_uniformsetinds`` to audit loaded dataset consistency and cached measure
-shapes before saving or plotting group-level results. ``std_savedat`` writes
+shapes before saving or plotting group-level results. For channel measures,
+``std_checkfiles`` checks the row count against ``measureinfo.datasets``.
+For PAC or when that list is missing, it uses the number of datasets in
+``ALLEEG``. Different montages can still trigger a warning about nonuniform
+set indices even when the cached rows are correct.
+
+``std_savedat`` writes
 explicit EEGPrep-owned JSON or MATLAB-compatible measure sidecars when a
 workflow needs a durable array file alongside the ``.study`` file.
 

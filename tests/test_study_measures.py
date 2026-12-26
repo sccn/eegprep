@@ -38,6 +38,7 @@ from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_erspplot import std_erspplot
@@ -2632,6 +2633,15 @@ def test_partial_channel_interpolation_changes_contributors():
     np.testing.assert_array_equal(common["specdata"], shared["specdata"])
     study, _ = std_precomp(study, alleeg, labels, erp="on", interp="off")
     np.testing.assert_array_equal(study["changrp"][0]["erpdata"], first["erpdata"])
+    _, report = std_checkfiles(study, alleeg, return_report=True)
+    assert report["measure_cache"]["problems"] == []
+    assert report["uniformsetinds"] == 0
+
+    study["changrp"][0]["erpdata"] = both["erpdata"]
+    _, report = std_checkfiles(study, alleeg, return_report=True)
+    assert report["measure_cache"]["problems"] == [
+        "changrp[1].erpdata dataset axis does not match measureinfo.datasets"
+    ]
 
 
 @pytest.mark.parametrize("contributors", [[1], [1, 1], [0, 2], [1, 3], [1.5, 2]])

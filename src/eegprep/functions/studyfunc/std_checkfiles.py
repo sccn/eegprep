@@ -47,6 +47,8 @@ def _measure_cache_report(study: dict[str, Any], dataset_count: int) -> dict[str
         for index, group in enumerate(study.get(group_name) or [], start=1):
             if not isinstance(group, dict):
                 continue
+            info = group.get("measureinfo")
+            contributors = info.get("datasets") if isinstance(info, dict) else None
             for field in ("erpdata", "specdata", "erspdata", "itcdata", "topo", "pacdata"):
                 if field not in group:
                     continue
@@ -55,14 +57,13 @@ def _measure_cache_report(study: dict[str, Any], dataset_count: int) -> dict[str
                     checked.append({"group": group_name, "index": index, "field": field, "shape": list(array.shape)})
                     if array.size == 0:
                         problems.append(f"{group_name}[{index}].{field} is empty")
-                    if (
-                        len(planes) == 1
-                        and dataset_count
-                        and array.ndim
-                        and group_name == "changrp"
-                        and array.shape[0] != dataset_count
-                    ):
-                        problems.append(f"{group_name}[{index}].{field} dataset axis does not match ALLEEG")
+                    if group_name != "changrp" or len(planes) != 1 or not dataset_count or not array.ndim:
+                        continue
+                    expected, source = dataset_count, "ALLEEG"
+                    if field != "pacdata" and contributors is not None:
+                        expected, source = np.size(contributors), "measureinfo.datasets"
+                    if array.shape[0] != expected:
+                        problems.append(f"{group_name}[{index}].{field} dataset axis does not match {source}")
     return {"checked": checked, "problems": problems}
 
 
