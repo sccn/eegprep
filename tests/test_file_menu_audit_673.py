@@ -7,6 +7,7 @@ import csv
 import json
 import os
 import shutil
+import stat
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -1650,6 +1651,33 @@ def test_cluster_sets_round_trip_as_a_numeric_matrix(tmp_path):
     sets = [clusters[0, index].sets for index in range(clusters.shape[1])]
     assert sets[0].dtype.kind == "f" and sets[0].ndim == 2 and sets[0].shape == (2, 1)
     assert sets[1].dtype.kind == "f" and sets[1].ndim == 2 and sets[1].shape == (2, 2)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows does not use POSIX permission bits")
+@pytest.mark.parametrize("version", ["v6", "v7.3"])
+def test_savestudy_preserves_private_permissions(tmp_path, monkeypatch, version):
+    study, alleeg = pop_study(None, [_continuous()], name="Private")
+
+    def too_big(*_args, **_kwargs):
+        raise OverflowError("Matrix too large to save with Matlab 5 format")
+
+    if version == "v7.3":
+        monkeypatch.setattr("eegprep.functions.studyfunc.pop_savestudy.scipy.io.savemat", too_big)
+    target = tmp_path / "private.study"
+    previous = os.umask(0o022)
+    try:
+        pop_savestudy(study, alleeg, filename=target)
+        assert stat.S_IMODE(target.stat().st_mode) == 0o644
+        target.chmod(0o600)
+        pop_savestudy(study, alleeg, filename=target)
+    finally:
+        os.umask(previous)
+
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert target.read_bytes().startswith(b"MATLAB 7.3" if version == "v7.3" else b"MATLAB 5.0")
+    assert [path.name for path in tmp_path.iterdir()] == ["private.study"]
+    reloaded, _datasets = pop_loadstudy(target, load_datasets="off")
+    assert reloaded["name"] == "Private"
 
 
 def test_v73_study_with_two_datasets_and_a_design_reloads(tmp_path, monkeypatch):

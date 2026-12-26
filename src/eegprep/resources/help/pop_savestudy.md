@@ -26,4 +26,7 @@ To write JSON, use `fileformat="json"` or a `.json` filename.
 `savemode="resave"` writes MATLAB at the existing study path, including when
 the previous file contained JSON.
 
+On macOS and Linux, the first save uses the system default permissions.
+Saving again keeps the permission bits of the existing file.
+
 See also: POP_LOADSTUDY, POP_STUDY

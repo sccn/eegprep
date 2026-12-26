@@ -1,0 +1,2 @@
+On macOS and Linux, ``pop_savestudy`` now preserves the permission bits of an
+existing ``.study`` file.
