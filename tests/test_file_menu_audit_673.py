@@ -1583,6 +1583,51 @@ def test_recording_import_honours_an_explicit_format(tmp_path):
     assert imported["data"].shape[0] == 2
 
 
+def test_recording_import_routes_mff_through_pop_mffimport(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_fileio import _read_recording
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    path = Path(__file__).parent / "fixtures" / "testmff.mff"
+    expected = pop_mffimport(path)
+    imported = _read_recording(path)
+    np.testing.assert_array_equal(imported["data"], expected["data"])
+    assert [ch["labels"] for ch in imported["chanlocs"]] == [ch["labels"] for ch in expected["chanlocs"]]
+    assert [(ev["type"], float(ev["latency"])) for ev in imported["event"]] == [
+        (ev["type"], float(ev["latency"])) for ev in expected["event"]
+    ]
+
+    continuous = tmp_path / "continuous.mff"
+    shutil.copytree(path, continuous)
+    (continuous / "categories.xml").unlink()
+    joined_segmented = expected["data"].transpose(0, 2, 1).reshape(expected["nbchan"], -1)
+    joined_continuous = pop_mffimport(continuous)["data"]
+
+    for folder, joined, is_segmented in (
+        (path, joined_segmented, True),
+        (continuous, joined_continuous, False),
+    ):
+        for kwargs in ({}, {"dataformat": "egi-mff"}):
+            cropped = _read_recording(folder, blockrange=[0.2, 1.4], **kwargs)
+            assert cropped["trials"] == 1
+            np.testing.assert_array_equal(cropped["data"], joined[:, 50:350])
+            first_stm = next(ev for ev in cropped["event"] if ev["type"] == "stm+")
+            assert float(first_stm["latency"]) == pytest.approx(0.99)
+            boundaries = [float(ev["latency"]) for ev in cropped["event"] if ev["type"] == "boundary"]
+            assert (250.5 in boundaries) is is_segmented
+
+    tail = _read_recording(path, blockrange=[1.2, 99])
+    assert tail["pnts"] == 300
+    np.testing.assert_array_equal(tail["data"], joined_segmented[:, 300:600])
+    with pytest.raises(ValueError, match="blockrange contains no samples"):
+        _read_recording(path, blockrange=[3, 4])
+
+    subset = _read_recording(path, channels=[1, 3], samples=[51, 100])
+    assert subset["data"].shape == (2, 50, 2)
+    np.testing.assert_array_equal(subset["data"], expected["data"][[0, 2], 50:100, :])
+
+
 def test_real_testmff_matches_eeglab_epochs():
     mne = pytest.importorskip("mne")
     from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
