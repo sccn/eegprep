@@ -318,6 +318,11 @@ you want to compare. To use the same scale across figures, set
 To hide the bar while keeping the shared scale, pass
 ``topoplotopt={"colorbar": "off"}``.
 
+For ITC scalp maps and time frequency plots, ``std_itcplot`` uses the last
+value of ``itclim`` to set both ends of the color scale. For example,
+``itclim=[0, 0.5]`` and ``itclim=0.5`` both give a scale from −0.5 to 0.5,
+with zero in the middle. To start the scale at zero, use ``caxis=[0, 0.5]``.
+
 ERP images
 ----------
 
