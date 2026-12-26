@@ -15,6 +15,7 @@ from .clean_channels_nolocs import clean_channels_nolocs
 from .asr_calibrate import ASRCalibrationError
 from .clean_asr import clean_asr
 from .clean_windows import clean_windows
+from .private.channel_removal import update_clean_channel_mask
 from .private.masks import mask_to_intervals
 from .private.options import burst_rejection_is_on
 from ...functions.adminfunc.eeg_checkset import eeg_checkset
@@ -95,7 +96,7 @@ def _restore_channels(original: dict, cleaned: dict, selected_labels: set[str]) 
     removed = selected_labels.difference(rows)
     if removed:
         original = pop_select(original, rmchannel=sorted(removed))
-        original["etc"]["clean_channel_mask"] = np.array([label not in removed for label in labels])
+        update_clean_channel_mask(original, np.array([label in removed for label in labels]))
     if "clean_sample_mask" in cleaned["etc"]:
         original["etc"]["clean_sample_mask"] = cleaned["etc"]["clean_sample_mask"]
     return original

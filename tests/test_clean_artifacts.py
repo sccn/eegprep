@@ -91,6 +91,21 @@ def test_channels_ignore_removes_flat_and_noisy_channels_by_label():
     assert removed.dtype == bool and removed.shape == (29,)
 
 
+@pytest.mark.parametrize("option", ["Channels_ignore", "Channels"])
+def test_channel_selection_preserves_removals_from_previous_cleaning(option):
+    raw = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    raw["data"][4] = 3
+    options = {"BurstCriterion": "off", "WindowCriterion": "off"}
+    first, *_ = clean_artifacts(raw, **options)
+    labels = [loc["labels"] for loc in first["chanlocs"]]
+    first["data"][labels.index("FC6")] = np.random.default_rng(1).normal(0, 50, first["pnts"])
+    selection = ["P3"] if option == "Channels_ignore" else [label for label in labels if label != "P3"]
+
+    cleaned, *_ = clean_artifacts(first, **options, **{option: selection})
+
+    assert vis_artifacts_diagnostics(cleaned, raw)["removed_channel_labels"] == ["EOG1", "F4", "FC6", "T8"]
+
+
 def test_channels_ignore_when_burst_rejection_removes_every_sample():
     spec = EEGSpec(tuple(range(32)), 1994, 1024, 1, -1, 0, 0)
     eeg = materialize_eeg(FuzzCase("clean_asr", spec, freeze_params({})))
