@@ -1,0 +1,2 @@
+The ``pop_precomp`` and ``pop_loadstudy`` help now says that a saved STUDY
+holds no precomputed measures. Compute them again after loading.

@@ -107,6 +107,8 @@ if the study exceeds the v6 size limit. To write JSON, pass
 path with ``savemode='resave'`` writes MATLAB. In both formats,
 ``std_rmalldatafields`` strips cached measures from the channel groups and
 component clusters on disk. The returned ``STUDY`` keeps those measures.
+A STUDY loaded with ``pop_loadstudy`` has none, so run ``pop_precomp`` or
+``std_precomp`` again before reading or plotting.
 ``pop_loadstudy`` reads MATLAB and JSON, decodes MATLAB character arrays as
 Latin-1, and rebases dataset paths when the STUDY directory has moved.
 

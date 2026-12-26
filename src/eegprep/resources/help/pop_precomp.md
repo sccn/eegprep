@@ -20,9 +20,13 @@ on the parent `STUDY.cluster[0]` entry until clustering support lands. Cached
 fields include `erpdata`, `specdata`, `erspdata`, `itcdata`, and their matching
 time/frequency axis fields.
 
-EEGPrep stores measures in the `.study` JSON structure instead of EEGLAB
-`.dat*` and `.ica*` sidecar files. This keeps runtime behavior standalone and
-replayable from `eegprep-console`.
+EEGPrep keeps measures in memory, in the STUDY dictionary. `pop_savestudy`
+does not write them. The default `.study` file is a MATLAB file that EEGLAB
+can open. JSON is optional (`fileformat="json"` or a `.json` filename).
+Neither format holds the measure arrays, and EEGPrep writes no EEGLAB `.dat*`
+or `.ica*` measure file. After `pop_loadstudy`, run `pop_precomp` again with
+the measures you need before reading or plotting. Until then, functions such
+as `std_readerp` stop with "measures have not been precomputed".
 
 The selected STUDY design is recorded in measure metadata, but Phase 5b cached
 arrays are dataset-level averages and are not split into EEGLAB design cells.
@@ -98,6 +102,9 @@ It counts a component shared by several selected clusters only once.
   EEGPrep checks on Ok, with the other checks above.
 - EEGLAB says that ERSP plus ITC requires disk space. EEGPrep writes no measure
   file, so it shows no such notice.
+- EEGLAB keeps measures in files next to each dataset, so a STUDY loaded
+  again reads them. EEGPrep keeps them in memory only, so run `pop_precomp`
+  again on a loaded STUDY.
 - When a continuous dataset leaves a single 1 s epoch, EEGLAB computes its
   spectrum but stops with an index error when it reads it back. EEGPrep reads it.
   When no 1 s epoch is left, both programs stop with an error. The EEGPrep one
