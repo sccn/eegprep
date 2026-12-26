@@ -701,16 +701,19 @@ def bids_preproc(
         output_path = Path(OutputDir).resolve()
         # A description between source_root and fn would change root_for_fpath(fn) on the next call.
         if not os.path.exists(desc_path) and not (
-            output_path.is_relative_to(Path(source_root).resolve())
-            and Path(fn).parent.resolve().is_relative_to(output_path)
+            Path(fn).parent.resolve().is_relative_to(output_path)
+            and not Path(source_root).resolve().is_relative_to(output_path)
         ):
             desc_text = json.dumps(_derived_description(source_root, epoched=EpochEvents is not None), indent=4)
-            os.makedirs(OutputDir, exist_ok=True)
             try:
+                os.makedirs(OutputDir, exist_ok=True)
                 with open(desc_path, 'x', newline='\n') as f:
                     f.write(desc_text)
-            except FileExistsError:
-                pass
+            except FileExistsError as e:
+                if e.filename != desc_path:
+                    raise
+            except PermissionError as e:
+                logger.error(f"Failed to write {desc_path}: {e}")
 
         # JSON report file
         if os.path.exists(fpath_report):

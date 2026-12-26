@@ -883,17 +883,52 @@ def test_single_recording_default_output_matches_folder_call(bids_recording, doi
     assert desc_path.read_text(encoding="utf-8") == single_text
 
 
-@pytest.mark.parametrize("linked", [False, True])
+def test_single_recording_reuses_read_only_output(bids_recording, caplog):
+    ds, recording = bids_recording
+    out = ds / "derivatives" / "eegprep"
+    options = dict(
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+    bids_preproc(str(recording), **options)
+    (final,) = out.rglob("*desc-final_eeg.set")
+    expected = pop_loadset(str(final))["data"]
+    desc = out / "dataset_description.json"
+    desc.unlink()
+    mode = out.stat().st_mode
+    try:
+        out.chmod(0o555)
+        if os.access(out, os.W_OK):
+            pytest.skip("Cannot enforce a read-only output directory")
+        result = bids_preproc(str(recording), ReturnData=True, **options)
+    finally:
+        out.chmod(mode)
+
+    np.testing.assert_array_equal(result["data"], expected)
+    assert not desc.exists()
+    assert str(desc) in caplog.text
+
+
+@pytest.mark.parametrize("linked", [None, "dataset", "subject"])
 def test_single_recording_output_inside_raw_dataset(bids_recording, monkeypatch, linked):
     ds, recording = bids_recording
     fn = recording.name
     if linked:
-        link = ds.parent / "linked"
+        if linked == "subject":
+            link = ds / "sub-01"
+            target = link.rename(ds.parent / "external")
+            fn = str(recording)
+        else:
+            link = ds.parent / "linked"
+            target = ds
+            fn = str(link / recording.relative_to(ds))
         try:
-            link.symlink_to(ds, target_is_directory=True)
+            link.symlink_to(target, target_is_directory=True)
         except OSError as exc:
             pytest.skip(f"Cannot create a directory symlink: {exc}")
-        fn = str(link / recording.relative_to(ds))
     monkeypatch.chdir(recording.parent)
     no_clean = dict(
         NumJobs=1,
