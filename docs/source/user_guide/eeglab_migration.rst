@@ -458,7 +458,8 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        starts after sample 1, EEGLAB shifts the segment indices by that
        offset and removes the mean of the shifted span (``pop_rmbase.m``
        lines 183-196). EEGPrep writes only the listed baseline samples
-       inside each original segment (``pop_rmbase.py`` lines 230-231).
+       inside each original segment (see ``_remove_continuous_baseline``
+       in ``pop_rmbase.py``).
        ``test_pop_rmbase_continuous_boundary_pointrange_can_span_boundary``
        locks the EEGPrep result. EEGLAB uses ``nan_mean`` and boundary
        segments only on continuous data whose first event type is text
