@@ -63,9 +63,17 @@ def reference_case(request):
     recording = pop_loadset('sample_data/eeglab_data.set', loadmode=[1, 2])
     data = recording['data'][:, :32]
     srate = recording['srate']
-    eeg = eeg_emptyset()
-    # MATLAB linspace in eeg_checkset requires the sample count as a double.
-    eeg.update(data=data, nbchan=2.0, pnts=32.0, trials=1.0, srate=srate, xmax=31 / srate, ref=ref)
+    # MATLAB linspace in eeg_checkset needs floating point time limits.
+    eeg = {
+        'data': data,
+        'nbchan': 2.0,
+        'pnts': 32.0,
+        'trials': 1.0,
+        'srate': srate,
+        'xmin': 0.0,
+        'xmax': 31 / srate,
+        'ref': ref,
+    }
     if channel_refs != ():
         fields = [('labels', object)]
         if channel_refs is not None:
@@ -85,7 +93,9 @@ def test_first_channel_reference(reference_case):
 
 def test_first_channel_reference_matches_matlab(reference_case, eeglab_matlab_engine):
     eeg, _ = reference_case
-    matlab = call_matlab(eeglab_matlab_engine, 'eeg_checkset', eeg)
+    matlab_eeg = call_matlab(eeglab_matlab_engine, 'eeg_emptyset')
+    matlab_eeg.update(eeg)
+    matlab = call_matlab(eeglab_matlab_engine, 'eeg_checkset', matlab_eeg)
     assert eeg_checkset(eeg)['ref'] == matlab['ref']
 
 
