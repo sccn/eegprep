@@ -284,21 +284,21 @@ def test_pop_load_frombids_reads_brainvision_with_pop_loadbv(tmp_path: Path, ori
     assert [channel["labels"] for channel in eeg["chanlocs"]] == ["Cz", "Pz"]
     assert [channel["ref"] for channel in eeg["chanlocs"]] == ["A1", "A2"]
     assert [(event["type"], int(event["latency"])) for event in eeg["event"]] == [("S  1", 2)]
-    assert eeg["ref"] == "common"
+    assert eeg["ref"] == "A1"
     assert eeg["etc"]["BIDS"]["EEGReference"] == "linked mastoids"
     assert report["ImporterUsed"] == "pop_loadbv"
 
 
 @pytest.mark.parametrize(
-    ("references", "expected"),
+    ("references", "expected", "dataset_ref"),
     [
-        (("C1", "C0"), ["C1", "C0"]),
-        (("Cz", "average"), ["Cz", "average"]),
-        (("n/a", "C0"), ["", "C0"]),
+        (("C1", "C0"), ["C1", "C0"], "C1"),
+        (("Cz", "average"), ["Cz", "average"], "Cz"),
+        (("n/a", "C0"), ["", "C0"], "common"),
     ],
 )
 def test_pop_load_frombids_stores_the_reference_name_of_channels_tsv(
-    tmp_path: Path, references: tuple[str, str], expected: list[str]
+    tmp_path: Path, references: tuple[str, str], expected: list[str], dataset_ref: str
 ) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
@@ -310,6 +310,7 @@ def test_pop_load_frombids_stores_the_reference_name_of_channels_tsv(
     eeg = pop_load_frombids(str(edf_path), bidsevent=False, infer_locations=False, verbose=False)
 
     assert [loc["ref"] for loc in eeg["chanlocs"]] == expected
+    assert eeg["ref"] == dataset_ref
 
 
 def test_pop_load_frombids_keeps_the_header_reference_where_channels_tsv_has_none(tmp_path: Path) -> None:

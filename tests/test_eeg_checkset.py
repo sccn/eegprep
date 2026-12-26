@@ -32,6 +32,7 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.sigprocfunc.ica_helpers import eeg_getica
 from eegprep.utils.testing import DebuggableTestCase
+from tests.eeglab_tests.backend import call_matlab
 
 
 def create_minimal_eeg():
@@ -42,6 +43,49 @@ def create_minimal_eeg():
         'xmin': 0.0,
         'xmax': 4.0,
     }
+
+
+@pytest.fixture(
+    params=[
+        ('common', ('Cz', 'Cz'), 'Cz'),
+        ('common', ('EOG1', 'Cz'), 'EOG1'),
+        ('common', ('average', 'average'), 'average'),
+        ('common', ('02', '02'), '02'),
+        ('Fz', ('Cz', 'Cz'), 'Cz'),
+        ('common', ('', 'Cz'), 'common'),
+        ('Fz', None, 'Fz'),
+        ('averef', None, 'average'),
+        ('averef', (), 'averef'),
+    ]
+)
+def reference_case(request):
+    ref, channel_refs, expected = request.param
+    recording = pop_loadset('sample_data/eeglab_data.set', loadmode=[1, 2])
+    data = recording['data'][:, :32]
+    srate = recording['srate']
+    eeg = eeg_emptyset()
+    eeg.update(data=data, nbchan=2, pnts=32, trials=1, srate=srate, xmax=31 / srate, ref=ref)
+    if channel_refs != ():
+        fields = [('labels', object)]
+        if channel_refs is not None:
+            fields.append(('ref', object))
+        channels = np.empty(2, dtype=fields)
+        channels['labels'] = [loc['labels'] for loc in recording['chanlocs']]
+        if channel_refs is not None:
+            channels['ref'] = channel_refs
+        eeg['chanlocs'] = channels
+    return eeg, expected
+
+
+def test_first_channel_reference(reference_case):
+    eeg, expected = reference_case
+    assert eeg_checkset(eeg)['ref'] == expected
+
+
+def test_first_channel_reference_matches_matlab(reference_case, eeglab_matlab_engine):
+    eeg, _ = reference_case
+    matlab = call_matlab(eeglab_matlab_engine, 'eeg_checkset', eeg)
+    assert eeg_checkset(eeg)['ref'] == matlab['ref']
 
 
 class TestEegChecksetTypeConversion(DebuggableTestCase):

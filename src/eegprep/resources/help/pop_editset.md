@@ -23,7 +23,9 @@ Common fields:
 
 Notes:
 
-- Changing `EEG.ref` only edits metadata; use `pop_reref` to re-reference data.
+- Changing `EEG.ref` only edits metadata. A reference stored on the first
+  channel takes precedence over the edited value. Use `pop_reref` to change
+  the reference of the data.
 - `data` may be assigned directly as a Python array or loaded from an existing
   file path. Use `dataformat` to force the import format, or omit it to infer
   from the extension.

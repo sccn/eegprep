@@ -571,6 +571,16 @@ class TestPopReref(DebuggableTestCase):
         os.remove(temp_output)
         return out
 
+    def test_average_reference_replaces_named_reference(self):
+        eeg = self.create_simple_eeg()
+        eeg['ref'] = 'Fz'
+        for channel in eeg['chanlocs']:
+            channel['ref'] = 'Fz'
+
+        result = pop_reref(eeg, [])
+
+        self.assertEqual(result['ref'], 'average')
+
     def test_explicit_single_reference_removes_ref_by_default(self):
         """Test common reference to a channel index."""
         EEG = self.create_test_eeg(nbchan=4, pnts=20)
@@ -585,7 +595,7 @@ class TestPopReref(DebuggableTestCase):
         np.testing.assert_allclose(result['data'], expected, rtol=1e-6)
         self.assertEqual(result['nbchan'], 3)
         self.assertEqual([chan['labels'] for chan in result['chanlocs']], ['Ch1', 'Ch3', 'Ch4'])
-        self.assertEqual(result['ref'], 'common')
+        self.assertEqual(result['ref'], 'Ch2')
         self.assertEqual(result['chaninfo']['nodatchans'][0]['labels'], 'Ch2')
 
     def test_explicit_reference_label_keepref(self):

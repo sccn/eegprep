@@ -272,7 +272,7 @@ class TestMNERoundTrip(unittest.TestCase):
             run=3,
             comments='notes',
             history='command',
-            ref='average',
+            ref='Cz',
         )
         eeg.update(fields, etc={'nested': {'key': 5}})
         eeg['chanlocs'][0]['ref'] = 'Cz'
