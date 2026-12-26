@@ -68,14 +68,9 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
     return destination
 
 
-def _eeg_siblings(fn: str) -> list[str]:
-    basename = os.path.basename(fn)
-    with os.scandir(os.path.dirname(fn) or '.') as entries:
-        return [
-            entry.path
-            for entry in entries
-            if entry.name != basename and entry.name.endswith(eeg_extensions) and entry.is_file()
-        ]
+def _eeg_files_in(folder: str) -> list[str]:
+    with os.scandir(folder) as entries:
+        return sorted(entry.path for entry in entries if entry.name.endswith(eeg_extensions) and entry.is_file())
 
 
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
@@ -642,26 +637,32 @@ def bids_preproc(
             paths[suffix] = gen_derived_fpath(recording, outputdir=destination, suffix=suffix, extension=extension)
         return {name: os.path.normpath(path) for name, path in paths.items()}
 
-    def check_collisions(recordings, destination):
+    def check_collisions(selected, destination):
         # A disabled stage can still have cached files from a previous run.
         # Names that differ only by case are one file on most macOS and Windows disks.
-        def folded_stem(recording):
-            return os.path.splitext(os.path.abspath(recording))[0].casefold()
+        # The extension is ignored: a saved recording reads the _eeg.json of the same name.
+        def folded_stem(path):
+            return os.path.splitext(os.path.abspath(path))[0].casefold()
 
+        # Outputs of unselected recordings can be there from another call.
+        # Two unselected recordings may share a path, since this call writes neither.
+        neighbors = [
+            path for folder in sorted({os.path.dirname(fn) for fn in selected}) for path in _eeg_files_in(folder)
+        ]
         owners = {}
-        for recording in recordings:
-            for path in output_paths(recording, destination).values():
-                owner = owners.setdefault(path.casefold(), recording)
-                if folded_stem(owner) != folded_stem(recording):
-                    raise ValueError(f"bids_preproc: {owner} and {recording} share output path {path}")
+        for recordings, find_owner in ((selected, owners.setdefault), (neighbors, owners.get)):
+            for recording in recordings:
+                for path in output_paths(recording, destination).values():
+                    owner = find_owner(folded_stem(path), recording)
+                    if folded_stem(owner) != folded_stem(recording):
+                        raise ValueError(f"bids_preproc: {owner} and {recording} share output path {path}")
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = os.path.abspath(root)  # process a single file
         OutputDir = _checked_outputdir(OutputDir, root_for_fpath(fn))
         if _n_skipped is None:
             # Folder calls already checked every selected recording before starting workers.
-            for sibling in _eeg_siblings(fn):
-                check_collisions((fn, sibling), OutputDir)
+            check_collisions([fn], OutputDir)
             _n_skipped = multiprocessing.Value('i', 0)
 
         paths = output_paths(fn, OutputDir)

@@ -659,6 +659,7 @@ def test_final_desc_with_picard_alias_labels_ica_file(bids_recording):
         ("desc-preproc", "desc-preprocraw", {"FinalDesc": "desc-rawfinal"}, "desc-preprocrawfinal_eeg.set"),
         ("desc-preproc", "desc-preprocraw", {"FinalDesc": "desc-Rawfinal"}, "desc-preprocrawfinal_eeg.set"),
         ("desc-preproc", "desc-preprocreport", {}, "desc-preprocreport_eeg.json"),
+        ("desc-preproc", "desc-preprocfinal", {}, "desc-preprocfinal_eeg."),
         (
             "acq-a",
             "acq-araw",
@@ -686,6 +687,39 @@ def test_rejects_shared_output_before_processing(tmp_path, entity, sibling_entit
     assert recording.name in str(exc.value)
     assert sibling.name in str(exc.value)
     assert f"sub-01_task-rest_{shared_name}" in str(exc.value).lower()
+    assert not (tmp_path / "derivatives").exists()
+
+
+@pytest.mark.parametrize("task", ["rest", "restraw", "oddball"])
+def test_filtered_folder_call_checks_unselected_neighbors(tmp_path, task):
+    pytest.importorskip("bids")
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    for name in ("rest", "restraw", "oddball"):
+        shutil.copyfile(SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), eeg_dir / f"sub-01_task-{name}_eeg.set")
+    options = dict(
+        Tasks=[task],
+        StageNames=["task-rawcleaned", "task-cleaned", "desc-iclabel", "desc-epoch"],
+        NumJobs=1,
+        CommonAverageReference=False,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    if task == "oddball":
+        bids_preproc(str(tmp_path), **options)
+        output = tmp_path / "derivatives" / "eegprep" / "sub-01" / "eeg"
+        assert [p.name for p in output.glob("*.set")] == ["sub-01_task-oddballrawcleaned_eeg.set"]
+        return
+    with pytest.raises(ValueError, match="share output path") as exc:
+        bids_preproc(str(tmp_path), **options)
+    assert "sub-01_task-rest_eeg.set" in str(exc.value)
+    assert "sub-01_task-restraw_eeg.set" in str(exc.value)
     assert not (tmp_path / "derivatives").exists()
 
 
