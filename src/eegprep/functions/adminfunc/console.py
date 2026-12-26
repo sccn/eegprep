@@ -26,6 +26,7 @@ from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.matlab_inputs import scalar_index
 from eegprep.extension_runtime import ExtensionRuntime
 from eegprep.extensions import ExtensionSourceType
+from eegprep.extras import PLUGIN_FUNCTIONS
 from eegprep.functions.adminfunc.eeglab import SAMPLE_RECORDINGS, gui, load_sample_dataset
 from eegprep.functions.adminfunc.logs import enable_eegprep_info_logging
 from eegprep.functions.adminfunc.pop_editoptions import load_eegprep_options
@@ -701,6 +702,17 @@ class EEGPrepConsoleWorkspace:
             self._wrapped_pop_exports[name] = wrapped
             self._extension_pop_names.add(name)
             self.namespace[name] = wrapped
+        # Resolve missing plugins on first use so old scripts get the install command.
+        for name in PLUGIN_FUNCTIONS:
+            if name in self.namespace:
+                continue
+            if name.startswith("pop_"):
+                wrapped = ConsolePopFunction(name, self)
+                self._wrapped_pop_exports[name] = wrapped
+                self._extension_pop_names.add(name)
+                self.namespace[name] = wrapped
+            else:
+                self.namespace[name] = LazyWorkspaceExport(name)
 
     def _follow_window_extensions(self) -> None:
         """Take the plugins of the window once its manager has installed or removed one."""
@@ -1685,7 +1697,7 @@ def _console_call_name(node: ast.expr) -> str | None:
 def _resolve_eegprep_callable(name: str) -> Callable[..., Any] | None:
     try:
         value = getattr(eegprep, name)
-    except AttributeError:
+    except (AttributeError, ImportError):
         value = _CONSOLE_COMMAND_EXPORTS.get(name)
         if value is None:
             return None

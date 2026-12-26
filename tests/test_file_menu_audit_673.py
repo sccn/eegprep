@@ -27,7 +27,6 @@ from eegprep.functions.popfunc.pop_chanevent import pop_chanevent, pop_chanevent
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_export import pop_export
 from eegprep.functions.popfunc.pop_fileio import pop_fileio
-from eegprep.functions.popfunc.pop_loadcnt import _eeg_event
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_runscript import pop_runscript
@@ -144,21 +143,6 @@ def test_pop_expevents_uses_lf(tmp_path):
     target = tmp_path / "events.txt"
     pop_expevents(eeg, str(target))
     assert b"\r\n" not in target.read_bytes()
-
-
-def test_cnt_event_latency_is_one_based_and_has_no_duration():
-    event = _eeg_event(
-        {"stimtype": 1, "accept_ev1": 0, "offset": 10, "keypad_accept": 0, "keyboard": 0},
-        keystroke=False,
-    )
-    assert event == {"type": 1, "latency": 11.0}
-    boundary = _eeg_event(
-        {"stimtype": 0, "accept_ev1": 11, "offset": 1, "keypad_accept": 0, "keyboard": 0},
-        keystroke=False,
-    )
-    assert boundary["type"] == "boundary"
-    assert "duration" not in boundary
-    assert boundary["latency"] == 2.0
 
 
 def test_pop_savestudy_writes_matlab_v6_and_still_reads_json(tmp_path):
@@ -767,16 +751,6 @@ def test_mff_segmentation_follows_categories_not_epochs_xml(tmp_path):
     assert _looks_segmented(folder)
 
 
-@pytest.mark.parametrize("precision, expected", [("16", "short"), ("32", "int32"), ("Auto", None), ("0", None)])
-def test_pop_loadeeg_parses_subset_text_into_replayable_history(precision, expected):
-    from eegprep.functions.popfunc.pop_loadeeg import _ranges
-
-    ranges = _ranges({"precision": precision, "trials": "1:3", "types": "1 2", "channels": "", "responses": ""})
-    assert ranges.get("format") == expected
-    assert ranges["triallist"] == [1, 2, 3]
-    assert ranges["typerange"] == [1, 2]
-
-
 def test_derivative_dataset_can_be_resaved(tmp_path):
     root = tmp_path / "derivatives" / "eegprep"
     eeg_dir = root / "sub-01" / "eeg"
@@ -899,36 +873,6 @@ def test_chanevent_expression_matches_matlab_round_bitand_and_chaining():
     assert _dialog_row(spec, delete) == (1.5, 1, 1)
     assert spec.controls[spec.controls.index(delete) + 2].string == "(set = yes)"
     assert sum(len(row) == 1 for row in spec.geometry) == 2
-
-
-def test_pop_loadeeg_history_is_positional_and_events_follow_latency(tmp_path, monkeypatch):
-    from eegprep.functions.popfunc.pop_loadeeg import pop_loadeeg
-
-    path = tmp_path / "epochs.eeg"
-    path.write_bytes(b"")
-
-    def fake(_path, **_ranges):
-        signal = np.zeros((1, 8))
-        return signal, [1, 1], [1, 1], np.array([0.5, 0.01]), [0, 0], ["Cz"], 4, 2, 100.0, -0.1, 0.03
-
-    monkeypatch.setattr("eegprep.functions.popfunc.pop_loadeeg.loadeeg", fake)
-    eeg, command = pop_loadeeg(
-        path.name,
-        str(path.parent),
-        [],
-        [1],
-        [],
-        [],
-        return_com=True,
-    )
-    latencies = [float(event["latency"]) for event in eeg["event"]]
-    assert latencies == sorted(latencies)
-    assert "'triallist'" not in command
-    assert "'chanlist'" not in command
-    folder = str(path.parent)
-    if not folder.endswith(("/", "\\")):
-        folder += os.sep
-    assert command.startswith(f"EEG = pop_loadeeg('{path.name}', '{folder}'")
 
 
 def test_segmented_mff_splits_categories_without_mocking_mne(tmp_path):

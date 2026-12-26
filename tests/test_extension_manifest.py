@@ -15,8 +15,10 @@ from eegprep import __version__
 from eegprep.extension_manifest import installed_plugin_functions
 from eegprep.extension_runtime import ExtensionRuntime
 from eegprep.extensions import PLUGIN_ENTRY_POINT_GROUP, ExtensionRegistry, ExtensionStatus
+from eegprep.extras import PLUGIN_FUNCTIONS
 from eegprep.functions.adminfunc.plugin_check import plugin_check
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
+from eegprep.functions.guifunc.pophelp import pophelp_text
 from eegprep.functions.guifunc.session import EEGPrepSession
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "extensions" / "eeglab_example" / "src"
@@ -134,6 +136,16 @@ def _installed_record(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, requires:
     return record
 
 
+def test_dialog_help_follows_a_function_moved_to_a_plugin(tmp_path, monkeypatch):
+    _installed_record(tmp_path, monkeypatch, ())
+    monkeypatch.setitem(PLUGIN_FUNCTIONS, "pop_example_gain", PACKAGE)
+
+    text, source = pophelp_text("pop_example_gain")
+
+    assert "pop_example_gain" in text
+    assert source.endswith("help/pop_example_gain.md")
+
+
 def test_a_requirement_of_an_extra_does_not_hide_the_plugin(tmp_path, monkeypatch) -> None:
     record = _installed_record(tmp_path, monkeypatch, ('eegprep>=99; extra == "future"', "eegprep>=0.5"))
 
@@ -170,17 +182,21 @@ def test_the_check_fails_a_plugin_named_like_a_bundled_one(tmp_path, monkeypatch
 _IMPORT_FUNCTION = """
 import numpy as np
 
-def pop_example_import(filename, *, return_com=False):
+def pop_example_import(filename, *, gui=False, return_com=False):
     data = np.loadtxt(filename, delimiter=",", ndmin=2)
     EEG = {"setname": "imported", "data": data, "nbchan": data.shape[0], "pnts": data.shape[1], "trials": 1,
            "srate": 100.0, "xmin": 0.0, "xmax": (data.shape[1] - 1) / 100.0, "chanlocs": [], "event": [],
            "urevent": [], "epoch": [], "history": ""}
     command = f"EEG = pop_example_import({str(filename)!r});"
+    EEG["etc"] = {"gui": gui}
+    if str(filename).endswith("with_history.csv"):
+        EEG["history"] = command
     return (EEG, command) if return_com else EEG
 """
 
 
-def test_a_plugin_import_adds_a_dataset_and_keeps_the_one_loaded(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("filename", ["recording.csv", "with_history.csv"])
+def test_a_plugin_import_adds_a_dataset_and_keeps_the_one_loaded(tmp_path, monkeypatch, filename) -> None:
     root = tmp_path / PACKAGE
     shutil.copytree(EXAMPLE / PACKAGE, root)
     (root / "pop_example_import.py").write_text(_IMPORT_FUNCTION)
@@ -196,7 +212,7 @@ def test_a_plugin_import_adds_a_dataset_and_keeps_the_one_loaded(tmp_path, monke
         }
     )
     (root / "eeglab_plugin.json").write_text(json.dumps(manifest))
-    csv_file = tmp_path / "recording.csv"
+    csv_file = tmp_path / filename
     np.savetxt(csv_file, np.array([[5.0, 6.0, 7.0]]), delimiter=",")
     session = EEGPrepSession()
     unsaved = {"setname": "unsaved", "data": np.array([[1.0, 2.0], [3.0, 4.0]]), "nbchan": 2, "pnts": 2, "trials": 1,
@@ -213,3 +229,5 @@ def test_a_plugin_import_adds_a_dataset_and_keeps_the_one_loaded(tmp_path, monke
     np.testing.assert_array_equal(session.ALLEEG[0]["data"], np.array([[1.0, 2.0], [3.0, 4.0]]))
     assert session.CURRENTSET == [2]
     assert session.ALLCOM[0] == f"EEG = pop_example_import({str(csv_file)!r});"
+    assert session.EEG["history"].count(session.ALLCOM[0]) == 1
+    assert session.EEG["etc"]["gui"] is True

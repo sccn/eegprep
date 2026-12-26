@@ -2029,6 +2029,14 @@ def test_console_restores_aliased_eegprep_import_proxy():
     assert isinstance(workspace.namespace["ep"], console_module.ConsoleEEGPrepModule)
 
 
+def test_bare_neuroscan_import_names_the_missing_plugin(monkeypatch):
+    monkeypatch.setattr(eegprep, "_plugin_functions", lambda: {})
+    monkeypatch.delitem(vars(eegprep), "pop_loadcnt", raising=False)
+    workspace = EEGPrepConsoleWorkspace(EEGPrepSession())
+    with pytest.raises(ImportError, match="pip install -U eeglab_neuroscanio"):
+        exec("pop_loadcnt('x.cnt')", workspace.namespace)
+
+
 def test_extension_pop_namespace_updates_session_and_remains_console_local(
     tmp_path,
     monkeypatch,

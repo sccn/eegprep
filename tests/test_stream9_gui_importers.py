@@ -18,9 +18,7 @@ from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
 from tests.fixtures import questdlg2_text
 from tests.test_pop_loadset import _singleton_eeg
-from tests.test_cnt_eeglab_tests import _write_cnt
 from tests.test_egi_raw_eeglab_tests import _write_egi_raw
-from tests.test_legacy_signal_io_eeglab_tests import _write_neuroscan_eeg
 from tests.test_pop_loadbv import _write_binary_brainvision
 from tests.test_bids_load_frombids_helpers import EDF_SRATE, _write_edf_bids_dataset
 
@@ -105,7 +103,6 @@ def test_f18_mff_picker_selects_directory(app, tmp_path, monkeypatch):
         ),
         ('pop_mneio', {}, {'filename', 'file', 'folder'}),
         ('pop_loadbv', {'path': 'unused.vhdr'}, {'chans', 'srange'}),
-        ('pop_loadcnt', {'filename': 'unused.cnt'}, {'dataformat', 't1', 'lddur', 'keystroke'}),
         ('pop_importerplab', {'EEG': 'continuous'}, {'file1', 'file2', 'ncbins'}),
         (
             'pop_importevent',
@@ -325,41 +322,6 @@ def test_f31_cancel_erplab_dialog_preserves_session(app):
     assert session.CURRENTSET == [1]
 
 
-def test_f23_cnt_menu_uses_native_reader_and_history(app, tmp_path, monkeypatch):
-
-    path = tmp_path / 'recording.cnt'
-    _write_cnt(path, np.arange(40).reshape(2, 20), dataformat='int16', rate=100)
-    monkeypatch.setattr(QtWidgets.QFileDialog, 'getOpenFileName', lambda *args, **kwargs: (str(path), ''))
-    session = EEGPrepSession()
-    seen = []
-
-    def accept():
-        dialog = app.activeModalWidget()
-        if dialog is not None:
-            seen.append(dialog.objectName())
-            if dialog.objectName() == 'pop_loadcnt':
-                dialog.findChild(QtWidgets.QLineEdit, 't1').setText('0.02')
-                dialog.findChild(QtWidgets.QLineEdit, 'lddur').setText('0.05')
-            dialog.accept()
-
-    timer = QtCore.QTimer()
-    timer.timeout.connect(accept)
-    timer.start(10)
-    try:
-        MenuActionDispatcher(session, native_file_dialogs=False).dispatch('pop_loadcnt')
-    finally:
-        timer.stop()
-    assert 'pop_loadcnt' in seen
-    assert session.EEG['data'].shape == (2, 5)
-    assert 'pop_loadcnt(' in '\n'.join(session.ALLCOM)
-    command = next(command for command in session.ALLCOM if 'pop_loadcnt(' in command)
-    assert "'t1', 0.02" in command
-    assert "'lddur', 0.05" in command
-    workspace = EEGPrepConsoleWorkspace(session)
-    workspace.execute_history_command(command)
-    assert session.EEG['data'].shape == (2, 5)
-
-
 def test_f32_import_picker_leaves_initial_directory_to_qt(app, monkeypatch):
     directories = []
 
@@ -385,7 +347,7 @@ def test_f8_import_menu_keeps_pinned_labels_and_order():
         'From EDF/EDF+/GDF files (BIOSIG toolbox)',
     ]
     actions = [item.action for item in native.children]
-    assert actions.index('pop_loadbv') < actions.index('pop_mffimport') < actions.index('pop_loadcnt')
+    assert actions.index('pop_loadbv') < actions.index('pop_mffimport')
     assert [item.label for item in imported.children if item.action == 'pop_mneio'] == ['Using the MNE-IO interface']
     assert [item.label for item in imported.children if item.action == 'pop_biosig'] == ['Using the BIOSIG interface']
     import_event = next(item for item in file_menu.children if item.label == 'Import event info')
@@ -408,7 +370,7 @@ def test_native_readers_are_available_without_plugins():
     file_menu = next(item for item in eeglab_menus(all_menus=True, include_plugins=False) if item.label == "File")
     imported = next(item for item in file_menu.children if item.label == "Import data")
     actions = [item.action for item in imported.children[0].children]
-    assert {"pop_readegi", "pop_loadbv", "pop_loadcnt", "pop_loadeeg", "pop_mffimport", "pop_loadbva"} <= set(actions)
+    assert {"pop_readegi", "pop_loadbv", "pop_mffimport", "pop_loadbva"} <= set(actions)
     assert "pop_fileio" not in [item.action for item in imported.children]
 
 
@@ -560,18 +522,13 @@ def test_pop_importdata_enter_comments_button_opens_pop_comments(app, tmp_path):
     assert replayed['comments'] == 'line one\nline two'
 
 
-@pytest.mark.parametrize('name', ['pop_loadbv', 'pop_loadeeg', 'pop_readegi', 'pop_biosig'])
+@pytest.mark.parametrize('name', ['pop_loadbv', 'pop_readegi', 'pop_biosig'])
 def test_f10_reader_options_apply_selection_and_replay(app, tmp_path, name):
     data = np.arange(40).reshape(2, 20) + 1
     if name == 'pop_loadbv':
         path = _write_binary_brainvision(tmp_path, 'recording', data)
         fields = {'chans': '2', 'srange': '2 5'}
         expected_shape = (1, 4)
-    elif name == 'pop_loadeeg':
-        path = tmp_path / 'recording.eeg'
-        _write_neuroscan_eeg(path)
-        fields = {'channels': '2', 'trials': '2'}
-        expected_shape = (1, 3)
     elif name == 'pop_readegi':
         path = tmp_path / 'recording.raw'
         _write_egi_raw(path, 5, data.reshape(2, 2, 10))
@@ -606,8 +563,6 @@ def test_f10_reader_options_apply_selection_and_replay(app, tmp_path, name):
     assert eeg['data'].shape[:2] == expected_shape
     if name == 'pop_readegi':
         np.testing.assert_array_equal(eeg['data'], data.reshape(2, 2, 10)[:, :, 1:5])
-    if name == 'pop_loadeeg':
-        assert [(event['type'], event['latency']) for event in eeg['event']] == [('TLE', 1)]
     session = EEGPrepSession()
     session.store_current(eeg, new=True, command=command)
     bridge = EEGPrepConsoleWorkspace(session)

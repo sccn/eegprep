@@ -120,8 +120,9 @@ This installs five extras and the sample recordings:
 - ``mne``, conversion to and from MNE objects and import of EGI ``.mff``
   folders with ``pop_mffimport``. BrainVision
   recordings use EEGPrep's own reader, including for time-range imports.
-  EEGLAB ``.set``, CNT, and BrainVision Analyzer ``.mat`` imports also work
-  without this extra.
+  EEGLAB ``.set`` and BrainVision Analyzer ``.mat`` imports also work
+  without this extra. For Neuroscan CNT and EEG files, run
+  ``pip install eeglab_neuroscanio``.
 - ``mne-io``, MNE's additional recording readers (``antio``,
   ``curryreader``, ``mffpy``, ``neo``, ``pandas``, ``pymef`` and
   ``pymatreader``) for File > Import data > Using the MNE-IO interface.

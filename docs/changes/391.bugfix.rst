@@ -1,3 +1,0 @@
-``loadcnt`` now subtracts the baseline and scales Neuroscan CNT samples in
-double precision before rounding to single precision. This matches the
-calibration in MATLAB's ``loadcnt`` from neuroscanio.

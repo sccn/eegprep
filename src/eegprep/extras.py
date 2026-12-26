@@ -11,6 +11,8 @@ from __future__ import annotations
 import importlib
 from types import ModuleType
 
+PLUGIN_FUNCTIONS = dict.fromkeys(("loadcnt", "loadeeg", "pop_loadcnt", "pop_loadeeg"), "eeglab_neuroscanio")
+
 #: Import name to the extra that installs it.
 OPTIONAL_LIBRARIES: dict[str, str] = {
     "biosig": "biosig",
@@ -71,6 +73,14 @@ EXTRA_SUMMARY: dict[str, str] = {
         "eegprep-console cont and epoch open. This restores the previous complete install."
     ),
 }
+
+
+def missing_plugin_message(name: str) -> str:
+    """Tell users how to install or update the plugin that provides a function."""
+    package = PLUGIN_FUNCTIONS[name]
+    return (
+        f"{name} comes from the {package} plugin. Run pip install -U {package} or use File > Manage EEGPrep extensions."
+    )
 
 
 def install_command(extra: str) -> str:

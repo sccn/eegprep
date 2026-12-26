@@ -734,7 +734,8 @@ File menu and data I/O
 =======================
 
 Scripts that used ``pop_fileio(path, dataformat=...)`` can call the reader
-directly. The old format selectors map to these Python calls.
+directly. For Neuroscan CNT and EEG files, run ``pip install eeglab_neuroscanio``
+first. The old format selectors map to these Python calls.
 
 .. list-table::
    :header-rows: 1

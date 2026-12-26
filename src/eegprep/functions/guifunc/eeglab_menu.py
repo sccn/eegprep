@@ -49,8 +49,6 @@ def eeglab_core_menus() -> tuple[MenuItemSpec, ...]:
                             menu_item("From Brain Vis. Anal. Matlab file", action="pop_loadbva"),
                             menu_item("Import Magstim/EGI .mff file", action="pop_mffimport", separator=True),
                             menu_item("From EGI .RAW file", action="pop_readegi"),
-                            menu_item("From Neuroscan .CNT file", action="pop_loadcnt", separator=True),
-                            menu_item("From Neuroscan .EEG file", action="pop_loadeeg"),
                         ],
                     ),
                     menu_item("Using the BIOSIG interface", action="pop_biosig"),
