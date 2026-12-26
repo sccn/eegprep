@@ -117,6 +117,12 @@ def pop_load_frombids(
           caution.
         * ``False``/``None``: do not load events from BIDS; keep those from the
           EEG file.
+
+        ``EEG["urevent"]`` keeps imported rows in ``events.tsv`` order, after
+        the recording's events in ``"merge"`` and ``"append"`` modes.
+        ``EEG["event"]`` is sorted by latency, with ties in their original order.
+        Each ``event["urevent"]`` points to the original row, counting from
+        0 in EEGPrep and 1 in EEGLAB.
     eventtype : str or None
         Optionally the column name in the BIDS events file to use for event
         types; if not set, will be inferred heuristically.
@@ -564,16 +570,14 @@ def pop_load_frombids(
                         EEG_events = np.asarray(EEG['event'], dtype=object).tolist() + new_events
                         EEG['event'] = np.array(EEG_events, dtype=object)
 
-                        # re-sort events by latency
-                        lats = [ev['latency'] for ev in EEG['event']]
-                        EEG['event'] = EEG['event'][np.argsort(lats)]
-
-                        # rewrite the urevent index since it'll have gotten scrambled
-                        for i, ev in enumerate(EEG['event']):
-                            ev['urevent'] = i
-
-                        # rewrite urevent itself
+                        # bids_importeventfile.m calls makeur before eventconsistency sorts by latency.
                         EEG['urevent'] = copy.deepcopy(EEG['event'])
+                        for i, original in enumerate(EEG['urevent']):
+                            original.pop('urevent', None)
+                            EEG['event'][i]['urevent'] = i
+
+                        lats = [ev['latency'] for ev in EEG['event']]
+                        EEG['event'] = EEG['event'][np.argsort(lats, kind='stable')]
 
                         logger.info(
                             f"Merged {count} events from the BIDS events file {fo.filename} "
