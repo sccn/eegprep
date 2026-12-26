@@ -260,3 +260,18 @@ def test_interpolation_sorts_only_repeated_location_lists(function, epochs):
     np.testing.assert_array_equal(repeated["data"][:5], eeg["data"])
     assert [loc["labels"] for loc in unique["chanlocs"][5:]] == ["P4", "C4"]
     assert [loc["labels"] for loc in requested] == ["P4", "C4", "C4"]
+
+
+@pytest.mark.parametrize("function", [pop_interp, eeg_interp])
+def test_interpolation_preserves_recorded_channels_with_repeated_labels(function, epochs):
+    eeg = pop_select(epochs, channel=["Fz", "Cz", "Pz", "Oz", "C3"], trial=list(range(1, 11)))
+    eeg["chanlocs"][1]["labels"] = "Fz"
+    samples = eeg["data"].copy()
+    ica_indices = np.copy(eeg["icachansind"])
+
+    result = function(eeg, eeg["chanlocs"], "spherical")
+
+    assert result["nbchan"] == 5
+    assert [loc["labels"] for loc in result["chanlocs"]] == ["Fz", "Fz", "Cz", "Pz", "Oz"]
+    np.testing.assert_array_equal(result["data"], samples)
+    np.testing.assert_array_equal(result["icachansind"], ica_indices)

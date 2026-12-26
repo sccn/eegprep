@@ -417,6 +417,10 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
             )
 
     current_set = set(current_labels)
+    # EEGLAB keeps all recorded rows when no label is missing, even if two rows share a label.
+    if new_set == current_set and len(new_labels) != len(current_labels):
+        return EEG, []
+
     overlap = current_set.intersection(new_set)
 
     # Case 2: No overlap - append new channels
