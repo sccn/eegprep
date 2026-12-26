@@ -25,6 +25,7 @@ from eegprep.functions.popfunc.pop_expica import pop_expica
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_writeeeg import pop_writeeeg, pop_writeeeg_dialog_spec
+from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.plugins.EEG_BIDS.bids_tools import (
     pop_eventinfo,
     pop_eventinfo_dialog_spec,
@@ -780,20 +781,37 @@ def test_import_dialog_recordings_history_replays_the_same_datasets(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("value", "expected_task", "expected_subjects"),
+    ("filters", "expected_task", "expected_subjects"),
     [
-        (["rest"], "rest", ["01"]),
-        (["rest", "nback"], "rest, nback", ["01", "03"]),
+        ({"bidstask": "rest"}, "task-rest", ["01"]),
+        ({"bidstask": ["rest"]}, "task-rest", ["01"]),
+        ({"bidstask": ["rest", "nback"]}, "task-nback", ["01", "03"]),
+        ({"bidstask": ["nback", "rest"]}, "task-nback", ["01", "03"]),
+        ({}, "task-nback", ["01", "02", "03"]),
+        ({"tasks": ["rest"]}, "task-rest", ["01"]),
+        ({"tasks": ["rest", "nback"]}, "task-nback", ["01", "03"]),
     ],
 )
-def test_import_tasks_and_bidstask_give_the_same_study(tmp_path, value, expected_task, expected_subjects):
+def test_import_study_task_uses_last_imported_file(tmp_path, filters, expected_task, expected_subjects):
     root = _three_task_bids(tmp_path)
-    tasks_study, tasks_alleeg = pop_importbids(root, outputdir=tmp_path / "out_tasks", tasks=value)
-    bidstask_study, bidstask_alleeg = pop_importbids(root, outputdir=tmp_path / "out_bidstask", bidstask=value)
-    assert _imported_subjects(tasks_alleeg) == expected_subjects
-    assert tasks_study["task"] == expected_task
-    assert _imported_subjects(bidstask_alleeg) == expected_subjects
-    assert bidstask_study["task"] == expected_task
+    out = tmp_path / "out"
+    study, alleeg = pop_importbids(root, outputdir=out, bidsevent=False, bidschanloc=False, **filters)
+    saved, _ = pop_loadstudy(out / "bids.study")
+    assert _imported_subjects(alleeg) == expected_subjects
+    assert study["task"] == saved["task"] == expected_task
+
+
+def test_import_dialog_study_task_without_task_filter(tmp_path):
+    root = _three_task_bids(tmp_path)
+    options = {"chanlocs": True, "events": True, "typefield": 1, "bidstask": False, "bidssubjects": False}
+    study, _, command = pop_importbids(root, gui=True, renderer=_Renderer(options), return_com=True)
+    assert study["task"] == "task-mixed"
+    replayed, _ = _replay_assignment(command)
+    assert replayed["task"] == "task-nback"
+
+    single = Path(pop_exportbids(_eeg(), tmp_path / "single", task="oddball"))
+    study, _ = pop_importbids(single, gui=True, renderer=_Renderer(options))
+    assert study["task"] == "task-oddball"
 
 
 def _three_task_bids(tmp_path: Path) -> Path:
