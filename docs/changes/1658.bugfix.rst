@@ -1,0 +1,4 @@
+With ``cluster="on"``, ``statcond`` now returns cluster p-values beyond just
+0 and 1. Ties count toward the p-value, so some clusters may lose significance
+and the mask may change. The default unpaired t-test (Welch) now runs with
+cluster correction.

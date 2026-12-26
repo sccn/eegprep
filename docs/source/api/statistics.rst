@@ -53,12 +53,23 @@ stay in row, column, interaction order.
 pairs. ``mode`` selects the method when it is non-empty. ``verbose`` defaults
 to off. Unpaired ``variance`` defaults to Welch's inhomogenous formula,
 matching EEGLAB ``statcond`` ``finputcheck``. ``ttest2_cell`` itself still
-defaults to equal variance. ``cluster="on"`` replaces one-way permutation
-p-values with cluster-extent results. The cluster-forming threshold uses the
-t or F degrees of freedom of the test. EEGLAB's ``statcond.m`` lines 470 and
-490 pass the feature count to ``tcdf``:
-``tcdf(-abs(surrogval), size(surrogval,1))`` and
-``tcdf(-abs(ori_vals), length(ori_vals))``.
+defaults to equal variance.
+
+For one-way resampling tests, ``cluster="on"`` groups consecutive points
+whose absolute statistic exceeds a fixed cutoff. Observed and surrogate
+data use the same cutoff. For k conditions, the critical F value uses
+``k - 1`` numerator degrees of freedom. The denominator degrees of freedom
+are ``(k - 1) * (cases per condition - 1)`` for paired data and the total
+number of cases minus k for unpaired data. The t cutoff is the square root
+of the critical F for two conditions. Welch's test keeps its pointwise
+degrees of freedom in the result.
+
+If b surrogates have a longest run at least as long as an observed cluster,
+each point in that cluster gets ``p = (1 + b) / (1 + naccu)``. Other points
+get 1. With supplied surrogates, ``naccu`` is the length of their last axis.
+The mask selects ``p < alpha``, so use at least ``1 / alpha`` surrogates
+(20 at the default ``alpha=0.05``) for a cluster to reach significance.
+
 ``returnresamplingarray`` is the name/value form of
 ``return_resampling_array``. Those cells are drawn from a MATLAB
 ``rng('default')`` Twister. The Python ``samples`` stream is the ``rng``
