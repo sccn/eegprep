@@ -32,6 +32,16 @@ while the dataset holds ICA weights. After the weights are removed, for
 example when re-referencing drops a channel of a partial decomposition, the
 old indices may remain and are ignored, as in EEGLAB.
 
+Each channel's ``urchan`` index points to a record in ``urchanlocs``. Indices
+start at zero in Python and one in SET files. When ``urchanlocs`` is empty,
+``eeg_checkset`` removes ``urchan`` from every channel. A populated table
+preserves the indices, even when the channel order differs.
+
+If ``urchanlocs`` is missing, the first check adds an empty table and keeps
+the indices. The next check removes them. A full ``pop_loadset`` load removes
+them immediately. Loading metadata only (``loadmode="info"``) or selecting
+channels keeps them until the next check.
+
 Channel locations can be normalized independently with
 ``eeg_checkchanlocs``. It fills the standard location fields, converts
 compatible coordinate systems, moves fiducials and ``IGNORE`` entries to

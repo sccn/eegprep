@@ -148,6 +148,10 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
 
     ur_indices_to_zero_based(EEG)
 
+    # A full load runs eeg_checkset twice in pop_loadset.m:250-256. The first check
+    # supplies missing urchanlocs, so the second sees an empty table.
+    if loadmode == "all":
+        EEG.setdefault("urchanlocs", [])
     EEG = eeg_checkset(EEG)
     if channel_selection:
         _select_loaded_channels(EEG, channel_selection)

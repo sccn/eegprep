@@ -313,7 +313,8 @@ def test_pop_loadbv_normalizes_units_selects_samples_and_preserves_markers(tmp_p
     assert [loc["labels"] for loc in eeg["chanlocs"]] == ["D", "B"]
     assert [loc["bvunit"] for loc in eeg["chanlocs"]] == ["nV", "mV"]
     assert [loc["unit"] for loc in eeg["chanlocs"]] == ["µV", "µV"]
-    assert [loc["urchan"] for loc in eeg["chanlocs"]] == [3, 1]
+    assert all("urchan" not in loc for loc in eeg["chanlocs"])
+    np.testing.assert_array_equal(eeg["etc"]["brainvision"]["source_channels"], [3, 1])
     assert [event["type"] for event in eeg["event"]] == ["S  1", "correct,fast"]
     assert [event["latency"] for event in eeg["event"]] == [1, 3]
     assert [event["duration"] for event in eeg["event"]] == [3, 2]
