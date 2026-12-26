@@ -1,0 +1,1 @@
+``pop_load_frombids`` now keeps a numeric event code ``0`` from ``events.tsv`` instead of loading an empty event type.
