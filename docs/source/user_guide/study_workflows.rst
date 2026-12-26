@@ -582,6 +582,12 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+For ``pac`` and ``std_pac``, the amplitude and phase time grids must share
+at least 10 points if they differ after applying ``subwin``. Identical grids
+can be shorter. To request a common grid, pass times in milliseconds that
+both wavelets can use, for example ``timesout=[8, 16, 24, 32, 40]``.
+A later ``timerange`` selection can contain fewer than 10 points.
+
 A second ``std_pac`` call reuses the stored PAC of a channel only when it was
 computed from the same datasets in the same order. After you remove, replace,
 or reorder datasets, it computes the PAC again and drops the old PAC of the

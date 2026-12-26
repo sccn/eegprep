@@ -15,6 +15,8 @@ from eegprep.functions.statistics.fdr import fdr
 from eegprep.functions.timefreqfunc.timefreq import timefreq
 
 
+_MIN_COMMON_PAC_TIMES = 10
+
 PAC_UNSUPPORTED_MESSAGE = (
     "EEGPrep implements standalone PAC computation for modulation and "
     "correlation methods. PAC bootstrap significance and EEGLAB latphase "
@@ -158,10 +160,12 @@ def compute_pac(
         timesout=timesout,
         ntimesout=ntimesout,
     )
-    alltf_x = _ensure_tf_trials(decomp_x.tfdata)
-    alltf_y = _ensure_tf_trials(decomp_y.tfdata)
-    times, alltf_x, alltf_y = _align_times(decomp_x.times, decomp_y.times, alltf_x, alltf_y)
-    times, alltf_x, alltf_y = _apply_subwindow(times, alltf_x, alltf_y, subwin)
+    bounds = _numeric_vector(subwin)
+    times_x, alltf_x = _apply_subwindow(decomp_x.times, _ensure_tf_trials(decomp_x.tfdata), bounds)
+    times_y, alltf_y = _apply_subwindow(decomp_y.times, _ensure_tf_trials(decomp_y.tfdata), bounds)
+    if times_x.size == times_y.size == 0:
+        raise ValueError("subwin does not include any PAC time points")
+    times, alltf_x, alltf_y = _align_times(times_x, times_y, alltf_x, alltf_y)
     values = _pac_from_tfdata(alltf_x, alltf_y, method_name)
     return PacResult(values, times, decomp_x.freqs, decomp_y.freqs, alltf_x, alltf_y, method_name)
 
@@ -306,51 +310,24 @@ def _ensure_tf_trials(value: np.ndarray) -> np.ndarray:
 def _align_times(
     times_x: np.ndarray, times_y: np.ndarray, alltf_x: np.ndarray, alltf_y: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    times_x = np.asarray(times_x, dtype=float).ravel()
-    times_y = np.asarray(times_y, dtype=float).ravel()
     if times_x.shape == times_y.shape and np.allclose(times_x, times_y, rtol=0, atol=1e-9):
         return times_x, alltf_x, alltf_y
     rounded_x = np.round(times_x, 9)
     rounded_y = np.round(times_y, 9)
     common, ind_x, ind_y = np.intersect1d(rounded_x, rounded_y, return_indices=True)
-    if common.size == 0:
-        low = max(float(np.min(times_x)), float(np.min(times_y)))
-        high = min(float(np.max(times_x)), float(np.max(times_y)))
-        if low >= high:
-            raise ValueError("PAC decompositions have no overlapping time points")
-        count = min(times_x.size, times_y.size)
-        common_times = linspace(low, high, count)
-        return (
-            common_times,
-            _interp_complex_tf(alltf_x, times_x, common_times),
-            _interp_complex_tf(alltf_y, times_y, common_times),
-        )
+    if common.size < _MIN_COMMON_PAC_TIMES:
+        raise ValueError("Less than 10 common data points")
     return times_x[ind_x], alltf_x[:, ind_x, :], alltf_y[:, ind_y, :]
 
 
-def _interp_complex_tf(values: np.ndarray, source_times: np.ndarray, target_times: np.ndarray) -> np.ndarray:
-    output = np.empty((values.shape[0], target_times.size, values.shape[2]), dtype=np.complex128)
-    for freq_index in range(values.shape[0]):
-        for trial_index in range(values.shape[2]):
-            series = values[freq_index, :, trial_index]
-            real = np.interp(target_times, source_times, np.real(series))
-            imag = np.interp(target_times, source_times, np.imag(series))
-            output[freq_index, :, trial_index] = real + 1j * imag
-    return output
-
-
-def _apply_subwindow(
-    times: np.ndarray, alltf_x: np.ndarray, alltf_y: np.ndarray, subwin: Any
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    bounds = _numeric_vector(subwin)
+def _apply_subwindow(times: np.ndarray, alltf: np.ndarray, bounds: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    times = np.asarray(times, dtype=float).ravel()
     if bounds.size == 0:
-        return times, alltf_x, alltf_y
+        return times, alltf
     if bounds.size != 2:
         raise ValueError("subwin must contain [min max] in milliseconds")
     mask = (times > bounds[0]) & (times < bounds[1])
-    if not np.any(mask):
-        raise ValueError("subwin does not include any PAC time points")
-    return times[mask], alltf_x[:, mask, :], alltf_y[:, mask, :]
+    return times[mask], alltf[:, mask, :]
 
 
 def _pac_from_tfdata(alltf_x: np.ndarray, alltf_y: np.ndarray, method: str) -> np.ndarray:

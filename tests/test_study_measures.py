@@ -967,7 +967,14 @@ def test_std_precomp_keeps_stored_channel_positions():
 def test_std_precomp_keeps_pac():
     study, alleeg = _study_pair()
     first, alleeg = std_pac(
-        study, alleeg, channels1=[1], channels2=[1], freqs=[20, 40], freqphase=[10], nfreqs=4, ntimesout=8
+        study,
+        alleeg,
+        channels1=[1],
+        channels2=[1],
+        freqs=[20, 40],
+        freqphase=[10],
+        nfreqs=4,
+        timesout=[230, 240, 250, 260],
     )
     second, _ = std_precomp(first, alleeg, [1], erp="on")
     group = second["changrp"][0]

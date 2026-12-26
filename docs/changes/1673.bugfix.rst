@@ -1,0 +1,3 @@
+``pac`` and ``std_pac`` now raise an error when the amplitude and phase time
+grids differ after windowing and share fewer than 10 points. Identical grids
+can still have fewer than 10 points.
