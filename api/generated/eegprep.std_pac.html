@@ -610,7 +610,8 @@
 calls return <code class="docutils literal notranslate"><span class="pre">(STUDY,</span> <span class="pre">ALLEEG)</span></code> and store the computed cache under
 <code class="docutils literal notranslate"><span class="pre">STUDY.changrp[*].pacdata</span></code> using EEGPrep’s in-memory measure contract.
 A stored STUDY PAC is reused only for the same datasets in the same order.
-Use <code class="docutils literal notranslate"><span class="pre">recompute=&quot;on&quot;</span></code> after changing data in memory under the same names.</p>
+Use <code class="docutils literal notranslate"><span class="pre">recompute=&quot;on&quot;</span></code> after changing data in memory under the same names.
+It is also reused only for the same options, phase channels and ranges.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

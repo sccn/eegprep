@@ -509,6 +509,11 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 several references are equally common: the first in sorted order, as EEGLAB
 does. Empty references are shown as <code class="docutils literal notranslate"><span class="pre">unknown</span></code> only after this choice, so they
 no longer add to the count of a reference named <code class="docutils literal notranslate"><span class="pre">unknown</span></code>. (#1549)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_pac</span></code> no longer reuses the stored PAC of a STUDY channel after a change
+of options, phase channels, <code class="docutils literal notranslate"><span class="pre">timerange</span></code>, or <code class="docutils literal notranslate"><span class="pre">freqrange</span></code>. It computes the
+requested channels again while keeping other channels unchanged, and
+<code class="docutils literal notranslate"><span class="pre">std_readpac</span></code> and <code class="docutils literal notranslate"><span class="pre">std_pacplot</span></code> refuse to read together channels computed
+with different options. (#1546)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eegprep</span> <span class="pre">clean</span></code> and pipeline <code class="docutils literal notranslate"><span class="pre">clean</span></code> steps now write <code class="docutils literal notranslate"><span class="pre">'Distance',</span>
 <span class="pre">'Euclidian'</span></code> in the dataset history, the spelling EEGLAB reads, so replaying
 that line in EEGLAB runs Euclidean ASR instead of Riemannian ASR. (#1544)</p></li>
