@@ -460,6 +460,7 @@ def bids_preproc(
         list of file name parts for the preprocessing stages, in the order of cleaning,ica,iclabel;
         these can be adjusted when working with different preprocessed versions (e.g., using
         different parameters for cleaning). It is recommended that these start with 'desc-'.
+        With UseHashes=True, StageNames and FinalDesc are not part of the hash.
     FinalDesc : str or None
         Optional desc- label for the final output file. If None (default), uses the last
         stage name from StageNames. If empty string '', the output file has no desc- label
@@ -469,8 +470,9 @@ def bids_preproc(
         alongside the data files. If set (e.g., 'code/reports'), reports are saved there
         relative to the output directory.
     MinimizeDiskUsage : bool
-        whether to minimize disk usage by not saving some intermediate files (specifically
-        the PICARD output if WithICLabel=False). Default True.
+        When WithICLabel=True, the default (True) skips saving the separate
+        ICA file (desc-picard). Set MinimizeDiskUsage=False to keep that file
+        and rebuild it on reruns if it is missing.
     SaveIntermediateStages : bool
         Also save the data after each stage computed in this call as
         <recording>_stage<NN>_<name>_py.set in IntermediateDir. Default False.
@@ -543,6 +545,9 @@ def bids_preproc(
         # are used to calc an options hash
         non_proc_options = {
             'root',
+            # both only set the label in front of the hash
+            'StageNames',
+            'FinalDesc',
             'Subjects',
             'Sessions',
             'Runs',
@@ -607,6 +612,9 @@ def bids_preproc(
             "StageNames, if given, must be a list of 4 strings, as in: "
             "['desc-cleaned', 'desc-picard', 'desc-iclabel', 'desc-epoch']."
         )
+    if WithPicard:
+        ICAAlgorithm = 'picard'
+        WithICA = True
     if FinalDesc is not None:
         StageNames = list(StageNames)
         if EpochEvents is not None:
@@ -617,9 +625,6 @@ def bids_preproc(
             StageNames[1] = FinalDesc
         else:
             StageNames[0] = FinalDesc
-    if WithPicard:
-        ICAAlgorithm = 'picard'
-        WithICA = True
     if WithICLabel and not WithICA:
         logger.warning("WithICLabel=True implies WithICA=True; setting WithICA=True.")
         WithICA = True
@@ -700,7 +705,10 @@ def bids_preproc(
         StagesToGo += ['CleanArtifacts']
 
         if WithICLabel:
-            needed_files += [fpath_cln, fpath_iclabel]
+            needed_files += [fpath_cln]
+            if not MinimizeDiskUsage:
+                needed_files += [fpath_picard]
+            needed_files += [fpath_iclabel]
             StagesToGo += ['ICA', 'ICLabel']
         elif WithICA:
             needed_files += [fpath_cln, fpath_picard]

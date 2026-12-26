@@ -11,9 +11,13 @@ import numpy as np
 from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.popfunc.plot_utils import component_maps, python_literal
 from eegprep.functions.studyfunc._study_utils import (
+    align_component_cache,
     sync_study_datasets,
     unique_preserving_order,
 )
+
+
+_COMPONENT_CACHE_FIELDS = ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topo")
 
 
 def checked_study_and_datasets(
@@ -30,12 +34,60 @@ def ensure_parent_cluster(study: dict[str, Any], datasets: list[dict[str, Any]])
     """Ensure ``STUDY.cluster(1)`` contains all selected ICA components."""
     study = deepcopy(study)
     clusters = cluster_list(study)
-    parent = clusters[0] if clusters else {}
-    if parent.get("comps") and parent.get("sets"):
+    parent = clusters[0] if clusters else normalize_cluster({})
+    dataset_count = len(study.get("datasetinfo") or [])
+    parent_sets = sets_array(parent.get("sets"))
+    max_set = float(np.nanmax(parent_sets)) if parent_sets.size else 0.0
+    min_set = float(np.nanmin(parent_sets)) if parent_sets.size else 1.0
+    out_of_range = bool(parent_sets.size and (min_set < 1 or max_set > dataset_count))
+    if max_set > dataset_count:
+        clusters = [{**parent, "child": []}]
+        parent = clusters[0]
+
+    cache_array = _parent_component_cache_array(parent)
+    if cache_array is not None:
+        try:
+            aligned = align_component_cache(study, parent, cache_array, "component")
+        except ValueError:
+            aligned = None
+        if aligned is not None and aligned.pair_comps:
+            clusters[0] = {
+                **normalize_cluster(parent),
+                "name": str(parent.get("name") or "ParentCluster"),
+                "sets": [aligned.pair_sets],
+                "comps": aligned.pair_comps,
+            }
+            study["cluster"] = clusters
+            return study
+    elif parent.get("comps") and parent.get("sets") and not out_of_range:
         clusters[0] = _normalize_parent_cluster(parent)
         study["cluster"] = clusters
         return study
 
+    sets, comps = _datasetinfo_component_pairs(study, datasets)
+    clusters[0] = {
+        **normalize_cluster(parent),
+        "name": str(parent.get("name") or "ParentCluster"),
+        "sets": [sets],
+        "comps": comps,
+    }
+    study["cluster"] = clusters
+    return study
+
+
+def _parent_component_cache_array(parent: dict[str, Any]) -> np.ndarray | None:
+    info = parent.get("measureinfo")
+    if not isinstance(info, dict) or "dataset_ids" not in info:
+        return None
+    for field in _COMPONENT_CACHE_FIELDS:
+        if field in parent:
+            candidate = np.asarray(parent[field], dtype=float)
+            if candidate.ndim >= 3:
+                return candidate
+    return None
+
+
+def _datasetinfo_component_pairs(study: dict[str, Any], datasets: list[dict[str, Any]]) -> tuple[list[int], list[int]]:
     sets: list[int] = []
     comps: list[int] = []
     for study_set, info in enumerate(study.get("datasetinfo") or [], start=1):
@@ -53,19 +105,7 @@ def ensure_parent_cluster(study: dict[str, Any], datasets: list[dict[str, Any]])
         for comp in selected:
             sets.append(study_set)
             comps.append(int(comp))
-
-    clusters = [
-        {
-            "name": str(parent.get("name") or "ParentCluster"),
-            "sets": [sets],
-            "comps": comps,
-            "parent": [],
-            "child": [],
-            "preclust": parent.get("preclust") or {"preclustparams": [], "preclustdata": []},
-        }
-    ] + [normalize_cluster(cluster) for cluster in clusters[1:]]
-    study["cluster"] = clusters
-    return study
+    return sets, comps
 
 
 def _normalize_parent_cluster(parent: dict[str, Any]) -> dict[str, Any]:

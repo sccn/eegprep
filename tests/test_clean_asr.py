@@ -299,6 +299,21 @@ def test_clean_asr_return_mask_threshold_and_nans():
     assert mask[245:247].all()
 
 
+@pytest.mark.parametrize("as_list", [False, True], ids=["one_dataset", "dataset_list"])
+@pytest.mark.parametrize("spelling", ["Euclidean", " euclidean "])
+def test_pop_clean_rawdata_history_names_euclidean_as_eeglab_reads_it(spelling, as_list):
+    def run(distance):
+        eeg = [_burst_recording()] if as_list else _burst_recording()
+        output, command = pop_clean_rawdata(eeg, Distance=distance, BurstCriterion=5, return_com=True)
+        return (output[0] if as_list else output), command
+
+    expected, expected_command = run("Euclidian")
+    cleaned, command = run(spelling)
+    assert "'Distance', 'Euclidian'" in command
+    assert command == expected_command
+    np.testing.assert_array_equal(cleaned["data"], expected["data"], strict=True)
+
+
 def _reflect_tail(data, srate):
     """clean_asr.m:189 reflection of the original samples, NaNs included."""
     window_len = max(0.5, 1.5 * data.shape[0] / srate)
