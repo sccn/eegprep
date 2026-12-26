@@ -25,7 +25,6 @@ from eegprep.functions.studyfunc._study_utils import (
     build_python_call,
     channel_groups_holding,
     range_mask,
-    within_bounds,
 )
 from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
@@ -703,11 +702,11 @@ def _nearest_or_range_mask(axis: np.ndarray, bounds: Any) -> np.ndarray:
     values = np.asarray(bounds if bounds is not None else [], dtype=float).ravel()
     if values.size == 0:
         return np.ones(axis.size, dtype=bool)
-    if values.size == 1:
-        mask = np.zeros(axis.size, dtype=bool)
-        mask[int(np.argmin(np.abs(axis - values[0])))] = True
-        return mask
-    return within_bounds(axis, np.min(values), np.max(values))
+    first = int(np.argmin(np.abs(axis - values[0])))
+    last = first if values.size == 1 else int(np.argmin(np.abs(axis - values[-1])))
+    mask = np.zeros(axis.size, dtype=bool)
+    mask[first : last + 1] = True
+    return mask
 
 
 def _topoplot_options(value: Any) -> dict[str, Any]:

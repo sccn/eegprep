@@ -389,6 +389,18 @@ Store reusable plot and statistics choices on the STUDY before plotting:
    STUDY = pop_erpparams(STUDY, timerange=[-200, 800], plotconditions="together")
    STUDY = pop_statparams(STUDY, condstats="on", method="perm", naccu=2000)
 
+For channel scalp maps, use ``topotime`` in milliseconds for ERP, ``topofreq``
+in Hz for spectra, and both for ERSP and ITC. Each limit selects the nearest
+sample on its axis. An exact tie selects the first sample. The map averages
+both selected samples and all samples between them. For example, on a 128 Hz
+grid with a sample at zero, ``topotime=[100, 200]`` includes 14 samples from
+101.5625 through 203.125 ms.
+
+A single limit or two limits nearest the same sample select just that sample.
+If the first selected index exceeds the second, the range is empty and the
+map values are NaN. This rule applies only to scalp maps. The ``timerange``
+and ``freqrange`` filters still restrict the data to the requested interval.
+
 Pass ``return_stats=True`` to ``std_erpplot``, ``std_specplot``,
 ``std_erspplot``, or ``std_itcplot`` to receive ``pgroup``, ``pcond``, and
 ``pinter`` before the returned figure. These are p-values when ``threshold``

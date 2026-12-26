@@ -28,6 +28,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc._std_measureplot import (
     _nearest_or_range_mask,
     _plot_grouped_images,
+    _topography_values,
     plot_measure_data,
 )
 from eegprep.functions.studyfunc._study_measure_cells import GroupedMeasure
@@ -2712,6 +2713,78 @@ def test_study_frequency_range_keeps_rows_within_rounding_of_its_bounds(plotter,
         np.testing.assert_array_equal(freqs, expected)
         assert figure.axes[0].collections[0].get_array().shape[0] == expected.size
         plt.close(figure)
+
+
+@pytest.fixture(scope="module")
+def scalp_ranges():
+    first = pop_loadset(str(_SAMPLE_EPOCHS))
+    first.update(subject="S1", condition="A")
+    second = deepcopy(first)
+    second.update(condition="B", data=3 * first["data"])
+    study, alleeg = pop_study(None, [first, second], name="Scalp ranges")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["A", "B"])
+    study, alleeg = std_precomp(
+        study, alleeg, "channels", erp="on", spec="on", ersp="on", itc="on", erspparams=_SMALL_GRID
+    )
+    labels = [channel["labels"] for channel in first["chanlocs"]]
+    results = {}
+    for datatype, plotter, times, freqs in (
+        ("erp", std_erpplot, [100, 200], []),
+        ("spec", eegprep.std_specplot, [], [8.1, 11.9]),
+        ("ersp", std_erspplot, [0, 600], [8.1, 19.9]),
+        ("itc", std_itcplot, [0, 600], [8.1, 19.9]),
+    ):
+        _, cells, x, *rest = plotter(
+            study, alleeg, channels=labels, topotime=times, topofreq=freqs, subbaseline="off", noplot="on"
+        )
+        y = rest[0] if datatype in ("ersp", "itc") else np.array([])
+        maps = np.stack([_topography_values(cell, datatype, x, y, times, freqs) for cell in cells])
+        results[datatype] = maps, cells, x, y
+    return labels, results
+
+
+@pytest.mark.parametrize("datatype", ["erp", "spec", "ersp", "itc"])
+def test_scalp_ranges_average_nearest_bins(scalp_ranges, datatype):
+    _, results = scalp_ranges
+    maps, cells, x, y = results[datatype]
+    assert maps.shape == (2, 32)
+    if datatype == "erp":
+        np.testing.assert_array_equal(np.flatnonzero(_nearest_or_range_mask(x, [100, 200])), np.arange(141, 155))
+        selected = [cell[141:155] for cell in cells]
+    elif datatype == "spec":
+        np.testing.assert_array_equal(x[8:13], [8, 9, 10, 11, 12])
+        selected = [cell[8:13] for cell in cells]
+    else:
+        np.testing.assert_array_equal(x[1:3], [-125, 500])
+        np.testing.assert_array_equal(y[:3], [8, 12, 20])
+        # Sum the six bins in time order, then frequency, to keep float64 rounding identical.
+        selected = [cell[:3, 1:3].swapaxes(0, 1) for cell in cells]
+    for actual, samples in zip(maps, selected, strict=True):
+        np.testing.assert_array_equal(actual, samples.copy().reshape(-1, 32).mean(axis=0))
+
+
+@pytest.mark.parametrize(
+    ("bounds", "indices"),
+    [([], np.arange(384)), (100, [141]), ([100, 101], [141]), ([97.65625, 105.46875], [140, 141]), ([200, 100], [])],
+)
+def test_scalp_ranges_endpoints(scalp_ranges, bounds, indices):
+    _, results = scalp_ranges
+    times = results["erp"][2]
+    np.testing.assert_array_equal(np.flatnonzero(_nearest_or_range_mask(times, bounds)), indices)
+
+
+def test_matlab_scalp_ranges(eeglab_matlab_engine, scalp_ranges):
+    labels, results = scalp_ranges
+    *references, channels = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_scalp_ranges", str(_SAMPLE_EPOCHS), nargout=5
+    )
+    assert channels.split(",") == labels
+    for datatype, reference in zip(("erp", "spec", "ersp", "itc"), references, strict=True):
+        maps = results[datatype][0]
+        assert np.isfinite(reference).all() and np.isfinite(maps).all()
+        for actual, expected in zip(maps, reference, strict=True):
+            step = float(np.spacing(np.float32(np.max(np.abs(expected)))))
+            np.testing.assert_allclose(actual, expected, rtol=0, atol=3 * step, err_msg=datatype)
 
 
 def test_preclust_and_scalp_map_ranges_keep_rows_within_rounding_of_their_bounds():
