@@ -16,6 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from scipy.stats import ttest_rel
 
 import eegprep
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
@@ -2728,8 +2729,7 @@ def test_preclust_and_scalp_map_ranges_keep_rows_within_rounding_of_their_bounds
 @pytest.mark.parametrize("mode", ["rms", "ave"])
 def test_time_frequency_image_follows_averagemode(mode):
     subjects = np.array([[[-3, 1], [3, -1]], [[2, 2], [1, -1]]])
-    channels = np.tile([[-3, 3], [1, 0]], (2, 2, 1, 1))
-    grouped = GroupedMeasure([[subjects], [channels]], ["A", "B"], ["All"], [[["S1", "S2"]], [["S1", "S2"]]])
+    grouped = GroupedMeasure([[subjects]], ["A"], ["All"], [[["S1", "S2"]]])
     statistics = StudyStatistics([], [], [], [], [], [], 0.05, "param", "none")
     figure = _plot_grouped_images(
         grouped,
@@ -2744,9 +2744,6 @@ def test_time_frequency_image_follows_averagemode(mode):
     )
     magnitude = np.sqrt(5) if mode == "rms" else 1
     np.testing.assert_allclose(figure.axes[0].collections[0].get_array(), [[-magnitude, magnitude], [2, 0]])
-    # Channel RMS values are -sqrt(5) and sqrt(4.5). Averaging subjects first would reverse the sign.
-    expected = -np.sqrt(4.75) if mode == "rms" else 0.25
-    np.testing.assert_allclose(figure.axes[1].collections[0].get_array(), expected)
     plt.close(figure)
 
 
@@ -2785,12 +2782,145 @@ def test_study_time_frequency_plot_follows_averagemode(study_subjects, plotter):
         np.testing.assert_allclose(image, np.mean(components, axis=-1))
 
 
+def _tf_meshes(figure):
+    meshes = [ax.collections[0] for ax in figure.axes if ax.get_xlabel() == "Time (ms)"]
+    plt.close(figure)
+    return meshes
+
+
+def _tf_average(values, mode):
+    mean = values.mean(axis=-1)
+    return mean if mode == "ave" else np.sign(mean) * np.sqrt((values**2).mean(axis=-1))
+
+
+@pytest.mark.parametrize("plotter", [std_erspplot, std_itcplot])
+@pytest.mark.parametrize("mode", ["rms", "ave"])
+def test_averagechan_images(study_subjects, plotter, mode):
+    study, alleeg = pop_study(None, study_subjects, name="Channel images")
+    study = std_makedesign(study, alleeg, 1, variable1="subject", values1=[["S1", "S2", "S3"]])
+    study, alleeg = std_precomp(study, alleeg, [1, 2], ersp="on", itc="on", erspparams=_SMALL_GRID)
+    saved = pop_erspparams(study, averagechan="on", averagemode=mode)
+    _, cells, _, freqs, figure = plotter(study, alleeg, channels=[1, 2], averagemode=mode)
+    rows = np.unique(freqs, return_index=True)[1]
+    values = cells[0]
+    assert values.shape == (4, 5, 2, 3)
+    for index, (label, mesh) in enumerate(zip(["FPz", "EOG1"], _tf_meshes(figure), strict=True)):
+        assert label in mesh.axes.get_title()
+        np.testing.assert_allclose(mesh.get_array(), _tf_average(values[rows, :, index], mode))
+
+    _, reverse, _, _, figure = plotter(saved, alleeg, channels=[2, 1], averagechan="off", plotsubjects="on")
+    np.testing.assert_array_equal(reverse[0], values[:, :, ::-1])
+    meshes = _tf_meshes(figure)
+    assert len(meshes) == 6
+    for i, mesh in enumerate(meshes):
+        channel, subject = divmod(i, 3)
+        assert ["EOG1", "FPz"][channel] in mesh.axes.get_title()
+        assert f"S{subject + 1}" in mesh.axes.get_title()
+        np.testing.assert_allclose(mesh.get_array(), reverse[0][rows, :, channel, subject])
+
+    averaged = _tf_average(values.swapaxes(2, 3), mode)
+    for individual in (False, True):
+        _, cells, _, _, figure = plotter(saved, alleeg, channels=[1, 2], plotsubjects=individual)
+        np.testing.assert_allclose(cells[0], averaged[:, :, None, :])
+        assert "FPz, EOG1" in figure.get_suptitle()
+        expected = averaged[rows] if individual else _tf_average(averaged[rows], mode)[..., None]
+        for mesh, image in zip(_tf_meshes(figure), expected.transpose(2, 0, 1), strict=True):
+            np.testing.assert_allclose(mesh.get_array(), image)
+
+    _, single, _, _, figure = plotter(saved, alleeg, channels=[1])
+    np.testing.assert_array_equal(single[0], values[:, :, 0])
+    assert len(_tf_meshes(figure)) == 1
+
+
+@pytest.fixture(scope="module")
+def paired_tf_study():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for index in range(6):
+        start = 10 * index + 1
+        dataset = pop_select(eeg, trial=list(range(start, start + 10)))
+        dataset.update(setname=f"Set {index + 1}", subject=f"S{index // 2 + 1}", condition="AB"[index % 2])
+        datasets.append(dataset)
+    study, alleeg = pop_study(None, datasets, name="Paired conditions")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["A", "B"])
+    assert study["design"][0]["variable"][0]["pairing"] == "on"
+    return std_precomp(study, alleeg, [1, 2], ersp="on", itc="on", erspparams=_TF_GRID)
+
+
+_TF_GRID = {"cycles": [3, 0.8], "nfreqs": 8.0, "ntimesout": 20.0}
+_PAIRED_TF = dict(channels=[1, 2], condstats="on", method="param", mcorrect="none", return_stats=True)
+
+
+@pytest.mark.parametrize("plotter", [std_erspplot, std_itcplot])
+@pytest.mark.parametrize("mode", ["rms", "ave"])
+def test_averagechan_before_statistics(paired_tf_study, plotter, mode):
+    _, separate, times, freqs, _, pcond, _, fig = plotter(
+        *paired_tf_study, **_PAIRED_TF, averagechan="off", alpha=np.nan, noplot="on"
+    )
+    assert fig is None
+    assert pcond[0].shape == (8, 20, 2)
+    assert np.isnan(pcond[0]).sum() == (2 if plotter is std_itcplot else 0)
+    np.testing.assert_allclose(pcond[0], ttest_rel(*separate, axis=-1).pvalue, atol=1e-12)
+    expected = [_tf_average(cell.swapaxes(2, 3), mode) for cell in separate]
+    for options in ({"noplot": "on"}, {"plotmode": "none"}):
+        _, cells, _, _, _, pcond, _, fig = plotter(
+            *paired_tf_study, **_PAIRED_TF, averagechan="on", averagemode=mode, alpha=np.nan, **options
+        )
+        assert fig is None
+        assert cells[0].shape == (8, 20, 3)
+        np.testing.assert_allclose(cells, expected)
+        assert pcond[0].shape == (8, 20)
+        np.testing.assert_allclose(pcond[0], ttest_rel(*expected, axis=-1).pvalue, atol=1e-12)
+
+    _, cells, *_ = plotter(
+        *paired_tf_study,
+        channels=[1, 2],
+        averagechan="on",
+        averagemode=mode,
+        noplot="on",
+        timerange=[times[0]] * 2,
+        freqrange=[freqs[0]] * 2,
+        subject="S1",
+    )
+    assert cells[0].shape == (1, 1, 1)
+    np.testing.assert_allclose(cells[0], expected[0][:1, :1, :1])
+
+
+def test_averagechan_significance_outline(paired_tf_study):
+    _, cells, _, _, _, masks, _, figure = std_erspplot(*paired_tf_study, **_PAIRED_TF, alpha=0.05)
+    meshes = _tf_meshes(figure)
+    mask = ttest_rel(*cells, axis=-1).pvalue < 0.05
+    np.testing.assert_array_equal(masks[0], mask)
+    np.testing.assert_array_equal(mask.sum(axis=(0, 1)), [10, 8])
+    assert mask.any(axis=2).sum() == 15
+    assert len(meshes) == 4
+    for index, mesh in enumerate(meshes):
+        condition, channel = divmod(index, 2)
+        assert "AB"[condition] in mesh.axes.get_title()
+        assert ["FPz", "EOG1"][channel] in mesh.axes.get_title()
+        corners = mesh.get_coordinates()
+        selected = mask[:, :, channel]
+        edges = []
+        for row, col in zip(*np.nonzero(np.diff(selected, axis=0))):
+            edges.append(corners[row + 1, col : col + 2])
+        for row, col in zip(*np.nonzero(np.diff(selected, axis=1))):
+            edges.append(corners[row : row + 2, col + 1])
+        np.testing.assert_allclose(mesh.axes.collections[1].get_segments(), edges)
+
+
 @pytest.mark.parametrize("datatype", ["ersp", "itc"])
 @pytest.mark.parametrize("mode", ["rms", "ave"])
-@pytest.mark.parametrize("nchan", [1, 2])
-def test_matlab_std_tfimage_matches_study_plot(eeglab_matlab_engine, datatype, mode, nchan):
-    reference, times, freqs = call_matlab(
-        eeglab_matlab_engine, "eegprep_test_std_tfimage", str(_SAMPLE_EPOCHS), datatype, mode, nchan, nargout=3
+@pytest.mark.parametrize(("nchan", "averagechan"), [(1, "off"), (2, "off"), (2, "on")])
+def test_matlab_std_tfimage_matches_study_plot(eeglab_matlab_engine, datatype, mode, nchan, averagechan):
+    reference, times, freqs, expected = call_matlab(
+        eeglab_matlab_engine,
+        "eegprep_test_std_tfimage",
+        str(_SAMPLE_EPOCHS),
+        datatype,
+        mode,
+        nchan,
+        averagechan,
+        nargout=4,
     )
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     subjects = []
@@ -2802,18 +2932,50 @@ def test_matlab_std_tfimage_matches_study_plot(eeglab_matlab_engine, datatype, m
     study, alleeg = pop_study(None, subjects, name="tf")
     study = std_makedesign(study, alleeg, 1, variable1="subject", values1=[["S1", "S2", "S3"]])
     channels = list(range(1, nchan + 1))
-    params = {"cycles": [3, 0.8], "nfreqs": 8.0, "ntimesout": 20.0}
-    study, alleeg = std_precomp(study, alleeg, channels, ersp="on", itc="on", erspparams=params)
+    study, alleeg = std_precomp(study, alleeg, channels, ersp="on", itc="on", erspparams=_TF_GRID)
     plotter = std_erspplot if datatype == "ersp" else std_itcplot
     _, cells, actual_times, actual_freqs, figure = plotter(
-        study, alleeg, channels=channels, averagemode=mode, averagechan="on" if nchan > 1 else "off"
+        study, alleeg, channels=channels, averagemode=mode, averagechan=averagechan
     )
-    image = figure.axes[0].collections[0].get_array()
-    plt.close(figure)
-    assert cells[0].shape[-1] == 3
+    meshes = _tf_meshes(figure)
+    if nchan == 2 and averagechan == "off":
+        for mesh, label in zip(meshes, ["FPz", "EOG1"], strict=True):
+            assert label in mesh.axes.get_title()
+    else:
+        assert len(meshes) == 1
+    images = np.stack([mesh.get_array() for mesh in meshes], axis=-1)
+    atol = 1e-4 if datatype == "ersp" else 1e-5
     np.testing.assert_allclose(actual_times, np.ravel(times), rtol=1e-12)
     np.testing.assert_allclose(actual_freqs, np.ravel(freqs), rtol=1e-12)
-    np.testing.assert_allclose(image, reference, rtol=0, atol=1e-4 if datatype == "ersp" else 1e-5)
+    actual = cells[0][:, :, None, :] if nchan == 1 else cells[0]
+    np.testing.assert_allclose(actual, expected[0, 0], rtol=0, atol=atol)
+    np.testing.assert_allclose(images, reference.reshape(8, 20, -1), rtol=0, atol=atol)
+
+
+@pytest.mark.parametrize("datatype", ["ersp", "itc"])
+@pytest.mark.parametrize("mode", ["rms", "ave"])
+@pytest.mark.parametrize("averagechan", ["off", "on"])
+def test_matlab_averagechan_paired(eeglab_matlab_engine, paired_tf_study, datatype, mode, averagechan):
+    _, _, _, expected, reference = call_matlab(
+        eeglab_matlab_engine,
+        "eegprep_test_std_tfimage",
+        str(_SAMPLE_EPOCHS),
+        datatype,
+        mode,
+        2,
+        averagechan,
+        True,
+        nargout=5,
+    )
+    plotter = std_erspplot if datatype == "ersp" else std_itcplot
+    _, cells, _, _, _, pcond, _, _ = plotter(
+        *paired_tf_study, **_PAIRED_TF, averagechan=averagechan, averagemode=mode, alpha=np.nan, noplot="on"
+    )
+    for actual, target in zip(cells, expected.flat, strict=True):
+        np.testing.assert_allclose(actual, target, rtol=0, atol=1e-4 if datatype == "ersp" else 1e-5)
+    assert pcond[0].size
+    np.testing.assert_array_equal(np.isnan(pcond[0]), np.isnan(reference))
+    np.testing.assert_allclose(pcond[0], reference, rtol=0, atol=1e-5)
 
 
 def test_significance_outline_follows_the_plotted_rows():

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import replace
 from typing import Any
 
 from matplotlib.collections import LineCollection
@@ -143,9 +144,20 @@ def std_measureplot(
     if datatype not in LINE_MEASURES:
         y_axis = _axis_subset(y_axis, freqrange)
 
+    topography = _topography_requested(parameters, datatype)
+    average_channels = (
+        datatype not in LINE_MEASURES
+        and not topography
+        and channel_names is not None
+        and len(channel_names) > 1
+        and is_on(parameters.get("averagechan", ERSP_DEFAULTS["averagechan"]))
+    )
+    if average_channels:
+        cells = [[_average(cell, 2, averagemode) for cell in row] for row in grouped[0].cells]
+        grouped[0] = replace(grouped[0], cells=cells)
+
     stats_config = _statistics_config(study, statistic_options, design=design)
     statistics = [std_stat(item.cells, stats_config, return_result=True) for item in grouped]
-    topography = _topography_requested(parameters, datatype)
     if topography and channels is None:
         raise ValueError("topotime/topofreq scalp maps require channel measures")
     figure = None
@@ -170,7 +182,11 @@ def std_measureplot(
             caxis=caxis if caxis is not None else _measure_limits(parameters, datatype),
             topoplotopt=topoplotopt,
         )
-    output_data = grouped[-1].output()
+    output = grouped[-1]
+    if average_channels and figure is not None:
+        # std_erspplot.m restores the singleton channel axis only for plotted data.
+        output = replace(output, cells=[[cell[:, :, None, :] for cell in row] for row in output.cells])
+    output_data = output.output()
     output_statistics = statistics[-1]
     command = _history_command(
         datatype,
@@ -512,18 +528,19 @@ def _plot_grouped_images(
     caxis: Any,
     plotsubjects: bool,
     averagemode: str,
+    channel_names: list[str] | None = None,
     **_options: Any,
 ) -> Any:
-    panels = _image_panels(grouped, plotsubjects=plotsubjects, averagemode=averagemode)
+    panels = _image_panels(grouped, channel_names, plotsubjects=plotsubjects, averagemode=averagemode)
     columns = int(np.ceil(np.sqrt(len(panels))))
     rows = int(np.ceil(len(panels) / columns))
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(5 * columns, 3.8 * rows))
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     for axis, panel in zip(axes.flat, panels):
-        condition_index, group_index, label, image = panel
+        condition_index, group_index, channel_index, label, image = panel
         kwargs = {"vmin": limits[0], "vmax": limits[1]} if limits.size == 2 else {}
         mesh = _draw_time_frequency_image(axis, image, x_axis, y_axis, **kwargs)
-        mask = _image_mask(statistics, condition_index, group_index)
+        mask = _image_mask(statistics, condition_index, group_index, channel_index)
         if mask is not None and mask.shape == image.shape and np.any(mask):
             drawn = mask[np.ix_(_first_copies(y_axis), _first_copies(x_axis))]
             outline = _mask_outline(mesh.get_coordinates(), drawn)
@@ -541,18 +558,25 @@ def _plot_grouped_images(
 
 
 def _image_panels(
-    grouped: GroupedMeasure, *, plotsubjects: bool, averagemode: str
-) -> list[tuple[int, int, str, np.ndarray]]:
+    grouped: GroupedMeasure, channel_names: list[str] | None, *, plotsubjects: bool, averagemode: str
+) -> list[tuple[int, int, int | None, str, np.ndarray]]:
     panels = []
     for condition_index, condition in enumerate(grouped.conditions):
         for group_index, group in enumerate(grouped.groups):
             cell = grouped.cells[condition_index][group_index]
-            if plotsubjects and cell.shape[-1]:
-                for case_index, case in enumerate(grouped.cases[condition_index][group_index]):
-                    image = _case_image(cell, case_index, averagemode)
-                    panels.append((condition_index, group_index, f"{condition} / {group} — {case}", image))
-            else:
-                panels.append((condition_index, group_index, f"{condition} / {group}", _mean_image(cell, averagemode)))
+            cases = grouped.cases[condition_index][group_index]
+            channels = enumerate(channel_names) if channel_names and cell.ndim == 4 else [(None, None)]
+            for channel_index, name in channels:
+                values = cell if channel_index is None else cell[:, :, channel_index, :]
+                label = f"{condition} / {group}"
+                if name:
+                    label = f"{name} / {label}"
+                indices = condition_index, group_index, channel_index
+                if plotsubjects and values.shape[-1]:
+                    for case_index, case in enumerate(cases):
+                        panels.append((*indices, f"{label} — {case}", values[..., case_index]))
+                else:
+                    panels.append((*indices, label, _mean_image(values, averagemode)))
     return panels
 
 
@@ -564,15 +588,8 @@ def _average(array: np.ndarray, axis: int, averagemode: str) -> np.ndarray:
     return np.sign(mean) * np.sqrt(np.nanmean(array**2, axis=axis))
 
 
-def _case_image(values: np.ndarray, case_index: int, averagemode: str) -> np.ndarray:
-    array = np.asarray(values, dtype=float)[..., case_index]
-    return _average(array, -1, averagemode) if array.ndim == 3 else array
-
-
 def _mean_image(values: np.ndarray, averagemode: str) -> np.ndarray:
     array = np.asarray(values, dtype=float)
-    if array.ndim == 4:
-        array = _average(array, 2, averagemode)
     if array.ndim != 3:
         raise ValueError("grouped time-frequency cells must be frequency x time x cases")
     if array.shape[-1] == 0:
@@ -580,7 +597,9 @@ def _mean_image(values: np.ndarray, averagemode: str) -> np.ndarray:
     return _average(array, -1, averagemode)
 
 
-def _image_mask(statistics: StudyStatistics, condition_index: int, group_index: int) -> np.ndarray | None:
+def _image_mask(
+    statistics: StudyStatistics, condition_index: int, group_index: int, channel_index: int | None
+) -> np.ndarray | None:
     masks = []
     if group_index < len(statistics.condmask):
         masks.append(statistics.condmask[group_index])
@@ -588,10 +607,9 @@ def _image_mask(statistics: StudyStatistics, condition_index: int, group_index: 
         masks.append(statistics.groupmask[condition_index])
     if not masks:
         return None
-    mask = np.logical_or.reduce([np.asarray(value, dtype=bool) for value in masks])
-    while mask.ndim > 2:
-        mask = np.any(mask, axis=-1)
-    return mask
+    if channel_index is not None:
+        masks = [mask[..., channel_index] for mask in masks]
+    return np.logical_or.reduce(masks)
 
 
 def _plot_multiple_targets(
