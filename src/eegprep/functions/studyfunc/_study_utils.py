@@ -187,11 +187,17 @@ def ensure_study(STUDY: dict[str, Any] | None = None) -> dict[str, Any]:
     return study
 
 
+def count_datasets_without_epochs(datasets: list[dict[str, Any]]) -> int:
+    """Count loaded datasets with no epoch metadata."""
+    return sum(_empty_value(eeg.get("epoch")) for eeg in datasets)
+
+
 def sync_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> dict[str, Any]:
     """Synchronize STUDY.datasetinfo with loaded datasets while preserving metadata edits."""
     study = ensure_study(study)
     existing = _datasetinfo_list(study.get("datasetinfo"))
     infos: list[dict[str, Any]] = []
+    skip_trialinfo = count_datasets_without_epochs(datasets) > 0
     for index, eeg in enumerate(datasets, start=1):
         previous = existing[index - 1] if index <= len(existing) else {}
         info = dataset_info_from_eeg(index, eeg)
@@ -201,6 +207,8 @@ def sync_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> d
         for key, value in previous.items():
             if key not in info:
                 info[key] = deepcopy(value)
+        if skip_trialinfo:
+            info.pop("trialinfo", None)
         infos.append(info)
     if not datasets:
         infos = existing

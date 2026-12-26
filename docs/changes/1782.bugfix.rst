@@ -1,0 +1,2 @@
+STUDY synchronization now clears trial labels from every dataset when any
+loaded dataset lacks epoch information.

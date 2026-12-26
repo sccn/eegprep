@@ -449,7 +449,11 @@ metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 ``{"factor": [values...]}`` dictionaries; STUDY selectors normalize both forms
 before matching factor levels and numerical ranges. ``std_maketrialinfo`` uses
 each epoch's time-locking event, including custom fields such as reaction time,
-and later STUDY synchronization preserves those derived rows.
+when all loaded datasets have epoch information. If any loaded dataset has
+an empty or missing ``EEG["epoch"]``, synchronizing the STUDY removes
+``trialinfo`` from every dataset row, even if trial counts have stayed the
+same. You can still select datasets by condition. To use trial factors
+again, restore the missing epoch information and run ``std_maketrialinfo``.
 
 The Study design editor edits subjects, design names, and independent
 variables. **New** under the variable list opens **Add variable**. A continuous

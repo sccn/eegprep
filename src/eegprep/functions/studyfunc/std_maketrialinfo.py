@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import logging
 from typing import Any
 
 import numpy as np
 
-from eegprep.functions.studyfunc._study_utils import sync_study_datasets, trialinfo_from_eeg
+from eegprep.functions.studyfunc._study_utils import (
+    count_datasets_without_epochs,
+    sync_study_datasets,
+    trialinfo_from_eeg,
+)
+
+logger = logging.getLogger(__name__)
 
 
 EVENT_TRIALINFO_EXCLUDE = {"latency", "urevent", "epoch"}
@@ -17,8 +24,20 @@ def std_maketrialinfo(
     STUDY: dict[str, Any] | None,
     ALLEEG: list[dict[str, Any]] | None,
 ) -> tuple[dict[str, Any], list[list[dict[str, Any]]]]:
-    """Populate STUDY and EEG trial information from each time-locking event."""
+    """Populate STUDY and EEG trial information from each time-locking event.
+
+    If any loaded dataset lacks epoch metadata, remove trialinfo from every
+    STUDY row and return one empty list per dataset without updating EEG.
+    """
     study, datasets = sync_study_datasets(STUDY, ALLEEG)
+    missing_epochs = count_datasets_without_epochs(datasets)
+    if missing_epochs:
+        if missing_epochs == len(datasets):
+            logger.info("No datasets have epoch information. Skipping trial labels.")
+        else:
+            logger.warning("Some datasets lack epoch information. Skipping trial labels for the entire STUDY.")
+        return study, [[] for _ in datasets]
+
     alltrialinfo: list[list[dict[str, Any]]] = []
     for index, eeg in enumerate(datasets):
         rows = _trialinfo_from_events(eeg)
