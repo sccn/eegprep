@@ -1044,6 +1044,40 @@ def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dic
     return pop_study(None, datasets, name="Deterministic 2 x 2 study")
 
 
+@pytest.fixture
+def permutation_conditions():
+    rng = np.random.default_rng(1660)
+    return [rng.normal(size=(5, 13)), rng.normal(size=(5, 13))]
+
+
+@pytest.mark.parametrize(
+    ("options", "count"),
+    [
+        ({}, 2000),
+        ({"alpha": 0.05}, 2000),
+        ({"alpha": 0.01}, 4000),
+        ({"alpha": [0.05, 0.01]}, 4000),
+        ({"alpha": [0.01, 0.05]}, 4000),
+        ({"alpha": 0.01, "mcorrect": "fdr"}, 4000),
+    ],
+)
+def test_std_stat_automatic_permutation_count(permutation_conditions, options, count):
+    params = dict(condstats="on", method="perm", return_result=True, **options)
+    automatic = std_stat(permutation_conditions, **params)
+    explicit = std_stat(permutation_conditions, naccu=count, **params)
+    np.testing.assert_array_equal(automatic.pcond[0], explicit.pcond[0])
+
+
+@pytest.mark.parametrize("mcorrect", ["none", "fdr"])
+def test_std_stat_preserves_explicit_permutation_count(permutation_conditions, mcorrect):
+    params = dict(condstats="on", method="perm", return_result=True, mcorrect=mcorrect)
+    unthresholded = std_stat(permutation_conditions, naccu=200, **params)
+    thresholded = std_stat(permutation_conditions, alpha=0.01, naccu=200, **params)
+    larger = std_stat(permutation_conditions, alpha=0.01, naccu=4000, **params)
+    np.testing.assert_array_equal(thresholded.pcond[0], unthresholded.pcond[0])
+    assert not np.array_equal(thresholded.pcond[0], larger.pcond[0])
+
+
 def test_std_stat_fdr_preserves_undefined_samples_and_graded_thresholds():
     condition_a = np.asarray([[1.0, 1.0, 1.0], [1.0, 2.0, 3.0]])
     condition_b = np.asarray([[1.0, 1.0, 1.0], [2.0, 4.0, 8.0]])
