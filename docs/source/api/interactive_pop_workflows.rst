@@ -193,6 +193,11 @@ array indices. An average reference with every channel excluded leaves the
 dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
 ``EEG.ref`` as average and removes ICA without changing the samples.
 
+For a list of channel locations, ``pop_interp`` and ``eeg_interp`` keep the
+supplied order unless a label repeats. If it does, they keep the first
+location for each label and sort the list by label. Labels are case sensitive.
+For example, P4, C4, C4 becomes C4, P4, while P4, C4 stays in that order.
+
 .. autosummary::
    :toctree: generated/
 
