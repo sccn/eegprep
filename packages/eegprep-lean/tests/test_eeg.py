@@ -529,9 +529,79 @@ class TestEstimatedUnits:
         with pytest.raises(ValueError, match="outside 0.6 to 600"):
             to_eeg(mixed(noise(stored, stored), ("n/a", "n/a")), **IDS, estimate_units=True)
 
+    @pytest.mark.parametrize("drift", [602.0, 701.0, 1000.0, 3000.0])
+    def test_slow_drift_does_not_move_the_estimate_to_the_next_unit(self, drift: float) -> None:
+        """A ramp over the whole recording whose own spread is ``drift`` microvolts, under 20
+        microvolts of noise. The spread of the whole channel would be past 600 in volts and so
+        read as 0.6 to 3 in millivolts."""
+        ramp = np.linspace(0.0, drift * 4 / 1.4826, 20000)
+        data = (noise(20.0, 20.0, 20.0) + ramp * [[1.0], [1.2], [-0.9]]) * 1e-6
+
+        eeg = to_eeg(mixed(data, ("n/a",) * 3), **IDS, estimate_units=True)
+
+        estimate = eeg["etc"]["nemar"]["units"]["estimate"]
+        assert estimate["unit"] == "V"
+        assert 20.0 < estimate["spread_uv"] < 50.0
+
+    def test_the_spread_is_that_of_one_second_and_the_last_part_second_is_left_out(self) -> None:
+        """One second at 20 microvolts, then most of a second a thousand times as large."""
+        data = noise(20.0)
+        short = np.hstack([data[:, :250], data[:, :249] * 1000.0])
+
+        eeg = to_eeg(mixed(short, ("n/a",)), **IDS, estimate_units=True)
+
+        assert eeg["etc"]["nemar"]["units"]["estimate"]["spread_uv"] == pytest.approx(20.0, rel=0.2)
+
+    @pytest.mark.parametrize("n_samples", [1, 2, 25, 249])
+    def test_less_than_one_second_is_refused_and_not_called_flat(self, n_samples: int) -> None:
+        """In a few samples slow EEG barely moves, so microvolts would read as millivolts."""
+        slow = 20.0 * np.sin(2 * np.pi * np.arange(n_samples) / RATE)
+
+        with pytest.raises(ValueError, match=rf"needs one full second.*250.*has {n_samples}\b") as caught:
+            to_eeg(mixed([slow, slow], ("n/a", "n/a")), **IDS, estimate_units=True)
+
+        assert "flat" not in str(caught.value)
+
+    def test_a_second_counts_only_with_half_its_samples_finite(self) -> None:
+        """80 seconds, 50 of them with 124 of 250 samples finite and ten times as large."""
+        data = noise(20.0, 20.0)
+        seconds = data[0].reshape(80, 250)
+        seconds[:50] *= 10.0
+        seconds[:50, 124:] = np.nan
+
+        eeg = to_eeg(mixed(data[:1], ("n/a",)), **IDS, estimate_units=True)
+        assert eeg["etc"]["nemar"]["units"]["estimate"]["spread_uv"] == pytest.approx(20.0, rel=0.05)
+
+        seconds[:50, 124] = seconds[:50, 123]
+        eeg = to_eeg(mixed(data[:1], ("n/a",)), **IDS, estimate_units=True)
+        assert eeg["etc"]["nemar"]["units"]["estimate"]["spread_uv"] > 40.0
+
+    def test_channels_without_finite_samples_are_not_called_flat(self) -> None:
+        data = np.vstack([np.full((1, 500), np.nan), np.full((1, 500), 7.0)])
+
+        with pytest.raises(ValueError, match=r"too few finite samples: E1\b.*flat: E2\b"):
+            to_eeg(mixed(data, ("n/a", "n/a")), **IDS, estimate_units=True)
+        with pytest.raises(ValueError, match=r"too few finite samples: E1\b") as caught:
+            to_eeg(mixed(data[:1], ("n/a",)), **IDS, estimate_units=True)
+        assert "flat" not in str(caught.value)
+
+    def test_whole_numbers_and_single_precision_on_a_large_offset(self) -> None:
+        whole = np.round(noise(20.0, 20.0)).astype(np.int16)
+        single = ((noise(20.0, 20.0) - 2000.0) * 1e-6 + 0.3).astype(np.float32)
+
+        for data, unit, factor in ((whole, "uV", 1.0), (single, "V", 1e6)):
+            source = dataclasses.replace(mixed(data, ("n/a", "n/a")), data=data)
+
+            eeg = to_eeg(source, **IDS, estimate_units=True)
+
+            estimate = eeg["etc"]["nemar"]["units"]["estimate"]
+            assert (estimate["unit"], estimate["channels_used"]) == (unit, 2)
+            assert estimate["spread_uv"] == pytest.approx(20.0, rel=0.05)
+            np.testing.assert_array_equal(eeg["data"], data.astype(np.float64) * factor)
+
     def test_flat_channels_alone_are_refused(self) -> None:
-        with pytest.raises(ValueError, match="flat.*E1, E2"):
-            to_eeg(mixed(np.full((2, 100), 7.0), ("n/a", "n/a")), **IDS, estimate_units=True)
+        with pytest.raises(ValueError, match="flat: E1, E2"):
+            to_eeg(mixed(np.full((2, 500), 7.0), ("n/a", "n/a")), **IDS, estimate_units=True)
 
     def test_the_window_is_not_changed(self) -> None:
         source = mixed(noise(20e-6, 20e-6), ("n/a", "n/a"))

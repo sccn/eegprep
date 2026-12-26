@@ -67,6 +67,9 @@ _PLAUSIBLE_SPREAD_UV = (0.6, 600.0)
 #: Scales a median absolute deviation to the standard deviation of Gaussian samples.
 _MAD_TO_STD = 1.4826
 
+#: How many one-second segments the estimate copies and sorts at a time.
+_SECONDS_AT_ONCE = 64
+
 
 def microvolts_per(unit: str | None) -> float:
     """The factor taking ``unit`` to microvolts, or a ``ValueError`` naming what is accepted."""
@@ -90,23 +93,56 @@ def _states_no_unit(unit: str | None) -> bool:
     return unit is None or unit.strip().lower() in _NO_UNIT
 
 
-def _robust_spread(row: np.ndarray) -> float:
-    """1.4826 times the median absolute deviation of the finite samples, 0.0 when there are none."""
-    # One working copy, overwritten at each step: a recording can be gigabytes, and max_bytes
-    # in load_recording counts what to_eeg holds.
-    values = row[np.isfinite(row)].astype(np.float64, copy=False)
-    if not values.size:
-        return 0.0
-    values -= np.median(values, overwrite_input=True)
-    np.abs(values, out=values)
-    return _MAD_TO_STD * float(np.median(values, overwrite_input=True))
+def _segment_medians(segments: np.ndarray, counts: np.ndarray) -> np.ndarray:
+    """The median of each row's ``counts`` finite samples, the rest being NaN. Sorts the rows in place."""
+    segments.sort(axis=1)  # NaN goes last
+    rows = np.arange(len(segments))
+    return (segments[rows, (counts - 1) // 2] + segments[rows, counts // 2]) / 2
 
 
-def _estimate_unit(data: np.ndarray, rows: list[int], names: str) -> dict:
+def _robust_spread(row: np.ndarray, second: int) -> float | None:
+    """The typical spread of a channel within one second (``second`` samples), or None without one to measure.
+
+    Each full second's spread is 1.4826 times the median absolute deviation of its finite
+    samples from their own median, and the channel's is the median of those, over the seconds
+    with at least half their samples finite. A spread over the whole channel would measure slow
+    drift, which can be large enough to look like the next unit.
+    """
+    n_seconds = row.size // second
+    spreads = []
+    # A few seconds at a time, so the working copy stays small whatever the recording's length:
+    # max_bytes in load_recording counts what to_eeg holds.
+    for first in range(0, n_seconds, _SECONDS_AT_ONCE):
+        last = min(first + _SECONDS_AT_ONCE, n_seconds)
+        segments = row[first * second : last * second].reshape(-1, second).astype(np.float64)
+        finite = np.isfinite(segments)
+        counts = np.count_nonzero(finite, axis=1)
+        segments[~finite] = np.nan
+        segments -= _segment_medians(segments, counts)[:, None]
+        np.abs(segments, out=segments)
+        spreads.append(_MAD_TO_STD * _segment_medians(segments, counts)[2 * counts >= second])
+    measured = np.concatenate(spreads)
+    return float(np.median(measured)) if measured.size else None
+
+
+def _estimate_unit(window: Window, labels: tuple[str, ...], rows: list[int]) -> dict:
     """The one unit of ``rows``, from how large their signal is: ``unit``, ``spread_uv``, ``channels_used``."""
-    spreads = [spread for spread in (_robust_spread(data[row]) for row in rows) if spread > 0]
+    second = max(1, round(window.rate))
+    n_samples = window.data.shape[1]
+    if n_samples < second:
+        raise ValueError(
+            f"to_eeg cannot estimate a unit: it needs one full second of samples, {second} at "
+            f"{window.rate:g} Hz, and the window has {n_samples}"
+        )
+    measured = [(labels[row], _robust_spread(window.data[row], second)) for row in rows]
+    spreads = [spread for _, spread in measured if spread]
     if not spreads:
-        raise ValueError(f"to_eeg cannot estimate a unit from flat channels, and every one without a unit is: {names}")
+        unmeasured = ", ".join(label for label, spread in measured if spread is None)
+        flat = ", ".join(label for label, spread in measured if spread == 0)
+        reasons = [f"too few finite samples: {unmeasured}"] * bool(unmeasured) + [f"flat: {flat}"] * bool(flat)
+        raise ValueError(
+            f"to_eeg cannot estimate a unit, because no channel without one has a signal to measure ({'; '.join(reasons)})"
+        )
     spread = float(np.median(spreads))
     unit = min(
         _ESTIMATED_UNITS, key=lambda name: abs(math.log(spread) + math.log(_MICROVOLTS_PER[name] / _TYPICAL_SPREAD_UV))
@@ -116,7 +152,7 @@ def _estimate_unit(data: np.ndarray, rows: list[int], names: str) -> dict:
     if not low <= spread_uv <= high:
         raise ValueError(
             f"to_eeg cannot estimate a unit: the closest, {unit}, gives a spread of {spread_uv:.3g} microvolts, "
-            f"outside {low:g} to {high:g}, for {names}"
+            f"outside {low:g} to {high:g}, for {', '.join(label for label, _ in measured)}"
         )
     return {"unit": unit, "spread_uv": spread_uv, "channels_used": len(spreads)}
 
@@ -158,7 +194,7 @@ def _unit_factors(
                 f"to_eeg found no unit on EEG or untyped channels: {names}. "
                 "State it in Window.units, or pass estimate_units=True to estimate one from their amplitude."
             )
-        record["estimate"] = _estimate_unit(window.data, unknown, names)
+        record["estimate"] = _estimate_unit(window, labels, unknown)
         for row in unknown:
             factors[row] = _MICROVOLTS_PER[record["estimate"]["unit"]]
             sources[row] = "estimated"
