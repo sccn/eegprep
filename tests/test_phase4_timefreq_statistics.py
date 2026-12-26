@@ -1236,14 +1236,14 @@ def test_bootstat_basevect_uses_eeglab_one_based_indices():
         bootstat(data, statistic=statistic, basevect=[0], naccu=1, rng=0)
 
 
-def test_empirical_pvalue_conventions_are_intentionally_distinct():
+def test_pac_and_surrogate_pvalues_count_observation_but_bootstat_uses_exact_proportion():
     distribution = np.asarray([1.0, 2.0, 3.0, 4.0])
     observed = 5.0
 
     assert pac_empirical_pvalue(distribution, observed) == pytest.approx(1 / 5)
-    np.testing.assert_allclose(
-        stat_surrogate_pvals(distribution[np.newaxis, :], np.asarray([observed]), "right"), [0.0]
-    )
+    assert np.isnan(pac_empirical_pvalue(distribution, np.nan))
+    assert pac_empirical_pvalue(np.array([np.nan, 1, 2, 3]), -2) == pytest.approx(0.6)
+    np.testing.assert_allclose(stat_surrogate_pvals(distribution, observed, "right"), 0.2)
     np.testing.assert_allclose(exact_p_values(observed, distribution, center=0.0), 0.0)
 
 

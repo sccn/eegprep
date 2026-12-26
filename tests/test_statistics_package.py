@@ -78,8 +78,8 @@ def test_surrogate_pvals_and_ci_use_last_axis():
     tied_distribution = np.array([[1, 2, 2, 3]], dtype=float)
     tied_observed = np.array([2], dtype=float)
 
-    npt.assert_allclose(stat_surrogate_pvals(distribution, observed, "right"), [0.5, 0.75])
-    npt.assert_allclose(stat_surrogate_pvals(distribution, observed, "left"), [0.75, 0.5])
+    npt.assert_allclose(stat_surrogate_pvals(distribution, observed, "right"), [0.6, 0.8])
+    npt.assert_allclose(stat_surrogate_pvals(distribution, observed, "left"), [0.8, 0.6])
     npt.assert_allclose(stat_surrogate_pvals(distribution, observed, "both"), [1.0, 1.0])
     npt.assert_allclose(stat_surrogate_pvals(tied_distribution, tied_observed, "both"), [1.0])
 
@@ -87,6 +87,37 @@ def test_surrogate_pvals_and_ci_use_last_axis():
     npt.assert_allclose(ci, [2, 9])
     upper = stat_surrogate_ci(np.arange(1, 11, dtype=float), alpha=0.2, tail="upper")
     npt.assert_allclose(upper, [5.5, 8])
+
+
+@pytest.mark.parametrize(
+    ("distribution", "observed", "tail", "expected"),
+    [
+        ([1, 2, 3, 4], 5, "right", 0.2),
+        ([1, 2, 3, 4], 5, "both", 0.4),
+        ([np.inf, 0, 0, 0], np.inf, "one", 0.4),
+        (np.array([np.pi, 0, 0, 0], dtype=np.float32), np.pi + 1e-6, "one", 0.4),
+        ([3.2999606370925902, 0, 0, 0], 3.3, "right", 0.4),
+        ([-4.0999512, 0, 0, 0], -4.1, "left", 0.2),
+        (np.array([1.37498355] + [0] * 39, dtype=np.float32), np.float32(1.375), "both", 4 / 41),
+        ([1, 2, 3, 4], np.nan, "both", np.nan),
+        ([np.nan, 1, 2, 3], 2, "one", 0.6),
+    ],
+)
+def test_surrogate_pvals_count_observation_and_near_ties(distribution, observed, tail, expected):
+    npt.assert_allclose(stat_surrogate_pvals(distribution, observed, tail), expected)
+
+
+@pytest.mark.parametrize("alpha", [None, 0.05])
+def test_statcond_undefined_paired_statistic_is_local(alpha):
+    first = np.array([[1, 2, 3, 4], [2, 3, 5, 7], [1, 4, 2, 8]])
+    second = np.array([[1, 2, 3, 4], [1, 1, 2, 3], [2, 1, 4, 3]])
+
+    result = statcond([first, second], method="perm", paired="on", naccu=100, rng=42, alpha=alpha)
+
+    assert np.isnan(result.pvalue[0])
+    assert np.all(np.isfinite(result.pvalue[1:]) & (result.pvalue[1:] > 0))
+    if alpha is not None:
+        assert not result.mask[0]
 
 
 def test_ttest_helpers_match_scipy_statistics():
@@ -355,28 +386,51 @@ def _run_matlab_statistics(
 
 
 @pytest.mark.matlab
-def test_matlab_parity_for_fdr_and_surrogate_helpers(matlab_statistics_engine, tmp_path):
-    pvals = np.array([0.001, 0.01, 0.03, 0.2], dtype=float)
-    distribution = np.array([[1, 2, 3, 4], [4, 5, 6, 7]], dtype=float)
-    observed = np.array([[3], [5]], dtype=float)
-
-    matlab = _run_matlab_statistics(
-        matlab_statistics_engine,
-        tmp_path,
-        {"pvals": pvals, "distribution": distribution, "observed": observed},
+@pytest.mark.parametrize(
+    ("distribution", "observed"),
+    [
         (
-            "[pID, pMask] = fdr(pvals, 0.05); "
-            "pRight = stat_surrogate_pvals(distribution, observed, 'right'); "
-            "pBoth = stat_surrogate_pvals(distribution, observed, 'both'); "
-            "ciBoth = stat_surrogate_ci(distribution, 0.2, 'both');"
+            np.array([[1, 2, 3, 4], [4, 5, 6, 7], [1, 2, 3, 4], [np.pi, 0, 0, 0]], dtype=np.float32),
+            np.array([[3], [5], [np.nan], [np.pi + 1e-6]]),
         ),
-        ["pID", "pMask", "pRight", "pBoth", "ciBoth"],
-    )
+        (
+            np.array([[3.2999606370925902, 0, 0, 0], [-4.0999512, 0, 0, 0]]),
+            np.array([[3.3], [-4.1]]),
+        ),
+        (
+            np.array([[1.37498355] + [0] * 39, [-1.37498355] + [0] * 39], dtype=np.float32),
+            np.array([[1.375], [-1.375]], dtype=np.float32),
+        ),
+    ],
+)
+def test_matlab_parity_for_fdr_and_surrogate_helpers(matlab_statistics_engine, tmp_path, distribution, observed):
+    pvals = np.array([0.001, 0.01, 0.03, 0.2], dtype=float)
+
+    reference = Path(__file__).resolve().parent / "matlab" / "eeglab_b40e93c9"
+    matlab_statistics_engine.addpath(str(reference), nargout=0)
+    try:
+        assert Path(matlab_statistics_engine.which("stat_surrogate_pvals")) == reference / "stat_surrogate_pvals.m"
+        matlab = _run_matlab_statistics(
+            matlab_statistics_engine,
+            tmp_path,
+            {"pvals": pvals, "distribution": distribution, "observed": observed},
+            (
+                "[pID, pMask] = fdr(pvals, 0.05); "
+                "pRight = stat_surrogate_pvals(distribution, observed, 'right'); "
+                "pLeft = stat_surrogate_pvals(distribution, observed, 'left'); "
+                "pBoth = stat_surrogate_pvals(distribution, observed, 'both'); "
+                "ciBoth = stat_surrogate_ci(distribution, 0.2, 'both');"
+            ),
+            ["pID", "pMask", "pRight", "pLeft", "pBoth", "ciBoth"],
+        )
+    finally:
+        matlab_statistics_engine.rmpath(str(reference), nargout=0)
 
     python_fdr = fdr(pvals, 0.05)
     npt.assert_allclose(python_fdr.threshold, matlab["pID"])
     npt.assert_array_equal(python_fdr.mask, matlab["pMask"].astype(bool).reshape(pvals.shape))
     npt.assert_allclose(stat_surrogate_pvals(distribution, observed[:, 0], "right"), matlab["pRight"])
+    npt.assert_allclose(stat_surrogate_pvals(distribution, observed[:, 0], "left"), matlab["pLeft"])
     npt.assert_allclose(stat_surrogate_pvals(distribution, observed[:, 0], "both"), matlab["pBoth"])
     npt.assert_allclose(stat_surrogate_ci(distribution, 0.2, "both"), matlab["ciBoth"])
 
