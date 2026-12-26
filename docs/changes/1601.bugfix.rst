@@ -1,6 +1,9 @@
 ``pop_study`` now builds ``STUDY["datasetinfo"][*]["trialinfo"]`` from the
-time locking event of each epoch instead of copying event list fields from
-``EEG["epoch"]``, and ``std_makedesign`` now uses only ``condition`` and
-``group`` as default variables when they vary. A STUDY saved with the old
-``trialinfo`` rows keeps them when loaded. Call ``std_maketrialinfo`` followed
-by ``std_makedesign`` to repair it.
+time locking event of each epoch instead of copying event lists from
+``EEG["epoch"]``. The default design uses only ``condition`` and ``group``
+when they vary. If a subject's datasets differ only in ``session`` or
+``run``, ``std_erpplot`` now averages their ERPs into one curve. Select
+``session`` or ``run`` explicitly to keep the curves separate.
+
+A STUDY saved with the old ``trialinfo`` rows keeps them when loaded. Call
+``std_maketrialinfo`` followed by ``std_makedesign`` to repair it.

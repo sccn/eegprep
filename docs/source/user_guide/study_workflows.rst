@@ -101,10 +101,16 @@ Build and inspect design variables:
        expanding=True,
    )
 
-The default design includes ``condition`` and ``group`` when they take more
-than one value across the STUDY, and otherwise has no independent variables.
-Choose any other dataset or trial factor explicitly with ``std_makedesign`` or
-``pop_studydesign``.
+The default design uses only ``condition`` and ``group``, and includes each
+only if it varies across the STUDY. If a subject's datasets differ only in
+``session`` or ``run``, ``std_erpplot`` averages their ERPs into one curve
+for that subject.
+
+To see separate curves, choose ``session`` or ``run`` in ``pop_studydesign``
+or set ``variable1="session"`` or ``variable1="run"`` in ``std_makedesign``.
+Choose other trial factors, such as ``position``, explicitly. If a factor
+varies within a dataset, call ``std_precomp`` with ``savetrials="on"``
+before plotting by that factor.
 
 EEGPrep saves a ``.study`` file in MATLAB v6 format and falls back to v7.3
 if the study exceeds the v6 size limit. To write JSON, pass
