@@ -234,7 +234,8 @@ Recomputing a measure removes the single trials stored for it. Add
 ``savetrials='on'`` when a design variable changes within a dataset: the
 plots of such a design need the trials and ask for them when they are missing.
 
-A channel call updates only the requested measures on the selected channels.
+A channel call keeps unrequested measures. On omitted channels, only ERP
+images are removed, and only when you force their recomputation.
 For example, recomputing ERSP on Ch1 keeps its ERP and spectrum, all measures
 on Ch2 and the single trials of each measure you kept. Existing channel groups
 keep their positions in ``STUDY.changrp``. New channels appear at the end.
@@ -328,9 +329,14 @@ Use ``sortwin`` to restrict events to a time interval in milliseconds and
 ``sortfield`` to choose a numeric field (default ``"latency"``).
 Only ``concatenate="on"`` is supported. Set ``recompute="on"`` on
 ``std_precomp`` to replace a cached image after changing parameters.
-Component images are recomputed without it when the selected components
-change. ``timerange`` cuts an image in time. ``freqrange`` has no effect on
-it, so every line is returned.
+When you set both ``erpim="on"`` and ``recompute="on"``, include every channel
+whose image you want to keep. For example, if you first compute images for
+Cz and Pz and then recompute only Cz, Pz loses its image but keeps its ERP
+and any saved ERP trials.
+
+Component images are recomputed when the selection changes, even with
+``recompute="off"``. ``timerange`` cuts an image in time. ``freqrange`` has no
+effect on it, so every line is returned.
 
 Each ``changrp`` entry stores ``erpimdata`` by dataset, line and time.
 For components, pass ``"components"`` and ``allcomps="on"`` to ``std_precomp``
