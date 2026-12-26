@@ -25,6 +25,15 @@ only when it has the recording's full `desc-` label, hash included, or no
 `"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+The selected event column supplies the event type even if `events.tsv`
+also has a column named `type`. If the table has no `trial_type` column,
+the importer saves the extra `type` values as `trial_type`.
+
+Extra columns in `events.tsv` filled entirely with `n/a` appear as `NaN`
+on every imported event in `EEG["event"]` and `EEG["urevent"]`. In an
+epoched recording, an `n/a` in the `epoch` column leaves the event
+unassigned to any trial.
+
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied

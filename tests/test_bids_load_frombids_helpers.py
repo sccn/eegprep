@@ -12,8 +12,9 @@ import pyedflib
 import pytest
 import scipy.io
 
-from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+from eegprep import pop_epoch, pop_load_frombids, pop_loadset, pop_saveset
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
+from tests.fixtures import SAMPLE_DATASET_PATH
 
 EDF_SRATE = 100
 EDF_SECONDS = 10
@@ -165,6 +166,86 @@ def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> Non
         ("D", 4, 0.0),
         ("E", 10, 0.0),
     ]
+
+
+@pytest.mark.parametrize(("second", "expected"), [("n/a", np.nan), ("0.25", 0.25)])
+def test_pop_load_frombids_keeps_missing_response_times(tmp_path: Path, second: str, expected: float) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    recording.with_name("sub-01_task-x_events.tsv").write_text(
+        f"onset\tduration\ttrial_type\tresponse_time\n0\t0\tX\tn/a\n1.5\t0\tY\t{second}\n"
+    )
+
+    imported = pop_load_frombids(str(recording), verbose=False)
+
+    for events in (imported["event"], imported["urevent"]):
+        assert [event["type"] for event in events] == ["X", "Y"]
+        np.testing.assert_array_equal([event["latency"] for event in events], [1, 151])
+        np.testing.assert_array_equal([event["response_time"] for event in events], [np.nan, expected])
+
+
+def _save_bids_recording(root: Path, eeg: dict, srate: int) -> tuple[Path, Path]:
+    eeg["srate"] = srate
+    eeg["xmax"] = (eeg["pnts"] - 1) / srate
+    eeg["times"] = np.linspace(0, eeg["xmax"] * 1000, eeg["pnts"])
+
+    eeg["urevent"] = []
+    eeg_dir = root / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (root / "dataset_description.json").write_text(json.dumps({"Name": "onsets", "BIDSVersion": "1.8.0"}))
+    recording = eeg_dir / "sub-01_task-rest_eeg.set"
+    events = eeg_dir / "sub-01_task-rest_events.tsv"
+    pop_saveset(eeg, str(recording))
+    return recording, events
+
+
+def _save_epoched_bids_recording(root: Path) -> tuple[Path, Path]:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    eeg["srate"] = EDF_SRATE
+    eeg["xmax"] = (eeg["pnts"] - 1) / EDF_SRATE
+    eeg["times"] = np.linspace(0, eeg["xmax"] * 1000, eeg["pnts"])
+    eeg["event"] = np.array(
+        [{"type": "A", "latency": lat, "duration": 0.0} for lat in (101, 501, 901)],
+        dtype=object,
+    )
+    epoched, _ = pop_epoch(eeg, ["A"], [0, 1])
+    return _save_bids_recording(root, epoched, EDF_SRATE)
+
+
+@pytest.mark.parametrize(("first", "second"), [("n/a", "n/a"), ("S1", "S2")])
+def test_pop_load_frombids_prefers_trial_type_over_type(tmp_path: Path, first: str, second: str) -> None:
+    recording, events = _save_epoched_bids_recording(tmp_path)
+    events.write_text(f"onset\tduration\ttrial_type\ttype\n0\t0\tX\t{first}\n1.5\t0\tY\t{second}\n")
+
+    imported = pop_load_frombids(str(recording), verbose=False)
+
+    for rows in (imported["event"], imported["urevent"]):
+        assert [event["type"] for event in rows] == ["X", "Y"]
+
+
+@pytest.mark.parametrize(("values", "expected"), [(("S1", "S2"), ["S1", "S2"]), (("n/a", "n/a"), [np.nan, np.nan])])
+def test_pop_load_frombids_keeps_type_as_trial_type(
+    tmp_path: Path, values: tuple[str, str], expected: list[str] | list[float]
+) -> None:
+    recording, events = _save_epoched_bids_recording(tmp_path)
+    events.write_text(f"onset\tduration\tvalue\ttype\n0\t0\tV1\t{values[0]}\n1.5\t0\tV2\t{values[1]}\n")
+
+    imported = pop_load_frombids(str(recording), verbose=False)
+
+    for rows in (imported["event"], imported["urevent"]):
+        assert [event["type"] for event in rows] == ["V1", "V2"]
+        np.testing.assert_array_equal([event["trial_type"] for event in rows], expected)
+
+
+def test_pop_load_frombids_keeps_missing_epochs(tmp_path: Path) -> None:
+    recording, events = _save_epoched_bids_recording(tmp_path)
+    events.write_text("onset\tduration\ttrial_type\tepoch\n0\t0\tX\tn/a\n1.5\t0\tX\tn/a\n")
+
+    imported = pop_load_frombids(str(recording), verbose=False)
+
+    for rows in (imported["event"], imported["urevent"]):
+        assert [event["type"] for event in rows] == ["X", "X"]
+        np.testing.assert_array_equal([event["epoch"] for event in rows], [np.nan, np.nan])
+    assert [len(trial["event"]) for trial in imported["epoch"]] == [0, 0, 0]
 
 
 def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path) -> None:

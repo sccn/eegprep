@@ -192,6 +192,9 @@ Common loading options:
      - Choose the event sidecar column to use as the EEG event type.
        ``value`` is the default. ``trial_type`` is the next fallback when
        ``value`` is absent, and you can name either column explicitly.
+       A separate ``type`` column cannot override the selected column.
+       If the table has no ``trial_type`` column, the importer saves the
+       extra ``type`` values as ``trial_type``.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
@@ -213,6 +216,12 @@ with ``infer_locations=None``, locations are then inferred from the channel labe
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.
+
+``pop_load_frombids`` keeps extra columns from ``events.tsv`` even when
+every entry is ``n/a``. For example, if all response times are ``n/a``,
+each event has a ``response_time`` of ``NaN`` in both ``EEG["event"]``
+and ``EEG["urevent"]``. In an epoched recording, an explicit ``n/a`` in
+the ``epoch`` column leaves that event unassigned to any trial.
 
 Preprocess a BIDS Dataset
 =========================
