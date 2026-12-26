@@ -668,7 +668,7 @@ def test_import_dialog_subject_history_replays_the_same_participants(tmp_path):
         pop_importbids(root, subjects=[3])
 
 
-def test_import_bids_session_and_run_by_filename(tmp_path):
+def test_import_bids_session_and_run_by_filename(tmp_path, monkeypatch):
     root = tmp_path / "bids"
     root.mkdir()
     (root / "dataset_description.json").write_text('{"Name": "Sessions", "BIDSVersion": "1.8.0"}', encoding="utf-8")
@@ -692,11 +692,16 @@ def test_import_bids_session_and_run_by_filename(tmp_path):
     assert {path.relative_to(output) for path in output.rglob("*.set")} == {
         path.relative_to(root) for path in root.rglob("*.set")
     }
-    saved = pop_loadset(output / "sub-01/ses-pre/eeg/sub-01_ses-pre_task-rest_run-2_eeg.set")
+    recording = Path("sub-01/ses-pre/eeg/sub-01_ses-pre_task-rest_run-2_eeg.set")
+    saved = pop_loadset(output / recording)
     assert (saved["session"], saved["run"]) == (2, 2)
 
     _, selected = pop_importbids(root, sessions=["pre"], outputdir=tmp_path / "filtered")
     assert {row["filename"]: row["session"] for row in selected} == {name: 2 for name in expected if "ses-pre" in name}
+
+    monkeypatch.chdir(root / recording.parent)
+    single = pop_importbids(recording.name)
+    assert (single["session"], single["run"]) == (2, 2)
 
 
 @pytest.fixture

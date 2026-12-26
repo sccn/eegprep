@@ -88,7 +88,7 @@ def pop_importbids(
         )
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
     for filename, eeg in zip(files, eegs, strict=True):
-        _set_session_and_run(eeg, Path(filename))
+        _set_session_and_run(eeg, Path(filename).absolute())
     study_name = str(dialog_options.get("studyName") or _folded(kwargs, "studyName") or source.name)
     output_dir = dialog_options.get("outputdir") or _folded(kwargs, "outputdir")
     if source.is_dir():
