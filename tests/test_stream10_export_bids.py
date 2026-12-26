@@ -401,6 +401,34 @@ def test_import_derivative_folder(tmp_path, parent_subject):
             pop_importbids(prev, subjects=["02"], outputdir=tmp_path / "unmatched")
 
 
+def test_import_derivative_folder_requires_one_pipeline(tmp_path):
+    study = tmp_path / "study"
+    derivatives = study / "derivatives"
+    pipelines = [(derivatives / "prev", 111, "local_event"), (derivatives / "other", 333, "other_event")]
+    for pipeline, marker, event in pipelines:
+        folder = pipeline / "sub-01" / "eeg"
+        folder.mkdir(parents=True)
+        eeg = _eeg()
+        eeg["data"][0, 0] = marker
+        pop_saveset(eeg, folder / "sub-01_task-rest_eeg.set")
+        (folder / "sub-01_task-rest_events.tsv").write_text(
+            f"onset\tduration\tvalue\n0\t0\t{event}\n", encoding="utf-8"
+        )
+    (study / "dataset_description.json").write_text('{"Name": "study", "BIDSVersion": "1.9.0"}', encoding="utf-8")
+
+    output = tmp_path / "output"
+    for source in (derivatives, derivatives / "prev" / "sub-01"):
+        with pytest.raises(ValueError, match="Select one pipeline"):
+            pop_importbids(source, outputdir=output)
+        assert not output.exists()
+
+    for pipeline, marker, event in pipelines:
+        _, datasets = pop_importbids(pipeline, outputdir=output / pipeline.name)
+        assert len(datasets) == 1
+        assert datasets[0]["data"][0, 0] == marker
+        assert [item["type"] for item in datasets[0]["event"]] == [event]
+
+
 def test_bids_import_prefers_the_value_column(tmp_path):
     eeg = _eeg(events=[{"type": "stimulus", "latency": 1.0, "duration": 0.0}, {"type": "response", "latency": 50.0}])
     root = Path(pop_exportbids(eeg, tmp_path / "bids", task="oddball"))

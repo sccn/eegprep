@@ -115,8 +115,11 @@ the same files as a list with the same values.
 
 When you pass a folder such as ``study/derivatives/prev`` to
 ``pop_importbids``, it reads recordings and sidecars from that folder even
-if it has no ``dataset_description.json``. If no recordings match your
-filters, the import stops without searching the parent study.
+if it has no ``dataset_description.json``. Select one pipeline folder that
+directly contains ``sub-*`` folders. Selecting the shared ``derivatives``
+folder above the pipelines stops the import before any files are written.
+If no recordings match your filters, the import stops without searching
+the parent study.
 
 The event type menu lists columns from visible event tables, with ``value``
 first. Quoted column names appear as the importer reads them.

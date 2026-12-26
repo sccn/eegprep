@@ -81,6 +81,11 @@ def pop_importbids(
         import_optional_dependency("bids", feature="pop_importbids")
         folder = Path(os.path.abspath(source))
         if folder.is_relative_to(Path(root_for_fpath(str(folder))) / "derivatives"):
+            if not any(path.is_dir() for path in folder.glob("sub-*")):
+                raise ValueError(
+                    f"pop_importbids: no subject folders found directly in {folder}. "
+                    "Select one pipeline folder containing sub-* folders."
+                )
             layout = layout_for_root(str(folder), feature="pop_importbids")
             files = _list_eeg_files_in_layout(layout, **list_filters)
             loader_options["_layout"] = layout
