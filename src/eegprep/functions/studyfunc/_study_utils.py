@@ -86,6 +86,22 @@ def channel_groups_holding(study: dict[str, Any], field: str) -> list[dict[str, 
     return [group for group in study.get("changrp") or [] if isinstance(group, dict) and field in group]
 
 
+def pac_dataset_identities(group: dict[str, Any]) -> list[str] | None:
+    """Return the dataset identities a stored PAC was computed from, or ``None`` when none are recorded."""
+    return _pac_info(group).get("dataset_ids")
+
+
+def pac_request(group: dict[str, Any]) -> str | None:
+    """Return the request text a stored PAC was computed with, or ``None`` when none is recorded."""
+    return _pac_info(group).get("request")
+
+
+def _pac_info(group: dict[str, Any]) -> dict[str, Any]:
+    measureinfo = group.get("measureinfo")
+    pac_info = measureinfo.get("pac") if isinstance(measureinfo, dict) else None
+    return pac_info if isinstance(pac_info, dict) else {}
+
+
 def _alleeg_slots(ALLEEG: Any) -> list[dict[str, Any]]:
     """Return ``ALLEEG`` as a list of slots, keeping deleted (empty ``{}``) slots in place."""
     if ALLEEG is None:

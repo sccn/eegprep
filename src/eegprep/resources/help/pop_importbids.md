@@ -32,10 +32,15 @@ records `[STUDY ALLEEG] = pop_importbids(...)` and does not pass
 runs. Options given as arguments are recorded too, except `dtype`,
 `numeric_null`, `verbose`, and `return_report`. Running that command again rebuilds the same study. Passing
 `subjects=[1, 2]` to `pop_importbids` uses those same 1-based indices, so the
-recorded command imports the same participants. An index outside the list
+recorded command imports the same participants. For subjects, sessions, runs,
+tasks and recordings, a NumPy array selects the same files as a list with
+the same values. An index outside the list
 raises an error that names `pop_importbids` and the valid range. The event
 type defaults to the `value` column. `trial_type` is used when `value` is
-absent.
+absent. `bidstask` accepts one task name or a list of task names. The study
+task is that name, or those names joined by a comma and a space. `tasks` is
+another name for `bidstask` that selects the same files and sets the same
+study task, and `bidstask` is used when both are given.
 
 EDF and BDF files are decoded by EEGPrep itself, with the calibration and
 events of `pop_biosig`, and need no optional library. The records of an EDF+D or BDF+D

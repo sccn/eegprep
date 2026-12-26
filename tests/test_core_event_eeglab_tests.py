@@ -295,6 +295,18 @@ def test_reference_getepochevent_without_epoch_field(eeglab_backend):
     )
 
 
+def test_parity_getepochevent_empty_text_type_selects_all_events(eeglab_backend):
+    eeg = _reference_epoched_events(eeglab_backend, duration=True)
+    for empty in ("", np.empty((0, 0))):
+        for arguments in (("type", empty, "fieldname", "latency"), (empty,)):
+            _assert_reference_epoch_values(
+                eeglab_backend, eeg, arguments, [1000, 1000, 1000], [1000, 1000, 1300, 1000, 1400]
+            )
+        _assert_reference_epoch_values(
+            eeglab_backend, eeg, ("type", empty, "fieldname", "duration"), [100, 300, 500], [100, 200, 300, 400, 500]
+        )
+
+
 def test_parity_getepochevent_follows_requested_type_order(eeglab_backend):
     eeg = _reference_epoched_events(eeglab_backend, duration=True)
     rt_first = np.array([["rt", "square"]], dtype=object)
@@ -815,6 +827,13 @@ def test_eeg_getepochevent_current_suite_old_four_argument_form():
     literal_type["event"][0]["type"] = "type"
     type_values, _ = eeg_getepochevent(literal_type, "type", [-1000, 1000])
     np.testing.assert_allclose(type_values, [1000, np.nan, np.nan], equal_nan=True)
+
+
+@pytest.mark.parametrize("requested", [" ", "[]", [""]])
+def test_eeg_getepochevent_nonempty_type_filters_still_match_exactly(requested):
+    values, all_values = eeg_getepochevent(_epoched_event_eeg(), type=requested, fieldname="latency")
+    assert np.isnan(values).all()
+    assert all_values == [[], [], []]
 
 
 @pytest.mark.parametrize(

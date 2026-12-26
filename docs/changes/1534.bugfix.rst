@@ -1,0 +1,3 @@
+``pop_load_frombids`` and ``metadata_for_bids_file`` now apply only
+``_eeg.json`` sidecars with the recording's full ``desc-`` label, including
+any hash, or shared sidecars without a ``desc-`` label.

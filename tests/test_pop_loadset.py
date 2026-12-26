@@ -21,7 +21,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.plugins.clean_rawdata.clean_drifts import clean_drifts
 from eegprep.plugins.clean_rawdata.clean_flatlines import clean_flatlines
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
-from tests.fixtures import SAMPLE_DATASET_PATH
+from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process
 
 
 @pytest.mark.parametrize(
@@ -729,6 +729,18 @@ def test_pop_loadset_hdf5_fallback_does_not_subtract_icachansind_twice():
 
     assert np.issubdtype(eeg["icachansind"].dtype, np.integer)
     assert eeg["icachansind"][0] == 0
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='file locks were only checked on macOS and Linux')
+def test_pop_loadset_does_not_call_a_file_in_use_damaged(tmp_path):
+    path = tmp_path / 'in_use.set'
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(path), version='7.3')
+
+    with dataset_open_in_another_process(path):
+        with pytest.raises(PermissionError, match='open in another program'):
+            pop_loadset(str(path))
+
+    assert pop_loadset(str(path))['nbchan'] == 32
 
 
 def test_pop_loadset_corrupt_v7_set_surfaces_real_error_not_h5py(tmp_path):

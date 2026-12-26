@@ -668,6 +668,58 @@ def test_import_dialog_subject_history_replays_the_same_participants(tmp_path):
         pop_importbids(root, subjects=[3])
 
 
+@pytest.fixture
+def filtered_bids_root(tmp_path):
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Filters", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    (root / "participants.tsv").write_text("participant_id\nsub-03\nsub-01\nsub-02\n", encoding="utf-8")
+    for subject, session, task, run, recording in [
+        ("01", "pre", "rest", 1, "head"),
+        ("02", "mid", "oddball", 2, "aux"),
+        ("03", "post", "nback", 3, "neck"),
+    ]:
+        folder = root / f"sub-{subject}" / f"ses-{session}" / "eeg"
+        folder.mkdir(parents=True)
+        name = f"sub-{subject}_ses-{session}_task-{task}_run-{run}_recording-{recording}_eeg.set"
+        eeg = _eeg()
+        eeg["subject"] = subject
+        pop_saveset(eeg, folder / name)
+    return root
+
+
+@pytest.mark.parametrize(
+    ("key", "values"),
+    [
+        ("subjects", [1, 2]),
+        ("subjects", ["01", "03"]),
+        ("sessions", ["pre", "post"]),
+        ("runs", [1, 3]),
+        ("tasks", ["rest", "nback"]),
+        ("bidstask", ["rest", "nback"]),
+        ("recordings", ["head", "neck"]),
+    ],
+)
+def test_import_numpy_filters_match_lists(filtered_bids_root, tmp_path, key, values):
+    expected = [
+        "sub-01_ses-pre_task-rest_run-1_recording-head_eeg.set",
+        "sub-03_ses-post_task-nback_run-3_recording-neck_eeg.set",
+    ]
+    for folder, value in [("list", values), ("array", np.array(values))]:
+        output = tmp_path / folder
+        pop_importbids(filtered_bids_root, outputdir=output, **{key: value})
+        assert sorted(path.name for path in output.rglob("*.set")) == expected
+
+
+@pytest.mark.parametrize("subjects", [[0], np.array([0]), 0, np.int64(0)])
+def test_import_rejects_zero_before_writing(filtered_bids_root, tmp_path, subjects):
+    output = tmp_path / "output"
+    with pytest.raises(ValueError, match=r"participant index 0 is outside 1\.\.3"):
+        pop_importbids(filtered_bids_root, outputdir=output, subjects=subjects)
+    assert not output.exists()
+    assert not (filtered_bids_root / "derivatives").exists()
+
+
 def test_import_dialog_study_history_replays_two_subjects(tmp_path):
     datasets = [_eeg(), _eeg()]
     datasets[0]["subject"] = "001"
@@ -727,23 +779,34 @@ def test_import_dialog_recordings_history_replays_the_same_datasets(tmp_path):
     assert _study_view(*_replay_assignment(command)) == expected
 
 
-@pytest.fixture
-def filtered_bids_root(tmp_path):
+@pytest.mark.parametrize(
+    ("value", "expected_task", "expected_subjects"),
+    [
+        (["rest"], "rest", ["01"]),
+        (["rest", "nback"], "rest, nback", ["01", "03"]),
+    ],
+)
+def test_import_tasks_and_bidstask_give_the_same_study(tmp_path, value, expected_task, expected_subjects):
+    root = _three_task_bids(tmp_path)
+    tasks_study, tasks_alleeg = pop_importbids(root, outputdir=tmp_path / "out_tasks", tasks=value)
+    bidstask_study, bidstask_alleeg = pop_importbids(root, outputdir=tmp_path / "out_bidstask", bidstask=value)
+    assert _imported_subjects(tasks_alleeg) == expected_subjects
+    assert tasks_study["task"] == expected_task
+    assert _imported_subjects(bidstask_alleeg) == expected_subjects
+    assert bidstask_study["task"] == expected_task
+
+
+def _three_task_bids(tmp_path: Path) -> Path:
     root = tmp_path / "bids"
     root.mkdir()
-    (root / "dataset_description.json").write_text('{"Name": "Filters", "BIDSVersion": "1.8.0"}', encoding="utf-8")
-    (root / "participants.tsv").write_text("participant_id\nsub-03\nsub-01\nsub-02\n", encoding="utf-8")
-    for subject, session, task, run, recording in [
-        ("01", "pre", "rest", 1, "head"),
-        ("02", "mid", "oddball", 2, "aux"),
-        ("03", "post", "nback", 3, "neck"),
-    ]:
-        folder = root / f"sub-{subject}" / f"ses-{session}" / "eeg"
+    (root / "dataset_description.json").write_text('{"Name": "Tasks", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    (root / "participants.tsv").write_text("participant_id\nsub-01\nsub-02\nsub-03\n", encoding="utf-8")
+    for subject, task in [("01", "rest"), ("02", "oddball"), ("03", "nback")]:
+        folder = root / f"sub-{subject}" / "eeg"
         folder.mkdir(parents=True)
-        name = f"sub-{subject}_ses-{session}_task-{task}_run-{run}_recording-{recording}_eeg.set"
         eeg = _eeg()
         eeg["subject"] = subject
-        pop_saveset(eeg, folder / name)
+        pop_saveset(eeg, folder / f"sub-{subject}_task-{task}_eeg.set")
     return root
 
 

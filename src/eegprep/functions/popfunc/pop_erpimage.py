@@ -104,7 +104,8 @@ def pop_erpimage(
         smooth: moving-average width in trials; 5 by default, and the dialog
             starts at the number of trials minus 5, kept between 0 and 10.
         decimate: window advance in trials; 0 by default, 1 in the dialog.
-        sortingtype: event types to sort by; a string is one type.
+        sortingtype: event types to sort by. An empty value selects all types.
+            A non-empty string is one type.
         sortingwin: ``[start end]`` event window in ms.
         sortingeventfield: event field to sort by, for example ``'latency'``.
         *options: EEGLAB-style ``erpimage`` tokens.
@@ -388,11 +389,11 @@ def _epoch_list(numbers: list[int]) -> str:
 
 
 def _event_types(sortingtype: Any) -> list[Any]:
-    """Event types to sort by; a string is one type."""
+    """A non-empty string is one event type, even if it contains spaces."""
     if sortingtype is None:
         return []
     if isinstance(sortingtype, str):
-        return [sortingtype]
+        return [sortingtype] if sortingtype else []
     return [
         item.item() if isinstance(item, np.generic) else item
         for item in np.ravel(np.asarray(sortingtype, dtype=object))

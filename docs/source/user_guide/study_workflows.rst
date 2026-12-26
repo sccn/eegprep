@@ -569,6 +569,22 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+A second ``std_pac`` call reuses the stored PAC of a channel only when it was
+computed from the same datasets in the same order. After you remove, replace,
+or reorder datasets, it computes the PAC again and drops the old PAC of the
+other channels. ``std_readpac`` and ``std_pacplot`` raise an error for a stored
+PAC from other datasets until you run ``std_pac`` again. A dataset changed in
+memory under the same set name, file, subject, and design values looks the
+same, so use ``recompute='on'`` in that case.
+
+The stored PAC is also reused only for the same options, phase channels, and
+time and frequency ranges. A change of any of them computes the PAC of the
+requested channels again, and the other channels keep their own PAC.
+``std_readpac`` and ``std_pacplot`` refuse to read together channels computed
+with different options, while each channel can still be read on its own. A PAC
+stored before this check is computed once more. EEGLAB reuses its PAC file
+whatever the options and prints a message.
+
 Empirical p-value conventions are explicit. ``pac`` applies the common
 ``(exceedances + 1) / (permutations + 1)`` finite-sample convention,
 ``bootstat`` exposes exact permutation proportions for bootstrap helper tests,
