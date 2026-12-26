@@ -51,7 +51,11 @@ def pop_importbids(
     ``gui=True`` shows the options dialog from ``pop_importbids.m`` lines
     104-164. ``subjects=[1, 2]`` selects 1-based rows of ``participants.tsv``
     (or sorted ``sub-*`` folders when that file is missing), the same indices
-    the dialog records. A folder import copies every dataset into
+    the dialog records. For sessions, ``sessions="ses-pre"`` and
+    ``sessions="pre"`` select the same folder. Lists accept either form.
+    History records the folder names, for example ``'sessions', {'ses-pre'}``.
+
+    A folder import copies every dataset into
     ``derivatives/eeglab`` (or ``outputdir``) and writes a ``.study`` file
     there, next to the data. A read-only location such as a DataLad or
     OpenNeuro mount cannot store those files; copy the dataset to a writable
@@ -73,11 +77,23 @@ def pop_importbids(
         dialog_options = selected
     loader_options = _loader_options(kwargs, dialog_options)
     list_filters = _list_filters(kwargs, dialog_options)
+    history_options = dialog_options.copy()
     if source.is_dir() and list_filters.get("subjects"):
         list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
+        sessions = list_filters.get("sessions", [])
+        if isinstance(sessions, str):
+            sessions = [sessions]
+        if sessions:
+            list_filters["sessions"] = [s.removeprefix("ses-") if isinstance(s, str) else s for s in sessions]
         files = bids_list_eeg_files(str(source), **list_filters)
+        if sessions:
+            labels = list_filters["sessions"]
+            if all(isinstance(s, int) for s in labels):
+                # EEGLAB intersects folder names, so record the sessions selected by index.
+                labels = sorted({_entity_value(Path(file).name, "ses-") for file in files} - {""})
+            history_options["sessions"] = [f"ses-{label}" for label in labels]
     else:
         files = [str(source)]
     if not files:
@@ -90,7 +106,7 @@ def pop_importbids(
     output_dir = dialog_options.get("outputdir") or _folded(kwargs, "outputdir")
     if source.is_dir():
         eegs = _save_derivatives(eegs, source, output_dir)
-    command = _history_command(source, dialog_options, return_study=return_study or source.is_dir())
+    command = _history_command(source, history_options, return_study=return_study or source.is_dir())
     if source.is_dir() or return_study:
         task_name = _study_task_name(list_filters.get("tasks"))
         study = ensure_study({"name": study_name, "task": task_name})
@@ -227,7 +243,7 @@ def _import_dialog(source: Path, renderer: Any) -> dict[str, Any] | None:
         if chosen:
             options["bidstask"] = chosen[0]
     if result.get("bidssessions"):
-        chosen = [_entity_id(name) for name in _menu_selection(result.get("bidsessionstr"), sessions)]
+        chosen = _menu_selection(result.get("bidsessionstr"), sessions)
         if chosen:
             options["sessions"] = chosen
     if result.get("bidsruns"):
