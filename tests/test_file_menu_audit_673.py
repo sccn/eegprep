@@ -35,7 +35,7 @@ from eegprep.functions.popfunc.pop_saveh import pop_saveh
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
-from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
+from eegprep.functions.studyfunc.pop_savestudy import _study_for_mat, _write_study_v73, pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.pop_studywizard import pop_studywizard_dialog_spec
 from eegprep.plugins.EEG_BIDS.bids_tools import (
@@ -1112,6 +1112,34 @@ def test_read_only_folder_keeps_the_wrapped_save_messages(tmp_path):
     finally:
         os.chmod(locked, 0o755)
         os.chmod(leaf, 0o755)
+
+
+@pytest.mark.parametrize("version", ["v6", "v7.3", "json"])
+def test_savestudy_refuses_a_read_only_study_file(tmp_path, version):
+    if getattr(os, "geteuid", lambda: 1)() == 0:
+        pytest.skip("root can open a read-only file for writing")
+
+    study, alleeg = pop_study(None, [_continuous()], name="Private")
+    target = tmp_path / ("s.json" if version == "json" else "s.study")
+    if version == "v7.3":
+        _write_study_v73(target, _study_for_mat(study))
+    else:
+        pop_savestudy(study, alleeg, filename=target)
+    before = target.read_bytes()
+    assert before.startswith({"v6": b"MATLAB 5.0", "v7.3": b"MATLAB 7.3", "json": b"{"}[version])
+    study["name"] = "Second"
+    target.chmod(0o400)
+    try:
+        with pytest.raises(ValueError, match="pop_savestudy: could not write") as refused:
+            pop_savestudy(study, alleeg, filename=target)
+    finally:
+        target.chmod(0o600)
+    assert isinstance(refused.value.__cause__, PermissionError)
+    assert "Permission denied" in str(refused.value)
+    assert "Choose a writable .study path" in str(refused.value)
+    assert target.read_bytes() == before
+    assert [path.name for path in tmp_path.iterdir()] == [target.name]
+    assert pop_loadstudy(target, load_datasets="off")[0]["name"] == "Private"
 
 
 def test_pop_savestudy_strips_measures_resaves_json_as_mat_and_falls_back_to_v73(tmp_path, monkeypatch):

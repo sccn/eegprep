@@ -1,0 +1,3 @@
+``pop_savestudy`` now leaves a read-only study file unchanged and raises
+``ValueError``. Previously it could replace a read-only MATLAB file in a
+writable folder. For read-only JSON files, it raised ``PermissionError``.
