@@ -187,6 +187,12 @@ path differs; see the migration notes. For BrainVision ``.eeg`` data, select the
 files, use ``pop_loadeeg``. Its default includes accepted and rejected
 sweeps. The ``accept`` field identifies rejected (0) and accepted (1) sweeps.
 
+For both segmented and continuous MFF recordings, ``pop_mffimport`` reads
+electrode positions from ``coordinates.xml`` in the units of the file. Sensor
+257 is labeled ``E257`` even if its name is ``VREF``. If it is the reference,
+the dataset and each EEG channel have ``ref`` set to ``E257``. Fiducials are
+stored separately in ``chaninfo["nodatchans"]``.
+
 The F119 audit's File-IO comparison reports 1,193 trials and 5,960 events.
 The same recording contains 1,200 sweeps, including seven marked rejected.
 FieldTrip's ``read_ns_hdr`` uses the accepted-count field at byte 364 as

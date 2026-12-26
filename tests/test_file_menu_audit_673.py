@@ -1944,6 +1944,55 @@ def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
         bridge.close()
 
 
+@pytest.mark.parametrize("segmented", [True, False], ids=["segmented", "continuous"])
+def test_mff_imports_electrode_positions_and_reference(tmp_path, segmented):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    folder = tmp_path / ("seg.mff" if segmented else "cont.mff")
+    shutil.copytree(Path(__file__).parent / "fixtures" / "testmff.mff", folder)
+    # MNE 1.13 rejects the second track's text values tagged as integers.
+    (folder / "Events_exported_from_EEGLAB_2.xml").unlink()
+    if not segmented:
+        (folder / "categories.xml").unlink()
+
+    angle = np.arange(1, 258) * np.pi * (3 - np.sqrt(5))
+    z = np.linspace(8.96, -4.5, 257)
+    r = np.sqrt(9**2 - z**2)
+    positions = list(zip(r * np.cos(angle), r * np.sin(angle), z))
+    # Offset the fiducials so a transform to MNE's head frame would change the positions.
+    positions.extend([(0, 10, 0), (-8, 1, 0), (8, 1, 0)])
+    names = [""] * 256 + ["VREF", "Nasion", "Left periauricular point", "Right periauricular point"]
+    types = [0] * 256 + [1, 2, 2, 2]
+    sensors = "".join(
+        f"<sensor><name>{name}</name><number>{number}</number><type>{kind}</type>"
+        f"<x>{x}</x><y>{y}</y><z>{z}</z></sensor>"
+        for number, (name, kind, (x, y, z)) in enumerate(zip(names, types, positions), start=1)
+    )
+    (folder / "coordinates.xml").write_text(
+        '<coordinates xmlns="http://www.egi.com/coordinates_mff"><sensorLayout>'
+        f"<sensors>{sensors}</sensors></sensorLayout></coordinates>",
+        encoding="utf-8",
+    )
+
+    eeg = pop_mffimport(folder, "code")
+    assert eeg["nbchan"] == 257
+    assert eeg["data"].shape == ((257, 300, 2) if segmented else (257, 600))
+    locs = eeg["chanlocs"]
+    assert [loc["labels"] for loc in locs] == [f"E{i}" for i in range(1, 258)]
+    for index in (0, 127, 256):
+        x, y, z = map(float, np.float32(positions[index]))
+        loc = locs[index]
+        assert (loc["X"], loc["Y"], loc["Z"]) == pytest.approx((y, -x, z), abs=1e-10)
+        assert np.isfinite([loc["theta"], loc["radius"]]).all()
+    assert eeg["ref"] == "E257"
+    assert all(loc["ref"] == "E257" for loc in locs)
+    assert eeg["chaninfo"]["nosedir"] == "+X"
+    assert eeg["chaninfo"]["filename"] == "egimff"
+    assert [loc["labels"] for loc in eeg["chaninfo"]["nodatchans"]] == ["E258", "E259", "E260"]
+
+
 def test_continuous_mff_removes_acquisition_gap_like_eeglab(tmp_path):
     pytest.importorskip("mne")
     pytest.importorskip("defusedxml")

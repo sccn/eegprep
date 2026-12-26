@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
@@ -10,12 +11,16 @@ from typing import Any
 import numpy as np
 
 from eegprep.extras import import_optional_dependency
+from eegprep.functions.adminfunc.eeg_checkchanlocs import eeg_checkchanlocs
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+
+logger = logging.getLogger(__name__)
 
 _SYNTHETIC_CHANNELS = {"stm+", "resp", "fbk+", "lrnd", "stim"}
 # epochs.xml and categories.xml omit a unit attribute when the value is
@@ -50,6 +55,7 @@ def pop_mffimport(
 ) -> dict[str, Any] | tuple[dict[str, Any], str]:
     """Import an EGI ``.mff`` folder.
 
+    Segmented and continuous recordings use positions in file units and reference labels from ``coordinates.xml``.
     Segmented files stay epoched. MNE reads continuous samples. Synthetic stimulus channels (``stm+``, ``resp``, ``fbk+``,
     ``LRND``) are dropped. Cancel on the type-field dialog leaves the caller
     unchanged.
@@ -79,6 +85,7 @@ def pop_mffimport(
             for event in tracks:
                 event.pop("epoch", None)
             eeg["event"] = _shift_past_boundaries(tracks + boundaries)
+    _apply_mff_coordinates(eeg, path, raw.get_channel_types())
     events = list(eeg["event"])
     excluded = {"type", "latency", "duration", "urevent", "epoch", "begintime"}
     available = sorted({key for event in events for key in event} - excluded)
@@ -681,3 +688,52 @@ def _drop_synthetic_channels(eeg: dict[str, Any]) -> dict[str, Any]:
     eeg["chanlocs"] = [eeg["chanlocs"][index] for index in keep]
     eeg["nbchan"] = len(keep)
     return eeg
+
+
+def _apply_mff_coordinates(eeg: dict[str, Any], path: Path, channel_types: list[str]) -> None:
+    folder = path if path.is_dir() else path.parent
+    root = _first_xml(folder, ("coordinates.xml", "Coordinates.xml"))
+    if root is None:
+        return
+
+    locations = []
+    references = []
+    for sensor in root.iter():
+        if _xml_name(sensor.tag) != "sensor":
+            continue
+        label = "E" + _child_text(sensor, "number")
+        kind = _child_text(sensor, "type")
+        if kind == "1":
+            references.append(label)
+        # The MFF Java reader returns single precision positions in the file's units.
+        locations.append(
+            {
+                "labels": label,
+                "type": "FID" if kind == "2" else "EEG",
+                **{axis.upper(): float(np.float32(_child_text(sensor, axis))) for axis in "xyz"},
+            }
+        )
+    if not locations:
+        return
+
+    # Rotate before adding PNS channels, which can lack coordinates.
+    sensors, info, _ = eeg_checkchanlocs(locations, {"nosedir": "+Y", "filename": "egimff"})
+    indices = [i for i, kind in enumerate(channel_types) if kind == "eeg"]
+    if len(sensors) != len(indices):
+        logger.warning(
+            "Ignoring coordinates.xml in %s: found %d electrodes for %d EEG channels.",
+            folder,
+            len(sensors),
+            len(indices),
+        )
+        return
+
+    reference = "".join(references)
+    channels = chanlocs_as_list(eeg["chanlocs"])
+    for index, sensor in zip(indices, sensors):
+        sensor["ref"] = reference
+        channels[index] = sensor
+    eeg["chanlocs"] = channels
+    eeg["chaninfo"] = info
+    if reference:
+        eeg["ref"] = reference
