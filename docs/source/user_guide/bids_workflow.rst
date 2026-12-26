@@ -275,12 +275,16 @@ Important processing options:
      - Channel cleaning criteria.
    * - ``BurstCriterion`` and ``WindowCriterion``
      - ASR repair/rejection and final window rejection criteria.
+   * - ``OnlyModalities``
+     - Filter each row by its own channel type even when labels repeat.
    * - ``WithInterp``
-     - Restore removed channels after cleaning. If labels repeat before
-       cleaning (for example, ``Fp1-F7`` and ``Fp1-F3`` both become ``Fp1``),
-       EEGPrep keeps the remaining channels, skips interpolation and records
-       the reason in the report. ``OnlyModalities`` filters each channel
-       by its own type even when labels repeat.
+     - Restore removed channels after cleaning. EEGPrep skips interpolation
+       if labels repeat before cleaning (for example, ``Fp1-F7`` and
+       ``Fp1-F3`` both become ``Fp1``) or if a cleaned channel label is
+       missing from the original recording. It keeps the remaining channels,
+       warns and records the reason in the report. If a saved file still
+       uses older labels such as ``Cz-REF``, rerun with ``SkipIfPresent=False``
+       to rebuild it.
    * - ``WithICA`` / ``ICAAlgorithm`` / ``WithPicard``
      - Run ICA after cleaning. Use this only when the data length and runtime
        budget are appropriate.

@@ -343,8 +343,10 @@ def bids_preproc(
         Desired sampling rate for the preprocessed data. If not specified, will retain
         the original sampling rate.
     WithInterp : bool
-        Restore dropped channels by interpolation. If channel labels repeat before
-        cleaning, skip interpolation and record the reason in the report.
+        Restore dropped channels by interpolation. If original labels repeat or a
+        cleaned channel label is absent from the original recording, skip
+        interpolation and record the reason. Set SkipIfPresent=False to rebuild
+        cleaned files saved with older labels.
     WithICA : bool
         Whether to apply PICARD ICA decomposition after cleaning.
     AmicaArgs : dict or None
@@ -1072,13 +1074,18 @@ def bids_preproc(
                             tmp = select_channels(tmp)
                         old_chanlocs = tmp['chanlocs']
                         del tmp
+                    original_labels = {ch['labels'] for ch in old_chanlocs}
                     nDropped = len(old_chanlocs) - len(EEG['chanlocs'])
                     if not nDropped:
                         report["ChannelInterp"] = {"Applied": False, "Reason": "No channels were removed"}
-                    elif len({ch['labels'] for ch in old_chanlocs}) < len(old_chanlocs):
+                    elif len(original_labels) < len(old_chanlocs):
                         # eeg_interp matches recorded rows to the original channels by label.
                         logger.warning("Duplicate channel labels prevent interpolation of dropped channels.")
                         report["ChannelInterp"] = {"Applied": False, "Reason": "Duplicate channel labels"}
+                    elif any(ch['labels'] not in original_labels for ch in EEG['chanlocs']):
+                        reason = "Channel labels do not match the original recording"
+                        logger.warning("%s. Skipping interpolation. Run again with SkipIfPresent=False.", reason)
+                        report["ChannelInterp"] = {"Applied": False, "Reason": reason}
                     else:
                         logger.info(f"Reinterpolating {nDropped} dropped channels.")
                         # note: this assumes that no non-ExG channels were dropped by

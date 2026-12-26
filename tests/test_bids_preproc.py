@@ -540,6 +540,29 @@ def test_bipolar_lookup_preserves_recorded_channels(sidecar_recording, caplog):
     assert "Duplicate channel labels" in caplog.text
 
 
+def test_interpolation_skips_stale_cleaned_labels(sidecar_recording, caplog):
+    root, src, options = sidecar_recording
+    labels = ["Fp1-REF", "Fp2", "Cz-REF", "Pz", "Oz-REF"]
+    eeg = _lookup_recording(src, labels, ["EEG"] * len(labels))
+    eeg["data"][2] = 0
+    pop_saveset(eeg, str(src))
+    options.update(FlatlineCriterion=5, CommonAverageReference=False, ApplyEvents=False)
+    (cleaned,) = bids_preproc(str(root), WithInterp=False, **options)
+
+    # Before lookup shortened labels, the cleaned file still had the reference suffixes.
+    retained = labels[:2] + labels[3:]
+    for ch, label in zip(cleaned["chanlocs"], retained, strict=True):
+        ch["labels"] = label
+    pop_saveset(cleaned, str(next(root.rglob("*desc-cleaned*.set"))))
+    (result,) = bids_preproc(str(root), WithInterp=True, **options)
+
+    np.testing.assert_array_equal(result["data"], np.delete(eeg["data"], 2, axis=0))
+    assert [ch["labels"] for ch in result["chanlocs"]] == retained
+    report = json.loads(next(root.rglob("*desc-report*.json")).read_text())
+    assert report["ChannelInterp"] == {"Applied": False, "Reason": "Channel labels do not match the original recording"}
+    assert "SkipIfPresent=False" in caplog.text
+
+
 def test_modality_selection_with_duplicate_lookup_labels(sidecar_recording):
     root, src, options = sidecar_recording
     eeg = _lookup_recording(src, ["Fp1-EOG1", "Fp1-REF", "Cz-REF"], ["EOG", "EEG", "EEG"])
