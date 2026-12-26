@@ -34,6 +34,36 @@ SAMPLE_ICA_DATASET_PATH = SAMPLE_DATASET_PATH.parent / "eeglab_data_with_ica_tmp
 DROPPED_NULL_RECONSTRUCTION_GAP = 0.5
 
 
+def drive_file_dialog(qt_dialogs, monkeypatch, menu_actions, *paths):
+    """Record chooser arguments and select each path in the real Qt dialog, or cancel for None."""
+    qt = qt_dialogs.qt
+    app = qt.QtWidgets.QApplication.instance() or qt.QtWidgets.QApplication([])
+    choose_path = menu_actions.choose_path
+    answers = iter(paths)
+    calls = []
+
+    def choose(widgets, parent, caption, directory, name_filter, *, mode="open", native_file_dialogs=None):
+        calls.append((caption, directory, name_filter, mode, native_file_dialogs))
+        assert native_file_dialogs is False
+        path = next(answers)
+
+        def respond():
+            dialog = app.activeModalWidget()
+            if path is None:
+                dialog.reject()
+                return
+            dialog.findChild(widgets.QLineEdit, "fileNameEdit").setText(str(path))
+            dialog.accept()
+
+        qt.QtCore.QTimer.singleShot(0, respond)
+        return choose_path(
+            widgets, parent, caption, directory, name_filter, mode=mode, native_file_dialogs=native_file_dialogs
+        )
+
+    monkeypatch.setattr(menu_actions, "choose_path", choose)
+    return calls
+
+
 def matlab_has_display() -> bool:
     """Return whether MATLAB startup options allow visible figure windows."""
     options = os.environ.get(MATLAB_OPTIONS_ENV, "").strip()

@@ -43,6 +43,8 @@ class ManifestFunction:
     menu: tuple[str, ...]
     label: str
     kind: str
+    file_title: str = ""
+    file_patterns: tuple[str, ...] = ()
 
     @property
     def help_path(self) -> str:
@@ -172,7 +174,32 @@ def _parse_function(entry: Any, package: str, root: Path, errors: list[str]) -> 
     kind = entry.get("kind", MANIFEST_KINDS[0])
     if kind not in MANIFEST_KINDS:
         errors.append(f"function {name}: kind must be one of {', '.join(MANIFEST_KINDS)}")
-    function = ManifestFunction(name=name, module=module, attr=attr, menu=tuple(menu), label=str(label), kind=str(kind))
+    for key in ("file_title", "file_patterns"):
+        if key in entry and kind != "import":
+            errors.append(f"function {name}: {key} is only allowed for imports")
+    title = entry.get("file_title", "")
+    if "file_title" in entry and (not isinstance(title, str) or not title.strip()):
+        errors.append(f"function {name}: file_title must be a nonblank string")
+    patterns = entry.get("file_patterns", [])
+    if "file_patterns" in entry and (
+        not isinstance(patterns, list)
+        or not patterns
+        or not all(isinstance(pattern, str) and re.fullmatch(r"[^\s();]+", pattern) for pattern in patterns)
+    ):
+        errors.append(
+            f"function {name}: file_patterns must list one or more globs without whitespace, parentheses or semicolons"
+        )
+        patterns = []
+    function = ManifestFunction(
+        name=name,
+        module=module,
+        attr=attr,
+        menu=tuple(menu),
+        label=str(label),
+        kind=str(kind),
+        file_title=title,
+        file_patterns=tuple(patterns),
+    )
     if not (root / function.help_path).is_file():
         errors.append(f"function {name}: help file {function.help_path} is missing")
     return function

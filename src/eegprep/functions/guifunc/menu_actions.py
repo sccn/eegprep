@@ -1139,7 +1139,14 @@ class MenuActionDispatcher:
     def _run_extension_action(self, action: Any, name: str, _variant: str, parent: Any | None) -> None:
         target = action.load()
         capabilities = tuple(getattr(action, "capabilities", ()) or ())
-        result = self._call_extension_target(target, name, parent, capabilities=capabilities)
+        result = self._call_extension_target(
+            target,
+            name,
+            parent,
+            capabilities=capabilities,
+            file_title=getattr(action, "file_title", ""),
+            file_patterns=getattr(action, "file_patterns", ()),
+        )
         imported = any(capability in capabilities for capability in ("file-import", "imports-eeg"))
         self._apply_extension_result(result, parent, new=imported)
 
@@ -1149,7 +1156,9 @@ class MenuActionDispatcher:
         name: str,
         parent: Any | None,
         *,
-        capabilities: tuple[str, ...] = (),
+        capabilities: tuple[str, ...],
+        file_title: str,
+        file_patterns: tuple[str, ...],
     ) -> Any:
         try:
             parameters = inspect.signature(target).parameters
@@ -1173,7 +1182,9 @@ class MenuActionDispatcher:
                 break
         file_name = _extension_file_parameter(parameters)
         if file_name is not None and file_name not in provided:
-            filename = self._ask_extension_filename(parent, capabilities=capabilities)
+            filename = self._ask_extension_filename(
+                parent, capabilities=capabilities, file_title=file_title, file_patterns=file_patterns
+            )
             if not filename:
                 return None
             provided[file_name] = filename
@@ -1203,29 +1214,23 @@ class MenuActionDispatcher:
         self,
         parent: Any | None,
         *,
-        capabilities: tuple[str, ...] = (),
+        capabilities: tuple[str, ...],
+        file_title: str,
+        file_patterns: tuple[str, ...],
     ) -> str:
-        qt_widgets = _require_qt_widgets()
-        if any(capability in capabilities for capability in ("file-export", "exports-eeg")):
-            filename = choose_path(
-                qt_widgets,
-                parent,
-                "Export data",
-                "",
-                "All files (*)",
-                mode="save",
-                native_file_dialogs=self.native_file_dialogs,
-            )
-        else:
-            filename = choose_path(
-                qt_widgets,
-                parent,
-                "Import data",
-                "",
-                "All files (*)",
-                native_file_dialogs=self.native_file_dialogs,
-            )
-        return filename
+        exporting = any(capability in capabilities for capability in ("file-export", "exports-eeg"))
+        name_filter = "All files (*)"
+        if not exporting and file_patterns:
+            name_filter = f"Files ({' '.join(file_patterns)});;All files (*)"
+        return choose_path(
+            _require_qt_widgets(),
+            parent,
+            "Export data" if exporting else file_title or "Import data",
+            "",
+            name_filter,
+            mode="save" if exporting else "open",
+            native_file_dialogs=self.native_file_dialogs,
+        )
 
     def _apply_extension_result(self, result: Any, parent: Any | None, *, new: bool = False) -> None:
         # Imported here to break the menu_actions <-> console import cycle; the

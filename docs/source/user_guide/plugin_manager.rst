@@ -121,7 +121,9 @@ A plugin is a Python package with a manifest file. Copy
             "target": "eeglab_biopac.pop_biopac:pop_biopac",
             "menu": ["File", "Import data"],
             "label": "From BIOPAC MATLAB files",
-            "kind": "import"
+            "kind": "import",
+            "file_title": "Choose a BIOPAC MATLAB file",
+            "file_patterns": ["*.mat", "*.MAT"]
           }
         ]
       }
@@ -132,6 +134,12 @@ A plugin is a Python package with a manifest file. Copy
    dataset), ``import`` (EEGPrep asks for a file to open and stores the result
    as a new dataset, so the datasets already loaded are kept) or ``export``
    (EEGPrep asks where to save).
+
+   Only imports can set the optional fields ``file_title`` and ``file_patterns``.
+   Use a nonblank title and a nonempty list of filename patterns. Each pattern
+   must be a nonempty string without whitespace, parentheses or semicolons.
+   EEGPrep groups the patterns in the order given and keeps **All files**
+   available. You can set either field on its own.
 
 2. One help file per function, ``help/<function>.md``, inside the package.
 

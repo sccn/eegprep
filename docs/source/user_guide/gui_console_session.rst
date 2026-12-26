@@ -284,6 +284,12 @@ EGI Simple Binary RAW and MFF, and numeric arrays. Each import records its own
 reader in session history, so the command can be replayed in the console.
 For EEGLAB ``.set`` files, use File > Load existing dataset.
 
+A plugin can name its file dialog and show only matching files at first.
+For example, the Neuroscan CNT picker lists ``.cnt`` and ``.CNT`` files.
+The EEG picker lists ``.eeg`` and ``.EEG`` files. Choose **All files** to
+see every file in the folder. Cancel leaves the current dataset and history
+unchanged.
+
 Using the MNE-IO interface (``pop_mneio``) opens a continuous MNE recording
 from a file or folder. The recording becomes the current dataset in the GUI
 and console. Its history includes the path and any reader options.

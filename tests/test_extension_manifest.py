@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from importlib import metadata
+from importlib import metadata, util
 import json
 from pathlib import Path
 import shutil
@@ -12,12 +12,14 @@ import numpy as np
 import pytest
 
 from eegprep import __version__
-from eegprep.extension_manifest import installed_plugin_functions
+from eegprep.extension_manifest import ManifestError, installed_plugin_functions, parse_plugin_manifest
 from eegprep.extension_runtime import ExtensionRuntime
 from eegprep.extensions import PLUGIN_ENTRY_POINT_GROUP, ExtensionRegistry, ExtensionStatus
 from eegprep.functions.adminfunc.plugin_check import plugin_check
+from eegprep.functions.guifunc import menu_actions
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
+from tests.fixtures import create_test_eeg, drive_file_dialog
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "extensions" / "eeglab_example" / "src"
 PACKAGE = "eeglab_example"
@@ -167,6 +169,89 @@ def test_the_check_fails_a_plugin_named_like_a_bundled_one(tmp_path, monkeypatch
     assert "ICLabel" in " ".join(check.errors)
 
 
+@pytest.mark.parametrize(
+    ("kind", "field", "value"),
+    [
+        ("process", "file_title", "Pick"),
+        ("export", "file_title", "Pick"),
+        ("process", "file_patterns", ["*.csv"]),
+        ("export", "file_patterns", ["*.csv"]),
+        ("import", "file_title", None),
+        ("import", "file_title", "   "),
+        ("import", "file_patterns", "*.csv"),
+        ("import", "file_patterns", []),
+        ("import", "file_patterns", ["*.csv", 1]),
+        ("import", "file_patterns", [""]),
+        ("import", "file_patterns", ["*.csv *.tsv"]),
+        ("import", "file_patterns", ["*.csv;*.tsv"]),
+        ("import", "file_patterns", ["(*.csv"]),
+        ("import", "file_patterns", ["*.csv)"]),
+    ],
+)
+def test_invalid_file_dialog_settings(kind, field, value):
+    root = EXAMPLE / PACKAGE
+    manifest = json.loads((root / "eeglab_plugin.json").read_text())
+    manifest["functions"][0].update(kind=kind, **{field: value})
+    with pytest.raises(ManifestError, match=field):
+        parse_plugin_manifest(manifest, package=PACKAGE, root=root)
+
+
+@pytest.mark.parametrize(
+    ("package", "settings", "title", "patterns"),
+    [
+        (PACKAGE, {}, "", ()),
+        ("eeglab_neuroscanio", {"file_title": "Pick"}, "Pick", ("*.CNT", "*.cnt")),
+        ("eeglab_neuroscanio", {"file_patterns": ["*.dat"]}, "Choose a CNT file -- pop_loadcnt()", ("*.dat",)),
+    ],
+)
+def test_import_dialog_defaults_follow_target_and_fill_only_missing_fields(
+    tmp_path, monkeypatch, package, settings, title, patterns
+):
+    root = tmp_path / package
+    (root / "help").mkdir(parents=True)
+    (root / "__init__.py").write_text("raise AssertionError('imported during discovery')")
+    (root / "help" / "pop_loadcnt.md").write_text("Read a recording.")
+    function = {"name": "pop_loadcnt", "target": f"{package}.pop_loadcnt:pop_loadcnt", "kind": "import", **settings}
+    manifest = {"manifest_version": 1, "name": "example", "functions": [function]}
+    (root / "eeglab_plugin.json").write_text(json.dumps(manifest))
+    monkeypatch.delitem(sys.modules, package, raising=False)
+
+    (record,) = _registry(tmp_path, monkeypatch, f"{package}:eeglab_plugin.json").discover()
+
+    assert record.status == ExtensionStatus.INSTALLED, record.errors
+    assert package not in sys.modules
+    assert record.spec is not None
+    (action,) = record.spec.actions
+    assert (action.file_title, action.file_patterns) == (title, patterns)
+
+
+@pytest.mark.parametrize(
+    ("name", "title", "name_filter"),
+    [
+        ("pop_loadcnt", "Choose a CNT file -- pop_loadcnt()", "Files (*.CNT *.cnt);;All files (*)"),
+        ("pop_loadeeg", "Choose an EEG file -- pop_loadeeg()", "Files (*.eeg *.EEG);;All files (*)"),
+    ],
+)
+def test_neuroscan_import_dialog(name, title, name_filter, qt_dialogs, monkeypatch):
+    if util.find_spec("eeglab_neuroscanio") is None:
+        pytest.skip("eeglab_neuroscanio is not installed")
+    runtime = ExtensionRuntime.discover()
+    session = EEGPrepSession()
+    session.store_current(create_test_eeg(2, 10), new=True)
+    session.add_history("EEG = pop_loadset('original.set');")
+    original = session.EEG
+    dispatcher = MenuActionDispatcher(session, extension_runtime=runtime, native_file_dialogs=False)
+    calls = drive_file_dialog(qt_dialogs, monkeypatch, menu_actions, None)
+
+    dispatcher._run_extension_action(runtime.action(name), name, "", None)
+
+    assert calls == [(title, "", name_filter, "open", False)]
+    assert session.ALLEEG == [original]
+    assert session.CURRENTSET == [1]
+    assert session.ALLCOM == ["EEG = pop_loadset('original.set');"]
+    assert session.LASTCOM == session.ALLCOM[0]
+
+
 _IMPORT_FUNCTION = """
 import numpy as np
 
@@ -180,7 +265,7 @@ def pop_example_import(filename, *, return_com=False):
 """
 
 
-def test_a_plugin_import_adds_a_dataset_and_keeps_the_one_loaded(tmp_path, monkeypatch) -> None:
+def test_a_plugin_import_adds_a_dataset_and_keeps_the_one_loaded(tmp_path, monkeypatch, qt_dialogs) -> None:
     root = tmp_path / PACKAGE
     shutil.copytree(EXAMPLE / PACKAGE, root)
     (root / "pop_example_import.py").write_text(_IMPORT_FUNCTION)
@@ -193,6 +278,8 @@ def test_a_plugin_import_adds_a_dataset_and_keeps_the_one_loaded(tmp_path, monke
             "menu": ["File", "Import data"],
             "label": "Example CSV file",
             "kind": "import",
+            "file_title": "Open CSV",
+            "file_patterns": ["*.csv", "*.CSV"],
         }
     )
     (root / "eeglab_plugin.json").write_text(json.dumps(manifest))
@@ -203,12 +290,13 @@ def test_a_plugin_import_adds_a_dataset_and_keeps_the_one_loaded(tmp_path, monke
                "srate": 100.0, "xmin": 0.0, "xmax": 0.01, "chanlocs": [], "event": [], "urevent": [], "epoch": []}  # fmt: skip
     session.store_current(unsaved, new=True)
     runtime = ExtensionRuntime.from_records(_registry(tmp_path, monkeypatch).discover())
-    dispatcher = MenuActionDispatcher(session, extension_runtime=runtime)
-    # the file dialog is the only part replaced: it answers with the CSV file
-    monkeypatch.setattr(dispatcher, "_ask_extension_filename", lambda parent, capabilities=(): str(csv_file))
+    assert PACKAGE not in sys.modules
+    dispatcher = MenuActionDispatcher(session, extension_runtime=runtime, native_file_dialogs=False)
+    calls = drive_file_dialog(qt_dialogs, monkeypatch, menu_actions, csv_file)
 
     dispatcher.dispatch("pop_example_import")
 
+    assert calls == [("Open CSV", "", "Files (*.csv *.CSV);;All files (*)", "open", False)]
     assert [eeg["setname"] for eeg in session.ALLEEG] == ["unsaved", "imported"]
     np.testing.assert_array_equal(session.ALLEEG[0]["data"], np.array([[1.0, 2.0], [3.0, 4.0]]))
     assert session.CURRENTSET == [2]
