@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 from pathlib import Path
 from typing import Any
 
@@ -14,11 +15,22 @@ from eegprep.functions.popfunc.plot_utils import (
     eeg_epoch_data,
     numeric_vector,
 )
+from eegprep.functions.popfunc._file_io import json_safe
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
-from eegprep.functions.studyfunc._study_utils import as_alleeg_list, build_python_call, ensure_study, range_mask
+from eegprep.functions.studyfunc._study_utils import (
+    as_alleeg_list,
+    build_python_call,
+    dataset_identities,
+    ensure_study,
+    pac_dataset_identities,
+    pac_request,
+    range_mask,
+)
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_savedat import std_savedat
 from eegprep.functions.timefreqfunc.pac import pac
+
+PAC_FIELDS = ("pacdata", "pactimes", "pacfreqs", "pacphasefreqs", "pacchannels2")
 
 
 def std_pac(
@@ -51,6 +63,9 @@ def std_pac(
     Single-dataset calls return ``(pacdata, times, freqs, parameters)``. STUDY
     calls return ``(STUDY, ALLEEG)`` and store the computed cache under
     ``STUDY.changrp[*].pacdata`` using EEGPrep's in-memory measure contract.
+    A stored STUDY PAC is reused only for the same datasets in the same order.
+    Use ``recompute="on"`` after changing data in memory under the same names.
+    It is also reused only for the same options, phase channels and ranges.
     """
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     components1 = options.pop("components1", components1)
@@ -173,6 +188,7 @@ def _std_pac_study(
     if not datasets:
         raise ValueError("std_pac STUDY mode requires ALLEEG datasets")
     study, datasets = std_checkset(ensure_study(STUDY), ALLEEG)
+    dataset_ids = dataset_identities(study)
     params = _parameters(datasets[0], freqs, cycles, freqphase, cyclephase, padratio, freqscale, pac_options)
     if is_on(getparams):
         return (
@@ -186,9 +202,15 @@ def _std_pac_study(
 
     selected1 = _channel_indices(channels1, channel_labels(datasets[0]))
     selected2 = _channel_indices(channels2, channel_labels(datasets[0]))
+    request = _pac_request(params, selected2, timerange, freqrange)
     groups = _ensure_channel_groups(study, datasets[0], selected1)
     for group in groups:
-        if "pacdata" in group and not is_on(recompute):
+        if (
+            "pacdata" in group
+            and not is_on(recompute)
+            and _pac_is_current(group, dataset_ids)
+            and pac_request(group) == request
+        ):
             continue
         amp_channel = int(group["inds"][0])
         cache_rows = []
@@ -223,6 +245,7 @@ def _std_pac_study(
         group["pacfreqs"] = np.asarray(pacfreqs, dtype=float).tolist()
         group["pacphasefreqs"] = phase_freqs.tolist()
         group["pacchannels2"] = (selected2 + 1).astype(int).tolist()
+        group["sets"] = list(range(1, len(datasets) + 1))
         measureinfo = group.setdefault("measureinfo", {})
         computed = list(measureinfo.get("computed") or [])
         if "pac" not in computed:
@@ -230,15 +253,19 @@ def _std_pac_study(
         measureinfo.update(
             {
                 "kind": "channels",
+                "datasets": list(range(1, len(datasets) + 1)),
                 "computed": computed,
                 "pac": {
                     "channels1": [amp_channel],
                     "channels2": (selected2 + 1).astype(int).tolist(),
                     "parameters": params,
                     "storage": "STUDY.changrp in-memory pacdata",
+                    "dataset_ids": list(dataset_ids),
+                    "request": request,
                 },
             }
         )
+    _drop_stale_pac(study, dataset_ids)
     study["changrp"] = _replace_channel_groups(study, groups)
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_pac"] = {
         "channels1": (selected1 + 1).astype(int).tolist(),
@@ -412,6 +439,19 @@ def _parameters(
     }
 
 
+def _pac_request(params: dict[str, Any], channels2: np.ndarray, timerange: Any, freqrange: Any) -> str:
+    # One JSON text, since the separate fields change type after a .study save and reload.
+    parameters = deepcopy(params)
+    parameters["pac_options"].pop("newfig", None)
+    request = {
+        "parameters": parameters,
+        "channels2": (channels2 + 1).astype(int).tolist(),
+        "timerange": numeric_vector(timerange, dtype=float).tolist(),
+        "freqrange": numeric_vector(freqrange, dtype=float).tolist(),
+    }
+    return json.dumps(json_safe(request), sort_keys=True)
+
+
 def _vector_or_default(value: Any, default: list[float]) -> list[float]:
     values = numeric_vector(value, dtype=float)
     if values.size == 0:
@@ -468,6 +508,22 @@ def _ensure_channel_groups(study: dict[str, Any], eeg: dict[str, Any], selected:
             }
         groups.append(group)
     return groups
+
+
+def _pac_is_current(group: dict[str, Any], dataset_ids: list[str]) -> bool:
+    recorded = pac_dataset_identities(group)
+    return recorded is not None and list(recorded) == dataset_ids
+
+
+def _drop_stale_pac(study: dict[str, Any], dataset_ids: list[str]) -> None:
+    for group in study.get("changrp") or []:
+        if not isinstance(group, dict) or pac_dataset_identities(group) is None or _pac_is_current(group, dataset_ids):
+            continue
+        for field in PAC_FIELDS:
+            group.pop(field, None)
+        measureinfo = group["measureinfo"]
+        measureinfo.pop("pac")
+        measureinfo["computed"] = [name for name in measureinfo.get("computed") or [] if name != "pac"]
 
 
 def _replace_channel_groups(study: dict[str, Any], updated: list[dict[str, Any]]) -> list[dict[str, Any]]:

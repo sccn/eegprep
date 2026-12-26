@@ -29,7 +29,9 @@ from eegprep.functions.studyfunc.std_findoutlierclust import std_findoutlierclus
 from eegprep.functions.studyfunc.std_mergeclust import std_mergeclust
 from eegprep.functions.studyfunc.std_movecomp import std_movecomp
 from eegprep.functions.studyfunc.std_moveoutlier import std_moveoutlier
+from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_rejectoutliers import std_rejectoutliers
+from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from tests.eeglab_tests.backend import call_matlab
 
 
@@ -938,3 +940,24 @@ def test_shared_cluster_components_handles_missing_fields_numpy_arrays_and_nans(
         ]
     }
     assert shared_cluster_components(two_row_shared) == [(2, "Cls 1", 3, "Cls 2", [(1, 3), (2, 3)])]
+
+
+def test_std_topoplot_draws_maps_of_a_loaded_dataset():
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    winv = np.asarray(alleeg[0]["icawinv"])
+    result, figure = std_topoplot(study, alleeg, clusters=1, components=[1])
+    np.testing.assert_allclose(result["cluster"][0]["topo"], winv[:, 0])
+    assert [axis.get_title() for axis in figure.axes] == ["ParentCluster (1 ICs)"]
+    plt.close(figure)
+
+    study, alleeg = pop_preclust(study, alleeg, preproc=[{"measure": "scalp", "npca": 3, "norm": 1, "weight": 1}])
+    study = pop_clust(study, alleeg, clus_num=2, random_state=11)
+    comps = study["cluster"][1]["comps"]
+    result, figure = std_topoplot(study, alleeg, clusters=2, mode="apart")
+    cluster = result["cluster"][1]
+    maps = np.asarray(cluster["topoall"]) * np.asarray(cluster["topopol"])[:, None]
+    np.testing.assert_allclose(maps, winv[:, np.asarray(comps) - 1].T)
+    titles = [axis.get_title() for axis in figure.axes if axis.get_visible()]
+    assert titles == [f"{cluster['name']} mean", *(f"S1/IC{comp}" for comp in comps)]
+    plt.close(figure)
