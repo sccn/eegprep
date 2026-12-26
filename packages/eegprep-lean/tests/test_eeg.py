@@ -325,7 +325,9 @@ class TestChannelUnits:
         np.testing.assert_array_equal(eeg["data"], np.asarray(DATA))
         assert [channel["stated"] for channel in eeg["etc"]["nemar"]["units"]["channels"]] == ["uV", MICRO, GREEK]
 
-    @pytest.mark.parametrize("unit", ["Boolean", "DegC", "%", "bpm", "au", "nS", "ID+M-E", "uV^2", "V/m"])
+    @pytest.mark.parametrize(
+        "unit", ["Boolean", "DegC", "%", "bpm", "au", "nS", "ID+M-E", "uV^2", "V/m", "[%]", "rms", "?"]
+    )
     def test_a_unit_that_is_not_a_voltage_passes_through_unscaled(self, unit: str) -> None:
         """Even on a channel typed EEG, which is how nm000185 types its temperature."""
         eeg = to_eeg(mixed(DATA, ("V", "V", unit), ("EEG", "EEG", "EEG")), **IDS)
@@ -360,6 +362,19 @@ class TestChannelUnits:
             "milli volts",
             "m V",
             "\u00b5 V",
+            "\u33b7",
+            "\uff55\uff36",
+            "[mV]",
+            "(uV)",
+            "mV.",
+            "uVrms",
+            "uV RMS",
+            "Vrms",
+            "mV (rms)",
+            "\u00c2\u00b5V",
+            "\u00ce\u00bcV",
+            "\ufffdV",
+            "?V",
         ],
     )
     def test_an_eeg_channel_in_a_voltage_the_table_lacks_is_refused_by_name(

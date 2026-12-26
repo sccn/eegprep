@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 
 import numpy as np
 
@@ -43,12 +44,15 @@ _MICROVOLTS_PER = {"V": 1e6, "mV": 1e3, "uV": 1.0, "\u00b5V": 1.0, "\u03bcV": 1.
 _NO_UNIT = frozenset({"", "n/a", "na", "n.a.", "nan", "none", "null", "unknown", "-"})
 
 #: A voltage, whether or not the table above can read it: ``V`` or ``volt(s)``, alone or after
-#: one SI prefix, as a letter (either mu included) or as a word. Case is ignored, and so is
-#: space after the prefix.
+#: one SI prefix, as a letter or as a word, and with or without an ``rms`` suffix. Case is ignored,
+#: and so is space between the parts. A question mark or any run of characters outside ascii also
+#: counts as the prefix: either mu, and what a micro sign decoded with the wrong encoding becomes.
+#: It serves only to refuse a unit. Nothing is converted by it.
 _VOLTAGE_LIKE = re.compile(
-    "(?:[qryzafpnu\u00b5\u03bcmcdhkgte]"
+    "(?:[qryzafpnumcdhkgte]|[?]|[^\\x00-\\x7f]+"
     "|quecto|ronto|yocto|zepto|atto|femto|pico|nano|micro|milli|centi|deci"
-    "|deca|hecto|kilo|mega|giga|tera|peta|exa|zetta|yotta|ronna|quetta)?\\s*(?:v|volts?)",
+    "|deca|hecto|kilo|mega|giga|tera|peta|exa|zetta|yotta|ronna|quetta)?"
+    "\\s*(?:v|volts?)(?:[\\s(]*rms)?",
     re.IGNORECASE,
 )
 
@@ -73,6 +77,13 @@ def microvolts_per(unit: str | None) -> float:
             "and a window whose channels do not share one unit has none (unit is None)"
         )
     return _MICROVOLTS_PER[unit]
+
+
+def _looks_like_a_voltage(unit: str) -> bool:
+    # As stated and with compatibility characters replaced (U+33B7 is a one-character mV). Both,
+    # because the replacement also splits up some characters that a wrong decoding leaves.
+    spellings = (unit, unicodedata.normalize("NFKC", unit))
+    return any(_VOLTAGE_LIKE.fullmatch(text.strip("[](){}. \t\r\n")) for text in spellings)
 
 
 def _states_no_unit(unit: str | None) -> bool:
@@ -133,7 +144,7 @@ def _unit_factors(
 
     eeg_rows = [row for row in range(len(labels)) if types is None or types[row].upper() in ("", "EEG")]
     unknown = [row for row in eeg_rows if _states_no_unit(stated[row])]
-    unread = [row for row in eeg_rows if factors[row] is None and _VOLTAGE_LIKE.fullmatch((stated[row] or "").strip())]
+    unread = [row for row in eeg_rows if factors[row] is None and _looks_like_a_voltage(stated[row] or "")]
     if unread:
         names = ", ".join(f"{labels[row]} ({stated[row]!r})" for row in unread)
         raise ValueError(
