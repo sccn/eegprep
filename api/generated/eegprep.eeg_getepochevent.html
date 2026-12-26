@@ -557,6 +557,7 @@ key/value form are accepted. Trial selections are 1-based; stored event
 fields such as <code class="docutils literal notranslate"><span class="pre">urevent</span></code> are returned in EEGPrep’s 0-based form.
 As in EEGLAB, numeric event types match by value (<code class="docutils literal notranslate"><span class="pre">2</span></code>, <code class="docutils literal notranslate"><span class="pre">2.0</span></code> and
 <code class="docutils literal notranslate"><span class="pre">&quot;2&quot;</span></code>) and text types match exactly.
+An empty <code class="docutils literal notranslate"><span class="pre">type</span></code> (<code class="docutils literal notranslate"><span class="pre">None</span></code>, <code class="docutils literal notranslate"><span class="pre">[]</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>) selects all events.
 Matches follow the requested type order, then recording order within each
 type. Repeated types repeat their matches. Each epoch returns the first
 matching latency or the last matching value of any other field.
