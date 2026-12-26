@@ -19,6 +19,7 @@ from eegprep.functions.popfunc._pop_utils import parse_numeric_sequence, parse_t
 
 _BOUND_RTOL = 1e-12
 EVENT_TRIALINFO_EXCLUDE = {"latency", "urevent", "epoch"}
+EPOCH_FILL_EXCLUDE = EVENT_TRIALINFO_EXCLUDE | {"type", "mffkeys", "mffkeysbackup", "begintime"}
 DATASETINFO_FIELDS = ("index", "setname", "filename", "filepath", "subject", "condition", "group", "session", "run")
 SUMMARY_FIELDS = ("subject", "condition", "group", "session", "run")
 RESERVED_VARIABLE_FIELDS = {
@@ -512,13 +513,19 @@ def _trialinfo_from_events(eeg: dict[str, Any]) -> list[dict[str, Any]]:
     rows = []
     for epoch in range(1, trials + 1):
         event = min(by_epoch[epoch], key=lambda item: _time_lock_distance(item, epoch, eeg))
-        rows.append(
-            {
-                key: deepcopy(value)
-                for key, value in event.items()
-                if key not in EVENT_TRIALINFO_EXCLUDE and not _empty_value(value) and not isinstance(value, dict)
-            }
-        )
+        row = {
+            key: value
+            for key, value in event.items()
+            if key not in EVENT_TRIALINFO_EXCLUDE and not _empty_value(value) and not isinstance(value, dict)
+        }
+        # eeg_uniformepochinfo uses the last nonempty value only where the time-locking event is empty.
+        for other in by_epoch[epoch]:
+            for key, value in other.items():
+                if key in EPOCH_FILL_EXCLUDE or not _empty_value(event.get(key)):
+                    continue
+                if not _empty_value(value) and not isinstance(value, dict):
+                    row[key] = value
+        rows.append(deepcopy(row))
     return rows if any(rows) else []
 
 
