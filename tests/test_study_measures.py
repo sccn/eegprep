@@ -22,7 +22,9 @@ from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
+from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_resample import pop_resample
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc._std_measureplot import (
@@ -1550,8 +1552,9 @@ def test_std_precomp_ersp_rejects_a_zero_padratio():
 _SINGLETON_GRID = {"cycles": 0, "nfreqs": 8, "ntimesout": 20}
 
 
-def _singleton_study(split=True, folder=None):
-    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+def _singleton_study(split=True, folder=None, eeg=None):
+    if eeg is None:
+        eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     datasets = []
     epochs = ([1], range(2, 14)) if split else (range(1, 14),)
     for k, trials in enumerate(epochs, start=1):
@@ -1568,6 +1571,20 @@ def _singleton_study(split=True, folder=None):
     levels = [["c1", "c2"]] if split else ["c1"]
     study = std_makedesign(study, alleeg, 1, variable1="condition", values1=levels)
     return study, alleeg
+
+
+@pytest.mark.parametrize(("rate", "window"), [(500, [-1, 2]), (1000, [-0.2, 0.8])])
+def test_std_precomp_reloaded_singleton_time_grid(tmp_path, rate, window):
+    eeg = pop_select(pop_loadset(str(_SAMPLE_CONTINUOUS)), channel=["FPz"])
+    eeg["event"] = [event for event in eeg["event"] if event["type"] == "square"]
+    epochs, _ = pop_epoch(pop_resample(eeg, rate, engine="poly"), [], window)
+    study, datasets = _singleton_study(folder=tmp_path, eeg=epochs)
+    assert [part["xmin"] for part in datasets] == [0, window[0]]
+    options = dict(ersp="on", itc="on", erspparams=_SINGLETON_GRID)
+    split, _ = std_precomp(study, datasets, [1], **options)
+    whole, _ = std_precomp(*_singleton_study(False, eeg=epochs), [1], **options)
+    for field in ("ersptimes", "itctimes"):
+        np.testing.assert_array_equal(split["changrp"][0][field], whole["changrp"][0][field])
 
 
 @pytest.mark.parametrize("measures", [("ersp",), ("itc",), ("ersp", "itc")])

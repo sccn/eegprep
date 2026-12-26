@@ -57,6 +57,7 @@ _ERSP_CYCLES = [3, 0.5]
 _ERSP_PADRATIO = 1
 _ERSP_FREQSCALE = "log"
 _ERSP_LOWFREQ = 3.0
+_EPOCH_LIMIT_ATOL_S = 1e-9
 _TRIAL_FIELDS = {
     "erp": ("erpdatatrials", "erptrialinfo"),
     "spec": ("specdatatrials", "spectrialinfo"),
@@ -299,17 +300,20 @@ def _validate_ersp_trials(
         first = datasets[group[0]]
         if first["trials"] != 1:
             continue
+        following = [datasets[i] for i in group[1:]]
+        if any(eeg["pnts"] != first["pnts"] or eeg["srate"] != first["srate"] for eeg in following):
+            raise ValueError("Trying to concatenate continuous and epoched datasets")
+
         xmin, xmax = first["xmin"], first["xmax"]
-        # eeg_checkset resets a lone epoch to start at zero. Only shift its origin, never its duration.
-        if xmin == 0 and xmax == (first["pnts"] - 1) / first["srate"]:
-            xmin = datasets[group[1]]["xmin"]
-            xmax = xmin + xmax
-            limits[group[0]] = (xmin, xmax)
-        for i in group[1:]:
-            eeg = datasets[i]
-            if eeg["pnts"] != first["pnts"] or eeg["srate"] != first["srate"]:
-                raise ValueError("Trying to concatenate continuous and epoched datasets")
-            if (eeg["xmin"], eeg["xmax"]) != (xmin, xmax):
+        # eeg_checkset resets a lone epoch to zero. Adding the offset back can round differently from pop_epoch.
+        if xmin == 0:
+            reference = following[0]
+            durations = ((first["pnts"] - 1) / first["srate"], reference["xmax"] - reference["xmin"])
+            if np.allclose(durations, xmax, rtol=0, atol=_EPOCH_LIMIT_ATOL_S):
+                xmin, xmax = reference["xmin"], reference["xmax"]
+                limits[group[0]] = (xmin, xmax)
+        for eeg in following:
+            if not np.allclose((eeg["xmin"], eeg["xmax"]), (xmin, xmax), rtol=0, atol=_EPOCH_LIMIT_ATOL_S):
                 raise ValueError("Channel ERSP/ITC requires matching epoch limits")
     return limits
 
