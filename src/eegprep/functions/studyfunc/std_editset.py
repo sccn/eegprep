@@ -23,6 +23,7 @@ from eegprep.functions.studyfunc._study_utils import (
     _empty_value,
     _normalize_optional_number,
     build_python_call,
+    datasetinfo_rows,
     ensure_study,
     parse_optional_int_text,
 )
@@ -233,15 +234,17 @@ def _initial_study_datasets(STUDY: Any, ALLEEG: Any) -> tuple[dict[str, Any], li
     else:
         slots = _alleeg_slots(ALLEEG)
     existing = _datasetinfo_list(study.get("datasetinfo"))
-    if len(existing) == len(slots) and not all(slots):
-        existing = [info for info, slot in zip(existing, slots) if slot]
     datasets = [deepcopy(slot) for slot in slots if slot]
-    if existing:
-        while len(existing) < len(datasets):
-            existing.append(_raw_datasetinfo_from_eeg(datasets[len(existing)]))
-        study["datasetinfo"] = existing
+    if datasets:
+        rows = datasetinfo_rows(existing, slots)
+        study["datasetinfo"] = [
+            existing[row] if row is not None and existing[row] else _raw_datasetinfo_from_eeg(eeg)
+            for row, eeg in zip(rows, datasets)
+        ]
+    elif len(existing) == len(slots):
+        study["datasetinfo"] = []
     else:
-        study["datasetinfo"] = [_raw_datasetinfo_from_eeg(eeg) for eeg in datasets]
+        study["datasetinfo"] = existing
     return study, datasets
 
 

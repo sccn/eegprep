@@ -464,6 +464,12 @@ STUDY unchanged.
 Use ``std_substudy`` or
 ``std_rmdat`` when a workflow needs to remove datasets; EEGPrep remaps STUDY
 references and invalidates cached measure arrays after membership changes.
+When datasets are deleted from memory through the menu, ``pop_delset``, or
+direct ``ALLEEG`` edits, each ``STUDY['datasetinfo']`` row stays with its own
+dataset on the next STUDY check or edit. Removing datasets directly from
+``ALLEEG`` raises a ``ValueError`` when a remaining dataset cannot be matched
+to its row, for example unsaved datasets with the same ``setname``, or a
+dataset saved under another path since the STUDY was last checked.
 
 ``std_findsameica`` groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging

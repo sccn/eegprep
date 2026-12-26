@@ -12,7 +12,7 @@ from eegprep.functions.studyfunc._study_utils import RESERVED_VARIABLE_FIELDS, _
 def std_findgroupvars(STUDY: dict[str, Any]) -> list[str]:
     """Return dataset variables that are constant within each subject."""
     study = ensure_study(STUDY)
-    datasetinfo = [info for info in study.get("datasetinfo") or [] if isinstance(info, dict)]
+    datasetinfo = [info for info in study.get("datasetinfo") or [] if isinstance(info, dict) and info]
     subjects = _unique([str(info.get("subject") or "") for info in datasetinfo])
     names = _candidate_fields(datasetinfo)
     valid: list[str] = []

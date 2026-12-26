@@ -23,6 +23,7 @@ from eegprep.functions.adminfunc.storage import (
     offload_storedisk_datasets,
 )
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+from eegprep.functions.studyfunc._study_utils import refresh_study_summaries
 
 
 _UNSET = object()
@@ -245,6 +246,40 @@ def _drop_empty_last_slots(alleeg: list[Any]) -> None:
     """Remove the empty slots at the end of ``alleeg`` in place, as EEGLAB's redraw does (``eeglab.m`` 382-385)."""
     while alleeg and not alleeg[-1]:
         alleeg.pop()
+
+
+def _study_without_deleted_rows(
+    study: dict[str, Any] | None,
+    before: list[dict[str, Any]],
+    after: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Blank ``STUDY['datasetinfo']`` rows for newly emptied ``ALLEEG`` slots and refresh STUDY summaries."""
+    if not isinstance(study, dict) or not study or len(before) != len(after):
+        return study
+    if not any(bool(old) and not bool(new) for old, new in zip(before, after)):
+        return study
+    raw_info = study.get("datasetinfo")
+    if isinstance(raw_info, np.ndarray):
+        raw_info = raw_info.tolist()
+    if isinstance(raw_info, dict):
+        rows: list[dict[str, Any]] = [raw_info]
+    elif isinstance(raw_info, list):
+        rows = [item for item in raw_info if isinstance(item, dict)]
+    else:
+        rows = []
+    occupied_before = sum(1 for slot in before if slot)
+    if len(rows) != len(before) and len(rows) == occupied_before and all(rows):
+        row_iter = iter(rows)
+        rows = [next(row_iter) if slot else {} for slot in before]
+    if len(rows) != len(before):
+        return study
+    end = len(after)
+    while end and not after[end - 1]:
+        end -= 1
+    trimmed = [row if slot else {} for row, slot in zip(rows[:end], after[:end])]
+    updated = {**study, "datasetinfo": trimmed, "saved": "no"}
+    refresh_study_summaries(updated)
+    return updated
 
 
 def _occupied_selection(alleeg: list[Any], selection: list[int]) -> list[int]:
@@ -529,6 +564,9 @@ class EEGPrepSession:
             resolved_alleeg = self.ALLEEG if alleeg is _UNSET else alleeg
             if not isinstance(resolved_alleeg, list):
                 raise ValueError("ALLEEG must be a list of EEG datasets")
+            updated_study = (
+                _study_without_deleted_rows(self.STUDY, self.ALLEEG, resolved_alleeg) if study is _UNSET else self.STUDY
+            )
             _drop_empty_last_slots(resolved_alleeg)
             resolved_currentset = (
                 list(self.CURRENTSET)
@@ -546,6 +584,8 @@ class EEGPrepSession:
             self.ALLEEG = resolved_alleeg
             self.EEG = resolved_eeg
             self.CURRENTSET = resolved_currentset
+            if study is _UNSET:
+                self.STUDY = updated_study
             self._mirror_current_eeg_into_alleeg()
             if append_dataset_history:
                 self._append_current_dataset_history(command)
@@ -587,7 +627,9 @@ class EEGPrepSession:
         if not indices:
             return
         deleted_indices = [int(index) for index in indices]
-        self.ALLEEG, command = pop_delset(self.ALLEEG, deleted_indices)
+        before = self.ALLEEG
+        self.ALLEEG, command = pop_delset(before, deleted_indices)
+        self.STUDY = _study_without_deleted_rows(self.STUDY, before, self.ALLEEG)
         _drop_empty_last_slots(self.ALLEEG)
         self.add_history(command, notify=False)
         target = nearest_dataset_index(self.ALLEEG, min(deleted_indices))
