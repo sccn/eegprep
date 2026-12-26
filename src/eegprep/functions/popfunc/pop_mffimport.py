@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import tempfile
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from packaging.version import Version
 
 from eegprep.extras import import_optional_dependency
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
@@ -59,7 +63,9 @@ def pop_mffimport(
         raise ValueError(f"pop_mffimport: {path} does not exist. Choose an EGI .mff folder with File > Import data.")
     mne = import_optional_dependency("mne", feature="pop_mffimport")
     import_optional_dependency("defusedxml", feature="pop_mffimport")
-    raw = mne.io.read_raw_egi(path, preload=True, verbose="error")
+    if Version(mne.__version__) >= Version("1.13"):
+        import_optional_dependency("mffpy", feature="pop_mffimport")
+    raw = _read_mff_signal(mne, path)
     if _looks_segmented(path):
         eeg = _epochs_from_categories(raw, path, "code")
     else:
@@ -134,6 +140,32 @@ def pop_mffimport_dialog_spec(fields: list[str]) -> DialogSpec:
             ControlSpec("listbox", "|".join(fields), tag="typefield", value=[default_index]),
         ),
     )
+
+
+def _is_event_track(name: str) -> bool:
+    lowered = name.lower()
+    return lowered.startswith("events") and lowered.endswith(".xml")
+
+
+def _event_tracks(_folder: str, names: list[str]) -> set[str]:
+    return {name for name in names if _is_event_track(name)}
+
+
+def _link_or_copy(source: str | os.PathLike[str], target: str | os.PathLike[str]) -> None:
+    try:
+        os.symlink(source, target)
+    except OSError:
+        shutil.copy2(source, target)
+
+
+def _read_mff_signal(mne: Any, path: Path) -> Any:
+    """Read the signal without the event tracks, which ``_track_events`` parses itself."""
+    if not path.is_dir():
+        return mne.io.read_raw_egi(path, preload=True, verbose="error")
+    with tempfile.TemporaryDirectory() as parent:
+        folder = Path(parent) / path.name
+        shutil.copytree(path.resolve(), folder, ignore=_event_tracks, copy_function=_link_or_copy)
+        return mne.io.read_raw_egi(folder, preload=True, verbose="error")
 
 
 def _looks_segmented(path: Path) -> bool:
@@ -398,8 +430,8 @@ def _track_events(
     sample_beg = [float(segment["begin"]) * srate for segment in segments]
     sample_len = [float(segment["end"] - segment["begin"]) * srate for segment in segments]
     events: list[dict[str, Any]] = []
-    for track in sorted(folder.glob("*.xml")):
-        if not track.name.lower().startswith("events"):
+    for track in sorted(folder.iterdir()):
+        if not track.is_file() or not _is_event_track(track.name):
             continue
         root = ET.parse(track).getroot()
         track_name = _child_text(root, "name") or track.stem

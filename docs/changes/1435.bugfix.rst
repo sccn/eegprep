@@ -1,0 +1,3 @@
+``bids_preproc``, ``bids_list_eeg_files`` and ``pop_load_frombids`` now find the correct
+dataset root when a folder or file name under ``derivatives/`` also contains
+the word ``derivatives``.
