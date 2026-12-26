@@ -105,6 +105,9 @@ def _write_study(path: Path, study: dict[str, Any], fileformat: str | None, *, s
     if chosen == "json":
         write_json(path, study)
         return
+    if path.is_symlink():
+        # MATLAB save writes through a symbolic link; renaming over the link would replace it.
+        path = path.resolve()
     disk = _study_for_mat(study)
     temporary = path.with_name(f".{path.name}.{id(study)}.tmp")
     try:

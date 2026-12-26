@@ -1,0 +1,1 @@
+``pop_savestudy`` now writes a MATLAB ``.study`` file through a symbolic link and keeps the link, as EEGLAB does. It used to replace the link with a new file.

@@ -16,6 +16,9 @@ The returned STUDY records `filename`, `filepath`, and `saved="yes"`. It keeps
 the cached channel and cluster measures that `std_rmalldatafields` removes
 from the copy written to disk.
 
+If the file name is a symbolic link, EEGPrep writes the linked file and keeps
+the link. The returned STUDY and the history command keep the name you gave.
+
 By default, only the study file is written. With `resavedatasets="on"`, EEGPrep
 also writes datasets marked `saved="no"` and marks them `"yes"` in the returned
 `ALLEEG`. Datasets marked `"yes"` or `"justloaded"` keep their flags.

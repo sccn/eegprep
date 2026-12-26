@@ -1143,6 +1143,38 @@ def test_pop_savestudy_strips_measures_resaves_json_as_mat_and_falls_back_to_v73
     assert reloaded["name"] == "Audit"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="symbolic links need extra privileges on Windows")
+@pytest.mark.parametrize("version", ["v6", "v7.3"])
+@pytest.mark.parametrize("target_exists", [True, False])
+def test_pop_savestudy_writes_through_a_symbolic_link(tmp_path, version, target_exists):
+    store = tmp_path / "store"
+    store.mkdir()
+    real = store / "real.study"
+    link = tmp_path / "s.study"
+    if target_exists:
+        first, alleeg = pop_study(None, [_continuous()], name="First")
+        pop_savestudy(first, alleeg, filename=real)
+    link.symlink_to(Path("store") / "real.study")
+    second, alleeg = pop_study(None, [_continuous()], name="Second")
+
+    if version == "v7.3":
+        # Exceed the v6 signed 32-bit dimension limit without allocating a large array.
+        second["extra"] = np.empty((2**31, 0), dtype=[("value", float)])
+
+    saved, _datasets, command = pop_savestudy(second, alleeg, filename=link)
+
+    assert link.is_symlink()
+    assert link.readlink() == Path("store") / "real.study"
+    assert real.is_file() and not real.is_symlink()
+    assert real.read_bytes().startswith(b"MATLAB 7.3" if version == "v7.3" else b"MATLAB 5.0")
+    reloaded, _ = pop_loadstudy(link, load_datasets="off")
+    assert reloaded["name"] == "Second"
+    assert [path.name for path in store.iterdir()] == ["real.study"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["s.study", "store"]
+    assert (saved["filename"], saved["filepath"]) == ("s.study", str(tmp_path))
+    assert "'filename', 's.study'" in command
+
+
 def test_study_commands_stay_replayable_and_studyerp_is_condition_major(tmp_path):
     from eegprep.functions.studyfunc._study_utils import matlab_flat_commands
     from eegprep.functions.studyfunc.pop_studyerp import pop_studyerp, pop_studyerp_grid_dialog_spec
