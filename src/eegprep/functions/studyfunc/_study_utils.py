@@ -42,6 +42,7 @@ STUDY_DATA_FIELDS = (
     "specfreqs",
     "specdatatrials",
     "spectrialinfo",
+    "speclogtrials",
     "erspdata",
     "ersptimes",
     "erspfreqs",
