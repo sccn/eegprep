@@ -104,10 +104,12 @@ def std_precomp(
     only for the same datasets in the same order. Use ``recompute="on"`` after
     changing data in memory under the same names. For unchanged datasets,
     a channel call keeps other channels and unrequested measures on selected
-    channels.
+    channels when the contributing datasets have not changed.
     Channels are matched across datasets by label in the merged montage order
     from ``eeg_mergelocs``. Numeric selections start at 1 in that merged list.
-    ``erpim="on"`` computes one image per dataset. Set ``nlines`` and
+    With ``interp='off'``, each dataset must have at least one selected channel
+    and contributes only to the channels it has.
+    ``erpim="on"`` computes one image per contributing dataset. Set ``nlines`` and
     ``smoothing`` (both default to 10) in ``erpimparams``. Use ``sorttype``
     to sort trials by event latency or a numeric ``sortfield`` within ``sortwin``.
     ``rmicacomps='on'`` removes flagged ICA components and ``'processica'``
@@ -187,6 +189,7 @@ def std_precomp(
             chanorcomp,
             computed,
             int(design),
+            datasetinfo=study["datasetinfo"],
             interp=interp,
             rmcomps=_removed_components(study, datasets, rmicacomps, rmclust),
             cached=cached,
@@ -291,7 +294,7 @@ def _merge_channel_groups(
     stale = {field for measure in computed for field in _TRIAL_FIELDS[measure]}
     for group in groups:
         name = group["name"]
-        old = cached.get(name, {})
+        old = _channel_cache(cached.get(name, {}), group["sets"])
         kept = {key: value for key, value in old.items() if key not in stale}
         entry = {**kept, **group}
         prior = old.get("measureinfo", {})
@@ -313,6 +316,7 @@ def _precompute_channels(
     computed: list[str],
     design: int,
     *,
+    datasetinfo: list[dict[str, Any]],
     interp: bool,
     rmcomps: list[list[int]],
     cached: dict[str, dict[str, Any]],
@@ -352,6 +356,14 @@ def _precompute_channels(
     labels = [str(loc["labels"]) for loc in merged_locs]
     selected = _channel_indices(chanorcomp, labels)
     requested = {labels[i].lower() for i in selected}
+    if not interp:
+        for info, lookup in zip(datasetinfo, lookups, strict=True):
+            if requested.isdisjoint(lookup):
+                names = ", ".join(labels[i] for i in selected)
+                raise ValueError(
+                    f"Channel(s) {names} not found for subject {info['subject']}. "
+                    "Use interp='on' to interpolate missing channels."
+                )
     datasets = datasets.copy()
     for index, (eeg, lookup, components) in enumerate(zip(datasets, lookups, rmcomps)):
         target = None
@@ -378,37 +390,26 @@ def _precompute_channels(
             datasets[index]["chanlocs"] = target
             lookups[index] = {loc["labels"].lower(): row for row, loc in enumerate(target)}
 
-    rows_by_channel: list[list[int]] = []
-    missing: list[str] = []
-    for channel_index in selected:
-        label = labels[channel_index]
-        key = label.lower()
-        missing_sets = [str(idx) for idx, lookup in enumerate(lookups, start=1) if key not in lookup]
-        if missing_sets:
-            noun = "dataset" if len(missing_sets) == 1 else "datasets"
-            missing.append(f"{label} ({noun} {', '.join(missing_sets)})")
-        else:
-            rows_by_channel.append([lookup[key] for lookup in lookups])
-    if missing:
-        raise ValueError(
-            f"Channel(s) missing from STUDY datasets: {', '.join(missing)}. "
-            "Run std_interp first or pass a channel list common to all datasets."
-        )
     groups = []
-    for position, (channel_index, channel_rows) in enumerate(zip(selected, rows_by_channel), start=1):
+    for position, channel_index in enumerate(selected, start=1):
         label = labels[channel_index]
         logger.info("std_precomp: channel %d/%d (%s)", position, len(selected), label)
-        prior = cached.get(label, {})
+        key = label.lower()
+        positions = [i for i, lookup in enumerate(lookups) if key in lookup]
+        contributors = [datasets[i] for i in positions]
+        channel_rows = [lookups[i][key] for i in positions]
+        sets = [i + 1 for i in positions]
+        prior = _channel_cache(cached.get(label, {}), sets)
         entry: dict[str, Any] = {
             "name": label,
             "channels": [label],
-            "sets": list(range(1, len(datasets) + 1)),
+            "sets": sets,
             "inds": [int(channel_index + 1)],
             "measureinfo": {
                 "kind": "channels",
                 "design": design,
                 "computed": list(computed),
-                "datasets": list(range(1, len(datasets) + 1)),
+                "datasets": sets,
                 "channels": [label],
             },
         }
@@ -416,27 +417,27 @@ def _precompute_channels(
             if _keep_cached(prior, "erpimdata", force):
                 _carry(entry, prior, ERPIMAGE_FIELDS)
             else:
-                entry.update(_channel_erpimage(datasets, channel_rows, erpimparams))
+                entry.update(_channel_erpimage(contributors, channel_rows, positions, erpimparams))
         if "erp" in computed:
             erp_cached = _keep_cached(prior, "erpdata", force) and (not savetrials or "erpdatatrials" in prior)
             if erp_cached:
                 _carry(entry, prior, ("erpdata", "erptimes", "erpdatatrials", "erptrialinfo"))
             else:
-                erpdata, erptimes, erptrials = _channel_erp(datasets, channel_rows, erpparams)
+                erpdata, erptimes, erptrials = _channel_erp(contributors, channel_rows, erpparams)
                 entry["erpdata"], entry["erptimes"] = erpdata, erptimes
                 if savetrials:
                     entry["erpdatatrials"] = erptrials
-                    entry["erptrialinfo"] = _trialinfo_metadata(datasets, erptrials)
+                    entry["erptrialinfo"] = _trialinfo_metadata(contributors, erptrials)
         if "spec" in computed:
             spec_cached = _keep_cached(prior, "specdata", force) and (not savetrials or "specdatatrials" in prior)
             if spec_cached:
                 _carry(entry, prior, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
             else:
-                specdata, specfreqs, spectrials = _channel_spec(datasets, channel_rows, specparams)
+                specdata, specfreqs, spectrials = _channel_spec(contributors, channel_rows, specparams)
                 entry["specdata"], entry["specfreqs"] = specdata, specfreqs
                 if savetrials:
                     entry["specdatatrials"] = spectrials
-                    entry["spectrialinfo"] = _trialinfo_metadata(datasets, spectrials)
+                    entry["spectrialinfo"] = _trialinfo_metadata(contributors, spectrials)
         ersp_cached = (
             _keep_cached(prior, "erspdata", force) and (not savetrials or "erspdatatrials" in prior)
             if "ersp" in computed
@@ -448,7 +449,7 @@ def _precompute_channels(
             else True
         )
         if ("ersp" in computed and not ersp_cached) or ("itc" in computed and not itc_cached):
-            tf = _channel_time_frequency(datasets, channel_rows, erspparams, savetrials=savetrials)
+            tf = _channel_time_frequency(contributors, channel_rows, erspparams, savetrials=savetrials)
         else:
             tf = None
         if "ersp" in computed:
@@ -688,10 +689,10 @@ def _erpimage(data: np.ndarray, index: int, params: dict[str, Any]) -> tuple[np.
 
 
 def _channel_erpimage(
-    datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any]
+    datasets: list[dict[str, Any]], channel_rows: list[int], positions: list[int], params: dict[str, Any]
 ) -> dict[str, Any]:
     images, events = [], []
-    for index, (eeg, row) in enumerate(zip(datasets, channel_rows)):
+    for index, eeg, row in zip(positions, datasets, channel_rows, strict=True):
         # Select first so the engine only converts this channel to double.
         image, values = _erpimage(np.asarray(eeg["data"])[row], index, params)
         images.append(image.tolist())
@@ -1194,12 +1195,23 @@ def _log_component_dataset(measure: str, dataset_index: int, datasets: list[dict
 def _current_measures(entry: dict[str, Any], dataset_ids: list[str]) -> dict[str, Any]:
     if measures_match_datasets(entry, dataset_ids):
         return entry
+    return _without_measures(entry)
+
+
+def _channel_cache(entry: dict[str, Any], sets: list[int]) -> dict[str, Any]:
+    if not entry or entry.get("measureinfo", {}).get("datasets") == sets:
+        return entry
+    return _without_measures(entry)
+
+
+def _without_measures(entry: dict[str, Any]) -> dict[str, Any]:
     # A partial update must not label an old, unrequested measure with the new dataset IDs.
     kept = {key: value for key, value in entry.items() if key not in STUDY_DATA_FIELDS}
     info = entry.get("measureinfo")
     if isinstance(info, dict):
         computed = [name for name in info.get("computed", []) if name not in MEASURE_NAMES]
         kept["measureinfo"] = {**info, "computed": computed}
+        kept["measureinfo"].pop("trial_cache", None)
     return kept
 
 

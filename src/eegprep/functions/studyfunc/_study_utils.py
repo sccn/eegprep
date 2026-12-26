@@ -427,6 +427,29 @@ def stored_dataset_positions(
     return np.asarray(matched, dtype=int)
 
 
+def channel_dataset_positions(
+    study: dict[str, Any], group: dict[str, Any], label: str, *, expected_rows: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return stored channel rows and 1-based current dataset numbers in STUDY order."""
+    # Match every identity first so an unknown dataset cannot look like a missing channel.
+    positions = stored_dataset_positions(study, group, label)
+    info = group["measureinfo"]
+    contributors = info.get("datasets")
+    count = len(info["dataset_ids"])
+    if (
+        not isinstance(contributors, list)
+        or len(contributors) != expected_rows
+        or any(type(number) is not int or not 1 <= number <= count for number in contributors)
+        or len(set(contributors)) != expected_rows
+    ):
+        raise ValueError(f"Stored {label} channel rows do not match their datasets. Run std_precomp again.")
+    rows = np.full(count, -1, dtype=int)
+    rows[np.asarray(contributors, dtype=int) - 1] = np.arange(expected_rows)
+    current_rows = rows[positions]
+    present = np.flatnonzero(current_rows >= 0)
+    return current_rows[present], present + 1
+
+
 def align_component_cache(
     study: dict[str, Any],
     parent: dict[str, Any],

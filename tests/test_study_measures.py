@@ -2511,13 +2511,135 @@ def test_std_precomp_matches_channels_by_label_when_dataset_order_differs():
             np.testing.assert_allclose(perm_group[field], ref_group[field], rtol=0, atol=0)
 
 
-def test_std_precomp_raises_when_channel_label_is_missing_from_a_dataset():
+def test_partial_channel_erpimages():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    levels = {"Fz": 10, "Cz": 20, "Pz": 30, "Oz": 40, "C3": 50, "C4": 60}
+    first = pop_select(eeg, channel=list(levels), trial=list(range(1, 21)))
+    second = pop_select(first, channel=["Fz", "C3", "C4"])
+    for index, dataset in enumerate([first, second]):
+        dataset["subject"] = f"S0{index + 1}"
+        for row, loc in enumerate(dataset["chanlocs"]):
+            dataset["data"][row] = levels[loc["labels"]] + 5 * index
+
+    study, alleeg = std_precomp(
+        {},
+        [first, second],
+        ["Fz", "Cz", "Pz", "Oz"],
+        interp="off",
+        recompute="on",
+        erpim="on",
+        erpimparams={"nlines": 10, "smoothing": 5},
+    )
+    labels = ["Cz", "Pz", "Oz"]
+    _, images, times, lines = std_readdata(study, alleeg, datatype="erpim", channels=labels)
+    np.testing.assert_array_equal(times, np.ravel(first["times"]))
+    np.testing.assert_array_equal(lines, np.arange(1, 11))
+    groups = {group["name"]: group for group in study["changrp"]}
+    for label, image in zip(labels, images, strict=True):
+        assert groups[label]["sets"] == [1]
+        assert image.shape == (1, 10, 384)
+        np.testing.assert_array_equal(image, levels[label])
+    _, [fz], _, _ = std_readdata(study, alleeg, datatype="erpim", channels=["Fz"])
+    assert groups["Fz"]["sets"] == [1, 2]
+    assert fz.shape == (2, 10, 384)
+    np.testing.assert_array_equal(fz[0], 10)
+    np.testing.assert_array_equal(fz[1], 15)
+    with pytest.raises(ValueError, match="Pz.*S02.*interp"):
+        std_precomp({}, [first, second], ["Pz"], interp="off", erpim="on")
+
+
+def test_partial_channel_all_channels_and_subject_filter():
     study, alleeg = _study_pair()
     alleeg[1]["chanlocs"][2]["labels"] = "Ch4"
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
+    for index, label in enumerate(["Ch3", "Ch4"]):
+        _, [erp], *_ = std_readerp(study, alleeg, channels=[label], subject=alleeg[index]["subject"])
+        np.testing.assert_array_equal(erp, alleeg[index]["data"][2].mean(axis=1)[None, :])
+        with pytest.raises(ValueError, match="subject filter did not match"):
+            std_readerp(study, alleeg, channels=[label], subject=alleeg[1 - index]["subject"])
+    with pytest.raises(ValueError, match="matching datasets"):
+        std_erpplot(study, alleeg, channels=["Ch3", "Ch4"], noplot="on")
 
-    with pytest.raises(ValueError, match=r"(Ch3.*2|Ch4.*1)") as exc_info:
-        std_precomp(study, alleeg, "channels", erp="on")
-    assert "std_interp" in str(exc_info.value)
+
+def test_partial_channel_erpim_uses_original_sort_order():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    first = pop_select(eeg, trial=list(range(1, 41)), nochannel=["FPz"])
+    second = pop_select(eeg, trial=list(range(41, 81)))
+    first["subject"], second["subject"] = "S01", "S02"
+    params = {"sorttype": "rt", "nlines": 10, "smoothing": 5}
+    study, _ = std_precomp({}, [first, second], ["FPz", "Cz"], erpim="on", erpimparams=params)
+    reference, _ = std_precomp({}, [second], ["FPz"], erpim="on", erpimparams=params)
+    group = study["changrp"][0]
+    assert group["sets"] == [2]
+    for field in ("erpimdata", "erpimevents"):
+        np.testing.assert_array_equal(group[field], reference["changrp"][0][field])
+
+
+def test_partial_channel_design_after_reorder_and_removal(distinct_ica_subjects):
+    first, second, third = deepcopy(distinct_ica_subjects)
+    first = pop_select(first, nochannel=["FPz"])
+    study, alleeg = std_precomp({}, [first, second, third], ["FPz", "Cz"], erp="on", savetrials="on")
+    assert study["changrp"][0]["measureinfo"]["datasets"] == [2, 3]
+    for order in ([2, 0, 1], [0, 2], [1]):
+        selected = [alleeg[i] for i in order]
+        current = deepcopy(study)
+        current["datasetinfo"] = [current["datasetinfo"][i] for i in order]
+        current, selected = std_checkset(current, selected)
+        contributing = [alleeg[i] for i in order if i != 0]
+        _, [erp], *_ = std_readerp(current, selected, channels=["FPz"])
+        expected = [eeg["data"][0].astype(float).mean(axis=1) for eeg in contributing]
+        np.testing.assert_allclose(erp, expected)
+        current = std_makedesign(
+            current, selected, 1, variable1="trial_cond", values1=["standard", "target"], delfiles="off"
+        )
+        _, cells, *_ = std_erpplot(current, selected, channels=["FPz"], subject=contributing[0]["subject"], noplot="on")
+        for cell, condition in zip(cells, ["standard", "target"], strict=True):
+            eeg = contributing[0]
+            mask = [row["trial_cond"] == condition for row in eeg["trialinfo"]]
+            np.testing.assert_allclose(cell, eeg["data"][0][:, mask].astype(float).mean(axis=1, keepdims=True))
+
+
+def test_partial_channel_spectral_measures_and_trials(distinct_ica_subjects):
+    first, second = deepcopy(distinct_ica_subjects[:2])
+    first = pop_select(first, nochannel=["FPz"])
+    options = dict(spec="on", ersp="on", itc="on", savetrials="on", erspparams=_SMALL_GRID)
+    study, alleeg = std_precomp({}, [first, second], ["FPz", "Cz"], **options)
+    reference, _ = std_precomp({}, [second], ["FPz"], **options)
+    for measure in ("spec", "ersp", "itc"):
+        for suffix in ("data", "datatrials", "trialinfo"):
+            field = measure + suffix
+            np.testing.assert_array_equal(study["changrp"][0][field], reference["changrp"][0][field])
+    current, _ = std_checkset(study, alleeg[:1])
+    _, [values], *_ = std_readdata(current, channels=["FPz"], datatype="spec")
+    assert values.shape[0] == 0
+    current["datasetinfo"][0]["subject"] = "unknown"
+    with pytest.raises(ValueError, match="std_precomp"):
+        std_readdata(current, channels=["FPz"], datatype="spec")
+
+
+def test_partial_channel_interpolation_changes_contributors():
+    study, alleeg = _removal_study(interpolate=True)
+    labels = ["FPz", "Cz"]
+    study, alleeg = std_precomp(study, alleeg, labels, erp="on", spec="on", savetrials="on", interp="off")
+    first, shared = study["changrp"]
+    assert first["sets"] == [1]
+    study, alleeg = std_precomp(study, alleeg, labels, erp="on", interp="on")
+    both, common = study["changrp"]
+    assert both["sets"] == [1, 2]
+    assert len(both["erpdata"]) == 2
+    assert "specdata" not in both and "spectrialinfo" not in both
+    assert "trial_cache" not in both["measureinfo"]
+    np.testing.assert_array_equal(common["specdata"], shared["specdata"])
+    study, _ = std_precomp(study, alleeg, labels, erp="on", interp="off")
+    np.testing.assert_array_equal(study["changrp"][0]["erpdata"], first["erpdata"])
+
+
+@pytest.mark.parametrize("contributors", [[1], [1, 1], [0, 2], [1, 3], [1.5, 2]])
+def test_partial_channel_invalid_contributors(contributors):
+    study, alleeg = std_precomp(*_study_pair(), ["Ch1"], erp="on")
+    study["changrp"][0]["measureinfo"]["datasets"] = contributors
+    with pytest.raises(ValueError, match="std_precomp"):
+        std_readerp(study, alleeg, channels=["Ch1"])
 
 
 @pytest.mark.parametrize(
