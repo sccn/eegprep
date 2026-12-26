@@ -4,6 +4,10 @@
 MATLAB v6 `.study` file that EEGLAB can open. If the study exceeds the v6 size
 limit, EEGPrep writes MATLAB v7.3.
 
+You can save an existing `.study` file in a read-only folder if the file itself
+is writable. In that case, EEGPrep overwrites the file in place, so interrupting
+the final copy can damage it.
+
 ## Usage
 
 ```python

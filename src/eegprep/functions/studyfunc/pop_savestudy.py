@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
+import tempfile
+from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -108,22 +111,38 @@ def _write_study(path: Path, study: dict[str, Any], fileformat: str | None, *, s
     disk = _study_for_mat(study)
     temporary = path.with_name(f".{path.name}.{id(study)}.tmp")
     try:
-        scipy.io.savemat(str(temporary), {"STUDY": disk}, appendmat=False, format="5", long_field_names=True)
-        temporary.replace(path)
-    except (OverflowError, ValueError) as exc:
-        temporary.unlink(missing_ok=True)
-        if not _mat5_too_large(exc):
-            raise ValueError(
-                f"pop_savestudy: could not write {path}: {exc}. "
-                "Choose a writable .study path with File > Save current study as."
-            ) from exc
-        _write_study_v73(path, disk)
+        try:
+            _overwrite(path, temporary, lambda target: _save_mat5(target, disk))
+        except (OverflowError, ValueError) as exc:
+            if not _mat5_too_large(exc):
+                raise
+            _write_study_v73(path, disk)
     except Exception as exc:
-        temporary.unlink(missing_ok=True)
         raise ValueError(
             f"pop_savestudy: could not write {path}: {exc}. "
             "Choose a writable .study path with File > Save current study as."
         ) from exc
+
+
+def _overwrite(path: Path, temporary: Path, write: Callable[[Path], None]) -> None:
+    """Replace the study by rename, or copy a complete file into it if the folder refuses."""
+    try:
+        write(temporary)
+        temporary.replace(path)
+    except PermissionError:
+        if not path.is_file():
+            raise
+        # MATLAB can overwrite a writable study even when its folder is read-only.
+        with tempfile.TemporaryDirectory() as folder:
+            staged = Path(folder) / path.name
+            write(staged)
+            shutil.copyfile(staged, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _save_mat5(target: Path, disk: dict[str, Any]) -> None:
+    scipy.io.savemat(str(target), {"STUDY": disk}, appendmat=False, format="5", long_field_names=True)
 
 
 def _mat5_too_large(exc: BaseException) -> bool:
@@ -140,13 +159,16 @@ class _Mat73Writer:
 
 def _write_study_v73(path: Path, study: Any) -> None:
     temporary = path.with_name(f".{path.name}.v73.tmp")
-    temporary.unlink(missing_ok=True)
+    _overwrite(path, temporary, lambda target: _save_mat73(target, study))
+
+
+def _save_mat73(target: Path, study: Any) -> None:
+    target.unlink(missing_ok=True)
     writer = _Mat73Writer()
-    with h5py.File(temporary, "w", userblock_size=512) as handle:
+    with h5py.File(target, "w", userblock_size=512) as handle:
         _write_mat73_value(handle, "STUDY", study, handle, writer)
-    with temporary.open("r+b") as stream:
+    with target.open("r+b") as stream:
         stream.write(_mat73_header())
-    temporary.replace(path)
 
 
 def _write_mat73_value(parent: h5py.Group, name: str, value: Any, root: h5py.File, writer: _Mat73Writer) -> None:

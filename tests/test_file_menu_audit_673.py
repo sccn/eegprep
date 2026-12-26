@@ -1074,6 +1074,42 @@ def test_importbids_history_and_sessionless_derivative_path(tmp_path):
     assert "OpenNeuro" in str(caught.value)
 
 
+@pytest.mark.parametrize("version", ["v6", "v7.3"])
+@pytest.mark.parametrize("mode", [0o600, 0o400])
+def test_pop_savestudy_overwrites_only_writable_files_in_read_only_folder(tmp_path, version, mode):
+    if os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0:
+        pytest.skip("directory mode 0o555 is not enforced here")
+    folder = tmp_path / "c"
+    folder.mkdir()
+    path = folder / "s.study"
+    study, alleeg = pop_study(None, [pop_loadset(SAMPLE)], name="Private")
+    if version == "v7.3":
+        # Exceed the v6 dimension limit without allocating a large array.
+        study["extra"] = np.empty((2**31, 0), dtype=[("value", float)])
+    header = b"MATLAB 5.0" if version == "v6" else b"MATLAB 7.3"
+    pop_savestudy(study, alleeg, filename=path)
+    original = path.read_bytes()
+    assert original.startswith(header)
+
+    path.chmod(mode)
+    folder.chmod(0o555)
+    try:
+        study["name"] = "Second"
+        if mode == 0o400:
+            with pytest.raises(ValueError, match="pop_savestudy: could not write"):
+                pop_savestudy(study, alleeg, filename=path)
+            assert path.read_bytes() == original
+        else:
+            pop_savestudy(study, alleeg, filename=path)
+            assert path.read_bytes().startswith(header)
+            loaded, _ = pop_loadstudy(path, load_datasets="off")
+            assert loaded["name"] == "Second"
+        assert path.stat().st_mode & 0o777 == mode
+        assert list(folder.iterdir()) == [path]
+    finally:
+        folder.chmod(0o755)
+
+
 def test_read_only_folder_keeps_the_wrapped_save_messages(tmp_path):
     from eegprep.plugins.EEG_BIDS.pop_importbids import _save_derivatives
 
