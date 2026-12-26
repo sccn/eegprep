@@ -126,6 +126,8 @@ def _robust_spread(row: np.ndarray, rate: float) -> float | None:
     for first in range(0, n_seconds, _SECONDS_AT_ONCE):
         last = min(first + _SECONDS_AT_ONCE, n_seconds)
         starts = np.ceil(np.arange(first, last) * rate - 1e-6).astype(np.intp)
+        # Above 1000 Hz, _full_seconds can accept a last second that ends one sample past the row.
+        starts = np.minimum(starts, row.size - second)
         segments = row[starts[:, None] + np.arange(second)].astype(np.float64)
         finite = np.isfinite(segments)
         counts = np.count_nonzero(finite, axis=1)

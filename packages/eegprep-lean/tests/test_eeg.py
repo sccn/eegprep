@@ -612,6 +612,21 @@ class TestEstimatedUnits:
 
         assert eeg["etc"]["nemar"]["units"]["estimate"]["unit"] == "uV"
 
+    @pytest.mark.parametrize(
+        ("rate", "n_samples"),
+        [(5000.000002, 10000), (20000.000005, 40000), (2000.00000015, 20000), (5000.000002, 5000)],
+    )
+    def test_a_rate_just_above_a_whole_number_stays_inside_the_window(self, rate: float, n_samples: int) -> None:
+        """The first three count a last second that ends one sample past the window; the last one has a
+        single second, which was always measured."""
+        samples = np.random.default_rng(0).standard_normal((1, n_samples)) * 20e-6
+        source = dataclasses.replace(mixed(samples, ("n/a",)), rate=rate)
+
+        estimate = to_eeg(source, **IDS, estimate_units=True)["etc"]["nemar"]["units"]["estimate"]
+
+        assert estimate["unit"] == "V"
+        assert estimate["spread_uv"] == pytest.approx(20.0, rel=0.1)
+
     def test_a_partial_second_at_a_fractional_rate_is_not_measured(self) -> None:
         """At 128.25 Hz, 128 samples are 0.998 s and 256 are 1.996 s: no second, and one."""
         rate = 128.25
