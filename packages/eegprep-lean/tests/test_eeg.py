@@ -284,6 +284,28 @@ def noise(*spreads: float) -> np.ndarray:
     return (samples + 100.0) * np.asarray(spreads)[:, None]
 
 
+class TestOneRowPerLabel:
+    @pytest.mark.parametrize("estimate_units", [False, True])
+    @pytest.mark.parametrize("units", [("uV",) * 3, ("V", "uV", "mV"), ("n/a",) * 3])
+    def test_one_sample_as_a_vector_is_refused(self, units, estimate_units: bool) -> None:
+        """Multiplied by a column of factors, a vector would become three identical rows."""
+        source = dataclasses.replace(mixed([[10.0], [20.0], [30.0]], units), data=np.array([10.0, 20.0, 30.0]))
+
+        with pytest.raises(ValueError, match=r"shape \(3,\) for 3 labels"):
+            to_eeg(source, **IDS, estimate_units=estimate_units)
+
+    @pytest.mark.parametrize("units", [("uV", "uV"), ("V", "uV"), ("n/a", "n/a")])
+    def test_one_row_under_two_labels_is_refused(self, units) -> None:
+        with pytest.raises(ValueError, match=r"shape \(1, 4\) for 2 labels"):
+            to_eeg(mixed(DATA[:1], units), **IDS, estimate_units=True)
+
+    def test_one_sample_of_three_channels_is_kept(self) -> None:
+        eeg = to_eeg(mixed([[10.0], [20.0], [30.0]], ("uV", "uV", "mV")), **IDS)
+
+        assert eeg["data"].tolist() == [[10.0], [20.0], [30000.0]]
+        assert (eeg["nbchan"], eeg["pnts"]) == (3, 1)
+
+
 class TestChannelUnits:
     def test_each_row_is_converted_by_its_own_unit(self) -> None:
         eeg = to_eeg(mixed(DATA, ("V", "uV", "mV")), **IDS)

@@ -280,6 +280,11 @@ def to_eeg(window: Window, *, dataset_id: str, store: str, index_digest: str, es
     """
     labels = require_physical(window)
     types = _stored_types(window, len(labels))
+    if window.data.ndim != 2 or window.data.shape[0] != len(labels):
+        raise ValueError(
+            f"to_eeg found Window.data of shape {window.data.shape} for {len(labels)} labels. "
+            "It must be channels by samples, with one row per label."
+        )
     factors, units_record = _unit_factors(window, labels, types, estimate_units)
     # One new float64 array, whatever the window's dtype or unit: a row that needs no
     # conversion is multiplied by 1.0, so the dictionary never aliases the window.
