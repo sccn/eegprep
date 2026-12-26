@@ -1,0 +1,2 @@
+``std_topoplot``, STUDY channel scalp maps and ``pop_limo`` now accept datasets
+loaded with ``pop_loadset`` instead of raising ``ValueError``.

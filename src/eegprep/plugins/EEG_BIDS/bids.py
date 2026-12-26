@@ -73,7 +73,8 @@ def root_for_fpath(fn: str) -> str:
             pathparts = pathparts[:-1]
     # check if we have a 'derivatives' folder still further upstream
     if 'derivatives' in pathparts:
-        bids_root = normpath[: normpath.rfind('derivatives') - 1]
+        last = len(pathparts) - 1 - pathparts[::-1].index('derivatives')
+        bids_root = os.sep.join(pathparts[:last])
     else:
         bids_root = os.sep.join(pathparts)
     return bids_root
@@ -205,6 +206,8 @@ def metadata_for_bids_file(
     A sidecar applies when it shares the data file's suffix and is in that
     file's directory or a parent. Every entity in the sidecar's name must
     match the data file: the sidecar's entities are a subset of the file's.
+    A sidecar applies only when it has no ``desc-`` label or matches the data
+    file's full ``desc-`` label, hash included.
     Values load from the dataset root downward, so a lower directory overrides
     the same key. In one directory, the sidecar with more entities overrides
     a more general one. With ``include_entities``,
@@ -216,13 +219,16 @@ def metadata_for_bids_file(
     if suffix:
         data_dir = os.path.dirname(os.path.abspath(filename))
         root = os.path.abspath(str(layout.root))
+        recording_label = _desc_label(filename)
         applicable: list[tuple[int, int, str]] = []
         for candidate in layout.get(extension='.json', suffix=suffix, return_type='object'):
             path = os.path.abspath(candidate.path)
             directory = os.path.dirname(path)
             if os.path.commonpath([directory, data_dir]) != directory:
                 continue
-            entities = {key: value for key, value in candidate.entities.items() if key != 'extension'}
+            if _desc_label(path) not in (None, recording_label):
+                continue
+            entities = {key: value for key, value in candidate.entities.items() if key not in ('extension', 'desc')}
             if any(data_entities.get(key) != value for key, value in entities.items()):
                 continue
             relative = os.path.relpath(directory, root)
@@ -233,6 +239,11 @@ def metadata_for_bids_file(
     if include_entities:
         metadata.update(data_entities)
     return metadata
+
+
+def _desc_label(filename: str) -> str | None:
+    # PyBIDS can omit desc or truncate it at the hash in desc-final#<hash>.
+    return next((part for part in os.path.basename(filename).split('_') if part.startswith('desc-')), None)
 
 
 def layout_get_lenient(
