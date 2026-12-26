@@ -15,6 +15,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Union, Tuple, Optional, Sequence, List, Dict, Any
 
+import h5py
 import numpy as np
 
 from eegprep.extras import import_optional_dependency
@@ -213,6 +214,18 @@ def _check_read_access(fpath: str) -> None:
                 pass
 
 
+def _check_not_open_for_writing(fpath: str) -> None:
+    """Raise PermissionError if another program has a MATLAB v7.3 .set file open for writing."""
+    try:
+        with h5py.File(fpath, 'r'):
+            pass
+    except BlockingIOError as e:
+        raise PermissionError(f"{fpath} is open in another program. Close it there, then run again.") from e
+    except OSError:
+        # Missing, damaged and non-HDF5 files can still be replaced.
+        pass
+
+
 def _write_events_tsv(EEG: dict, fpath: str) -> None:
     """Write EEG['event'] to a BIDS events.tsv (onset/duration in seconds).
 
@@ -397,7 +410,8 @@ def bids_preproc(
         a recording, its matching later files are removed and the requested
         stages are rebuilt. With ReturnData=True, a damaged final output
         triggers reprocessing. With ReturnData=False, skipped outputs are not
-        read or checked for damage.
+        read or checked for damage. Regardless of SkipIfPresent, a write lock
+        on a later MATLAB v7.3 .set file stops removal and fails the recording.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -440,6 +454,8 @@ def bids_preproc(
         is typically set to ['EEG'] but may also include other ExG modalities such as
         EOG or EMG that have the same unit and scale as EEG. If non-electrophysiological
         modalities are included, some artifact removal steps may not function correctly.
+        If no channel meets the selection criteria, bids_preproc keeps all channels,
+        logs a warning and records the reason in the report.
     SamplingRate : float
         Desired sampling rate for the preprocessed data. If not specified, will retain
         the original sampling rate.
@@ -897,6 +913,9 @@ def bids_preproc(
                             logger.error(f"Failed to save stage {stage_num} ({stage_name}): {e}")
 
                 def drop_stale(*fpaths):
+                    # Check every file before the first removal so a lock leaves all later files intact.
+                    for fpath in fpaths:
+                        _check_not_open_for_writing(fpath)
                     for fpath in fpaths:
                         # The .fdt can be left alone if an earlier removal failed halfway.
                         for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
@@ -935,6 +954,16 @@ def bids_preproc(
                             "Applied": True,
                             "Retain": retain,
                         }
+                    elif OnlyModalities and not retain:
+                        types = sorted({typ for ch in EEG['chanlocs'] if (typ := get_chan_type(ch))})
+                        reason = (
+                            f"No channel selection applied: OnlyModalities={OnlyModalities!r} with "
+                            f"OnlyChannelsWithPosition={OnlyChannelsWithPosition} retains no channel, so all "
+                            f"{len(EEG['chanlocs'])} channels are kept. "
+                            f"Channel types present: {', '.join(types) or 'none'}."
+                        )
+                        logger.warning(reason)
+                        report["ChannelSelection"] = {"Applied": False, "Reason": reason}
                     else:
                         detail = 'no' if not retain else 'all'
                         logger.info(f"No channel selection applied: {detail} channels retained")
