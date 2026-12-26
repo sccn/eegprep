@@ -42,8 +42,9 @@ events, and channel information into the returned EEG dictionary.
 BrainVision headers, including multiplexed and vectorized binary data, are
 read with ``pop_loadbv``. Each channel uses the text in the ``reference`` column
 of ``channels.tsv`` unless the column is absent or the cell is blank or ``n/a``,
-in which case it keeps the reference from the file. The dataset reference
-stays ``common``. A sidecar ``EEGReference`` value is kept
+in which case it keeps the reference from the file. The dataset uses the first
+channel's reference or ``common`` if that channel has none. The sidecar
+``EEGReference`` value is kept
 in ``EEG["etc"]["BIDS"]``. ``report["ImporterUsed"]`` is ``"pop_loadbv"`` for
 these files.
 
@@ -53,8 +54,9 @@ events of ``pop_biosig``, and need no optional library.
 records of an EDF+D or BDF+D recording with gaps are joined as in EEGLAB,
 with a ``boundary`` event at each gap (kept unless ``events.tsv`` replaces
 the events of the file, the default), and channels at different sampling
-rates are repeated up to their common rate. The dataset reference stays ``common``,
-and a sidecar ``EEGReference`` value is kept in ``EEG["etc"]["BIDS"]``.
+rates are repeated up to their common rate. The dataset uses the first
+channel's reference or ``common`` if that channel has none. The sidecar
+``EEGReference`` value is kept in ``EEG["etc"]["BIDS"]``.
 
 BIDS sidecars are decoded as UTF-8, and a leading UTF-8 BOM is removed. A TSV
 that is not valid UTF-8 is decoded as Latin-1, so each byte keeps its Unicode
