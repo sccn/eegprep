@@ -26,7 +26,7 @@ from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
 from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
 from eegprep.utils.testing import DebuggableTestCase
 
-from tests.fixtures import create_test_eeg as _create_test_eeg
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg as _create_test_eeg
 from tests.fuzz.catalog import freeze_params
 from tests.fuzz.harness import EEGSpec, FuzzCase, data_sha256, materialize_eeg
 
@@ -60,6 +60,27 @@ class TestCleanArtifactsChannelSelection(DebuggableTestCase):
 
         # Should have only the specified channels
         self.assertEqual(EEG['nbchan'], len(channels_to_include))
+
+    def test_digit_label_selection_before_restoration(self):
+        eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+        for row, loc in enumerate(eeg["chanlocs"], start=1):
+            loc["labels"] = str(row)
+
+        for option in ("Channels", "Channels_ignore"):
+            with self.subTest(option=option):
+                _, hp, _, _ = clean_artifacts(
+                    eeg,
+                    **{option: ["5"]},
+                    ChannelCriterion="off",
+                    LineNoiseCriterion="off",
+                    BurstCriterion="off",
+                    WindowCriterion="off",
+                    Highpass="off",
+                    FlatlineCriterion="off",
+                )
+                rows = [4] if option == "Channels" else [i for i in range(32) if i != 4]
+                self.assertEqual([loc["labels"] for loc in hp["chanlocs"]], [str(i + 1) for i in rows])
+                np.testing.assert_array_equal(hp["data"], eeg["data"][rows])
 
 
 class TestCleanArtifactsHpSnapshot(DebuggableTestCase):

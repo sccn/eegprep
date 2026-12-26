@@ -147,7 +147,10 @@ the limits. Cancelling the menu discards its changes.
      - Python ``channel``, ``nochannel``, and ``rmchannel`` use zero-based
        indices from ``0`` through ``EEG['nbchan'] - 1``. Subtract 1 from
        EEGLAB channel numbers before passing them to Python, or use labels
-       such as ``channel=['Cz', 'Pz']``. The GUI uses one-based numbers
+       such as ``channel=['Cz', 'Pz']``. Digit strings are labels too.
+       For example, ``rmchannel=["5"]`` removes the channel labeled ``"5"``,
+       while ``rmchannel=[5]`` removes the sixth channel.
+       The GUI uses one-based numbers
        from ``1`` through ``EEG['nbchan']``. After cropping channels, use
        the current dataset's channel count. Python range errors report
        the invalid indices, current count, and both valid ranges. GUI
