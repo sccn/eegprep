@@ -1265,6 +1265,46 @@ def test_epochs_are_not_saved_when_the_final_file_is_protected(tmp_path):
     assert retry["trials"] == pop_loadset(str(epoch_set))["trials"]
 
 
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_protected_epoch_fdt_does_not_block_continuous_data_without_valid_epochs(tmp_path):
+    root = _create_60s_bids_dataset(tmp_path)
+    raw = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    eeg = pop_select(pop_loadset(str(raw)), time=[0, 10])
+    # Each epoch of -0.2 to 0.5 s crosses the boundary that follows its event.
+    eeg["event"] = [
+        {"type": kind, "latency": latency, "duration": duration}
+        for kind, latency, duration in [
+            ("stim", 300.0, 0.0),
+            ("boundary", 304.5, 1.0),
+            ("stim", 800.0, 0.0),
+            ("boundary", 804.5, 1.0),
+        ]
+    ]
+    pop_saveset(eeg, str(raw))
+    options = dict(
+        NumJobs=1,
+        ReturnData=True,
+        BurstCriterion="off",
+        WindowCriterion="off",
+        EpochEvents=["stim"],
+        EpochLimits=(-0.2, 0.5),
+    )
+    (expected,) = bids_preproc(str(root), **options)
+    assert expected["trials"] == 1
+    (final_set,) = (root / "derivatives").rglob("*desc-final*.set")
+    final_set.unlink()
+    protected = final_set.with_name(final_set.name.replace("desc-final", "desc-epoch")).with_suffix(".fdt")
+    protected.write_bytes(b"protected epochs")
+    with _read_denied(protected):
+        if os.name != "nt" and os.access(protected, os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+
+    np.testing.assert_array_equal(result["data"], expected["data"])
+    assert final_set.exists()
+    assert protected.read_bytes() == b"protected epochs"
+
+
 @pytest.mark.parametrize("reuse", [False, True])
 def test_rerun_rebuilds_epochs_saved_as_desc_final(tmp_path, reuse):
     root = _create_60s_bids_dataset(tmp_path)
