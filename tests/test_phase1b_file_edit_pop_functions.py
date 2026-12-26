@@ -1722,6 +1722,12 @@ def test_chanedit_offers_lookup_for_labels_without_coordinates(label):
             self.seen.append(spec.function_name)
             if spec.function_name == "chanedit_lookup":
                 controls = controls_by_tag(spec)
+                assert spec.controls[0].string == (
+                    "Only channel labels are present currently, but some of these labels have known\n"
+                    "positions. Do you want to look up coordinates for these channels using the electrode\n"
+                    "file below? If you have a channel location file for this dataset, press cancel, then\n"
+                    'use button "Read location" in the following gui. If you do not know, just press OK.'
+                )
                 assert "use BESA file for 4-shell dipfit spherical model" in controls["template"].string
                 assert "use MNI coordinate file for BEM dipfit model" in controls["template"].string
                 assert "use BESA file and look up EOG channels" in controls["template"].string
@@ -1736,3 +1742,25 @@ def test_chanedit_offers_lookup_for_labels_without_coordinates(label):
     assert renderer.seen == ["chanedit_lookup", "pop_chanedit"]
     assert np.isfinite(out["chanlocs"][1]["X"])
     assert "'lookup'" in command
+
+
+@pytest.mark.parametrize(
+    "theta, first_line",
+    [([], "Only channel labels are present"), (0.0, "Some channel labels may have known locations.")],
+)
+def test_chanedit_lookup_button_checks_all_channels(theta, first_line):
+    eeg = _eeg()
+    eeg["chanlocs"] = [{"labels": "Cz"}, {"labels": "Pz", "theta": theta}]
+    messages = []
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            messages.append(spec.controls[0].string)
+
+    spec = pop_chanedit_dialog_spec(eeg, renderer=Renderer())
+    values = opened_dialog_values(spec)
+    lookup = controls_by_tag(spec)["lookup"].callback
+    assert lookup is not None
+    lookup.params["action"](values, values.update)
+    assert len(messages) == 1
+    assert messages[0].startswith(first_line)

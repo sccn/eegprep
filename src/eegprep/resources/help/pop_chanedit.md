@@ -30,6 +30,10 @@ Clear **Import file instead and erase all channels** to match labels instead.
 Leave the field blank or click **Cancel** to open the editor on E1.
 Cancel in the editor itself to keep the original dataset.
 
+If you have channel labels but no coordinates, click **Ok** to look up the
+labels in the selected template. To use your own file, click **Cancel** and
+then **Read locations** in the editor.
+
 **Read locations** imports a file in channel order. Choose the file, then use
 **File format** to keep `autodetect` (use the file extension) or select a format.
 For example, choose the BESA or EGI `.sfp` entry for an EGI Cartesian file

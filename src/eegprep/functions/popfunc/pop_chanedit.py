@@ -280,7 +280,7 @@ def _run_gui(
         any(loc.get("labels") for loc in locs)
         and all(_is_blank(loc.get("theta")) and _is_blank(loc.get("X")) for loc in locs)
     ):
-        commands = _prompt_chanedit_action("lookup", renderer, import_file=empty)
+        commands = _prompt_chanedit_action("lookup", renderer, locs, import_file=empty)
         if commands:
             _apply_editor_commands(state, commands)
             spec = pop_chanedit_dialog_spec(
@@ -370,7 +370,7 @@ def _run_chanedit_action(tag, state, values, update, *, renderer=None):
     elif tag == "readhelp":
         state["windows"].append(pophelp("pop_readlocs"))
     else:
-        commands = _prompt_chanedit_action(tag, renderer)
+        commands = _prompt_chanedit_action(tag, renderer, state["chanlocs"])
     try:
         _apply_editor_commands(state, commands)
     except (OSError, ValueError) as exc:
@@ -465,7 +465,7 @@ def _prompt_read_locations(renderer):
     return [("load", [filename, "filetype", types[int(result["filetype"]) - 1]])]
 
 
-def _prompt_chanedit_action(tag, renderer, *, import_file=False):
+def _prompt_chanedit_action(tag, renderer, chanlocs, *, import_file=False):
     if tag == "load":
         return _prompt_read_locations(renderer)
     file_actions = {"lookup", "save", "saveothers"}
@@ -478,6 +478,13 @@ def _prompt_chanedit_action(tag, renderer, *, import_file=False):
                 'There are no channel locations. To load a location file, click "..."\n'
                 "and select a file, then click OK. To open the editor without a file,\n"
                 "leave the field blank and click OK, or click Cancel."
+            )
+        elif all(_is_blank(loc.get("theta")) for loc in chanlocs):
+            message = (
+                "Only channel labels are present currently, but some of these labels have known\n"
+                "positions. Do you want to look up coordinates for these channels using the electrode\n"
+                "file below? If you have a channel location file for this dataset, press cancel, then\n"
+                'use button "Read location" in the following gui. If you do not know, just press OK.'
             )
         else:
             message = (

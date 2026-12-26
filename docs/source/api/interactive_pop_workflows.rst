@@ -82,6 +82,10 @@ channel, E1. Cancel the editor to discard the changes. If the location
 count differs from the number of data channels, choose **Cancel** in the
 confirmation to keep editing or **Yes** to leave the dataset unchanged.
 
+If the channels have labels but no coordinates, click **Ok** to look up
+the labels in the selected template. To use your own file, click **Cancel**
+and then **Read locations** in the editor.
+
 In ``eegprep-console``, replaying the history entry with ``eegh(1)`` applies
 the file before any edits. A history entry with only ``[]`` after ``EEG``
 opens the prompt again when locations are still empty.
