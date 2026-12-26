@@ -857,6 +857,58 @@ def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, bids_recor
     assert not (recording.parent / "derivatives").exists()
 
 
+def test_copies_non_eeg_modality_sidecars(bids_recording, monkeypatch):
+    ds, _ = bids_recording
+    copied = {
+        "sub-01/ieeg/sub-01_electrodes.tsv": b"name\tx\ty\tz\nLA1\t1\t2\t3\n",
+        "sub-01/ieeg/sub-01_task-rest_channels.tsv": b"name\ttype\tunits\nLA1\tSEEG\tuV\n",
+        "sub-01/ieeg/sub-01_task-rest_events.tsv": b"onset\tduration\tvalue\n1.0\t0.5\tcue\n",
+        "sub-01/ieeg/sub-01_task-rest_events.json": b'{"onset": {"Units": "s"}}\n',
+        "sub-01/beh/sub-01_task-x_events.tsv": b"onset\tduration\tvalue\n2.0\t0.25\tgo\n",
+        "sub-01/emg/sub-01_task-x_channels.tsv": b"name\ttype\tunits\nEMG1\tEMG\tuV\n",
+    }
+    omitted = (
+        "task-rest_events.tsv",
+        "sub-01/sub-01_task-rest_events.tsv",
+        "sub-01/ses-1/sub-01_ses-1_task-rest_events.tsv",
+        "sub-01/eeg/sub-01_task-other_events.tsv",
+    )
+    for rel, content in copied.items():
+        path = ds / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    shared_events = b"onset\tduration\tvalue\n1.0\t0.5\tsquare\n"
+    for rel in omitted:
+        path = ds / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(shared_events)
+
+    monkeypatch.chdir(ds.parent)
+    bids_preproc(
+        ds.name,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        WithInterp=False,
+        WithICA=False,
+        WithICLabel=False,
+        CommonAverageReference=False,
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    derivatives = ds / "derivatives" / "eegprep"
+    for rel, content in copied.items():
+        assert (derivatives / rel).read_bytes() == content
+    for rel in omitted:
+        assert not (derivatives / rel).exists()
+    for suffix in ("channels", "events", "electrodes"):
+        assert (derivatives / f"sub-01/eeg/sub-01_task-rest_{suffix}.tsv").is_file()
+
+
 _HASHED_RUN_OPTIONS = dict(
     UseHashes=True,
     NumJobs=1,

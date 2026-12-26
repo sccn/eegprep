@@ -297,6 +297,12 @@ For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.
 
+When preprocessing a dataset folder that also contains other modalities (such
+as ``ieeg``, ``meg``, or ``beh``), their ``channels``, ``events``, and
+``electrodes`` files are copied unchanged into the derivatives. Shared EEG
+``channels``, ``events``, and ``electrodes`` files are not copied because each
+processed EEG recording gets its own rewritten files.
+
 With ``UseHashes=True``, the hash covers processing options. It ignores recording
 selection (``Subjects``, ``Sessions``, ``Runs``, ``Tasks``), file locations
 (``OutputDir``, ``ReportDir``, ``IntermediateDir``), extra file settings
