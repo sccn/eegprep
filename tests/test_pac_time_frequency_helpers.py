@@ -29,7 +29,7 @@ from eegprep.functions.timefreqfunc.pac import PacResult, pac
 from tests.fixtures import create_test_eeg
 
 _SAMPLE_EPOCHS = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
-_PAC_OPTIONS = {"channels2": [2], "freqs": [20, 40], "freqphase": [10], "nfreqs": 4, "ntimesout": 8}
+_PAC_OPTIONS = {"channels2": [2], "freqs": [20, 40], "freqphase": [10], "nfreqs": 4, "timesout": [0, 8, 16, 24, 32, 40]}
 
 
 @pytest.fixture
@@ -69,6 +69,54 @@ def test_pac_computes_frequency_pair_grid_for_epoched_data():
     assert eegprep.pac is pac
 
 
+def test_std_pac_rejects_two_shared_times(epochs):
+    eeg = pop_select(epochs, trial=list(range(1, 21)), point=[101, 165])
+    with pytest.raises(ValueError, match="^Less than 10 common data points$"):
+        std_pac(eeg, channels1=[1], channels2=[2], freqs=[20, 40], freqphase=[10], nfreqs=4, ntimesout=8)
+
+
+def _wavelet_pac(epochs, n, **options):
+    eeg = pop_select(epochs, trial=list(range(1, 21)), point=[101, 101 + n])
+    return pac(
+        eeg["data"][0],
+        eeg["data"][1],
+        eeg["srate"],
+        freqs=[20, 40],
+        freqs2=[10],
+        wavelet=8,
+        wavelet2=3,
+        freqscale="log",
+        padratio=1,
+        nfreqs=4,
+        tlimits=[1000 * eeg["xmin"], 1000 * eeg["xmax"]],
+        **options,
+    )
+
+
+@pytest.mark.parametrize(
+    "n, ntimesout, subwin",
+    [(64, 2, None), (66, 200, None), (67, 200, [-100, 78.125]), (67, 200, [-100, 0])],
+)
+def test_pac_rejects_unequal_grids_with_too_few_shared_times(epochs, n, ntimesout, subwin):
+    with pytest.raises(ValueError, match="^Less than 10 common data points$"):
+        _wavelet_pac(epochs, n, ntimesout=ntimesout, subwin=subwin)
+
+
+def test_pac_accepts_nine_identical_times_after_windowing(epochs):
+    result = _wavelet_pac(epochs, 67, ntimesout=200, subwin=[0, 78.125])
+    np.testing.assert_array_equal(result.times, 7.8125 * np.arange(1, 10))
+
+
+@pytest.mark.parametrize("n, count", [(67, 10), (68, 11)])
+def test_pac_intersection_matches_explicit_shared_times(epochs, n, count):
+    result = _wavelet_pac(epochs, n, ntimesout=200)
+    shared = _wavelet_pac(epochs, n, timesout=3.90625 + 7.8125 * np.arange(count))
+
+    assert result.times.size == count
+    for field in ("times", "freqs1", "freqs2", "alltf_x", "alltf_y", "pac"):
+        np.testing.assert_array_equal(getattr(result, field), getattr(shared, field), err_msg=field)
+
+
 def test_std_pac_computes_study_cache_and_std_pacplot_reads_it():
     study, alleeg = _study_pair()
 
@@ -79,7 +127,7 @@ def test_std_pac_computes_study_cache_and_std_pacplot_reads_it():
         freqs=[20, 40],
         freqphase=[6],
         nfreqs=4,
-        ntimesout=8,
+        ntimesout=200,
         return_com=True,
     )
     study, alleeg, study_command = std_pac(
@@ -90,7 +138,7 @@ def test_std_pac_computes_study_cache_and_std_pacplot_reads_it():
         freqs=[20, 40],
         freqphase=[6],
         nfreqs=4,
-        ntimesout=8,
+        ntimesout=200,
         return_com=True,
     )
     _study, read_data, read_times, read_freqs = std_readpac(study, alleeg, channels1=[1], channels2=[1])
