@@ -1992,6 +1992,15 @@ def test_mff_imports_electrode_positions_and_reference(tmp_path, segmented):
     assert eeg["chaninfo"]["filename"] == "egimff"
     assert [loc["labels"] for loc in eeg["chaninfo"]["nodatchans"]] == ["E258", "E259", "E260"]
 
+    expected_xyz = [[loc[axis] for axis in "XYZ"] for loc in locs]
+    target = folder.with_suffix(".set")
+    pop_saveset(eeg, str(target))
+    loaded = pop_loadset(target)
+    np.testing.assert_array_equal([[loc[axis] for axis in "XYZ"] for loc in loaded["chanlocs"]], expected_xyz)
+    assert loaded["ref"] == "E257"
+    assert all(loc["ref"] == "E257" for loc in loaded["chanlocs"])
+    assert len(loaded["chaninfo"]["nodatchans"]) == 3
+
 
 def test_continuous_mff_removes_acquisition_gap_like_eeglab(tmp_path):
     pytest.importorskip("mne")

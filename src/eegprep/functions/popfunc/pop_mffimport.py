@@ -731,6 +731,7 @@ def _apply_mff_coordinates(eeg: dict[str, Any], path: Path, channel_types: list[
     reference = "".join(references)
     channels = chanlocs_as_list(eeg["chanlocs"])
     for index, sensor in zip(indices, sensors):
+        sensor.pop("urchan", None)
         sensor["ref"] = reference
         channels[index] = sensor
     eeg["chanlocs"] = channels
