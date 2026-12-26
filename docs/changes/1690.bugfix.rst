@@ -1,0 +1,3 @@
+``eeg_interp`` and ``pop_interp`` now keep recorded electrode positions and follow
+the requested order when a location list contains exactly the dataset's channels,
+even if the supplied positions differ.
