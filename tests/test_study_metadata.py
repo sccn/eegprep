@@ -682,6 +682,28 @@ def test_rebuild_keeps_selected_condition_until_it_is_constant():
     assert std_rebuilddesign(rebuilt, alleeg)["design"][0]["variable"] == []
 
 
+@pytest.mark.parametrize(("label", "level"), [("group", "patient"), ("condition", "pre")])
+def test_rebuild_keeps_selected_text_when_another_dataset_is_unlabelled(label, level):
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01", **{label: level}), _eeg("two", subject="S02")])
+    study = std_makedesign(study, alleeg, 1, variable1=label)
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert [(var["label"], var["value"]) for var in rebuilt["design"][0]["variable"]] == [(label, [level])]
+
+    rebuilt["datasetinfo"][0][label] = "other"
+    assert std_rebuilddesign(rebuilt, alleeg)["design"][0]["variable"] == []
+
+
+def test_rebuild_distinguishes_blank_trial_text_from_empty_numbers():
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01")])
+    study["datasetinfo"][0]["trialinfo"] = [{"cue": "square", "code": 1}, {"cue": "circle", "code": 2}]
+    study = std_makedesign(study, alleeg, 1, variable1="cue", variable2="code")
+    study["datasetinfo"][0]["trialinfo"][1] = {"cue": "", "code": []}
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert [(var["label"], var["value"]) for var in rebuilt["design"][0]["variable"]] == [("cue", ["square"])]
+
+
 def test_rebuild_drops_missing_group_selection_only_in_requested_design():
     study, alleeg = pop_study(
         None, [_eeg("one", subject="S01", group="control"), _eeg("two", subject="S02", group="patient")]
