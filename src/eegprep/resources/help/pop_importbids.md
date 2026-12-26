@@ -3,11 +3,14 @@
 `pop_importbids` loads one or more supported EEG files from a BIDS dataset or a
 single BIDS EEG file. To import a folder from the GUI, choose **File > Import BIDS folder to STUDY**.
 
-Usage:
+Choose the BIDS root that directly contains the `sub-*` folders. Selecting a
+participant folder such as `bids_root/sub-01` raises an error. To import just
+the first participant, use `subjects=[1]` at the root. For one recording,
+pass the EEG file itself.
 
 ```python
-EEG = pop_importbids("sub-01/eeg/sub-01_task-rest_eeg.set")
-STUDY, ALLEEG = pop_importbids("bids_root")
+EEG = pop_importbids("bids_root/sub-01/eeg/sub-01_task-rest_eeg.set")
+STUDY, ALLEEG = pop_importbids("bids_root", subjects=[1])
 STUDY, ALLEEG, com = pop_importbids("bids_root", return_com=True)
 ```
 

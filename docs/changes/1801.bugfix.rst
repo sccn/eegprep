@@ -1,0 +1,3 @@
+``pop_importbids`` now rejects a participant folder such as ``study/sub-01``
+before it can import recordings from other participants. Select the BIDS
+root and use ``subjects=[1]`` to import the first participant.

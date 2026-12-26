@@ -103,10 +103,16 @@ study's ``datasetinfo`` subject when the dataset subject is empty. One dataset w
 the ``subject`` argument. ``createids=True`` replaces the unique subjects
 with ``sub-001``, ``sub-002``, and so on, and ``participants.tsv`` has one
 row per subject. The export dialog records a command you can run again in
-``eegprep-console``. EEGLAB leaves that history command empty. Importing a
-BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
-``(STUDY, ALLEEG)``. A single file still returns that dataset. The import
-field "Import only the following participant indices" takes 1-based positions in
+``eegprep-console``. EEGLAB leaves that history command empty.
+
+For folder imports, select the BIDS root that directly contains the ``sub-*``
+folders. Selecting a participant folder such as ``bids_root/sub-01`` raises an
+error. To import the first participant, use
+``pop_importbids("bids_root", subjects=[1])``. The import copies each selected
+dataset into ``derivatives/eeglab`` and returns ``(STUDY, ALLEEG)``. To load
+one recording, pass its EEG file directly to ``pop_importbids``.
+
+The field "Import only the following participant indices" takes 1-based positions in
 ``participants.tsv`` (or in the sorted ``sub-*`` folders when that file is
 missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``
 uses that same list, including when the dialog's history command is run again.

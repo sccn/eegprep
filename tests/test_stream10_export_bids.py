@@ -720,6 +720,18 @@ def test_import_rejects_zero_before_writing(filtered_bids_root, tmp_path, subjec
     assert not (filtered_bids_root / "derivatives").exists()
 
 
+@pytest.mark.parametrize("filters", [{}, {"subjects": ["02"]}, {"subjects": [1]}])
+def test_import_rejects_subject_folder_before_writing(tmp_path, filters):
+    subject = _three_task_bids(tmp_path) / "sub-01"
+    (subject / "sub-01_scans.tsv").write_text("filename\neeg/sub-01_task-rest_eeg.set\n", encoding="utf-8")
+    output = tmp_path / "output"
+    with pytest.raises(ValueError, match=r"BIDS root.*sub-\*") as error:
+        pop_importbids(subject, outputdir=output, **filters)
+    assert str(subject) in str(error.value)
+    assert not output.exists()
+    assert not (subject / "derivatives").exists()
+
+
 def test_import_dialog_study_history_replays_two_subjects(tmp_path):
     datasets = [_eeg(), _eeg()]
     datasets[0]["subject"] = "001"

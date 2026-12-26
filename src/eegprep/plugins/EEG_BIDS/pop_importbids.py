@@ -43,6 +43,10 @@ def pop_importbids(
 ) -> Any:
     """Load one or more EEG files from a BIDS dataset.
 
+    Pass the BIDS root that directly contains the ``sub-*`` folders.
+    Use ``subjects=[1]`` at the root to select the first participant, or
+    pass a single EEG file to load one recording.
+
     EDF and BDF files are decoded without an optional library, with the
     calibration and events of ``pop_biosig``. TSV sidecars are decoded
     as UTF-8, then as Latin-1 when the bytes are not UTF-8. JSON sidecars
@@ -73,10 +77,15 @@ def pop_importbids(
         dialog_options = selected
     loader_options = _loader_options(kwargs, dialog_options)
     list_filters = _list_filters(kwargs, dialog_options)
-    if source.is_dir() and list_filters.get("subjects"):
-        list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
+        if not any(child.is_dir() for child in source.glob("sub-*")):
+            raise ValueError(
+                f"pop_importbids: {source} has no participant folders. "
+                "Select the BIDS root that directly contains the sub-* folders."
+            )
+        if list_filters.get("subjects"):
+            list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
         files = bids_list_eeg_files(str(source), **list_filters)
     else:
         files = [str(source)]
