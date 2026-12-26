@@ -430,8 +430,13 @@ def _channel_indices(value: Any, labels: list[str], original_labels: list[str] |
             raise ValueError(f"channels must be 1-based and within 1..{len(source)}")
         if source == labels:
             return indices.astype(int) - 1
-        requested = [source[index - 1] for index in indices]
+        positions = {label: index for index, label in enumerate(labels)}
+        return np.asarray([positions[source[index - 1]] for index in indices], dtype=int)
     lookup = {label.lower(): index for index, label in enumerate(labels)}
+    if original_labels is not None and original_labels != labels:
+        # A template can add FZ alongside recorded Fz. Prefer the recorded spelling.
+        recorded = set(original_labels)
+        lookup.update((label.lower(), index) for index, label in enumerate(labels) if label in recorded)
     missing = [label for label in requested if label.lower() not in lookup]
     if missing:
         raise ValueError(f"Unknown channel label(s): {', '.join(missing)}")

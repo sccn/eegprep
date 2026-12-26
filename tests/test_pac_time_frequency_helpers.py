@@ -109,9 +109,12 @@ def test_std_pac_interp_tracks_channels_after_reordering(pac_epochs):
     locations = pac_epochs["chanlocs"]
     eeg = pop_select(pac_epochs, nochannel=["FPz"])
     expected = std_pac(eeg, channels1="F3", channels2="Fz", **_PAC_GRID)[0]
-    for amp, phase in (("F3", "Fz"), ([2], [3])):
-        actual = std_pac(eeg, channels1=amp, channels2=phase, interp=locations, **_PAC_GRID)[0]
-        np.testing.assert_array_equal(actual, expected)
+    fz = locations[3]
+    alternate = {**fz, "labels": "FZ", "X": fz["X"] + 1}
+    for target in (locations, [alternate]):
+        for amp, phase in (("F3", "Fz"), ("F3", "FZ"), ([2], [3])):
+            actual = std_pac(eeg, channels1=amp, channels2=phase, interp=target, **_PAC_GRID)[0]
+            np.testing.assert_array_equal(actual, expected)
 
     options = dict(channels1="FPz", channels2="Fz", **_PAC_GRID)
     interpolated = eeg_interp(eeg, locations, "spherical")

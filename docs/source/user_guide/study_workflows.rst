@@ -587,8 +587,10 @@ component 1 and ``interp=locations`` to restore missing channels by spherical
 interpolation. Save ``locations = EEG["chanlocs"]`` before dropping channels.
 Removal runs first. These operations leave the input dataset unchanged.
 Channel numbers start at 1 in the input dataset. Select a restored channel
-by label. Component signals ignore both options, even when selected by
-default. STUDY calls reject both options, so preprocess the datasets first.
+by label. If the template lists FZ and the dataset has Fz, either spelling
+selects the recorded channel. Component signals ignore both options, even
+when selected by default. STUDY calls reject both options, so preprocess
+the datasets first.
 
 A second ``std_pac`` call reuses the stored PAC of a channel only when it was
 computed from the same datasets in the same order. After you remove, replace,

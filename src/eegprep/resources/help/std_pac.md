@@ -24,8 +24,9 @@ are kept. If all labels match in the same order but the coordinates differ,
 interpolation raises an error.
 
 Channel numbers start at 1 and refer to the input dataset. Use a label to
-select a restored channel. Component signals ignore both options, including
-when components are selected by default. The input dataset is unchanged.
+select a restored channel. If the template lists FZ and the dataset has
+Fz, either spelling selects the recorded channel. Component signals ignore
+both options, even when selected by default. The input dataset is unchanged.
 
 STUDY calls support channel PAC only and reject both options. Remove
 components or interpolate channels before computing STUDY PAC.
