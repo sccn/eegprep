@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import hashlib
 import json
@@ -11,6 +12,7 @@ import multiprocessing
 import time
 from time import time as now
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Union, Tuple, Optional, Sequence, List, Dict, Any
 
 import numpy as np
@@ -107,6 +109,71 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
                 logger.info(f"Copied {srcpath} to {dstpath}")
         except OSError as e:
             logger.error(f"Failed to copy {srcpath} to {dstpath}: {e}")
+
+
+def _derived_description(root: str, *, epoched: bool) -> dict:
+    dataset_desc_path = os.path.join(root, 'dataset_description.json')
+    if os.path.exists(dataset_desc_path):
+        logger.info(f"Updating derived dataset_description.json from {dataset_desc_path}")
+        desc = read_bids_json(dataset_desc_path)
+        if not isinstance(desc, dict):
+            raise ValueError(f"Expected {dataset_desc_path} to contain a JSON object")
+    else:
+        logger.info("Creating new derived dataset_description.json")
+        desc = {
+            # these must be present
+            "Name": os.path.basename(root),
+            "BIDSVersion": "1.1.1",
+        }
+    desc["DatasetType"] = "derivative"
+    generated_by = desc.setdefault("GeneratedBy", [])
+    if not isinstance(generated_by, list):
+        generated_by = []
+        desc["GeneratedBy"] = generated_by
+
+    repo_root = os.path.dirname(os.path.abspath(__file__))
+    commit = get_git_commit_id(repo_root)
+    generated_by.append(
+        {
+            "Name": "eegprep",
+            "Description": "The EEGPrep data pipeline",
+            "Version": commit or "",
+            "CodeURL": "https://github.com/sccn/eegprep",
+        }
+    )
+
+    orig_doi = desc.get("DatasetDOI") or ""
+
+    # determine the dataset URL: prefer existing SourceDatasets URL, then infer
+    existing_url = ""
+    source_datasets = desc.get("SourceDatasets", [])
+    if not isinstance(source_datasets, list):
+        source_datasets = []
+    for src in source_datasets:
+        if isinstance(src, dict) and src.get("URL"):
+            existing_url = src["URL"]
+            break
+    if existing_url:
+        dataset_url = existing_url
+    elif '/openneuro.ds' in orig_doi:
+        ds_name = orig_doi.split('/openneuro.', 1)[1].split('.')[0]
+        dataset_url = f"https://openneuro.org/datasets/{ds_name}"
+    else:
+        folder_name = os.path.basename(root)
+        if folder_name.startswith('ds') and folder_name[2:8].isdigit():
+            dataset_url = f"https://openneuro.org/datasets/{folder_name[:8]}"
+        else:
+            dataset_url = ""
+    source_entry = {}
+    if dataset_url:
+        source_entry["URL"] = dataset_url
+    if orig_doi:
+        source_entry["DOI"] = orig_doi
+    desc["SourceDatasets"] = [source_entry] if source_entry else []
+    # note that the actual epoched data *can* be absent if there were no matching
+    # event markers in any study file, which we can't determine at this point
+    desc['IsEpoched'] = epoched
+    return desc
 
 
 def _check_read_access(fpath: str) -> None:
@@ -684,7 +751,8 @@ def bids_preproc(
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = os.path.abspath(root)  # process a single file
-        OutputDir = _checked_outputdir(OutputDir, root_for_fpath(fn))
+        source_root = root_for_fpath(fn)
+        OutputDir = _checked_outputdir(OutputDir, source_root)
         if _n_skipped is None:
             # Folder calls already checked every selected recording before starting workers.
             check_collisions([fn], OutputDir)
@@ -699,6 +767,26 @@ def bids_preproc(
         fpath_report = paths['report']
         # Without such a label, one set of sidecars applies to all stages by BIDS inheritance.
         own_sidecars = joins_label(fn, *keywords)
+
+        desc_path = os.path.join(OutputDir, 'dataset_description.json')
+        output_path = Path(OutputDir).resolve()
+        # A description between source_root and fn would change root_for_fpath(fn) on the next call.
+        if not os.path.exists(desc_path) and not (
+            Path(fn).parent.resolve().is_relative_to(output_path)
+            and not Path(source_root).resolve().is_relative_to(output_path)
+        ):
+            desc_text = json.dumps(_derived_description(source_root, epoched=EpochEvents is not None), indent=4)
+            try:
+                os.makedirs(OutputDir, exist_ok=True)
+                with open(desc_path, 'x', newline='\n') as f:
+                    f.write(desc_text)
+            except FileExistsError as e:
+                if e.filename != desc_path:
+                    raise
+            except OSError as e:
+                if not isinstance(e, PermissionError) and e.errno != errno.EROFS:
+                    raise
+                logger.error(f"Failed to write {desc_path}: {e}")
 
         # JSON report file
         if os.path.exists(fpath_report):
@@ -1184,13 +1272,33 @@ def bids_preproc(
                         save_stage(EEG, 8, 'window')
 
                 if WithICA:
+                    ica_loaded = False
                     if os.path.exists(fpath_picard) and SkipIfPresent:
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
-                        EEG = pop_loadset(fpath_picard)
-                        report.update(_recorded_steps(EEG))
+                        try:
+                            EEG = pop_loadset(fpath_picard)
+                            report.update(_recorded_steps(EEG))
+                            ica_loaded = True
+                        except PermissionError:
+                            # the files may be intact, so do not overwrite them
+                            raise
+                        except (OSError, ValueError) as e:
+                            _check_read_access(fpath_picard)
+                            logger.warning(f"Failed to load existing ICA file {fpath_picard}: {e}. Recomputing.")
                     elif WithICLabel and MinimizeDiskUsage and SkipIfPresent and os.path.exists(fpath_iclabel):
-                        logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
-                    else:
+                        try:
+                            EEG = pop_loadset(fpath_iclabel)
+                            logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
+                            ica_loaded = True
+                        except PermissionError:
+                            # the files may be intact, so do not overwrite them
+                            raise
+                        except (OSError, ValueError) as e:
+                            _check_read_access(fpath_iclabel)
+                            logger.warning(
+                                f"Failed to load existing ICLabel file {fpath_iclabel}: {e}. Recomputing ICA."
+                            )
+                    if not ica_loaded:
                         if ICAAlgorithm == 'picard':
                             EEG = eeg_picard(EEG)
                         elif ICAAlgorithm == 'amica':
@@ -1214,11 +1322,20 @@ def bids_preproc(
                     }
 
                 if WithICLabel:
+                    iclabel_loaded = False
                     if os.path.exists(fpath_iclabel) and SkipIfPresent:
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
-                        EEG = pop_loadset(fpath_iclabel)
-                        report.update(_recorded_steps(EEG))
-                    else:
+                        try:
+                            EEG = pop_loadset(fpath_iclabel)
+                            report.update(_recorded_steps(EEG))
+                            iclabel_loaded = True
+                        except PermissionError:
+                            # the files may be intact, so do not overwrite them
+                            raise
+                        except (OSError, ValueError) as e:
+                            _check_read_access(fpath_iclabel)
+                            logger.warning(f"Failed to load existing ICLabel file {fpath_iclabel}: {e}. Recomputing.")
+                    if not iclabel_loaded:
                         EEG = iclabel(EEG)
 
                         # Flag components based on ICLabel classifications
@@ -1434,66 +1551,7 @@ def bids_preproc(
 
         # rewrite the dataset_description.json file
         dataset_desc_path = os.path.join(root, 'dataset_description.json')
-        if os.path.exists(dataset_desc_path):
-            logger.info(f"Updating derived dataset_description.json from {dataset_desc_path}")
-            desc = read_bids_json(dataset_desc_path)
-            if not isinstance(desc, dict):
-                raise ValueError(f"Expected {dataset_desc_path} to contain a JSON object")
-        else:
-            logger.info("Creating new derived dataset_description.json")
-            desc = {
-                # these must be present
-                "Name": os.path.basename(root),
-                "BIDSVersion": "1.1.1",
-            }
-        desc["DatasetType"] = "derivative"
-        generated_by = desc.setdefault("GeneratedBy", [])
-        if not isinstance(generated_by, list):
-            generated_by = []
-            desc["GeneratedBy"] = generated_by
-
-        repo_root = os.path.dirname(os.path.abspath(__file__))
-        commit = get_git_commit_id(repo_root)
-        generated_by.append(
-            {
-                "Name": "eegprep",
-                "Description": "The EEGPrep data pipeline",
-                "Version": commit or "",
-                "CodeURL": "https://github.com/sccn/eegprep",
-            }
-        )
-
-        orig_doi = desc.get("DatasetDOI", "")
-
-        # determine the dataset URL: prefer existing SourceDatasets URL, then infer
-        existing_url = ""
-        source_datasets = desc.get("SourceDatasets", [])
-        if not isinstance(source_datasets, list):
-            source_datasets = []
-        for src in source_datasets:
-            if isinstance(src, dict) and src.get("URL"):
-                existing_url = src["URL"]
-                break
-        if existing_url:
-            dataset_url = existing_url
-        elif '/openneuro.ds' in orig_doi:
-            ds_name = orig_doi.split('/')[1].split('.')[1]
-            dataset_url = f"https://openneuro.org/datasets/{ds_name}"
-        else:
-            folder_name = os.path.basename(root)
-            if folder_name.startswith('ds') and folder_name[2:8].isdigit():
-                dataset_url = f"https://openneuro.org/datasets/{folder_name[:8]}"
-            else:
-                dataset_url = ""
-        source_entry = {}
-        if dataset_url:
-            source_entry["URL"] = dataset_url
-        if orig_doi:
-            source_entry["DOI"] = orig_doi
-        desc["SourceDatasets"] = [source_entry] if source_entry else []
-        # note that the actual epoched data *can* be absent if there were no matching
-        # event markers in any study file, which we can't determine at this point
-        desc['IsEpoched'] = EpochEvents is not None
+        desc = _derived_description(root, epoched=EpochEvents is not None)
         fpath_dataset_desc = gen_derived_fpath(dataset_desc_path, outputdir=OutputDir, keyword='', extension='.json')
         os.makedirs(os.path.dirname(fpath_dataset_desc), exist_ok=True)
         with open(fpath_dataset_desc, 'w', newline='\n') as f:
