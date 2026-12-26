@@ -58,6 +58,11 @@ def bids_list_eeg_files(
     """
     layout = layout_for_fpath(root, feature="bids_list_eeg_files")
 
+    return _list_eeg_files_in_layout(layout, subjects, sessions, runs, tasks, recordings)
+
+
+def _list_eeg_files_in_layout(layout, subjects=(), sessions=(), runs=(), tasks=(), recordings=()) -> List[str]:
+    root = layout.root
     filters = {
         'subject': _query_values(subjects),
         'session': _query_values(sessions),
