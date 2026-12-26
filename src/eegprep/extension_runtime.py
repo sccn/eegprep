@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Mapping
 
 from eegprep.extensions import (
@@ -17,6 +17,8 @@ from eegprep.extensions import (
 from eegprep.functions.guifunc.menu_spec import MenuItemSpec, menu_item
 
 logger = logging.getLogger(__name__)
+
+_IMPORT_DATA_TAG = "import data"
 
 
 @dataclass(frozen=True)
@@ -185,8 +187,7 @@ def _insert_at_path(
     for item in items:
         if not inserted and _matches_menu_token(item, path[0]):
             if len(path) == 1:
-                children = _insert_child(item.children, contribution)
-                updated.append(item.with_children(children))
+                updated.append(_insert_into_menu(item, contribution))
                 inserted = True
                 continue
             children, inserted = _insert_at_path(item.children, path[1:], contribution, create_missing=True)
@@ -197,6 +198,17 @@ def _insert_at_path(
         updated.append(_missing_path_menu(path, contribution))
         inserted = True
     return tuple(updated), inserted
+
+
+def _insert_into_menu(parent: MenuItemSpec, contribution: ExtensionMenuContribution) -> MenuItemSpec:
+    # EEGLAB tags the readers submenu, one level below the matching File menu label.
+    if tuple(map(_key, contribution.path)) == ("file", _IMPORT_DATA_TAG):
+        for child in parent.children:
+            if _key(child.tag or "") == _IMPORT_DATA_TAG:
+                readers = child.with_children(_insert_child(child.children, contribution, group_by_origin=True))
+                return parent.with_children(tuple(readers if item is child else item for item in parent.children))
+    group_by_origin = _key(parent.tag or "") == _IMPORT_DATA_TAG
+    return parent.with_children(_insert_child(parent.children, contribution, group_by_origin=group_by_origin))
 
 
 def _missing_path_menu(path: tuple[str, ...], contribution: ExtensionMenuContribution) -> MenuItemSpec:
@@ -211,6 +223,8 @@ def _missing_path_menu(path: tuple[str, ...], contribution: ExtensionMenuContrib
 def _insert_child(
     children: tuple[MenuItemSpec, ...],
     contribution: ExtensionMenuContribution,
+    *,
+    group_by_origin: bool = False,
 ) -> tuple[MenuItemSpec, ...]:
     item = contribution.item
     if any(_key(child.label) == _key(item.label) for child in children):
@@ -233,6 +247,8 @@ def _insert_child(
             output.insert(index + 1, item)
             return tuple(output)
         _log_missing_anchor(contribution)
+    if group_by_origin and children and not any(child.origin == item.origin for child in children):
+        item = replace(item, separator=True)
     output.append(item)
     return tuple(output)
 

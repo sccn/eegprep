@@ -1,0 +1,2 @@
+Plugin readers now appear under File > Import data > Using EEGPrep functions
+and plugins, with a separator before each plugin's group.
