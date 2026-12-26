@@ -3,6 +3,9 @@
 `pop_load_frombids` loads a supported EEG recording from a BIDS dataset and
 applies BIDS metadata, channel, and event information when available.
 
+With BIDS metadata enabled, `EEG["subject"]` holds the BIDS folder name,
+such as `sub-02`, and `EEG["etc"]["BIDS"]["subject"]` holds the label `02`.
+
 Usage:
 
 ```python
