@@ -559,7 +559,7 @@ class TestEegInterpChanlocs(unittest.TestCase):
     def setUp(self):
         """Set up test EEG structure with known channel layout"""
         self.test_EEG = {
-            'data': np.random.randn(4, 100, 1),  # 4 channels, 100 time points, 1 trial
+            'data': pop_loadset('sample_data/eeglab_data_epochs_ica.set')['data'][:4, :100, :1],
             'nbchan': 4,
             'pnts': 100,
             'trials': 1,
@@ -603,29 +603,23 @@ class TestEegInterpChanlocs(unittest.TestCase):
         self.assertEqual(actual_labels, expected_labels)
 
     def test_chanloc_partial_overlap_case(self):
-        """Test partial overlap case (not subset, not disjoint)"""
-        partial_overlap_chanlocs = [
-            {'labels': 'Fp1', 'X': 0.1, 'Y': 0.8, 'Z': 0.6},  # exists
-            {'labels': 'T7', 'X': 0.8, 'Y': 0.0, 'Z': 0.6},  # new
-            {'labels': 'F3', 'X': 0.4, 'Y': 0.6, 'Z': 0.7},  # exists
-        ]
+        locs = self.test_EEG['chanlocs']
+        t7 = {'labels': 'T7', 'X': 0.8, 'Y': 0.0, 'Z': 0.6}
 
-        result = eeg_interp(self.test_EEG.copy(), partial_overlap_chanlocs)
+        result = eeg_interp(self.test_EEG, [locs[0], t7, locs[2]])
 
-        # Should interpolate the channels that exist (Fp1=0, F3=2)
-        # Original data should be preserved, but interpolated channels should change
-        self.assertEqual(result['nbchan'], 4)  # Original structure preserved
-        self.assertEqual(result['data'].shape, (4, 100, 1))
+        self.assertEqual(result['nbchan'], 5)
+        self.assertEqual([ch['labels'] for ch in result['chanlocs']], ['Fp2', 'F4', 'Fp1', 'T7', 'F3'])
+        np.testing.assert_array_equal(result['data'][[2, 0, 4, 1]], self.original_data)
+        self.assertTrue(np.any(result['data'][3]))
 
-        # Channels 0 (Fp1) and 2 (F3) should have been interpolated
-        with self.assertRaises(AssertionError):
-            np.testing.assert_array_equal(result['data'][0, :, :], self.original_data[0, :, :])
-        with self.assertRaises(AssertionError):
-            np.testing.assert_array_equal(result['data'][2, :, :], self.original_data[2, :, :])
+    def test_chanloc_strict_subset_preserves_recorded_channels(self):
+        locs = self.test_EEG['chanlocs']
 
-        # Channels 1 (Fp2) and 3 (F4) should be preserved (not in bad_chans)
-        np.testing.assert_array_equal(result['data'][1, :, :], self.original_data[1, :, :])
-        np.testing.assert_array_equal(result['data'][3, :, :], self.original_data[3, :, :])
+        result = eeg_interp(self.test_EEG, [locs[2], locs[0]])
+
+        self.assertEqual([ch['labels'] for ch in result['chanlocs']], ['Fp1', 'Fp2', 'F3', 'F4'])
+        np.testing.assert_array_equal(result['data'], self.original_data)
 
     def test_chanloc_with_multiple_trials(self):
         """Test chanloc functionality with multiple trials"""

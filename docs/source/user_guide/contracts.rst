@@ -39,8 +39,10 @@ compatible coordinate systems, moves fiducials and ``IGNORE`` entries to
 to ``+X`` when the coordinates allow it.
 
 Use ``eeg_getdatact`` to extract channels, ICA activations, component-removed
-data, or component backprojections without mutating the dataset. Its selector
-arguments are 1-based at the public API boundary, while stored
+data, or component backprojections without mutating the dataset. With
+``interp``, it returns only the listed channels in the order given, and
+``channel`` selects positions in that list. Its selector arguments are
+1-based at the public API boundary, while stored
 ``icachansind`` values remain 0-based. The default result is always
 ``(signals, samples, trials)``; ``reshape="2d"`` concatenates trials in
 column-major order for EEGLAB-compatible numerical workflows. A missing

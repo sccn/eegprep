@@ -5,10 +5,12 @@ from __future__ import annotations
 from copy import deepcopy
 
 import numpy as np
+import pytest
 
 from eegprep import eeg_checkchanlocs, eeg_getdatact
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
 from tests.eeglab_tests import eeglab_test
 
 
@@ -380,6 +382,25 @@ def test_eeg_getdatact_accepts_cached_components_without_inverse_and_interpolate
     assert interpolated.shape == (5, 8, 1)
     np.testing.assert_array_equal(interpolated[:4, :, 0], interpolation_eeg["data"])
     assert np.all(np.isfinite(interpolated[4]))
+
+
+@pytest.mark.parametrize("labels", [("Cz", "C4"), ("C4", "Cz"), ("C4",), ("Pz", "Cz")])
+def test_eeg_getdatact_returns_only_requested_locations_in_order(epochs, labels):
+    locations = {loc["labels"]: loc for loc in epochs["chanlocs"]}
+    eeg = pop_select(epochs, channel=["Fz", "Cz", "Pz", "Oz", "C3"])
+    recorded = [loc["labels"] for loc in eeg["chanlocs"]]
+
+    data = eeg_getdatact(eeg, interp=[locations[label] for label in labels])
+
+    assert data.shape == (len(labels), 384, 80)
+    assert data.dtype == np.float32
+    for row, label in zip(data, labels):
+        if label in recorded:
+            np.testing.assert_array_equal(row, eeg["data"][recorded.index(label)])
+        else:
+            # EEGLAB fe8d48ac5, MATLAB R2025b, C4 at the start of trial 1.
+            expected = np.array([2.6563096, 23.00743, 14.156002], dtype=np.float32)
+            np.testing.assert_array_equal(row[:3, 0], expected)
 
 
 def test_eeg_getdatact_reads_external_component_activity(tmp_path):

@@ -19,9 +19,7 @@ from eegprep.functions.sigprocfunc.electrode_geometry import (
 
 
 def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dtype='float64'):
-    """Interpolate missing or bad EEG channels using spherical spline.
-
-    interpolation.
+    """Interpolate missing or bad EEG channels.
 
     Parameters
     ----------
@@ -30,10 +28,9 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     bad_chans : list, array-like, or list of dicts
         Channel names, 1-based channel indices, or channel-location dictionaries.
         Channel 1 is the first channel, as in ``pop_interp`` and EEGLAB.
-        When channel-location dictionaries are provided, the function can
-        return unchanged data for identical locations, append new channels when
-        no existing locations overlap, or remap data when existing channels are
-        a subset of the requested channel structure.
+        A list of locations preserves recorded signals and interpolates only
+        missing channels. When adding channels, unlisted recorded channels
+        come first in dataset order, followed by the list in its own order.
     method : str, optional
         Interpolation method ('spherical', 'sphericalKang', 'sphericalCRD',
         'sphericalfast', 'invdist'/'v4', or 'spacetime'). 'invdist' (or 'v4',
@@ -432,68 +429,64 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
 
         return EEG, bad_idx
 
-    # Case 3: Current channels are proper subset of new chanlocs
-    elif current_set.issubset(new_set):
-        old_to_new_idx = {}
-        for i, label in enumerate(current_labels):
-            new_idx = new_labels.index(label)
-            old_to_new_idx[i] = new_idx
+    if new_set < current_set:
+        return EEG, []
 
-        original_shape = EEG['data'].shape
-        if len(original_shape) == 3:  # epoched data
-            new_data = np.zeros((len(new_chanlocs), original_shape[1], original_shape[2]), dtype=data_dtype)
-            for old_idx, new_idx in old_to_new_idx.items():
-                new_data[new_idx, :, :] = EEG['data'][old_idx, :, :]
-        else:  # continuous data
-            new_data = np.zeros((len(new_chanlocs), original_shape[1]), dtype=data_dtype)
-            for old_idx, new_idx in old_to_new_idx.items():
-                new_data[new_idx, :] = EEG['data'][old_idx, :]
+    # eeg_interp.m puts unlisted dataset channels before the requested locations.
+    kept = [loc for loc in current_locs if loc['labels'] not in new_set]
+    new_chanlocs = kept + new_chanlocs
+    new_labels = [loc['labels'] for loc in new_chanlocs]
 
-        EEG['data'] = new_data
-        EEG['chanlocs'] = new_chanlocs.copy()
-        EEG['nbchan'] = len(new_chanlocs)
+    old_to_new_idx = {}
+    for i, label in enumerate(current_labels):
+        new_idx = new_labels.index(label)
+        old_to_new_idx[i] = new_idx
 
-        # Handle ICA channel indices update (equivalent to MATLAB lines 174-189)
-        if EEG.get('icasphere') is not None and hasattr(EEG['icasphere'], '__len__') and len(EEG['icasphere']) > 0:
-            if (
-                EEG.get('icachansind') is not None
-                and hasattr(EEG['icachansind'], '__len__')
-                and len(EEG['icachansind']) > 0
-            ):
-                if hasattr(EEG['icachansind'], 'tolist'):
-                    icachansind = EEG['icachansind'].tolist()
-                else:
-                    icachansind = list(EEG['icachansind'])
+    original_shape = EEG['data'].shape
+    if len(original_shape) == 3:  # epoched data
+        new_data = np.zeros((len(new_chanlocs), original_shape[1], original_shape[2]), dtype=data_dtype)
+        for old_idx, new_idx in old_to_new_idx.items():
+            new_data[new_idx, :, :] = EEG['data'][old_idx, :, :]
+    else:  # continuous data
+        new_data = np.zeros((len(new_chanlocs), original_shape[1]), dtype=data_dtype)
+        for old_idx, new_idx in old_to_new_idx.items():
+            new_data[new_idx, :] = EEG['data'][old_idx, :]
 
-                # Create sort index equivalent to MATLAB's [~, sorti] = sort(neworder)
-                # This maps from old position to new position in the sorted order
-                updated_icachansind = []
-                for old_ica_idx in icachansind:
-                    if old_ica_idx in old_to_new_idx:
-                        new_pos = old_to_new_idx[old_ica_idx]
-                        updated_icachansind.append(new_pos)
+    EEG['data'] = new_data
+    EEG['chanlocs'] = new_chanlocs.copy()
+    EEG['nbchan'] = len(new_chanlocs)
 
-                EEG['icachansind'] = updated_icachansind
+    # Handle ICA channel indices update (equivalent to MATLAB lines 174-189)
+    if EEG.get('icasphere') is not None and hasattr(EEG['icasphere'], '__len__') and len(EEG['icasphere']) > 0:
+        if (
+            EEG.get('icachansind') is not None
+            and hasattr(EEG['icachansind'], '__len__')
+            and len(EEG['icachansind']) > 0
+        ):
+            if hasattr(EEG['icachansind'], 'tolist'):
+                icachansind = EEG['icachansind'].tolist()
+            else:
+                icachansind = list(EEG['icachansind'])
 
-                if 'chaninfo' not in EEG:
-                    EEG['chaninfo'] = {}
-                EEG['chaninfo']['icachansind'] = updated_icachansind
+            # Create sort index equivalent to MATLAB's [~, sorti] = sort(neworder)
+            # This maps from old position to new position in the sorted order
+            updated_icachansind = []
+            for old_ica_idx in icachansind:
+                if old_ica_idx in old_to_new_idx:
+                    new_pos = old_to_new_idx[old_ica_idx]
+                    updated_icachansind.append(new_pos)
 
-        # Bad indices are all positions that don't have existing data
-        existing_new_indices = set(old_to_new_idx.values())
-        bad_idx = [i for i in range(len(new_chanlocs)) if i not in existing_new_indices]
+            EEG['icachansind'] = updated_icachansind
 
-        return EEG, bad_idx
+            if 'chaninfo' not in EEG:
+                EEG['chaninfo'] = {}
+            EEG['chaninfo']['icachansind'] = updated_icachansind
 
-    else:
-        # Partial overlap case - not clearly specified in requirements
-        # Default to treating new_chanlocs as the channels to interpolate
-        bad_idx = []
-        for i, new_ch in enumerate(new_chanlocs):
-            if new_ch['labels'] in current_labels:
-                bad_idx.append(current_labels.index(new_ch['labels']))
+    # Bad indices are all positions that don't have existing data
+    existing_new_indices = set(old_to_new_idx.values())
+    bad_idx = [i for i in range(len(new_chanlocs)) if i not in existing_new_indices]
 
-        return EEG, bad_idx
+    return EEG, bad_idx
 
 
 def spheric_spline(xelec, yelec, zelec, xbad, ybad, zbad, values, params, dtype='float32'):
