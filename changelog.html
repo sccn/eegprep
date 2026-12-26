@@ -505,6 +505,11 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code>, changing <code class="docutils literal notranslate"><span class="pre">ICAAlgorithm</span></code> or <code class="docutils literal notranslate"><span class="pre">AmicaArgs</span></code> no longer
+renames the cleaned file of <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code>, so cleaning is not run again and
+only a new ICA file is written. The hash of cleaned files changes once, so
+cleaning runs once more for files saved earlier, and the old cleaned files can
+then be deleted. (#1537)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_pac</span></code> no longer reuses the stored PAC of a STUDY after a dataset is
 removed, replaced, or reordered. It computes the PAC again, and
 <code class="docutils literal notranslate"><span class="pre">std_readpac</span></code> refuses a stored PAC computed from other datasets. (#1508)</p></li>
