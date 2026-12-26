@@ -297,6 +297,31 @@ def test_std_makedesign_selects_1_based_design_and_validates_variables():
         std_selectdesign(study, alleeg, 3)
 
 
+@pytest.mark.parametrize(
+    "second_condition, options, expected",
+    [
+        ("pre", {"variable1": "condition"}, []),
+        ("pre", {"variable1": "type"}, []),
+        ("pre", {"variable1": "condition", "values1": ["pre"]}, []),
+        ("post", {"variable1": "condition", "values1": ["pre"], "variable2": "type"}, [("condition", ["pre"])]),
+    ],
+)
+def test_std_makedesign_omits_only_constant_variables(second_condition, options, expected):
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S01", condition="pre"),
+            _eeg("two", subject="S01", condition=second_condition),
+        ],
+    )
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = [{"type": "square"}, {"type": "square"}]
+
+    result = std_makedesign(study, alleeg, 1, **options)
+
+    assert [(var["label"], var["value"]) for var in result["design"][0]["variable"]] == expected
+
+
 def test_std_makedesign_delfiles_off_preserves_cached_measures():
     study, alleeg = pop_study(
         None,

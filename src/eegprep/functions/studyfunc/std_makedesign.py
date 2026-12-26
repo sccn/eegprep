@@ -150,10 +150,11 @@ def _design_variables(
         label = str(label)
         if label not in labels:
             raise ValueError(f"Unknown STUDY design variable: {label}")
-        parsed_values = parse_design_values(values)
-        if not parsed_values:
-            parsed_values = variable_values(study, label)
         vartype_text = _vartype(vartype)
+        observed_values = variable_values(study, label)
+        if len(observed_values) <= 1:
+            continue
+        parsed_values = parse_design_values(values) or observed_values
         variable = {
             "label": label,
             "value": parsed_values,

@@ -1,0 +1,2 @@
+``std_makedesign`` now omits dataset and trial variables that are constant
+across the STUDY. You can still select a single level of a varying variable.
