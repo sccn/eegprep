@@ -326,7 +326,7 @@ class TestChannelUnits:
         assert [channel["stated"] for channel in eeg["etc"]["nemar"]["units"]["channels"]] == ["uV", MICRO, GREEK]
 
     @pytest.mark.parametrize(
-        "unit", ["Boolean", "DegC", "%", "bpm", "au", "nS", "ID+M-E", "uV^2", "V/m", "[%]", "rms", "?"]
+        "unit", ["Boolean", "DegC", "%", "bpm", "au", "nS", "nA", "ID+M-E", "uV^2", "V/m", "[%]", "rms", "?"]
     )
     def test_a_unit_that_is_not_a_voltage_passes_through_unscaled(self, unit: str) -> None:
         """Even on a channel typed EEG, which is how nm000185 types its temperature."""
@@ -576,6 +576,33 @@ class TestEstimatedUnits:
             to_eeg(mixed([slow, slow], ("n/a", "n/a")), **IDS, estimate_units=True)
 
         assert "flat" not in str(caught.value)
+
+    @pytest.mark.parametrize(("rate", "n_samples"), [(1000.0, 999), (499.7, 499), (100.0, 99)])
+    def test_one_second_is_measured_at_the_rate_of_the_window(self, rate: float, n_samples: int) -> None:
+        def at_rate(samples):
+            return dataclasses.replace(mixed(samples, ("n/a",)), rate=rate)
+
+        with pytest.raises(ValueError, match="needs one full second"):
+            to_eeg(at_rate(noise(20.0)[:, :n_samples]), **IDS, estimate_units=True)
+        eeg = to_eeg(at_rate(noise(20.0)[:, : n_samples + 1]), **IDS, estimate_units=True)
+
+        assert eeg["etc"]["nemar"]["units"]["estimate"]["unit"] == "uV"
+
+    @pytest.mark.parametrize("rate", [0.3, 1.0, 1.4])
+    def test_a_rate_with_one_sample_a_second_is_refused_and_not_called_flat(self, rate: float) -> None:
+        source = dataclasses.replace(mixed(noise(20.0), ("n/a",)), rate=rate)
+
+        with pytest.raises(ValueError, match="at least two samples a second") as caught:
+            to_eeg(source, **IDS, estimate_units=True)
+
+        assert "flat" not in str(caught.value)
+
+    def test_an_estimate_leaves_out_a_channel_that_states_nanoamperes(self) -> None:
+        eeg = to_eeg(mixed(noise(20.0, 20.0, 20.0), ("n/a", "NA", "nA")), **IDS, estimate_units=True)
+
+        record = eeg["etc"]["nemar"]["units"]
+        assert record["estimate"]["channels_used"] == 2
+        assert [row["source"] for row in record["channels"]] == ["estimated", "estimated", "none"]
 
     def test_a_second_counts_only_with_half_its_samples_finite(self) -> None:
         """80 seconds, 50 of them with 124 of 250 samples finite and ten times as large."""

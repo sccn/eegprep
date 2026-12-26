@@ -90,7 +90,8 @@ def _looks_like_a_voltage(unit: str) -> bool:
 
 
 def _states_no_unit(unit: str | None) -> bool:
-    return unit is None or unit.strip().lower() in _NO_UNIT
+    # nA is nanoampere, the one unit that a missing-unit word spells in another letter case.
+    return unit is None or (unit.strip() != "nA" and unit.strip().lower() in _NO_UNIT)
 
 
 def _segment_medians(segments: np.ndarray, counts: np.ndarray) -> np.ndarray:
@@ -127,7 +128,9 @@ def _robust_spread(row: np.ndarray, second: int) -> float | None:
 
 def _estimate_unit(window: Window, labels: tuple[str, ...], rows: list[int]) -> dict:
     """The one unit of ``rows``, from how large their signal is: ``unit``, ``spread_uv``, ``channels_used``."""
-    second = max(1, round(window.rate))
+    second = round(window.rate)
+    if second < 2:
+        raise ValueError(f"to_eeg cannot estimate a unit at {window.rate:g} Hz: it needs at least two samples a second")
     n_samples = window.data.shape[1]
     if n_samples < second:
         raise ValueError(
