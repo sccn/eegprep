@@ -33,6 +33,7 @@ from eegprep.functions.studyfunc._std_measureplot import (
 from eegprep.functions.studyfunc._study_measure_cells import GroupedMeasure
 from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_clust import pop_clust
+from eegprep.functions.studyfunc.pop_erspparams import pop_erspparams
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
@@ -2724,6 +2725,97 @@ def test_preclust_and_scalp_map_ranges_keep_rows_within_rounding_of_their_bounds
     assert _nearest_or_range_mask(freqs, freqrange).all()
 
 
+@pytest.mark.parametrize("mode", ["rms", "ave"])
+def test_time_frequency_image_follows_averagemode(mode):
+    subjects = np.array([[[-3, 1], [3, -1]], [[2, 2], [1, -1]]])
+    channels = np.tile([[-3, 3], [1, 0]], (2, 2, 1, 1))
+    grouped = GroupedMeasure([[subjects], [channels]], ["A", "B"], ["All"], [[["S1", "S2"]], [["S1", "S2"]]])
+    statistics = StudyStatistics([], [], [], [], [], [], 0.05, "param", "none")
+    figure = _plot_grouped_images(
+        grouped,
+        "ersp",
+        np.array([0, 100]),
+        np.array([8, 16]),
+        statistics,
+        title="Channels",
+        caxis=None,
+        plotsubjects=False,
+        averagemode=mode,
+    )
+    magnitude = np.sqrt(5) if mode == "rms" else 1
+    np.testing.assert_allclose(figure.axes[0].collections[0].get_array(), [[-magnitude, magnitude], [2, 0]])
+    # Channel RMS values are -sqrt(5) and sqrt(4.5). Averaging subjects first would reverse the sign.
+    expected = -np.sqrt(4.75) if mode == "rms" else 0.25
+    np.testing.assert_allclose(figure.axes[1].collections[0].get_array(), expected)
+    plt.close(figure)
+
+
+@pytest.mark.parametrize("plotter", [std_erspplot, std_itcplot])
+def test_study_time_frequency_plot_follows_averagemode(study_subjects, plotter):
+    study, alleeg = pop_study(None, study_subjects, name="Subject average")
+    study = std_makedesign(study, alleeg, 1, variable1="subject", values1=[["S1", "S2", "S3"]])
+    study, alleeg = std_precomp(study, alleeg, [1], ersp="on", itc="on", erspparams=_SMALL_GRID)
+
+    def plotted(study, **options):
+        _, cells, _, freqs, figure = plotter(study, alleeg, **options)
+        image = figure.axes[0].collections[0].get_array()
+        plt.close(figure)
+        # The short FFT repeats bins that the plot draws only once.
+        rows = np.unique(freqs, return_index=True)[1]
+        return cells[0][rows], image
+
+    values, image = plotted(study, channels=[1])
+    assert values.shape[-1] == 3
+    mean = np.mean(values, axis=-1)
+    rms = np.sign(mean) * np.sqrt(np.mean(values**2, axis=-1))
+    assert np.max(np.abs(rms - mean)) > 1e-3
+    np.testing.assert_allclose(image, rms)
+    other, image = plotted(study, channels=[1], averagemode="ave")
+    np.testing.assert_array_equal(other, values)
+    np.testing.assert_allclose(image, mean)
+    saved = pop_erspparams(study, averagemode="ave")
+    np.testing.assert_allclose(plotted(saved, channels=[1])[1], mean)
+    np.testing.assert_allclose(plotted(saved, channels=[1], averagemode="rms")[1], rms)
+    with pytest.raises(ValueError, match="averagemode"):
+        plotter(study, alleeg, channels=[1], averagemode="median")
+
+    study, alleeg = std_precomp(study, alleeg, "components", ersp="on", itc="on", allcomps="on", erspparams=_SMALL_GRID)
+    for mode in ("rms", "ave"):
+        components, image = plotted(study, clusters=1, averagemode=mode)
+        np.testing.assert_allclose(image, np.mean(components, axis=-1))
+
+
+@pytest.mark.parametrize("datatype", ["ersp", "itc"])
+@pytest.mark.parametrize("mode", ["rms", "ave"])
+@pytest.mark.parametrize("nchan", [1, 2])
+def test_matlab_std_tfimage_matches_study_plot(eeglab_matlab_engine, datatype, mode, nchan):
+    reference, times, freqs = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_tfimage", str(_SAMPLE_EPOCHS), datatype, mode, nchan, nargout=3
+    )
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    subjects = []
+    for index in range(3):
+        start = 20 * index + 1
+        subject = pop_select(eeg, trial=list(range(start, start + 20)))
+        subject.update(setname=f"Set {index + 1}", subject=f"S{index + 1}")
+        subjects.append(subject)
+    study, alleeg = pop_study(None, subjects, name="tf")
+    study = std_makedesign(study, alleeg, 1, variable1="subject", values1=[["S1", "S2", "S3"]])
+    channels = list(range(1, nchan + 1))
+    params = {"cycles": [3, 0.8], "nfreqs": 8.0, "ntimesout": 20.0}
+    study, alleeg = std_precomp(study, alleeg, channels, ersp="on", itc="on", erspparams=params)
+    plotter = std_erspplot if datatype == "ersp" else std_itcplot
+    _, cells, actual_times, actual_freqs, figure = plotter(
+        study, alleeg, channels=channels, averagemode=mode, averagechan="on" if nchan > 1 else "off"
+    )
+    image = figure.axes[0].collections[0].get_array()
+    plt.close(figure)
+    assert cells[0].shape[-1] == 3
+    np.testing.assert_allclose(actual_times, np.ravel(times), rtol=1e-12)
+    np.testing.assert_allclose(actual_freqs, np.ravel(freqs), rtol=1e-12)
+    np.testing.assert_allclose(image, reference, rtol=0, atol=1e-4 if datatype == "ersp" else 1e-5)
+
+
 def test_significance_outline_follows_the_plotted_rows():
     times = np.linspace(-200.0, 600.0, 5)
     freqs = np.geomspace(3.0, 100.0, 4)
@@ -2734,7 +2826,7 @@ def test_significance_outline_follows_the_plotted_rows():
     statistics = StudyStatistics([], [], [], [mask], [], [], 0.05, "param", "none")
 
     figure = _plot_grouped_images(
-        grouped, "ersp", times, freqs, statistics, title="Fp1", caxis=None, plotsubjects=False
+        grouped, "ersp", times, freqs, statistics, title="Fp1", caxis=None, plotsubjects=False, averagemode="rms"
     )
     mesh, outline = figure.axes[0].collections[:2]
     row_edges = np.asarray(mesh.get_coordinates())[:, 0, 1]
@@ -2754,7 +2846,7 @@ def test_significance_outline_follows_the_plotted_columns():
     statistics = StudyStatistics([], [], [], [mask], [], [], 0.05, "param", "none")
 
     figure = _plot_grouped_images(
-        grouped, "ersp", times, freqs, statistics, title="Fp1", caxis=None, plotsubjects=False
+        grouped, "ersp", times, freqs, statistics, title="Fp1", caxis=None, plotsubjects=False, averagemode="rms"
     )
     mesh, outline = figure.axes[0].collections[:2]
     assert mesh.get_array().shape == (freqs.size, 4)
