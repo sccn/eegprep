@@ -210,6 +210,10 @@ and an ``EEGCoordinateSystemDescription`` of ``EEGLAB`` is read as ALS whatever 
 ``Other``, a name the appendix does not list, or no name leaves the locations unset and adds a warning to the import report;
 with ``infer_locations=None``, locations are then inferred from the channel labels when no channel has one.
 
+When ``events.tsv`` has a ``sample`` column, ``pop_load_frombids`` stores each
+event's ``latency`` as ``sample + 1`` and keeps decimals, so ``128.0087``
+loads as ``129.0087``.
+
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.
