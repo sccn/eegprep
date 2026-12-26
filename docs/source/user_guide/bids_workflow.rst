@@ -120,8 +120,9 @@ a subdirectory. EEGPrep applies the same filter at the dataset root, so
 type column, BIDS event import starts unchecked and the menu shows ``n/a``.
 A folder import records ``[STUDY ALLEEG] = pop_importbids(...)`` and does not
 pass ``return_study``. Options given as arguments are recorded too, except
-``dtype``, ``numeric_null``, ``verbose``, and ``return_report``. Running that
-command again rebuilds the same study.
+``dtype``, ``numeric_null``, ``verbose``, and ``return_report``. A session,
+task, or recording chosen by number is recorded by name, as EEGLAB needs.
+Running that command again rebuilds the same study.
 ``bidstask`` accepts one task name or a list of task names. The study task is
 that name, or those names joined by a comma and a space. ``tasks`` is another
 name for ``bidstask`` that selects the same files and sets the same study task,

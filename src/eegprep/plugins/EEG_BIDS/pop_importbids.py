@@ -98,6 +98,11 @@ def pop_importbids(
             f"pop_importbids: no supported EEG files found in {source}. "
             "Point it at a BIDS folder that contains .set, .edf, .bdf, or .vhdr files."
         )
+    for key, token in (("sessions", "ses-"), ("recordings", "recording-"), ("tasks", "task-")):
+        if any(isinstance(item, int) for item in list_filters.get(key, ())):
+            # pop_importbids.m accepts only names here, so record those of the selected files.
+            labels = sorted({_entity_value(Path(file).name, token) for file in files} - {""})
+            list_filters[key] = history_options["bidstask" if key == "tasks" else key] = labels
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
     if source.is_dir():
         eegs = _save_derivatives(eegs, source, output_dir)

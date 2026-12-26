@@ -40,6 +40,7 @@ from eegprep.plugins.EEG_BIDS.pop_exportbids import (
     pop_exportbids_dialog_spec,
 )
 from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids, pop_importbids_dialog_spec
+from tests.eeglab_tests.backend import skip_without_matlab_plugin
 
 
 class _Renderer:
@@ -854,6 +855,26 @@ def test_import_history_writes_one_label_as_a_cell(filtered_bids_root, tmp_path,
     assert commands[0] == commands[1]
 
 
+@pytest.mark.parametrize(
+    ("options", "recorded", "subject"),
+    [
+        ({"recordings": 0}, "'recordings', {'aux'}", "02"),
+        ({"sessions": 0}, "'sessions', {'mid'}", "02"),
+        ({"tasks": 0}, "'bidstask', {'nback'}", "03"),
+        ({"subjects": ["01", "03"], "recordings": 0}, "'recordings', {'head'}", "01"),
+    ],
+)
+def test_import_history_names_a_label_selected_by_number(filtered_bids_root, tmp_path, options, recorded, subject):
+    out = tmp_path / "out"
+    study, alleeg, command = pop_importbids(filtered_bids_root, outputdir=out, return_com=True, **options)
+    assert _imported_subjects(alleeg) == [subject]
+    assert recorded in command
+    shutil.rmtree(out)
+    replayed_study, replayed = _replay_assignment(command)
+    assert _imported_subjects(replayed) == [subject]
+    assert replayed_study["task"] == study["task"] == ("nback" if "tasks" in options else "")
+
+
 def test_import_loader_options_history_replays_file_locations_and_events(tmp_path):
     eeg = _eeg(events=[{"type": "from_file", "latency": 6.0, "duration": 0.0}])
     eeg["chanlocs"] = [
@@ -1283,6 +1304,19 @@ def test_reference_bids_importeventfile_uses_value(eeglab_backend, tmp_path):
     else:
         types = [item["type"] for item in np.asarray(event).reshape(-1)]
     assert [str(item) for item in types] == ["stimulus", "response"]
+
+
+@pytest.mark.parametrize("options", [{"subjects": "01"}, {"runs": "1"}, {"recordings": 0}, {"tasks": 0}], ids=str)
+def test_reference_import_history_selects_the_same_files(eeglab_matlab_engine, filtered_bids_root, tmp_path, options):
+    skip_without_matlab_plugin(eeglab_matlab_engine, "pop_importbids", "EEG-BIDS")
+    out = tmp_path / "out"
+    _study, alleeg, command = pop_importbids(
+        filtered_bids_root, outputdir=out, bidsevent=False, return_com=True, **options
+    )
+    shutil.rmtree(out)
+    eeglab_matlab_engine.eval(command, nargout=0)
+    subjects = eeglab_matlab_engine.eval("strjoin(strrep({ALLEEG.subject}, 'sub-', ''), ' ')", nargout=1)
+    assert str(subjects).split() == _imported_subjects(alleeg)
 
 
 def _edf_quantum(reader, channel=0):
