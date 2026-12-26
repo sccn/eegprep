@@ -1545,6 +1545,25 @@ def test_ersp_basenorm_preserves_signed_scores(trialbase, baseline):
     assert info["ersp"]["unit"] == info["trial_cache"]["erspdatatrials"] == unit
 
 
+def test_ersp_shared_baseline_spans_conditions_and_sessions_per_subject():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    recordings = [(c, session, s) for c in ("a", "b") for session in (1, 2) for s in ("S1", "S2")]
+    datasets = [
+        dict(eeg, condition=c, session=session, subject=s, data=eeg["data"] * gain)
+        for gain, (c, session, s) in enumerate(recordings, 1)
+    ]
+    study, alleeg = std_precomp({}, datasets, ["Pz"], ersp="on", erspparams=_PZ_GRID)
+    study = std_makedesign(
+        study, alleeg, 1, variable1="condition", values1=["a", "b"], variable2="session", values2=[1, 2]
+    )
+    _, cells, times, *_ = std_erspplot(study, alleeg, channels=["Pz"], subbaseline="on", noplot="on")
+    power = np.asarray(study["changrp"][0]["erspdata"])
+    power = power.reshape(2, 2, 2, *power.shape[1:])
+    shared = power[..., times < 0].mean(axis=(0, 1, 4), keepdims=True)
+    expected = 10 * np.log10(power / shared)
+    np.testing.assert_allclose(np.moveaxis(cells, -1, 2), expected, atol=1e-12)
+
+
 def test_ersp_shared_baseline_matches_subjects_with_missing_conditions():
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     recordings = [("S2", "a", 2), ("S1", "a", 1), ("S1", "b", 3)]

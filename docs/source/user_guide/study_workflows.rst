@@ -316,16 +316,16 @@ frequency, the default baseline is the mean power at the selected times
 before 0 ms. The plot returns ``10 * log10(power / baseline)``. Channels and cases
 stay separate. Statistics use the same values as the plot.
 
-With ``subbaseline="on"``, each subject shares a baseline across their
-available conditions within each group. EEGPrep averages the condition
-baselines before taking the logarithm. A subject with only one condition
-keeps that condition's baseline. Missing subjects stay missing. For
-components, EEGPrep matches both subject and component number.
+With ``subbaseline="on"``, EEGPrep averages each subject's available
+cell baselines across both design factors before taking the logarithm.
+For example, a subject with two conditions in each of two sessions
+shares one baseline across all four cells. A subject in just one cell
+keeps that cell's baseline. For components, EEGPrep matches both the
+subject and the component number.
 
-This differs from EEGLAB's ``std_erspplot``, which can pool baselines
-across groups by row position. EEGPrep keeps groups separate so the
-baseline of one subject cannot depend on a different subject in another
-group.
+EEGLAB's ``std_erspplot`` can pair different subjects by position across
+groups or add a subject to a cell with missing data. EEGPrep keeps
+subjects separate and leaves missing observations out of the plot.
 
 Set ``erspparams={"baseline": [-500, -100]}`` in ``std_precomp`` to use a
 specific interval in milliseconds. With ``baseline`` set to ``np.nan``, the

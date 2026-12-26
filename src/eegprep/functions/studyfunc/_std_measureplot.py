@@ -232,24 +232,23 @@ def ersp_preview(power: np.ndarray, times: np.ndarray, params: dict[str, Any]) -
 def _convert_ersp_cells(
     grouped: GroupedMeasure, times: np.ndarray, settings: list[dict[str, Any]], *, common: bool
 ) -> None:
-    for group in range(len(grouped.groups)):
-        cells = [row[group] for row in grouped.cells if row[group].size]
-        if not cells:
-            continue
-        batches = [cells]
-        if common:
-            # Keep the case axis even when one subject has only one condition.
-            by_case: dict[str, list[np.ndarray]] = {}
-            for row, labels in zip(grouped.cells, grouped.cases, strict=True):
-                for index, label in enumerate(labels[group]):
-                    by_case.setdefault(label, []).append(row[group][..., index : index + 1])
-            batches = list(by_case.values())
-        for batch in batches:
-            for channel, params in enumerate(settings):
-                powers = [cell if cell.ndim == 3 else cell[:, :, channel, :] for cell in batch]
-                plotted = _ersp_plot_values(powers, times, params, common=common)
-                for power, values in zip(powers, plotted, strict=True):
-                    power[...] = values
+    if common:
+        # Either design factor can vary within a subject, including session.
+        by_case: dict[str, list[np.ndarray]] = {}
+        for row, labels in zip(grouped.cells, grouped.cases, strict=True):
+            for cell, cases in zip(row, labels, strict=True):
+                for index, label in enumerate(cases):
+                    by_case.setdefault(label, []).append(cell[..., index : index + 1])
+        batches = list(by_case.values())
+    else:
+        batches = [[cell] for row in grouped.cells for cell in row if cell.size]
+
+    for batch in batches:
+        for channel, params in enumerate(settings):
+            powers = [cell if cell.ndim == 3 else cell[:, :, channel, :] for cell in batch]
+            plotted = _ersp_plot_values(powers, times, params, common=common)
+            for power, values in zip(powers, plotted, strict=True):
+                power[...] = values
 
 
 def _plot_options(
