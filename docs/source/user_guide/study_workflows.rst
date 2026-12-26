@@ -117,6 +117,20 @@ Latin-1, and rebases dataset paths when the STUDY directory has moved.
    STUDY, ALLEEG, com = pop_savestudy(STUDY, ALLEEG, "analysis.study")
    STUDY, ALLEEG, com = pop_loadstudy("analysis.study", return_com=True)
 
+Reloading a STUDY preserves the order of numeric levels and keeps pooled
+levels together. For example, ``[[1, 2], 3]`` combines positions 1 and 2 in
+the first cell and keeps position 3 separate. If a dataset lacks
+``trialinfo``, ``pop_loadstudy`` uses the trial information saved in the STUDY
+when it has one row per epoch. For factors that vary by trial, recompute
+the measures with ``savetrials="on"`` before plotting. For example, to
+recompute the ERP at Cz with the full datasets loaded, run
+
+.. code-block:: python
+
+   from eegprep import std_precomp
+
+   STUDY, ALLEEG = std_precomp(STUDY, ALLEEG, ["Cz"], erp="on", savetrials="on")
+
 To save edited datasets with the STUDY, pass ``resavedatasets="on"`` or choose
 **Yes** when **File > Save current study** asks to resave modified datasets.
 EEGPrep writes only datasets marked ``saved="no"`` and marks each one
