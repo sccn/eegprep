@@ -264,7 +264,8 @@ def _read_grouped(
             study,
             alleeg,
             datatype=datatype,
-            clusters=cluster_index,
+            # A child ERP column can name several rows of the parent cache.
+            clusters=1 if datatype == "erp" else cluster_index,
             components=None,
         )
         x_axis = _shared_axis(x_axis, current_x, "measure")
@@ -274,6 +275,7 @@ def _read_grouped(
                 study,
                 raw[0],
                 datatype,
+                alleeg=alleeg,
                 cluster_index=cluster_index,
                 components=components,
                 design=design,

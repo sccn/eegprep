@@ -152,6 +152,21 @@ cells are ``times x cases`` and ERSP cells are ``frequencies x times x cases``.
 This matches the cell organization used by EEGLAB while keeping the arrays
 directly usable from NumPy.
 
+For cluster ERPs, each case is one component of one ICA decomposition for
+one subject. If two recordings share an ICA and contribute 17 and 20 trials
+to a design cell, ``std_erpplot`` and its statistics use one mean over all
+37 trials. Separate conditions still get separate means. For trial factors,
+use ``savetrials="on"`` so only trials in the cell contribute. If an older
+cache lacks trial counts, rerun ``std_precomp`` with ``erp="on"`` and
+``recompute="on"``.
+
+With ICA maps and channel locations in ``ALLEEG``, the full cluster determines
+the sign of each ERP before component selection, even with ``scalp="off"``.
+Without that geometry the original signs are kept. Parent selections use
+component numbers and child selections use member positions, both starting
+at 1. The arrays returned by ``std_readdata`` keep their original signs and
+dataset rows.
+
 Channel measures are stored in ``STUDY.changrp``. Component measures are stored
 on the parent ``STUDY.cluster[0]`` entry so preclustering can read the same
 cached arrays. Cached measure fields follow EEGLAB names such as ``erpdata``,

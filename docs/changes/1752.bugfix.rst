@@ -1,0 +1,4 @@
+STUDY cluster ERP plots and statistics now count each component once per
+subject and ICA decomposition in each design cell. They pool the selected
+trials across recordings and align ERP signs using the full cluster's scalp
+maps when channel locations are available.

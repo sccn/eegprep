@@ -42,6 +42,7 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
 from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_findsameica import std_findsameica
 from eegprep.functions.timefreqfunc.newtimef import newtimef
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbaseln
@@ -546,6 +547,8 @@ def _precompute_components(
         len(datasets),
     )
     same_components = _has_component_pairs(cached, pair_sets, pair_comps)
+    if same_components and "erpdata" in cached:
+        _carry(cluster["measureinfo"], cached["measureinfo"], ("ntrials", "ica_groups"))
     if scalp:
         cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
     if "erpim" in computed:
@@ -562,6 +565,8 @@ def _precompute_components(
         else:
             erpdata, erptimes, erptrials = _component_erp(datasets, activations, selected, selection_mask, erpparams)
             cluster["erpdata"], cluster["erptimes"] = erpdata, erptimes
+            cluster["measureinfo"]["ntrials"] = {"erp": [acts.shape[-1] for acts in activations]}
+            cluster["measureinfo"]["ica_groups"] = std_findsameica(datasets)[1]
             if savetrials:
                 cluster["erpdatatrials"] = erptrials
                 cluster["erptrialinfo"] = _component_trialinfo_metadata(datasets, erptrials)

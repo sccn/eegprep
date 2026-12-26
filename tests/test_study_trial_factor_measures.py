@@ -3,11 +3,22 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from eegprep import pop_study, std_erpplot, std_erspplot, std_itcplot, std_precomp, std_specplot
+from eegprep import (
+    pop_loadset,
+    pop_select,
+    pop_study,
+    std_erpplot,
+    std_erspplot,
+    std_itcplot,
+    std_maketrialinfo,
+    std_precomp,
+    std_specplot,
+)
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 
 
@@ -171,6 +182,29 @@ def test_trial_factor_component_cluster_preserves_membership_in_every_cell(datat
     for actual_row, expected_row in zip(cells, expected):
         for actual, expected_values in zip(actual_row, expected_row):
             np.testing.assert_allclose(actual, expected_values, atol=1e-12)
+
+
+def test_pooled_component_erp_by_position():
+    eeg = pop_loadset(str(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"))
+    datasets = []
+    for index, trials in enumerate((range(1, 18), range(18, 38)), start=1):
+        part = pop_select(eeg, trial=list(trials))
+        part.update(subject="S01", session=1, condition=f"c{index}")
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets, name="Pooled position")
+    study, _ = std_maketrialinfo(study, alleeg)
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on", savetrials="on")
+    cells = std_erpplot(study, alleeg, clusters=1, components=[14], noplot="on")[1]
+    parent = study["cluster"][0]
+    assert len(cells) == 2
+    for level, counts in enumerate(((7, 10), (10, 10)), start=1):
+        parts = []
+        for data, rows in zip(parent["erpdatatrials"], parent["erptrialinfo"], strict=True):
+            mask = [row["position"] == level for row in rows]
+            parts.append(np.asarray(data[13])[:, mask])
+        assert tuple(part.shape[1] for part in parts) == counts
+        np.testing.assert_allclose(cells[level - 1], -np.concatenate(parts, axis=1).mean(axis=1, keepdims=True))
 
 
 def test_trial_factor_plot_requires_single_trial_precompute():
