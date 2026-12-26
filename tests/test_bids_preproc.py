@@ -22,6 +22,7 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.plugins.EEG_BIDS.bids import metadata_for_bids_file
+from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.plugins.ICLabel.eeg_icflag import eeg_icflag
@@ -693,6 +694,75 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
     assert filters == json.loads((fresh / sidecar).read_text())["SoftwareFilters"]
 
 
+@pytest.mark.parametrize("prior", ["failed", "applied"])
+def test_rerun_sidecar_filters_match_fresh_run(sidecar_recording, prior):
+    if is_debug():
+        pytest.skip("bids_preproc propagates errors under a debugger")
+
+    root, src, common = sidecar_recording
+    common["SkipIfPresent"] = False
+    epoch = dict(EpochEvents=["square"], EpochLimits=[-0.2, 0.5])
+    out = root / "derivatives" / prior
+    sidecar = src.relative_to(root).with_suffix(".json")
+    previous = dict(OutputDir=str(out), CommonAverageReference=True, **common)
+    extra = {}
+    if prior == "failed":
+        assert bids_preproc(str(src), SamplingRate=-1, **previous) is None
+        assert not (out / sidecar).exists()
+    else:
+        assert bids_preproc(str(src), SamplingRate=100, EpochBaseline=(None, 0), **epoch, **previous) is not None
+        extra = {"acquisition": {"Highpass": 0.1}}
+        content = json.loads((out / sidecar).read_text())
+        content["SoftwareFilters"].update(extra)
+        (out / sidecar).write_text(json.dumps(content))
+
+    final = dict(CommonAverageReference=False, **epoch, **common)
+    fresh_out = root / "derivatives" / "fresh"
+    assert bids_preproc(str(src), OutputDir=str(fresh_out), **final) is not None
+    assert bids_preproc(str(src), OutputDir=str(out), **final) is not None
+    fresh = json.loads((fresh_out / sidecar).read_text())["SoftwareFilters"]
+    rerun = json.loads((out / sidecar).read_text())["SoftwareFilters"]
+    assert set(fresh) == {"clean_artifacts", "pop_epoch"}
+    assert rerun == fresh | extra
+
+
+def test_rerun_sidecar_keeps_cached_filters_without_report(sidecar_recording):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "cached"
+    sidecar = out / src.relative_to(root).with_suffix(".json")
+    options = dict(OutputDir=str(out), WithReport=False, SamplingRate=100, **common)
+    assert bids_preproc(str(src), **options) is not None
+    first = json.loads(sidecar.read_text())["SoftwareFilters"]
+
+    assert bids_preproc(str(src), EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **options) is not None
+    rerun = json.loads(sidecar.read_text())["SoftwareFilters"]
+    assert "pop_epoch" in rerun
+    for name in ("clean_artifacts", "pop_resample"):
+        assert rerun[name] == first[name]
+
+
+@pytest.mark.parametrize("prior_rate", [None, 80])
+def test_directory_sidecar_preserves_input_resampling(sidecar_recording, tmp_path, prior_rate):
+    root, src, common = sidecar_recording
+    source = tmp_path / "resampled"
+    out = tmp_path / "output"
+    sidecar = src.relative_to(root).with_suffix(".json")
+    options = dict(SkipIfPresent=False, CommonAverageReference=False, **common)
+    bids_preproc(str(root), OutputDir=str(source), SamplingRate=100, FinalDesc="", **options)
+    original = json.loads((source / sidecar).read_text())["SoftwareFilters"]["pop_resample"]
+    assert original == {"SamplingRate": 100}
+
+    if prior_rate is not None:
+        bids_preproc(str(source), OutputDir=str(out), SamplingRate=prior_rate, **options)
+        previous = json.loads((out / sidecar).read_text())["SoftwareFilters"]
+        assert previous["pop_resample"] == {"SamplingRate": prior_rate}
+
+    (result,) = bids_preproc(str(source), OutputDir=str(out), **options)
+    assert result["srate"] == 100
+    filters = json.loads((out / sidecar).read_text())["SoftwareFilters"]
+    assert filters["pop_resample"] == original
+
+
 class TestWriteEventsTsv(unittest.TestCase):
     """events.tsv onsets use 1-based, possibly fractional, sample latencies."""
 
@@ -937,6 +1007,114 @@ def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, 
     assert {p: p.read_bytes() for p in ds.rglob("*") if p.is_file()} == before
 
 
+def _dataset_with_stored_ica(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "ds"
+    (root / "sub-01" / "eeg").mkdir(parents=True)
+    (root / "README").write_text("Sample EEG recording")
+    EEG = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60])
+    pop_saveset(EEG, str(root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"))
+    options = dict(NumJobs=1, WithICA=True, WithICLabel=False)
+
+    bids_preproc(str(root), **options)
+    (stored,) = (root / "derivatives").rglob("*desc-picard*.set")
+    for final in (root / "derivatives").rglob("*desc-final*.set"):
+        final.unlink()
+    return root, options, stored
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("suffix", [".set", ".fdt"])
+def test_truncated_ica_stage_file_is_recomputed(tmp_path, suffix):
+    root, options, stored = _dataset_with_stored_ica(tmp_path)
+    damaged = stored.with_suffix(suffix)
+    intact = damaged.read_bytes()
+    damaged.write_bytes(intact[: len(intact) // 2])
+
+    (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **options)
+
+    assert result is not None
+    assert pop_loadset(str(stored))["icaweights"].size > 0
+    assert list((root / "derivatives").rglob("*desc-final*.set"))
+
+
+@pytest.mark.slow
+def test_truncated_iclabel_file_recomputes_ica_that_was_not_stored(tmp_path):
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("Sample EEG recording")
+    raw = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60]), str(raw))
+    options = dict(NumJobs=1, WithICLabel=True, MinimizeDiskUsage=True, ReturnData=True)
+
+    (fresh,) = bids_preproc(str(tmp_path), **options)
+    derivatives = tmp_path / "derivatives"
+    assert not list(derivatives.rglob("*desc-picard*.set"))
+    (iclabel_file,) = derivatives.rglob("*desc-iclabel*.set")
+    for final in derivatives.rglob("*desc-final*.set"):
+        final.unlink()
+    iclabel_file.write_bytes(iclabel_file.read_bytes()[: iclabel_file.stat().st_size // 2])
+
+    (result,) = bids_preproc(str(tmp_path), SkipIfPresent=True, **options)
+
+    assert result is not None
+    np.testing.assert_allclose(result["data"], fresh["data"], rtol=1e-5, atol=1e-4)
+    assert pop_loadset(str(iclabel_file))["icaweights"].size > 0
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", False), (".fdt", True)])
+def test_ica_stage_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
+    root, options, stored = _dataset_with_stored_ica(tmp_path)
+    protected = stored.with_suffix(suffix)
+    if halve_set:
+        stored.write_bytes(stored.read_bytes()[: stored.stat().st_size // 2])
+    contents = {path: path.read_bytes() for path in (stored, stored.with_suffix(".fdt"))}
+    protected.chmod(0)
+
+    (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **options)
+
+    assert result is None
+    assert protected.stat().st_mode & 0o777 == 0
+    protected.chmod(0o600)
+    assert {path: path.read_bytes() for path in contents} == contents
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+def test_unused_fdt_without_read_access_does_not_block_the_ica_stage_file(tmp_path):
+    root, options, stored = _dataset_with_stored_ica(tmp_path)
+    pop_saveset(pop_loadset(str(stored)), str(stored), savemode="onefile")
+    unused = stored.with_suffix(".fdt")
+    unused.chmod(0)
+
+    (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **options)
+
+    assert result is not None
+    assert unused.stat().st_mode & 0o777 == 0
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.parametrize("stage", ["desc-cleaned", "desc-picard", "desc-iclabel"])
+def test_stage_file_open_in_another_process_is_kept(tmp_path, stage):
+    root, options, stored = _dataset_with_stored_ica(tmp_path)
+    options["WithICLabel"] = stage == "desc-iclabel"
+    in_use = stored.with_name(stored.name.replace("desc-picard", stage))
+    pop_saveset(pop_loadset(str(stored)), str(in_use), version="7.3")
+    samples = in_use.with_suffix(".fdt")
+    samples_id = samples.stat().st_ino
+
+    with dataset_open_in_another_process(in_use):
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **options)
+
+    assert result is None
+    with h5py.File(in_use) as file:
+        assert file.attrs["edited"] == 1
+    assert samples.stat().st_ino == samples_id
+
+
 def test_use_hashes_ignores_stage_labels(bids_recording):
     ds, recording = bids_recording
     output = ds / "derivatives" / "eegprep" / "sub-01" / "eeg"
@@ -998,6 +1176,58 @@ def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, bids_recor
     report = report_dir / "sub-01_task-rest_desc-report_eeg.json"
     assert json.loads(report.read_text(encoding="utf-8"))["Errors"] == []
     assert not (recording.parent / "derivatives").exists()
+
+
+def test_copies_non_eeg_modality_sidecars(bids_recording, monkeypatch):
+    ds, _ = bids_recording
+    copied = {
+        "sub-01/ieeg/sub-01_electrodes.tsv": b"name\tx\ty\tz\nLA1\t1\t2\t3\n",
+        "sub-01/ieeg/sub-01_task-rest_channels.tsv": b"name\ttype\tunits\nLA1\tSEEG\tuV\n",
+        "sub-01/ieeg/sub-01_task-rest_events.tsv": b"onset\tduration\tvalue\n1.0\t0.5\tcue\n",
+        "sub-01/ieeg/sub-01_task-rest_events.json": b'{"onset": {"Units": "s"}}\n',
+        "sub-01/beh/sub-01_task-x_events.tsv": b"onset\tduration\tvalue\n2.0\t0.25\tgo\n",
+        "sub-01/emg/sub-01_task-x_channels.tsv": b"name\ttype\tunits\nEMG1\tEMG\tuV\n",
+    }
+    omitted = (
+        "task-rest_events.tsv",
+        "sub-01/sub-01_task-rest_events.tsv",
+        "sub-01/ses-1/sub-01_ses-1_task-rest_events.tsv",
+        "sub-01/eeg/sub-01_task-other_events.tsv",
+    )
+    for rel, content in copied.items():
+        path = ds / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    shared_events = b"onset\tduration\tvalue\n1.0\t0.5\tsquare\n"
+    for rel in omitted:
+        path = ds / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(shared_events)
+
+    monkeypatch.chdir(ds.parent)
+    bids_preproc(
+        ds.name,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        WithInterp=False,
+        WithICA=False,
+        WithICLabel=False,
+        CommonAverageReference=False,
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    derivatives = ds / "derivatives" / "eegprep"
+    for rel, content in copied.items():
+        assert (derivatives / rel).read_bytes() == content
+    for rel in omitted:
+        assert not (derivatives / rel).exists()
+    for suffix in ("channels", "events", "electrodes"):
+        assert (derivatives / f"sub-01/eeg/sub-01_task-rest_{suffix}.tsv").is_file()
 
 
 _HASHED_RUN_OPTIONS = dict(
@@ -1077,6 +1307,128 @@ def test_report_relpath_is_relative_to_dataset_root(bids_recording, given):
     assert input_file["Relpath"] == "sub-01/eeg/sub-01_task-rest_eeg.set"
 
 
+def test_single_recording_describes_output_folder(tmp_path, bids_recording):
+    _, recording = bids_recording
+    out = tmp_path / "out"
+    no_clean = dict(
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    bids_preproc(str(recording), OutputDir=str(out), **no_clean)
+
+    desc_path = out / "dataset_description.json"
+    desc = json.loads(desc_path.read_text(encoding="utf-8"))
+    assert desc["DatasetType"] == "derivative"
+    assert desc["Name"] == "t"
+    assert desc["IsEpoched"] is False
+
+    eeg_out = out / "sub-01" / "eeg"
+    assert sorted(bids_list_eeg_files(str(out))) == [
+        str(eeg_out / "sub-01_task-rest_desc-cleaned_eeg.set"),
+        str(eeg_out / "sub-01_task-rest_desc-final_eeg.set"),
+    ]
+
+    custom = b'{"Name": "custom", "BIDSVersion": "1.9.0", "DatasetType": "derivative"}\n'
+    desc_path.write_bytes(custom)
+    bids_preproc(str(recording), OutputDir=str(out), SamplingRate=64, SkipIfPresent=False, **no_clean)
+    assert desc_path.read_bytes() == custom
+
+
+@pytest.mark.parametrize(
+    "doi",
+    [None, "doi:10.18112/openneuro.ds002680.v1.2.0", "https://doi.org/10.18112/openneuro.ds002680.v1.2.0"],
+)
+def test_single_recording_default_output_matches_folder_call(bids_recording, doi):
+    ds, recording = bids_recording
+    source = ds / "dataset_description.json"
+    desc = json.loads(source.read_text(encoding="utf-8"))
+    desc["DatasetDOI"] = doi
+    source.write_text(json.dumps(desc), encoding="utf-8")
+    no_clean = dict(
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    bids_preproc(str(recording), **no_clean)
+    desc_path = ds / "derivatives" / "eegprep" / "dataset_description.json"
+    single_text = desc_path.read_text(encoding="utf-8")
+    expected = [{"DOI": doi, "URL": "https://openneuro.org/datasets/ds002680"}] if doi else []
+    assert json.loads(single_text)["SourceDatasets"] == expected
+    assert (desc_path.parent / "sub-01" / "eeg" / "sub-01_task-rest_desc-final_eeg.set").is_file()
+
+    desc_path.write_text('{"Name": "stale", "BIDSVersion": "1.9.0"}\n', encoding="utf-8")
+    bids_preproc(str(ds), **no_clean)
+    assert desc_path.read_text(encoding="utf-8") == single_text
+
+
+def test_single_recording_reuses_read_only_output(bids_recording, caplog):
+    ds, recording = bids_recording
+    out = ds / "derivatives" / "eegprep"
+    options = dict(
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+    bids_preproc(str(recording), **options)
+    (final,) = out.rglob("*desc-final_eeg.set")
+    expected = pop_loadset(str(final))["data"]
+    desc = out / "dataset_description.json"
+    desc.unlink()
+    mode = out.stat().st_mode
+    try:
+        out.chmod(0o555)
+        if os.access(out, os.W_OK):
+            pytest.skip("Cannot enforce a read-only output directory")
+        result = bids_preproc(str(recording), ReturnData=True, **options)
+    finally:
+        out.chmod(mode)
+
+    np.testing.assert_array_equal(result["data"], expected)
+    assert not desc.exists()
+    assert str(desc) in caplog.text
+
+
+@pytest.mark.parametrize("linked", [None, "dataset", "subject"])
+def test_single_recording_output_inside_raw_dataset(bids_recording, monkeypatch, linked):
+    ds, recording = bids_recording
+    fn = recording.name
+    if linked:
+        if linked == "subject":
+            link = ds / "sub-01"
+            target = link.rename(ds.parent / "external")
+            fn = str(recording)
+        else:
+            link = ds.parent / "linked"
+            target = ds
+            fn = str(link / recording.relative_to(ds))
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except OSError as exc:
+            pytest.skip(f"Cannot create a directory symlink: {exc}")
+    monkeypatch.chdir(recording.parent)
+    no_clean = dict(
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    bids_preproc(fn, OutputDir=".", **no_clean)
+    bids_preproc(fn, OutputDir=".", **no_clean)
+
+    assert not (recording.parent / "dataset_description.json").exists()
+
+
 def test_use_hashes_ignores_report_and_stage_file_options(tmp_path):
     pytest.importorskip("bids")
     recording = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
@@ -1109,6 +1461,44 @@ def test_use_hashes_ignores_report_and_stage_file_options(tmp_path):
     # MaxMem and availableRAM_GB set the number of ASR blocks, which changes the cleaned data.
     assert len(recordings(MaxMem=128)) == 4
     assert len(recordings(availableRAM_GB=1.0)) == 6
+
+
+def test_only_modalities_without_match_warns(bids_recording, caplog):
+    ds, recording = bids_recording
+    eeg = pop_loadset(str(recording))
+    for channel in eeg["chanlocs"]:
+        channel["type"] = "EEG"
+    eeg["chanlocs"][-2]["type"] = "EOG"
+    eeg["chanlocs"][-1]["type"] = "MISC"
+    pop_saveset(eeg, str(recording))
+    out = ds / "derivatives" / "eegprep"
+
+    with caplog.at_level(logging.WARNING):
+        result = bids_preproc(
+            str(recording),
+            OutputDir=str(out),
+            NumJobs=1,
+            OnlyModalities=["EGG"],
+            ReturnData=True,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+
+    warnings = [
+        r.getMessage() for r in caplog.records if r.levelno == logging.WARNING and "OnlyModalities" in r.getMessage()
+    ]
+    assert len(warnings) == 1
+    assert "EGG" in warnings[0]
+    assert result["nbchan"] == 32
+    (report_path,) = out.rglob("*desc-report*_eeg.json")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["Errors"] == []
+    assert report["ChannelSelection"]["Applied"] is False
+    assert report["ChannelSelection"]["Reason"] == warnings[0]
 
 
 class TestCoordsToMm(unittest.TestCase):
@@ -1184,6 +1574,42 @@ def test_unused_fdt_without_read_access_does_not_block_the_cleaned_file(tmp_path
 
     assert result is not None
     assert unused.stat().st_mode & 0o777 == 0
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+@pytest.mark.skipif(os.environ.get("HDF5_USE_FILE_LOCKING", "").upper() == "FALSE", reason="HDF5 locking disabled")
+@pytest.mark.parametrize(("removed", "stage"), [("desc-picard", "ICA"), ("desc-cleaned", "CleanArtifacts")])
+def test_reprocessing_keeps_iclabel_open_in_another_process(tmp_path, removed, stage):
+    pytest.importorskip("onnxruntime")
+    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+    options = dict(NumJobs=1, WithICLabel=True, MinimizeDiskUsage=False, ReturnData=True)
+    bids_preproc(str(root), **options)
+    folder = cleaned.parent
+    (iclabel,) = folder.glob("*desc-iclabel*.set")
+    pop_saveset(pop_loadset(str(iclabel)), str(iclabel), version="7.3")
+    for desc in ("desc-final", removed):
+        (path,) = folder.glob(f"*{desc}*.set")
+        path.unlink()
+        path.with_suffix(".fdt").unlink()
+    inodes = {path: path.stat().st_ino for path in folder.iterdir() if path.suffix in (".set", ".fdt")}
+
+    with dataset_open_in_another_process(iclabel):
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+
+    assert result is None
+    for path, inode in inodes.items():
+        assert path.stat().st_ino == inode
+    (report,) = folder.glob("*desc-report*.json")
+    step = json.loads(report.read_text(encoding="utf-8"))[stage]
+    assert step["Applied"] == "Error"
+    assert "open in another program" in step["Error"]["Message"]
+    with h5py.File(iclabel) as file:
+        assert file.attrs["edited"] == 1
+
+    (result,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+    assert result is not None
 
 
 def _strict_json(path):
@@ -1448,6 +1874,50 @@ def test_report_strict_json_after_epoching_error(tmp_path):
     assert len(report["Errors"]) == 1
     assert report["CleanArtifacts"]["BurstCriterionRefTolerances"] == ["-inf", 5.5]
     assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
+
+
+def test_use_hashes_reuses_files_when_options_are_numpy_values(tmp_path):
+    pytest.importorskip("bids")
+    recording = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text('{"Name": "Test", "BIDSVersion": "1.9.0"}')
+    shutil.copy(SAMPLE_DATASET_PATH.parent / "eeglab_data_hdf5.set", recording)
+    out = tmp_path / "derivatives" / "eegprep"
+
+    def run(**options):
+        bids_preproc(
+            str(recording),
+            OutputDir=str(out),
+            NumJobs=1,
+            UseHashes=True,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            **options,
+        )
+        return sorted(p.name for p in (out / "sub-01" / "eeg").iterdir())
+
+    plain = run(
+        SamplingRate=100,
+        NumSamples=50,
+        ChannelCriterionMaxBadTime=0.5,
+        WindowCriterionTolerances=(-np.inf, 7.0),
+        Channels_ignore=["EOG1"],
+        AmicaArgs={"max_iter": 100},
+    )
+    assert any("desc-final#" in name for name in plain)
+    numpy_values = run(
+        SamplingRate=np.int64(100),
+        NumSamples=np.int32(50),
+        ChannelCriterionMaxBadTime=np.float32(0.5),
+        WindowCriterionTolerances=np.array([-np.inf, 7.0]),
+        Channels_ignore=[np.str_("EOG1")],
+        AmicaArgs={"max_iter": np.int64(100)},
+    )
+    assert numpy_values == plain
 
 
 @pytest.mark.parametrize("rerun", ["epoching off", "no events"])

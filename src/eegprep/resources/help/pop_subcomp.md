@@ -22,7 +22,11 @@ Behavior:
 
 - ICA weights and sphere matrices must already be present.
 - Data are projected back using the remaining components.
-- ICA activations and rejection flags are cleared after removal, matching EEGLAB's component-removal workflow.
+- With `[]`, a missing or empty `gcompreject` leaves the dataset unchanged.
+  If the vector contains only false values, EEGPrep still rebuilds the data
+  from all components.
+- After reconstruction, EEGPrep appends " pruned with ICA" to the set name
+  and clears ICA activations and all rejection marks.
 - With `plotag=1`, EEGPrep opens a before/after scrolling browser: black traces
   show the original channel data and red `data2` traces show the data after
   removing the selected components.

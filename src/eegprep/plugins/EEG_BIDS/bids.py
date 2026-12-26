@@ -73,7 +73,8 @@ def root_for_fpath(fn: str) -> str:
             pathparts = pathparts[:-1]
     # check if we have a 'derivatives' folder still further upstream
     if 'derivatives' in pathparts:
-        bids_root = normpath[: normpath.rfind('derivatives') - 1]
+        last = len(pathparts) - 1 - pathparts[::-1].index('derivatives')
+        bids_root = os.sep.join(pathparts[:last])
     else:
         bids_root = os.sep.join(pathparts)
     return bids_root
@@ -158,7 +159,7 @@ def gen_derived_fpath(
 
 
 def _root_anchored_config(config_path: str, root: str) -> dict:
-    """Return pybids' 'bids' configuration with entity patterns that start below root."""
+    """Return a pybids configuration with entity patterns that start below root."""
     with open(config_path) as f:
         config = json.load(f)
     # pybids searches each pattern in the absolute path and keeps the first match,
@@ -178,10 +179,15 @@ def layout_for_fpath(filepath: str, *, feature: str = "layout_for_fpath") -> bid
     try:
         return layout_cache[bids_root]
     except KeyError:
+        _, description = bids.layout.validation.validate_root(bids_root, validate=False)
+        names = ['bids']
+        if description and description.get('DatasetType') == 'derivative':
+            names.append('derivatives')
+        config_paths = bids.config.get_option('config_paths')
         layout = bids.BIDSLayout(
             bids_root,
             validate=False,
-            config=[_root_anchored_config(bids.config.get_option('config_paths')['bids'], bids_root)],
+            config=[_root_anchored_config(config_paths[name], bids_root) for name in names],
             indexer=bids.BIDSLayoutIndexer(index_metadata=False),
         )
         layout_cache[bids_root] = layout
