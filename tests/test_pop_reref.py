@@ -997,6 +997,29 @@ def test_reref_empty_reference_header_is_unknown(empty):
     pop_reref(eeg, gui=True, renderer=Renderer())
 
 
+@pytest.mark.parametrize(
+    ("refs", "expected"),
+    [
+        (["H", "G", "F", "E", "D", "C", "B", "A"], "A"),
+        (["A", "B", "B"], "B"),
+        (["A", ""], "unknown"),
+        (["unknown", "", "A", "A", "unknown"], "A"),
+    ],
+)
+def test_reref_current_reference_header_matches_eeglab_tie_break(refs, expected):
+    eeg = TestPopReref().create_simple_eeg()
+    eeg["chanlocs"] = [{"labels": f"Ch{idx + 1}", "ref": ref} for idx, ref in enumerate(refs)]
+    eeg["data"] = np.zeros((len(refs), eeg["pnts"]))
+    eeg["nbchan"] = len(refs)
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            assert spec.controls[0].string == f"Current data reference state is: {expected}"
+            return None
+
+    pop_reref(eeg, gui=True, renderer=Renderer())
+
+
 @pytest.mark.parametrize("key", ["ref", "exclude", "refloc", "interpchan"])
 @pytest.mark.parametrize("value", [0, 5, 1.5, np.nan])
 def test_reref_rejects_invalid_one_based_identifiers(key, value):
