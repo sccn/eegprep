@@ -647,9 +647,13 @@ def _plot_channel_topographies(
     chanlocs = [available[name.lower()] for name in channel_names]
     if len(chanlocs) != channel_count or channel_count < 2:
         raise ValueError("channel topographies require matching channel locations")
-    rows = len(grouped.conditions)
-    columns = len(grouped.groups)
+    rows, columns = len(grouped.conditions), len(grouped.groups)
+    # std_chantopo.m lines 108 to 112: conditions run across columns when nc >= ng.
+    conditions_across = rows >= columns
+    if conditions_across:
+        rows, columns = columns, rows
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows))
+    grid = axes.T if conditions_across else axes
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     topo_kwargs = _topoplot_options(topoplotopt)
     topo_kwargs.setdefault("colorbar", False)
@@ -660,7 +664,7 @@ def _plot_channel_topographies(
             values = _topography_values(
                 grouped.cells[condition_index][group_index], datatype, x_axis, y_axis, topotime, topofreq
             )
-            axis = axes[condition_index, group_index]
+            axis = grid[condition_index, group_index]
             if np.isfinite(values).any():
                 topoplot(values, chanlocs, axes=axis, **topo_kwargs)
             else:
