@@ -135,6 +135,12 @@ def _write_events_tsv(EEG: dict, fpath: str) -> None:
             print('\t'.join(str(r) for r in row), file=fp)
 
 
+def _epoching_skipped(report: dict) -> bool:
+    """Whether the report records a run that found nothing to epoch and kept the recording continuous."""
+    epoching = report.get("Epoching", {})
+    return epoching.get("Applied") is False and "Reason" in epoching
+
+
 def _recorded_steps(EEG: dict) -> dict:
     return json.loads(EEG['etc'].get(_CACHED_STEPS_KEY, '{}'))
 
@@ -688,10 +694,23 @@ def bids_preproc(
             StagesToGo += ['ChannelInterp']
             need_final = True
 
+        # Only a hashed report ties a skipped epoch stage to these processing options.
+        skip_recorded = SkipIfPresent and UseHashes and EpochEvents is not None and _epoching_skipped(report)
+        # Older runs could leave an epoch file beside a skip report. Repeat the stage to resolve it.
+        obsolete_epochs = skip_recorded and os.path.exists(fpath_epoch)
+        kept_continuous = False
+        if skip_recorded:
+            # A run with different epoch limits can rebuild the shared inputs without updating this report.
+            report_time = os.stat(fpath_report).st_mtime_ns
+            kept_continuous = all(
+                os.path.exists(path) and os.stat(path).st_mtime_ns <= report_time for path in needed_files
+            )
+
         if EpochEvents is not None:
-            needed_files += [fpath_epoch]
             StagesToGo += ['Epoching']
-            need_final = False
+            if not kept_continuous:
+                needed_files += [fpath_epoch]
+                need_final = False
 
         if CommonAverageReference:
             StagesToGo += ['CommonAverageReference']
@@ -703,7 +722,7 @@ def bids_preproc(
 
         # whether only the _final.set file has to be written again
         repair_final = False
-        if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
+        if SkipIfPresent and not obsolete_epochs and all(os.path.exists(fn) for fn in needed_files):
             EEG = None
             last_file_readable = True
             if ReturnData:
@@ -723,6 +742,9 @@ def bids_preproc(
                 with _lock:
                     _n_skipped.value += 1
                 return EEG
+
+        # An interrupted run must not leave the skip of an earlier run in the report.
+        report.pop("Epoching", None)
 
         try:
             # if we get here we need to process at least one stage
@@ -1144,6 +1166,14 @@ def bids_preproc(
                             else:
                                 raise
 
+                    epoched = report["Epoching"]["Applied"]
+                    if not epoched and os.path.exists(fpath_epoch):
+                        # Custom stage names or FinalDesc can reuse an earlier stage path.
+                        inputs = (fn, fpath_cln, fpath_picard, fpath_iclabel)
+                        if not any(os.path.exists(path) and os.path.samefile(path, fpath_epoch) for path in inputs):
+                            drop_stale(fpath_epoch)
+                    # The epoch file holds the interpolated data only when epochs were saved.
+                    need_final = CommonAverageReference or (WithInterp and not epoched)
                     StagesToGo.remove('Epoching')
                 else:
                     report["Epoching"] = {

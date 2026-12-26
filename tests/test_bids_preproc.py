@@ -550,6 +550,124 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
     assert filters == json.loads((fresh / sidecar).read_text())["SoftwareFilters"]
 
 
+@pytest.fixture
+def epoch_recording(tmp_path):
+    pytest.importorskip("bids")
+    (tmp_path / "dataset_description.json").write_text('{"Name": "t", "BIDSVersion": "1.9.0"}')
+    src = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    src.parent.mkdir(parents=True)
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    options = dict(
+        ReturnData=True,
+        NumJobs=1,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        CommonAverageReference=False,
+        EpochEvents=["square"],
+        EpochLimits=(-0.2, 0.5),
+    )
+    return eeg, src, options
+
+
+@pytest.mark.parametrize("interp", [False, True])
+def test_resume_after_skipped_epoching_keeps_continuous_data(tmp_path, epoch_recording, interp):
+    eeg, src, options = epoch_recording
+    out = tmp_path / "derivatives" / "eegprep"
+    pop_saveset(eeg, str(src))
+
+    def run(reuse):
+        return bids_preproc(
+            str(src), OutputDir=str(out), UseHashes=True, WithInterp=interp, SkipIfPresent=reuse, **options
+        )
+
+    def epoch_files():
+        return sorted(out.rglob("*desc-epoch*"))
+
+    first = run(False)
+    assert first["data"].shape == (32, 90, 80)
+    assert not any(out.rglob("*desc-final*.set"))
+    np.testing.assert_array_equal(run(True)["data"], first["data"])
+    old_epochs = [(path, path.read_bytes()) for path in epoch_files()]
+    assert old_epochs
+
+    eeg["event"] = [{"type": "boundary", "latency": 256.5, "duration": 30.0}]
+    eeg["urevent"] = []
+    pop_saveset(eeg, str(src))
+    forced = run(False)
+    assert forced["data"].shape == (32, 30504)
+    assert not epoch_files()
+    assert any(out.rglob("*desc-final*.set")) == interp
+    (report,) = out.rglob("*desc-report*_eeg.json")
+    assert json.loads(report.read_text())["Epoching"]["Applied"] is False
+    written = report.stat().st_mtime_ns
+
+    resumed = run(True)
+    np.testing.assert_array_equal(resumed["data"], forced["data"])
+    assert report.stat().st_mtime_ns == written
+
+    # Older runs could leave the previous epochs beside a report that recorded a skip.
+    for path, content in old_epochs:
+        path.write_bytes(content)
+    np.testing.assert_array_equal(run(True)["data"], forced["data"])
+    assert not epoch_files()
+
+
+def test_resume_rechecks_skipped_epoching_after_shared_cleaned_file_changes(tmp_path, epoch_recording):
+    eeg, src, options = epoch_recording
+    options.update(OutputDir=str(tmp_path / "derivatives" / "eegprep"), UseHashes=True)
+    boundary = {"type": "boundary", "latency": 256.5, "duration": 30.0}
+    pop_saveset(dict(eeg, event=[boundary], urevent=[]), str(src))
+    skipped = bids_preproc(str(src), SkipIfPresent=False, **options)
+    assert skipped["data"].shape == (32, 30504)
+
+    # Different epoch limits share the cleaned recording but have separate reports.
+    pop_saveset(eeg, str(src))
+    other = bids_preproc(str(src), SkipIfPresent=False, **dict(options, EpochLimits=(-0.1, 0.4)))
+    assert other["data"].shape == (32, 64, 80)
+
+    resumed = bids_preproc(str(src), SkipIfPresent=True, **options)
+    assert resumed["data"].shape == (32, 90, 80)
+    forced = bids_preproc(str(src), SkipIfPresent=False, **options)
+    np.testing.assert_array_equal(resumed["data"], forced["data"])
+
+
+def test_interrupted_epoching_does_not_keep_the_earlier_skip(tmp_path, epoch_recording, monkeypatch):
+    eeg, src, options = epoch_recording
+    options.update(OutputDir=str(tmp_path / "derivatives" / "eegprep"), UseHashes=True)
+    boundary = {"type": "boundary", "latency": 256.5, "duration": 30.0}
+    pop_saveset(dict(eeg, event=[boundary], urevent=[]), str(src))
+    assert bids_preproc(str(src), SkipIfPresent=False, **options)["data"].shape == (32, 30504)
+
+    def interrupt(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    pop_saveset(eeg, str(src))
+    with monkeypatch.context() as patch:
+        patch.setattr(importlib.import_module("eegprep.functions.popfunc.pop_epoch"), "pop_epoch", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            bids_preproc(str(src), SkipIfPresent=False, **options)
+
+    assert bids_preproc(str(src), SkipIfPresent=True, **options)["data"].shape == (32, 90, 80)
+
+
+def test_skipped_epoching_preserves_cleaned_file_with_matching_final_desc(tmp_path, epoch_recording):
+    eeg, src, options = epoch_recording
+    out = tmp_path / "derivatives" / "eegprep"
+    eeg["event"] = []
+    eeg["urevent"] = []
+    pop_saveset(eeg, str(src))
+    result = bids_preproc(
+        str(src), OutputDir=str(out), FinalDesc="desc-cleaned", UseHashes=False, SkipIfPresent=False, **options
+    )
+    cleaned = out / "sub-01" / "eeg" / "sub-01_task-rest_desc-cleaned_eeg.set"
+    assert cleaned.is_file()
+    np.testing.assert_array_equal(pop_loadset(str(cleaned))["data"], result["data"])
+
+
 @pytest.mark.parametrize("prior", ["failed", "applied"])
 def test_rerun_sidecar_filters_match_fresh_run(sidecar_recording, prior):
     if is_debug():

@@ -423,6 +423,15 @@ changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
 
+When ``bids_preproc`` skips epoching because there is nothing to epoch, the
+recording stays continuous. It removes the old ``desc-epoch`` file and its
+``.fdt`` companion for that recording. With ``WithInterp=True``, it saves the
+continuous result as ``desc-final``. With ``UseHashes=True``, the next run can
+reuse the skip recorded in the matching report. If another run has written
+a newer cleaned, ICA, or ICLabel file, ``bids_preproc`` checks for events
+again. After editing the source events, run once with ``SkipIfPresent=False``
+to pick up the changes.
+
 When cleaning, ICA or ICLabel runs again for a recording, ``bids_preproc``
 removes its matching files for later stages and rebuilds the stages you
 requested. For example, if you delete the ``desc-cleaned`` files, the next run
