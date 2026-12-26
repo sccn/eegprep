@@ -1547,6 +1547,31 @@ def test_std_precomp_ersp_rejects_a_zero_padratio():
         _sample_ersp_group({"cycles": 0, "padratio": 0})
 
 
+@pytest.mark.parametrize(
+    ("trials", "selection", "measure"),
+    [
+        ([1], [1], "ersp"),
+        ([1], [1], "itc"),
+        ([1], "components", "ersp"),
+        ([1], "components", "itc"),
+        (None, [1], "itc"),
+        ([12, 12, 1], [1], "ersp"),
+    ],
+)
+def test_std_precomp_rejects_one_trial_for_ersp_or_itc(trials, selection, measure):
+    if trials is None:
+        datasets = [pop_loadset(str(_SAMPLE_CONTINUOUS))]
+    else:
+        eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+        datasets = [pop_select(eeg, trial=list(range(1, count + 1))) for count in trials]
+    for index, dataset in enumerate(datasets, start=1):
+        dataset["subject"] = f"S{index:02d}"
+    study, alleeg = pop_study(None, datasets, name="One trial")
+    params = {"nfreqs": 8, "ntimesout": 20, "baseline": np.nan}
+    with pytest.raises(ValueError, match="ERSP can only be computed when data trials are present"):
+        std_precomp(study, alleeg, selection, erspparams=params, **{measure: "on"})
+
+
 # MATLAB R2025b, EEGLAB 7620314bc: eegprep_test_std_ersp on _SAMPLE_EPOCHS cut to `pnts` samples from
 # -156.25 ms. The 3 Hz window of std_ersp.m fits from 44 samples on; below that the lower limit stays at
 # 0 Hz. Every case returns the 16 Hz bin for all rows but the last, which is 64 Hz.
