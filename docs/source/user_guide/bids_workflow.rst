@@ -277,6 +277,12 @@ Important processing options:
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
 
+With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
+hash. A new label for a later stage reuses the saved files of the earlier
+stages, and the renamed stage is written under its new label. With ICLabel, the
+ICA file is saved only when ``MinimizeDiskUsage=False``. Without it, the ICA can
+run again.
+
 For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.
