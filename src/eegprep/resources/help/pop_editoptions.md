@@ -40,7 +40,8 @@ launch. Cancel leaves current and saved preferences unchanged. MATLAB's
 `eeg_options.m` is not modified.
 
 If the options file is a symbolic link, EEGPrep writes to the linked file
-and keeps the link.
+and keeps the link. The target folder must exist. If the linked file
+already exists, it must be writable.
 
 Programmatic calls accept named options:
 

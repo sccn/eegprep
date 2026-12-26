@@ -136,9 +136,11 @@ override the global option for that window. The override also applies to file
 panels opened from nested GUI callbacks. GUI preferences are saved to
 ``~/.eegprep/options.json`` and loaded on the next GUI/console launch.
 If the options file is a symbolic link, EEGPrep writes to the linked file
-and keeps the link. MATLAB's ``eeg_options.m`` stays unchanged. Cancel leaves
-both the current options and the file unchanged. Scripted changes stay in the
-current process unless you pass ``persist=True`` to ``pop_editoptions``.
+and keeps the link. The target folder must exist. If the linked file
+already exists, it must be writable. MATLAB's ``eeg_options.m`` stays unchanged.
+Cancel leaves both the current options and the file unchanged. Scripted
+changes stay in the current process unless you pass ``persist=True`` to
+``pop_editoptions``.
 Importing ``pop_editoptions`` does not load preferences or change
 ``EEG_OPTIONS``. A fresh ``eeglab()``/``gui()`` launch or ``eegprep-console``
 loads the file. Constructing windows or workspaces directly, or opening a GUI
