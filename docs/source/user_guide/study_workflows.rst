@@ -162,7 +162,12 @@ EEGLAB sidecar measure files.
 
 Channel precomputation matches channels by label across datasets in the merged
 montage order from ``eeg_mergelocs``. Repeated channel labels raise an error.
-A missing requested channel also raises an error unless interpolation is on.
+With ``interp='off'``, each dataset must contain at least one requested channel.
+For example, if you request Fz and Pz and only the first of two subjects has Pz,
+``std_readdata`` returns one row for Pz and two for Fz. It leaves out missing
+observations. Plot channels together only when the same datasets contribute
+to each channel. If interpolation changes which datasets contribute to a
+channel, ``std_precomp`` discards that channel's previous measures and trials.
 
 If you change the component selection with ``allcomps='on'`` or by editing
 ``STUDY['datasetinfo'][n]['comps']``, ``std_precomp`` recomputes the requested
@@ -204,7 +209,7 @@ also remove components from clusters 2 and 3, counting each component once.
 EEGPrep then fills missing requested channels by spherical interpolation
 when ``interp='on'``. The dialog enables interpolation by default. Scripts
 default to off. The original datasets stay unchanged. Set ``recompute='on'``
-after changing these options or EEGPrep will keep the cached measures.
+after changing these options to refresh measures with unchanged contributors.
 
 ``specparams`` selects the spectrum with ``specmode``. Without it, or with
 ``'psd'``, each trial gets a Welch power spectral density. The ``pop_precomp``
@@ -425,7 +430,15 @@ run ``pop_precomp(..., recompute="on")`` before plotting them again.
 
 Use ``std_checkfiles``, ``std_checkdatasession``, ``std_uniformfiles``, and
 ``std_uniformsetinds`` to audit loaded dataset consistency and cached measure
-shapes before saving or plotting group-level results. ``std_savedat`` writes
+shapes before saving or plotting group-level results. For channel measures,
+``std_checkfiles`` checks that the stored dataset identities cover the current
+STUDY and that each row matches a contributor in ``measureinfo.datasets``.
+For PAC or when that list is missing, it checks the row count against the
+number of datasets in ``ALLEEG``. After adding or replacing a dataset, run
+``std_precomp`` again. Different montages can still trigger a warning about
+nonuniform set indices even when the cached rows are correct.
+
+``std_savedat`` writes
 explicit EEGPrep-owned JSON or MATLAB-compatible measure sidecars when a
 workflow needs a durable array file alongside the ``.study`` file.
 

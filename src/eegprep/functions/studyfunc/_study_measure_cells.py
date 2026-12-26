@@ -9,7 +9,7 @@ import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
-from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
+from eegprep.functions.studyfunc._study_utils import align_component_cache, channel_dataset_positions
 
 
 @dataclass(frozen=True)
@@ -44,11 +44,19 @@ def group_channel_measures(
     expected = arrays[0].shape
     if any(array.shape != expected for array in arrays):
         raise ValueError("selected channel caches must have matching shapes")
+    dataset_ids = np.arange(1, expected[0] + 1, dtype=int)
+    cache_positions = []
+    for cache in caches or []:
+        stored = cache[_data_field(datatype)]
+        positions, current = channel_dataset_positions(study, cache, datatype.upper(), expected_rows=len(stored))
+        if cache_positions and not np.array_equal(current, dataset_ids):
+            raise ValueError("selected channel caches must have matching datasets")
+        dataset_ids = current
+        cache_positions.append(positions)
     raw = np.stack(arrays, axis=1)
     if len(arrays) == 1:
         raw = raw[:, 0, ...]
-    dataset_ids = np.arange(1, raw.shape[0] + 1, dtype=int)
-    trial_values, trialinfo = _channel_trial_cases(study, caches or [], datatype, raw.shape[0])
+    trial_values, trialinfo = _channel_trial_cases(caches or [], cache_positions, datatype, raw.shape[0])
     return _group_cases(
         study,
         raw,
@@ -249,16 +257,16 @@ def _aggregate_trials(values: np.ndarray, datatype: str) -> np.ndarray:
 
 
 def _channel_trial_cases(
-    study: dict[str, Any], caches: list[dict[str, Any]], datatype: str, dataset_count: int
+    caches: list[dict[str, Any]], cache_positions: list[np.ndarray], datatype: str, dataset_count: int
 ) -> tuple[list[np.ndarray | None], list[list[dict[str, Any]]]]:
     field = _trial_field(datatype)
     info_field = _trialinfo_field(datatype)
-    cache_positions = [
-        stored_dataset_positions(study, cache, datatype.upper(), expected_rows=len(stored))
-        if isinstance((stored := cache.get(field)), list)
-        else None
-        for cache in caches
-    ]
+    for cache in caches:
+        stored = cache.get(field)
+        if isinstance(stored, list) and len(stored) != len(cache[_data_field(datatype)]):
+            raise ValueError(
+                f"Stored {datatype.upper()} trial rows do not match their datasets. Run std_precomp again."
+            )
     values: list[np.ndarray | None] = []
     all_trialinfo: list[list[dict[str, Any]]] = []
     for current_position in range(dataset_count):
@@ -266,7 +274,7 @@ def _channel_trial_cases(
         rows: list[dict[str, Any]] = []
         for cache, positions in zip(caches, cache_positions, strict=True):
             stored = cache.get(field)
-            if positions is None or not isinstance(stored, list) or current_position >= positions.size:
+            if not isinstance(stored, list):
                 channel_trials = []
                 break
             stored_position = int(positions[current_position])

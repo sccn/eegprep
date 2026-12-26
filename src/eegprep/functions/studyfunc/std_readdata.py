@@ -15,6 +15,7 @@ from eegprep.functions.studyfunc._study_utils import (
     align_component_cache,
     all_channels_requested,
     axis_position,
+    channel_dataset_positions,
     channel_groups_holding,
     component_dataset_axis as _shared_component_dataset_axis,
     component_measure_axis as _shared_component_measure_axis,
@@ -23,7 +24,6 @@ from eegprep.functions.studyfunc._study_utils import (
     pac_dataset_identities,
     pac_request,
     range_mask,
-    stored_dataset_positions,
 )
 
 
@@ -46,8 +46,8 @@ def std_readdata(
 
     For ``datatype='erpim'``, the axes are times in ms and image line numbers.
     Smoothed sort values remain in the channel or cluster's ``erpimevents``.
-    Stored rows follow the current ``STUDY.datasetinfo`` order; uncached
-    datasets raise until ``std_precomp`` runs again.
+    Each channel returns only its contributing datasets in current
+    ``STUDY.datasetinfo`` order. Unknown datasets require a new ``std_precomp`` call.
     """
     study = ensure_study(STUDY)
     _ = design, ALLEEG, kwargs
@@ -70,12 +70,10 @@ def std_readdata(
         data = []
         for group in groups:
             raw = _data_array(group, measure)
-            positions = stored_dataset_positions(study, group, measure.upper(), expected_rows=raw.shape[0])
-            data.append(
-                _slice_measure_data(
-                    _subject_filter(raw[positions, ...], study, subject), group, measure, timerange, freqrange
-                )
-            )
+            positions, sets = channel_dataset_positions(study, group, measure.upper(), expected_rows=raw.shape[0])
+            datasetinfo = [study["datasetinfo"][number - 1] for number in sets]
+            values = _subject_filter(raw[positions, ...], datasetinfo, subject)
+            data.append(_slice_measure_data(values, group, measure, timerange, freqrange))
         _, x_axis, y_axis = data[0]
         for group, (_, x, y) in zip(groups[1:], data[1:], strict=True):
             if not np.array_equal(x, x_axis) or not np.array_equal(y, y_axis):
@@ -101,7 +99,7 @@ def std_readdata(
             data = data[:, selected, ...]
         data, x_axis, y_axis = _slice_measure_data(data, source, measure, timerange, freqrange)
         if cluster_index == 1:
-            data = _subject_filter(data, study, subject)
+            data = _subject_filter(data, study["datasetinfo"], subject)
         return study, [data], x_axis, y_axis
     raise ValueError("std_readdata requires channels or clusters/components")
 
@@ -425,11 +423,10 @@ def _range_mask(axis: np.ndarray, bounds: Any) -> np.ndarray:
     )
 
 
-def _subject_filter(data: np.ndarray, study: dict[str, Any], subject: Any) -> np.ndarray:
+def _subject_filter(data: np.ndarray, datasetinfo: list[dict[str, Any]], subject: Any) -> np.ndarray:
     subjects = _subject_values(subject)
     if not subjects:
         return data
-    datasetinfo = study.get("datasetinfo") or []
     if data.ndim == 0 or data.shape[0] != len(datasetinfo):
         raise ValueError("subject filter requires a dataset-axis cache")
     keep = [index for index, info in enumerate(datasetinfo) if str(info.get("subject") or "") in subjects]
