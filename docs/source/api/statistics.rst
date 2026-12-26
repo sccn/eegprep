@@ -40,14 +40,12 @@ Two-way factor order
 use that order for paired and unpaired designs, including statistics, degrees
 of freedom, p-values, and nonparametric outputs.
 
-This deliberately resolves an inconsistency in EEGLAB's MATLAB implementation.
-Although ``statcond`` documents rows, columns, and interaction, its unpaired
-branch forwards ``anova2_cell`` outputs in columns, rows, and interaction order.
-When translating positional unpaired MATLAB results, EEGPrep's ``rows`` value
-therefore corresponds to the second MATLAB cell and ``columns`` to the first.
-The MATLAB-shaped copies on ``matlab_stat``, ``matlab_df``, ``matlab_pvalue``,
-and ``matlab_surrogate`` keep that unpaired cell order. Paired two-way cells
-stay in row, column, interaction order.
+The MATLAB cells in ``matlab_stat``, ``matlab_df``, ``matlab_pvalue``, and
+``matlab_surrogate`` also list rows, columns, and interaction for both designs,
+matching EEGLAB since `sccn/eeglab#1098 <https://github.com/sccn/eeglab/pull/1098>`_.
+For example, ``matlab_stat[0, 0]`` holds the row effect.
+When comparing unpaired results with older EEGLAB versions, swap cells 1
+and 2 of the older output because it lists columns first.
 
 ``statcond`` accepts the same options as keywords or as positional name/value
 pairs. ``mode`` selects the method when it is non-empty. ``verbose`` defaults

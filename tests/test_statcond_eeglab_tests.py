@@ -134,6 +134,7 @@ def _assert_python_ttest_regression(actual, reference, arguments) -> None:
 # length, and repeated-measures cancellation. The MATLAB backend keeps the
 # stored zero tolerance.
 _PYTHON_ANOVA_REGRESSION_CASES = frozenset({*range(3, 7), *range(15, 31)})
+_COLUMNS_FIRST_CASES = frozenset({6, 27, 28, 29, 30})
 _FLOAT64_UNIT_ROUNDOFF = np.float64(2.0**-53)
 # Measured betainc evaluation allowance, in multiples of u = 2^{-53}.
 # Not derived from the sum-of-squares operation count. One constant covers
@@ -292,9 +293,8 @@ def _anova_f_tolerances(arguments: list) -> list:
     ``Σ|term| / |sum|`` per element, because ``anova1rm_cell.m`` and
     ``anova2rm_cell.m`` subtract those terms. The unpaired factor is 1 because
     EEGLAB's ``anova1_cell`` delegates to the two-pass ``anova2_cell``, and the
-    tolerance is ``4 * N * u``. Paired two-way effects are row, column,
-    interaction. Unpaired two-way effects follow ``anova2_cell`` and are
-    column, row, interaction.
+    tolerance is ``4 * N * u``. Both designs use row, column, interaction
+    order for two-way effects.
     """
 
     grid = _regression_grid(arguments)
@@ -482,6 +482,11 @@ def _statcond_regression_test(number):
                 _assert_python_ttest_regression(actual, expected, arguments)
                 return
             if number in _PYTHON_ANOVA_REGRESSION_CASES:
+                if number in _COLUMNS_FIRST_CASES:
+                    # Recorded before sccn/eeglab#1098. Remove when sccn/eeglab_tests#25 is pinned.
+                    expected = expected.copy()
+                    for index in range(3):
+                        expected[0, index] = expected[0, index][:, [1, 0, 2]]
                 _assert_python_anova_regression(actual, expected, arguments)
                 return
         _assert_matlab_value(
