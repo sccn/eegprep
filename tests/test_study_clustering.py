@@ -951,6 +951,18 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     assert [axis.get_title() for axis in figure.axes] == ["ParentCluster (1 ICs)"]
     plt.close(figure)
 
+    child = {"name": "Cls 2", "sets": [[1] * 8], "comps": list(range(1, 9))}
+    sample = {**study, "cluster": [study["cluster"][0], child]}
+    together, figure = std_topoplot(sample, alleeg, clusters=2, mode="together")
+    title = figure.axes[0].get_title()
+    plt.close(figure)
+    apart, figure = std_topoplot(sample, alleeg, clusters=2, mode="apart")
+    titles = [axis.get_title() for axis in figure.axes]
+    plt.close(figure)
+    np.testing.assert_array_equal(together["cluster"][1]["topo"], apart["cluster"][1]["topo"])
+    assert title == "Cls 2 (1 Ss, 8 ICs)"
+    assert titles == [title, *(f"S1/IC{comp}" for comp in range(1, 9))]
+
     study, alleeg = pop_preclust(study, alleeg, preproc=[{"measure": "scalp", "npca": 3, "norm": 1, "weight": 1}])
     study = pop_clust(study, alleeg, clus_num=2, random_state=11)
     comps = study["cluster"][1]["comps"]
@@ -959,5 +971,18 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     maps = np.asarray(cluster["topoall"]) * np.asarray(cluster["topopol"])[:, None]
     np.testing.assert_allclose(maps, winv[:, np.asarray(comps) - 1].T)
     titles = [axis.get_title() for axis in figure.axes if axis.get_visible()]
-    assert titles == [f"{cluster['name']} mean", *(f"S1/IC{comp}" for comp in comps)]
     plt.close(figure)
+    assert titles == [f"{cluster['name']} (1 Ss, {len(comps)} ICs)", *(f"S1/IC{comp}" for comp in comps)]
+
+
+@pytest.mark.parametrize(("sets", "count"), [([[1, 2]], 2), ([[1, 1], [2, 2]], 1)])
+def test_std_topoplot_counts_dataset_indices_in_first_row(sets, count):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = [dict(eeg, subject="S1", condition=condition) for condition in ("A", "B")]
+    study, alleeg = pop_study(None, datasets, name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    study["cluster"].append({"name": "Cls 2", "sets": sets, "comps": [1, 2]})
+    _, figure = std_topoplot(study, alleeg, clusters=2)
+    title = figure.axes[0].get_title()
+    plt.close(figure)
+    assert title == f"Cls 2 ({count} Ss, 2 ICs)"
