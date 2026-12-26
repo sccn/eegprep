@@ -2942,5 +2942,82 @@ def test_std_erpplot_topography_draws_maps_of_a_loaded_dataset():
     study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
     labels = [channel["labels"] for channel in alleeg[0]["chanlocs"]]
     *_, figure = eegprep.std_erpplot(study, alleeg, channels=labels, topotime=[100, 200])
-    assert len(figure.axes) == 1
-    plt.close(figure)
+    try:
+        scalp, bar = figure.axes
+        assert scalp.images[0].colorbar.ax is bar
+    finally:
+        plt.close(figure)
+
+
+def _sample_topography_study(*, constant=False):
+    first = pop_loadset(str(_SAMPLE_EPOCHS))
+    first.update(subject="S1", condition="A")
+    if constant:
+        first["data"].fill(0)
+    second = deepcopy(first)
+    second.update(condition="B", data=3 * first["data"], icaact=[])
+    study, alleeg = pop_study(None, [first, second], name="Sample study")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["A", "B"])
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
+    return study, alleeg, [channel["labels"] for channel in alleeg[0]["chanlocs"]]
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"topoplotopt": {"maplimits": [-1, 1], "colorbar": "on", "colormap": "viridis"}},
+        {"caxis": [-7, 14]},
+        {"ylim": [-7, 14]},
+        {"caxis": [-7, 14], "ylim": [-1, 1]},
+    ],
+)
+def test_std_erpplot_topography_shares_channel_limits(options):
+    study, alleeg, labels = _sample_topography_study()
+    window = [101.5625, 203.125]
+    _, cells, times, figure = std_erpplot(study, alleeg, channels=labels, topotime=window, **options)
+    try:
+        mask = (times >= window[0]) & (times <= window[1])
+        means = [cell[mask].mean(axis=(0, 2)) for cell in cells]
+        limits = [-7, 14] if "caxis" in options or "ylim" in options else [np.min(means), np.max(means)]
+        for axis in figure.axes[:2]:
+            np.testing.assert_array_equal(axis.images[0].get_clim(), limits)
+        first, second, bar = figure.axes
+        assert first.images[0].colorbar.ax is bar
+        assert first.images[0].colorbar.cmap == second.images[0].get_cmap()
+        np.testing.assert_array_equal(bar.get_ylim(), limits)
+        np.testing.assert_allclose(bar.get_yticks(), np.linspace(*limits, 5))
+    finally:
+        plt.close(figure)
+
+
+@pytest.mark.parametrize("options", [{"colorbar": "off"}, {"style": "blank"}])
+def test_std_erpplot_topography_omits_colorbar(options):
+    study, alleeg, labels = _sample_topography_study()
+    *_, figure = std_erpplot(study, alleeg, channels=labels, topotime=[100, 200], topoplotopt=options)
+    try:
+        assert len(figure.axes) == 2
+    finally:
+        plt.close(figure)
+
+
+def test_std_erpplot_topography_constant_maps_match_colorbar():
+    study, alleeg, labels = _sample_topography_study(constant=True)
+    *_, figure = std_erpplot(study, alleeg, channels=labels, topotime=[100, 200])
+    try:
+        first, second, bar = figure.axes
+        assert first.images[0].get_clim() == second.images[0].get_clim() == bar.get_ylim()
+        assert bar.get_ylim()[0] < 0 < bar.get_ylim()[1]
+    finally:
+        plt.close(figure)
+
+
+def test_std_itcplot_topography_labels_zero_on_symmetric_scale():
+    study, alleeg, labels = _sample_topography_study()
+    study, alleeg = std_precomp(study, alleeg, "channels", itc="on", erspparams=_SMALL_GRID)
+    *_, figure = std_itcplot(study, alleeg, channels=labels, topotime=500, topofreq=8, caxis=[-0.5, 0.5])
+    try:
+        _, _, bar = figure.axes
+        np.testing.assert_array_equal(bar.get_yticks(), [-0.5, -0.25, 0, 0.25, 0.5])
+    finally:
+        plt.close(figure)
