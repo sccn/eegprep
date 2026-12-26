@@ -249,7 +249,7 @@ def test_pop_readedf_counts_a_gap_from_one_sample_on(tmp_path: Path, last_start:
 def test_bids_import_keeps_the_boundaries_of_an_edf_d_file() -> None:
     from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 
-    eeg, srate, _times_sec, report = load_raw_eeg_file(str(_GAPS), dtype=np.float64)
+    eeg, srate, report = load_raw_eeg_file(str(_GAPS), dtype=np.float64)
 
     assert report["ImporterUsed"] == "read_edf_bdf"
     assert srate == 50
