@@ -90,6 +90,11 @@ documented two-tailed output contract directly; FieldTrip's internal
 ``correcttail='alpha'`` representation instead pairs a one-tail probability
 with a halved alpha threshold.
 
+With ``mcorrect="fdr"``, ``statcondfieldtrip`` uses FieldTrip's Benjamini-Yekutieli
+correction. It is stricter than the default Benjamini-Hochberg correction in
+``eegprep.fdr``. Undefined tests count toward the number of comparisons but
+are never marked significant.
+
 Paired one-way and two-way ANOVA are rejected because the maintained EEGLAB
 test disables those FieldTrip paths. Use ``statcond`` for the supported paired
 and two-way ANOVA designs without FieldTrip correction.
@@ -128,6 +133,12 @@ explicitly unsupported.
 
 Multiple Comparisons and Surrogates
 ===================================
+
+``stat_surrogate_pvals`` counts the observation and near ties in each tail,
+giving ``(count + 1) / (n + 1)`` for ``n`` surrogates and doubling the smaller
+tail probability up to a maximum of 1 for a two sided test.
+A NaN observation gives NaN for that test alone, while a NaN surrogate
+stays in the denominator and counts in neither tail.
 
 .. autosummary::
    :toctree: generated/
