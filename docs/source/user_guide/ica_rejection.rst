@@ -183,6 +183,11 @@ installs (``uv add "eegprep[iclabel]"``):
 ``EEG["etc"]["ic_classification"]["ICLabel"]["classifications"]``. The class
 order is Brain, Muscle, Eye, Heart, Line Noise, Channel Noise, and Other.
 
+With ``return_com=True``, ``pop_subcomp`` returns one history command for two or
+more datasets even when you keep every component. If you keep every component
+in a single dataset, the command is empty, including when you pass the
+dataset in a list.
+
 GUI Review
 ==========
 
