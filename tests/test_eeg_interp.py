@@ -109,6 +109,70 @@ def test_request_for_a_channel_without_location_returns_the_dataset_unchanged(me
     np.testing.assert_array_equal(out["data"], original)
 
 
+@pytest.mark.parametrize(
+    "order, selection, expected",
+    [
+        ("reverse", np.array([31, 8, 19, 4]), [2, 25, 14, 29]),
+        ("rotate_left", np.array([[31], [8], [19], [4]]), [[30], [7], [18], [3]]),
+    ],
+)
+def test_reordering_preserves_dipfit_electrodes(order, selection, expected):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    eeg["dipfit"] = {"chansel": selection.copy()}
+    locations = list(eeg["chanlocs"])
+    requested = locations[::-1] if order == "reverse" else locations[1:] + locations[:1]
+    original = eeg["data"].copy()
+    labels = [loc["labels"] for loc in locations]
+
+    out = eeg_interp(eeg, requested, "spherical")
+
+    selected = out["dipfit"]["chansel"]
+    assert isinstance(selected, np.ndarray)
+    np.testing.assert_array_equal(selected, expected)
+    old_rows = selection.ravel() - 1
+    new_rows = selected.ravel() - 1
+    assert [out["chanlocs"][i]["labels"] for i in new_rows] == [labels[i] for i in old_rows]
+    np.testing.assert_array_equal(out["data"][new_rows], original[old_rows])
+    np.testing.assert_array_equal(eeg["dipfit"]["chansel"], selection)
+    np.testing.assert_array_equal(eeg["data"], original)
+    assert [loc["labels"] for loc in eeg["chanlocs"]] == labels
+
+
+def test_reordering_remaps_dipfit_list_without_ica():
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    for field in ("icasphere", "icaweights", "icawinv", "icaact", "icachansind"):
+        eeg[field] = np.array([])
+    eeg["dipfit"] = {"chansel": [31, 8, 19, 4]}
+
+    out = eeg_interp(eeg, list(eeg["chanlocs"])[::-1], "spherical")
+
+    assert out["dipfit"]["chansel"] == [2, 25, 14, 29]
+    assert eeg["dipfit"]["chansel"] == [31, 8, 19, 4]
+
+
+@pytest.mark.parametrize("restore", [False, True], ids=["same_order", "restore_channel_10"])
+def test_dipfit_indices_stay_unchanged_without_a_pure_reorder(restore):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    locations = list(eeg["chanlocs"])
+    if restore:
+        eeg = pop_select(eeg, nochannel=[9])
+    eeg["dipfit"] = {"chansel": [31, 8, 19, 4]}
+
+    out = eeg_interp(eeg, locations, "spherical")
+
+    assert out["dipfit"]["chansel"] == [31, 8, 19, 4]
+
+
+@pytest.mark.parametrize("dipfit", [{}, {"chansel": []}, {"chansel": ["Oz", "FC1"]}])
+def test_reordering_leaves_dipfit_without_numeric_indices_unchanged(dipfit):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    eeg["dipfit"] = copy.deepcopy(dipfit)
+
+    out = eeg_interp(eeg, list(eeg["chanlocs"])[::-1], "spherical")
+
+    assert out["dipfit"] == dipfit
+
+
 def test_own_channel_locations_with_unlocated_channels_return_the_dataset_unchanged():
     # eeg_interp.m line 146: the same number of channels is a return before any interpolation
     eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
