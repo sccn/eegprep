@@ -126,11 +126,15 @@ def group_component_measures(
     erp_rows = []
     if datatype == "erp":
         metadata = _erp_members(study, alleeg, cache, aligned, pairs)
-        if cluster_index != 1:
-            # A shared ICA can span several child columns. Keep the requested case order.
-            cases = {metadata[pair].case for pair in selected}
-            selected.extend(pair for pair, member in metadata.items() if member.case in cases)
-        selected = list(dict.fromkeys(selected))
+        if cluster_index == 1:
+            selected = list(dict.fromkeys(selected))
+        else:
+            # Keep the requested case order even when a design cell excludes the selected column.
+            by_case: dict[int, list[tuple[int, int]]] = {metadata[pair].case: [] for pair in selected}
+            for pair, member in metadata.items():
+                if member.case in by_case:
+                    by_case[member.case].append(pair)
+            selected = [pair for members in by_case.values() for pair in members]
         erp_rows = [metadata[pair] for pair in selected]
     rows = []
     dataset_ids = []

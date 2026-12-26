@@ -2016,6 +2016,10 @@ def test_pooled_erp_parent_and_child_polarity():
         np.testing.assert_array_equal(result["cluster"][0]["erpdata"], raw)
         assert result["cluster"][1]["sets"] == sets
         assert "topo" not in result["cluster"][0]
+    separate = std_makedesign(study, alleeg, 1, variable1="condition", values1=["c1", "c2"], delfiles="off")
+    reordered = std_erpplot(separate, alleeg, clusters=2, components=[2, 1], noplot="on")[1]
+    np.testing.assert_allclose(reordered, raw[:, [0, 13]].transpose(0, 2, 1) * [-1, 1])
+
     study["cluster"][1] = {"name": "Child", "sets": [[1, 1], [2, np.nan]], "comps": [14, 1]}
     selected = std_erpplot(study, alleeg, clusters=2, components=[2], noplot="on")[1]
     np.testing.assert_allclose(selected[0], -raw[0, [0]].T)
