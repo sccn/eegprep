@@ -139,9 +139,12 @@ def _estimate_unit(window: Window, labels: tuple[str, ...], rows: list[int]) -> 
     if not spreads:
         unmeasured = ", ".join(label for label, spread in measured if spread is None)
         flat = ", ".join(label for label, spread in measured if spread == 0)
-        reasons = [f"too few finite samples: {unmeasured}"] * bool(unmeasured) + [f"flat: {flat}"] * bool(flat)
+        reasons = [
+            f"{why}: {names}" for why, names in (("too few finite samples", unmeasured), ("flat", flat)) if names
+        ]
         raise ValueError(
-            f"to_eeg cannot estimate a unit, because no channel without one has a signal to measure ({'; '.join(reasons)})"
+            "to_eeg cannot estimate a unit, because no channel without one has a signal to measure "
+            f"({'; '.join(reasons)})"
         )
     spread = float(np.median(spreads))
     unit = min(
@@ -201,7 +204,8 @@ def _unit_factors(
 
     if all(factor is None for factor in factors):
         raise ValueError(
-            f"to_eeg found no channel in a voltage unit (V, mV or uV); the units stated are {sorted(set(map(str, stated)))}"
+            "to_eeg found no channel in a voltage unit (V, mV or uV); "
+            f"the units stated are {sorted(set(map(str, stated)))}"
         )
     if len(set(stated)) == 1 and not unknown:
         return factors, None
@@ -298,21 +302,29 @@ def to_eeg(window: Window, *, dataset_id: str, store: str, index_digest: str, es
     ``data`` is channels by samples, float64, in microvolts: each channel that states V, mV
     or uV is converted by its own unit. A channel that states another unit (``Boolean``,
     ``DegC``, ``%``) keeps its values as they are, except that a voltage spelled another way
-    (``nV``, ``uv``, ``microvolts``) on a channel typed EEG, or untyped, raises ``ValueError``
-    naming the channel and the unit. A window in which no channel is a voltage raises
-    ``ValueError`` too. ``times`` is in milliseconds and ``xmin`` is 0 whatever the
-    window's ``start_sample``, as EEGLAB reads a continuous recording. ``etc["nemar"]`` records where the data came from: dataset, store, the
-    SHA-256 of the index it was read against (``index_digest``, from
-    :func:`~eegprep_lean.index_sha256`) and this reader's version.
+    (``nV``, ``uv``, ``uVrms``, ``[mV]``) on a channel typed EEG, or untyped, raises
+    ``ValueError`` naming the channel and the unit. A window in which no channel is a
+    voltage raises ``ValueError`` too.
 
-    A channel can also state no unit: None, blank or ``n/a``, or a window with neither ``unit``
-    nor ``units`` set. One of a type other than EEG
-    keeps its values. For one typed EEG, or untyped, ``to_eeg`` raises ``ValueError`` naming
-    the channel, unless ``estimate_units`` is set. Then those channels share one estimate:
-    the unit among V, mV and uV that puts the median of their robust spreads (1.4826 times
-    the median absolute deviation, flat channels left out) nearest 20 microvolts on a log
-    scale. It raises ``ValueError`` when that spread is outside 0.6 to 600 microvolts, or
-    when every one of them is flat.
+    ``times`` is in milliseconds and ``xmin`` is 0 whatever the window's ``start_sample``,
+    as EEGLAB reads a continuous recording. ``etc["nemar"]`` records where the data came
+    from: dataset, store, the SHA-256 of the index it was read against (``index_digest``,
+    from :func:`~eegprep_lean.index_sha256`) and this reader's version.
+
+    A channel can also state no unit: None, blank, ``n/a``, ``nan``, ``none``, ``unknown`` or
+    the like. In a window with neither ``unit`` nor ``units`` set, no channel states one. Such
+    a channel keeps its values when its type is not EEG. When it is typed EEG, or untyped,
+    ``to_eeg`` raises ``ValueError`` naming it, unless ``estimate_units`` is set.
+
+    With ``estimate_units`` those channels share one estimate. The spread of each full second
+    of a channel is 1.4826 times the median absolute deviation from that second's median, and
+    the channel's spread is the median over its seconds with at least half their samples
+    finite. The estimate is the unit among V, mV and uV that puts the median over the
+    channels, flat ones left out, nearest 20 microvolts on a log scale. It raises
+    ``ValueError`` when that spread is outside 0.6 to 600 microvolts, when the window is
+    shorter than one second, or when no channel has a signal to measure. It trusts
+    ``Window.types``, and EEG whose true spread is outside that range is refused or read as
+    the next unit, so check it against what is known about the recording.
 
     ``etc["nemar"]["units"]`` is there when the channels state different units or an estimate
     ran. Its ``channels`` has, for each channel, ``label``, ``stated``, ``factor`` (None when

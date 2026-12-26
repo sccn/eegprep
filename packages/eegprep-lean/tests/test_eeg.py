@@ -514,6 +514,7 @@ class TestEstimatedUnits:
         data = noise(20.0, 20.0)
         data[0, :5000] = np.nan
         data[0, 5000:9000] = np.inf
+        data[0, 9000::3] = -np.inf
         data[1] = np.nan
 
         eeg = to_eeg(mixed(data, ("n/a", "n/a")), **IDS, estimate_units=True)
@@ -551,6 +552,20 @@ class TestEstimatedUnits:
         eeg = to_eeg(mixed(short, ("n/a",)), **IDS, estimate_units=True)
 
         assert eeg["etc"]["nemar"]["units"]["estimate"]["spread_uv"] == pytest.approx(20.0, rel=0.2)
+
+    def test_one_full_second_is_enough(self) -> None:
+        eeg = to_eeg(mixed(noise(20.0, 20.0)[:, :250], ("n/a", "n/a")), **IDS, estimate_units=True)
+
+        assert eeg["etc"]["nemar"]["units"]["estimate"]["unit"] == "uV"
+
+    def test_the_spread_is_that_of_the_typical_second_of_the_whole_recording(self) -> None:
+        """240 seconds, the first 90 of them an artifact 20 times as large."""
+        data = np.tile(noise(20.0), 3)
+        data[:, : 90 * 250] *= 20.0
+
+        eeg = to_eeg(mixed(data, ("n/a",)), **IDS, estimate_units=True)
+
+        assert eeg["etc"]["nemar"]["units"]["estimate"]["spread_uv"] == pytest.approx(20.0, rel=0.1)
 
     @pytest.mark.parametrize("n_samples", [1, 2, 25, 249])
     def test_less_than_one_second_is_refused_and_not_called_flat(self, n_samples: int) -> None:
