@@ -17,7 +17,7 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 
 
-_COMPONENT_CACHE_FIELDS = ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topo")
+_COMPONENT_CACHE_FIELDS = ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topodata")
 
 
 def checked_study_and_datasets(

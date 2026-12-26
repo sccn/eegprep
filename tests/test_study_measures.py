@@ -38,7 +38,9 @@ from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_createclust import std_createclust
 from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_erspplot import std_erspplot
 from eegprep.functions.studyfunc.std_interp import std_interp
@@ -54,6 +56,7 @@ from eegprep.functions.studyfunc.std_readdata import (
     std_readerp,
     std_readtopo,
 )
+from eegprep.functions.studyfunc.std_rmalldatafields import std_rmalldatafields
 from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
 from tests.eeglab_tests.backend import call_matlab
@@ -687,6 +690,50 @@ def test_readers_refuse_renamed_subject(precomputed_reader_pair):
     for measure in _PRECLUST_CACHED_MEASURES:
         with pytest.raises(ValueError, match="std_precomp"):
             std_preclust(study, alleeg, 1, {"measure": measure, "npca": 3})
+
+
+def test_std_topoplot_preserves_component_maps(distinct_ica_subjects):
+    study, alleeg = pop_study(None, deepcopy(distinct_ica_subjects[:2]), name="Scalp maps")
+    study["datasetinfo"][0]["comps"] = [1, 4]
+    study["datasetinfo"][1]["comps"] = [2, 3]
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="off")
+    study["datasetinfo"].reverse()
+    study, alleeg = std_checkset(study, alleeg[::-1])
+    study = std_createclust(study, alleeg, clusterind=[1, 2, 1, 2])
+
+    original = {}
+    for index in (1, 2):
+        _, maps, channels = std_readtopo(study, alleeg, clusters=index)
+        original[index] = maps[0].copy(), channels.copy()
+    np.testing.assert_array_equal(original[2][0], [alleeg[0]["icawinv"][:, 1], alleeg[1]["icawinv"][:, 0]])
+
+    plots = []
+    for _ in range(2):
+        study, fig = std_topoplot(study, alleeg, clusters=1, figure="off")
+        try:
+            parent = study["cluster"][0]
+            plots.append(tuple(np.array(parent[field]) for field in ("topo", "topoall", "topopol")))
+        finally:
+            plt.close(fig)
+
+    for index, (expected, axis) in original.items():
+        _, maps, channels = std_readtopo(study, alleeg, clusters=index)
+        np.testing.assert_array_equal(maps[0], expected)
+        np.testing.assert_array_equal(channels, axis)
+    for first, second in zip(*plots, strict=True):
+        np.testing.assert_array_equal(first, second)
+    mean, aligned, polarity = plots[1]
+    np.testing.assert_array_equal(mean, aligned.mean(axis=0))
+    raw = original[1][0]
+    flat = raw.reshape(-1, raw.shape[-1])
+    np.testing.assert_array_equal(aligned * polarity[:, None], flat[~np.isnan(flat).all(axis=1)])
+
+    _, report = std_checkfiles(study, alleeg, return_report=True)
+    assert report["measure_cache"]["checked"] == [
+        {"group": "cluster", "index": 1, "field": "topodata", "shape": list(raw.shape)}
+    ]
+    cleared = std_rmalldatafields(study, "components")
+    assert {"topodata", "topo", "topoall", "topopol"}.isdisjoint(cleared["cluster"][0])
 
 
 def test_readers_after_reorder_datasets(precomputed_reader_pair, fresh_reordered_reader_study, distinct_ica_subjects):
@@ -2045,7 +2092,7 @@ def test_component_precompute_allcomps_keeps_every_dataset_component(full, short
     assert cluster["sets"][0] == [1] * n1 + [2] * n2
     assert cluster["comps"] == list(range(1, n1 + 1)) + list(range(1, n2 + 1))
     assert cluster["measureinfo"]["components"] == list(range(1, 33))
-    for field in ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topo"):
+    for field in ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topodata"):
         values = np.asarray(cluster[field])
         alone = np.asarray(reference["cluster"][0][field])
         np.testing.assert_array_equal(values[full], alone[0])
@@ -2107,7 +2154,7 @@ def test_std_precomp_components_drop_measures_of_another_selection():
     study, alleeg = std_precomp(study, alleeg, "components", erp="on", scalp="on")
     study, alleeg = std_precomp(study, alleeg, "components", spec="on", allcomps="on")
 
-    assert {"erpdata", "erptimes", "topo"}.isdisjoint(study["cluster"][0])
+    assert {"erpdata", "erptimes", "topodata"}.isdisjoint(study["cluster"][0])
     with pytest.raises(ValueError, match="have not been precomputed"):
         std_readerp(study, alleeg, clusters=1, components=[1])
 
@@ -2247,7 +2294,7 @@ def test_pop_precomp_gui_ersp_respects_ntimesout():
     assert len(study["changrp"][0]["ersptimes"]) == 12
 
 
-def test_pop_precomp_gui_components_scalp_only_populates_topo():
+def test_pop_precomp_gui_components_scalp_only_populates_topodata():
     eeg = create_test_eeg_with_ica(n_channels=4, n_samples=64, n_trials=3, n_components=2)
     eeg.update({"subject": "S01", "condition": "target"})
     study, datasets = pop_study(None, [eeg], name="Scalp only study")
@@ -2255,7 +2302,7 @@ def test_pop_precomp_gui_components_scalp_only_populates_topo():
 
     study, _datasets, command = pop_precomp(study, datasets, "components", gui=True, renderer=renderer, return_com=True)
 
-    topo = np.asarray(study["cluster"][0]["topo"], dtype=float)
+    topo = np.asarray(study["cluster"][0]["topodata"], dtype=float)
     assert topo.shape == (1, 2, 4)
     assert np.all(np.isfinite(topo))
     assert "scalp='on'" in command

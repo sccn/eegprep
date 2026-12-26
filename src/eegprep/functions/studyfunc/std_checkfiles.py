@@ -47,7 +47,7 @@ def _measure_cache_report(study: dict[str, Any], dataset_count: int) -> dict[str
         for index, group in enumerate(study.get(group_name) or [], start=1):
             if not isinstance(group, dict):
                 continue
-            for field in ("erpdata", "specdata", "erspdata", "itcdata", "topo", "pacdata"):
+            for field in ("erpdata", "specdata", "erspdata", "itcdata", "topodata", "pacdata"):
                 if field not in group:
                     continue
                 planes = _measure_planes(group[field])

@@ -413,9 +413,13 @@ independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
 
-For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
-member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
-plotted cluster.
+With ``scalp="on"``, ``std_precomp`` stores the original component maps in
+``STUDY["cluster"][0]["topodata"]``. You can plot the parent cluster again
+or use ``std_readtopo`` to read the original maps for the parent or a child
+cluster from the returned ``STUDY`` without repeating ``std_precomp``.
+
+``std_topoplot`` stores the mean map (``topo``), polarity-aligned member maps
+(``topoall``), and their signs (``topopol``) separately on each plotted cluster.
 
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using
