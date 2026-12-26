@@ -64,7 +64,8 @@ def reference_case(request):
     data = recording['data'][:, :32]
     srate = recording['srate']
     eeg = eeg_emptyset()
-    eeg.update(data=data, nbchan=2, pnts=32, trials=1, srate=srate, xmax=31 / srate, ref=ref)
+    # MATLAB linspace in eeg_checkset requires the sample count as a double.
+    eeg.update(data=data, nbchan=2.0, pnts=32.0, trials=1.0, srate=srate, xmax=31 / srate, ref=ref)
     if channel_refs != ():
         fields = [('labels', object)]
         if channel_refs is not None:
