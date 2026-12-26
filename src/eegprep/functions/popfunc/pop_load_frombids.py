@@ -328,11 +328,12 @@ def pop_load_frombids(
                     warnings.simplefilter('ignore')
                     max_coord = np.nanmax(np.abs(coords))
                 if not np.isnan(max_coord):
+                    # All three limits represent the same length of 0.2 m.
                     if max_coord < 0.2:
                         coord_units = 'm'
-                    elif max_coord < 2:
-                        coord_units = 'cm'
                     elif max_coord < 20:
+                        coord_units = 'cm'
+                    elif max_coord < 200:
                         coord_units = 'mm'
                     else:
                         coord_units = ''
