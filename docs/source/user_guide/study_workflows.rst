@@ -315,7 +315,8 @@ For example, pass ``topotime=[100, 200]`` to ``std_erpplot`` with the channels
 you want to compare. To use the same scale across figures, set
 ``caxis=[-7, 14]`` in each call. This overrides the measure limits
 (``ylim`` for ERPs and spectra, ``ersplim`` for ERSP, or ``itclim`` for ITC).
-To hide the bar while keeping the shared scale, pass
+The limits must be two finite increasing values, or the function stops with an
+error. To hide the bar while keeping the shared scale, pass
 ``topoplotopt={"colorbar": "off"}``.
 
 ERP images

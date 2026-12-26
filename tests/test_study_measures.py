@@ -54,6 +54,7 @@ from eegprep.functions.studyfunc.std_readdata import (
     std_readerp,
     std_readtopo,
 )
+from eegprep.functions.studyfunc.std_specplot import std_specplot
 from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
 from tests.eeglab_tests.backend import call_matlab
@@ -3021,3 +3022,26 @@ def test_std_itcplot_topography_labels_zero_on_symmetric_scale():
         np.testing.assert_array_equal(bar.get_yticks(), [-0.5, -0.25, 0, 0.25, 0.5])
     finally:
         plt.close(figure)
+
+
+def test_topography_rejects_color_limits_that_do_not_increase():
+    study, alleeg, labels = _sample_topography_study()
+    study, alleeg = std_precomp(study, alleeg, "channels", spec="on", ersp="on", itc="on", erspparams=_SMALL_GRID)
+    window = {"topotime": [100, 200]}
+    grid = {"topotime": 500, "topofreq": 8}
+    cases = [
+        (std_erpplot, {**window, "caxis": [14, -7]}),
+        (std_erpplot, {**window, "caxis": [5, 5]}),
+        (std_erpplot, {**window, "caxis": 5}),
+        (std_erpplot, {**window, "caxis": [-1, 0, 1]}),
+        (std_erpplot, {**window, "caxis": [np.nan, 5]}),
+        (std_erpplot, {**window, "caxis": [-np.inf, 5]}),
+        (std_specplot, {"topofreq": 10, "ylim": [5, 5]}),
+        (std_erspplot, {**grid, "ersplim": [3, -3]}),
+        (std_itcplot, {**grid, "caxis": [0.5, -0.5]}),
+    ]
+    before = plt.get_fignums()
+    for plot, options in cases:
+        with pytest.raises(ValueError, match="two finite increasing values"):
+            plot(study, alleeg, channels=labels, **options)
+    assert plt.get_fignums() == before
