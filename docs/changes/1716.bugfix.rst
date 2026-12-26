@@ -1,3 +1,6 @@
 ``pop_load_frombids`` now keeps extra ``events.tsv`` columns filled with
 ``n/a`` as ``NaN`` on each event. An explicit ``n/a`` in the ``epoch`` column
 leaves the event unassigned to any trial.
+A separate ``type`` column no longer replaces the selected event labels,
+even when filled. If the table has no ``trial_type`` column, the importer
+keeps those extra values as ``trial_type``.

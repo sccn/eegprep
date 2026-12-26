@@ -222,6 +222,20 @@ def test_pop_load_frombids_prefers_trial_type_over_type(tmp_path: Path, first: s
         assert [event["type"] for event in rows] == ["X", "Y"]
 
 
+@pytest.mark.parametrize(("values", "expected"), [(("S1", "S2"), ["S1", "S2"]), (("n/a", "n/a"), [np.nan, np.nan])])
+def test_pop_load_frombids_keeps_type_as_trial_type(
+    tmp_path: Path, values: tuple[str, str], expected: list[str] | list[float]
+) -> None:
+    recording, events = _save_epoched_bids_recording(tmp_path)
+    events.write_text(f"onset\tduration\tvalue\ttype\n0\t0\tV1\t{values[0]}\n1.5\t0\tV2\t{values[1]}\n")
+
+    imported = pop_load_frombids(str(recording), verbose=False)
+
+    for rows in (imported["event"], imported["urevent"]):
+        assert [event["type"] for event in rows] == ["V1", "V2"]
+        np.testing.assert_array_equal([event["trial_type"] for event in rows], expected)
+
+
 def test_pop_load_frombids_keeps_missing_epochs(tmp_path: Path) -> None:
     recording, events = _save_epoched_bids_recording(tmp_path)
     events.write_text("onset\tduration\ttrial_type\tepoch\n0\t0\tX\tn/a\n1.5\t0\tX\tn/a\n")

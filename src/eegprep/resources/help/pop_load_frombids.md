@@ -26,7 +26,8 @@ only when it has the recording's full `desc-` label, hash included, or no
 locations from known channel labels or a packaged montage resource.
 
 The selected event column supplies the event type even if `events.tsv`
-also has a column named `type`.
+also has a column named `type`. If the table has no `trial_type` column,
+the importer saves the extra `type` values as `trial_type`.
 
 Extra columns in `events.tsv` filled entirely with `n/a` appear as `NaN`
 on every imported event in `EEG["event"]` and `EEG["urevent"]`. In an

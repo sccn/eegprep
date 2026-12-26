@@ -484,7 +484,9 @@ def pop_load_frombids(
                         ev_types = events[candidate_column].to_numpy()
                         report['EventSourceColumn'] = candidate_column
                         EEG['etc']['event_column'] = candidate_column
-                        # bids_importeventfile.m:85 writes the selected type after copying extra columns.
+                        # Preserve a spare type as in bids_importeventfile.m, after honoring an explicit type choice.
+                        if candidate_column != 'type' and 'type' in events and 'trial_type' not in events:
+                            events = events.rename(columns={'type': 'trial_type'})
                         used_columns.update((candidate_column, 'type'))
                         break
                     except KeyError:
