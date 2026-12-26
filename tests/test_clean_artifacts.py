@@ -17,6 +17,7 @@ import pytest
 # Add src to path for imports
 sys.path.insert(0, 'src')
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.plugins.clean_rawdata.asr_calibrate import ASRCalibrationError
@@ -58,6 +59,25 @@ class TestCleanArtifactsChannelSelection(DebuggableTestCase):
             assert len(stage["event"]) == 0
             for row, loc in zip(stage["data"], stage["chanlocs"]):
                 np.testing.assert_array_equal(cleaned["data"][labels.index(loc["labels"])], row)
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [{"Channels": ["1", "2", "3"]}, {"Channels": [1, 2, 3]}, {"Channels_ignore": ["1"]}, {"Channels_ignore": [1]}],
+)
+def test_channel_selection_requires_labels(selection):
+    raw = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    eeg = pop_importdata(data=raw["data"], srate=raw["srate"])
+
+    with pytest.raises(ValueError, match="channel labels"):
+        clean_artifacts(
+            eeg,
+            **selection,
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
 
 
 def test_channels_ignore_restores_only_first_match_for_repeated_label(caplog):

@@ -242,8 +242,13 @@ def clean_artifacts(
     if availableRAM_GB is not None and not np.isnan(availableRAM_GB):
         MaxMem = int(round_mat(availableRAM_GB * 1000))
 
-    if Channels is not None and Channels_ignore is not None and len(Channels) and len(Channels_ignore):
+    include = Channels is not None and len(Channels) > 0
+    exclude = Channels_ignore is not None and len(Channels_ignore) > 0
+    if include and exclude:
         raise ValueError('"Channels" and "Channels_ignore" are mutually exclusive – supply at most one.')
+
+    if (include or exclude) and len(EEG["chanlocs"]) == 0:
+        raise ValueError("Channels and Channels_ignore require channel labels. Add them with pop_chanedit.")
 
     distance = str(Distance).strip().lower()
     if distance not in _DISTANCE_MODES:
@@ -259,10 +264,10 @@ def clean_artifacts(
         EEG['etc'] = {}
 
     original = None
-    if Channels is not None and len(Channels):
+    if include:
         original = EEG
         EEG = pop_select(EEG, channel=list(Channels))
-    elif Channels_ignore is not None and len(Channels_ignore):
+    elif exclude:
         original = EEG
         EEG = pop_select(EEG, nochannel=list(Channels_ignore))
     if original is not None:
