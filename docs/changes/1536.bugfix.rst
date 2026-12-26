@@ -1,0 +1,4 @@
+``pop_loadset`` and ``pop_loadstudy`` now name the file and explain how to
+recover when compressed MAT data cannot be decompressed or the HDF5 structure
+of a MAT v7.3 file cannot be read, even if the file is still its original
+size. The ``ValueError`` keeps the original error as its cause.

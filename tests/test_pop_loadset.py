@@ -21,7 +21,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.plugins.clean_rawdata.clean_drifts import clean_drifts
 from eegprep.plugins.clean_rawdata.clean_flatlines import clean_flatlines
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
-from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process
+from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process, zero_bytes
 
 
 @pytest.mark.parametrize(
@@ -64,6 +64,24 @@ def test_pop_loadset_reports_open_and_parse_errors_with_recovery(tmp_path, paylo
     path.write_bytes(payload)
     with pytest.raises(ValueError, match=r'pop_loadset.*broken\.set.*valid.*\.set.*Re-export'):
         pop_loadset(path)
+
+
+@pytest.mark.parametrize(
+    'kind,start,count',
+    [('compressed', 200, None), ('hdf5', 3000, None), ('hdf5', 3639570, 4096)],
+    ids=['compressed-mat', 'hdf5-zero-tail', 'hdf5-zero-block'],
+)
+def test_pop_loadset_reports_damage_inside_a_full_length_file(tmp_path, kind, start, count):
+    source = SAMPLE_DATASET_PATH.with_name('eeglab_data_hdf5.set')
+    if kind == 'compressed':
+        source = tmp_path / 'intact.set'
+        scipy.io.savemat(source, {'EEG': {'name': 'demo', 'notes': 'abc' * 500}}, do_compression=True)
+    path = tmp_path / 'broken.set'
+    zero_bytes(source, path, start, count)
+    assert path.stat().st_size == source.stat().st_size
+    with pytest.raises(ValueError, match=r'pop_loadset.*broken\.set.*valid.*\.set.*Re-export') as raised:
+        pop_loadset(path)
+    assert raised.value.__cause__ is not None
 
 
 def test_pop_loadset_marks_loaded_dataset_justloaded():

@@ -2,6 +2,7 @@
 
 import logging
 import os
+import zlib
 from pathlib import Path, PureWindowsPath
 
 import h5py
@@ -19,7 +20,7 @@ from eegprep.functions.popfunc._pop_utils import (
     parse_key_value_args,
     parse_numeric_sequence,
 )
-from eegprep.functions.popfunc.pop_loadset_h5 import _read_set_h5
+from eegprep.functions.popfunc.pop_loadset_h5 import H5_DAMAGE_ERRORS, _read_set_h5
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +92,7 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
             raise PermissionError(
                 f"pop_loadset: {file_path!r} is open in another program. Close it there, then load the file again."
             ) from exc
-        except OSError as exc:
+        except H5_DAMAGE_ERRORS as exc:
             raise ValueError(read_error) from exc
     else:
         try:
@@ -103,7 +104,8 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
                 mat_dtype=True,
             )
         # Short 128-byte MAT header: IndexError or TypeError. v7.3 without an HDF5 superblock: NotImplementedError.
-        except (OSError, MatReadError, ValueError, IndexError, TypeError, NotImplementedError) as exc:
+        # Damaged compressed MAT data can raise zlib.error during decompression.
+        except (OSError, MatReadError, ValueError, IndexError, TypeError, NotImplementedError, zlib.error) as exc:
             raise ValueError(read_error) from exc
         EEG = dataset_from_mat(loaded)
     if isinstance(EEG, dict) and "comments" in EEG:

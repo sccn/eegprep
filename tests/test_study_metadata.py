@@ -10,7 +10,7 @@ from scipy.io.matlab._mio5_params import miUINT16, mxCHAR_CLASS
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_loadstudy import _normalize_loaded_study, pop_loadstudy
-from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
+from eegprep.functions.studyfunc.pop_savestudy import _study_for_mat, _write_study_v73, pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.pop_addindepvar import pop_addindepvar
 from eegprep.functions.studyfunc.pop_importgroupvar import pop_importgroupvar
@@ -25,7 +25,7 @@ from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 from eegprep.functions.studyfunc.std_saveindvar import std_saveindvar
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
-from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg, zero_bytes
 
 
 def _eeg(setname="demo", *, subject="", condition="", group="", session=None, run=None, srate=250.0):
@@ -569,6 +569,33 @@ def test_pop_loadstudy_unreadable_file_names_the_file(tmp_path, payload):
     path.write_bytes(payload)
     with pytest.raises(ValueError, match=r"pop_loadstudy.*pointer\.study.*not a valid STUDY file.*intact copy"):
         pop_loadstudy(path, load_datasets=False)
+
+
+def test_pop_loadstudy_damaged_compressed_mat_names_the_file(tmp_path):
+    intact = tmp_path / "intact.study"
+    savemat(intact, {"STUDY": {"name": "demo", "notes": "abc" * 500}}, do_compression=True)
+    path = tmp_path / "damaged.study"
+    zero_bytes(intact, path, 200)
+    with pytest.raises(
+        ValueError, match=r"pop_loadstudy.*damaged\.study.*not a valid STUDY file.*intact copy"
+    ) as raised:
+        pop_loadstudy(path, load_datasets=False)
+    assert raised.value.__cause__ is not None
+
+
+@pytest.mark.parametrize("start", [800, 2200, 20000])
+def test_pop_loadstudy_damaged_mat73_names_the_file(tmp_path, start):
+    study, _alleeg = pop_study(None, [_eeg("first", subject="S01", condition="target")], name="Damaged")
+    intact = tmp_path / "intact.study"
+    _write_study_v73(intact, _study_for_mat(study))
+    assert pop_loadstudy(intact, load_datasets=False)[0]["name"] == "Damaged"
+    path = tmp_path / "damaged.study"
+    zero_bytes(intact, path, start)
+    with pytest.raises(
+        ValueError, match=r"pop_loadstudy.*damaged\.study.*not a valid STUDY file.*intact copy"
+    ) as raised:
+        pop_loadstudy(path, load_datasets=False)
+    assert raised.value.__cause__ is not None
 
 
 def test_pop_loadstudy_missing_study_file_stays_file_not_found(tmp_path):
