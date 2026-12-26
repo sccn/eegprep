@@ -7,6 +7,7 @@ import pytest
 
 from eegprep import (
     eeg_lat2point,
+    pop_limo,
     pop_select,
     std_checkconsist,
     std_checkdesign,
@@ -135,8 +136,9 @@ def test_missing_epochs_allow_only_complete_saved_trialinfo(trial_datasets, trim
 
 
 @pytest.mark.parametrize("columnar", [False, True])
-def test_manual_trial_ratings_survive_checks_and_design_until_rebuilt(trial_datasets, columnar):
-    for eeg in trial_datasets:
+@pytest.mark.parametrize("missing_all", [False, True])
+def test_manual_trial_ratings_survive_checks_and_design_until_rebuilt(trial_datasets, columnar, missing_all):
+    for eeg in trial_datasets if missing_all else trial_datasets[1:]:
         eeg.update(event=[], urevent=[], epoch=[])
     study, datasets = std_editset(None, list(trial_datasets), name="p")[:2]
     ratings = ["low", "high"] * 10
@@ -149,7 +151,14 @@ def test_manual_trial_ratings_survive_checks_and_design_until_rebuilt(trial_data
     designed = std_makedesign(checked, datasets, 1, variable1="rating")
     assert set(designed["design"][0]["variable"][0]["value"]) == {"low", "high"}
     assert [info["trialinfo"] for info in designed["datasetinfo"]] == [labels, labels]
-    rebuilt, rows = std_maketrialinfo(designed, datasets)
+    fitted, datasets, results = pop_limo(designed, datasets)
+    assert [info["trialinfo"] for info in fitted["datasetinfo"]] == [labels, labels]
+    assert len(results["models"]) == 2
+    for model in results["models"]:
+        high = model["parameter_names"].index("rating=high")
+        np.testing.assert_array_equal(model["design"][:, high], [0, 1] * 10)
+
+    rebuilt, rows = std_maketrialinfo(fitted, datasets)
     _assert_no_trialinfo(rebuilt)
     assert rows == [[], []]
 

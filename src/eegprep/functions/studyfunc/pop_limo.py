@@ -16,6 +16,7 @@ from eegprep.functions.popfunc.plot_utils import component_activations
 from eegprep.functions.studyfunc._limo_io import save_limo_result
 from eegprep.functions.studyfunc._study_utils import (
     build_python_call,
+    count_datasets_without_epochs,
     ensure_study,
     trialinfo_rows,
     value_matches,
@@ -66,20 +67,21 @@ def pop_limo(
     study = ensure_study(STUDY)
     _active_design(study)
     study, datasets = std_checkset(study, ALLEEG)
-    study, generated_trialinfo = std_maketrialinfo(study, datasets)
+    if not count_datasets_without_epochs(datasets):
+        study, _ = std_maketrialinfo(study, datasets)
     design = _active_design(study)
     selected_subjects = {str(value) for value in design.get("cases", {}).get("value", [])}
     destination = Path(outputdir).expanduser().resolve() if outputdir else None
     models = []
     paths = []
     dataset_indices = []
-    for dataset_index, (eeg, fallback_rows) in enumerate(zip(datasets, generated_trialinfo), start=1):
+    for dataset_index, eeg in enumerate(datasets, start=1):
         info = study["datasetinfo"][dataset_index - 1]
         subject = str(info.get("subject") or eeg.get("subject") or f"S{dataset_index}")
         if selected_subjects and subject not in selected_subjects:
             continue
         data, times = _model_data(eeg, mode, timelim)
-        rows = trialinfo_rows(info.get("trialinfo")) or fallback_rows
+        rows = trialinfo_rows(info.get("trialinfo"))
         rows = _enrich_rows(rows, info, data.shape[-1])
         matrix, names, keep = _design_matrix(
             design,

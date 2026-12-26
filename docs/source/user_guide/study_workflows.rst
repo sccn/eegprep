@@ -452,9 +452,9 @@ each epoch's time-locking event, including custom fields such as reaction time,
 when all loaded datasets have epoch information.
 
 If any loaded dataset has an empty or missing ``EEG["epoch"]``, a new STUDY
-gets no trial labels. For a saved STUDY, ``std_checkset`` and
-``std_makedesign`` keep existing labels if every dataset has one label row
-per trial. Otherwise, synchronization removes ``trialinfo`` from all rows.
+gets no trial labels. For a saved STUDY, ``std_checkset``, ``std_makedesign``
+and ``pop_limo`` keep existing labels if every dataset has one label row per
+trial. Otherwise, synchronization removes ``trialinfo`` from all rows.
 You can still select datasets by condition.
 
 Calling ``std_maketrialinfo`` while epoch information is missing clears all
