@@ -51,7 +51,8 @@ def pop_subcomp(
     if isinstance(EEG, list):
         results = [pop_subcomp(item, components, plotag, keepcomp, gui=False, return_com=True) for item in EEG]
         outputs = [result[0] for result in results]
-        record_history = len(EEG) > 1 or any(result[1] for result in results)
+        blank_dialog = gui and not components
+        record_history = (len(EEG) > 1 and not blank_dialog) or any(result[1] for result in results)
         command = _history_command(components, plotag, keepcomp) if record_history else ""
         return (outputs, command) if return_com else outputs
 

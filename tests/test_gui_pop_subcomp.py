@@ -1,6 +1,7 @@
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.guifunc.spec import controls_by_tag
@@ -35,6 +36,28 @@ def _eeg():
             }
         },
     }
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("flagged", [False, True])
+def test_blank_group_dialog_records_history_only_for_flagged_components(epochs, qt_dialogs, flagged):
+    flags = np.zeros(epochs["icaweights"].shape[0], dtype=bool)
+    flags[0] = flagged
+    second = dict(epochs, reject={"gcompreject": flags})
+    app = qt_dialogs.qt.QtWidgets.QApplication.instance() or qt_dialogs.qt.QtWidgets.QApplication([])
+    timer = qt_dialogs.qt.QtCore.QTimer()
+
+    def accept_blank_dialog():
+        dialog = app.activeModalWidget()
+        if dialog is not None:
+            timer.stop()
+            dialog.accept()
+
+    timer.timeout.connect(accept_blank_dialog)
+    timer.start(10)
+    _, command = pop_subcomp([epochs, second], return_com=True)
+
+    assert command == ("EEG = pop_subcomp(EEG, [], 0, 0);" if flagged else "")
 
 
 class PopSubcompGuiTests(unittest.TestCase):

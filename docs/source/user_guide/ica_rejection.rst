@@ -188,6 +188,10 @@ more datasets even when you keep every component. If you keep every component
 in a single dataset, the command is empty, including when you pass the
 dataset in a list.
 
+When you select multiple datasets and leave both dialog fields blank,
+EEGPrep removes flagged components. If none are flagged, the datasets keep
+their saved status and no command is added to history.
+
 GUI Review
 ==========
 
