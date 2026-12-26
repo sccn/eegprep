@@ -152,10 +152,14 @@ def _change_datasets(study, alleeg, subjects, removed):
     return study, [alleeg[0], subjects[2]]
 
 
-def _fresh_pacdata(alleeg, channels1):
+def _fresh_groups(alleeg, channels1, options):
     fresh, datasets = pop_study(None, deepcopy(alleeg), name="Fresh")
-    fresh, _ = std_pac(fresh, datasets, channels1=channels1, recompute="on", **_PAC_OPTIONS)
-    return [np.asarray(group["pacdata"]) for group in fresh["changrp"]]
+    fresh, _ = std_pac(fresh, datasets, channels1=channels1, recompute="on", **options)
+    return fresh["changrp"]
+
+
+def _fresh_pacdata(alleeg, channels1):
+    return [np.asarray(group["pacdata"]) for group in _fresh_groups(alleeg, channels1, _PAC_OPTIONS)]
 
 
 @pytest.mark.parametrize("removed", [True, False])
@@ -234,6 +238,90 @@ def test_std_pac_reuses_cache_after_save_and_reload(study_subjects, tmp_path, fi
     study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
 
     np.testing.assert_allclose(study["changrp"][0]["pacdata"], changed)
+    options = {**_PAC_OPTIONS, "freqs": [25, 45]}
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **options)
+    fresh = _fresh_groups(alleeg, [1], options)[0]
+    for field in ("pacdata", "pacfreqs"):
+        np.testing.assert_allclose(study["changrp"][0][field], fresh[field])
+
+
+_PAC_FIELDS = ("pacdata", "pacfreqs", "pactimes", "pacphasefreqs", "pacchannels2")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"freqs": [25, 45]},
+        {"freqphase": [12]},
+        {"channels2": [3]},
+        {"nfreqs": 6},
+        {"timerange": [0, 20]},
+        {"freqrange": [25, 40]},
+    ],
+)
+def test_std_pac_recomputes_after_change_of_request(study_subjects, change):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    options = {**_PAC_OPTIONS, **change}
+
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **options)
+
+    fresh = _fresh_groups(alleeg, [1], options)[0]
+    group = study["changrp"][0]
+    for field in _PAC_FIELDS:
+        np.testing.assert_array_equal(group[field], fresh[field])
+    _study, pacdata, _times, pacfreqs = std_readpac(study, alleeg, channels=[1])
+    np.testing.assert_array_equal(pacdata[0], fresh["pacdata"])
+    np.testing.assert_array_equal(pacfreqs, fresh["pacfreqs"])
+
+
+def test_std_pac_reuses_cache_for_same_request_written_another_way(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    changed = np.asarray(study["changrp"][0]["pacdata"]) + 1000
+    study["changrp"][0]["pacdata"] = changed.tolist()
+    label = alleeg[0]["chanlocs"][1]["labels"]
+    options = {**_PAC_OPTIONS, "freqs": np.array([20.0, 40.0]), "channels2": [label]}
+
+    study, alleeg = std_pac(study, alleeg, channels1=[1], plot="on", **options)
+    plt.close("all")
+
+    np.testing.assert_array_equal(study["changrp"][0]["pacdata"], changed)
+
+
+def test_std_readpac_refuses_channels_computed_with_different_requests(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_pac(study, alleeg, channels1=[1, 2], **_PAC_OPTIONS)
+    kept = deepcopy(study["changrp"][1])
+    options = {**_PAC_OPTIONS, "freqs": [25, 45]}
+
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **options)
+
+    other = study["changrp"][1]
+    for field in ("pacdata", "pacfreqs"):
+        np.testing.assert_array_equal(other[field], kept[field])
+    np.testing.assert_array_equal(std_readpac(study, alleeg, channels=[2])[1][0], kept["pacdata"])
+    with pytest.raises(ValueError, match="parameters"):
+        std_readpac(study, alleeg, channels=[1, 2])
+    with pytest.raises(ValueError, match="parameters"):
+        std_pacplot(study, alleeg, noplot="on")
+
+    study, alleeg = std_pac(study, alleeg, channels1=[1, 2], **options)
+    _study, pacdata, _times, _freqs = std_readpac(study, alleeg, channels=[1, 2])
+    for values, fresh in zip(pacdata, _fresh_groups(alleeg, [1, 2], options), strict=True):
+        np.testing.assert_array_equal(values, fresh["pacdata"])
+
+
+def test_std_pac_recomputes_cache_without_recorded_request(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    original = np.asarray(study["changrp"][0]["pacdata"])
+    study["changrp"][0]["pacdata"] = (original + 1000).tolist()
+    del study["changrp"][0]["measureinfo"]["pac"]["request"]
+
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+
+    np.testing.assert_array_equal(study["changrp"][0]["pacdata"], original)
 
 
 def _coupled_trials(n_samples: int = 128):

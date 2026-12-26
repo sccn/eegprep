@@ -87,8 +87,11 @@ steps and loading it again changes nothing:
   ``clean_asr``, ``clean_windows`` and ``eeg_interp`` compute in double
   precision and return single precision samples when their input was single
   precision.
-  ``clean_artifacts`` runs these stages in double precision and rounds once at
-  its end, because rounding between the stages would change the ASR output.
+  ``clean_artifacts`` keeps ``clean_drifts``, ``clean_asr`` and
+  ``clean_windows`` in double precision, rounds to single precision before ASR
+  only when channel selection or channel removal drops or restricts channels
+  (matching EEGLAB's ``pop_select`` calls), and rounds the returned datasets at
+  its end.
 * The ICA functions store the product of the unmixing matrix and the data in
   single precision, which is what loading a dataset computes.
 

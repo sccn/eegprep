@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import ScalarFormatter
 import numpy as np
 
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.studyfunc._cluster_utils import cluster_list
@@ -637,7 +638,8 @@ def _plot_channel_topographies(
     if channel_names is None or len(channel_names) != channel_count:
         raise ValueError("channel topographies require names for every selected channel")
     available = {
-        str(location.get("labels") or "").lower(): location for location in (datasets[0].get("chanlocs") or [])
+        str(location.get("labels") or "").lower(): location
+        for location in chanlocs_as_list(datasets[0].get("chanlocs"))
     }
     missing = [name for name in channel_names if name.lower() not in available]
     if missing:

@@ -1,5 +1,6 @@
 import copy
 import os
+import stat
 import tempfile
 import unittest
 
@@ -18,6 +19,34 @@ from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals
 
 # where the test resources
 local_url = os.path.join(os.path.dirname(__file__), '../sample_data/')
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows does not use POSIX permission bits")
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("onefile", "onefile"), ("twofiles", "twofiles"), ("onefile", "twofiles")],
+)
+def test_saveset_preserves_private_permissions(tmp_path, first, second):
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data.set"))
+    samples = eeg["data"].copy()
+    target = tmp_path / "private.set"
+    sidecar = target.with_suffix(".fdt")
+    previous = os.umask(0o022)
+    try:
+        pop_saveset(eeg, str(target), savemode=first)
+        assert sidecar.exists() == (first == "twofiles")
+        for path in tmp_path.glob("private.*"):
+            assert stat.S_IMODE(path.stat().st_mode) == 0o644
+            path.chmod(0o600)
+        pop_saveset(eeg, str(target), savemode=second)
+    finally:
+        os.umask(previous)
+
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    if second == "twofiles":
+        assert stat.S_IMODE(sidecar.stat().st_mode) == 0o600
+    assert not list(tmp_path.glob("*.tmp"))
+    np.testing.assert_array_equal(pop_loadset(str(target))["data"], samples)
 
 
 class TestPopSaveset(unittest.TestCase):

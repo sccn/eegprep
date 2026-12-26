@@ -1,0 +1,3 @@
+``pop_importbids`` accepts NumPy arrays for subjects, sessions, runs, tasks
+and recordings. Participant index 0 now raises an error before any files
+are written instead of importing every participant.

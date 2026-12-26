@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import dataclass
 import json
 from pathlib import Path
 from typing import Any
@@ -88,9 +89,18 @@ def channel_groups_holding(study: dict[str, Any], field: str) -> list[dict[str, 
 
 def pac_dataset_identities(group: dict[str, Any]) -> list[str] | None:
     """Return the dataset identities a stored PAC was computed from, or ``None`` when none are recorded."""
+    return _pac_info(group).get("dataset_ids")
+
+
+def pac_request(group: dict[str, Any]) -> str | None:
+    """Return the request text a stored PAC was computed with, or ``None`` when none is recorded."""
+    return _pac_info(group).get("request")
+
+
+def _pac_info(group: dict[str, Any]) -> dict[str, Any]:
     measureinfo = group.get("measureinfo")
     pac_info = measureinfo.get("pac") if isinstance(measureinfo, dict) else None
-    return pac_info.get("dataset_ids") if isinstance(pac_info, dict) else None
+    return pac_info if isinstance(pac_info, dict) else {}
 
 
 def _alleeg_slots(ALLEEG: Any) -> list[dict[str, Any]]:
@@ -328,6 +338,131 @@ def dataset_identities(study: dict[str, Any]) -> list[str]:
             values.append("" if _empty_value(value) else str(_normalize_optional_number(value)))
         identities.append(json.dumps(values))
     return identities
+
+
+def measures_match_datasets(entry: dict[str, Any], dataset_ids: list[str]) -> bool:
+    """Return whether a stored measure entry was computed for ``dataset_ids``."""
+    info = entry.get("measureinfo")
+    return isinstance(info, dict) and info.get("dataset_ids") == dataset_ids
+
+
+@dataclass(frozen=True)
+class AlignedComponentCache:
+    """Component measure array and axes aligned to current ``STUDY.datasetinfo``."""
+
+    data: np.ndarray
+    dataset_positions: np.ndarray
+    comp_positions: np.ndarray
+    component_axis: np.ndarray
+    pair_sets: list[int]
+    pair_comps: list[int]
+
+
+def _parse_stored_dataset_ids(stored_ids: Any, expected_rows: int | None) -> list[list[str]] | None:
+    if not isinstance(stored_ids, list) or not stored_ids:
+        return None
+    if expected_rows is not None and len(stored_ids) != expected_rows:
+        return None
+    parsed: list[list[str]] = []
+    for item in stored_ids:
+        if not isinstance(item, str):
+            return None
+        try:
+            fields = json.loads(item)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(fields, list) or len(fields) != 8 or not all(isinstance(value, str) for value in fields):
+            return None
+        parsed.append(fields)
+    return parsed
+
+
+def stored_dataset_positions(
+    study: dict[str, Any],
+    entry: dict[str, Any],
+    label: str,
+    *,
+    expected_rows: int | None = None,
+) -> np.ndarray:
+    """Map each current ``STUDY.datasetinfo`` row one-to-one to a stored cache row."""
+    info = entry.get("measureinfo")
+    stored_ids = info.get("dataset_ids") if isinstance(info, dict) else None
+    parsed_stored = _parse_stored_dataset_ids(stored_ids, expected_rows)
+    if parsed_stored is None or not isinstance(stored_ids, list):
+        raise ValueError(
+            f"Stored {label} measures were computed for a different list of datasets. Run std_precomp again."
+        )
+    current_ids = dataset_identities(study)
+    if not current_ids:
+        raise ValueError(
+            f"Stored {label} measures were computed for a different list of datasets. Run std_precomp again."
+        )
+    matched = [-1] * len(current_ids)
+    used = [False] * len(stored_ids)
+    for current_idx, full_id in enumerate(current_ids):
+        for stored_idx, stored_id in enumerate(stored_ids):
+            if not used[stored_idx] and stored_id == full_id:
+                matched[current_idx] = stored_idx
+                used[stored_idx] = True
+                break
+
+    unmatched_current: dict[tuple[str, ...], list[int]] = {}
+    for current_idx, full_id in enumerate(current_ids):
+        if matched[current_idx] < 0:
+            key = tuple(json.loads(full_id)[3:])
+            unmatched_current.setdefault(key, []).append(current_idx)
+    if unmatched_current:
+        unused_stored: dict[tuple[str, ...], list[int]] = {}
+        for stored_idx, fields in enumerate(parsed_stored):
+            if not used[stored_idx]:
+                unused_stored.setdefault(tuple(fields[3:]), []).append(stored_idx)
+        for key, current_indices in unmatched_current.items():
+            stored_indices = unused_stored.get(key, [])
+            if len(current_indices) == 1 and len(stored_indices) == 1:
+                matched[current_indices[0]] = stored_indices[0]
+                used[stored_indices[0]] = True
+
+    if any(position < 0 for position in matched):
+        raise ValueError(f"Stored {label} measures do not cover all current STUDY datasets. Run std_precomp again.")
+    return np.asarray(matched, dtype=int)
+
+
+def align_component_cache(
+    study: dict[str, Any],
+    parent: dict[str, Any],
+    raw_data: np.ndarray,
+    label: str,
+) -> AlignedComponentCache:
+    """Slice and align a stored parent-cluster component array to ``STUDY.datasetinfo``."""
+    values = np.asarray(raw_data, dtype=float)
+    if values.ndim < 2:
+        raise ValueError(f"Component {label} cache must have dataset and component axes")
+    dataset_positions = stored_dataset_positions(study, parent, label, expected_rows=values.shape[0])
+    selected = values[dataset_positions, ...]
+    old_comp_axis = component_measure_axis(parent, values.shape[1])
+    pair_sets: list[int] = []
+    pair_comps: list[int] = []
+    for dataset_idx in range(selected.shape[0]):
+        active = sorted(
+            int(old_comp_axis[col])
+            for col in range(old_comp_axis.size)
+            if not np.isnan(selected[dataset_idx, col]).all()
+        )
+        for comp in active:
+            pair_sets.append(dataset_idx + 1)
+            pair_comps.append(comp)
+    new_comp_axis = np.asarray(unique_preserving_order(pair_comps), dtype=int)
+    old_index_by_comp = {int(comp): idx for idx, comp in enumerate(old_comp_axis.tolist())}
+    comp_positions = np.asarray([old_index_by_comp[int(comp)] for comp in new_comp_axis.tolist()], dtype=int)
+    aligned_data = selected[:, comp_positions, ...]
+    return AlignedComponentCache(
+        data=aligned_data,
+        dataset_positions=dataset_positions,
+        comp_positions=comp_positions,
+        component_axis=new_comp_axis,
+        pair_sets=pair_sets,
+        pair_comps=pair_comps,
+    )
 
 
 def trialinfo_from_eeg(eeg: dict[str, Any]) -> list[dict[str, Any]]:

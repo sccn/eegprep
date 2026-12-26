@@ -747,11 +747,13 @@ def _reference_nodatchans(EEG: dict) -> list[dict[str, Any]]:
 
 def _current_reference(EEG: dict) -> str:
     chanlocs = _chanlocs_as_list(EEG.get("chanlocs", []))
-    refs = ["unknown" if _is_empty(chan["ref"]) else str(chan["ref"]) for chan in chanlocs if "ref" in chan]
+    refs = ["" if _is_empty(chan["ref"]) else str(chan["ref"]) for chan in chanlocs if "ref" in chan]
     if not refs:
         ref = EEG.get("ref")
         return "unknown" if _is_empty(ref) else str(ref)
-    return max(set(refs), key=refs.count)
+    # pop_reref.m lines 162-169: unique_bc sorts, the first in sorted order wins a tie,
+    # and an empty reference is shown as 'unknown' only after the choice.
+    return max(sorted(set(refs)), key=refs.count) or "unknown"
 
 
 def _history_command(ref: Any, options: dict[str, Any]) -> str:
