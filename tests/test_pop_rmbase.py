@@ -418,6 +418,15 @@ def test_pop_rmbase_one_sample_baseline_across_epochs():
         assert not out["data"][:, 32, :].any()
 
 
+@pytest.mark.parametrize("epoched", [False, True])
+def test_pop_rmbase_names_a_time_range_without_samples(epoched):
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    if epoched:
+        eeg = _two_cue_epochs(eeg)
+    with pytest.raises(ValueError, match=r"^pop_rmbase\(\): Bad time range: 1 to 5 ms contains no samples$"):
+        pop_rmbase(eeg, [1, 5])
+
+
 @unittest.skipIf(os.getenv("EEGPREP_SKIP_MATLAB") == "1", "MATLAB not available")
 class TestPopRmbaseParity(unittest.TestCase):
     def setUp(self):
