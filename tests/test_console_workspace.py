@@ -64,6 +64,8 @@ from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
 from eegprep.plugins.ICLabel.iclabel import iclabel
 from tests.fixtures import SAMPLE_DATASET_PATH, create_erpimage_epochs, gate_iclabel_backend, opened_dialog_values
+from tests.test_cnt_eeglab_tests import _write_cnt
+from tests.test_legacy_signal_io_eeglab_tests import _write_neuroscan_eeg
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -642,6 +644,51 @@ def _delset_console_session(selected):
 def _run_console(workspace, source):
     exec(source, workspace.namespace)  # noqa: S102 - exercising the console execution path
     workspace.after_execute(source)
+
+
+@pytest.mark.parametrize("reader", ["pop_loadcnt", "pop_loadeeg"])
+@pytest.mark.parametrize("prefix", ["", "EEG = ", "EEG = eegprep."])
+def test_console_neuroscan_import(tmp_path, reader, prefix):
+    if reader == "pop_loadcnt":
+        path = _write_cnt(tmp_path / "recording.cnt", np.arange(40).reshape(2, 20), dataformat="int16", rate=100)
+    else:
+        path = tmp_path / "recording.eeg"
+        _write_neuroscan_eeg(path)
+    expected, command = getattr(eegprep, reader)(str(path), return_com=True)
+    assert expected["history"].splitlines().count(command) == 1
+    if reader == "pop_loadeeg":
+        assert "pop_importepoch(" in expected["history"].splitlines()[0]
+
+    session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(session)
+    _run_console(workspace, f"{prefix}{reader}({str(path)!r})")
+
+    assert session.CURRENTSET == [1]
+    assert session.EEG["history"] == session.ALLEEG[0]["history"] == expected["history"]
+    assert session.ALLCOM == [command]
+    assert session.LASTCOM == command
+
+    workspace.execute_history_command(command)
+
+    assert session.CURRENTSET == [2]
+    assert len(session.ALLEEG) == 2
+    for eeg in [session.EEG, *session.ALLEEG]:
+        assert eeg["history"] == expected["history"]
+        np.testing.assert_array_equal(eeg["data"], expected["data"])
+    assert session.ALLCOM == [command]
+    assert session.LASTCOM == command
+
+
+def test_console_repeated_reref():
+    session = EEGPrepSession()
+    session.store_current(_demo_eeg(), new=True)
+    workspace = EEGPrepConsoleWorkspace(session)
+
+    _run_console(workspace, "EEG = pop_reref(EEG, [])")
+    _run_console(workspace, "EEG = pop_reref(EEG, [])")
+
+    assert session.CURRENTSET == [1]
+    assert session.EEG["history"].splitlines().count("EEG = pop_reref( EEG, []);") == 2
 
 
 def test_console_bare_pop_loadset_opens_the_file_chooser_and_records_history(qt_dialogs, monkeypatch):
