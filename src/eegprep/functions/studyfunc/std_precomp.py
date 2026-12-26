@@ -1199,7 +1199,8 @@ def _current_measures(entry: dict[str, Any], dataset_ids: list[str]) -> dict[str
 
 
 def _channel_cache(entry: dict[str, Any], sets: list[int]) -> dict[str, Any]:
-    if not entry or entry.get("measureinfo", {}).get("datasets") == sets:
+    stored = np.asarray(entry.get("measureinfo", {}).get("datasets")).ravel()
+    if not entry or np.array_equal(stored, sets):
         return entry
     return _without_measures(entry)
 
