@@ -40,6 +40,53 @@ from eegprep.plugins.EEG_BIDS.pop_exportbids import (
     pop_exportbids_dialog_spec,
 )
 from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids, pop_importbids_dialog_spec
+from tests.fixtures import SAMPLE_DATASET_PATH
+
+
+# EEG-BIDS ea4df87b, pop_eventinfo(EEG, [], 'default') on eeglab_data.set.
+EEGLAB_EVENT_METADATA = {
+    "duration": {
+        "LongName": "Event duration",
+        "Description": "Duration of the event (measured from onset) in seconds",
+        "Units": "second",
+    },
+    "sample": {
+        "LongName": "Sample",
+        "Description": "Onset of the event according to the sampling scheme of the recorded modality",
+    },
+    "trial_type": {
+        "LongName": "Event categorization",
+        "Description": (
+            'Primary categorisation of each trial to identify them as instances of the experimental conditions.'
+        ),
+    },
+    "response_time": {
+        "LongName": "Response time",
+        "Description": "Response time measued in seconds.",
+        "Units": "second",
+    },
+    "stim_file": {
+        "LongName": "Stimulus file location",
+        "Description": (
+            'Represents the location of the stimulus file (image, video, sound etc.) presented at the given '
+            'onset time. They should be stored in the /stimuli folder (under the root folder of the '
+            'dataset; with optional subfolders). The values under the stim_file column correspond to a path '
+            'relative to "/stimuli".'
+        ),
+    },
+    "onset": {
+        "LongName": "Event onset",
+        "Description": (
+            'Onset (in seconds) of the event measured from the beginning of the acquisition of the first '
+            'volume in the corresponding task imaging data file'
+        ),
+        "Units": "second",
+    },
+    "value": {
+        "LongName": "Event marker",
+        "Description": "Marker value associated with the event",
+    },
+}
 
 
 class _Renderer:
@@ -433,6 +480,12 @@ def test_imported_bids_dataset_can_be_saved(tmp_path):
     pop_saveset(imported, saved)
     loaded = pop_loadset(saved)
     assert loaded["data"].shape == imported["data"].shape
+
+
+def test_pop_exportbids_default_event_metadata(tmp_path):
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    root = Path(pop_exportbids(eeg, tmp_path / "out", subject="01", task="test"))
+    assert json.loads((root / "task-test_events.json").read_text()) == EEGLAB_EVENT_METADATA
 
 
 def test_pop_exportbids_writes_required_sidecars_and_value_column(tmp_path):

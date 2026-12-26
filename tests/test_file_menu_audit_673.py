@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import sys
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
@@ -47,6 +48,7 @@ from eegprep.plugins.EEG_BIDS.bids_tools import (
     validate_bids,
 )
 from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
+from tests.test_stream10_export_bids import EEGLAB_EVENT_METADATA
 
 
 @pytest.fixture
@@ -2165,6 +2167,57 @@ def test_bids_event_table_can_remove_custom_fields(qapp):
 
 @pytest.mark.gui
 @pytest.mark.modal_dialogs
+@pytest.mark.parametrize("accept", [True, False], ids=["ok", "cancel"])
+def test_pop_exportbids_event_info_preserves_recording(qapp, tmp_path, accept):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QLineEdit, QPushButton, QTableWidget
+
+    eeg = pop_loadset(SAMPLE)
+    data = eeg["data"].copy()
+    events = deepcopy(eeg["event"].tolist())
+    cells = {}
+
+    def inspect_events():
+        editor = qapp.activeModalWidget()
+        table = editor.findChild(QTableWidget, "bids-table")
+        for row in range(table.rowCount()):
+            cells[table.item(row, 0).text()] = tuple(table.item(row, col).text() for col in (3, 4, 5))
+        if accept:
+            editor.accept()
+        else:
+            editor.reject()
+
+    def export():
+        dialog = qapp.activeModalWidget() or qapp.activeWindow()
+        if dialog is None:
+            return
+        folder = dialog.findChild(QLineEdit, "outputfolder")
+        if folder is not None:
+            folder.setText(str(tmp_path / "out"))
+            QTimer.singleShot(0, inspect_events)
+            dialog.findChild(QPushButton, "events").click()
+        dialog.accept()
+
+    timer = QTimer()
+    timer.timeout.connect(export)
+    timer.start(20)
+    try:
+        root = Path(pop_exportbids(eeg, gui=True, task="test"))
+    finally:
+        timer.stop()
+    np.testing.assert_array_equal(eeg["data"], data)
+    assert len(eeg["event"]) == 154
+    np.testing.assert_equal(eeg["event"].tolist(), events)
+    assert not eeg["etc"]["bids"].get("event")
+    assert cells == {
+        field: (info["LongName"], info["Description"], info.get("Units", ""))
+        for field, info in EEGLAB_EVENT_METADATA.items()
+    }
+    assert json.loads((root / "task-test_events.json").read_text()) == EEGLAB_EVENT_METADATA
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
 def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QTableWidget
@@ -2182,6 +2235,7 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
             {"bids_field": "rate", "Units": "hertz", "UnitPrefix": "milli"},
             {"bids_field": "jitter", "Units": "second", "UnitPrefix": "pico"},
             {"bids_field": "warmth", "Units": "degree Celsius"},
+            {"bids_field": "condition", "eeglab_field": "type"},
         ],
     )
     cells = []
@@ -2198,8 +2252,8 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
     root = pop_exportbids(eeg, tmp_path / "bids", task="comparison")
     sidecar = json.loads(next(Path(root).rglob("*_events.json")).read_text())
     assert cells == ["s", "m", term]
-    assert sidecar["onset"] == {"Description": "Event onset", "Units": "s"}
-    assert sidecar["sample"]["Description"] == "1-based sample index of the event onset"
+    for field in ("onset", "sample", "trial_type", "stim_file", "response_time"):
+        assert sidecar[field] == EEGLAB_EVENT_METADATA[field]
     assert sidecar["duration"] == {"Units": "s"}
     assert sidecar["delay"] == {"Units": "ms"}
     assert sidecar["amplitude"] == {"Units": "uV"}
@@ -2207,8 +2261,7 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
     assert sidecar["jitter"] == {"Units": "ps"}
     assert sidecar["warmth"] == {"Units": "oC"}
     assert sidecar["rt"] == {"Units": "ms", "TermURL": term}
-    for field in ("trial_type", "stim_file", "response_time"):
-        assert sidecar[field]["EEGLABField"] == field
+    assert sidecar["condition"] == {"EEGLABField": "type"}
 
 
 @pytest.mark.gui

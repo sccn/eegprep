@@ -17,11 +17,48 @@ from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
 
+# EEG-BIDS pop_eventinfo.m initializes the export via newEventBIDS followed by done().
 EVENT_SIDECAR_DEFAULTS = {
-    "onset": {"Description": "Event onset", "Units": "s"},
-    "duration": {"Description": "Event duration", "Units": "s"},
-    "sample": {"Description": "1-based sample index of the event onset"},
-    "value": {"Description": "Event value"},
+    "onset": {
+        "LongName": "Event onset",
+        "Description": (
+            "Onset (in seconds) of the event measured from the beginning of the acquisition "
+            "of the first volume in the corresponding task imaging data file"
+        ),
+        "Units": "second",
+    },
+    "duration": {
+        "LongName": "Event duration",
+        "Description": "Duration of the event (measured from onset) in seconds",
+        "Units": "second",
+    },
+    "sample": {
+        "LongName": "Sample",
+        "Description": "Onset of the event according to the sampling scheme of the recorded modality",
+    },
+    "value": {
+        "LongName": "Event marker",
+        "Description": "Marker value associated with the event",
+    },
+    "trial_type": {
+        "LongName": "Event categorization",
+        "Description": (
+            "Primary categorisation of each trial to identify them as instances of the experimental conditions."
+        ),
+    },
+    "response_time": {
+        "LongName": "Response time",
+        "Description": "Response time measued in seconds.",
+        "Units": "second",
+    },
+    "stim_file": {
+        "LongName": "Stimulus file location",
+        "Description": (
+            "Represents the location of the stimulus file (image, video, sound etc.) presented at the given onset time. "
+            "They should be stored in the /stimuli folder (under the root folder of the dataset; with optional "
+            'subfolders). The values under the stim_file column correspond to a path relative to "/stimuli".'
+        ),
+    },
 }
 _SI_PREFIX_SYMBOLS = {
     "deci": "d",
@@ -286,7 +323,7 @@ def _run_qt_export_dialog(spec: DialogSpec, datasets: list[dict[str, Any]]) -> d
     def _edit(editor) -> None:
         current = holder["datasets"]
         updated, command = editor(current[0], gui=True)
-        if command:
+        if command and updated is not current[0]:
             current[0].clear()
             current[0].update(updated)
 

@@ -3,9 +3,16 @@
 `pop_eventinfo` attaches BIDS event metadata to an EEG or STUDY dictionary.
 
 `pop_eventinfo(EEG, gui=True)` opens a dialog for the `onset`, `duration`, `sample`,
-`value`, `trial_type`, `stim_file`, and `response_time` descriptions. Keyword
-arguments skip the dialog. Values are stored under `target["etc"]["bids"]["event"]`.
-The function returns the updated target and a history command.
+`value`, `trial_type`, `stim_file`, and `response_time` descriptions. Export uses
+the same long names and descriptions in `*_events.json` even for fields absent
+from `events.tsv`. The default unit for onset, duration and response time is `second`.
+
+OK saves only overrides and custom fields in `target["etc"]["bids"]["event"]`.
+Each saved row replaces the defaults for that field. Export combines explicit
+units and prefixes into symbols such as `s` or `ms`. Cancel discards edits.
+
+Keyword arguments skip the dialog. The function returns the updated target
+and a history command.
 
 Usage:
 

@@ -1,0 +1,3 @@
+``pop_exportbids`` now uses the same seven default event descriptions, long
+names and units as the initialized EEGLAB editor. Accepting **Edit event info**
+keeps the recording and its events intact.
