@@ -128,6 +128,7 @@ def std_measureplot(
         components=components,
         design=design,
         subject=subject,
+        common_baseline=is_on(parameters.get("subbaseline", "off")),
     )
     channel_names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype]) if channels is not None else None
     grouped = [_apply_group_ranges(item, datatype, x_axis, y_axis, timerange, freqrange) for item in grouped]
@@ -241,6 +242,7 @@ def _read_grouped(
     components: Any,
     design: int,
     subject: Any,
+    common_baseline: bool,
 ) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str]]:
     if channels is not None:
         study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels)
@@ -251,7 +253,9 @@ def _read_grouped(
             if isinstance(group, dict)
         }
         caches = [cache_lookup[name.lower()] for name in names]
-        grouped = group_channel_measures(study, raw, datatype, design=design, subject=subject, caches=caches)
+        grouped = group_channel_measures(
+            study, raw, datatype, design=design, subject=subject, caches=caches, common_baseline=common_baseline
+        )
         return study, [grouped], x_axis, y_axis, [", ".join(names)]
 
     cluster_indices = _cluster_indices(study, clusters)
@@ -278,6 +282,7 @@ def _read_grouped(
                 components=components,
                 design=design,
                 subject=subject,
+                common_baseline=common_baseline,
             )
         )
         target_titles.append(str(cluster_list(study)[cluster_index - 1].get("name") or f"Cluster {cluster_index}"))

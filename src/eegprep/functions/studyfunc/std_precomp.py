@@ -471,6 +471,7 @@ def _precompute_channels(
                 entry["ersptimes"] = tf["times"]
                 entry["erspfreqs"] = tf["freqs"]
                 entry["erspbase"] = tf["powbase"]
+                entry["measureinfo"]["erspparams"] = _ersp_settings(erspparams)
                 if savetrials:
                     entry["erspdatatrials"] = tf["erspdatatrials"]
                     entry["erspsubjinds"] = tf["subjinds"]
@@ -546,6 +547,8 @@ def _precompute_components(
         len(datasets),
     )
     same_components = _has_component_pairs(cached, pair_sets, pair_comps)
+    if same_components and "erspdata" in cached:
+        _carry(cluster["measureinfo"], cached["measureinfo"], ("erspparams",))
     if scalp:
         cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
     if "erpim" in computed:
@@ -609,6 +612,7 @@ def _precompute_components(
             cluster["ersptimes"] = tf["times"]
             cluster["erspfreqs"] = tf["freqs"]
             cluster["erspbase"] = tf["powbase"]
+            cluster["measureinfo"]["erspparams"] = _ersp_settings(erspparams)
             if savetrials:
                 cluster["erspdatatrials"] = tf["erspdatatrials"]
                 cluster["erspsubjinds"] = tf["subjinds"]
@@ -1019,6 +1023,13 @@ def _component_time_frequency(
     if savetrials:
         output.update(_component_trial_cache_metadata(datasets, trial_power, trial_phase))
     return output
+
+
+def _ersp_settings(params: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "baseline": params.get("baseline", 0),
+        **{key: params[key] for key in ("scale", "basenorm", "trialbase") if key in params},
+    }
 
 
 def _baseline_corrected_trial_power(result: Any, params: dict[str, Any]) -> np.ndarray:

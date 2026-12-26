@@ -211,3 +211,92 @@ def test_component_recompute_without_savetrials_drops_trials_of_the_old_grid(ers
         for actual_row, expected_row in zip(cells, expected):
             for actual, expected_values in zip(actual_row, expected_row):
                 np.testing.assert_array_equal(actual, expected_values)
+
+
+def _trial_power_study(split, params):
+    data = np.random.default_rng(1648).normal(size=(2, 64, 9))
+    datasets = []
+    for start, stop in [(0, 4), (4, 9)] if split else [(0, 9)]:
+        rows = [{"condition": i % 2} for i in range(start, stop)]
+        datasets.append(
+            {
+                "subject": "S01",
+                "run": len(datasets) + 1,
+                "data": data[:, :, start:stop],
+                "nbchan": 2,
+                "pnts": 64,
+                "trials": stop - start,
+                "srate": 64.0,
+                "xmin": 0.0,
+                "xmax": 63 / 64,
+                "times": np.arange(64) * 1000 / 64,
+                "chanlocs": [{"labels": "Cz"}, {"labels": "Pz"}],
+                "trialinfo": rows,
+                "epoch": rows,
+            }
+        )
+    study, alleeg = pop_study(None, datasets, name="Trial power")
+    study = std_makedesign(study, alleeg, 1, variable1="condition")
+    study, alleeg = std_precomp(
+        study,
+        alleeg,
+        [1, 2],
+        ersp="on",
+        savetrials="on",
+        erspparams={"cycles": 0, "nfreqs": 4, "timesout": 5, **params},
+    )
+    return std_precomp(study, alleeg, [1, 2], spec="on", specparams={"specmode": "psd"})
+
+
+@pytest.mark.parametrize("params", [{}, {"baseline": [180, 500]}, {"baseline": np.nan}])
+def test_pooled_trial_factor_ersp_matches_unsplit_recording(params):
+    whole = _trial_power_study(False, params)
+    study, alleeg = _trial_power_study(True, params)
+    study["datasetinfo"].reverse()
+    expected = std_erspplot(*whole, channels=["Cz", "Pz"], noplot="on")[1]
+    _, cells, times, *_ = std_erspplot(study, alleeg[::-1], channels=["Pz", "Cz"], noplot="on")
+    assert len(cells) == 2
+    np.testing.assert_allclose(np.flip(cells, axis=3), expected, rtol=0, atol=1e-9)
+    # With no negative times the default baseline spans the epoch.
+    if not np.isnan(np.asarray(params.get("baseline", 0))).any():
+        window = (times >= 180) & (times <= 500) if params else np.ones(times.size, dtype=bool)
+        for cell in cells:
+            np.testing.assert_allclose((10 ** (cell[:, window] / 10)).mean(axis=1), 1, rtol=0, atol=1e-12)
+
+
+def test_trial_factor_component_ersp_baseline_per_member():
+    study, alleeg = _trial_factor_study()
+    params = {"cycles": 0, "nfreqs": 4, "timesout": 5, "baseline": [250, 500]}
+    study, alleeg = std_precomp(study, alleeg, "components", ersp="on", savetrials="on", erspparams=params)
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on")
+    study["cluster"].append({"name": "IC1", "sets": [[2, 1, 4, 3]], "comps": [1, 1, 1, 1], "child": []})
+    _, cells, times, *_ = std_erspplot(study, alleeg, clusters=2, noplot="on")
+    window = (times >= 250) & (times <= 500)
+    for row in cells:
+        for cell in row:
+            assert cell.shape == (4, 5, 2)
+            np.testing.assert_allclose((10 ** (cell[:, window] / 10)).mean(axis=1), 1, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("field", ["erspbase", "erspparams"])
+def test_trial_factor_ersp_requires_baseline_metadata(field):
+    study, alleeg = _trial_power_study(True, {})
+    cache = study["changrp"][0]
+    (cache if field == "erspbase" else cache["measureinfo"]).pop(field, None)
+    with pytest.raises(ValueError, match='std_precomp.*recompute="on"'):
+        std_erspplot(study, alleeg, channels=["Cz"], noplot="on")
+
+
+@pytest.mark.parametrize("key, value", [("scale", "abs"), ("trialbase", "full"), ("basenorm", "on")])
+def test_trial_factor_ersp_rejects_nondivisive_cache(key, value):
+    study, alleeg = _trial_power_study(True, {key: value})
+    with pytest.raises(ValueError, match=key):
+        std_erspplot(study, alleeg, channels=["Cz"], noplot="on")
+
+
+def test_trial_factor_ersp_preserves_shared_baseline():
+    study, alleeg = _trial_power_study(False, {"baseline": [180, 500]})
+    _, cells, *_ = std_erspplot(study, alleeg, channels=["Cz"], subbaseline="on", noplot="on")
+    trials = np.asarray(study["changrp"][0]["erspdatatrials"][0])
+    for i, cell in enumerate(cells):
+        np.testing.assert_allclose(cell[..., 0], 10 * np.log10(trials[..., i::2].mean(axis=-1)), rtol=0, atol=1e-12)

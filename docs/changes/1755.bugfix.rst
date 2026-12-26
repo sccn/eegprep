@@ -1,0 +1,5 @@
+Fixed ``std_erspplot`` for designs that select trials within a recording.
+With ``subbaseline="off"``, each subject's channel ERSP now uses the baseline
+of the selected trials pooled across recordings. Components remain separate.
+Recompute older caches with ``ersp="on", savetrials="on", recompute="on"``
+if the baseline settings are missing.
