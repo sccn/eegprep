@@ -366,12 +366,13 @@ def _save_epoched_bids_recording(root: Path) -> tuple[Path, Path]:
 
 
 @pytest.mark.parametrize(
-    ("rows", "expected_latencies", "expected_epochs"),
-    [(rows, latencies, epochs) for _, rows, latencies, epochs in _EPOCHED_BIDS_TABLES],
+    ("case", "rows", "expected_latencies", "expected_epochs"),
+    _EPOCHED_BIDS_TABLES,
     ids=[name for name, *_ in _EPOCHED_BIDS_TABLES],
 )
 def test_pop_load_frombids_sets_event_epoch_for_epoched_recording(
     tmp_path: Path,
+    case: str,
     rows: str,
     expected_latencies: list[float],
     expected_epochs: list[int],
@@ -379,8 +380,10 @@ def test_pop_load_frombids_sets_event_epoch_for_epoched_recording(
     recording, events = _save_epoched_bids_recording(tmp_path)
     events.write_text(rows)
 
-    imported = pop_load_frombids(str(recording), verbose=False)
+    imported, report = pop_load_frombids(str(recording), verbose=False, return_report=True)
 
+    if case == "boundaries":
+        assert any("Removed 2 of 5 events" in w and "invalid trial number" in w for w in report["Warnings"])
     assert imported["trials"] == 3
     assert imported["pnts"] == 100
     np.testing.assert_allclose(

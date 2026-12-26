@@ -214,7 +214,11 @@ and keeps the recording's events if no usable onset remains.
 For an epoched recording, onsets count from the first sample of the first
 trial with the trials end to end. Each imported event gets
 ``epoch = floor(latency / pnts) + 1`` unless the table has an ``epoch``
-column.
+column. As in EEGLAB, this formula assigns an event on the last sample of
+a trial to the next trial. The loader removes events with an invalid trial
+number, including numbers outside the range from ``1`` to ``trials``. This
+removes an event on the last sample of the recording unless the table
+supplies a valid trial number for it.
 
 Events before the first sample or after the end of the recording (latencies
 outside ``0.5`` to ``pnts * trials + 1``) are removed with a warning when an
