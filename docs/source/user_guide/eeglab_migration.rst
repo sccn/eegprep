@@ -762,6 +762,11 @@ Both ranges include sample 5. For Neuroscan EEG, ``pop_loadeeg`` creates
 time-locking and reaction-time events. The former reader stored each sweep
 field as a separate event.
 
+When all trials in a segmented MFF recording have the same length,
+``pop_mffimport`` uses ``epochs.xml`` to locate each trial and adjust event
+times. Pauses between trials add no zeros and remove no recorded samples.
+``categories.xml`` supplies the trial labels and time locking events.
+
 A continuous MFF recording that was paused is imported as EEGLAB imports it.
 The gap between two ``epochs.xml`` epochs is removed, and a ``boundary`` event
 with the gap length as duration marks the cut. Its latency is the last sample

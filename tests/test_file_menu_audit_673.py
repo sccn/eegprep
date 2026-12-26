@@ -1676,6 +1676,60 @@ def test_real_testmff_matches_eeglab_epochs():
     assert mne is not None
 
 
+@pytest.mark.parametrize(
+    ("name", "pause_us", "short_end"),
+    [
+        ("equalgap", 400_000, None),
+        ("catonly", 0, 2_400_000),
+        ("firstshort", 0, 1_200_000),
+        ("offgrid", 403_000, None),
+    ],
+)
+def test_segmented_mff_keeps_recorded_trials_and_events(tmp_path, name, pause_us, short_end):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    folder = shutil.copytree(source, tmp_path / f"{name}.mff")
+    categories = folder / "categories.xml"
+    if pause_us:
+        for xml in (categories, folder / "epochs.xml"):
+            text = xml.read_text(encoding="utf-8")
+            text = text.replace("<beginTime>1200000", f"<beginTime>{1_200_000 + pause_us}")
+            text = text.replace("<endTime>2400000", f"<endTime>{2_400_000 + pause_us}")
+            text = text.replace(">1402002<", f">{1_402_002 + pause_us}<")
+            xml.write_text(text, encoding="utf-8")
+    else:
+        text = categories.read_text(encoding="utf-8")
+        text = text.replace(f"<endTime>{short_end}", f"<endTime>{short_end - 100_000}")
+        categories.write_text(text, encoding="utf-8")
+
+    original = pop_mffimport(source)
+    eeg = pop_mffimport(folder)
+    assert eeg["data"].shape == (257, 300, 2)
+    assert (eeg["srate"], eeg["pnts"], eeg["trials"]) == (250, 300, 2)
+    assert eeg["xmin"] == original["xmin"] == -0.202002
+    np.testing.assert_array_equal(eeg["data"], original["data"])
+    expected = [(e["type"], e["latency"], e["epoch"]) for e in original["event"]]
+    assert len(expected) == 10
+    assert [(e["type"], e["latency"], e["epoch"]) for e in eeg["event"]] == expected
+
+
+def test_segmented_mff_rejects_missing_category_segment(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    folder = shutil.copytree(source, tmp_path / "missing.mff")
+    categories = folder / "categories.xml"
+    text = categories.read_text(encoding="utf-8")
+    categories.write_text(text[: text.index("<cat>")] + text.split("</cat>", 1)[1], encoding="utf-8")
+    with pytest.raises(ValueError, match="1 segment.*2 epochs"):
+        pop_mffimport(folder)
+
+
 def test_cluster_sets_round_trip_as_a_numeric_matrix(tmp_path):
     import scipy.io
 
