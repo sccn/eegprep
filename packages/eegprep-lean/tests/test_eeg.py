@@ -715,6 +715,59 @@ class TestEstimatedUnits:
         with pytest.raises(ValueError, match="flat: E1, E2"):
             to_eeg(mixed(np.full((2, 500), 7.0), ("n/a", "n/a")), **IDS, estimate_units=True)
 
+    @pytest.mark.parametrize("types", [None, ("EEG", "", "EEG", "")])
+    @pytest.mark.parametrize(
+        ("rate", "rows"),
+        [
+            pytest.param(250.0, np.zeros((2, 20000)), id="flat"),
+            pytest.param(250.0, np.full((2, 20000), np.nan), id="no finite sample"),
+            pytest.param(250.0, noise(32000.0, 32000.0), id="implausible"),
+            pytest.param(250.0, np.ones((2, 249)), id="under one second"),
+            pytest.param(1.6, noise(20.0, 20.0), id="under two samples a second"),
+        ],
+    )
+    def test_a_refused_estimate_keeps_its_rows_when_another_eeg_channel_states_a_voltage(
+        self, rate: float, rows, types
+    ) -> None:
+        eeg_rows = noise(20e-6, 20.0)[:, : rows.shape[1]]
+        data = np.vstack([eeg_rows[:1], rows[:1], eeg_rows[1:], rows[1:]])
+        source = dataclasses.replace(mixed(data, ("V", "n/a", "uV", ""), types), rate=rate)
+
+        eeg = to_eeg(source, **IDS, estimate_units=True)
+
+        np.testing.assert_array_equal(eeg["data"], data * [[1e6], [1.0], [1.0], [1.0]])
+        record = eeg["etc"]["nemar"]["units"]
+        assert record == {
+            "channels": [
+                {"label": "E1", "stated": "V", "factor": 1e6, "source": "stated"},
+                {"label": "E2", "stated": "n/a", "factor": None, "source": "estimate_refused"},
+                {"label": "E3", "stated": "uV", "factor": 1.0, "source": "stated"},
+                {"label": "E4", "stated": "", "factor": None, "source": "estimate_refused"},
+            ]
+        }
+
+    @pytest.mark.parametrize(
+        ("unit", "channel_type"), [("uV", "EOG"), ("DegC", "EEG"), ("Boolean", "TRIG"), ("n/a", "EEG")]
+    )
+    def test_a_refused_estimate_is_raised_when_no_eeg_channel_states_a_voltage(
+        self, unit: str, channel_type: str
+    ) -> None:
+        """A voltage on a channel of another type, or another quantity on an EEG channel, says nothing of the EEG."""
+        source = mixed(noise(20.0, 32000.0), (unit, "n/a"), (channel_type, "EEG"))
+        if unit == "n/a":
+            source = dataclasses.replace(source, data=noise(32000.0, 32000.0))
+
+        with pytest.raises(ValueError, match="outside 0.6 to 600.*E2"):
+            to_eeg(source, **IDS, estimate_units=True)
+
+    def test_a_stated_voltage_does_not_make_the_estimate_optional(self) -> None:
+        """Without ``estimate_units`` the missing unit is still refused, and an unread voltage always is."""
+        data = np.vstack([noise(20.0), np.zeros((1, 20000))])
+        with pytest.raises(ValueError, match="no unit.*E2.*estimate_units"):
+            to_eeg(mixed(data, ("uV", "n/a")), **IDS)
+        with pytest.raises(ValueError, match="cannot read the voltage unit.*E2"):
+            to_eeg(mixed(data, ("uV", "nV")), **IDS, estimate_units=True)
+
     def test_the_window_is_not_changed(self) -> None:
         source = mixed(noise(20e-6, 20e-6), ("n/a", "n/a"))
         before = source.data.copy()

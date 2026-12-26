@@ -72,6 +72,10 @@ _MAD_TO_STD = 1.4826
 _SECONDS_AT_ONCE = 64
 
 
+class _EstimateRefused(ValueError):
+    """No unit can be estimated from the channels without one."""
+
+
 def microvolts_per(unit: str | None) -> float:
     """The factor taking ``unit`` to microvolts, or a ``ValueError`` naming what is accepted."""
     if unit not in _MICROVOLTS_PER:
@@ -142,10 +146,12 @@ def _robust_spread(row: np.ndarray, rate: float) -> float | None:
 def _estimate_unit(window: Window, labels: tuple[str, ...], rows: list[int]) -> dict:
     """The one unit of ``rows``, from how large their signal is: ``unit``, ``spread_uv``, ``channels_used``."""
     if window.rate < 2:
-        raise ValueError(f"to_eeg cannot estimate a unit at {window.rate:g} Hz: it needs at least two samples a second")
+        raise _EstimateRefused(
+            f"to_eeg cannot estimate a unit at {window.rate:g} Hz: it needs at least two samples a second"
+        )
     n_samples = window.data.shape[1]
     if _full_seconds(n_samples, window.rate) < 1:
-        raise ValueError(
+        raise _EstimateRefused(
             f"to_eeg cannot estimate a unit: it needs one full second of samples, {math.ceil(window.rate)} at "
             f"{window.rate:g} Hz, and the window has {n_samples}"
         )
@@ -157,7 +163,7 @@ def _estimate_unit(window: Window, labels: tuple[str, ...], rows: list[int]) -> 
         reasons = [
             f"{why}: {names}" for why, names in (("too few finite samples", unmeasured), ("flat", flat)) if names
         ]
-        raise ValueError(
+        raise _EstimateRefused(
             "to_eeg cannot estimate a unit, because no channel without one has a signal to measure "
             f"({'; '.join(reasons)})"
         )
@@ -168,7 +174,7 @@ def _estimate_unit(window: Window, labels: tuple[str, ...], rows: list[int]) -> 
     spread_uv = spread * _MICROVOLTS_PER[unit]
     low, high = _PLAUSIBLE_SPREAD_UV
     if not low <= spread_uv <= high:
-        raise ValueError(
+        raise _EstimateRefused(
             f"to_eeg cannot estimate a unit: the closest, {unit}, gives a spread of {spread_uv:.3g} microvolts, "
             f"outside {low:g} to {high:g}, for {', '.join(label for label, _ in measured)}"
         )
@@ -212,10 +218,18 @@ def _unit_factors(
                 f"to_eeg found no unit on EEG or untyped channels: {names}. "
                 "State it in Window.units, or pass estimate_units=True to estimate one from their amplitude."
             )
-        record["estimate"] = _estimate_unit(window, labels, unknown)
-        for row in unknown:
-            factors[row] = _MICROVOLTS_PER[record["estimate"]["unit"]]
-            sources[row] = "estimated"
+        try:
+            record["estimate"] = _estimate_unit(window, labels, unknown)
+        except _EstimateRefused:
+            # Without a stated voltage among them, the scale of the EEG itself would be unknown.
+            if all(factors[row] is None for row in eeg_rows):
+                raise
+            for row in unknown:
+                sources[row] = "estimate_refused"
+        else:
+            for row in unknown:
+                factors[row] = _MICROVOLTS_PER[record["estimate"]["unit"]]
+                sources[row] = "estimated"
 
     if all(factor is None for factor in factors):
         raise ValueError(
@@ -335,16 +349,19 @@ def to_eeg(window: Window, *, dataset_id: str, store: str, index_digest: str, es
     of a channel is 1.4826 times the median absolute deviation from that second's median, and
     the channel's spread is the median over its seconds with at least half their samples
     finite. The estimate is the unit among V, mV and uV that puts the median over the
-    channels, flat ones left out, nearest 20 microvolts on a log scale. It raises
-    ``ValueError`` when that spread is outside 0.6 to 600 microvolts, when the window is
-    shorter than one second, or when no channel has a signal to measure. It trusts
-    ``Window.types``, and EEG whose true spread is outside that range is refused or read as
-    the next unit, so check it against what is known about the recording.
+    channels, flat ones left out, nearest 20 microvolts on a log scale. The estimate is
+    refused when that spread is outside 0.6 to 600 microvolts, when the window is shorter
+    than one second, or when no channel has a signal to measure. The channels then keep
+    their values if another EEG or untyped channel states V, mV or uV, and ``to_eeg``
+    raises ``ValueError`` if none does. The estimate trusts ``Window.types``, and EEG whose
+    true spread is outside that range is refused or read as the next unit, so check it
+    against what is known about the recording.
 
     ``etc["nemar"]["units"]`` is there when the channels state different units or an estimate
     ran. Its ``channels`` has, for each channel, ``label``, ``stated``, ``factor`` (None when
-    the values were kept) and ``source`` (``stated``, ``estimated`` or ``none``). After an
-    estimate, its ``estimate`` has the ``unit``, the ``spread_uv`` and ``channels_used``.
+    the values were kept) and ``source`` (``stated``, ``estimated``, ``estimate_refused`` or
+    ``none``). After an estimate, its ``estimate`` has the ``unit``, the ``spread_uv`` and
+    ``channels_used``.
 
     When ``window.electrodes`` holds the store's electrode positions, each channel with an
     entry for exactly its label gets ``X``, ``Y``, ``Z`` in millimeters in EEGLAB's ALS
