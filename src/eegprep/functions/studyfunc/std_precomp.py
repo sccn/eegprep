@@ -294,10 +294,19 @@ def _merge_channel_groups(
         old = cached.get(name, {})
         kept = {key: value for key, value in old.items() if key not in stale}
         entry = {**kept, **group}
-        prior = old.get("measureinfo", {})
+        # A .study file retains metadata without the measures and reloads empty structs as arrays.
+        prior = old.get("measureinfo", {}) if name in merged else {}
         current = group["measureinfo"]
         info = {**prior, **current}
         info["computed"] = _unique_preserving_order([*prior.get("computed", []), *computed])
+        counts = {**prior.get("ntrials", {}), **current.get("ntrials", {})}
+        info["ntrials"] = {key: value for key, value in counts.items() if f"{key}data" in entry}
+        if not info["ntrials"]:
+            del info["ntrials"]
+        if "specdata" not in entry:
+            info.pop("logtrials", None)
+        if "erspdata" not in entry:
+            info.pop("erspparams", None)
         trials = {**prior.get("trial_cache", {}), **current.get("trial_cache", {})}
         info["trial_cache"] = {key: value for key, value in trials.items() if key in entry}
         if not info["trial_cache"]:
@@ -412,6 +421,7 @@ def _precompute_channels(
                 "channels": [label],
             },
         }
+        counts: dict[str, list[int]] = {}
         if "erpim" in computed:
             if _keep_cached(prior, "erpimdata", force):
                 _carry(entry, prior, ERPIMAGE_FIELDS)
@@ -424,6 +434,7 @@ def _precompute_channels(
             else:
                 erpdata, erptimes, erptrials = _channel_erp(datasets, channel_rows, erpparams)
                 entry["erpdata"], entry["erptimes"] = erpdata, erptimes
+                counts["erp"] = [len(trials[0]) for trials in erptrials]
                 if savetrials:
                     entry["erpdatatrials"] = erptrials
                     entry["erptrialinfo"] = _trialinfo_metadata(datasets, erptrials)
@@ -434,6 +445,8 @@ def _precompute_channels(
             else:
                 specdata, specfreqs, spectrials = _channel_spec(datasets, channel_rows, specparams)
                 entry["specdata"], entry["specfreqs"] = specdata, specfreqs
+                counts["spec"] = [len(trials[0]) for trials in spectrials]
+                entry["measureinfo"]["logtrials"] = _logtrials(specparams)
                 if savetrials:
                     entry["specdatatrials"] = spectrials
                     entry["spectrialinfo"] = _trialinfo_metadata(datasets, spectrials)
@@ -468,9 +481,14 @@ def _precompute_channels(
                 )
             else:
                 entry["erspdata"] = tf["erspdata"]
+                counts["ersp"] = tf["ntrials"]
                 entry["ersptimes"] = tf["times"]
                 entry["erspfreqs"] = tf["freqs"]
                 entry["erspbase"] = tf["powbase"]
+                # With baseline disabled, newtimef still returns a finite spectrum in linear units.
+                entry["measureinfo"]["erspparams"] = {
+                    key: erspparams[key] for key in ("baseline", "scale", "basenorm", "trialbase") if key in erspparams
+                }
                 if savetrials:
                     entry["erspdatatrials"] = tf["erspdatatrials"]
                     entry["erspsubjinds"] = tf["subjinds"]
@@ -480,16 +498,20 @@ def _precompute_channels(
                 _carry(
                     entry,
                     prior,
-                    ("itcdata", "itctimes", "itcfreqs", "itcdatatrials", "itcsubjinds", "itctrialinfo"),
+                    ("itcdata", "itcangle", "itctimes", "itcfreqs", "itcdatatrials", "itcsubjinds", "itctrialinfo"),
                 )
             else:
                 entry["itcdata"] = tf["itcdata"]
+                entry["itcangle"] = tf["itcangle"]
+                counts["itc"] = tf["ntrials"]
                 entry["itctimes"] = tf["times"]
                 entry["itcfreqs"] = tf["freqs"]
                 if savetrials:
                     entry["itcdatatrials"] = tf["itcdatatrials"]
                     entry["itcsubjinds"] = tf["subjinds"]
                     entry["itctrialinfo"] = tf["trialinfo"]
+        if counts:
+            entry["measureinfo"]["ntrials"] = counts
         if savetrials:
             trial_cache = {}
             if "erp" in computed:
@@ -500,7 +522,8 @@ def _precompute_channels(
                 trial_cache["erspdatatrials"] = "linear baseline-corrected power"
             if "itc" in computed:
                 trial_cache["itcdatatrials"] = "phase radians"
-            entry["measureinfo"]["trial_cache"] = trial_cache
+            if trial_cache:
+                entry["measureinfo"]["trial_cache"] = trial_cache
         groups.append(entry)
     return groups
 
@@ -910,16 +933,20 @@ def _fft_trial_power(data: np.ndarray, srate: float, nfft: int | None) -> tuple[
     return kept.real**2 + kept.imag**2, np.arange(1, count // 2) * srate / count
 
 
+def _logtrials(params: dict[str, Any]) -> bool:
+    logtrials = params.get("logtrials", "notset")
+    if isinstance(logtrials, str) and logtrials.lower() == "notset":
+        logtrials = _specmode(params) == "fft"
+    return is_on(logtrials)
+
+
 def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
     """Average single-trial power into decibels as std_readdata.m (lines 277 to 283) does.
 
     With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 308),
     the decibels of each trial are averaged. Otherwise the power is averaged first.
     """
-    logtrials = params.get("logtrials", "notset")
-    if isinstance(logtrials, str) and logtrials.lower() == "notset":
-        logtrials = _specmode(params) == "fft"
-    if is_on(logtrials):
+    if _logtrials(params):
         return np.nanmean(_power_to_db(power), axis=-1)
     return _power_to_db(np.nanmean(power, axis=-1))
 
@@ -933,6 +960,8 @@ def _channel_time_frequency(
 ) -> dict[str, Any]:
     values = []
     itc_values = []
+    itc_angles = []
+    counts = []
     powbase_values = []
     times = None
     freqs = None
@@ -944,6 +973,8 @@ def _channel_time_frequency(
         freqs = _check_axis(freqs, result.freqs, "time-frequency frequencies")
         values.append(result.ersp)
         itc_values.append(np.abs(result.itc))
+        itc_angles.append(np.angle(result.itc))
+        counts.append(result.tfdata.shape[-1])
         powbase_values.append(result.powbase)
         if savetrials:
             trial_power.append(_baseline_corrected_trial_power(result, params))
@@ -951,6 +982,8 @@ def _channel_time_frequency(
     output = {
         "erspdata": np.asarray(values, dtype=float).tolist(),
         "itcdata": np.asarray(itc_values, dtype=float).tolist(),
+        "itcangle": np.asarray(itc_angles, dtype=float).tolist(),
+        "ntrials": counts,
         "powbase": np.asarray(powbase_values, dtype=float).tolist(),
         "times": np.asarray(times, dtype=float).tolist(),
         "freqs": np.asarray(freqs, dtype=float).tolist(),
