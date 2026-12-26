@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import date
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import numpy as np
 from scipy.io import savemat
 
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc._file_io import json_safe
+from eegprep.functions.studyfunc.pop_savestudy import _mat5_too_large, _write_mat73_file
 
 
 def std_savedat(tmpfile: str | Path, structure: Any) -> Path:
@@ -19,8 +23,33 @@ def std_savedat(tmpfile: str | Path, structure: Any) -> Path:
     if path.suffix.lower() == ".json":
         path.write_text(json.dumps(json_safe(structure), indent=2, sort_keys=True), encoding="utf-8")
         return path
-    savemat(path, _mat_payload(structure), do_compression=True)
+    payload = _mat_payload(structure)
+    if "datafile" not in payload and "datafiles" not in payload:
+        payload["datafile"] = str(path.with_suffix(".set"))
+    payload["date"] = date.today().strftime("%d-%b-%Y")
+    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+    try:
+        v73 = _needs_v73(payload)
+        if not v73:
+            try:
+                savemat(temporary, payload, appendmat=False, long_field_names=True, do_compression=False)
+            except (OverflowError, ValueError) as exc:
+                if not _mat5_too_large(exc):
+                    raise
+                v73 = True
+        if v73:
+            _write_mat73_file(temporary, payload)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
     return path
+
+
+def _needs_v73(payload: dict[str, Any]) -> bool:
+    return not EEG_OPTIONS["option_saveversion6"] or any(
+        isinstance(value, np.ndarray) and value.nbytes >= 2**31 for value in payload.values()
+    )
 
 
 def _mat_payload(structure: Any) -> dict[str, Any]:

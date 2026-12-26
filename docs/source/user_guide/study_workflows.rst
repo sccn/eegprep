@@ -156,9 +156,35 @@ Channel measures are stored in ``STUDY.changrp``. Component measures are stored
 on the parent ``STUDY.cluster[0]`` entry so preclustering can read the same
 cached arrays. Cached measure fields follow EEGLAB names such as ``erpdata``,
 ``specdata``, ``erspdata``, and ``itcdata``. The selected ``design`` is recorded
-in each measure group's metadata. EEGPrep stores dataset-level averages, and
-optionally single-trial values, in the current standalone cache rather than
-EEGLAB sidecar measure files.
+in each measure group's metadata.
+
+For saved datasets, ``std_precomp`` writes trials beside the first dataset
+of each subject and session. For example, ``S01.daterp`` holds channel ERPs
+and ``S01.icaspec`` holds component spectra. The endings are ``erp``,
+``spec``, ``timef`` and ``erpim``. A STUDY with several sessions uses names
+such as ``S01_ses-02.daterp``. Pass ``bids="on"`` to append the task name.
+Component scalp grids use the dataset name, for example ``run1.icatopo``.
+
+Keep these files with the datasets when moving a STUDY. The MATLAB and JSON
+STUDY files hold metadata. After reopening, read a measure or plot it
+directly. For example, you can read the ERP at FPz without computing it again.
+
+.. code-block:: python
+
+   from eegprep import pop_loadstudy, std_readdata
+
+   STUDY, ALLEEG = pop_loadstudy("analysis.study")
+   STUDY, [erp], times, _ = std_readdata(
+       STUDY, ALLEEG, channels=["FPz"], datatype="erp"
+   )
+
+The rows of ``erp`` follow the datasets. To read trials on the last axis,
+pass ``singletrials="on"``. Spectra are in dB. ERSP and ITC share the same
+complex TIMEF trials. The ERSP reader returns linear power and the plots
+show baseline corrected dB. The ITC reader returns magnitude for averages
+and complex values for single trials. Use ``std_readfile(path, ["chan1"])``
+to inspect a raw variable. Both MATLAB v6 and v7.3 files are supported.
+Unsaved datasets keep results in memory only.
 
 Channel precomputation matches channels by label across datasets in the merged
 montage order from ``eeg_mergelocs``. Repeated channel labels raise an error.
@@ -174,16 +200,11 @@ For example, two datasets with 32 and 31 components contribute 63 pairs.
 The component axis has 32 positions, and only the second dataset has
 ``NaN`` in place of component 32.
 
-``std_precomp`` reuses measures only for the same datasets in the same order.
-If you add, remove, replace, rename or reorder datasets, the next call for
-channels or components recomputes the requested measures and discards the
-other stored measures for that target. Changing a subject, condition, group,
-session or run in ``STUDY.datasetinfo`` has the same effect. A STUDY from an
-earlier version without dataset identities needs this update once.
-
-EEGPrep checks the set name, file name, folder and dataset metadata. If you
-change data in memory without changing these values, use ``recompute='on'``
-for each measure you need.
+With ``recompute="off"``, EEGPrep checks the datasets, selections and
+measure settings before reuse. Missing or incompatible files are computed
+again. Use ``recompute="on"`` to replace the requested files after changing
+samples or replacing data under the same names. Other measure files remain
+available. Save modified datasets before computing measures you want to keep.
 
 The readers such as ``std_readerp``, ``std_readtopo``, the STUDY plots,
 ``pop_chanplot`` and ``std_preclust`` match each current dataset to its stored
@@ -203,8 +224,7 @@ For channel measures, ``rmicacomps='on'`` removes flagged ICA components and
 also remove components from clusters 2 and 3, counting each component once.
 EEGPrep then fills missing requested channels by spherical interpolation
 when ``interp='on'``. The dialog enables interpolation by default. Scripts
-default to off. The original datasets stay unchanged. Set ``recompute='on'``
-after changing these options or EEGPrep will keep the cached measures.
+default to off. The original datasets stay unchanged.
 
 ``specparams`` selects the spectrum with ``specmode``. Without it, or with
 ``'psd'``, each trial gets a Welch power spectral density. The ``pop_precomp``
@@ -230,9 +250,8 @@ over the whole recording: recompute it with ``recompute='on'``.
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
 ``ersp='on', itc='on', recompute='on'``.
-Recomputing a measure removes the single trials stored for it. Add
-``savetrials='on'`` when a design variable changes within a dataset: the
-plots of such a design need the trials and ask for them when they are missing.
+Files retain trials even when ``savetrials="off"``. Use ``savetrials="on"``
+to keep the trials in memory for designs with factors that vary by trial.
 
 A channel call updates only the requested measures on the selected channels.
 For example, recomputing ERSP on Ch1 keeps its ERP and spectrum, all measures
@@ -246,10 +265,9 @@ that channel. Channels computed with different options can have different
 time or frequency axes. If the axes differ over the requested range, read
 the channels separately or recompute them together in one call.
 
-EEGLAB lists only the channels of the latest call in ``STUDY.changrp``.
-Forcing it to recompute ERSP or ITC on a subset also replaces the shared
-file for these measures. EEGPrep keeps the other channels and their stored
-ERSP and ITC.
+Recomputing a subset can replace a file with just the selected rows.
+To keep all channels available on disk, compute them together. ERSP and
+ITC use the same TIMEF file, so changing the grid affects both.
 
 ERSP and ITC plots (``std_erspplot``, ``std_itcplot``, the channel plot
 dialog and the **Test** button) draw each row at its own frequency. When the

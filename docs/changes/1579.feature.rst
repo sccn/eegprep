@@ -1,0 +1,3 @@
+Read and write EEGLAB STUDY measure files in MATLAB v6 and v7.3 formats.
+After reopening a STUDY, readers and plots can reuse saved trials and ICA
+scalp grids without another precomputation.

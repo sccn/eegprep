@@ -14,18 +14,14 @@ STUDY, ALLEEG, com = pop_precomp(
 )
 ```
 
-Channel measures are stored in `STUDY.changrp`. A later call updates only
-the requested measures on the selected channels. Component measures are stored
-on the parent `STUDY.cluster[0]` entry until clustering support lands. Cached
-fields include `erpdata`, `specdata`, `erspdata`, `itcdata`, and their matching
-time/frequency axis fields.
+For saved datasets, EEGPrep writes trials beside the first dataset for
+each subject and session. For example, S01.daterp holds channel ERPs and
+S01.icaspec holds component spectra. ERSP and ITC share complex trials in
+one TIMEF file. Keep these files with the datasets when you move the STUDY.
 
-EEGPrep stores measures in the `.study` JSON structure instead of EEGLAB
-`.dat*` and `.ica*` sidecar files. This keeps runtime behavior standalone and
-replayable from `eegprep-console`.
-
-The selected STUDY design is recorded in measure metadata, but Phase 5b cached
-arrays are dataset-level averages and are not split into EEGLAB design cells.
+The STUDY file holds metadata. After reopening it, the readers and plots
+load the requested measures from disk. For unsaved datasets, measures stay
+in memory in STUDY.changrp or the parent component cluster.
 
 ## The dialog
 
@@ -33,9 +29,9 @@ For channel measures, the two "Remove ICA" boxes remove components flagged
 in each dataset and components in the selected clusters. Each component is
 removed once. Spherical interpolation then fills missing channels using the
 remaining signals and electrode locations. This box is checked by default.
-The datasets stay unchanged. Check "Overwrite cached measures" after changing these settings
-to replace cached measures. EEGPrep detects changes in dataset names, metadata
-or order automatically, but you must also check this box if only the data changed in memory.
+The datasets stay unchanged. EEGPrep checks the options before it reuses a
+measure. Check "Overwrite cached measures" when you change samples in memory
+or replace a recording under the same name.
 
 Checking a measure enables its parameter box, its "..." button and, for the
 power spectrum and for ERSPs and ITCs, its "Test" button.
@@ -96,8 +92,6 @@ It counts a component shared by several selected clusters only once.
   and the smoothing width in trials with `erpimparams`. Both default to 10.
 - EEGLAB warns about single-trial datasets when the measure box is clicked.
   EEGPrep checks on Ok, with the other checks above.
-- EEGLAB says that ERSP plus ITC requires disk space. EEGPrep writes no measure
-  file, so it shows no such notice.
 - When a continuous dataset leaves a single 1 s epoch, EEGLAB computes its
   spectrum but stops with an index error when it reads it back. EEGPrep reads it.
   When no 1 s epoch is left, both programs stop with an error. The EEGPrep one

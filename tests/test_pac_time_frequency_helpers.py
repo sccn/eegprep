@@ -35,6 +35,7 @@ _PAC_OPTIONS = {"channels2": [2], "freqs": [20, 40], "freqphase": [10], "nfreqs"
 @pytest.fixture
 def study_subjects():
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(filename="", filepath="")
     subjects = []
     for index in range(3):
         start = 20 * index + 1

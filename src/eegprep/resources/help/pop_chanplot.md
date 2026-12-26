@@ -14,11 +14,10 @@ STUDY, com, fig = pop_chanplot(
 )
 ```
 
-`pop_chanplot` reads cached measures from `STUDY.changrp` for channels and the
-parent `STUDY.cluster` entry for components. Run `pop_precomp` first for
-spectra, ERSP, ITC, and component measures. When called from a script without
-`gui=True`, ERP channel plots can still fall back to loaded epoched `ALLEEG`
-datasets when no cache is present.
+After you reopen a STUDY, plot buttons use the measure files beside the
+datasets. You can also plot results held in memory. If no channel ERP
+is available, a script can plot the loaded epochs directly. Run pop_precomp
+to create missing measures.
 
 In the dialog, each enabled plot button opens a figure at once on top of the
 window while the dialog stays open so you can open several figures in sequence.
@@ -27,9 +26,8 @@ and **Cancel** records no history while keeping already opened figures open. The
 right column buttons currently plot the same average across subjects as the left
 column buttons.
 
-Supported measures are ERP, spectrum, ERSP, and ITC. Component plotting is
-parent-cluster based until Phase 5c adds preclustering, clustering, and cluster
-editing.
+You can plot ERPs, spectra, ERP images, ERSP and ITC. Component plots use
+the parent cluster.
 
 Use `std_erpplot`, `std_specplot`, `std_erspplot`, and `std_itcplot` for direct
 script-level access to the same cached measure plotting helpers.

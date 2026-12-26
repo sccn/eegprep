@@ -25,7 +25,7 @@ from eegprep.functions.studyfunc._std_measureplot import plot_measure_data
 from eegprep.functions.studyfunc._study_utils import as_alleeg_list, build_python_call, ensure_study
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_precomp import (
-    _channel_time_frequency,
+    _newtimef,
     _single_trial_spectra,
     _trial_average_db,
     std_precomp,
@@ -306,10 +306,7 @@ def pop_precomp_dialog_spec(
         geomvert=(1, 0.5, *intro_geomvert, 0.5, 1, 1, 1, 1, 1, 1, 1, *((1,) if is_components else ()), 1),
         validate=partial(_validate_precomp, datasets, is_components),
         known_differences=(
-            "EEGPrep stores STUDY measures in the STUDY dictionary instead of EEGLAB .dat/.ica sidecar files.",
-            "The selected design is recorded in measure metadata; Phase 5b cached arrays are dataset-level averages and "
-            "are not split into EEGLAB design cells.",
-            "The ERP-image row is disabled: EEGPrep has no ERP-image precompute.",
+            "The ERP image row is disabled. Use std_precomp with erpim='on' in the console.",
             "Ok refuses what EEGPrep cannot precompute ("
             "spectral methods other than 'fft' and 'psd', single-trial datasets). EEGLAB warns about single-trial "
             "datasets when the measure box is clicked.",
@@ -422,14 +419,14 @@ def _test_ersp(datasets: list[dict[str, Any]], values: dict[str, Any], _update: 
     except (ValueError, TypeError, IndexError) as exc:
         raise ValueError(_SYNTAX_ERROR) from exc
     try:
-        measures = _channel_time_frequency([eeg], [0], params, savetrials=False)
+        measures = _newtimef(eeg_epoch_data(eeg)[0], eeg, params)
     except (TypeError, IndexError) as exc:
         raise ValueError(_SYNTAX_ERROR) from exc
     figure = plot_measure_data(
-        [np.asarray(measures["erspdata"])],
+        [measures.ersp[None, ...]],
         "ersp",
-        np.asarray(measures["times"]),
-        np.asarray(measures["freqs"]),
+        measures.times,
+        measures.freqs,
         title=f"ERSP of {channel_labels(eeg)[0]}, first {eeg['trials']} trials of the first dataset",
     )
     show_figures(figure)

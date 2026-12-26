@@ -12,7 +12,7 @@ import scipy.io
 
 from eegprep.functions.adminfunc.storage import OffloadedData
 from eegprep.functions.popfunc._file_io import write_json
-from eegprep.functions.popfunc._mat73 import _mat73_header
+from eegprep.functions.popfunc._mat73 import _mat73_header, _matlab_class
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -141,12 +141,17 @@ class _Mat73Writer:
 def _write_study_v73(path: Path, study: Any) -> None:
     temporary = path.with_name(f".{path.name}.v73.tmp")
     temporary.unlink(missing_ok=True)
-    writer = _Mat73Writer()
-    with h5py.File(temporary, "w", userblock_size=512) as handle:
-        _write_mat73_value(handle, "STUDY", study, handle, writer)
-    with temporary.open("r+b") as stream:
-        stream.write(_mat73_header())
+    _write_mat73_file(temporary, {"STUDY": study})
     temporary.replace(path)
+
+
+def _write_mat73_file(path: Path, variables: dict[str, Any]) -> None:
+    writer = _Mat73Writer()
+    with h5py.File(path, "w", userblock_size=512) as handle:
+        for name, value in variables.items():
+            _write_mat73_value(handle, name, value, handle, writer)
+    with path.open("r+b") as stream:
+        stream.write(_mat73_header())
 
 
 def _write_mat73_value(parent: h5py.Group, name: str, value: Any, root: h5py.File, writer: _Mat73Writer) -> None:
@@ -177,8 +182,17 @@ def _write_mat73_value(parent: h5py.Group, name: str, value: Any, root: h5py.Fil
         if value.size == 0:
             _write_mat73_empty(parent, name, value.shape, "double")
             return
-        dataset = parent.create_dataset(name, data=np.asarray(value, dtype=np.float64).T)
-        _set_matlab_class(dataset, "double")
+        array = np.atleast_2d(value)
+        class_name = _matlab_class(array.real, name)
+        if np.iscomplexobj(array):
+            # MATLAB stores complex samples as compound records, in real/imag order.
+            array = array.view([("real", array.real.dtype), ("imag", array.real.dtype)])
+        dataset = parent.create_dataset(name, shape=array.T.shape, dtype=array.dtype)
+        # Bound the temporary contiguous copy of a transposed TIMEF array.
+        step = max(1, (16 << 20) // array[..., 0].nbytes)
+        for start in range(0, array.shape[-1], step):
+            dataset[start : start + step] = array[..., start : start + step].T
+        _set_matlab_class(dataset, class_name)
         return
     _write_mat73_char(parent, name, str(value))
 

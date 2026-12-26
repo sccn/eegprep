@@ -6,6 +6,8 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.popfunc._pop_utils import is_on
+from eegprep.functions.studyfunc.std_precomp import restore_measure
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import (
@@ -42,18 +44,38 @@ def std_readdata(
     infotype: str | None = None,
     **kwargs: Any,
 ) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray]:
-    """Read precomputed STUDY measures from EEGPrep's in-memory cache.
+    """Read STUDY measures from memory or the files beside the datasets.
 
-    For ``datatype='erpim'``, the axes are times in ms and image line numbers.
-    Smoothed sort values remain in the channel or cluster's ``erpimevents``.
-    Stored rows follow the current ``STUDY.datasetinfo`` order; uncached
-    datasets raise until ``std_precomp`` runs again.
+    Rows follow STUDY.datasetinfo. ERSP uses linear power. Plotting uses
+    baseline corrected decibels. For files, ``singletrials="on"`` returns
+    trials on the last axis, with spectra in dB and complex ITC inputs.
+    ERP images use milliseconds and image line numbers.
     """
     study = ensure_study(STUDY)
-    _ = design, ALLEEG, kwargs
+    _ = design
     measure = _datatype(infotype or datatype)
+    single = is_on(kwargs.pop("singletrials", "off"))
+    plot_db = kwargs.pop("plot_db", False)
+    field = MEASURE_DATA_FIELDS[measure]
+    targets = None
     if channels is not None:
-        field = MEASURE_DATA_FIELDS[measure]
+        cached = channel_groups_holding(study, field)
+        if not all_channels_requested(channels):
+            if isinstance(channels, str):
+                targets = [channels]
+            elif all(isinstance(item, str) for item in np.atleast_1d(channels)):
+                targets = list(channels)
+            elif study.get("changrp"):
+                targets = [group["name"] for group in _channel_groups(study, channels)]
+        missing = not cached or targets and not set(targets).issubset(group["name"] for group in cached)
+    else:
+        missing = field not in (study.get("cluster") or [{}])[0]
+    records = None
+    if missing or single:
+        records = restore_measure(study, ALLEEG, measure, channels is None, targets)
+    if single and not records:
+        raise ValueError("Single trials require the precomputed measure files")
+    if channels is not None:
         if all_channels_requested(channels):
             groups = channel_groups_holding(study, field)
             if not groups:
@@ -69,7 +91,7 @@ def std_readdata(
                 )
         data = []
         for group in groups:
-            raw = _data_array(group, measure)
+            raw = _read_values(group, measure, plot_db, records if single else None, [group["name"]])
             positions = stored_dataset_positions(study, group, measure.upper(), expected_rows=raw.shape[0])
             data.append(
                 _slice_measure_data(
@@ -83,13 +105,14 @@ def std_readdata(
                     f"{measure.upper()} axes differ for channels {groups[0]['name']} and {group['name']}. "
                     "Recompute them in one call or read them separately."
                 )
-        return study, [item[0] for item in data], x_axis, y_axis
+        return study, [_trial_last(item[0], measure, single) for item in data], x_axis, y_axis
     if clusters is not None or components is not None:
         cluster_index = _component_cluster_index(study, clusters)
         clusters_list = cluster_list(study)
         cluster = clusters_list[cluster_index - 1]
         source = clusters_list[0] if cluster_index > 1 else cluster
-        aligned = align_component_cache(study, source, _data_array(source, measure), measure.upper())
+        raw = _read_values(source, measure, plot_db, records if single else None)
+        aligned = align_component_cache(study, source, raw, measure.upper())
         data = aligned.data
         if cluster_index > 1 and _subject_values(subject):
             raise ValueError("subject filter requires a parent component cache with a dataset axis")
@@ -102,7 +125,7 @@ def std_readdata(
         data, x_axis, y_axis = _slice_measure_data(data, source, measure, timerange, freqrange)
         if cluster_index == 1:
             data = _subject_filter(data, study, subject)
-        return study, [data], x_axis, y_axis
+        return study, [_trial_last(data, measure, single)], x_axis, y_axis
     raise ValueError("std_readdata requires channels or clusters/components")
 
 
@@ -135,15 +158,18 @@ def std_readtopo(
     **_kwargs: Any,
 ) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray]:
     """Read cached STUDY component scalp topographies."""
-    _ = ALLEEG
     study = ensure_study(STUDY)
+    grid = _kwargs.pop("grid", False)
+    field = "topogrid" if grid else "topo"
+    if field not in (study.get("cluster") or [{}])[0]:
+        restore_measure(study, ALLEEG, "scalp", True)
     clusters_list = cluster_list(study)
     cluster_index = _component_cluster_index(study, clusters)
     cluster = clusters_list[cluster_index - 1]
     source = clusters_list[0] if cluster_index > 1 else cluster
-    if "topo" not in source:
+    if field not in source:
         raise ValueError("component scalp topographies have not been precomputed")
-    aligned = align_component_cache(study, source, np.asarray(source["topo"], dtype=float), "scalp topography")
+    aligned = align_component_cache(study, source, np.asarray(source[field], dtype=float), "scalp topography")
     data = aligned.data
     if cluster_index > 1:
         dataset_axis = np.arange(1, len(aligned.dataset_positions) + 1, dtype=int)
@@ -151,6 +177,8 @@ def std_readtopo(
     elif components is not None:
         selected = component_measure_selection(components, aligned.component_axis)
         data = data[:, selected, :]
+    if grid:
+        return study, [data], np.asarray(source["topox"]), np.asarray(source["topoy"])
     channel_axis = np.arange(1, data.shape[-1] + 1, dtype=int) if data.ndim else np.asarray([], dtype=int)
     return study, [data], channel_axis
 
@@ -337,7 +365,7 @@ def _cluster_component_data(
         dataset_position = _axis_position(dataset_axis, int(study_set), f"dataset {study_set}")
         component_position = _axis_position(component_axis, int(component), f"component {component}")
         rows.append(data[dataset_position, component_position, ...])
-    return np.asarray(rows, dtype=float)
+    return np.asarray(rows)
 
 
 def _axis_position(axis: np.ndarray, value: int, label: str) -> int:
@@ -348,7 +376,32 @@ def _parent_cluster_requested(clusters: Any) -> bool:
     return clusters is None or (isinstance(clusters, str) and clusters in {"", "components"})
 
 
-def _data_array(group: dict[str, Any], measure: str) -> np.ndarray:
+def _trial_last(data, measure, single):
+    if single:
+        return np.moveaxis(data, -3 if measure in ("ersp", "itc") else -2, -1)
+    return data
+
+
+def _read_values(group, measure, plot_db, records, labels=None):
+    if records:
+        if measure == "erpim":
+            raise ValueError("ERP images have no single-trial output")
+        keys = labels or group["measureinfo"]["components"]
+        rows = []
+        for record in records:
+            columns = []
+            for key in keys:
+                values = record.values[key]
+                if measure == "spec":
+                    values = 10 * np.log10(values.astype(float))
+                if measure == "ersp":
+                    values = (values * values.conj()).real
+                columns.append(np.moveaxis(values, -1, 0))
+            rows.append(columns[0] if labels else columns)
+        return np.asarray(rows)
+    if measure == "ersp" and not plot_db and "ersppower" in group:
+        return np.asarray(group["ersppower"])
+
     field = MEASURE_DATA_FIELDS[measure]
     if field not in group:
         raise ValueError(f"{measure.upper()} measures have not been precomputed")
@@ -360,7 +413,7 @@ def _slice_measure_data(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     x_axis = _x_axis(group, measure)
     y_axis = _y_axis(group, measure)
-    values = np.asarray(data, dtype=float)
+    values = np.asarray(data)
     # std_readfile.m lines 406 and 417 cut the ERP image and the ERP in time only.
     if measure in ("erp", "erpim"):
         mask = _range_mask(x_axis, timerange)

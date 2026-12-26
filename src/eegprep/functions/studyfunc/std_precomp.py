@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 import logging
 from typing import Any
 
@@ -22,6 +23,7 @@ from eegprep.functions.popfunc.eeg_regepochs import eeg_regepochs
 from eegprep.functions.popfunc.plot_utils import (
     channel_labels,
     component_activations,
+    component_channel_indices,
     eeg_epoch_data,
     eeg_times_ms,
     numeric_vector,
@@ -29,6 +31,7 @@ from eegprep.functions.popfunc.plot_utils import (
 )
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_text_tokens
 from eegprep.functions.sigprocfunc.erpimage_engine import compute_erpimage
+from eegprep.functions.sigprocfunc.movav import movav
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
 from eegprep.functions.studyfunc._cluster_utils import cluster_at, sets_array
 from eegprep.functions.studyfunc._study_utils import (
@@ -40,7 +43,10 @@ from eegprep.functions.studyfunc._study_utils import (
     measures_match_datasets,
     trialinfo_from_eeg,
 )
-from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
+from eegprep.functions.popfunc._file_io import json_safe
+from eegprep.functions.sigprocfunc.topoplot import topoplot
+from eegprep.functions.studyfunc.std_readfile import Measure, measure_paths, read_measures, save_measures
+from eegprep.functions.timefreqfunc.newtimefitc import newtimefitc
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.timefreqfunc.newtimef import newtimef
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
@@ -99,12 +105,11 @@ def std_precomp(
 ) -> Any:
     """Precompute ERP, ERP image, spectrum, ERSP, and ITC measures for a STUDY.
 
-    Measures are stored directly in ``STUDY.changrp`` for channels and in the
-    parent ``STUDY.cluster`` entry for components. Stored measures are reused
-    only for the same datasets in the same order. Use ``recompute="on"`` after
-    changing data in memory under the same names. For unchanged datasets,
-    a channel call keeps other channels and unrequested measures on selected
-    channels.
+    For saved datasets, write trial measures beside the first dataset of each
+    subject and session. ERSP and ITC share a complex TIMEF file. Use
+    ``bids="on"`` to append the STUDY task to the subject and session.
+    Keep averages in channel groups or the parent cluster. Unsaved datasets
+    use only memory. Use ``recompute="on"`` after editing samples in place.
     Channels are matched across datasets by label in the merged montage order
     from ``eeg_mergelocs``. Numeric selections start at 1 in that merged list.
     ``erpim="on"`` computes one image per dataset. Set ``nlines`` and
@@ -123,8 +128,7 @@ def std_precomp(
     data) is cut into 1 s epochs, one every 0.5 s, before its spectrum is
     computed, and these epochs are its trials. ``savetrials='on'`` also
     retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
-    and ITC phase. Field names follow EEGLAB's cached-measure names without
-    runtime sidecar dependencies.
+    and ITC phase in memory. Files retain trials regardless of this option.
 
     Omitted ``erspparams`` keys default to ``cycles=[3, 0.5]``, ``padratio=1``,
     logarithmic spacing from 3 Hz to Nyquist and 200 time points. On epochs
@@ -149,6 +153,7 @@ def std_precomp(
     savetrials = options.pop("savetrials", savetrials)
     allcomps = options.pop("allcomps", allcomps)
     recompute = options.pop("recompute", recompute)
+    bids = options.pop("bids", False)
     design = options.pop("design", design if design is not None else study.get("currentdesign") or 1)
     erpparams = options.pop("erpparams", erpparams)
     specparams = options.pop("specparams", specparams)
@@ -177,60 +182,104 @@ def std_precomp(
     if not computed:
         raise ValueError("std_precomp requires at least one measure enabled")
     force = is_on(recompute)
-    image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
-    if kind == "channels":
-        cached = {
-            name: _current_measures(group, dataset_ids) for name, group in _cached_by_name(study.get("changrp")).items()
-        }
-        groups = _precompute_channels(
-            datasets,
-            chanorcomp,
-            computed,
-            int(design),
-            interp=interp,
-            rmcomps=_removed_components(study, datasets, rmicacomps, rmclust),
-            cached=cached,
-            force=force,
-            erpparams=_params_dict(erpparams),
-            erpimparams=image_params,
-            specparams=_params_dict(specparams),
-            erspparams=_params_dict(erspparams),
-            savetrials=is_on(savetrials),
-        )
-        for group in groups:
-            group["measureinfo"]["dataset_ids"] = list(dataset_ids)
-        study["changrp"] = _merge_channel_groups(cached, groups, computed)
+    components = kind == "components"
+    bids = is_on(bids)
+    study["etc"]["eegprep"]["measure_bids"] = bids
+    removed = _removed_components(study, datasets, rmicacomps, rmclust) if not components else [[] for _ in datasets]
+    if components:
+        selected = _component_ids(study, datasets, is_on(allcomps))
+        montage = []
     else:
-        parent = _current_measures(_first_cluster(study.get("cluster")), dataset_ids)
-        cluster = _precompute_components(
+        montage, labels = _channel_selection(datasets, chanorcomp, interp)
+        selected = [labels for _ in datasets]
+        for position, label in enumerate(labels, 1):
+            logger.info("std_precomp: channel %d/%d (%s)", position, len(labels), label)
+    params = {
+        "erp": _params_dict(erpparams),
+        "spec": _params_dict(specparams),
+        "timef": _params_dict(erspparams),
+        "erpim": _params_dict(erpimparams),
+        "topo": {},
+    }
+    image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
+    sources = {}
+    for filetype in dict.fromkeys(_filetype(name) for name in computed):
+        measures = [name for name in computed if _filetype(name) == filetype]
+        options = []
+        for i, eeg in enumerate(datasets):
+            request = dict(params[filetype])
+            if not components and interp:
+                request["interp"] = [loc for loc in montage if loc["labels"] in selected[i]]
+            if removed[i]:
+                request["rmcomps"] = removed[i]
+            options.append(_effective_options(filetype, request, eeg))
+        paths = measure_paths(study, filetype, components, bids=bids)
+        if (
+            not force
+            and all(path is None or path.is_file() for path, _ in paths)
+            and _memory_hit(study, components, selected, measures, options, dataset_ids, is_on(savetrials))
+        ):
+            continue
+        records = {}
+        for path, indices in paths:
+            infos = [study["datasetinfo"][i] for i in indices]
+            if path is not None and path.is_file() and not force:
+                try:
+                    loaded = read_measures(
+                        path, infos, [datasets[i] for i in indices], filetype, components, selected[indices[0]]
+                    )
+                    if all(
+                        _compatible(record, options[i], datasets[i], filetype, selected[i])
+                        for i, record in zip(indices, loaded, strict=True)
+                    ):
+                        records.update(zip(indices, loaded, strict=True))
+                        continue
+                except (KeyError, ValueError, OSError) as exc:
+                    logger.info("std_precomp: recomputing %s (%s)", path, exc)
+            for i in indices:
+                eeg = datasets[i]
+                if components:
+                    _log_component_dataset(measures[0], i, datasets)
+                if filetype != "topo" and i not in sources:
+                    if components:
+                        sources[i] = component_activations(eeg)
+                    else:
+                        sources[i] = _channel_data(eeg, montage, selected[i], interp, removed[i])
+                records[i] = _compute_record(
+                    eeg,
+                    study["datasetinfo"][i],
+                    filetype,
+                    selected[i],
+                    components,
+                    sources.get(i),
+                    options[i],
+                    image_params,
+                    i,
+                    save_grid=path is not None,
+                )
+            if path is not None:
+                save_measures(path, infos, [records[i] for i in indices], filetype, components)
+        if filetype == "timef" and len(measures) == 1 and any(path for path, _ in paths):
+            # Both averages describe the same complex trials, even if only one was requested.
+            sibling = "itc" if measures[0] == "ersp" else "ersp"
+            cached = study["cluster"][:1] if components else study["changrp"]
+            if any(sibling + "data" in entry for entry in cached):
+                measures.append(sibling)
+        _store_records(
             study,
             datasets,
-            computed,
+            [records[i] for i in range(len(datasets))],
+            measures,
+            components,
             int(design),
-            cached=parent,
-            force=force,
-            allcomps=is_on(allcomps),
-            scalp=is_on(scalp),
-            erpparams=_params_dict(erpparams),
-            erpimparams=image_params,
-            specparams=_params_dict(specparams),
-            erspparams=_params_dict(erspparams),
-            savetrials=is_on(savetrials),
+            is_on(savetrials),
+            options,
         )
-        cluster["measureinfo"]["dataset_ids"] = list(dataset_ids)
-        # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
-        stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
-        if not _has_component_pairs(parent, cluster["sets"][0], cluster["comps"]):
-            stale.update(STUDY_DATA_FIELDS)
-        kept = {key: value for key, value in parent.items() if key not in stale}
-        clusters = list(study.get("cluster") or [parent])
-        clusters[0] = {**kept, **cluster}
-        study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
         "kind": kind,
         "design": int(design),
         "computed": computed,
-        "storage": "STUDY in-memory JSON-safe arrays",
+        "storage": "STUDY memory and measure files for saved datasets",
         "interp": "on" if interp else "off",
         "rmicacomps": rmicacomps,
         "rmclust": rmclust,
@@ -246,6 +295,7 @@ def std_precomp(
         rmclust=rmclust,
         allcomps=allcomps,
         scalp=scalp,
+        bids=bids,
         recompute=recompute,
         design=int(design),
         erpparams=erpparams,
@@ -277,52 +327,363 @@ def _removed_components(
     return [sorted(components) for components in removed]
 
 
-def _merge_channel_groups(
-    cached: dict[str, dict[str, Any]], groups: list[dict[str, Any]], computed: list[str]
-) -> list[dict[str, Any]]:
-    if not cached:
-        return groups
-    # Keep stored positions, ignoring empty groups from EEGLAB.
-    merged = {
-        name: group
-        for name, group in cached.items()
-        if "pacdata" in group or not group.keys().isdisjoint(STUDY_DATA_FIELDS)
+def _filetype(name):
+    return {"ersp": "timef", "itc": "timef", "scalp": "topo"}.get(name, name)
+
+
+def _component_ids(study, datasets, allcomps):
+    selected = []
+    for position, eeg in enumerate(datasets, 1):
+        weights = np.asarray(eeg.get("icaweights", []))
+        count = len(weights) if weights.size else len(np.asarray(eeg.get("icaact", [])))
+        if not count:
+            raise ValueError("component precompute requires ICA activations or weights for every dataset")
+        selected.append(
+            list(range(1, count + 1)) if allcomps else _dataset_component_values(study, position, count).tolist()
+        )
+    return selected
+
+
+def _effective_options(measure, parameters, eeg):
+    params = {
+        key: value
+        for key, value in parameters.items()
+        if key
+        not in {
+            "channels",
+            "components",
+            "recompute",
+            "fileout",
+            "savetrials",
+            "trialinfo",
+            "trialindices",
+            "events",
+            "plotersp",
+            "plotitc",
+            "plotphase",
+            "verbose",
+            "alpha",
+        }
+        and not is_empty_value(value)
     }
-    stale = {field for measure in computed for field in _TRIAL_FIELDS[measure]}
+    if measure == "spec":
+        params["specmode"] = _specmode(params)
+        if str(params.get("logtrials", "notset")).lower() == "notset":
+            params["logtrials"] = "on" if params["specmode"] == "fft" else "off"
+        if params.get("overlap") == 0:
+            params.pop("overlap")
+    if measure == "timef":
+        if "ntimesout" in params:
+            params["timesout"] = params.pop("ntimesout")
+        params.setdefault("cycles", _ERSP_CYCLES)
+        params["padratio"] = _padratio(params.get("padratio", _ERSP_PADRATIO))
+        params.setdefault("freqscale", _ERSP_FREQSCALE)
+        params.setdefault("baseline", 0)
+        params.setdefault("timesout", 200)
+        params["freqs"] = _ersp_freqs(
+            params.get("freqs"),
+            params["cycles"],
+            params["padratio"],
+            eeg["srate"],
+            [eeg["xmin"] * 1000, eeg["xmax"] * 1000],
+        ).tolist()
+    if measure == "erpim":
+        params.setdefault("smoothing", 10)
+        params.setdefault("nlines", 10)
+        params.setdefault("sortfield", "latency")
+        params.setdefault("concatenate", "on")
+    return json_safe(params)
+
+
+def _signature(options):
+    return json.dumps(options, sort_keys=True, default=str)
+
+
+def _compatible(record, desired, eeg, measure, selection):
+    if set(record.values) != set(selection):
+        return False
+    trials = record.params.get("trialindices", [])
+    if len(trials) and not np.array_equal(trials, np.arange(1, int(eeg["trials"]) + 1)):
+        return False
+    actual = _effective_options(measure, record.params, eeg)
+    return actual == desired
+
+
+def _memory_hit(study, components, selected, measures, options, ids, savetrials):
+    if components:
+        groups = [_first_cluster(study["cluster"])]
+        sets, comps = _pairs(selected)
+        if not _has_component_pairs(groups[0], sets, comps):
+            return False
+    else:
+        lookup = _cached_by_name(study["changrp"])
+        groups = [lookup.get(label, {}) for label in selected[0]]
     for group in groups:
-        name = group["name"]
-        old = cached.get(name, {})
-        kept = {key: value for key, value in old.items() if key not in stale}
-        entry = {**kept, **group}
-        prior = old.get("measureinfo", {})
-        current = group["measureinfo"]
-        info = {**prior, **current}
-        info["computed"] = _unique_preserving_order([*prior.get("computed", []), *computed])
-        trials = {**prior.get("trial_cache", {}), **current.get("trial_cache", {})}
-        info["trial_cache"] = {key: value for key, value in trials.items() if key in entry}
-        if not info["trial_cache"]:
-            del info["trial_cache"]
-        entry["measureinfo"] = info
-        merged[name] = entry
-    return list(merged.values())
+        if not measures_match_datasets(group, ids):
+            return False
+        for name in measures:
+            if ("topo" if name == "scalp" else name + "data") not in group:
+                return False
+            if group["measureinfo"].get("options", {}).get(name) != _signature(options):
+                return False
+            if savetrials and _TRIAL_FIELDS.get(name) and name + "datatrials" not in group:
+                return False
+    return True
 
 
-def _precompute_channels(
-    datasets: list[dict[str, Any]],
-    chanorcomp: Any,
-    computed: list[str],
-    design: int,
-    *,
-    interp: bool,
-    rmcomps: list[list[int]],
-    cached: dict[str, dict[str, Any]],
-    force: bool,
-    erpparams: dict[str, Any],
-    erpimparams: dict[str, Any],
-    specparams: dict[str, Any],
-    erspparams: dict[str, Any],
-    savetrials: bool,
-) -> list[dict[str, Any]]:
+def _pairs(selected):
+    return [i for i, keys in enumerate(selected, 1) for _ in keys], [key for keys in selected for key in keys]
+
+
+def _channel_data(eeg, montage, labels, interp, removed):
+    originals = channel_labels(eeg)
+    lookup = {label.lower(): label for label in originals}
+    requested = {label.lower() for label in labels}
+    target = None
+    if interp and not requested.issubset(lookup):
+        target = []
+        for loc in montage:
+            key = loc["labels"].lower()
+            if (
+                key in requested
+                and key not in lookup
+                and any(
+                    is_empty_value(loc.get(axis)) or not np.isfinite(np.asarray(loc[axis], dtype=float)).all()
+                    for axis in ("X", "Y", "Z")
+                )
+            ):
+                raise RuntimeError("Channel locations required for interpolation")
+            if key in requested or key in lookup:
+                target.append({**loc, "labels": lookup.get(key, loc["labels"])})
+    if target is not None or removed:
+        data = eeg_getdatact(eeg, rmcomps=removed or None, interp=target)
+        if target is not None:
+            originals = [loc["labels"] for loc in target]
+    else:
+        data = eeg_epoch_data(eeg)
+    return {label.lower(): data[row] for row, label in enumerate(originals)}
+
+
+def _channel_erp(data, times, params):
+    return _remove_baseline(data, times, params.get("rmbase"))
+
+
+def _compute_record(eeg, info, measure, keys, components, source, params, image_params, index, *, save_grid):
+    values = {}
+    axes = {}
+    params = dict(params)
+    if measure == "topo":
+        maps = np.asarray(eeg.get("icawinv", []), dtype=float)
+        if not maps.size:
+            raise ValueError("scalp component precompute requires EEG.icawinv")
+        if save_grid:
+            locs = chanlocs_as_list(eeg["chanlocs"])
+            locs = [locs[i] for i in component_channel_indices(eeg, len(locs))]
+        for key in keys:
+            if key > maps.shape[1]:
+                raise ValueError("requested components exceed EEG.icawinv columns")
+            if save_grid:
+                _, grid, _, x, y = topoplot(maps[:, key - 1], locs, noplot="on", plotrad=0.55, intrad=0.55)
+                values[key] = grid
+                axes = {"x": y[:, 0], "y": x[:, 0]}
+            else:
+                values[key] = maps[:, key - 1]
+        return Measure(values, axes, params, [])
+    for key in keys:
+        data = source[key - 1] if components else source[key.lower()]
+        if measure == "erp":
+            axes["times"] = eeg_times_ms(eeg)
+            value = _channel_erp(data, axes["times"], params)
+            if components:
+                value = value * _component_scale(np.asarray(eeg.get("icawinv", [])), key - 1)
+        elif measure == "spec":
+            power, axes["freqs"] = _single_trial_spectra(data[None, ...], eeg, params)
+            value = power[0]
+        elif measure == "timef":
+            result = _newtimef(data, eeg, params)
+            value = result.tfdata
+            axes = {"times": result.times, "freqs": result.freqs}
+        else:
+            value = data
+            axes["times"] = image_params["times"]
+            if image_params["sorted"]:
+                params["events"] = image_params["sortvars"][index]
+        values[key] = value
+    count = next(iter(values.values())).shape[-1]
+    rows = eeg.get("trialinfo", info.get("trialinfo"))
+    if not isinstance(rows, list) or len(rows) != count:
+        rows = _dataset_trialinfo(eeg, count)
+    fields = {
+        key: val
+        for key, val in info.items()
+        if key not in {"filepath", "filename", "comps", "trialinfo"} and not is_empty_value(val)
+    }
+    return Measure(values, axes, params, [{**row, **fields} for row in rows])
+
+
+def _reduce(record, key, measure, index, eeg, savetrials):
+    data = record.values[key]
+    # std_readfile.m allocates double fieldData for multiple rows, but retains single for one.
+    if len(record.values) > 1 and data.dtype in (np.float32, np.complex64):
+        data = data.astype(complex if np.iscomplexobj(data) else float)
+    params = record.params
+    fields = {}
+    if measure == "scalp":
+        fields["topo"] = np.asarray(eeg["icawinv"])[:, key - 1]
+        if record.axes:
+            fields["topogrid"] = data
+        return fields
+    if measure == "erp":
+        average = np.nanmean(data, axis=-1)
+        trials = data
+    elif measure == "spec":
+        average = _trial_average_db(data, params)
+        trials = data
+    elif measure == "erpim":
+        events = params.get("events")
+        image, order = _erpimage(
+            data,
+            index,
+            {
+                "times": record.axes["times"],
+                "sortvars": {index: events},
+                "smoothing": int(params.get("smoothing", 10)),
+                "nlines": int(params.get("nlines", 10)),
+            },
+        )
+        fields["erpimdata"] = image
+        if events is not None:
+            fields["erpimevents"] = order
+        return fields
+    elif measure == "itc":
+        if data.dtype == np.complex64:
+            average = np.abs(np.mean(data / np.maximum(np.abs(data), np.finfo(np.float32).tiny), axis=-1))
+        else:
+            average = np.abs(newtimefitc(data))
+        trials = np.angle(data)
+    else:
+        power = (data * data.conj()).real
+        fields["ersppower"] = np.mean(power, axis=-1)
+        times = record.axes["times"]
+        baseline = params.get("baseline", 0)
+        corrected = newtimeftrialbaseln(
+            np.abs(data) ** 2,
+            times,
+            baseline=baseline,
+            trialbase=params.get("trialbase", "off"),
+            basenorm=params.get("basenorm", "off"),
+        )
+        trials, _, base = newtimefbaseln(
+            corrected,
+            times,
+            baseline=baseline,
+            trialbase=params.get("trialbase", "off"),
+            basenorm=params.get("basenorm", "off"),
+            singletrials="on",
+        )
+        average = _power_to_db(np.nanmean(trials, axis=-1))
+        fields["erspbase"] = _power_to_db(np.asarray(base).reshape(1, -1))
+    fields[measure + "data"] = average
+    if savetrials:
+        fields[measure + "datatrials"] = trials
+        if measure in ("ersp", "itc"):
+            fields[measure + "subjinds"] = np.arange(1, data.shape[-1] + 1)
+    return fields
+
+
+def _store_records(study, datasets, records, measures, components, design, savetrials, options):
+    ids = dataset_identities(study)
+    selected = [list(record.values) for record in records]
+    groups: list[dict[str, Any]]
+    axis = _unique_preserving_order([key for keys in selected for key in keys])
+    if components:
+        sets, comps = _pairs(selected)
+        parent = _current_measures(_first_cluster(study.get("cluster")), ids)
+        if not _has_component_pairs(parent, sets, comps):
+            parent = {key: value for key, value in parent.items() if key not in STUDY_DATA_FIELDS}
+        groups = [{**parent, "name": parent.get("name", "ParentCluster"), "sets": [sets], "comps": comps}]
+    else:
+        cached = {name: _current_measures(entry, ids) for name, entry in _cached_by_name(study.get("changrp")).items()}
+        groups = []
+        for key in axis:
+            labels = channel_labels(datasets[0])
+            groups.append(
+                {
+                    **cached.get(key, {}),
+                    "name": key,
+                    "channels": [key],
+                    "sets": list(range(1, len(datasets) + 1)),
+                    "inds": [labels.index(key) + 1 if key in labels else axis.index(key) + 1],
+                }
+            )
+    for group in groups:
+        keys = axis if components else [group["name"]]
+        info = group.setdefault("measureinfo", {})
+        info.update(
+            kind="components" if components else "channels",
+            design=design,
+            datasets=list(range(1, len(records) + 1)),
+            dataset_ids=ids,
+            computed=_unique_preserving_order([*info.get("computed", []), *measures]),
+        )
+        info[info["kind"]] = keys
+        for measure in measures:
+            info.setdefault("options", {})[measure] = _signature(options)
+            for field in _TRIAL_FIELDS.get(measure, ()):
+                group.pop(field, None)
+            for name, values in records[0].axes.items():
+                for record in records[1:]:
+                    _check_axis(values, record.axes[name], measure + " " + name)
+                group[("topo" if measure == "scalp" else measure) + name] = values.tolist()
+            cells = [
+                [
+                    _reduce(record, key, measure, i, datasets[i], savetrials) if key in record.values else {}
+                    for key in keys
+                ]
+                for i, record in enumerate(records)
+            ]
+            prototype = next(cell for row in cells for cell in row if cell)
+            for field, example in prototype.items():
+                if field == "erpimevents":
+                    group[field] = [next(cell[field].tolist() for cell in row if cell) for row in cells]
+                    continue
+                missing = None if field in _TRIAL_FIELDS.get(measure, ()) else np.full(example.shape, np.nan).tolist()
+                group[field] = [
+                    [cell[field].tolist() if cell else missing for cell in row]
+                    if components
+                    else row[0][field].tolist()
+                    for row in cells
+                ]
+            if measure == "erpim":
+                group["erpimtrials"] = list(range(1, prototype["erpimdata"].shape[0] + 1))
+                if "erpimevents" not in prototype:
+                    group["erpimevents"] = []
+            if savetrials and _TRIAL_FIELDS.get(measure):
+                group[measure + "trialinfo"] = [record.trialinfo for record in records]
+                units = {
+                    "erp": "baseline-corrected amplitude",
+                    "spec": _spec_trial_unit(records[0].params),
+                    "ersp": "linear baseline-corrected power",
+                    "itc": "phase radians",
+                }
+                info.setdefault("trial_cache", {})[measure + "datatrials"] = units[measure]
+            elif "trial_cache" in info:
+                info["trial_cache"].pop(measure + "datatrials", None)
+    if components:
+        clusters = list(study["cluster"] or [{}])
+        clusters[0] = groups[0]
+        study["cluster"] = clusters
+    else:
+        merged = {
+            name: group
+            for name, group in cached.items()
+            if "pacdata" in group or not group.keys().isdisjoint(STUDY_DATA_FIELDS)
+        }
+        merged.update({group["name"]: group for group in groups})
+        study["changrp"] = list(merged.values())
+
+
+def _channel_selection(datasets, chanorcomp, interp):
     dataset_labels = [channel_labels(eeg) for eeg in datasets]
     lookups: list[dict[str, int]] = []
     duplicates: dict[str, tuple[str, list[str]]] = {}
@@ -351,295 +712,19 @@ def _precompute_channels(
     merged_locs, _ = eeg_mergelocs(*montages)
     labels = [str(loc["labels"]) for loc in merged_locs]
     selected = _channel_indices(chanorcomp, labels)
-    requested = {labels[i].lower() for i in selected}
-    datasets = datasets.copy()
-    for index, (eeg, lookup, components) in enumerate(zip(datasets, lookups, rmcomps)):
-        target = None
-        if interp and not requested.issubset(lookup):
-            target = []
-            for loc in merged_locs:
-                key = loc["labels"].lower()
-                if key in requested:
-                    if key not in lookup and any(
-                        is_empty_value(loc.get(axis)) or not np.isfinite(np.asarray(loc[axis], dtype=float)).all()
-                        for axis in ("X", "Y", "Z")
-                    ):
-                        raise RuntimeError("Channel locations required for interpolation")
-                    # eeg_interp matches case exactly. Keep the spelling of existing channels.
-                    label = dataset_labels[index][lookup[key]] if key in lookup else loc["labels"]
-                    target.append({**loc, "labels": label})
-                elif key in lookup:
-                    target.append(montages[index][lookup[key]])
-        if target is None and not components:
-            continue
-        data = eeg_getdatact(eeg, rmcomps=components or None, interp=target)
-        datasets[index] = {**eeg, "data": data, "nbchan": data.shape[0]}
-        if target is not None:
-            datasets[index]["chanlocs"] = target
-            lookups[index] = {loc["labels"].lower(): row for row, loc in enumerate(target)}
-
-    rows_by_channel: list[list[int]] = []
     missing: list[str] = []
     for channel_index in selected:
         label = labels[channel_index]
-        key = label.lower()
-        missing_sets = [str(idx) for idx, lookup in enumerate(lookups, start=1) if key not in lookup]
-        if missing_sets:
+        missing_sets = [str(idx) for idx, lookup in enumerate(lookups, start=1) if label.lower() not in lookup]
+        if missing_sets and not interp:
             noun = "dataset" if len(missing_sets) == 1 else "datasets"
             missing.append(f"{label} ({noun} {', '.join(missing_sets)})")
-        else:
-            rows_by_channel.append([lookup[key] for lookup in lookups])
     if missing:
         raise ValueError(
             f"Channel(s) missing from STUDY datasets: {', '.join(missing)}. "
             "Run std_interp first or pass a channel list common to all datasets."
         )
-    groups = []
-    for position, (channel_index, channel_rows) in enumerate(zip(selected, rows_by_channel), start=1):
-        label = labels[channel_index]
-        logger.info("std_precomp: channel %d/%d (%s)", position, len(selected), label)
-        prior = cached.get(label, {})
-        entry: dict[str, Any] = {
-            "name": label,
-            "channels": [label],
-            "sets": list(range(1, len(datasets) + 1)),
-            "inds": [int(channel_index + 1)],
-            "measureinfo": {
-                "kind": "channels",
-                "design": design,
-                "computed": list(computed),
-                "datasets": list(range(1, len(datasets) + 1)),
-                "channels": [label],
-            },
-        }
-        if "erpim" in computed:
-            if _keep_cached(prior, "erpimdata", force):
-                _carry(entry, prior, ERPIMAGE_FIELDS)
-            else:
-                entry.update(_channel_erpimage(datasets, channel_rows, erpimparams))
-        if "erp" in computed:
-            erp_cached = _keep_cached(prior, "erpdata", force) and (not savetrials or "erpdatatrials" in prior)
-            if erp_cached:
-                _carry(entry, prior, ("erpdata", "erptimes", "erpdatatrials", "erptrialinfo"))
-            else:
-                erpdata, erptimes, erptrials = _channel_erp(datasets, channel_rows, erpparams)
-                entry["erpdata"], entry["erptimes"] = erpdata, erptimes
-                if savetrials:
-                    entry["erpdatatrials"] = erptrials
-                    entry["erptrialinfo"] = _trialinfo_metadata(datasets, erptrials)
-        if "spec" in computed:
-            spec_cached = _keep_cached(prior, "specdata", force) and (not savetrials or "specdatatrials" in prior)
-            if spec_cached:
-                _carry(entry, prior, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
-            else:
-                specdata, specfreqs, spectrials = _channel_spec(datasets, channel_rows, specparams)
-                entry["specdata"], entry["specfreqs"] = specdata, specfreqs
-                if savetrials:
-                    entry["specdatatrials"] = spectrials
-                    entry["spectrialinfo"] = _trialinfo_metadata(datasets, spectrials)
-        ersp_cached = (
-            _keep_cached(prior, "erspdata", force) and (not savetrials or "erspdatatrials" in prior)
-            if "ersp" in computed
-            else True
-        )
-        itc_cached = (
-            _keep_cached(prior, "itcdata", force) and (not savetrials or "itcdatatrials" in prior)
-            if "itc" in computed
-            else True
-        )
-        if ("ersp" in computed and not ersp_cached) or ("itc" in computed and not itc_cached):
-            tf = _channel_time_frequency(datasets, channel_rows, erspparams, savetrials=savetrials)
-        else:
-            tf = None
-        if "ersp" in computed:
-            if ersp_cached:
-                _carry(
-                    entry,
-                    prior,
-                    (
-                        "erspdata",
-                        "ersptimes",
-                        "erspfreqs",
-                        "erspbase",
-                        "erspdatatrials",
-                        "erspsubjinds",
-                        "ersptrialinfo",
-                    ),
-                )
-            else:
-                entry["erspdata"] = tf["erspdata"]
-                entry["ersptimes"] = tf["times"]
-                entry["erspfreqs"] = tf["freqs"]
-                entry["erspbase"] = tf["powbase"]
-                if savetrials:
-                    entry["erspdatatrials"] = tf["erspdatatrials"]
-                    entry["erspsubjinds"] = tf["subjinds"]
-                    entry["ersptrialinfo"] = tf["trialinfo"]
-        if "itc" in computed:
-            if itc_cached:
-                _carry(
-                    entry,
-                    prior,
-                    ("itcdata", "itctimes", "itcfreqs", "itcdatatrials", "itcsubjinds", "itctrialinfo"),
-                )
-            else:
-                entry["itcdata"] = tf["itcdata"]
-                entry["itctimes"] = tf["times"]
-                entry["itcfreqs"] = tf["freqs"]
-                if savetrials:
-                    entry["itcdatatrials"] = tf["itcdatatrials"]
-                    entry["itcsubjinds"] = tf["subjinds"]
-                    entry["itctrialinfo"] = tf["trialinfo"]
-        if savetrials:
-            trial_cache = {}
-            if "erp" in computed:
-                trial_cache["erpdatatrials"] = "baseline-corrected amplitude"
-            if "spec" in computed:
-                trial_cache["specdatatrials"] = _spec_trial_unit(specparams)
-            if "ersp" in computed:
-                trial_cache["erspdatatrials"] = "linear baseline-corrected power"
-            if "itc" in computed:
-                trial_cache["itcdatatrials"] = "phase radians"
-            entry["measureinfo"]["trial_cache"] = trial_cache
-        groups.append(entry)
-    return groups
-
-
-def _precompute_components(
-    study: dict[str, Any],
-    datasets: list[dict[str, Any]],
-    computed: list[str],
-    design: int,
-    *,
-    cached: dict[str, Any],
-    force: bool,
-    allcomps: bool,
-    scalp: bool,
-    erpparams: dict[str, Any],
-    erpimparams: dict[str, Any],
-    specparams: dict[str, Any],
-    erspparams: dict[str, Any],
-    savetrials: bool,
-) -> dict[str, Any]:
-    try:
-        activations = [component_activations(eeg) for eeg in datasets]
-    except ValueError as exc:
-        raise ValueError("component precompute requires ICA activations or weights for every dataset") from exc
-    selected, selection_mask, pair_sets, pair_comps = _component_selection(study, activations, allcomps=allcomps)
-    cluster: dict[str, Any] = {
-        "name": "ParentCluster",
-        "sets": [pair_sets],
-        "comps": pair_comps,
-        "child": [],
-        "measureinfo": {
-            "kind": "components",
-            "design": design,
-            "computed": list(computed),
-            "datasets": list(range(1, len(datasets) + 1)),
-            "components": (selected + 1).tolist(),
-        },
-    }
-    logger.info(
-        "std_precomp: computing %s for %d components in %d datasets",
-        ", ".join(computed),
-        len(selected),
-        len(datasets),
-    )
-    same_components = _has_component_pairs(cached, pair_sets, pair_comps)
-    if scalp:
-        cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
-    if "erpim" in computed:
-        if same_components and _keep_cached(cached, "erpimdata", force):
-            _carry(cluster, cached, ERPIMAGE_FIELDS)
-        else:
-            cluster.update(_component_erpimage(datasets, activations, selected, selection_mask, erpimparams))
-    if "erp" in computed:
-        erp_cached = (
-            same_components and _keep_cached(cached, "erpdata", force) and (not savetrials or "erpdatatrials" in cached)
-        )
-        if erp_cached:
-            _carry(cluster, cached, ("erpdata", "erptimes", "erpdatatrials", "erptrialinfo"))
-        else:
-            erpdata, erptimes, erptrials = _component_erp(datasets, activations, selected, selection_mask, erpparams)
-            cluster["erpdata"], cluster["erptimes"] = erpdata, erptimes
-            if savetrials:
-                cluster["erpdatatrials"] = erptrials
-                cluster["erptrialinfo"] = _component_trialinfo_metadata(datasets, erptrials)
-    if "spec" in computed:
-        spec_cached = (
-            same_components
-            and _keep_cached(cached, "specdata", force)
-            and (not savetrials or "specdatatrials" in cached)
-        )
-        if spec_cached:
-            _carry(cluster, cached, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
-        else:
-            specdata, specfreqs, spectrials = _component_spec(
-                datasets, activations, selected, selection_mask, specparams
-            )
-            cluster["specdata"], cluster["specfreqs"] = specdata, specfreqs
-            if savetrials:
-                cluster["specdatatrials"] = spectrials
-                cluster["spectrialinfo"] = _component_trialinfo_metadata(datasets, spectrials)
-    ersp_cached = (
-        same_components and _keep_cached(cached, "erspdata", force) and (not savetrials or "erspdatatrials" in cached)
-        if "ersp" in computed
-        else True
-    )
-    itc_cached = (
-        same_components and _keep_cached(cached, "itcdata", force) and (not savetrials or "itcdatatrials" in cached)
-        if "itc" in computed
-        else True
-    )
-    if ("ersp" in computed and not ersp_cached) or ("itc" in computed and not itc_cached):
-        tf = _component_time_frequency(
-            datasets, activations, selected, selection_mask, erspparams, savetrials=savetrials
-        )
-    else:
-        tf = None
-    if "ersp" in computed:
-        if ersp_cached:
-            _carry(
-                cluster,
-                cached,
-                ("erspdata", "ersptimes", "erspfreqs", "erspbase", "erspdatatrials", "erspsubjinds", "ersptrialinfo"),
-            )
-        else:
-            cluster["erspdata"] = tf["erspdata"]
-            cluster["ersptimes"] = tf["times"]
-            cluster["erspfreqs"] = tf["freqs"]
-            cluster["erspbase"] = tf["powbase"]
-            if savetrials:
-                cluster["erspdatatrials"] = tf["erspdatatrials"]
-                cluster["erspsubjinds"] = tf["subjinds"]
-                cluster["ersptrialinfo"] = tf["trialinfo"]
-    if "itc" in computed:
-        if itc_cached:
-            _carry(
-                cluster,
-                cached,
-                ("itcdata", "itctimes", "itcfreqs", "itcdatatrials", "itcsubjinds", "itctrialinfo"),
-            )
-        else:
-            cluster["itcdata"] = tf["itcdata"]
-            cluster["itctimes"] = tf["times"]
-            cluster["itcfreqs"] = tf["freqs"]
-            if savetrials:
-                cluster["itcdatatrials"] = tf["itcdatatrials"]
-                cluster["itcsubjinds"] = tf["subjinds"]
-                cluster["itctrialinfo"] = tf["trialinfo"]
-    if savetrials:
-        trial_cache = {}
-        if "erp" in computed:
-            trial_cache["erpdatatrials"] = "baseline-corrected amplitude"
-        if "spec" in computed:
-            trial_cache["specdatatrials"] = _spec_trial_unit(specparams)
-        if "ersp" in computed:
-            trial_cache["erspdatatrials"] = "linear baseline-corrected power"
-        if "itc" in computed:
-            trial_cache["itcdatatrials"] = "phase radians"
-        cluster["measureinfo"]["trial_cache"] = trial_cache
-    return cluster
+    return merged_locs, [labels[i] for i in selected]
 
 
 def _erpimage_params(datasets: list[dict[str, Any]], value: Any) -> dict[str, Any]:
@@ -683,154 +768,12 @@ def _erpimage(data: np.ndarray, index: int, params: dict[str, Any]) -> tuple[np.
         raise ValueError(f"The default number of ERPimage lines is too large for dataset {index + 1}")
     # std_readdata.m processerpim requests an exact advance, even above sqrt(trials).
     advance = (lastx - smoothing) / (nlines - 0.5)
+    if data.dtype == np.float32 and sortvar is None:
+        # movav.m multiplies each single sample by its boxcar weight before the sum.
+        image, order = movav(data * np.float32(1 / smoothing), xwidth=smoothing, xadv=advance, nonorm=True)
+        return image.T, order
     result = compute_erpimage(data, sortvar, params["times"], smoothing, 1j * advance, plotted=False)
     return result.outdata.T, result.outvar
-
-
-def _channel_erpimage(
-    datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any]
-) -> dict[str, Any]:
-    images, events = [], []
-    for index, (eeg, row) in enumerate(zip(datasets, channel_rows)):
-        # Select first so the engine only converts this channel to double.
-        image, values = _erpimage(np.asarray(eeg["data"])[row], index, params)
-        images.append(image.tolist())
-        if params["sorted"]:
-            events.append(values.tolist())
-    return {
-        "erpimdata": images,
-        "erpimtimes": params["times"].tolist(),
-        "erpimtrials": list(range(1, params["nlines"] + 1)),
-        "erpimevents": events,
-    }
-
-
-def _component_erpimage(
-    datasets: list[dict[str, Any]],
-    activations: list[np.ndarray],
-    selected: np.ndarray,
-    selection_mask: np.ndarray,
-    params: dict[str, Any],
-) -> dict[str, Any]:
-    nlines = params["nlines"]
-    images = np.full((len(datasets), len(selected), nlines, len(params["times"])), np.nan)
-    events = np.full((len(datasets), nlines), np.nan)
-    for index, acts in enumerate(activations):
-        _log_component_dataset("erpim", index, datasets)
-        for position in np.flatnonzero(selection_mask[index]):
-            images[index, position], events[index] = _erpimage(acts[selected[position]], index, params)
-    return {
-        "erpimdata": images.tolist(),
-        "erpimtimes": params["times"].tolist(),
-        "erpimtrials": list(range(1, nlines + 1)),
-        "erpimevents": events.tolist() if params["sorted"] else [],
-    }
-
-
-def _channel_erp(
-    datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any]
-) -> tuple[list[list[float]], list[float], list[Any]]:
-    times = _shared_times(datasets)
-    baseline = params.get("rmbase")
-    values = []
-    trials = []
-    for eeg, row in zip(datasets, channel_rows):
-        data = eeg_epoch_data(eeg)[row, :, :]
-        data = _remove_baseline(data, times, baseline)
-        values.append(np.nanmean(data, axis=1))
-        trials.append(data)
-    return np.asarray(values, dtype=float).tolist(), times.tolist(), [item.tolist() for item in trials]
-
-
-def _component_erp(
-    datasets: list[dict[str, Any]],
-    activations: list[np.ndarray],
-    selected: np.ndarray,
-    selection_mask: np.ndarray,
-    params: dict[str, Any],
-) -> tuple[list[Any], list[float], list[Any]]:
-    times = _shared_times(datasets)
-    baseline = params.get("rmbase")
-    values = []
-    trials = []
-    for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
-        _log_component_dataset("erp", dataset_index, datasets)
-        maps = np.asarray(eeg.get("icawinv", []), dtype=float)
-        dataset_values = []
-        dataset_trials = []
-        for component_position, component_index in enumerate(selected):
-            if not selection_mask[dataset_index, component_position]:
-                dataset_values.append(np.full(times.shape, np.nan))
-                dataset_trials.append(None)
-                continue
-            scale = _component_scale(maps, int(component_index))
-            data = _remove_baseline(acts[component_index, :, :], times, baseline)
-            dataset_values.append(np.nanmean(data, axis=1) * scale)
-            dataset_trials.append(data * scale)
-        values.append(np.asarray(dataset_values, dtype=float))
-        trials.append(dataset_trials)
-    return (
-        np.asarray(values, dtype=float).tolist(),
-        times.tolist(),
-        [[None if item is None else item.tolist() for item in dataset] for dataset in trials],
-    )
-
-
-def _channel_spec(
-    datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any]
-) -> tuple[list[list[float]], list[float], list[Any]]:
-    spectra = []
-    trials = []
-    freqs = None
-    for eeg, row in zip(datasets, channel_rows):
-        data = eeg_epoch_data(eeg)[row : row + 1, :, :]
-        trial_power, frequency_values = _single_trial_spectra(data, eeg, params)
-        freqs = _check_axis(freqs, frequency_values, "spectrum frequencies")
-        spectra.append(_trial_average_db(trial_power, params)[0])
-        trials.append(trial_power[0])
-    return (
-        np.asarray(spectra, dtype=float).tolist(),
-        np.asarray(freqs, dtype=float).tolist(),
-        [item.tolist() for item in trials],
-    )
-
-
-def _component_spec(
-    datasets: list[dict[str, Any]],
-    activations: list[np.ndarray],
-    selected: np.ndarray,
-    selection_mask: np.ndarray,
-    params: dict[str, Any],
-) -> tuple[list[Any], list[float], list[Any]]:
-    spectra: list[list[np.ndarray | None]] = []
-    trials: list[list[np.ndarray | None]] = []
-    freqs = None
-    for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
-        _log_component_dataset("spec", dataset_index, datasets)
-        dataset_values = []
-        dataset_trials = []
-        for component_position, component_index in enumerate(selected):
-            if not selection_mask[dataset_index, component_position]:
-                dataset_values.append(None)
-                dataset_trials.append(None)
-                continue
-            trial_power, frequency_values = _single_trial_spectra(
-                acts[component_index : component_index + 1, :, :],
-                eeg,
-                params,
-            )
-            freqs = _check_axis(freqs, frequency_values, "spectrum frequencies")
-            dataset_values.append(_trial_average_db(trial_power, params)[0])
-            dataset_trials.append(trial_power[0])
-        spectra.append(dataset_values)
-        trials.append(dataset_trials)
-    if freqs is None:
-        raise ValueError("component spectrum precompute has no selected components")
-    return (
-        _fill_missing_component_rows(spectra, len(freqs)).tolist(),
-        np.asarray(freqs, dtype=float).tolist(),
-        [[None if item is None else item.tolist() for item in dataset] for dataset in trials],
-    )
 
 
 def _single_trial_spectra(
@@ -921,180 +864,11 @@ def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
         logtrials = _specmode(params) == "fft"
     if is_on(logtrials):
         return np.nanmean(_power_to_db(power), axis=-1)
-    return _power_to_db(np.nanmean(power, axis=-1))
+    return _power_to_db(np.asarray(np.nanmean(power, axis=-1), dtype=float))
 
 
 def _power_to_db(power: np.ndarray) -> np.ndarray:
     return 10.0 * np.log10(np.maximum(power, np.finfo(float).tiny))
-
-
-def _channel_time_frequency(
-    datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any], *, savetrials: bool
-) -> dict[str, Any]:
-    values = []
-    itc_values = []
-    powbase_values = []
-    times = None
-    freqs = None
-    trial_power = []
-    trial_phase = []
-    for eeg, row in zip(datasets, channel_rows):
-        result = _newtimef(eeg_epoch_data(eeg)[row, :, :], eeg, params)
-        times = _check_axis(times, result.times, "time-frequency times")
-        freqs = _check_axis(freqs, result.freqs, "time-frequency frequencies")
-        values.append(result.ersp)
-        itc_values.append(np.abs(result.itc))
-        powbase_values.append(result.powbase)
-        if savetrials:
-            trial_power.append(_baseline_corrected_trial_power(result, params))
-            trial_phase.append(np.angle(result.tfdata))
-    output = {
-        "erspdata": np.asarray(values, dtype=float).tolist(),
-        "itcdata": np.asarray(itc_values, dtype=float).tolist(),
-        "powbase": np.asarray(powbase_values, dtype=float).tolist(),
-        "times": np.asarray(times, dtype=float).tolist(),
-        "freqs": np.asarray(freqs, dtype=float).tolist(),
-    }
-    if savetrials:
-        output.update(_trial_cache_metadata(datasets, trial_power, trial_phase))
-    return output
-
-
-def _component_time_frequency(
-    datasets: list[dict[str, Any]],
-    activations: list[np.ndarray],
-    selected: np.ndarray,
-    selection_mask: np.ndarray,
-    params: dict[str, Any],
-    *,
-    savetrials: bool,
-) -> dict[str, Any]:
-    values: list[list[np.ndarray | None]] = []
-    itc_values: list[list[np.ndarray | None]] = []
-    powbase_values: list[list[np.ndarray | None]] = []
-    times = None
-    freqs = None
-    trial_power: list[list[np.ndarray | None]] = []
-    trial_phase: list[list[np.ndarray | None]] = []
-    for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
-        _log_component_dataset("ersp/itc", dataset_index, datasets)
-        dataset_ersp = []
-        dataset_itc = []
-        dataset_powbase = []
-        dataset_trial_power = []
-        dataset_trial_phase = []
-        for component_position, component_index in enumerate(selected):
-            if not selection_mask[dataset_index, component_position]:
-                dataset_ersp.append(None)
-                dataset_itc.append(None)
-                dataset_powbase.append(None)
-                dataset_trial_power.append(None)
-                dataset_trial_phase.append(None)
-                continue
-            result = _newtimef(acts[component_index, :, :], eeg, params)
-            times = _check_axis(times, result.times, "time-frequency times")
-            freqs = _check_axis(freqs, result.freqs, "time-frequency frequencies")
-            dataset_ersp.append(result.ersp)
-            dataset_itc.append(np.abs(result.itc))
-            dataset_powbase.append(result.powbase)
-            if savetrials:
-                dataset_trial_power.append(_baseline_corrected_trial_power(result, params))
-                dataset_trial_phase.append(np.angle(result.tfdata))
-        values.append(dataset_ersp)
-        itc_values.append(dataset_itc)
-        powbase_values.append(dataset_powbase)
-        if savetrials:
-            trial_power.append(dataset_trial_power)
-            trial_phase.append(dataset_trial_phase)
-    if times is None or freqs is None:
-        raise ValueError("component time-frequency precompute has no selected components")
-    tf_shape = (len(freqs), len(times))
-    output = {
-        "erspdata": _fill_missing_component_rows(values, tf_shape).tolist(),
-        "itcdata": _fill_missing_component_rows(itc_values, tf_shape).tolist(),
-        "powbase": _fill_missing_component_rows(powbase_values, (1, len(freqs))).tolist(),
-        "times": np.asarray(times, dtype=float).tolist(),
-        "freqs": np.asarray(freqs, dtype=float).tolist(),
-    }
-    if savetrials:
-        output.update(_component_trial_cache_metadata(datasets, trial_power, trial_phase))
-    return output
-
-
-def _baseline_corrected_trial_power(result: Any, params: dict[str, Any]) -> np.ndarray:
-    power = np.abs(result.tfdata) ** 2
-    baseline = params.get("baseline", 0)
-    basenorm = str(params.get("basenorm", "off"))
-    trialbase = str(params.get("trialbase", "off"))
-    corrected = newtimeftrialbaseln(
-        power,
-        result.times,
-        baseline=baseline,
-        basenorm=basenorm,
-        trialbase=trialbase,
-    )
-    corrected, _indices, _base = newtimefbaseln(
-        corrected,
-        result.times,
-        baseline=baseline,
-        basenorm=basenorm,
-        trialbase=trialbase,
-        singletrials="on",
-    )
-    return np.asarray(corrected, dtype=float)
-
-
-def _trial_cache_metadata(
-    datasets: list[dict[str, Any]], trial_power: list[np.ndarray], trial_phase: list[np.ndarray]
-) -> dict[str, Any]:
-    return {
-        "erspdatatrials": [values.tolist() for values in trial_power],
-        "itcdatatrials": [values.tolist() for values in trial_phase],
-        "subjinds": [list(range(1, values.shape[-1] + 1)) for values in trial_power],
-        "trialinfo": [_dataset_trialinfo(eeg, values.shape[-1]) for eeg, values in zip(datasets, trial_power)],
-    }
-
-
-def _trialinfo_metadata(datasets: list[dict[str, Any]], trial_values: list[Any]) -> list[list[dict[str, Any]]]:
-    return [_dataset_trialinfo(eeg, np.asarray(values).shape[-1]) for eeg, values in zip(datasets, trial_values)]
-
-
-def _component_trialinfo_metadata(
-    datasets: list[dict[str, Any]], trial_values: list[list[Any | None]]
-) -> list[list[dict[str, Any]]]:
-    return [
-        _dataset_trialinfo(eeg, _first_serialized_trial_count(dataset)) for eeg, dataset in zip(datasets, trial_values)
-    ]
-
-
-def _first_serialized_trial_count(dataset: list[Any | None]) -> int:
-    return next((np.asarray(values).shape[-1] for values in dataset if values is not None), 0)
-
-
-def _component_trial_cache_metadata(
-    datasets: list[dict[str, Any]],
-    trial_power: list[list[np.ndarray | None]],
-    trial_phase: list[list[np.ndarray | None]],
-) -> dict[str, Any]:
-    return {
-        "erspdatatrials": [
-            [None if values is None else values.tolist() for values in dataset] for dataset in trial_power
-        ],
-        "itcdatatrials": [
-            [None if values is None else values.tolist() for values in dataset] for dataset in trial_phase
-        ],
-        "subjinds": [
-            [None if values is None else list(range(1, values.shape[-1] + 1)) for values in dataset]
-            for dataset in trial_power
-        ],
-        "trialinfo": [
-            _dataset_trialinfo(eeg, _first_trial_count(dataset)) for eeg, dataset in zip(datasets, trial_power)
-        ],
-    }
-
-
-def _first_trial_count(dataset: list[np.ndarray | None]) -> int:
-    return next((values.shape[-1] for values in dataset if values is not None), 0)
 
 
 def _dataset_trialinfo(eeg: dict[str, Any], count: int) -> list[dict[str, Any]]:
@@ -1112,17 +886,6 @@ def _component_scale(maps: np.ndarray, component_index: int) -> float:
     if component_index >= maps.shape[1]:
         raise ValueError("requested components exceed EEG.icawinv columns")
     return float(np.sqrt(np.nanmean(maps[:, component_index] ** 2)))
-
-
-def _fill_missing_component_rows(values: list[list[np.ndarray | None]], shape: int | tuple[int, ...]) -> np.ndarray:
-    fill_shape = (shape,) if isinstance(shape, int) else shape
-    return np.asarray(
-        [
-            [np.full(fill_shape, np.nan) if item is None else item for item in dataset_values]
-            for dataset_values in values
-        ],
-        dtype=float,
-    )
 
 
 def _ersp_freqs(freqs: Any, cycles: Any, padratio: float, srate: float, limits: list[float]) -> np.ndarray:
@@ -1160,27 +923,6 @@ def _newtimef(data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]):
     )
 
 
-def _component_topographies(
-    datasets: list[dict[str, Any]], selected: np.ndarray, selection_mask: np.ndarray
-) -> list[Any]:
-    topographies = []
-    for dataset_index, eeg in enumerate(datasets):
-        _log_component_dataset("scalp", dataset_index, datasets)
-        maps = np.asarray(eeg.get("icawinv", []), dtype=float)
-        if maps.size == 0:
-            raise ValueError("scalp component precompute requires EEG.icawinv")
-        dataset_maps = []
-        for component_position, component_index in enumerate(selected):
-            if not selection_mask[dataset_index, component_position]:
-                dataset_maps.append(np.full(maps.shape[0], np.nan))
-                continue
-            if component_index >= maps.shape[1]:
-                raise ValueError("requested components exceed EEG.icawinv columns")
-            dataset_maps.append(maps[:, component_index])
-        topographies.append(np.asarray(dataset_maps, dtype=float))
-    return np.asarray(topographies, dtype=float).tolist()
-
-
 def _log_component_dataset(measure: str, dataset_index: int, datasets: list[dict[str, Any]]) -> None:
     logger.info(
         "std_precomp: component %s dataset %d/%d (%s)",
@@ -1201,16 +943,6 @@ def _current_measures(entry: dict[str, Any], dataset_ids: list[str]) -> dict[str
         computed = [name for name in info.get("computed", []) if name not in MEASURE_NAMES]
         kept["measureinfo"] = {**info, "computed": computed}
     return kept
-
-
-def _keep_cached(prior: dict[str, Any], data_field: str, force: bool) -> bool:
-    return not force and data_field in prior
-
-
-def _carry(target: dict[str, Any], prior: dict[str, Any], fields: tuple[str, ...]) -> None:
-    for field in fields:
-        if field in prior:
-            target[field] = prior[field]
 
 
 def _cached_by_name(changrp: Any) -> dict[str, dict[str, Any]]:
@@ -1266,36 +998,12 @@ def _channel_indices(chanorcomp: Any, labels: list[str]) -> np.ndarray:
     return np.asarray([lookup[str(label).lower()] for label in requested], dtype=int)
 
 
-def _component_selection(
-    study: dict[str, Any],
-    activations: list[np.ndarray],
-    *,
-    allcomps: bool,
-) -> tuple[np.ndarray, np.ndarray, list[int], list[int]]:
-    if not activations or min(acts.shape[0] for acts in activations) <= 0:
-        raise ValueError("component precompute requires ICA activations or weights")
-
-    pair_sets = []
-    pair_comps = []
-    for study_set, acts in enumerate(activations, start=1):
-        # std_precomp.m lines 188 to 193: allcomps takes every component of each dataset.
-        selected = (
-            np.arange(1, acts.shape[0] + 1) if allcomps else _dataset_component_values(study, study_set, acts.shape[0])
-        )
-        for component in selected:
-            pair_sets.append(study_set)
-            pair_comps.append(int(component))
-    component_axis = np.asarray(_unique_preserving_order(pair_comps), dtype=int)
-    mask = np.zeros((len(activations), component_axis.size), dtype=bool)
-    for study_set, component in zip(pair_sets, pair_comps):
-        mask[study_set - 1, int(np.where(component_axis == component)[0][0])] = True
-    return component_axis - 1, mask, pair_sets, pair_comps
-
-
 def _dataset_component_values(study: dict[str, Any], study_set: int, count: int) -> np.ndarray:
     info = (study.get("datasetinfo") or [{}])[study_set - 1]
     values = (
-        numeric_vector(info.get("comps"), dtype=int) if isinstance(info, dict) and info.get("comps") else np.asarray([])
+        numeric_vector(info.get("comps"), dtype=int)
+        if isinstance(info, dict) and not is_empty_value(info.get("comps"))
+        else np.asarray([])
     )
     if values.size == 0:
         values = np.arange(1, count + 1, dtype=int)
@@ -1372,6 +1080,7 @@ def _history_command(
     rmclust: list[int],
     allcomps: Any,
     scalp: Any,
+    bids: bool,
     recompute: Any,
     design: int,
     erpparams: Any,
@@ -1392,6 +1101,8 @@ def _history_command(
         kwargs["rmclust"] = rmclust
     if is_on(allcomps):
         kwargs["allcomps"] = "on"
+    if bids:
+        kwargs["bids"] = "on"
     if is_on(scalp):
         kwargs["scalp"] = "on"
     if is_on(recompute):
@@ -1408,6 +1119,39 @@ def _history_command(
         kwargs["erspparams"] = erspparams
     chan_repr = python_literal(chanorcomp)
     return build_python_call(("STUDY", "ALLEEG"), "std_precomp", "STUDY", "ALLEEG", chan_repr, **kwargs)
+
+
+def restore_measure(study, datasets, measure, components, requested=None):
+    """Fill a missing cache from verified files only. Never run a transform on a miss."""
+    if not datasets or len(study["datasetinfo"]) != len(datasets):
+        return None
+    filetype = _filetype(measure)
+    bids = study["etc"]["eegprep"].get("measure_bids")
+    paths = measure_paths(study, filetype, components, bids=bids)
+    if not any(path and path.is_file() for path, _ in paths):
+        return None
+    records = {}
+    for path, indices in paths:
+        if path is None or not path.is_file():
+            raise ValueError(f"Missing {measure} file for dataset {indices[0] + 1}. Run std_precomp again.")
+        infos = [study["datasetinfo"][i] for i in indices]
+        for i, info in zip(indices, infos, strict=True):
+            if datasets[i]["filename"] != info["filename"] or datasets[i]["filepath"] != info["filepath"]:
+                raise ValueError("STUDY and ALLEEG do not identify the same datasets")
+        selection = requested
+        if components:
+            selection = numeric_vector(infos[0].get("comps"), dtype=int).tolist() or None
+        try:
+            loaded = read_measures(path, infos, [datasets[i] for i in indices], filetype, components, selection)
+        except (KeyError, OSError, ValueError) as exc:
+            raise ValueError(f"Cannot read {measure} from {path}: {exc}. Run std_precomp again.") from exc
+        records.update(zip(indices, loaded, strict=True))
+    ordered = [records[i] for i in range(len(datasets))]
+    if not components and any(record.values.keys() != ordered[0].values.keys() for record in ordered):
+        raise ValueError("Channel measure files do not cover the same labels")
+    options = [_effective_options(filetype, record.params, eeg) for record, eeg in zip(ordered, datasets, strict=True)]
+    _store_records(study, datasets, ordered, [measure], components, study["currentdesign"], True, options)
+    return ordered
 
 
 __all__ = ["std_precomp"]

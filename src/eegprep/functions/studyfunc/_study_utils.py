@@ -60,6 +60,8 @@ STUDY_DATA_FIELDS = (
     "erpimtrials",
     "erpimtimes",
     "topo",
+    "topogrid",
+    "ersppower",
     "topox",
     "topoy",
     "topoall",
@@ -434,7 +436,7 @@ def align_component_cache(
     label: str,
 ) -> AlignedComponentCache:
     """Slice and align a stored parent-cluster component array to ``STUDY.datasetinfo``."""
-    values = np.asarray(raw_data, dtype=float)
+    values = np.asarray(raw_data)
     if values.ndim < 2:
         raise ValueError(f"Component {label} cache must have dataset and component axes")
     dataset_positions = stored_dataset_positions(study, parent, label, expected_rows=values.shape[0])

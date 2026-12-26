@@ -49,7 +49,7 @@ def pop_loadstudy(
 ) -> Any:
     """Load a STUDY saved by EEGPrep or by EEGLAB.
 
-    EEGPrep writes a JSON ``.study`` file. EEGLAB writes a MATLAB file whose
+    EEGPrep reads JSON and MATLAB STUDY files. The MATLAB
     variable is ``STUDY``. MATLAB ``char`` arrays are ``uint16`` code points
     and are decoded as Latin-1, so bytes ``0x80``–``0xFF`` stay the characters
     EEGLAB stored. UTF-8 and UTF-16 text stored with MATLAB's Unicode types
@@ -62,9 +62,7 @@ def pop_loadstudy(
     selects header-only or full data loading. An empty ``changrp`` is left
     empty. The load calls ``std_checkfiles``, as EEGLAB does. A measure cell
     whose cells differ in length, such as ``changrp.erpdata``, is left as a
-    cell. Measure arrays saved in the STUDY stay in place. EEGLAB clears
-    those in-memory copies on load because it reads them back from separate
-    files.
+    cell. Missing measures are read on demand from the files beside the datasets.
 
     Args:
         filename: STUDY file name or path.

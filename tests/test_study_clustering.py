@@ -943,7 +943,9 @@ def test_shared_cluster_components_handles_missing_fields_numpy_arrays_and_nans(
 
 
 def test_std_topoplot_draws_maps_of_a_loaded_dataset():
-    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(filename="", filepath="")
+    study, alleeg = pop_study(None, [eeg], name="Sample study")
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
     winv = np.asarray(alleeg[0]["icawinv"])
     result, figure = std_topoplot(study, alleeg, clusters=1, components=[1])

@@ -28,6 +28,7 @@ from eegprep.functions.studyfunc._study_utils import (
     within_bounds,
 )
 from eegprep.functions.studyfunc.std_readdata import std_readdata
+from eegprep.functions.studyfunc.std_readfile import measure_files_present
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 
 
@@ -69,7 +70,9 @@ def default_measure_target(study: dict[str, Any], field: str, channels: Any, clu
     """Choose channels-vs-parent-cluster default target by cached measure field."""
     if channels is not None or clusters is not None or components is not None:
         return channels, clusters
-    if channel_groups_holding(study, field):
+    if channel_groups_holding(study, field) or (
+        field != "pacdata" and measure_files_present(study, field.removesuffix("data"), False)
+    ):
         return "channels", clusters
     return channels, 1
 
@@ -243,7 +246,7 @@ def _read_grouped(
     subject: Any,
 ) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str]]:
     if channels is not None:
-        study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels)
+        study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels, plot_db=True)
         names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype])
         cache_lookup = {
             str(group.get("name") or "").lower(): group
@@ -266,6 +269,7 @@ def _read_grouped(
             datatype=datatype,
             clusters=cluster_index,
             components=None,
+            plot_db=True,
         )
         x_axis = _shared_axis(x_axis, current_x, "measure")
         y_axis = _shared_axis(y_axis, current_y, "frequency")
@@ -878,7 +882,7 @@ def _plot_image(
     fig, ax = plt.subplots(figsize=(7, 4.8))
     mesh = _draw_time_frequency_image(ax, image, x_axis, y_axis)
     ax.set_xlabel("Time (ms)")
-    ax.set_ylabel("Frequency (Hz)")
+    ax.set_ylabel("Image line" if datatype == "erpim" else "Frequency (Hz)")
     ax.set_title(title or f"STUDY {datatype.upper()}")
     fig.colorbar(mesh, ax=ax)
     fig.tight_layout()

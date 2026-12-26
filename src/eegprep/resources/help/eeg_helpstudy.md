@@ -28,8 +28,10 @@ Implemented STUDY actions:
 - `std_checkfiles`, `std_checkdatasession`, `std_uniformfiles`, and
   `std_uniformsetinds`: audit loaded dataset and cached measure consistency.
 
-Component ERP, spectrum, ERSP, and ITC clustering inputs are cached on the
-parent `STUDY.cluster[0]` entry by `pop_precomp`.
+A saved STUDY contains metadata. For saved datasets, pop_precomp writes
+channel and component measures beside the datasets. After pop_loadstudy,
+the readers and plots reuse these files. Unsaved datasets keep measures
+only in memory.
 
 `pop_limo` fits standalone first-level OLS, robust WLS, and IRLS models from
 the active design. `pop_limoresults` computes core contrasts and group
