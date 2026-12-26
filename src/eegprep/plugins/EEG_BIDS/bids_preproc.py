@@ -1143,6 +1143,7 @@ def bids_preproc(
                                 # stage ran again and removed it.
                                 if not repair_final or not os.path.exists(fpath_epoch):
                                     _check_not_open_for_writing(fpath_epoch)
+                                    drop_stale(fpath_final)
                                     pop_saveset(EEG, fpath_epoch)
                                 if EpochBaseline is None:
                                     save_stage(EEG, 12, 'epoch')

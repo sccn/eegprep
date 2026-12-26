@@ -1176,7 +1176,7 @@ def test_final_file_open_in_another_process_is_kept(tmp_path):
     [
         ("desc-cleaned", None, False, "CleanArtifacts"),
         ("desc-epoch", "desc-final", True, "Epoching"),
-        ("desc-final", "desc-epoch", True, None),
+        ("desc-final", "desc-epoch", True, "Epoching"),
     ],
 )
 def test_stage_file_open_in_another_process_is_not_written_again(tmp_path, locked, removed, skip, stage):
@@ -1189,24 +1189,30 @@ def test_stage_file_open_in_another_process_is_not_written_again(tmp_path, locke
         unused = final.with_name(final.name.replace("desc-final", removed))
         unused.unlink()
         unused.with_suffix(".fdt").unlink()
+    if locked == "desc-final":
+        # Make the expected epochs different from those in the old final file.
+        options["EpochLimits"] = (-0.5, 1.0)
+        control = shutil.copytree(root, tmp_path / "control")
+        (expected,) = bids_preproc(str(control), SkipIfPresent=skip, **options)
     inodes = {p: p.stat().st_ino for p in final.parent.iterdir() if p.suffix in (".set", ".fdt")}
 
     with dataset_open_in_another_process(path):
         (result,) = bids_preproc(str(root), SkipIfPresent=skip, **options)
 
     assert result is None
-    for saved, inode in inodes.items():
-        assert saved.stat().st_ino == inode
+    assert {p: p.stat().st_ino for p in final.parent.iterdir() if p.suffix in (".set", ".fdt")} == inodes
     (report_path,) = final.parent.glob("*desc-report*.json")
     report = json.loads(report_path.read_text(encoding="utf-8"))
     assert "open in another program" in report["Errors"][-1]["Message"]
-    if stage is not None:
-        assert report[stage]["Applied"] == "Error"
+    assert report[stage]["Applied"] == "Error"
     with h5py.File(path) as file:
         assert file.attrs["edited"] == 1
 
     (result,) = bids_preproc(str(root), SkipIfPresent=skip, **options)
     assert result is not None
+    if locked == "desc-final":
+        np.testing.assert_array_equal(result["data"], expected["data"])
+        np.testing.assert_array_equal(pop_loadset(str(final))["data"], expected["data"])
 
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
