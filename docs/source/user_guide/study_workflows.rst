@@ -101,6 +101,22 @@ Build and inspect design variables:
        expanding=True,
    )
 
+``std_makedesign`` checks each named variable across the whole STUDY before
+applying subject or value selections. If every dataset has condition ``pre``,
+the design omits ``condition``. If the STUDY contains both ``pre`` and ``post``,
+``variable1="condition", values1=["pre"]`` keeps ``condition`` with just
+the selected level. This selection also works if some datasets have ``pre``
+and the rest have no condition label. A blank text label counts as a distinct
+value for this check. An empty entry in a numeric variable does not.
+
+For example, if one dataset has ``load="high"`` on every trial and another
+has blank ``load`` labels, selecting ``high`` keeps only the labelled trials.
+``std_maketrialinfo`` stores each blank label (including an empty array in
+this text field) as ``"load": ""`` in both ``STUDY["datasetinfo"][i]["trialinfo"]``
+and ``ALLEEG[i]["trialinfo"]``. If the second dataset lacks the ``load`` field
+entirely, its trial rows omit the key. The only observed level is then
+``high``, so the design omits ``load``.
+
 EEGPrep saves a ``.study`` file in MATLAB v6 format and falls back to v7.3
 if the study exceeds the v6 size limit. To write JSON, pass
 ``fileformat='json'`` or use a ``.json`` filename. Resaving at the existing
