@@ -1,0 +1,7 @@
+``std_erspplot`` and ``std_itcplot`` now use ``averagemode`` to combine channels
+within each subject and then subjects within each image. The default is
+signed root mean square. Use ``averagemode="ave"`` for the arithmetic mean.
+On three sets of 20 trials from ``eeglab_data_epochs_ica.set``, the largest
+differences from EEGLAB 7620314bc across both modes and one or two
+channels fell from 7.18 to 1.06e-6 dB for ERSP and from 0.0520 to
+8.99e-8 for ITC.
