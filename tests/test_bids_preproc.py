@@ -1307,6 +1307,50 @@ def test_report_strict_json_after_epoching_error(tmp_path):
     assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
 
 
+def test_use_hashes_reuses_files_when_options_are_numpy_values(tmp_path):
+    pytest.importorskip("bids")
+    recording = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text('{"Name": "Test", "BIDSVersion": "1.9.0"}')
+    shutil.copy(SAMPLE_DATASET_PATH.parent / "eeglab_data_hdf5.set", recording)
+    out = tmp_path / "derivatives" / "eegprep"
+
+    def run(**options):
+        bids_preproc(
+            str(recording),
+            OutputDir=str(out),
+            NumJobs=1,
+            UseHashes=True,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            **options,
+        )
+        return sorted(p.name for p in (out / "sub-01" / "eeg").iterdir())
+
+    plain = run(
+        SamplingRate=100,
+        NumSamples=50,
+        ChannelCriterionMaxBadTime=0.5,
+        WindowCriterionTolerances=(-np.inf, 7.0),
+        Channels_ignore=["EOG1"],
+        AmicaArgs={"max_iter": 100},
+    )
+    assert any("desc-final#" in name for name in plain)
+    numpy_values = run(
+        SamplingRate=np.int64(100),
+        NumSamples=np.int32(50),
+        ChannelCriterionMaxBadTime=np.float32(0.5),
+        WindowCriterionTolerances=np.array([-np.inf, 7.0]),
+        Channels_ignore=[np.str_("EOG1")],
+        AmicaArgs={"max_iter": np.int64(100)},
+    )
+    assert numpy_values == plain
+
+
 @pytest.mark.parametrize("rerun", ["epoching off", "no events"])
 def test_continuous_rerun_removes_epoch_length(tmp_path, rerun):
     pytest.importorskip("bids")
