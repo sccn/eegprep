@@ -17,6 +17,7 @@ _THIN_MODULES = (
     "stat_surrogate_pvals",
     "statcond",
     "statcondfieldtrip",
+    "statcondmixed",
     "surrogdistrib",
     "teststat",
     "ttest2_cell",
@@ -46,6 +47,7 @@ stat_surrogate_ci = _MODULES["stat_surrogate_ci"].stat_surrogate_ci
 stat_surrogate_pvals = _MODULES["stat_surrogate_pvals"].stat_surrogate_pvals
 statcond = _MODULES["statcond"].statcond
 statcondfieldtrip = _MODULES["statcondfieldtrip"].statcondfieldtrip
+statcondmixed = _MODULES["statcondmixed"].statcondmixed
 surrogdistrib = _MODULES["surrogdistrib"].surrogdistrib
 teststat = _MODULES["teststat"].teststat
 ttest2_cell = _MODULES["ttest2_cell"].ttest2_cell
@@ -73,6 +75,7 @@ __all__ = [
     "stat_surrogate_pvals",
     "statcond",
     "statcondfieldtrip",
+    "statcondmixed",
     "surrogdistrib",
     "teststat",
     "ttest2_cell",

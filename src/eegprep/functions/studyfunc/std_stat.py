@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from itertools import zip_longest
 from typing import Any
+import warnings
 
 import numpy as np
 
 from eegprep.functions.statistics._shared import TwoWayEffects
 from eegprep.functions.statistics.statcond import StatcondResult, statcond
+from eegprep.functions.statistics.statcondmixed import MixedDesignError, statcondmixed
 from eegprep.functions.studyfunc.pop_statparams import COMMON_DEFAULTS, EEGLAB_DEFAULTS
 
 
@@ -26,6 +29,7 @@ class StudyStatistics:
     alpha: float | tuple[float, ...] | None
     method: str
     mcorrect: str
+    statsinter: list[np.ndarray] = field(default_factory=list)
 
     def __iter__(self):
         yield from self.output()
@@ -48,12 +52,16 @@ def std_stat(
     """Compute EEGLAB-style condition, group, and interaction statistics.
 
     ``data`` is a rectangular ``condition x group`` grid. Each numeric cell
-    stores observations on its last axis. Parametric, permutation, and
-    bootstrap methods are delegated to :func:`eegprep.statcond`; FDR correction
-    is applied across every sample in each returned effect.
+    stores observations on its last axis. If the first cell is complex,
+    all tests use the magnitudes of every cell.
+    Averaged mixed designs use a split-plot ANOVA for the joint test.
+    Supply subjects to match profiles by ID instead of position. FDR
+    correction is applied across samples separately for each effect.
     """
     config = _statistics_options(options, kwargs)
     grid = _condition_grid(data)
+    if np.iscomplexobj(grid[0][0]):
+        grid = [[np.abs(cell) for cell in row] for row in grid]
     if not _enabled(config.get("condstats")) and not _enabled(config.get("groupstats")):
         result = StudyStatistics(
             [],
@@ -74,31 +82,56 @@ def std_stat(
     while len(pairing) < 2:
         pairing.append("off")
 
+    two_factors = len(grid) > 1 and len(grid[0]) > 1
+    mixed = two_factors and _mixed_pairing(pairing)
+    averaged_mixed = mixed and not _enabled(config["singletrials"])
+    simple_pairing = ["auto" if averaged_mixed and _enabled(value) else value for value in pairing]
+
     pcond: list[np.ndarray] = []
     if _enabled(config.get("condstats")) and len(grid) > 1:
         for group_index in range(len(grid[0])):
             values = [row[group_index] for row in grid]
-            result = _run_statcond(values, paired=pairing[0], method=method, naccu=naccu, rng=rng)
+            result = _run_statcond(values, paired=simple_pairing[0], method=method, naccu=naccu, rng=rng)
             pcond.append(np.asarray(result.pvalue, dtype=float))
 
     pgroup: list[np.ndarray] = []
     if _enabled(config.get("groupstats")) and len(grid[0]) > 1:
         for row in grid:
-            result = _run_statcond(row, paired=pairing[1], method=method, naccu=naccu, rng=rng)
+            result = _run_statcond(row, paired=simple_pairing[1], method=method, naccu=naccu, rng=rng)
             pgroup.append(np.asarray(result.pvalue, dtype=float))
 
     pinter: list[np.ndarray] = []
-    if (pcond or pgroup) and len(grid) > 1 and len(grid[0]) > 1:
-        # EEGLAB uses the unpaired factor when a mixed design contains one.
+    statsinter: list[np.ndarray] = []
+    if averaged_mixed:
+        subjects = config.get("subjects")
+        swap = _enabled(pairing[1])
+        if swap:
+            grid = [list(row) for row in zip(*grid, strict=True)]
+            if subjects is not None:
+                subjects = list(zip_longest(*subjects))
+        try:
+            stats, _, probabilities, _ = statcondmixed(
+                grid, subjects=subjects, method=method, naccu=naccu, rng=rng, sphericity=config["eeglab"]["sphericity"]
+            )
+        except MixedDesignError as error:
+            if str(config["effect"]).lower() != "marginal":
+                raise
+            warnings.warn(str(error), stacklevel=2)
+        else:
+            statsinter = list(stats)
+            pinter = list(probabilities)
+            if swap:
+                statsinter[0], statsinter[1] = statsinter[1], statsinter[0]
+                pinter[0], pinter[1] = pinter[1], pinter[0]
+    elif two_factors:
+        if mixed:
+            warnings.warn("Single-trial mixed design: treating trials as independent observations.", stacklevel=2)
         interaction_pairing = "on" if all(_enabled(value) for value in pairing[:2]) else "off"
         result = _run_statcond(grid, paired=interaction_pairing, method=method, naccu=naccu, rng=rng)
         if not isinstance(result.pvalue, TwoWayEffects):
             raise RuntimeError("two-factor STUDY statistics did not return three effects")
-        pinter = [
-            np.asarray(result.pvalue.rows, dtype=float),
-            np.asarray(result.pvalue.columns, dtype=float),
-            np.asarray(result.pvalue.interaction, dtype=float),
-        ]
+        pinter = [np.asarray(value, dtype=float) for value in result.pvalue]
+        statsinter = list(result.stat)
 
     mcorrect = str(config["eeglab"].get("mcorrect") or "none").lower()
     if mcorrect not in {"none", "fdr"}:
@@ -122,6 +155,7 @@ def std_stat(
         alpha,
         method,
         mcorrect,
+        statsinter,
     )
     return result if return_result else result.output()
 
@@ -159,7 +193,7 @@ def _statistics_options(options: dict[str, Any] | None, overrides: dict[str, Any
     config["eeglab"] = eeglab
     for key, value in overrides.items():
         target = {"threshold": "alpha", "statistics": "method"}.get(key.lower(), key.lower())
-        if target in COMMON_DEFAULTS or target == "paired":
+        if target in COMMON_DEFAULTS or target in {"paired", "subjects"}:
             config[target] = value
         elif target in EEGLAB_DEFAULTS:
             config["eeglab"][target] = value
@@ -210,6 +244,11 @@ def _masks(values: list[np.ndarray], alpha: float | tuple[float, ...] | None) ->
             mask[selected] = len(thresholds) - index
         masks.append(mask)
     return masks
+
+
+def _mixed_pairing(pairing: list[Any]) -> bool:
+    flags = {True: "on", False: "off"}
+    return len(pairing) == 2 and {flags.get(value, str(value).lower()) for value in pairing} == {"on", "off"}
 
 
 def _enabled(value: Any) -> bool:

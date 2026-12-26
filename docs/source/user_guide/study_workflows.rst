@@ -399,6 +399,30 @@ Benjamini-Hochberg correction.
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
+For a mixed design, set pairing to ``"on"`` for the repeated factor and
+``"off"`` for the independent factor. With averaged data, ``pinter`` holds
+the two main effects in design order followed by their interaction. The
+split-plot ANOVA keeps each person's measurements together, even when the
+groups differ in size. The raw F values are in ``statistics.statsinter``.
+
+STUDY plots match subject IDs within each group for the joint test. Multiple
+components from one person count as separate cases and trigger a warning.
+The plots skip testing when each mixed design cell has at most one case.
+Use ``pop_statparams(STUDY, sphericity="gg")`` to apply the Greenhouse-Geisser
+correction, or pass ``sphericity="gg"`` to a single plot.
+
+If the first cell passed to ``std_stat`` is complex, as with complex ITC,
+both simple and joint tests use the magnitude of each observation in every
+cell. This tests amplitude differences, discarding phase.
+
+For direct ``std_stat`` calls, supply ``subjects`` as a grid of ID lists
+in the same order as the data. Without IDs, positions must match. Simple
+effects still use the supplied cell order, so align the data before calling
+if you need paired simple effects. Incomplete profiles, IDs shared between
+groups and bootstrap requests raise errors. With ``effect="marginal"``,
+these cases warn and return only the simple effects. With
+``singletrials="on"``, the joint test treats trials as independent.
+
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group

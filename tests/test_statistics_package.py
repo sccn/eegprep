@@ -517,3 +517,184 @@ def test_teststat_reproduces_finite_statistics():
     assert result.keys() == {"paired_t_mean", "one_way_f_mean", "two_way_interaction_mean"}
     assert all(np.isfinite(value) for value in result.values())
     assert result == eegprep.teststat(seed=0)
+
+
+# EEGLAB 579ada51f, check_std_stat_mixed.m A-G. Case A and reversal in MATLAB R2025b:
+# F matched exactly, maximum p error 2.22e-16 absolute and 1.50e-15 relative.
+def _mixed_cells(split=4):
+    y = np.array([[1, 2], [4, 6], [7, 8], [10, 12], [2, 3], [5, 6], [8, 9], [11, 13]], dtype=float)
+    if split == 5:
+        y = np.vstack((y, [[3, 6], [6, 9], [10, 15], [8, 10]]))
+    return [[y[:split, c][None], y[split:, c][None]] for c in range(2)]
+
+
+def _mixed_stats(data, paired=("on", "off"), **options):
+    return eegprep.std_stat(data, paired=paired, condstats="on", groupstats="on", return_result=True, **options)
+
+
+@pytest.mark.parametrize(
+    "reverse,expected_f,expected_p,exact_perm,mask",
+    [
+        (
+            False,
+            [51.85714286, 0.0938098277, 0.4285714286],
+            [0.0003629870445, 0.7697383249, 0.5369633244],
+            [2 / 256, 54 / 70, 1],
+            [1, 0, 0],
+        ),
+        (
+            True,
+            [0.2316528398, 21, 0.00191448628],
+            [0.6473506738, 0.003760308797, 0.966519638],
+            [166 / 256, 2 / 70, 1],
+            [0, 1, 0],
+        ),
+    ],
+)
+def test_mixed_joint_pairing(reverse, expected_f, expected_p, exact_perm, mask):
+    data = _mixed_cells()
+    if reverse:
+        data[1] = [cell[:, ::-1] for cell in data[1]]
+    result = _mixed_stats(data, alpha=0.05)
+    npt.assert_allclose(np.ravel(result.pinter), expected_p, atol=1e-8, rtol=0)
+    npt.assert_allclose(np.ravel(result.statsinter), expected_f, atol=1e-8, rtol=0)
+    npt.assert_array_equal(np.ravel(result.output()[2]), mask)
+    for i in range(2):
+        npt.assert_allclose(result.pcond[i], statcond([row[i] for row in data], paired="on").pvalue)
+        npt.assert_allclose(result.pgroup[i], statcond(data[i], paired="off").pvalue)
+    perm = _mixed_stats(data, method="perm", naccu=5000, rng=1700)
+    npt.assert_allclose(np.ravel(perm.pinter), exact_perm, atol=0.03, rtol=0)
+
+
+# EEGLAB 579ada51f, MATLAB R2025b: max errors before rounding below were 5.69e-14 absolute and 8.84e-15 relative.
+def test_mixed_complex_cells_use_magnitudes_for_joint_and_simple_effects():
+    data = [[(cell + 1j * cell[:, ::-1]) / 20 for cell in row] for row in _mixed_cells(5)]
+    result = _mixed_stats(data)
+    assert np.isrealobj(result.statsinter)
+    npt.assert_allclose(np.ravel(result.statsinter), [99.1016078136, 3.2468123144, 9.0036419467], atol=1e-8, rtol=0)
+    npt.assert_allclose(np.ravel(result.pinter), [1.6566466863e-6, 0.1017382887, 0.0133298236], atol=1e-8, rtol=0)
+    npt.assert_allclose(np.ravel(result.pcond), [0.0036312069, 0.0001184659], atol=1e-8, rtol=0)
+    npt.assert_allclose(np.ravel(result.pgroup), [0.1982741347, 0.1005925343], atol=1e-8, rtol=0)
+
+
+def test_mixed_unequal_groups_and_multidimensional_singleton():
+    data = _mixed_cells(5)
+    result = _mixed_stats(data)
+    npt.assert_allclose(np.ravel(result.statsinter), [33.104719764, 2.302631579, 2.389380531], atol=1e-8, rtol=0)
+    npt.assert_allclose(np.ravel(result.pinter), [0.000184240712, 0.160113372896, 0.153197437149], atol=1e-8, rtol=0)
+    grid = [[np.broadcast_to(a[..., :1], (2, 1, 3, 1)), np.broadcast_to(b, (2, 1, 3, 7))] for a, b in data]
+    f, df, p, eps = eegprep.statcondmixed(grid)
+    assert list(df) == [(1, 6)] * 3
+    npt.assert_array_equal(eps, np.ones((2, 1, 3)))
+    for effect in (*f, *p):
+        assert effect.shape == (2, 1, 3)
+        npt.assert_array_equal(effect, effect[0, 0, 0])
+
+
+@pytest.mark.parametrize(
+    "sizes,f,p,gg",
+    [
+        (
+            [12, 16, 20],
+            [0.2488080314, 0.4495354868, 1.477694116],
+            [0.7802641848, 0.6407578231, 0.2155736376],
+            [0.7584588688, 0.6407578231, 0.2204936084],
+        ),
+        (
+            [16, 16, 16],
+            [0.3102369464, 0.2921675588, 1.332628561],
+            [0.7340541894, 0.7480489281, 0.2639688169],
+            [0.7124839532, 0.7480489281, 0.2668918332],
+        ),
+    ],
+)
+def test_mixed_greenhouse_geisser(sizes, f, p, gg):
+    s = np.arange(1, 49)
+    group = np.repeat([1, 2, 3], sizes)
+    y = np.array(
+        [np.sin(s), np.sin(2 * s + 1) + 0.3 * (group == 2), 1.5 * np.sin(3 * s + 2) + 0.5 * (group == 3)]
+    ) + np.cos(5 * s)
+    data = [[row[group == g] for g in (1, 2, 3)] for row in y]
+    for correction, expected in [("assumed", p), ("gg", gg)]:
+        stats, df, prob, eps = eegprep.statcondmixed(data, sphericity=correction)
+        assert list(df) == [(2, 90), (2, 45), (4, 90)]
+        if sizes[0] == 12:
+            npt.assert_allclose(eps, 0.9056920611, atol=1e-8, rtol=0)
+        npt.assert_allclose(list(stats), f, atol=1e-8, rtol=0)
+        npt.assert_allclose(list(prob), expected, atol=1e-8, rtol=0)
+        result = _mixed_stats([row[::-1] for row in data], sphericity=correction)
+        npt.assert_allclose(result.pinter, expected, atol=1e-8, rtol=0)
+        npt.assert_allclose(result.statsinter, f, atol=1e-8, rtol=0)
+
+
+def test_mixed_match_subjects_and_restore_factor_order():
+    data = _mixed_cells()
+    ids = [["a", "a", "b", "c"], ["d", "e", "f", "g"]]
+    order = [[2, 0, 3, 1], [3, 1, 0, 2]]
+    subjects = [ids, [np.array(names)[idx] for names, idx in zip(ids, order, strict=True)]]
+    data[1] = [cell[:, idx] for cell, idx in zip(data[1], order, strict=True)]
+    result = _mixed_stats(
+        list(zip(*data, strict=True)), paired=["off", "on"], subjects=list(zip(*subjects, strict=True))
+    )
+    npt.assert_allclose(np.ravel(result.statsinter), [0.0938098277, 51.85714286, 0.4285714286], atol=1e-8, rtol=0)
+    npt.assert_allclose(np.ravel(result.pinter), [0.7697383249, 0.0003629870445, 0.5369633244], atol=1e-8, rtol=0)
+
+
+@pytest.mark.parametrize("problem", ["missing", "incomplete", "ambiguous", "bootstrap"])
+def test_mixed_marginal_keeps_simple_effects(problem):
+    data = _mixed_cells()
+    ids = [[list("abcd"), list("efgh")] for _ in data]
+    method = "param"
+    if problem == "missing":
+        data[1][0] = data[1][0][:, :3]
+        ids[1][0].pop()
+    elif problem == "incomplete":
+        ids[1][0][-1] = "x"
+    elif problem == "ambiguous":
+        for row in ids:
+            row[1][0] = "d"
+    else:
+        method = "bootstrap"
+    error = "incomplete" if problem == "missing" else problem
+    with pytest.raises(ValueError, match=error):
+        _mixed_stats(data, subjects=ids, method=method, naccu=20)
+    with pytest.warns(UserWarning, match=error):
+        result = _mixed_stats(data, subjects=ids, method=method, naccu=20, effect="marginal", alpha=0.05)
+    assert len(result.pcond) == len(result.pgroup) == 2
+    assert result.pinter == result.statsinter == result.intermask == []
+
+
+def test_mixed_controls():
+    data = _mixed_cells()
+    for pairing in ("on", "off"):
+        result = _mixed_stats(data, paired=[pairing] * 2)
+        reference = statcond(data, paired=pairing)
+        npt.assert_array_equal(result.pinter, list(reference.pvalue))
+        npt.assert_array_equal(result.statsinter, list(reference.stat))
+    with pytest.warns(UserWarning, match="independent"):
+        single = _mixed_stats(data, singletrials="on")
+    npt.assert_array_equal(single.pinter, list(statcond(data, paired="off").pvalue))
+    assert eegprep.std_stat(data, paired=["on", "off"]) == ([], [], [])
+    with pytest.raises(NotImplementedError, match="FieldTrip"):
+        _mixed_stats(data, mode="fieldtrip")
+    with pytest.raises(ValueError, match="sphericity"):
+        _mixed_stats(data, sphericity="bad", effect="marginal")
+    with pytest.raises(ValueError, match="more total subjects"):
+        eegprep.statcondmixed([[cell[:, :1] for cell in row] for row in data])
+    data[0][0][0, 0] = np.nan
+    with pytest.raises(ValueError, match="finite"):
+        eegprep.statcondmixed(data)
+
+
+def test_mixed_fdr_and_permutation_preserve_subject_offsets():
+    data = _mixed_cells()
+    both = [[np.vstack([cell, cell]) for cell in data[0]], [np.vstack([cell, cell[:, ::-1]]) for cell in data[1]]]
+    raw = _mixed_stats(both)
+    adjusted = _mixed_stats(both, mcorrect="fdr")
+    npt.assert_array_equal(adjusted.statsinter, raw.statsinter)
+    npt.assert_allclose(adjusted.pinter, scipy_stats.false_discovery_control(raw.pinter, axis=1))
+    offsets = np.array([1, -2, 3, -0.5]) * 1e4
+    shifted = [[cell + offsets for cell in row] for row in both]
+    _, _, p, _ = eegprep.statcondmixed(shifted, method="perm", naccu=5000, rng=1700)
+    npt.assert_allclose(p.rows, [2 / 256, 166 / 256], atol=0.03, rtol=0)
+    npt.assert_array_equal(p.interaction, [1, 1])

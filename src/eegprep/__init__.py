@@ -488,6 +488,7 @@ _LAZY_EXPORTS = {
     "stat_surrogate_pvals": ("eegprep.functions.statistics.stat_surrogate_pvals", "stat_surrogate_pvals"),
     "statcond": ("eegprep.functions.statistics.statcond", "statcond"),
     "statcondfieldtrip": ("eegprep.functions.statistics.statcondfieldtrip", "statcondfieldtrip"),
+    "statcondmixed": ("eegprep.functions.statistics.statcondmixed", "statcondmixed"),
     "std_addvarlevel": ("eegprep.functions.studyfunc.std_addvarlevel", "std_addvarlevel"),
     "std_apcluster": ("eegprep.functions.studyfunc.std_apcluster", "std_apcluster"),
     "std_builddesignmat": ("eegprep.functions.studyfunc.std_builddesignmat", "std_builddesignmat"),
