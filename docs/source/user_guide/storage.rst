@@ -51,6 +51,10 @@ possible. Save as also preserves a loaded dataset's two-file layout, naming
 both files after the new target. Use ``savemode="onefile"`` to embed samples
 explicitly. New datasets are saved in one file.
 
+On macOS and Linux, the first save uses the system default permissions.
+When you save again, each existing file keeps its permission bits and a new
+``.fdt`` inherits the permissions of the existing ``.set``.
+
 ``pop_saveset`` writes MATLAB v6 ``.set`` files by default
 (``EEG_OPTIONS["option_saveversion6"] == 1``) and writes MATLAB v7.3 (HDF5)
 files when ``option_saveversion6`` is ``0`` or ``version="7.3"`` is passed
@@ -178,7 +182,9 @@ when the file omits it), ``relativebegintime``, ``mffkeys`` as
 ``[cel#: 1, ...]``, ``mffkeysbackup``, ``status``, and ``urevent``. A clock
 latency is the exact microsecond difference between the event ``beginTime``
 and ``info.xml`` ``recordTime``, times ``srate``. EEGLAB's ``mff_decodetime``
-path differs; see the migration notes. For BrainVision ``.eeg`` data, select the accompanying
+path differs; see the migration notes. The BIDS export wizard reads ``.mff``
+folders as ``pop_mffimport`` does, so segmented recordings are exported as
+epochs. For BrainVision ``.eeg`` data, select the accompanying
 ``.vhdr`` or ``.ahdr`` header with ``pop_loadbv``. For Neuroscan ``.eeg``
 files, use ``pop_loadeeg``. Its default includes accepted and rejected
 sweeps. The ``accept`` field identifies rejected (0) and accepted (1) sweeps.

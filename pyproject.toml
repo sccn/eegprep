@@ -66,6 +66,7 @@ eeglab = [
 mne = [
   "mne>=1.10.0",
   "defusedxml>=0.7.1",
+  "mffpy>=0.11",
 ]
 # Additional dependencies used by MNE's raw recording readers.
 mne-io = [
@@ -73,7 +74,7 @@ mne-io = [
   "antio>=0.5.0",
   "curryreader>=0.1.2",
   "defusedxml>=0.7.1",
-  "mffpy>=0.5.7",
+  "mffpy>=0.11",
   "neo",
   "pandas>=2.2",
   "pymef",
@@ -170,6 +171,7 @@ dev = [
   # exercise those paths without ``--all-extras``.
   "mne>=1.10.0",
   "defusedxml>=0.7.1",
+  "mffpy>=0.11",
   "oct2py>=5.5.0",
   # onnxruntime 1.24 and newer publish no macOS x86_64 wheel; 1.23.2 is the last that does, and it
   # has them for Python 3.12 and 3.13 only, so an Intel Mac needs one of those two.
