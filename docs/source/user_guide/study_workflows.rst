@@ -411,6 +411,10 @@ The plots skip testing when each mixed design cell has at most one case.
 Use ``pop_statparams(STUDY, sphericity="gg")`` to apply the Greenhouse-Geisser
 correction, or pass ``sphericity="gg"`` to a single plot.
 
+If the first cell passed to ``std_stat`` is complex, as with complex ITC,
+both simple and joint tests use the magnitude of each observation in every
+cell. This tests amplitude differences, discarding phase.
+
 For direct ``std_stat`` calls, supply ``subjects`` as a grid of ID lists
 in the same order as the data. Without IDs, positions must match. Simple
 effects still use the supplied cell order, so align the data before calling

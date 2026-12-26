@@ -566,6 +566,17 @@ def test_mixed_joint_pairing(reverse, expected_f, expected_p, exact_perm, mask):
     npt.assert_allclose(np.ravel(perm.pinter), exact_perm, atol=0.03, rtol=0)
 
 
+# EEGLAB 579ada51f, MATLAB R2025b: max errors before rounding below were 5.69e-14 absolute and 8.84e-15 relative.
+def test_mixed_complex_cells_use_magnitudes_for_joint_and_simple_effects():
+    data = [[(cell + 1j * cell[:, ::-1]) / 20 for cell in row] for row in _mixed_cells(5)]
+    result = _mixed_stats(data)
+    assert np.isrealobj(result.statsinter)
+    npt.assert_allclose(np.ravel(result.statsinter), [99.1016078136, 3.2468123144, 9.0036419467], atol=1e-8, rtol=0)
+    npt.assert_allclose(np.ravel(result.pinter), [1.6566466863e-6, 0.1017382887, 0.0133298236], atol=1e-8, rtol=0)
+    npt.assert_allclose(np.ravel(result.pcond), [0.0036312069, 0.0001184659], atol=1e-8, rtol=0)
+    npt.assert_allclose(np.ravel(result.pgroup), [0.1982741347, 0.1005925343], atol=1e-8, rtol=0)
+
+
 def test_mixed_unequal_groups_and_multidimensional_singleton():
     data = _mixed_cells(5)
     result = _mixed_stats(data)

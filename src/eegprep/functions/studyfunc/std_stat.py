@@ -52,13 +52,16 @@ def std_stat(
     """Compute EEGLAB-style condition, group, and interaction statistics.
 
     ``data`` is a rectangular ``condition x group`` grid. Each numeric cell
-    stores observations on its last axis.
+    stores observations on its last axis. If the first cell is complex,
+    all tests use the magnitudes of every cell.
     Averaged mixed designs use a split-plot ANOVA for the joint test.
     Supply subjects to match profiles by ID instead of position. FDR
     correction is applied across samples separately for each effect.
     """
     config = _statistics_options(options, kwargs)
     grid = _condition_grid(data)
+    if np.iscomplexobj(grid[0][0]):
+        grid = [[np.abs(cell) for cell in row] for row in grid]
     if not _enabled(config.get("condstats")) and not _enabled(config.get("groupstats")):
         result = StudyStatistics(
             [],
