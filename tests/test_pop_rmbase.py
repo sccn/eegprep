@@ -10,6 +10,7 @@ import pytest
 
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase, pop_rmbase_dialog_spec
@@ -17,9 +18,9 @@ from eegprep.functions.sigprocfunc.rmbase import rmbase
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
 
 try:
-    from .fixtures import SAMPLE_DATASET_PATH, create_test_eeg
+    from .fixtures import SAMPLE_DATASET_PATH, create_test_eeg, opened_dialog_values
 except (ImportError, ValueError):
-    from fixtures import SAMPLE_DATASET_PATH, create_test_eeg
+    from fixtures import SAMPLE_DATASET_PATH, create_test_eeg, opened_dialog_values
 
 
 @eeglab_test("unittesting_sigprocfunc/rmbase/sigprocfunc_rmbase_wrapperTest.m", "test_test_rmbase")
@@ -340,6 +341,28 @@ def test_pop_rmbase_dialog_accepts_numpy_chanlocs():
 
     assert controls["chantypes_button"].callback.params["channels"] == ["EEG", "EOG"]
     assert controls["channels_button"].callback.params["channels"] == ["Cz", "EOG"]
+
+
+class _AcceptDefaults:
+    def run(self, spec, initial_values=None):
+        return opened_dialog_values(spec, initial_values)
+
+
+def test_pop_rmbase_dialog_default_range_is_accepted_at_1024_hz():
+    raw = pop_loadset(str(SAMPLE_DATASET_PATH))
+    raw["srate"] = 1024.0
+    raw["xmax"] = (raw["pnts"] - 1) / 1024
+    raw = eeg_checkset(raw)
+    index = [i + 1 for i, e in enumerate(raw["event"]) if e["type"] == "square" and 2000 < e["latency"] < 28000][:2]
+    eeg, _ = pop_epoch(raw, ["square"], [-1.2, 0.5], eventindices=index)
+
+    spec = pop_rmbase_dialog_spec(eeg)
+    controls = {control.tag: control for control in spec.controls if control.tag}
+    assert controls["timerange"].value == "-1200.1953 0"  # num2str(EEG.times(1)), pop_rmbase.m line 84
+
+    out = pop_rmbase(eeg, gui=True, renderer=_AcceptDefaults())
+    # times >= -1200.1953 leaves out the first sample (pop_rmbase.m line 163)
+    np.testing.assert_array_equal(out["data"], pop_rmbase(eeg, pointrange=list(range(2, 1231)))["data"])
 
 
 @eeglab_test("unittesting_popfunc/pop_rmbase/popfunc_pop_rmbase_wrapperTest.m", "test_test_pop_rmbase")
