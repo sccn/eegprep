@@ -199,44 +199,57 @@ def std_measureplot(
     )
 
 
-def _ersp_db(
+def _ersp_plot_values(
     powers: list[np.ndarray], times: np.ndarray, params: dict[str, Any], *, common: bool = False
 ) -> list[np.ndarray]:
     # newtimefbaseln expects time on the penultimate axis, with cases kept separate.
+    baseline = params.get("baseline", 0)
+    trialbase = str(params.get("trialbase", "off")).lower()
+    basenorm = str(params.get("basenorm", "off")).lower()
     corrected, _, _ = _newtimefbaseln_list(
         powers,
         times,
-        baseline=params.get("baseline", 0),
-        trialbase=params.get("trialbase", "off"),
-        basenorm="off",
+        baseline=baseline,
+        trialbase=trialbase,
+        basenorm=basenorm,
         powbase=None,
         singletrials="off",
         commonbase="on" if common else "off",
     )
+    # std_erspplot.m zscorescale: a disabled baseline still permits trial normalization.
+    limits = np.asarray(baseline, dtype=float).ravel()
+    disabled = limits.size and np.isnan(limits[0])
+    if basenorm == "on" and (trialbase != "off" or not disabled):
+        return corrected
     return [_power_to_db(values) for values in corrected]
 
 
-def cached_ersp_db(power: np.ndarray, times: np.ndarray, params: dict[str, Any]) -> np.ndarray:
-    """Convert a channel or component preview with time on the last axis to dB."""
-    return _ersp_db([power[..., None]], times, params)[0][..., 0]
+def ersp_preview(power: np.ndarray, times: np.ndarray, params: dict[str, Any]) -> np.ndarray:
+    """Scale a channel or component preview with time on the last axis."""
+    return _ersp_plot_values([power[..., None]], times, params)[0][..., 0]
 
 
 def _convert_ersp_cells(
     grouped: GroupedMeasure, times: np.ndarray, settings: list[dict[str, Any]], *, common: bool
 ) -> None:
     for group in range(len(grouped.groups)):
-        # A shared baseline requires matching cases in the same order across conditions.
-        matches: dict[tuple[str, ...], list[int]] = {}
-        for condition, cases in enumerate(grouped.cases):
-            matches.setdefault(tuple(cases[group]), []).append(condition)
-        for conditions in matches.values():
-            cells = [grouped.cells[index][group] for index in conditions]
-            if not cells[0].size:
-                continue
+        cells = [row[group] for row in grouped.cells if row[group].size]
+        if not cells:
+            continue
+        batches = [cells]
+        if common:
+            # Keep the case axis even when one subject has only one condition.
+            by_case: dict[str, list[np.ndarray]] = {}
+            for row, labels in zip(grouped.cells, grouped.cases, strict=True):
+                for index, label in enumerate(labels[group]):
+                    by_case.setdefault(label, []).append(row[group][..., index : index + 1])
+            batches = list(by_case.values())
+        for batch in batches:
             for channel, params in enumerate(settings):
-                powers = [cell if cell.ndim == 3 else cell[:, :, channel, :] for cell in cells]
-                for power, db in zip(powers, _ersp_db(powers, times, params, common=common), strict=True):
-                    power[...] = db
+                powers = [cell if cell.ndim == 3 else cell[:, :, channel, :] for cell in batch]
+                plotted = _ersp_plot_values(powers, times, params, common=common)
+                for power, values in zip(powers, plotted, strict=True):
+                    power[...] = values
 
 
 def _plot_options(

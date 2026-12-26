@@ -21,7 +21,7 @@ from eegprep.functions.popfunc.plot_utils import (
     python_literal,
     show_figures,
 )
-from eegprep.functions.studyfunc._std_measureplot import cached_ersp_db, plot_measure_data
+from eegprep.functions.studyfunc._std_measureplot import ersp_preview, plot_measure_data
 from eegprep.functions.studyfunc._study_utils import (
     MEASURE_DATA_FIELDS,
     align_component_cache,
@@ -238,7 +238,7 @@ def _plot_channel_measure(
         _study, data, x_axis, y_axis = std_readdata(study, datasets, datatype=measure, channels=channels)
         if measure == "ersp":
             data = [
-                cached_ersp_db(values, x_axis, group["measureinfo"]["ersp"])
+                ersp_preview(values, x_axis, group["measureinfo"]["ersp"])
                 for values, group in zip(data, groups, strict=True)
             ]
         labels = [str(group.get("name") or "channel") for group in groups]
@@ -270,7 +270,7 @@ def _plot_component_measure(study: dict[str, Any], components: Any, measure: str
     selected = component_axis[positions].astype(int).tolist()
     _study, data, x_axis, y_axis = std_readdata(study, datatype=measure, clusters=1, components=components)
     if measure == "ersp":
-        data = [cached_ersp_db(data[0], x_axis, parent["measureinfo"]["ersp"])]
+        data = [ersp_preview(data[0], x_axis, parent["measureinfo"]["ersp"])]
     fig = plot_measure_data(
         data,
         measure,

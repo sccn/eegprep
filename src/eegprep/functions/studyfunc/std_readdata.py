@@ -9,7 +9,6 @@ import numpy as np
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import (
-    ERSP_UNIT,
     MEASURE_DATA_FIELDS,
     MEASURE_X_AXIS_FIELDS,
     MEASURE_Y_AXIS_FIELDS,
@@ -25,6 +24,7 @@ from eegprep.functions.studyfunc._study_utils import (
     pac_request,
     range_mask,
     stored_dataset_positions,
+    valid_ersp_units,
 )
 
 
@@ -45,8 +45,9 @@ def std_readdata(
 ) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray]:
     """Read precomputed STUDY measures from EEGPrep's in-memory cache.
 
-    ERSP values are linear power. Use ``std_erspplot(..., noplot="on")``
-    for baseline correction and decibels. Recompute older ERSP caches
+    ERSP values are linear power by default. Trial normalization returns
+    power ratios or z-scores. Use ``std_erspplot(..., noplot="on")`` for
+    the plotted values. Recompute older ERSP caches
     with ``std_precomp`` before reading them.
 
     For ``datatype='erpim'``, the axes are times in ms and image line numbers.
@@ -122,7 +123,7 @@ def std_readspec(STUDY: dict[str, Any], ALLEEG: list[dict[str, Any]] | None = No
 
 
 def std_readersp(STUDY: dict[str, Any], ALLEEG: list[dict[str, Any]] | None = None, **kwargs: Any):
-    """Read linear ERSP power. Recompute older dB caches with ``std_precomp``."""
+    """Read ERSP power or trial-normalized values before the cell baseline."""
     return std_readdata(STUDY, ALLEEG, datatype="ersp", **kwargs)
 
 
@@ -357,8 +358,8 @@ def _data_array(group: dict[str, Any], measure: str) -> np.ndarray:
     field = MEASURE_DATA_FIELDS[measure]
     if field not in group:
         raise ValueError(f"{measure.upper()} measures have not been precomputed")
-    if measure == "ersp" and group.get("measureinfo", {}).get("ersp", {}).get("unit") != ERSP_UNIT:
-        raise ValueError("Unknown ERSP units. Run std_precomp with ersp='on' to recompute linear power.")
+    if measure == "ersp" and not valid_ersp_units(group):
+        raise ValueError("Unknown ERSP units. Run std_precomp with ersp='on' to recompute the cache.")
     return np.asarray(group[field], dtype=float)
 
 

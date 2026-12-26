@@ -66,7 +66,6 @@ STUDY_DATA_FIELDS = (
     "topopol",
     "dipoles",
 )
-ERSP_UNIT = "linear power"
 MEASURE_DATA_FIELDS = {"erp": "erpdata", "spec": "specdata", "ersp": "erspdata", "itc": "itcdata", "erpim": "erpimdata"}
 MEASURE_X_AXIS_FIELDS = {
     "erp": "erptimes",
@@ -76,6 +75,19 @@ MEASURE_X_AXIS_FIELDS = {
     "erpim": "erpimtimes",
 }
 MEASURE_Y_AXIS_FIELDS = {"ersp": "erspfreqs", "itc": "itcfreqs", "erpim": "erpimtrials"}
+
+
+def ersp_trial_unit(params: dict[str, Any]) -> str:
+    """Return the units after trial normalization, before the cell baseline."""
+    if str(params.get("trialbase", "off")).lower() == "off":
+        return "linear power"
+    return "z-score" if str(params.get("basenorm", "off")).lower() == "on" else "power ratio"
+
+
+def valid_ersp_units(entry: dict[str, Any]) -> bool:
+    """Reject unmarked caches and trial scores mislabeled as power."""
+    info = entry.get("measureinfo", {}).get("ersp", {})
+    return info.get("unit") == ersp_trial_unit(info)
 
 
 def all_channels_requested(channels: Any) -> bool:

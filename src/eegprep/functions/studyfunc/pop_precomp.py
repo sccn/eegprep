@@ -21,7 +21,7 @@ from eegprep.functions.popfunc.plot_utils import (
     show_figures,
 )
 from eegprep.functions.sigprocfunc.icadefs import icadefs
-from eegprep.functions.studyfunc._std_measureplot import cached_ersp_db, plot_measure_data
+from eegprep.functions.studyfunc._std_measureplot import ersp_preview, plot_measure_data
 from eegprep.functions.studyfunc._study_utils import as_alleeg_list, build_python_call, ensure_study
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_precomp import (
@@ -426,7 +426,7 @@ def _test_ersp(datasets: list[dict[str, Any]], values: dict[str, Any], _update: 
     except (TypeError, IndexError) as exc:
         raise ValueError(_SYNTAX_ERROR) from exc
     figure = plot_measure_data(
-        [cached_ersp_db(np.asarray(measures["erspdata"]), np.asarray(measures["times"]), params)],
+        [ersp_preview(np.asarray(measures["erspdata"]), np.asarray(measures["times"]), params)],
         "ersp",
         np.asarray(measures["times"]),
         np.asarray(measures["freqs"]),

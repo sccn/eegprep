@@ -1517,6 +1517,50 @@ def test_ersp_reader_keeps_linear_power_after_plotting():
     np.testing.assert_array_equal(std_readersp(study, alleeg, channels=["Pz"])[1][0], data[0])
 
 
+@pytest.mark.parametrize(("trialbase", "baseline"), [("on", 0), ("full", 0), ("off", 0), ("off", np.nan)])
+def test_ersp_basenorm_preserves_signed_scores(trialbase, baseline):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg["subject"] = "S01"
+    options = {"ersp": "on", "savetrials": "on", "recompute": "on"}
+    raw, _ = std_precomp({}, [eeg], ["Pz"], erspparams=_PZ_GRID, **options)
+    trials = np.asarray(raw["changrp"][0]["erspdatatrials"][0])
+    params = dict(_PZ_GRID, basenorm="on", trialbase=trialbase, baseline=baseline)
+    study, alleeg = std_precomp({}, [eeg], ["Pz"], erspparams=params, **options)
+    study = std_makedesign(study, alleeg, 1, variable1="none")
+    _, cells, times, *_ = std_erspplot(study, alleeg, channels=["Pz"], noplot="on")
+    if trialbase != "off":
+        base = trials[:, times < 0] if trialbase == "on" else trials
+        trials = (trials - base.mean(axis=1, keepdims=True)) / base.std(axis=1, ddof=1, keepdims=True)
+    mean = trials.mean(axis=-1)
+    expected = mean
+    if np.isnan(baseline):
+        expected = 10 * np.log10(mean)
+    elif trialbase != "on":
+        base = mean[:, times < 0]
+        expected = (mean - base.mean(axis=1, keepdims=True)) / base.std(axis=1, ddof=1, keepdims=True)
+    np.testing.assert_allclose(cells[0][..., 0], expected, atol=1e-12)
+    np.testing.assert_allclose(std_readersp(study, alleeg, channels=["Pz"])[1][0][0], mean, atol=1e-12)
+    info = study["changrp"][0]["measureinfo"]
+    unit = "linear power" if trialbase == "off" else "z-score"
+    assert info["ersp"]["unit"] == info["trial_cache"]["erspdatatrials"] == unit
+
+
+def test_ersp_shared_baseline_matches_subjects_with_missing_conditions():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    recordings = [("S2", "a", 2), ("S1", "a", 1), ("S1", "b", 3)]
+    datasets = [dict(eeg, subject=s, condition=c, data=eeg["data"] * gain) for s, c, gain in recordings]
+    study, alleeg = std_precomp({}, datasets, ["Pz"], ersp="on", erspparams=_PZ_GRID)
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["a", "b"])
+    _, (a, b), times, *_ = std_erspplot(study, alleeg, channels=["Pz"], subbaseline="on", noplot="on")
+    power = np.asarray(study["changrp"][0]["erspdata"])
+    base = power[:, :, times < 0].mean(axis=-1, keepdims=True)
+    shared = (base[1] + base[2]) / 2
+    assert (a.shape[-1], b.shape[-1]) == (2, 1)
+    np.testing.assert_allclose(a[..., 0], 10 * np.log10(power[0] / base[0]), atol=1e-12)
+    np.testing.assert_allclose(a[..., 1], 10 * np.log10(power[1] / shared), atol=1e-12)
+    np.testing.assert_allclose(b[..., 0], 10 * np.log10(power[2] / shared), atol=1e-12)
+
+
 @pytest.mark.parametrize(("target", "baseline"), [("channels", 0.0), ("channels", np.nan), ("components", 0.0)])
 def test_matlab_std_readdata_ersp(eeglab_matlab_engine, target, baseline):
     power, db, times, freqs, itc, activations = call_matlab(

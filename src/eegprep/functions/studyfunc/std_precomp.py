@@ -32,14 +32,15 @@ from eegprep.functions.sigprocfunc.erpimage_engine import compute_erpimage
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
 from eegprep.functions.studyfunc._cluster_utils import cluster_at, sets_array
 from eegprep.functions.studyfunc._study_utils import (
-    ERSP_UNIT,
     STUDY_DATA_FIELDS,
     as_alleeg_list,
     build_python_call,
     dataset_identities,
     ensure_study,
+    ersp_trial_unit,
     measures_match_datasets,
     trialinfo_from_eeg,
+    valid_ersp_units,
 )
 from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
 from eegprep.functions.studyfunc.std_checkset import std_checkset
@@ -122,12 +123,14 @@ def std_precomp(
     ``'fft'``) or their power (``'off'``). A dataset with one trial (continuous
     data) is cut into 1 s epochs, one every 0.5 s, before its spectrum is
     computed, and these epochs are its trials. ``savetrials='on'`` also
-    retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
+    retains baseline-corrected ERP trials, spectral power, ERSP trials,
     and ITC phase. Field names follow EEGLAB's cached-measure names without
     runtime sidecar dependencies.
 
-    ERSP averages and saved trials retain linear power. Run with
-    ``ersp="on"`` to replace older caches without unit metadata.
+    ERSP averages and saved trials retain linear power by default. With
+    ``trialbase="on"`` or ``"full"``, they contain power ratios or, with
+    ``basenorm="on"``, z-scores. Run with ``ersp="on"`` to replace older
+    caches without matching unit metadata.
 
     Omitted ``erspparams`` keys default to ``cycles=[3, 0.5]``, ``padratio=1``,
     logarithmic spacing from 3 Hz to Nyquist and 200 time points. On epochs
@@ -484,7 +487,7 @@ def _precompute_channels(
             if "spec" in computed:
                 trial_cache["specdatatrials"] = _spec_trial_unit(specparams)
             if "ersp" in computed:
-                trial_cache["erspdatatrials"] = ERSP_UNIT
+                trial_cache["erspdatatrials"] = entry["measureinfo"]["ersp"]["unit"]
             if "itc" in computed:
                 trial_cache["itcdatatrials"] = "phase radians"
             entry["measureinfo"]["trial_cache"] = trial_cache
@@ -608,7 +611,7 @@ def _precompute_components(
         if "spec" in computed:
             trial_cache["specdatatrials"] = _spec_trial_unit(specparams)
         if "ersp" in computed:
-            trial_cache["erspdatatrials"] = ERSP_UNIT
+            trial_cache["erspdatatrials"] = cluster["measureinfo"]["ersp"]["unit"]
         if "itc" in computed:
             trial_cache["itcdatatrials"] = "phase radians"
         cluster["measureinfo"]["trial_cache"] = trial_cache
@@ -1008,7 +1011,7 @@ def _store_ersp(
     entry["erspfreqs"] = tf["freqs"]
     entry["erspbase"] = tf["powbase"]
     entry["measureinfo"]["ersp"] = {
-        "unit": ERSP_UNIT,
+        "unit": ersp_trial_unit(params),
         "baseline": np.asarray(0 if params.get("baseline") is None else params["baseline"], dtype=float).tolist(),
         "trialbase": params.get("trialbase", "off"),
         "basenorm": params.get("basenorm", "off"),
@@ -1194,7 +1197,7 @@ def _current_measures(entry: dict[str, Any], dataset_ids: list[str]) -> dict[str
 
 
 def _keep_cached(prior: dict[str, Any], data_field: str, force: bool) -> bool:
-    if data_field == "erspdata" and prior.get("measureinfo", {}).get("ersp", {}).get("unit") != ERSP_UNIT:
+    if data_field == "erspdata" and not valid_ersp_units(prior):
         return False
     return not force and data_field in prior
 
