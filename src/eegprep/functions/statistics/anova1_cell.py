@@ -19,12 +19,12 @@ def anova1_cell(data: Any, *, axis: int = -1) -> tuple[np.ndarray, tuple[int, in
     for index, array in enumerate(arrays):
         if array.shape[:-1] != feature_shape:
             raise ValueError(f"condition {index} has feature shape {array.shape[:-1]}, expected {feature_shape}")
-        if array.shape[-1] < 2:
-            raise ValueError("anova1_cell requires at least two cases in each condition")
 
     counts = np.array([array.shape[-1] for array in arrays], dtype=float)
-    means = np.stack([stat_mean(array, axis=-1) for array in arrays], axis=-1)
     total_n = int(np.sum(counts))
+    if total_n <= len(arrays):
+        raise ValueError("anova1_cell requires more observations than conditions")
+    means = np.stack([stat_mean(array, axis=-1) for array in arrays], axis=-1)
     grand_mean = np.sum(means * counts, axis=-1) / total_n
     ss_between = np.sum(counts * (means - np.expand_dims(grand_mean, -1)) ** 2, axis=-1)
     ss_within = np.zeros(feature_shape, dtype=float)

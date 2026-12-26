@@ -165,7 +165,7 @@ def statcond(
     structoutput = options["structoutput"]
     cluster = options["cluster"]
 
-    grid = condition_grid(data, axis=axis, min_cases=2)
+    grid = condition_grid(data, axis=axis, min_cases=1)
     paired_flag_value = paired_flag(grid, paired)
     if verbose:
         logger.info(

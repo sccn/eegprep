@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 from scipy.fft import fft
 from scipy.signal import detrend
-from scipy.stats import ttest_rel
+from scipy.stats import f, ttest_rel
 
 from eegprep import (
     pop_statparams,
@@ -1042,6 +1042,16 @@ def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dic
                     }
                 )
     return pop_study(None, datasets, name="Deterministic 2 x 2 study")
+
+
+def test_std_stat_unequal_groups_return_interaction():
+    first = np.array([[1.0, 2, 3]])
+    second = np.array([[1.0, 2, 3, 4]])
+    grid = [[first, second], [first + 1, second + 3]]
+    _, _, pinter = std_stat(grid, condstats="on", groupstats="on", paired=["off", "off"], method="param")
+
+    # Difference of changes is 2, pooled error variance is 14/10.
+    np.testing.assert_allclose(pinter[2], f.sf(2**2 / (1.4 * (2 / 3 + 2 / 4)), 1, 10), rtol=1e-12)
 
 
 def test_std_stat_fdr_preserves_undefined_samples_and_graded_thresholds():
