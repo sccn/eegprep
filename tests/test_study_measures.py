@@ -2832,6 +2832,25 @@ def test_averagechan_images(study_subjects, plotter, mode):
     assert len(_tf_meshes(figure)) == 1
 
 
+def test_averagechan_full_montage_fits_screen(study_subjects):
+    datasets = [dict(eeg, condition=condition) for eeg, condition in zip(study_subjects[:2], "AB", strict=True)]
+    study, alleeg = pop_study(None, datasets, name="Full montage")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["A", "B"])
+    study, alleeg = std_precomp(study, alleeg, list(range(1, 33)), ersp="on", erspparams=_SMALL_GRID)
+    _, _, _, _, figure = std_erspplot(study, alleeg)
+    plt.close(figure)
+
+    width, height = figure.get_size_inches()
+    assert width <= 12 and height <= 8
+    assert "32 channels" in figure.get_suptitle()
+    panels = [axis for axis in figure.axes if axis.get_title()]
+    labels = [channel["labels"] for channel in datasets[0]["chanlocs"]]
+    assert [axis.get_title() for axis in panels] == [f"{name} / {condition}" for condition in "AB" for name in labels]
+    for axis in panels:
+        assert not axis.get_xlabel() and not axis.get_ylabel()
+        assert not axis.get_xticklabels() and not axis.get_yticklabels()
+
+
 @pytest.fixture(scope="module")
 def paired_tf_study():
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))

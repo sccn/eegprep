@@ -268,6 +268,8 @@ With several channels, ``std_erspplot`` and ``std_itcplot`` show one image per
 channel in selection order for each condition and group. Each image has its
 own significance outline. This default (``averagechan="off"``) returns cells
 of shape ``frequencies x times x channels x subjects``.
+Large channel grids share time and frequency labels to leave more space
+for each image. Select fewer channels to see individual axis ticks.
 
 Set ``averagechan="on"`` to combine the selected channels within each subject
 before computing statistics. Each design cell then has one image and a

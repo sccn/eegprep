@@ -534,7 +534,15 @@ def _plot_grouped_images(
     panels = _image_panels(grouped, channel_names, plotsubjects=plotsubjects, averagemode=averagemode)
     columns = int(np.ceil(np.sqrt(len(panels))))
     rows = int(np.ceil(len(panels) / columns))
-    fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(5 * columns, 3.8 * rows))
+    width, height = 5 * columns, 3.8 * rows
+    if channel_names and len(channel_names) > 1:
+        width, height = min(width, 12), min(height, 8)
+        if len(title) > 30:
+            title = f"{len(channel_names)} channels"
+            if panels[0][2] is None:
+                title = f"Average of {title}"
+    compact = height / rows < 3
+    fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(width, height))
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     for axis, panel in zip(axes.flat, panels):
         condition_index, group_index, channel_index, label, image = panel
@@ -545,15 +553,32 @@ def _plot_grouped_images(
             drawn = mask[np.ix_(_first_copies(y_axis), _first_copies(x_axis))]
             outline = _mask_outline(mesh.get_coordinates(), drawn)
             axis.add_collection(LineCollection(outline, colors="white", linewidths=1.0))
-        axis.set_title(label)
-        axis.set_xlabel("Time (ms)")
-        axis.set_ylabel("Frequency (Hz)")
-        fig.colorbar(mesh, ax=axis)
+        colorbar = fig.colorbar(mesh, ax=axis)
+        if compact:
+            if channel_names and channel_index is not None and not plotsubjects:
+                label = channel_names[channel_index]
+                if len(grouped.conditions) > 1:
+                    label += f" / {grouped.conditions[condition_index]}"
+                if len(grouped.groups) > 1:
+                    label += f" / {grouped.groups[group_index]}"
+            axis.set_title(label, fontsize=8, pad=3)
+            axis.set_xticks([])
+            axis.set_yticks([])
+            colorbar.ax.tick_params(labelsize=6)
+        else:
+            axis.set_title(label)
+            axis.set_xlabel("Time (ms)")
+            axis.set_ylabel("Frequency (Hz)")
     for axis in axes.flat[len(panels) :]:
         axis.set_visible(False)
     fig.suptitle(f"STUDY {datatype.upper()} — {title}")
     _attach_metadata(fig, grouped, statistics)
-    fig.tight_layout()
+    if compact:
+        fig.supxlabel(f"Time ({x_axis[0]:g} to {x_axis[-1]:g} ms)", fontsize=10)
+        fig.supylabel(f"Frequency ({y_axis[0]:g} to {y_axis[-1]:g} Hz)", fontsize=10)
+        fig.tight_layout(pad=0.5)
+    else:
+        fig.tight_layout()
     return fig
 
 
