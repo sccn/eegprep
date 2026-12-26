@@ -1,0 +1,5 @@
+``pop_erspparams``, ``pop_erpparams``, ``pop_erpimparams``, and
+``pop_specparams`` now keep stored STUDY measures when changing a time range,
+a frequency range, or ``subbaseline``, so the next plot applies the new
+setting without running ``std_precomp`` again. Changing
+``subtractsubjectmean`` in ``pop_specparams`` still clears stored spectra.

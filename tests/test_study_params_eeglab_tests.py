@@ -2,18 +2,29 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
+from pathlib import Path
 
 import numpy as np
+import pytest
 
 from eegprep import pop_dipparams
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.studyfunc.pop_erpimparams import pop_erpimparams
 from eegprep.functions.studyfunc.pop_erpparams import pop_erpparams
 from eegprep.functions.studyfunc.pop_erspparams import pop_erspparams
 from eegprep.functions.studyfunc.pop_specparams import pop_specparams
+from eegprep.functions.studyfunc.std_erpplot import std_erpplot
+from eegprep.functions.studyfunc.std_erspplot import std_erspplot
+from eegprep.functions.studyfunc.std_itcplot import std_itcplot
+from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+from eegprep.functions.studyfunc.std_precomp import std_precomp
+from eegprep.functions.studyfunc.std_specplot import std_specplot
 from tests.eeglab_tests import eeglab_test
 
 
 STUDYFUNC_ROOT = "unittesting_studyfunc"
+_SAMPLE_EPOCHS = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
 
 
 def _reference(wrapper: str, test: str):
@@ -42,13 +53,79 @@ def _study_with_cached_measures() -> dict:
     return {
         "name": "Generated parameter study",
         "etc": {},
-        "cluster": [{"name": "ParentCluster", **fields}],
-        "changrp": [{"name": "Cz", **fields}],
+        "cluster": [{"name": "ParentCluster", **deepcopy(fields)}],
+        "changrp": [{"name": "Cz", **deepcopy(fields)}],
     }
 
 
-def test_pop_erpimparams_stores_tested_ranges_and_invalidates_erpimage_cache():
+@pytest.fixture(scope="module")
+def _precomputed_pz_study():
+    eeg_a = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg_a["subject"] = "S01"
+    eeg_a["condition"] = "a"
+    eeg_b = deepcopy(eeg_a)
+    eeg_b["condition"] = "b"
+    eeg_b["data"] = eeg_b["data"] * 2
+    study, alleeg = std_precomp(
+        {},
+        [eeg_a, eeg_b],
+        ["Pz"],
+        erp="on",
+        spec="on",
+        ersp="on",
+        itc="on",
+        interp="off",
+        erspparams={"cycles": 0, "nfreqs": 10, "ntimesout": 10, "freqs": [4, 64]},
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["a", "b"])
+    return study, alleeg
+
+
+@pytest.mark.parametrize(
+    ("params_fn", "plot_fn", "option", "value", "reset_value"),
+    [
+        (pop_erspparams, std_erspplot, "subbaseline", "on", "off"),
+        (pop_erspparams, std_erspplot, "timerange", [0, 900], []),
+        (pop_erspparams, std_erspplot, "freqrange", [10, 40], []),
+        (pop_erspparams, std_itcplot, "timerange", [0, 900], []),
+        (pop_erpparams, std_erpplot, "timerange", [0, 900], []),
+        (pop_specparams, std_specplot, "freqrange", [10, 40], []),
+    ],
+)
+def test_pop_params_preserves_cached_measures_for_plot(
+    _precomputed_pz_study, params_fn, plot_fn, option, value, reset_value
+):
+    base_study, alleeg = _precomputed_pz_study
+    orig_result = plot_fn(deepcopy(base_study), alleeg, channels=["Pz"], noplot="on")
+    orig_cells, orig_axes = orig_result[1], orig_result[2:-1]
+
+    expected_result = plot_fn(deepcopy(base_study), alleeg, channels=["Pz"], noplot="on", **{option: value})
+    expected_cells, expected_axes = expected_result[1], expected_result[2:-1]
+
+    study = params_fn(deepcopy(base_study), **{option: value})
+    actual_result = plot_fn(study, alleeg, channels=["Pz"], noplot="on")
+    actual_cells, actual_axes = actual_result[1], actual_result[2:-1]
+
+    assert len(actual_cells) == len(expected_cells)
+    for actual, expected in zip(actual_cells, expected_cells, strict=True):
+        np.testing.assert_array_equal(actual, expected)
+    for actual_axis, expected_axis in zip(actual_axes, expected_axes, strict=True):
+        np.testing.assert_array_equal(actual_axis, expected_axis)
+
+    study = params_fn(study, **{option: reset_value})
+    reset_result = plot_fn(study, alleeg, channels=["Pz"], noplot="on")
+    reset_cells, reset_axes = reset_result[1], reset_result[2:-1]
+
+    assert len(reset_cells) == len(orig_cells)
+    for reset, orig in zip(reset_cells, orig_cells, strict=True):
+        np.testing.assert_array_equal(reset, orig)
+    for reset_axis, orig_axis in zip(reset_axes, orig_axes, strict=True):
+        np.testing.assert_array_equal(reset_axis, orig_axis)
+
+
+def test_pop_erpimparams_stores_tested_ranges_and_preserves_erpimage_cache():
     study = _study_with_cached_measures()
+    initial = deepcopy(study["changrp"][0])
     for key, value in (
         ("topotime", 100),
         ("topotime", [50, 100]),
@@ -60,11 +137,13 @@ def test_pop_erpimparams_stores_tested_ranges_and_invalidates_erpimage_cache():
         assert study["etc"]["erpimparams"][key] == value
 
     for collection in (study["cluster"], study["changrp"]):
-        assert not {"erpimdata", "erpimtimes", "erpimtrials", "erpimevents"}.intersection(collection[0])
+        for field in ("erpimdata", "erpimtimes", "erpimtrials", "erpimevents"):
+            assert collection[0][field] == initial[field]
 
 
-def test_pop_erpparams_stores_every_current_option_and_invalidates_erp_cache():
+def test_pop_erpparams_stores_every_current_option_and_preserves_erp_cache():
     study = _study_with_cached_measures()
+    initial = deepcopy(study["changrp"][0])
     cases = (
         ("topotime", 100),
         ("topotime", [100, 200]),
@@ -87,12 +166,13 @@ def test_pop_erpparams_stores_every_current_option_and_invalidates_erp_cache():
         assert study["etc"]["erpparams"][key] == value
 
     for collection in (study["cluster"], study["changrp"]):
-        assert "erpdata" not in collection[0]
-        assert "erptimes" not in collection[0]
+        for field in ("erpdata", "erptimes"):
+            assert collection[0][field] == initial[field]
 
 
-def test_pop_erspparams_stores_every_current_option_and_invalidates_time_frequency_cache():
+def test_pop_erspparams_stores_every_current_option_and_preserves_time_frequency_cache():
     study = _study_with_cached_measures()
+    initial = deepcopy(study["changrp"][0])
     cases = (
         ("timerange", [-100, 400]),
         ("freqrange", [2, 60]),
@@ -114,14 +194,14 @@ def test_pop_erspparams_stores_every_current_option_and_invalidates_time_frequen
         assert study["etc"]["erspparams"][key] == value
 
     for collection in (study["cluster"], study["changrp"]):
-        assert not {"erspdata", "ersptimes", "erspfreqs", "erspbase", "itcdata", "itctimes", "itcfreqs"}.intersection(
-            collection[0]
-        )
+        for field in ("erspdata", "ersptimes", "erspfreqs", "erspbase", "itcdata", "itctimes", "itcfreqs"):
+            assert collection[0][field] == initial[field]
 
 
-def test_pop_specparams_stores_every_current_option_and_invalidates_spectrum_cache():
+def test_pop_specparams_stores_every_current_option_and_only_subtractsubjectmean_invalidates_spectrum_cache():
     study = _study_with_cached_measures()
-    cases = (
+    initial = deepcopy(study["changrp"][0])
+    preserved_cases = (
         ("topofreq", 10),
         ("topofreq", [8, 12]),
         ("freqrange", [2, 60]),
@@ -130,19 +210,27 @@ def test_pop_specparams_stores_every_current_option_and_invalidates_spectrum_cac
         ("plotgroups", "apart"),
         ("plotconditions", "together"),
         ("plotconditions", "apart"),
-        ("subtractsubjectmean", "on"),
-        ("subtractsubjectmean", "off"),
         ("averagechan", "on"),
         ("averagechan", "off"),
     )
 
-    for key, value in cases:
+    for key, value in preserved_cases:
         study = pop_specparams(study, key, value)
         assert study["etc"]["specparams"][key] == value
 
     for collection in (study["cluster"], study["changrp"]):
-        assert "specdata" not in collection[0]
-        assert "specfreqs" not in collection[0]
+        for field in ("specdata", "specfreqs"):
+            assert collection[0][field] == initial[field]
+
+    for value in ("on", "off"):
+        for collection in (study["cluster"], study["changrp"]):
+            collection[0]["specdata"] = [[2.0]]
+            collection[0]["specfreqs"] = [10.0]
+        study = pop_specparams(study, "subtractsubjectmean", value)
+        assert study["etc"]["specparams"]["subtractsubjectmean"] == value
+        for collection in (study["cluster"], study["changrp"]):
+            assert "specdata" not in collection[0]
+            assert "specfreqs" not in collection[0]
 
 
 # Keep each source's option order: later calls operate on the modified STUDY.

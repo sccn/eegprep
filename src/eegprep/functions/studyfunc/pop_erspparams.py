@@ -19,21 +19,6 @@ ERSP_DEFAULTS = {
     "averagechan": "off",
     "subbaseline": "off",
 }
-ERSP_FIELDS = (
-    "erspdata",
-    "ersptimes",
-    "erspfreqs",
-    "erspbase",
-    "erspdatatrials",
-    "erspsubjinds",
-    "ersptrialinfo",
-    "itcdata",
-    "itctimes",
-    "itcfreqs",
-    "itcdatatrials",
-    "itcsubjinds",
-    "itctrialinfo",
-)
 
 
 def pop_erspparams(STUDY: dict[str, Any], *args: Any, return_com: bool = False, **kwargs: Any) -> Any:
@@ -45,8 +30,6 @@ def pop_erspparams(STUDY: dict[str, Any], *args: Any, return_com: bool = False, 
         "pop_erspparams",
         args,
         kwargs,
-        invalidate_on=("timerange", "freqrange", "subbaseline"),
-        invalidated_fields=ERSP_FIELDS,
         return_com=return_com,
     )
 

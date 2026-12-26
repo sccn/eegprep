@@ -419,9 +419,11 @@ plotted cluster.
 
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using
-EEGLAB field names. Changing an ERP time range, spectrum frequency range, or
-ERSP/ITC time-frequency range invalidates the affected cached measure fields;
-run ``pop_precomp(..., recompute="on")`` before plotting them again.
+EEGLAB field names. Changing a time range, a frequency range, or
+``subbaseline`` keeps the stored measures, and the next plot applies the new
+setting without running ``std_precomp`` again. Changing
+``subtractsubjectmean`` in ``pop_specparams`` still removes the stored
+spectra.
 
 Use ``std_checkfiles``, ``std_checkdatasession``, ``std_uniformfiles``, and
 ``std_uniformsetinds`` to audit loaded dataset consistency and cached measure
