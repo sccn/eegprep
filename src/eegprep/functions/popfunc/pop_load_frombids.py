@@ -513,6 +513,13 @@ def pop_load_frombids(
                     except Exception:
                         pass
 
+                if report['EventTimingSource'] == 'sample':
+                    # bids_importeventfile.m:70-78 keeps one-based samples and leaves missing values empty.
+                    ev_extra['sample'] = [
+                        _blank_numeric(numeric_null) if np.isnan(value) else value + 1
+                        for value in events['sample'].to_numpy(dtype=float)
+                    ]
+
                 # filter out any events that are already in the EEG data structure itself
                 # noinspection PyBroadException
                 try:
