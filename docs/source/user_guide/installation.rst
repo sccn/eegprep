@@ -294,22 +294,26 @@ each channel by the unit that channel states:
 * V, mV and uV are scaled to microvolts.
 * A unit that is not a voltage, such as ``Boolean`` or ``DegC``, leaves the
   values as they are.
-* A voltage it cannot read, such as ``nV`` or ``uv``, raises ``ValueError`` on
+* A voltage it cannot read, such as ``nV`` or ``uVrms``, raises ``ValueError`` on
   an EEG or untyped channel.
-* A missing unit (blank or ``n/a``) raises ``ValueError`` on an EEG or untyped
-  channel, unless you pass ``estimate_units=True``.
+* A missing unit (blank, ``n/a``, ``unknown`` or the like) raises
+  ``ValueError`` on an EEG or untyped channel, unless you pass ``estimate_units=True``.
 
 On a channel of another type, an unread or missing unit leaves the values as
 they are. When the units differ or an estimate ran, ``EEG["etc"]["nemar"]["units"]``
 lists the factor applied to each channel.
 
 ``estimate_units=True`` picks one unit, V, mV or uV, for all the EEG and untyped
-channels that state none, from the typical size of their signal. It raises
-``ValueError`` when no choice gives a plausible size or every such channel is
-flat. The estimate does not measure the true unit, and it trusts the channel
-types. A respiration or event-marker channel typed EEG joins the estimate, as
-in the NEMAR dataset nm000185. Check the channel types and the record before
-you use the amplitudes. `Channel units
+channels that state none, from the typical size of their signal within one
+second. Slow drift therefore does not count. It raises ``ValueError`` when the
+window is shorter than one second, when no such channel has a signal to
+measure, or when no choice gives a typical size of 0.6 to 600 microvolts.
+
+The estimate does not measure the true unit. It trusts the channel types: a
+respiration or event-marker channel typed EEG joins the estimate, as in the
+NEMAR dataset nm000185. A recording whose EEG is truly outside 0.6 to 600
+microvolts is refused or read as the next unit, which is wrong by 1000. Check
+the channel types and the record before you use the amplitudes. `Channel units
 <https://github.com/sccn/eegprep/blob/develop/packages/eegprep-lean/README.md#channel-units>`_
 in the package README has the full rules.
 

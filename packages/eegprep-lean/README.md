@@ -164,10 +164,10 @@ and `window.units` has the stated unit of each.
 
 - A channel in V, mV or uV (also spelled with U+00B5 or U+03BC) is scaled to microvolts.
 - A channel in any other unit (`Boolean`, `DegC`, `%`, `bpm`) keeps its values.
-- A voltage in another prefix or spelling (`nV`, `uv`, `milli volts`) is refused on a channel typed EEG or untyped,
+- A voltage in another prefix or spelling (`nV`, `uv`, `milli volts`, `uVrms`, `[mV]`) is refused on a channel typed EEG or untyped,
   with a `ValueError` that names the channel and the unit, and `estimate_units` does not change that.
   On a channel of another type it keeps its values.
-- A channel with no unit (null, blank or `n/a`) keeps its values too, unless its type is EEG or it has no type.
+- A channel with no unit (null, blank, `n/a`, `nan`, `none`, `unknown` or the like) keeps its values too, unless its type is EEG or it has no type.
   Those are refused with a `ValueError` that names them, because their amplitude would be unknown.
   A window you build yourself with neither `unit` nor `units` states none on every channel.
 
@@ -180,16 +180,30 @@ so it must be cleared for `units` to apply.
 
 ```python
 eeg = to_eeg(window, dataset_id=dataset_id, store=store_path, index_digest=digest, estimate_units=True)
-eeg["etc"]["nemar"]["units"]["estimate"]  # {"unit": "V", "spread_uv": 126.5, "channels_used": 32}
+eeg["etc"]["nemar"]["units"]["estimate"]  # {"unit": "V", "spread_uv": 10.7, "channels_used": 32}
 ```
 
-They share one estimate, made from the size of the signal.
-Each channel's spread is 1.4826 times the median absolute deviation, and flat channels are left out.
-The unit chosen is the one of V, mV and uV that puts the median of those spreads nearest 20 microvolts on a log scale.
-An answer outside 0.6 to 600 microvolts is refused, and so is a set of channels that are all flat.
-The estimate trusts the channel types.
-A respiration or event-marker channel that a dataset types as EEG joins it, as in `nm000185`,
-so read the record before trusting such a channel.
+They share one estimate, made from the size of the signal within one second.
+Each channel is cut into seconds, and an incomplete last one is dropped.
+The spread of a second is 1.4826 times the median absolute deviation from its own median,
+and the channel's spread is the median over its seconds that have at least half their samples finite.
+Measuring within a second keeps slow drift out: over a whole recording,
+drift can be large enough to make volts look like millivolts.
+Flat channels are left out.
+The unit chosen is the one of V, mV and uV that puts the median over the channels nearest 20 microvolts on a log scale.
+An answer outside 0.6 to 600 microvolts is refused.
+So is a window shorter than one second, and one whose channels are all flat or have too few finite samples.
+
+The estimate is a judgment from size alone, and there are things it cannot tell:
+
+- It trusts the channel types.
+  A respiration or event-marker channel that a dataset types as EEG joins it, as in `nm000185`.
+- It assumes that the true spread is within 0.6 to 600 microvolts.
+  A recording outside that range is refused, or read as the next unit, which is wrong by 1000:
+  700 microvolts stored in V looks the same as 0.7 microvolts stored in mV.
+  Channels that are nearly silent but not flat can cause the same error when they are the majority.
+
+Read the record before you trust the amplitudes.
 
 `etc["nemar"]["units"]["channels"]` lists, for each channel, its `label`, the unit `stated`,
 the `factor` applied (None when the values were kept) and the `source` of that factor (`stated`, `estimated` or `none`).

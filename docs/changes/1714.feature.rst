@@ -1,7 +1,7 @@
 ``eegprep_lean.to_eeg`` converts each channel by the unit that channel states,
 so a NEMAR recording with a trigger, a temperature or a second voltage unit
 beside its EEG no longer raises ``ValueError``. An EEG channel in a voltage
-it cannot read, such as ``nV`` or ``uv``, is refused by name.
-``estimate_units=True`` estimates V, mV or uV from the amplitude for EEG
-channels that state no unit, and ``etc["nemar"]["units"]`` records the factor
-applied to each channel.
+it cannot read, such as ``nV`` or ``uVrms``, is refused by name.
+``estimate_units=True`` estimates V, mV or uV for EEG channels that state no
+unit, from the spread of their signal within one second, and
+``etc["nemar"]["units"]`` records the factor applied to each channel.
