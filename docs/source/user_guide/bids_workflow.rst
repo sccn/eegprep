@@ -412,8 +412,9 @@ continues with the next recording. This repair keeps the existing
 ``desc-epoch`` file is then rebuilt as described in the next section. The
 repair does not replace a file that it has no permission to read, or a MATLAB
 v7.3 file that another program is writing. With ``ReturnData=False``,
-``bids_preproc`` skips matching outputs without reading them, so it cannot
-detect a damaged file.
+``bids_preproc`` checks the header and that the sample file exists, and repairs
+the ``desc-final`` file in the same way. It does not read the samples, so it
+cannot detect damaged ones.
 
 Stale Derivative Results
 ------------------------
@@ -422,6 +423,10 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+The next run rebuilds a stage if its header is truncated or its external
+samples are missing. If a ``.set`` file stores its own samples, the pipeline
+reuses it even when the header still names an old ``.fdt`` file.
 
 When cleaning, ICA or ICLabel runs again for a recording, ``bids_preproc``
 removes its matching files for later stages and rebuilds the stages you

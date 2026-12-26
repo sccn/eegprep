@@ -14,13 +14,14 @@ import unittest
 import h5py
 import numpy as np
 import pytest
+from scipy.io import loadmat, savemat
 
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.plugins.EEG_BIDS.bids import metadata_for_bids_file
-from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
+from eegprep.plugins.EEG_BIDS.bids_preproc import _stage_file_complete, _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.plugins.ICLabel.eeg_icflag import eeg_icflag
 from eegprep.plugins.ICLabel.iclabel import iclabel
@@ -46,6 +47,179 @@ if curhost in ['ck-carbon', 'MacBook-Pro-10.local', 'MacBook-Pro-10.lan', 'jammi
     reservation = '8GB'
 else:
     reservation = ''
+
+
+def test_stage_file_complete(tmp_path):
+    stage = tmp_path / "stage.set"
+    assert not _stage_file_complete(str(stage))
+
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    pop_saveset(eeg, str(stage), savemode="twofiles")
+    assert _stage_file_complete(str(stage))
+    stage.with_suffix(".fdt").unlink()
+    assert not _stage_file_complete(str(stage))
+
+    pop_saveset(eeg, str(stage), savemode="onefile")
+    assert _stage_file_complete(str(stage))
+    with stage.open("r+b") as stream:
+        stream.truncate(stage.stat().st_size // 2)
+    assert not _stage_file_complete(str(stage))
+    with stage.open("r+b") as stream:
+        stream.truncate(127)
+    assert not _stage_file_complete(str(stage))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize("suffix", [".set", ".fdt"])
+def test_truncated_stage_preserves_protected_files(tmp_path, suffix):
+    stage = tmp_path / "stage.set"
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(stage), savemode="twofiles")
+    with stage.open("r+b") as stream:
+        stream.truncate(100)
+    protected = stage.with_suffix(suffix)
+    protected.chmod(0)
+    try:
+        if os.access(protected, os.R_OK):
+            pytest.skip("Process can still read protected files")
+        with pytest.raises(PermissionError):
+            _stage_file_complete(str(stage))
+    finally:
+        protected.chmod(0o600)
+
+
+def _run_ica(root, common_average_reference):
+    pytest.importorskip("bids")
+    (root / "README").write_text("Sample EEG recording")
+    raw = root / "sub-01/eeg/sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+    options = dict(
+        NumJobs=1,
+        WithICA=True,
+        WithICLabel=False,
+        CommonAverageReference=common_average_reference,
+        BurstCriterion="off",
+        WindowCriterion="off",
+        ReturnData=True,
+    )
+    (eeg,) = bids_preproc(str(root), Subjects="01", **options)
+    assert eeg is not None
+    ica = next((root / "derivatives").rglob("*desc-picard*.set"))
+    return ica, options
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("car", [True, False])
+def test_rerun_restores_missing_ica_samples(tmp_path, car):
+    ica, options = _run_ica(tmp_path, car)
+    if car:
+        final = next(ica.parent.glob("*desc-final*.set"))
+        final_time = final.stat().st_mtime_ns
+    samples = ica.with_suffix(".fdt")
+    samples.unlink()
+
+    (eeg,) = bids_preproc(str(tmp_path), **options)
+
+    assert eeg is not None
+    assert samples.is_file()
+    assert pop_loadset(str(ica))["icaweights"].shape == (30, 30)
+    if car:
+        assert final.stat().st_mtime_ns > final_time
+
+
+@pytest.mark.slow
+def test_rerun_restores_ica_and_final_without_recleaning(tmp_path):
+    ica, options = _run_ica(tmp_path, True)
+    cleaned = next(ica.parent.glob("*desc-cleaned*.set"))
+    cleaned_time = cleaned.stat().st_mtime_ns
+    final = next(ica.parent.glob("*desc-final*.set"))
+    final.unlink()
+    final.with_suffix(".fdt").unlink()
+    samples = ica.with_suffix(".fdt")
+    samples.unlink()
+
+    (eeg,) = bids_preproc(str(tmp_path), **options)
+
+    assert eeg is not None
+    assert samples.is_file()
+    assert pop_loadset(str(ica))["icaweights"].shape == (30, 30)
+    assert final.is_file()
+    assert final.with_suffix(".fdt").is_file()
+    assert cleaned.stat().st_mtime_ns == cleaned_time
+
+
+@pytest.mark.slow
+def test_rerun_reuses_ica_with_embedded_samples(tmp_path):
+    ica, options = _run_ica(tmp_path, False)
+    pop_saveset(pop_loadset(str(ica)), str(ica), savemode="onefile")
+    samples = ica.with_suffix(".fdt")
+    samples.unlink(missing_ok=True)
+    ica_time = ica.stat().st_mtime_ns
+
+    (eeg,) = bids_preproc(str(tmp_path), **options)
+
+    assert not samples.exists()
+    assert ica.stat().st_mtime_ns == ica_time
+    assert eeg["icaweights"].shape == (30, 30)
+
+
+@pytest.mark.slow
+def test_rerun_preserves_embedded_ica_with_stale_datfile(tmp_path):
+    ica, options = _run_ica(tmp_path, False)
+    # EEGLAB can retain datfile when resaving the same dataset with embedded samples.
+    header = {k: v for k, v in loadmat(ica).items() if not k.startswith("__")}
+    header["data"] = pop_loadset(str(ica))["data"]
+    savemat(ica, header)
+    samples = ica.with_suffix(".fdt")
+    samples.unlink()
+    original = ica.read_bytes()
+
+    (eeg,) = bids_preproc(str(tmp_path), **options)
+
+    assert not samples.exists()
+    assert ica.read_bytes() == original
+    np.testing.assert_array_equal(eeg["data"], header["data"])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("short_header", [False, True])
+def test_rerun_rebuilds_truncated_cleaned_file_with_intact_final(tmp_path, short_header):
+    if short_header:
+        second = tmp_path / "sub-02/eeg/sub-02_task-rest_eeg.set"
+        second.parent.mkdir(parents=True)
+        pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(second))
+    ica, options = _run_ica(tmp_path, True)
+    cleaned = next(ica.parent.glob("*desc-cleaned*.set"))
+    with cleaned.open("r+b") as stream:
+        stream.truncate(100 if short_header else cleaned.stat().st_size // 2)
+
+    results = bids_preproc(str(tmp_path), **options)
+
+    assert len(results) == (2 if short_header else 1)
+    assert all(eeg is not None for eeg in results)
+    assert pop_loadset(str(cleaned))["data"].shape == results[0]["data"].shape
+    if short_header:
+        assert next((tmp_path / "derivatives").rglob("sub-02*desc-final*.set")).is_file()
+
+
+@pytest.mark.slow
+def test_rerun_restores_missing_iclabel_samples(tmp_path):
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("Sample EEG recording")
+    raw = tmp_path / "sub-01/eeg/sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+    options = dict(NumJobs=1, WithICLabel=True, BurstCriterion="off", WindowCriterion="off", ReturnData=True)
+    (first,) = bids_preproc(str(tmp_path), **options)
+    derivatives = tmp_path / "derivatives"
+    samples = next(derivatives.rglob("*desc-iclabel*.fdt"))
+    samples.unlink()
+
+    (eeg,) = bids_preproc(str(tmp_path), **options)
+
+    assert not list(derivatives.rglob("*desc-picard*"))
+    assert samples.is_file()
+    assert eeg["icaweights"].shape == first["icaweights"].shape
 
 
 @pytest.mark.slow
@@ -1331,6 +1505,21 @@ def test_repair_of_the_final_file_keeps_protected_earlier_files(tmp_path, stage,
     if rebuilt:
         np.testing.assert_array_equal(result["data"], expected)
         np.testing.assert_array_equal(pop_loadset(str(final))["data"], expected)
+
+
+@pytest.mark.parametrize("return_data", [True, False])
+def test_missing_final_samples_are_restored_without_rewriting_the_epoch_file(tmp_path, return_data):
+    epochs = dict(EpochEvents=["square"], EpochLimits=(-0.2, 0.5))
+    root, final = _dataset_with_final_file(tmp_path, **epochs)
+    expected = pop_loadset(str(final))["data"]
+    epoch = final.with_name(final.name.replace("desc-final", "desc-epoch"))
+    epoch_time = epoch.stat().st_mtime_ns
+    final.with_suffix(".fdt").unlink()
+
+    bids_preproc(str(root), NumJobs=1, ReturnData=return_data, **epochs)
+
+    np.testing.assert_array_equal(pop_loadset(str(final))["data"], expected)
+    assert epoch.stat().st_mtime_ns == epoch_time
 
 
 def test_repair_that_recomputes_cleaning_writes_the_epoch_file_again(tmp_path):
