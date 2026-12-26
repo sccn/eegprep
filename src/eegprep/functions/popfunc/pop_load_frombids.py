@@ -25,6 +25,7 @@ from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
 from eegprep.extras import import_optional_dependency
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
 
 import numpy as np
@@ -523,11 +524,15 @@ def pop_load_frombids(
                         if len(EEG['event']):
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
                             orig_lats = [event['latency'] for event in orig_events]
-                            indexes = np.atleast_1d(np.searchsorted(orig_lats, ev_lats))
-                            # an index past the end: no embedded event at or after this one
+                            # Converting seconds to samples can put an embedded event just below a whole sample.
+                            indexes = np.atleast_1d(np.searchsorted(orig_lats, ev_lats - 1e-3))
+                            # Truncating the BIDS sample can move it earlier by less than one sample.
+                            # eeg_checkset turns mixed event types into this same text.
                             keep = [
-                                index == len(orig_events) or orig_events[index]['type'] != ev_type
-                                for index, ev_type in zip(indexes, ev_types)
+                                index == len(orig_events)
+                                or abs(orig_lats[index] - lat) >= 1
+                                or _matlab_num2str(orig_events[index]['type']) != _matlab_num2str(ev_type)
+                                for index, lat, ev_type in zip(indexes, ev_lats, ev_types)
                             ]
                         else:
                             keep = np.ones_like(ev_types, dtype=bool)
