@@ -7,17 +7,21 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 from typing import Any
+import warnings
 
 import numpy as np
 
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell, is_matlab_empty
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._file_io import channel_labels, json_safe
+from eegprep.functions.popfunc.eeg_point2lat import eeg_point2lat
 from eegprep.functions.popfunc.plot_utils import python_literal
 from eegprep.functions.popfunc._pop_utils import parse_numeric_sequence, parse_text_tokens
 
 
+TIME_LOCK_TOLERANCE_S = 0.02
 _BOUND_RTOL = 1e-12
+EVENT_TRIALINFO_EXCLUDE = {"latency", "urevent", "epoch"}
 DATASETINFO_FIELDS = ("index", "setname", "filename", "filepath", "subject", "condition", "group", "session", "run")
 SUMMARY_FIELDS = ("subject", "condition", "group", "session", "run")
 RESERVED_VARIABLE_FIELDS = {
@@ -470,6 +474,9 @@ def trialinfo_from_eeg(eeg: dict[str, Any]) -> list[dict[str, Any]]:
     trials = int(eeg.get("trials", 1) or 1)
     if trials <= 1:
         return []
+    events = _event_rows(eeg.get("event"))
+    if events:
+        return _trialinfo_from_events(eeg, events, trials)
     epoch = eeg.get("epoch")
     if epoch is None:
         epoch = []
@@ -484,12 +491,76 @@ def trialinfo_from_eeg(eeg: dict[str, Any]) -> list[dict[str, Any]]:
             row = {
                 key: deepcopy(value)
                 for key, value in entry.items()
-                if key not in {"event", "eventtype", "eventlatency", "eventduration"} and not _empty_value(value)
+                if not str(key).startswith("event") and not _empty_value(value)
             }
             rows.append(row)
         if any(rows):
             return rows
     return []
+
+
+def _trialinfo_from_events(eeg: dict[str, Any], events: list[dict[str, Any]], trials: int) -> list[dict[str, Any]]:
+    epochs = []
+    valid_events = []
+    for event in events:
+        epoch = _event_epoch(event)
+        if epoch is not None and epoch <= trials:
+            epochs.append(epoch)
+            valid_events.append(event)
+
+    latency = [np.ravel(event.get("latency", np.inf))[0] for event in valid_events]
+    times = np.abs(eeg_point2lat(latency, epochs, eeg["srate"], [eeg["xmin"], eeg["xmax"]]))
+    picked = np.flatnonzero(times == 0)
+    # EEGLAB widens the window for the entire dataset, including epochs with an exact match.
+    if picked.size < trials:
+        picked = np.flatnonzero(times < TIME_LOCK_TOLERANCE_S)
+    first: dict[int, dict[str, Any]] = {}
+    for index in picked:
+        first.setdefault(epochs[index], valid_events[index])
+    if len(first) != trials:
+        name = eeg.get("setname") or eeg.get("filename") or "Unnamed dataset"
+        warnings.warn(
+            f"{name}: not the same number of time locking events as trials, trial info ignored",
+            stacklevel=2,
+        )
+        return []
+    rows = []
+    for epoch in range(1, trials + 1):
+        event = first[epoch]
+        rows.append(
+            {
+                key: deepcopy(value)
+                for key, value in event.items()
+                if key not in EVENT_TRIALINFO_EXCLUDE and not _empty_value(value) and not isinstance(value, dict)
+            }
+        )
+    return rows if any(rows) else []
+
+
+def _event_rows(value: Any) -> list[dict[str, Any]]:
+    if value is None:
+        return []
+    if isinstance(value, np.ndarray):
+        value = value.tolist()
+    if isinstance(value, dict):
+        return [value]
+    if not isinstance(value, list):
+        return []
+    return [event for event in value if isinstance(event, dict)]
+
+
+def _event_epoch(event: dict[str, Any]) -> int | None:
+    value = event.get("epoch")
+    if _empty_value(value):
+        return None
+    if isinstance(value, np.ndarray):
+        value = value.ravel()[0]
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    if _empty_value(value):
+        return None
+    epoch = int(value)
+    return epoch if epoch >= 1 else None
 
 
 def available_variables(study: dict[str, Any]) -> list[str]:

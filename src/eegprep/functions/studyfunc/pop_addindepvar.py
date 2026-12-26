@@ -16,6 +16,7 @@ from eegprep.functions.studyfunc._study_utils import (
     parse_design_values,
     variable_values,
 )
+from eegprep.functions.studyfunc.std_getindvar import std_getindvar
 from eegprep.functions.studyfunc.std_indvarmatch import std_indvarmatch
 
 
@@ -87,11 +88,13 @@ def _factor_lists(varlist: dict[str, Any] | list[str]) -> tuple[list[str], list[
             numerical.append(False)
         return factors, values, numerical
     study = ensure_study(varlist)
+    labels, level_values, _, _ = std_getindvar(study)
+    levels = dict(zip(labels, level_values, strict=True))
     factors = []
     values = []
     numerical = []
     for label in _study_factor_names(study):
-        factor_values = variable_values(study, label)
+        factor_values = levels.get(label) or variable_values(study, label)
         factors.append(label)
         values.append(factor_values)
         numerical.append(bool(factor_values) and all(isinstance(value, (int, float)) for value in factor_values))
