@@ -389,6 +389,15 @@ Store reusable plot and statistics choices on the STUDY before plotting:
    STUDY = pop_erpparams(STUDY, timerange=[-200, 800], plotconditions="together")
    STUDY = pop_statparams(STUDY, condstats="on", method="perm", naccu=2000)
 
+If you leave ``naccu`` empty, ``std_stat`` uses 2,000 resamples without a
+threshold. With one or more thresholds, it uses
+``max(2000, ceil(40 / alpha))``, where ``alpha`` is the smallest threshold.
+Thresholds of 0.05, 0.01 and 0.0005 give 2,000, 4,000 and 80,000 resamples,
+respectively. Low thresholds can take much more time and memory on
+time by frequency maps. You can set a smaller ``naccu`` to reduce this cost
+at the expense of p-value resolution. An explicit count stays fixed even
+with FDR correction.
+
 Pass ``return_stats=True`` to ``std_erpplot``, ``std_specplot``,
 ``std_erspplot``, or ``std_itcplot`` to receive ``pgroup``, ``pcond``, and
 ``pinter`` before the returned figure. These are p-values when ``threshold``

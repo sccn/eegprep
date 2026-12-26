@@ -12,6 +12,9 @@ from eegprep.functions.statistics._shared import TwoWayEffects
 from eegprep.functions.statistics.statcond import StatcondResult, statcond
 from eegprep.functions.studyfunc.pop_statparams import COMMON_DEFAULTS, EEGLAB_DEFAULTS
 
+DEFAULT_NACCU = 2000
+MIN_TAIL_SURROGATES = 40
+
 
 @dataclass(frozen=True)
 class StudyStatistics:
@@ -51,9 +54,14 @@ def std_stat(
     stores observations on its last axis. Parametric, permutation, and
     bootstrap methods are delegated to :func:`eegprep.statcond`; FDR correction
     is applied across every sample in each returned effect.
+
+    An empty ``naccu`` gives 2,000 resamples without a threshold or
+    ``max(2000, ceil(40 / alpha))`` using the smallest threshold.
+    An explicit count is unchanged, including with FDR correction.
     """
     config = _statistics_options(options, kwargs)
     grid = _condition_grid(data)
+    alpha = _alpha(config["eeglab"].get("alpha"))
     if not _enabled(config.get("condstats")) and not _enabled(config.get("groupstats")):
         result = StudyStatistics(
             [],
@@ -62,14 +70,17 @@ def std_stat(
             [],
             [],
             [],
-            _alpha(config["eeglab"].get("alpha")),
+            alpha,
             str(config["eeglab"].get("method") or "param").lower(),
             str(config["eeglab"].get("mcorrect") or "none").lower(),
         )
         return result if return_result else result.output()
     method = str(config["eeglab"]["method"] or "param").lower()
     naccu = config["eeglab"]["naccu"]
-    naccu = 2000 if naccu is None or np.asarray(naccu).size == 0 else int(np.asarray(naccu).reshape(-1)[0])
+    if naccu is None or np.asarray(naccu).size == 0:
+        naccu = _auto_naccu(alpha)
+    else:
+        naccu = int(np.asarray(naccu).reshape(-1)[0])
     pairing = list(config.get("paired") or ["off", "off"])
     while len(pairing) < 2:
         pairing.append("off")
@@ -108,7 +119,6 @@ def std_stat(
         pgroup = [_fdr_adjust(values) for values in pgroup]
         pinter = [_fdr_adjust(values) for values in pinter]
 
-    alpha = _alpha(config["eeglab"].get("alpha"))
     condmask = _masks(pcond, alpha)
     groupmask = _masks(pgroup, alpha)
     intermask = _masks(pinter, alpha)
@@ -126,8 +136,14 @@ def std_stat(
     return result if return_result else result.output()
 
 
+def _auto_naccu(alpha: float | tuple[float, ...] | None) -> int:
+    if alpha is None:
+        return DEFAULT_NACCU
+    return max(DEFAULT_NACCU, int(np.ceil(MIN_TAIL_SURROGATES / np.min(alpha))))
+
+
 def _run_statcond(data: Any, *, paired: Any, method: str, naccu: int, rng: Any) -> StatcondResult:
-    result = statcond(data, paired=paired, method=method, naccu=naccu, axis=-1, rng=rng)
+    result = statcond(data, paired=paired, method=method, naccu=naccu, arraycomp="off", axis=-1, rng=rng)
     if not isinstance(result, StatcondResult):
         raise RuntimeError("STUDY statistics unexpectedly returned a resampling array")
     return result
