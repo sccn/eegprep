@@ -704,6 +704,34 @@ def test_import_participant_order(filtered_bids_root, tmp_path, filters, expecte
     assert _imported_subjects(study["datasetinfo"]) == expected
 
 
+@pytest.mark.parametrize(
+    ("table", "expected"),
+    [
+        ('participant_id\tnote\nsub-03\t"a\nsub-01\tb\nsub-02\tc\n', ["03", "01", "02"]),
+        ('participant_id\tnote\nsub-03\t"a\nsub-02\tb\nsub-01\t"c\n', ["03", "02", "01"]),
+        ('"participant_id"\n"sub-03"\n"sub-02"\n"sub-01"\n', ["03", "02", "01"]),
+    ],
+)
+def test_import_participant_order_with_quotes(filtered_bids_root, tmp_path, table, expected):
+    (filtered_bids_root / "participants.tsv").write_text(table, encoding="utf-8")
+    study, alleeg = pop_importbids(filtered_bids_root, bidsevent=False, outputdir=tmp_path / "out")
+    assert _imported_subjects(alleeg) == expected
+    assert _imported_subjects(study["datasetinfo"]) == expected
+
+
+@pytest.mark.parametrize(
+    ("table", "correction"),
+    [
+        ("", "participant_id"),
+        ("participant_id\tnote\nsub-03\ta\nsub-01\tb\tc\td\nsub-02\tc\n", "fields"),
+    ],
+)
+def test_import_participant_order_invalid_table(filtered_bids_root, tmp_path, table, correction):
+    (filtered_bids_root / "participants.tsv").write_text(table, encoding="utf-8")
+    with pytest.raises(ValueError, match=rf"pop_importbids: .*participants\.tsv.*{correction}"):
+        pop_importbids(filtered_bids_root, bidsevent=False, outputdir=tmp_path / "out")
+
+
 def test_import_participant_order_keeps_runs_together(filtered_bids_root, tmp_path):
     run3 = next(filtered_bids_root.rglob("sub-03_*_run-3_*.set"))
     run4 = run3.with_name(run3.name.replace("run-3", "run-4"))

@@ -443,9 +443,22 @@ def _participant_indices(text: str) -> list[int]:
 def _indexed_participants(source: Path) -> list[str]:
     table = source / "participants.tsv"
     if table.is_file():
-        rows = read_bids_table(table)
+        from pandas.errors import EmptyDataError, ParserError
+
+        try:
+            # Like EEG-BIDS loadtxt, never let a quote in a note join participant rows.
+            rows = read_bids_table(table, quoting=csv.QUOTE_NONE)
+        except EmptyDataError as exc:
+            raise ValueError(
+                f"pop_importbids: {table} is empty. Add a participant_id header and one row per participant."
+            ) from exc
+        except ParserError as exc:
+            raise ValueError(
+                f"pop_importbids: Cannot read {table}. Match the number of tab-separated fields in each row to the header."
+            ) from exc
+        rows.columns = rows.columns.str.strip('"')
         if "participant_id" in rows.columns:
-            labels = [_participant_label(value) for value in rows["participant_id"].tolist()]
+            labels = [_participant_label(str(value).strip('"')) for value in rows["participant_id"]]
             labels = [label for label in labels if label]
             if labels:
                 return labels

@@ -1,0 +1,3 @@
+``pop_importbids`` now orders both ``ALLEEG`` and ``STUDY.datasetinfo`` by
+the rows in ``participants.tsv``, even when a note contains an unmatched
+quote. If you provide ``subjects``, both outputs follow your selection order.
