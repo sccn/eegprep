@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.statistics._shared import TwoWayEffects
+from eegprep.functions.statistics.fdr import fdr
 from eegprep.functions.statistics.statcond import StatcondResult, statcond
 from eegprep.functions.studyfunc.pop_statparams import COMMON_DEFAULTS, EEGLAB_DEFAULTS
 
@@ -172,20 +173,10 @@ def _statistics_options(options: dict[str, Any] | None, overrides: dict[str, Any
 
 def _fdr_adjust(values: np.ndarray) -> np.ndarray:
     array = np.asarray(values, dtype=float)
-    flat = array.ravel()
-    finite_positions = np.flatnonzero(np.isfinite(flat))
-    output = np.full_like(flat, np.nan)
-    if finite_positions.size == 0:
-        return output.reshape(array.shape)
-    finite = flat[finite_positions]
-    order = np.argsort(finite)
-    ranked = finite[order]
-    adjusted = ranked * ranked.size / np.arange(1, ranked.size + 1, dtype=float)
-    adjusted = np.minimum.accumulate(adjusted[::-1])[::-1]
-    finite_output = np.empty_like(adjusted)
-    finite_output[order] = np.minimum(adjusted, 1.0)
-    output[finite_positions] = finite_output
-    return output.reshape(array.shape)
+    finite = np.isfinite(array)
+    if not finite.any():
+        return np.full_like(array, np.nan)
+    return np.where(finite, fdr(array).threshold, np.nan)
 
 
 def _alpha(value: Any) -> float | tuple[float, ...] | None:

@@ -1,0 +1,3 @@
+Without a threshold, ``fdr`` now returns exact adjusted p-values, including
+values above 0.1 and below 0.000001. A raw p-value of zero now stays zero,
+so applying ``-log10`` to it gives infinity.

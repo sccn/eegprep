@@ -129,6 +129,12 @@ explicitly unsupported.
 Multiple Comparisons and Surrogates
 ===================================
 
+``fdr(pvals).threshold`` returns adjusted p-values in the original shape and
+order. The default is Benjamini and Hochberg. Use
+``fdr_type="nonparametric"`` for Benjamini and Yekutieli. To test at a
+chosen rate, use ``fdr(pvals, q).mask``. With ``q``, ``threshold`` is the
+scalar cutoff for the raw p-values.
+
 .. autosummary::
    :toctree: generated/
 
