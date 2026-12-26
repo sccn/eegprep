@@ -41,6 +41,10 @@ _VALID_OPTIONS = {
 }
 
 
+class NoEpochsError(ValueError):
+    """Raised by pop_epoch when no time-locking event gives an epoch."""
+
+
 def pop_epoch(
     EEG: Any = _UNSET,
     types: Any = _UNSET,
@@ -206,7 +210,7 @@ def _pop_epoch_one(
     )
 
     if not alllatencies:
-        raise ValueError("pop_epoch(): empty epoch range (no epochs were found).")
+        raise NoEpochsError("pop_epoch(): empty epoch range (no epochs were found).")
     logger.info("pop_epoch(): %d epochs selected", len(alllatencies))
 
     tmpeventlatency = [float(event["latency"]) for event in sorted_events]
