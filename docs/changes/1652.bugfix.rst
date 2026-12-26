@@ -1,0 +1,6 @@
+With BIDS metadata enabled, ``pop_load_frombids``, ``pop_importbids`` and
+``bids_preproc`` now store ``sub-02`` instead of ``02`` in ``EEG["subject"]``.
+Include the prefix in scripts that compare this field, or read the bare label
+from ``EEG["etc"]["BIDS"]["subject"]``. Existing studies and cached derivatives
+keep the old labels. Import again or rerun preprocessing in a new output folder
+to avoid mixing both forms in one study.

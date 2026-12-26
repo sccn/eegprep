@@ -192,7 +192,9 @@ def pop_load_frombids(
         layout: bids.BIDSLayout = layout_for_fpath(filename)
         metadata: Dict[str, Any] = metadata_for_bids_file(layout, filename, include_entities=True)
 
-        EEG['subject'] = metadata.get('subject', '')
+        # pop_importbids.m:735 stores the participants.tsv text, which has the sub- prefix.
+        subject = metadata.get('subject')
+        EEG['subject'] = f'sub-{subject}' if subject else ''
         if EEG['ref'] == 'unknown':
             EEG['ref'] = metadata.get('EEGReference', 'unknown')
         EEG['etc']['BIDS'] = metadata
