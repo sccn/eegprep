@@ -457,7 +457,8 @@ before matching factor levels and numerical ranges.
 fields such as reaction time, from events at time zero. If there are fewer
 such events than trials, each epoch uses its first event less than 20 ms
 from zero, before or after it. If any epoch still lacks a match, EEGPrep
-creates no event labels for that dataset. Existing trial metadata is preserved.
+keeps any saved trial labels and creates no new ones for that dataset.
+Only datasets without events use custom epoch fields as trial labels.
 
 The Study design editor edits subjects, design names, and independent
 variables. **New** under the variable list opens **Add variable**. A continuous

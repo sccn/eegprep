@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from eegprep import (
+    pop_select,
     std_checkconsist,
     std_checkdesign,
     std_combtrialinfo,
@@ -61,6 +62,50 @@ def test_time_locking_events_must_cover_every_epoch(trialinfo_case):
     updated, rows = std_maketrialinfo(study, alleeg)
     assert rows == initial
     assert [info.get("trialinfo", []) for info in updated["datasetinfo"]] == initial
+
+
+def test_rejected_events_preserve_saved_labels_with_custom_epoch_fields(epochs):
+    eeg = pop_select(epochs, trial=[1, 2])
+    study, alleeg = pop_study(None, [eeg])
+    study, saved = std_maketrialinfo(study, alleeg)
+    assert saved == [[{"type": "square", "position": 2}] * 2]
+    for block, epoch in enumerate(alleeg[0]["epoch"], 1):
+        epoch["block"] = block
+    alleeg[0]["event"][0]["latency"] += 13
+
+    with pytest.warns(UserWarning, match="trial info ignored"):
+        updated, rows = std_maketrialinfo(study, alleeg)
+    assert rows == [[]]
+    assert updated["datasetinfo"][0]["trialinfo"] == saved[0]
+    assert alleeg[0]["trialinfo"] == saved[0]
+
+    with pytest.warns(UserWarning, match="trial info ignored"):
+        fresh, _ = pop_study(None, alleeg)
+    assert "trialinfo" not in fresh["datasetinfo"][0]
+
+
+def test_epoch_fields_supply_trialinfo_without_events(epochs):
+    eeg = pop_select(epochs, trial=[1, 2])
+    eeg["event"] = []
+    for block, epoch in enumerate(eeg["epoch"], 1):
+        epoch["block"] = block
+    study, rows = std_maketrialinfo(None, [eeg])
+    assert rows == [[{"block": 1}, {"block": 2}]]
+    assert study["datasetinfo"][0]["trialinfo"] == rows[0]
+
+
+def test_matlab_array_latencies_match_scalar_trialinfo(epochs):
+    eeg = pop_select(epochs, trial=[1, 2])
+    scalar, _ = pop_study(None, [eeg])
+    expected = scalar["datasetinfo"][0]["trialinfo"]
+    for event in eeg["event"]:
+        for field in ("epoch", "latency"):
+            event[field] = np.array([[event[field]]])
+
+    study, alleeg = pop_study(None, [eeg])
+    assert study["datasetinfo"][0]["trialinfo"] == expected
+    _, rows = std_maketrialinfo(study, alleeg)
+    assert rows == [expected]
 
 
 def test_duplicate_events_cannot_label_a_missing_epoch(recwarn):

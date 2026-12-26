@@ -339,9 +339,9 @@ def trialinfo_from_eeg(eeg: dict[str, Any]) -> list[dict[str, Any]]:
     trials = int(eeg.get("trials", 1) or 1)
     if trials <= 1:
         return []
-    rows = _trialinfo_from_events(eeg)
-    if rows:
-        return rows
+    events = _event_rows(eeg.get("event"))
+    if events:
+        return _trialinfo_from_events(eeg, events, trials)
     epoch = eeg.get("epoch")
     if epoch is None:
         epoch = []
@@ -364,13 +364,7 @@ def trialinfo_from_eeg(eeg: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
-def _trialinfo_from_events(eeg: dict[str, Any]) -> list[dict[str, Any]]:
-    trials = int(eeg.get("trials", 1) or 1)
-    if trials <= 1:
-        return []
-    events = _event_rows(eeg.get("event"))
-    if not events:
-        return []
+def _trialinfo_from_events(eeg: dict[str, Any], events: list[dict[str, Any]], trials: int) -> list[dict[str, Any]]:
     epochs = []
     valid_events = []
     for event in events:
@@ -379,13 +373,13 @@ def _trialinfo_from_events(eeg: dict[str, Any]) -> list[dict[str, Any]]:
             epochs.append(epoch)
             valid_events.append(event)
 
-    latency = [event.get("latency", np.inf) for event in valid_events]
+    latency = [np.ravel(event.get("latency", np.inf))[0] for event in valid_events]
     times = np.abs(eeg_point2lat(latency, epochs, eeg["srate"], [eeg["xmin"], eeg["xmax"]]))
     picked = np.flatnonzero(times == 0)
     # EEGLAB widens the window for the entire dataset, including epochs with an exact match.
     if picked.size < trials:
         picked = np.flatnonzero(times < TIME_LOCK_TOLERANCE_S)
-    first = {}
+    first: dict[int, dict[str, Any]] = {}
     for index in picked:
         first.setdefault(epochs[index], valid_events[index])
     if len(first) != trials:
