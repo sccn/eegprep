@@ -105,7 +105,9 @@ def statcond(
     Args:
         data: One- or two-dimensional sequence of condition arrays. The case
             dimension is the last axis by default.
-        paired: ``"auto"``, ``"on"``/``True``, or ``"off"``/``False``.
+        paired: ``"auto"`` pairs conditions only when case counts match.
+            If counts differ, ``"on"`` or ``True`` logs a warning and runs the
+            unpaired test. ``"off"`` or ``False`` always uses the unpaired test.
         method: ``"param"``, ``"perm"``, or ``"bootstrap"``. ``mode`` is the
             legacy alias and wins when it is non-empty.
         naccu: Number of surrogate samples for nonparametric methods.

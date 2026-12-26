@@ -1,0 +1,3 @@
+When you request paired statistics for conditions with different case counts,
+``statcond`` and ``statcondfieldtrip`` now warn once and run the unpaired test
+with all cases instead of raising an error.

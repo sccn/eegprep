@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+import logging
 from typing import Any
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -208,7 +211,8 @@ def paired_flag(grid: tuple[tuple[np.ndarray, ...], ...], paired: str | bool) ->
     else:
         requested = bool(paired)
     if requested and not can_pair:
-        raise ValueError("paired statistics require the same number of cases in every condition")
+        logger.warning("Paired statistics requested but case counts differ, using unpaired statistics.")
+        return False
     return requested
 
 

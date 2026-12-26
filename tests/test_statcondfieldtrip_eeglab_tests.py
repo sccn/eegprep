@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from itertools import combinations, product
 
 import numpy as np
+import pytest
 from scipy import sparse
 from scipy import stats as scipy_stats
 from scipy.cluster import vq
@@ -13,7 +14,7 @@ from scipy.cluster import vq
 import eegprep
 from eegprep.functions.statistics import StatcondFieldtripResult, statcondfieldtrip
 from tests.eeglab_tests import eeglab_test
-from tests.test_statcond_eeglab_tests import _legacy_assertsame, _matlab_cells
+from tests.test_statcond_eeglab_tests import _legacy_assertsame, _matlab_cells, _unequal_conditions
 
 # Cluster-policy oracle: fieldtrip/fieldtrip@8e2307d7e7284c6870a5d12e244d9dc95a1faae3,
 # ft_statistics_montecarlo.m and private/clusterstat.m. The exhaustive fixtures
@@ -146,6 +147,26 @@ def _reference_conditions() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     second = rng.normal(loc=0.5, size=10)
     third = rng.normal(loc=0.2, size=10)
     return first, second, third
+
+
+@pytest.mark.parametrize(("n_conditions", "df"), [(2, 6), (3, (2, 9))])
+def test_statcondfieldtrip_unequal_counts_use_unpaired_test(n_conditions, df, caplog):
+    a, b = _unequal_conditions()
+    data = [a, b, a[:, :4]][:n_conditions]
+    expected = statcondfieldtrip(data, paired="off")
+    result = statcondfieldtrip(data, paired="on")
+
+    assert result.paired is False
+    assert result.df == expected.df == df
+    np.testing.assert_array_equal(result.stat, expected.stat)
+    np.testing.assert_array_equal(result.pvalue, expected.pvalue)
+    assert len(caplog.records) == 1
+    assert "using unpaired statistics" in caplog.messages[0]
+
+
+def test_statcondfieldtrip_equal_counts_still_reject_paired_anova():
+    with pytest.raises(NotImplementedError, match="paired one-way ANOVA"):
+        statcondfieldtrip(_reference_conditions(), paired="on")
 
 
 def _assert_active_vector_calls() -> None:
