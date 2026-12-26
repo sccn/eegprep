@@ -60,6 +60,20 @@ class TestCleanArtifactsChannelSelection(DebuggableTestCase):
                 np.testing.assert_array_equal(cleaned["data"][labels.index(loc["labels"])], row)
 
 
+def test_channels_ignore_restores_only_first_match_for_repeated_label(caplog):
+    eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    options = dict(ChannelCriterion="off", LineNoiseCriterion="off", BurstCriterion="off", WindowCriterion="off")
+    reference, *_ = clean_artifacts(eeg, **options)
+    eeg["chanlocs"][10]["labels"] = eeg["chanlocs"][9]["labels"]
+
+    with caplog.at_level(logging.WARNING):
+        cleaned, *_ = clean_artifacts(eeg, Channels_ignore=["EOG1"], **options)
+
+    np.testing.assert_array_equal(cleaned["data"][9], reference["data"][9])
+    np.testing.assert_array_equal(cleaned["data"][10], eeg["data"][10])
+    assert any("FC6" in record.message and "first" in record.message for record in caplog.records)
+
+
 def test_channels_ignore_cuts_the_same_samples_and_shifts_original_events():
     eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
     eeg["data"][:, 10000:10600] += np.random.default_rng(2).normal(0, 2000, (32, 600))

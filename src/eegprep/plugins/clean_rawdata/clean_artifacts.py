@@ -3,6 +3,7 @@
 import copy
 import functools
 import logging
+from collections import Counter
 from typing import Any, Dict, Optional, Sequence, Tuple, Union
 
 import numpy as np
@@ -87,13 +88,17 @@ def _restore_channels(original: dict, cleaned: dict, selected_labels: set[str]) 
         raise ValueError("Issue with adding back removed channels. Remove channels, then remove bad portions of data.")
 
     # The noisy-channel mask can be indexed after flatline removal. Match labels across both stages.
-    rows = {loc["labels"]: i for i, loc in enumerate(cleaned["chanlocs"])}
     labels = [loc["labels"] for loc in original["chanlocs"]]
-    for i, label in enumerate(labels):
-        if label in rows:
-            original["data"][i] = cleaned["data"][rows[label]]
+    cleaned_labels = [loc["labels"] for loc in cleaned["chanlocs"]]
+    # MATLAB intersect uses the first occurrence in each list.
+    common, original_rows, cleaned_rows = np.intersect1d(labels, cleaned_labels, return_indices=True)
+    counts = Counter(labels)
+    for label, dest, src in zip(common, original_rows, cleaned_rows):
+        if counts[label] > 1:
+            logger.warning("Repeated channel label %s. Only the first occurrence receives cleaned data.", label)
+        original["data"][dest] = cleaned["data"][src]
 
-    removed = selected_labels.difference(rows)
+    removed = selected_labels.difference(common)
     if removed:
         original = pop_select(original, rmchannel=sorted(removed))
         update_clean_channel_mask(original, np.array([label in removed for label in labels]))
