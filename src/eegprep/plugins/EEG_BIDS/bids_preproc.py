@@ -670,8 +670,14 @@ def bids_preproc(
         owners = {}
         for recordings, find_owner in ((selected, owners.setdefault), (neighbors, owners.get)):
             for recording in recordings:
+                paths = output_paths(recording, destination)
                 sidecars = {sidecar_paths(recording, destination, stage)['eeg'] for stage in keywords}
-                for path in (*output_paths(recording, destination).values(), *sorted(sidecars)):
+                if WithReport and folded_stem(paths['report']) in map(folded_stem, sidecars):
+                    raise ValueError(
+                        f"bids_preproc: the report and the EEG sidecar of {recording} share output path "
+                        f"{paths['report']}. Choose another stage label or set ReportDir."
+                    )
+                for path in (*paths.values(), *sorted(sidecars)):
                     owner = find_owner(folded_stem(path), recording)
                     if folded_stem(owner) != folded_stem(recording):
                         raise ValueError(f"bids_preproc: {owner} and {recording} share output path {path}")
@@ -979,13 +985,27 @@ def bids_preproc(
                     if own_sidecars:
                         write_sidecars(EEG, stage)
 
-                def drop_stale(*fpaths):
-                    for fpath in fpaths:
+                def drop_stale(*stages):
+                    def remove(path):
+                        if os.path.exists(path):
+                            logger.info(f"Removing {path} because an earlier stage was recomputed.")
+                            os.remove(path)
+
+                    for stage in stages:
                         # The .fdt can be left alone if an earlier removal failed halfway.
-                        for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
-                            if os.path.exists(path):
-                                logger.info(f"Removing {path} because an earlier stage was recomputed.")
-                                os.remove(path)
+                        remove(paths[stage])
+                        remove(os.path.splitext(paths[stage])[0] + '.fdt')
+
+                    sidecars = {stage: set(sidecar_paths(fn, OutputDir, stage).values()) for stage in keywords}
+                    kept = set().union(*(sidecars[stage] for stage in keywords if stage not in stages))
+                    for path in sorted(set().union(*(sidecars[stage] for stage in stages)) - kept):
+                        if not os.path.exists(path):
+                            continue
+                        folder, name = os.path.split(path)
+                        stem = name.rpartition('_')[0] + '_'
+                        # A file saved under another label can still inherit from this sidecar.
+                        if not any(f.startswith(stem) and f.endswith('_eeg.set') for f in os.listdir(folder)):
+                            remove(path)
 
                 def select_channels(EEG, report=None):
                     """Apply channel selection, optionally update the provided report in-place."""
@@ -1158,7 +1178,7 @@ def bids_preproc(
 
                         _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
                         # Remove stale outputs before saving so an interrupted run can resume safely.
-                        drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
+                        drop_stale('ica', 'iclabel', 'epoch', 'final')
                         save_output(EEG, 'cleaned')
                         StagesToGo.remove('CleanArtifacts')
                         save_stage(EEG, 8, 'window')
@@ -1183,7 +1203,7 @@ def bids_preproc(
                             "Applied": True,
                         }
                         _record_steps(EEG, report, ('ICA',))
-                        drop_stale(fpath_iclabel, fpath_epoch, fpath_final)
+                        drop_stale('iclabel', 'epoch', 'final')
                         if not WithICLabel or not MinimizeDiskUsage:
                             save_output(EEG, 'ica')
                         save_stage(EEG, 9, 'ica')
@@ -1222,7 +1242,7 @@ def bids_preproc(
 
                         EEG = pop_subcomp(EEG, [], gui=False)
 
-                        drop_stale(fpath_epoch, fpath_final)
+                        drop_stale('epoch', 'final')
                         save_output(EEG, 'iclabel')
                         report["ICLabel"] = {
                             "Applied": True,

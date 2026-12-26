@@ -307,6 +307,10 @@ For example, with ``FinalDesc="desc-rawfinal"``, the final output for
 ``desc-preproc`` has the same name as the output of ``desc-preprocraw`` with the
 default label ``desc-final``. In these cases, choose distinct stage labels.
 
+A stage label of ``desc-report`` can also give the processing report the name of
+the recording's own EEG sidecar. ``bids_preproc`` then stops too. Choose another
+label or set ``ReportDir``.
+
 With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
 hash. A new label for a later stage reuses the saved files of the earlier
 stages, and the renamed stage is written under its new label. With ICLabel, the

@@ -964,6 +964,81 @@ def test_desc_input_sidecars_describe_each_saved_stage(tmp_path):
         assert "Manufacturer" not in report
 
 
+_NO_CLEANING = dict(
+    NumJobs=1,
+    CommonAverageReference=False,
+    Highpass="off",
+    FlatlineCriterion="off",
+    ChannelCriterion="off",
+    LineNoiseCriterion="off",
+    BurstCriterion="off",
+    WindowCriterion="off",
+)
+
+
+@pytest.fixture
+def desc_dataset(tmp_path):
+    pytest.importorskip("bids")
+    ds = tmp_path / "ds"
+    eeg_dir = ds / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (ds / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    stem = "sub-01_task-rest_desc-preproc_eeg"
+    shutil.copyfile(SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), eeg_dir / f"{stem}.set")
+    (eeg_dir / f"{stem}.json").write_text(json.dumps({"Manufacturer": "Alpha"}))
+    return ds
+
+
+@pytest.mark.parametrize("cleaned_label", ["desc-cleaned", "acq-clean"])
+def test_forced_rerun_removes_sidecars_of_dropped_stages(desc_dataset, tmp_path, cleaned_label):
+    if cleaned_label == "acq-clean":  # the final stage then has sidecars without a stage label
+        for path in (desc_dataset / "sub-01" / "eeg").iterdir():
+            path.rename(path.with_name(path.name.replace("desc-preproc", "acq-a")))
+    rerun, fresh = tmp_path / "rerun", tmp_path / "fresh"
+    stages = {**_NO_CLEANING, "StageNames": [cleaned_label, "desc-picard", "desc-iclabel", "desc-epoch"]}
+    epoched = {**stages, "CommonAverageReference": True, "EpochEvents": ["square"], "EpochLimits": (-0.2, 0.5)}
+    bids_preproc(str(desc_dataset), OutputDir=str(rerun), **epoched)
+    unrelated = rerun / "sub-01" / "eeg" / "sub-01_task-rest_run-02_desc-preprocfinal_events.tsv"
+    unrelated.write_text("onset\tduration\n")
+    for output in (rerun, fresh):
+        bids_preproc(str(desc_dataset), OutputDir=str(output), SkipIfPresent=False, **stages)
+
+    assert unrelated.exists()
+    unrelated.unlink()
+    names = [sorted(path.name for path in output.rglob("*") if path.is_file()) for output in (rerun, fresh)]
+    assert names[0] == names[1]
+    (cleaned,) = rerun.rglob("*.set")
+    assert len(pop_load_frombids(str(cleaned))["event"]) == 154
+
+
+def test_forced_rerun_keeps_sidecars_that_another_saved_file_uses(desc_dataset, tmp_path):
+    for path in (desc_dataset / "sub-01" / "eeg").iterdir():
+        path.rename(path.with_name(path.name.replace("desc-preproc", "acq-a")))
+    options = {**_NO_CLEANING, "OutputDir": str(tmp_path / "out"), "FinalDesc": "acq-f"}
+    bids_preproc(
+        str(desc_dataset), **{**options, "CommonAverageReference": True}, EpochEvents=[], EpochLimits=(-0.2, 0.5)
+    )
+    # Without epochs, FinalDesc names the cleaned stage. The first cleaned file stays under its old name.
+    bids_preproc(str(desc_dataset), SkipIfPresent=False, **options)
+
+    output = tmp_path / "out" / "sub-01" / "eeg"
+    assert (output / "sub-01_task-rest_acq-a_desc-cleaned_eeg.set").exists()
+    assert (output / "sub-01_task-rest_acq-a_events.tsv").exists()
+
+
+@pytest.mark.parametrize("label", ["desc-report", "desc-Report"])
+def test_report_does_not_replace_sidecar_of_same_recording(desc_dataset, tmp_path, label):
+    output = tmp_path / "out"
+    options = {**_NO_CLEANING, "OutputDir": str(output), "FinalDesc": label}
+    with pytest.raises(ValueError, match="ReportDir"):
+        bids_preproc(str(desc_dataset), **options)
+    assert not output.exists()
+
+    bids_preproc(str(desc_dataset), ReportDir="reports", **options)
+    (cleaned,) = output.rglob("*.set")
+    assert pop_load_frombids(str(cleaned))["etc"]["BIDS"]["Manufacturer"] == "Alpha"
+
+
 def test_processes_set_recording_beside_same_stem_edf(tmp_path):
     pytest.importorskip("bids")
     eeg_dir = tmp_path / "sub-01" / "eeg"
